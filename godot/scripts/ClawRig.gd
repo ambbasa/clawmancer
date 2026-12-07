@@ -331,7 +331,7 @@ func _build_claw_assembly() -> void:
 	claw_hub.continuous_cd = true
 	claw_hub.can_sleep = false
 	claw_hub.linear_damp = 0.35
-	claw_hub.angular_damp = 1.8
+	claw_hub.angular_damp = 5.5
 	claw_hub.contact_monitor = true
 	claw_hub.max_contacts_reported = 4
 	claw_hub.collision_layer = 4
@@ -493,13 +493,13 @@ func set_claw_config(cfg: Dictionary) -> void:
 	if claw_hub:
 		if has_damper and not has_swivel:
 			claw_hub.linear_damp = 1.4
-			claw_hub.angular_damp = 3.8
+			claw_hub.angular_damp = 8.5
 		elif has_swivel and not has_damper:
 			claw_hub.linear_damp = 0.15
-			claw_hub.angular_damp = 0.65
+			claw_hub.angular_damp = 2.8
 		else:
 			claw_hub.linear_damp = 0.35
-			claw_hub.angular_damp = 1.8
+			claw_hub.angular_damp = 5.5
 
 func _set_prongs_motor(closing: bool, max_torque_override: float = -1.0) -> void:
 	var tq := claw_torque if max_torque_override < 0.0 else max_torque_override
@@ -991,7 +991,7 @@ func _any_claw_contact() -> bool:
 			return true
 	return false
 
-func _apply_cable_pendulum(_delta: float) -> float:
+func _apply_cable_pendulum(delta: float) -> float:
 	if not claw_hub:
 		return cable_len
 	var anchor := cabinet_visual.to_global(trolley_pos)
@@ -1009,6 +1009,18 @@ func _apply_cable_pendulum(_delta: float) -> float:
 		claw_hub.linear_velocity -= dir * minf(stretch * 18.0, 3.5)
 		var arm := eyebolt - claw_hub.global_position
 		claw_hub.apply_torque(arm.cross(-dir * (claw_hub.mass * 9.8)))
+
+	# Horizontal (XZ) sway damping only (preserves full vertical freefall)
+	var sway_damp := 0.0
+	if cable_len < 0.45:
+		sway_damp = 10.5 if has_damper else (3.5 if has_swivel else 7.0)
+	else:
+		sway_damp = 6.0 if has_damper else (1.6 if has_swivel else 3.2)
+	var sway_x := claw_hub.linear_velocity.x - trolley_vel.x
+	var sway_z := claw_hub.linear_velocity.z - trolley_vel.z
+	var k_sway := clampf(sway_damp * delta, 0.0, 0.45)
+	claw_hub.linear_velocity.x -= sway_x * k_sway
+	claw_hub.linear_velocity.z -= sway_z * k_sway
 
 	# Clamp hub inside cabinet safety bounds and cap linear velocity
 	var spd := claw_hub.linear_velocity.length()
@@ -1064,7 +1076,7 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 		"idle":
 			_set_prongs_motor(false)
 			var spd := 3.1 * speed_mult * (0.38 if fine else 1.0)
-			var accel := 18.0 if has_swivel else 14.0
+			var accel := 13.5 if has_swivel else 10.5
 			trolley_vel.x = move_toward(trolley_vel.x, move_dir.x * spd, accel * delta)
 			trolley_vel.z = move_toward(trolley_vel.z, move_dir.y * spd, accel * delta)
 			trolley_pos.x = clampf(trolley_pos.x + trolley_vel.x * delta, -1.28, 1.28)
