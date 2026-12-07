@@ -287,3 +287,33 @@ static func get_branch_preview(unit_id: String) -> String:
 	if not b3.is_empty():
 		return "3성 각성 가능"
 	return "최종 클래스"
+
+const TIER3_DEFS: Dictionary = {
+	"seraph_guard": {"name": "세라핌 수호자", "desc": "절대 성광 방어막 + 체력 극대화", "hp_mult": 2.45, "dps_mult": 2.05},
+	"veil_judge": {"name": "베일 심판관", "desc": "성광 심판 폭딜 + 치명타 +12%", "hp_mult": 2.10, "dps_mult": 2.50, "crit_bonus": 0.12},
+	"blood_warlord": {"name": "혈전 군주", "desc": "흡혈 +12% + 압도적 생존력", "hp_mult": 2.35, "dps_mult": 2.30, "ls_bonus": 0.12},
+	"doom_reaver": {"name": "파멸의 사신", "desc": "광폭 치명 극대화 + 화력 폭발", "hp_mult": 1.95, "dps_mult": 2.75, "crit_bonus": 0.15},
+	"sniper_lord": {"name": "스나이퍼 로드", "desc": "초정밀 치명타 +18% + 관통 저격", "hp_mult": 2.00, "dps_mult": 2.65, "crit_bonus": 0.18},
+	"star_archer": {"name": "별빛 사수", "desc": "초고속 연사 + 공속 +28%", "hp_mult": 2.15, "dps_mult": 2.45, "aspd_bonus": 0.28},
+	"frost_ranger": {"name": "빙결 레인저", "desc": "빙결 다중 사격 + 안정적 지속 딜", "hp_mult": 2.30, "dps_mult": 2.35},
+	"tempest_hunter": {"name": "폭풍 사냥꾼", "desc": "폭풍 연사 + 공속 +30%", "hp_mult": 2.05, "dps_mult": 2.55, "aspd_bonus": 0.30},
+	"sky_dragoon": {"name": "천공 창성", "desc": "천공 창격 + 치명타 +14%", "hp_mult": 2.25, "dps_mult": 2.55, "crit_bonus": 0.14},
+	"inferno_lancer": {"name": "화염 창제", "desc": "화염 폭풍 찌르기 + 화력 극대화", "hp_mult": 2.10, "dps_mult": 2.65},
+	"glacier_warden": {"name": "빙하 수호자", "desc": "난공불락 빙하 철벽 + HP 극대화", "hp_mult": 2.65, "dps_mult": 2.00},
+	"iron_bastion": {"name": "강철 요새", "desc": "방어력 +18 + 전열 부동 탱킹", "hp_mult": 2.55, "dps_mult": 2.10, "armor_bonus": 18},
+	"solar_archmage": {"name": "태양 대마법사", "desc": "태양 폭발 광역 딜링 극대화", "hp_mult": 2.05, "dps_mult": 2.70},
+	"meteor_sage": {"name": "유성 현자", "desc": "유성 낙하 + 치명타 +15%", "hp_mult": 2.00, "dps_mult": 2.60, "crit_bonus": 0.15},
+	"necro_lord": {"name": "네크로 로드", "desc": "암흑 군단 가속 + 흡혈 +10%", "hp_mult": 2.25, "dps_mult": 2.45, "ls_bonus": 0.10},
+	"lich_king": {"name": "리치 킹", "desc": "영혼 지배 + 공속 +25%", "hp_mult": 2.15, "dps_mult": 2.60, "aspd_bonus": 0.25},
+	"sun_cavalier": {"name": "태양 기수", "desc": "성광 돌진 방벽 + 균형 극대화", "hp_mult": 2.45, "dps_mult": 2.35},
+	"dawn_breaker": {"name": "여명 파괴자", "desc": "여명 화염 일격 + 치명타 +14%", "hp_mult": 2.20, "dps_mult": 2.55, "crit_bonus": 0.14},
+	"iron_chariot": {"name": "강철 전차", "desc": "방어력 +16 + 강철 돌진", "hp_mult": 2.55, "dps_mult": 2.20, "armor_bonus": 16},
+	"chrono_knight": {"name": "시공 기수", "desc": "태엽 시공간 가속 + 공속 +30%", "hp_mult": 2.25, "dps_mult": 2.45, "aspd_bonus": 0.30},
+	"phantom_blade": {"name": "환영 검객", "desc": "그림자 급소 + 치명타 +20%", "hp_mult": 2.05, "dps_mult": 2.75, "crit_bonus": 0.20},
+	"night_reaper": {"name": "밤의 사신", "desc": "흡혈 +14% + 암흑 처형", "hp_mult": 2.15, "dps_mult": 2.65, "ls_bonus": 0.14},
+	"shadowless_sage": {"name": "무영검제", "desc": "무영 초고속 연격 + 공속 +35%", "hp_mult": 2.15, "dps_mult": 2.60, "aspd_bonus": 0.35},
+	"celestial_blade": {"name": "천상 검성", "desc": "성광 칼날 폭풍 + 치명타 +16%", "hp_mult": 2.25, "dps_mult": 2.65, "crit_bonus": 0.16},
+}
+
+static func get_tier3_def(t3_id: String) -> Dictionary:
+	return TIER3_DEFS.get(t3_id, {"name": t3_id, "desc": "최종 3성 각성", "hp_mult": 2.3, "dps_mult": 2.3})

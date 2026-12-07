@@ -16,6 +16,9 @@ signal junk_selected(idx: int)
 signal shop_buy_pressed(item_idx: int)
 signal shop_next_pressed()
 signal unit_lock_toggled(uid: int)
+signal absorb_mode_toggled()
+signal absorb_all_pressed(target_uid: int)
+signal evolution_chosen(choice_id: String)
 
 var lbl_wave: Label
 var lbl_phase: Label
@@ -51,7 +54,12 @@ var insp_opts: Label
 var insp_imprint: Label
 var insp_branch: Label
 var btn_insp_lock: Button
+var btn_absorb_one: Button
+var btn_absorb_all: Button
 var _insp_uid := -1
+var evo_overlay: ColorRect
+var evo_title_lbl: Label
+var evo_choices_box: VBoxContainer
 
 var shop_overlay: ColorRect
 var shop_items_box: VBoxContainer
@@ -196,7 +204,7 @@ func _build_ui() -> void:
 	battle_box.add_child(bl)
 	sv.add_child(battle_box)
 
-	var btitle := Label.new(); btitle.text = "대기석 (최대 6)"
+	var btitle := Label.new(); btitle.text = "대기석 (최대 9)"
 	sv.add_child(btitle)
 	bench_grid = GridContainer.new(); bench_grid.columns = 3
 	sv.add_child(bench_grid)
@@ -237,6 +245,18 @@ func _build_ui() -> void:
 	insp_branch = Label.new(); insp_branch.autowrap_mode = TextServer.AUTOWRAP_WORD
 	insp_branch.add_theme_color_override("font_color", Color("#fde68a"))
 	iv.add_child(insp_stats); iv.add_child(insp_opts); iv.add_child(insp_imprint); iv.add_child(insp_branch)
+	var arow := HBoxContainer.new()
+	arow.add_theme_constant_override("separation", 6)
+	btn_absorb_one = Button.new(); btn_absorb_one.text = "🍽️ 제물 먹이기"
+	btn_absorb_one.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_absorb_one.pressed.connect(func(): absorb_mode_toggled.emit())
+	btn_absorb_all = Button.new(); btn_absorb_all.text = "⚡ 1성 일괄흡수"
+	btn_absorb_all.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_absorb_all.pressed.connect(func():
+		if _insp_uid != -1:
+			absorb_all_pressed.emit(_insp_uid))
+	arow.add_child(btn_absorb_one); arow.add_child(btn_absorb_all)
+	iv.add_child(arow)
 
 	# Shop Modal Overlay
 	shop_overlay = ColorRect.new()
@@ -284,6 +304,55 @@ func _build_ui() -> void:
 	btn_er.pressed.connect(func(): restart_pressed.emit())
 	ev.add_child(end_title_lbl); ev.add_child(end_desc_lbl); ev.add_child(btn_er)
 
+	# Branching Evolution Modal Overlay (2-star / 3-star 2-choice)
+	evo_overlay = ColorRect.new()
+	evo_overlay.color = Color(0.04, 0.03, 0.09, 0.86)
+	evo_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	evo_overlay.visible = false
+	add_child(evo_overlay)
+
+	var evp := PanelContainer.new()
+	evp.add_theme_stylebox_override("panel", _style_panel(Color("#1d162e"), Color("#ffd93d")))
+	evp.set_anchors_preset(Control.PRESET_CENTER)
+	evp.offset_left = -260; evp.offset_right = 260; evp.offset_top = -170; evp.offset_bottom = 170
+	evo_overlay.add_child(evp)
+
+	var evv := VBoxContainer.new()
+	evv.add_theme_constant_override("separation", 12)
+	evp.add_child(evv)
+	evo_title_lbl = Label.new()
+	evo_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	evo_title_lbl.add_theme_color_override("font_color", Color("#ffd93d"))
+	evv.add_child(evo_title_lbl)
+	evo_choices_box = VBoxContainer.new()
+	evo_choices_box.add_theme_constant_override("separation", 10)
+	evv.add_child(evo_choices_box)
+
+	_disable_button_focus(self)
+
+func _disable_button_focus(node: Node) -> void:
+	if node is BaseButton:
+		(node as BaseButton).focus_mode = Control.FOCUS_NONE
+	for c in node.get_children():
+		_disable_button_focus(c)
+
+func show_evolution(unit_name: String, target_star: int, choices: Array[Dictionary]) -> void:
+	evo_overlay.visible = true
+	evo_title_lbl.text = "✨ %s → %d성 분기 전직 선택!" % [unit_name, target_star]
+	for c in evo_choices_box.get_children():
+		c.queue_free()
+	for ch: Dictionary in choices:
+		var btn := Button.new()
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.custom_minimum_size = Vector2(460, 74)
+		btn.text = "⭐ %s  [%s]\n%s" % [str(ch["name"]), str(ch["tags_str"]), str(ch["desc"])]
+		var cid := str(ch["id"])
+		btn.pressed.connect(func(): evolution_chosen.emit(cid))
+		evo_choices_box.add_child(btn)
+
+func hide_evolution() -> void:
+	evo_overlay.visible = false
+
 func show_caption(msg: String) -> void:
 	lbl_caption.text = msg
 	lbl_caption.visible = true
@@ -321,9 +390,10 @@ func refresh(state: Dictionary) -> void:
 		c.queue_free()
 	var bench: Array = state["bench"]
 	var sel_b := int(state["selected_bench_uid"])
-	for i in range(6):
+	for i in range(9):
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(78, 42)
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(78, 38)
 		if i < bench.size():
 			var u: Dictionary = bench[i]
 			b.text = "%s%s\n%s" % ["🔒" if bool(u.get("locked", false)) else "", "★".repeat(int(u["star"])), u["name"]]
@@ -343,7 +413,8 @@ func refresh(state: Dictionary) -> void:
 	for i in range(mini(6, jbag.size())):
 		var jd: Dictionary = GameData.JUNK_TYPES[jbag[i]]
 		var jb := Button.new()
-		jb.custom_minimum_size = Vector2(78, 36)
+		jb.focus_mode = Control.FOCUS_NONE
+		jb.custom_minimum_size = Vector2(78, 34)
 		jb.text = jd["name"]
 		if i == sel_j:
 			jb.modulate = Color("#4ecdc4")
@@ -370,7 +441,9 @@ func refresh(state: Dictionary) -> void:
 		_insp_uid = int(iu["uid"])
 		var locked := bool(iu.get("locked", false))
 		btn_insp_lock.text = "🔒 잠금" if locked else "🔓 해제"
-		insp_title.text = "%s %s [%s]" % ["★".repeat(int(iu["star"])), str(iu["name"]), "/".join(iu["tags"])]
+		var ovf := int(iu.get("overfeed", 0))
+		var ovf_str := " (+%d초월)" % ovf if ovf > 0 else ""
+		insp_title.text = "%s %s%s [%s]" % ["★".repeat(int(iu["star"])), str(iu["name"]), ovf_str, "/".join(iu["tags"])]
 		var crit_p := int(round(float(iu.get("crit_chance", 0.10)) * 100.0))
 		var ls_p := int(round(float(iu.get("lifesteal", 0.0)) * 100.0))
 		insp_stats.text = "HP %d | DPS %d | 치명 %d%% | 흡혈 %d%% | XP %d/%d" % [int(iu["max_hp"]), int(iu["dps"]), crit_p, ls_p, int(iu.get("xp", 0)), int(iu.get("xp_next", 30))]
@@ -380,9 +453,16 @@ func refresh(state: Dictionary) -> void:
 		insp_opts.text = "옵션: " + (" ".join(opt_strs) if not opt_strs.is_empty() else "기본")
 		var imp_strs: Array[String] = []
 		for im: Dictionary in iu.get("imprints", []):
-			imp_strs.append("[%s] %s" % [str(im["name"]), str(im["desc"])])
-		insp_imprint.text = "각인: " + (" / ".join(imp_strs) if not imp_strs.is_empty() else "없음")
+			var lv := int(im.get("lv", 1))
+			imp_strs.append("[%s Lv.%d]" % [str(im["name"]), lv])
+		insp_imprint.text = "각인(%d): %s" % [imp_strs.size(), (" ".join(imp_strs) if not imp_strs.is_empty() else "없음")]
 		insp_branch.text = GameData.get_branch_preview(str(iu["id"]))
+		var abs_on := bool(state.get("absorb_mode", false))
+		btn_absorb_one.text = "🍽️ 대기석 클릭!(취소)" if abs_on else "🍽️ 제물 먹이기"
+		btn_absorb_one.modulate = Color("#ff8787") if abs_on else Color.WHITE
+		var can_abs := (ph == "deploy" or ph == "claw")
+		btn_absorb_one.disabled = not can_abs
+		btn_absorb_all.disabled = not can_abs
 
 func show_shop(coins: int, offers: Array[Dictionary]) -> void:
 	shop_overlay.visible = true
@@ -392,6 +472,7 @@ func show_shop(coins: int, offers: Array[Dictionary]) -> void:
 	for i in range(offers.size()):
 		var o: Dictionary = offers[i]
 		var btn := Button.new()
+		btn.focus_mode = Control.FOCUS_NONE
 		btn.text = "%s (%d🪙) — %s" % [o["title"], int(o["cost"]), o["desc"]]
 		btn.disabled = coins < int(o["cost"])
 		var idx := i

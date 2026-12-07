@@ -1186,16 +1186,10 @@ func _sync_cable_and_laser_visuals() -> void:
 			else:
 				cable_segs[i].visible = false
 
-		var show_laser := (claw_state == "idle" or claw_state == "descending")
+		var show_laser := has_laser and (claw_state == "idle" or claw_state == "descending")
 		laser_beam.visible = show_laser
 		laser_dot.visible = show_laser
 		if show_laser:
-			var bmat := laser_beam.material_override as StandardMaterial3D
-			var dmat := laser_dot.material_override as StandardMaterial3D
-			if bmat != null:
-				bmat.albedo_color = Color(1.0, 0.22, 0.28, 0.62) if has_laser else Color(0.68, 0.94, 1.0, 0.28)
-			if dmat != null:
-				dmat.albedo_color = Color(1.0, 0.22, 0.28, 0.92) if has_laser else Color(0.72, 0.96, 1.0, 0.72)
 			var from := claw_hub.global_position - Vector3(0, 0.10, 0)
 			var to := from + Vector3(0, -4.0, 0)
 			var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 2)

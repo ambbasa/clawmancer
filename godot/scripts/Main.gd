@@ -35,6 +35,8 @@ var junk_bag: Array[String] = []
 var selected_bench_uid := -1
 var selected_junk_idx := -1
 var inspected_uid := -1
+var absorb_mode := false
+var pending_evo_uid := -1
 var shop_offers: Array[Dictionary] = []
 var next_uid := 1
 
@@ -262,6 +264,9 @@ func _setup_nodes() -> void:
 	hud.shop_buy_pressed.connect(_on_shop_buy)
 	hud.shop_next_pressed.connect(_on_shop_next)
 	hud.unit_lock_toggled.connect(_on_unit_lock_toggled)
+	hud.absorb_mode_toggled.connect(_on_absorb_mode_toggled)
+	hud.absorb_all_pressed.connect(_on_absorb_all_pressed)
+	hud.evolution_chosen.connect(_on_evolution_chosen)
 	add_child(hud)
 
 func _get_claw_torque() -> float:
@@ -334,6 +339,9 @@ func _create_unit(unit_id: String, star: int = 1) -> Dictionary:
 func _start_new_run() -> void:
 	hud.end_overlay.visible = false
 	hud.hide_shop()
+	hud.hide_evolution()
+	absorb_mode = false
+	pending_evo_uid = -1
 	wave = 1; shop_hp = 3; coins = 45; claw_lv = 1
 	mods.clear(); relics.clear(); bench.clear(); junk_bag.clear()
 	battle_board.board_units.clear()
@@ -369,25 +377,25 @@ func _build_bin_specs() -> Array[Dictionary]:
 		var jd: Dictionary = GameData.JUNK_TYPES[jk]
 		specs.append({"kind": "junk", "shape_type": "junk", "junk_id": jk, "mass": jd["mass"], "friction": jd["friction"], "layer_group": 0})
 
-	var rare_n := 3 if wave <= 2 else 4
+	var rare_n := 5 if wave <= 2 else 6
 	for _i in range(rare_n):
 		var u: Dictionary = rares[randi() % rares.size()]
-		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "rare", "mass": 0.95, "friction": 0.48, "is_merge": _count_1star(u["id"]) >= 2, "layer_group": 0})
+		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "rare", "mass": 0.95, "friction": 0.48, "is_merge": false, "layer_group": 0})
 
-	for _i in range(2):
+	for _i in range(3):
 		var u: Dictionary = epics[randi() % epics.size()]
-		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "epic", "mass": 1.05, "friction": 0.46, "is_merge": _count_1star(u["id"]) >= 2, "layer_group": 0})
+		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "epic", "mass": 1.05, "friction": 0.46, "is_merge": false, "layer_group": 1})
 
-	var cap_n := 3 if wave <= 2 else 4
+	var cap_n := 4 if wave <= 2 else 5
 	for i in range(cap_n):
 		var rty := "legendary" if (i == 0 and wave >= 4) else ("epic" if i == 0 else "rare")
-		specs.append({"kind": "capsule", "shape_type": "capsule", "rarity": rty, "mass": 1.15 if rty == "legendary" else 0.95, "friction": 0.26, "layer_group": 0})
+		specs.append({"kind": "capsule", "shape_type": "capsule", "rarity": rty, "mass": 1.15 if rty == "legendary" else 0.95, "friction": 0.26, "layer_group": 1})
 
-	# Upper Layer (layer_group = 1): 8-10 Plushies (quick, high-friction, tag-snaggable)
-	var plush_n := 8 if wave <= 2 else 10
-	for _i in range(plush_n):
+	# Middle & Upper Layers (layer_group = 1..2): 14-16 Plushies (packed arcade claw bin!)
+	var plush_n := 14 if wave <= 2 else 16
+	for pi in range(plush_n):
 		var u: Dictionary = commons[randi() % commons.size()]
-		specs.append({"kind": "unit", "shape_type": "plush", "unit_id": u["id"], "rarity": "common", "mass": 0.78, "friction": 0.82, "is_merge": _count_1star(u["id"]) >= 2, "layer_group": 1})
+		specs.append({"kind": "unit", "shape_type": "plush", "unit_id": u["id"], "rarity": "common", "mass": 0.78, "friction": 0.82, "is_merge": false, "layer_group": 1 if pi < 7 else 2})
 
 	return specs
 
@@ -471,8 +479,7 @@ func _can_auto_merge_with(unit_id: String, star: int) -> bool:
 	return matches >= 2
 
 func _add_to_bench(unit_id: String, star: int) -> void:
-	var can_merge := _can_auto_merge_with(unit_id, star)
-	if bench.size() >= 6 and not can_merge:
+	if bench.size() >= 9:
 		var refund := 8 * star
 		coins += refund
 		hud.show_caption("대기석 만석! 자동 환급 +%d🪙" % refund)
@@ -480,7 +487,6 @@ func _add_to_bench(unit_id: String, star: int) -> void:
 	var u := _create_unit(unit_id, star)
 	next_uid += 1
 	bench.append(u)
-	_check_auto_merge()
 
 func _check_auto_merge() -> void:
 	var merged := true
@@ -659,8 +665,190 @@ func _on_unit_lock_toggled(uid: int) -> void:
 		audio.sfx_joystick_click()
 		_refresh_hud()
 
+func _on_absorb_mode_toggled() -> void:
+	if inspected_uid == -1:
+		return
+	absorb_mode = not absorb_mode
+	if absorb_mode:
+		selected_bench_uid = -1
+		selected_junk_idx = -1
+		battle_board.highlight_tiles(false)
+		hud.show_caption("🍽️ 흡수 모드! 대기석에서 먹일 제물 유닛을 클릭하세요 (1회 후 자동 해제)")
+	_refresh_hud()
+
+func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
+	var xp_bonus := 1.0
+	for rs: Dictionary in target.get("random_stats", []):
+		if str(rs["id"]) == "xp_gain":
+			xp_bonus += float(rs["val"]) * 0.01
+	var gain := maxi(1, int(round(float(raw_xp) * xp_bonus)))
+	target["xp"] = int(target.get("xp", 0)) + gain
+	var tpos := Vector3(float(target.get("x", 1.8)), 0.50, float(target.get("z", 0.0)))
+	if int(target.get("col", -1)) >= 0:
+		battle_board.spawn_ring_fx(Vector3(tpos.x, 0.32, tpos.z), Color(0.65, 0.92, 1.0, 0.85), 0.3, 1.5, 0.30, 0.4)
+		battle_board.spawn_damage_popup(tpos, "흡수! +%d XP" % gain, Color("#a5f3fc"), false)
+		target["sq_scale"] = Vector3(1.26, 0.76, 1.0)
+	audio.sfx_pop()
+
+	var star := int(target["star"])
+	var xp_need := int(target.get("xp_next", 30))
+	if int(target["xp"]) >= xp_need:
+		if star == 1:
+			target["xp"] = int(target["xp"]) - xp_need
+			_open_evolution_modal(target, 2)
+		elif star == 2:
+			target["xp"] = int(target["xp"]) - xp_need
+			_open_evolution_modal(target, 3)
+		else:
+			# 3-star Overfeed (초월 무한 성장!)
+			while int(target["xp"]) >= xp_need:
+				target["xp"] = int(target["xp"]) - xp_need
+				target["overfeed"] = int(target.get("overfeed", 0)) + 1
+				target["max_hp"] = int(round(float(target["max_hp"]) * 1.12))
+				target["hp"] = target["max_hp"]
+				target["dps"] = int(round(float(target["dps"]) * 1.12))
+				audio.sfx_merge()
+				if int(target.get("col", -1)) >= 0:
+					battle_board.spawn_damage_popup(tpos + Vector3(0, 0.3, 0), "✨ 초월 +%d!" % int(target["overfeed"]), Color("#ffd93d"), true)
+				hud.show_caption("✨ %s 초월 +%d! 전 스탯 +12%%!" % [str(target["name"]), int(target["overfeed"])])
+
+func _inherit_imprints(target: Dictionary, sac: Dictionary) -> String:
+	var max_slots := 4 if int(target["star"]) >= 3 else 3
+	var t_imps: Array = target.get("imprints", [])
+	var msg := ""
+	for s_imp: Dictionary in sac.get("imprints", []):
+		var sid := str(s_imp["id"])
+		var merged_imp := false
+		for ti: Dictionary in t_imps:
+			if str(ti["id"]) == sid:
+				if int(ti.get("lv", 1)) < 3:
+					ti["lv"] = int(ti.get("lv", 1)) + 1
+					msg = "각인 강화 [%s Lv.%d]" % [str(ti["name"]), int(ti["lv"])]
+				merged_imp = true
+				break
+		if not merged_imp and t_imps.size() < max_slots:
+			t_imps.append(s_imp.duplicate())
+			msg = "각인 계승 [%s]" % str(s_imp["name"])
+	target["imprints"] = t_imps
+	return msg
+
+func _absorb_sacrifice(target: Dictionary, sac: Dictionary) -> bool:
+	if target.is_empty() or sac.is_empty() or int(target["uid"]) == int(sac["uid"]):
+		return false
+	if bool(sac.get("locked", false)):
+		hud.show_caption("🔒 잠긴 유닛은 제물로 흡수할 수 없습니다!")
+		return false
+	bench.erase(sac)
+	battle_board.board_units.erase(sac)
+	var same_fam := str(target.get("family", "")) == str(sac.get("family", ""))
+	var base_xp := 35 if int(sac["star"]) >= 2 else (15 if same_fam else 10)
+	var imp_msg := _inherit_imprints(target, sac)
+	_grant_xp_and_check_evo(target, base_xp)
+	var extra := (" · " + imp_msg) if imp_msg != "" else ""
+	hud.show_caption("🍽️ %s이(가) %s 흡수! (+%d XP%s)" % [str(target["name"]), str(sac["name"]), base_xp, extra])
+	return true
+
+func _on_absorb_all_pressed(target_uid: int) -> void:
+	var target := _find_unit_by_uid(target_uid)
+	if target.is_empty():
+		return
+	absorb_mode = false
+	var sacs: Array[Dictionary] = []
+	for u: Dictionary in bench:
+		if int(u["uid"]) != target_uid and int(u["star"]) == 1 and not bool(u.get("locked", false)):
+			sacs.append(u)
+	if sacs.is_empty():
+		hud.show_caption("대기석에 흡수할 잠금 해제된 1성 유닛이 없습니다.")
+		return
+	var total_xp := 0
+	var last_imp := ""
+	for s: Dictionary in sacs:
+		bench.erase(s)
+		var same_fam := str(target.get("family", "")) == str(s.get("family", ""))
+		total_xp += 15 if same_fam else 10
+		var im := _inherit_imprints(target, s)
+		if im != "":
+			last_imp = im
+	_grant_xp_and_check_evo(target, total_xp)
+	var extra := (" · " + last_imp) if last_imp != "" else ""
+	hud.show_caption("⚡ 1성 %d기 일괄 흡수! (+%d XP%s)" % [sacs.size(), total_xp, extra])
+	_refresh_hud()
+
+func _open_evolution_modal(target: Dictionary, next_star: int) -> void:
+	pending_evo_uid = int(target["uid"])
+	var d := GameData.get_unit(str(target["id"]))
+	var choices: Array[Dictionary] = []
+	if next_star == 2:
+		var b2: Array = d.get("branches_2", [])
+		for cid: String in b2:
+			var cd := GameData.get_unit(cid)
+			choices.append({
+				"id": cid, "name": str(cd["name"]),
+				"tags_str": "/".join(cd["tags"]),
+				"desc": "%s (HP×%.1f · DPS×%.1f)" % [str(cd["desc"]), float(cd["hp_mult"]), float(cd["dps_mult"])]
+			})
+	else:
+		var b3: Array = d.get("branches_3", [])
+		for t3_id: String in b3:
+			var td := GameData.get_tier3_def(t3_id)
+			choices.append({
+				"id": t3_id, "name": str(td["name"]),
+				"tags_str": "/".join(target["tags"]),
+				"desc": "%s (HP×%.1f · DPS×%.1f)" % [str(td["desc"]), float(td["hp_mult"]), float(td["dps_mult"])]
+			})
+	if choices.is_empty():
+		pending_evo_uid = -1
+		return
+	hud.show_evolution(str(target["name"]), next_star, choices)
+
+func _on_evolution_chosen(choice_id: String) -> void:
+	hud.hide_evolution()
+	var target := _find_unit_by_uid(pending_evo_uid)
+	pending_evo_uid = -1
+	if target.is_empty():
+		return
+	var cur_star := int(target["star"])
+	if cur_star == 1:
+		var cd := GameData.get_unit(choice_id)
+		target["id"] = choice_id
+		target["name"] = str(cd["name"])
+		target["tags"] = cd["tags"]
+		target["skill"] = str(cd["skill"])
+		target["star"] = 2
+		target["xp_next"] = 80
+		target["max_hp"] = int(round(float(target["max_hp"]) * float(cd.get("hp_mult", 2.2))))
+		target["hp"] = target["max_hp"]
+		target["dps"] = int(round(float(target["dps"]) * float(cd.get("dps_mult", 2.2))))
+		target["pop_angle"] = -PI * 0.5
+	else:
+		var td := GameData.get_tier3_def(choice_id)
+		target["name"] = str(td["name"])
+		target["star"] = 3
+		target["xp_next"] = 50
+		target["max_hp"] = int(round(float(target["max_hp"]) * float(td.get("hp_mult", 2.3))))
+		target["hp"] = target["max_hp"]
+		target["dps"] = int(round(float(target["dps"]) * float(td.get("dps_mult", 2.3))))
+		target["crit_chance"] = float(target.get("crit_chance", 0.10)) + float(td.get("crit_bonus", 0.0))
+		target["lifesteal"] = float(target.get("lifesteal", 0.0)) + float(td.get("ls_bonus", 0.0))
+		target["atk_spd"] = float(target.get("atk_spd", 1.0)) + float(td.get("aspd_bonus", 0.0))
+		target["armor"] = int(target.get("armor", 0)) + int(td.get("armor_bonus", 0))
+		target["pop_angle"] = -PI * 0.5
+
+	battle_board.rebuild_unit_meshes()
+	battle_board.spawn_merge_effect(int(target.get("col", -1)), int(target.get("row", -1)), int(target["star"]), str(target["name"]))
+	hud.show_caption("⭐ %s %d성 전직 완료!" % [str(target["name"]), int(target["star"])])
+	_refresh_hud()
+
 func _on_bench_selected(uid: int) -> void:
 	selected_junk_idx = -1
+	if absorb_mode and inspected_uid != -1 and inspected_uid != uid:
+		var target := _find_unit_by_uid(inspected_uid)
+		var sac := _find_unit_by_uid(uid)
+		absorb_mode = false
+		_absorb_sacrifice(target, sac)
+		_refresh_hud()
+		return
+	absorb_mode = false
 	inspected_uid = uid
 	selected_bench_uid = -1 if selected_bench_uid == uid else uid
 	battle_board.highlight_tiles(phase == "deploy" and selected_bench_uid != -1)
@@ -749,6 +937,15 @@ func _toggle_mute() -> void:
 	audio.muted = not audio.muted
 	hud.btn_mute.text = "🔇 음소거" if audio.muted else "🔊 소리"
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
+		var in_claw := (phase == "claw" or phase == "emergency_claw")
+		if in_claw and not hud.shop_overlay.visible and not hud.evo_overlay.visible and not hud.end_overlay.visible:
+			get_viewport().set_input_as_handled()
+			if tilt_lock_timer <= 0.0 and not overtime_active:
+				if claw_rig.request_drop_or_brake():
+					audio.sfx_joystick_click()
+
 func _unhandled_input(event: InputEvent) -> void:
 	var in_claw := (phase == "claw" or phase == "emergency_claw")
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -830,9 +1027,8 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 			"rock": existing["max_hp"] = int(existing["max_hp"]) + 55; existing["hp"] = existing["max_hp"]
 			"can": existing["armor"] = int(existing["armor"]) + 4
 			"rubberduck": existing["atk_spd"] = float(existing["atk_spd"]) + 0.06
-		existing["xp"] = int(existing.get("xp", 0)) + 6
 		existing["pop_angle"] = -0.6
-		audio.sfx_pop()
+		_grant_xp_and_check_evo(existing, 6)
 		hud.show_caption("냠! %s에게 %s!" % [existing["name"], GameData.JUNK_TYPES[jk]["stat_text"]])
 		_refresh_hud()
 		return
@@ -863,7 +1059,6 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 		audio.sfx_pop()
 		battle_board.spawn_unbox_burst(col, row)
 		hud.show_caption("📦✨ %s 언박싱! 도트 영웅 팝업!" % u["name"])
-		_check_auto_merge()
 		battle_board.rebuild_unit_meshes()
 		_refresh_hud()
 
@@ -1004,5 +1199,5 @@ func _refresh_hud() -> void:
 		"bench": bench, "junk_bag": junk_bag,
 		"selected_bench_uid": selected_bench_uid, "selected_junk_idx": selected_junk_idx,
 		"syn_counts": _get_synergy_counts(), "upgrades": ups,
-		"inspected_unit": _find_unit_by_uid(inspected_uid)
+		"inspected_unit": _find_unit_by_uid(inspected_uid), "absorb_mode": absorb_mode
 	})

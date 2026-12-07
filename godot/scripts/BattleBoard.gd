@@ -632,18 +632,22 @@ func step_visuals(delta: float) -> void:
 		var pulse := 1.0 + sin(_tell_t * 16.0) * 0.14
 		_tell_marker.scale = Vector3(pulse, 1.0, pulse)
 
-func _has_imprint(u: Dictionary, imp_id: String) -> bool:
+func _imprint_lv(u: Dictionary, imp_id: String) -> int:
 	for imp: Dictionary in u.get("imprints", []):
 		if str(imp.get("id", "")) == imp_id:
-			return true
-	return false
+			return int(imp.get("lv", 1))
+	return 0
+
+func _has_imprint(u: Dictionary, imp_id: String) -> bool:
+	return _imprint_lv(u, imp_id) > 0
 
 func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false, is_skill: bool = false, attacker: Dictionary = {}, all_targets: Array[Dictionary] = []) -> void:
 	var final_dmg := dmg
 	if not attacker.is_empty():
 		if _has_imprint(attacker, "executioner") and float(target["hp"]) <= float(target["max_hp"]) * 0.35:
 			final_dmg = int(round(float(final_dmg) * 1.35))
-		var ls := float(attacker.get("lifesteal", 0.0)) + (0.10 if _has_imprint(attacker, "vampire") else 0.0)
+		var vamp_lv := _imprint_lv(attacker, "vampire")
+		var ls := float(attacker.get("lifesteal", 0.0)) + (0.05 + 0.05 * float(vamp_lv) if vamp_lv > 0 else 0.0)
 		if ls > 0.0 and int(attacker.get("hp", 0)) > 0:
 			var heal := maxi(1, int(round(float(final_dmg) * ls)))
 			attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + heal)
@@ -661,7 +665,7 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 	if is_crit:
 		feedback_requested.emit("medium", pos, "crit")
 		if not attacker.is_empty() and _has_imprint(attacker, "chain_bolt") and not all_targets.is_empty():
-			var bolt_dmg := maxi(4, int(round(float(final_dmg) * 0.40)))
+			var bolt_dmg := maxi(4, int(round(float(final_dmg) * (0.20 + 0.20 * float(_imprint_lv(attacker, "chain_bolt"))))))
 			for o: Dictionary in all_targets:
 				if o != target and int(o["hp"]) > 0 and Vector2(float(o["x"]) - float(target["x"]), float(o["z"]) - float(target["z"])).length() <= 1.6:
 					o["hp"] = int(o["hp"]) - bolt_dmg
