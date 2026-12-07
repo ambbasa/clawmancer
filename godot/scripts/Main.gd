@@ -99,9 +99,8 @@ func _setup_world() -> void:
 	key_light.light_color = Color("#ffe0a8")
 	key_light.light_energy = 1.35
 	key_light.shadow_enabled = true
-	key_light.position = Vector3(4, 11, 7)
-	key_light.look_at(Vector3.ZERO)
 	sub_vp.add_child(key_light)
+	key_light.look_at_from_position(Vector3(4, 11, 7), Vector3.ZERO)
 
 	var cab_lamp := OmniLight3D.new()
 	cab_lamp.light_color = Color("#ffd27d")
@@ -115,15 +114,102 @@ func _setup_world() -> void:
 	tm.size = Vector3(26, 0.5, 16)
 	table.mesh = tm
 	var tmat := StandardMaterial3D.new()
-	tmat.albedo_color = Color("#261d34")
-	tmat.roughness = 0.92
+	tmat.albedo_color = Color("#36253b")
+	tmat.roughness = 0.88
 	table.material_override = tmat
 	table.position = Vector3(0.8, -0.25, 0)
 	sub_vp.add_child(table)
 
+	_build_workshop_backdrop()
+
 	camera = Camera3D.new()
 	camera.fov = 42.0
 	sub_vp.add_child(camera)
+
+func _build_workshop_backdrop() -> void:
+	var room := Node3D.new()
+	room.name = "WorkshopBackdrop"
+	sub_vp.add_child(room)
+
+	var make_mat := func(col: Color, rough: float = 0.85, metal: float = 0.05, emit: Color = Color.BLACK) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.roughness = rough
+		m.metallic = metal
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		if emit != Color.BLACK:
+			m.emission_enabled = true
+			m.emission = emit
+			m.emission_energy_multiplier = 1.4
+		return m
+
+	var add_box := func(sz: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = sz
+		mi.mesh = bm
+		mi.material_override = mat
+		mi.position = pos
+		mi.rotation = rot
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		room.add_child(mi)
+		return mi
+
+	var wall_mat: Material = make_mat.call(Color("#1f1a33"), 0.92)
+	var wainscot_mat: Material = make_mat.call(Color("#472f38"), 0.85)
+	var wood_mat: Material = make_mat.call(Color("#5c3d3e"), 0.80)
+	var brass_mat: Material = make_mat.call(Color("#d4a359"), 0.35, 0.65)
+	var felt_mat: Material = make_mat.call(Color("#2a4d54"), 0.95)
+	var sky_mat: Material = make_mat.call(Color("#10172e"), 0.9, 0.0, Color("#18254a"))
+	var moon_mat: Material = make_mat.call(Color("#ffeaa7"), 0.3, 0.0, Color("#ffd166"))
+	var shade_mat: Material = make_mat.call(Color("#2b213a"), 0.7, 0.2)
+
+	# Back & Side Workshop Walls (keeps side-view -90° cozy and enclosed)
+	add_box.call(Vector3(24.0, 9.0, 0.3), Vector3(0.5, 4.3, -3.6), wall_mat)
+	add_box.call(Vector3(24.0, 1.4, 0.34), Vector3(0.5, 0.7, -3.56), wainscot_mat)
+	add_box.call(Vector3(24.0, 0.12, 0.38), Vector3(0.5, 1.42, -3.55), wood_mat)
+	add_box.call(Vector3(0.3, 9.0, 16.0), Vector3(-7.8, 4.3, 0.0), wall_mat)
+	add_box.call(Vector3(0.3, 9.0, 16.0), Vector3(9.2, 4.3, 0.0), wall_mat)
+
+	# Brass Front Counter Trim & Felt Battle Mat Runner
+	add_box.call(Vector3(17.0, 0.08, 0.12), Vector3(0.5, 0.02, 2.35), brass_mat)
+	add_box.call(Vector3(5.6, 0.02, 3.8), Vector3(2.1, 0.01, 0.0), felt_mat)
+
+	# Night Window with Crescent Moon & Stars
+	add_box.call(Vector3(2.2, 1.8, 0.08), Vector3(2.3, 2.85, -3.44), sky_mat)
+	add_box.call(Vector3(2.36, 0.12, 0.14), Vector3(2.3, 3.76, -3.42), wood_mat)
+	add_box.call(Vector3(2.36, 0.12, 0.14), Vector3(2.3, 1.94, -3.42), wood_mat)
+	add_box.call(Vector3(0.12, 1.9, 0.14), Vector3(1.18, 2.85, -3.42), wood_mat)
+	add_box.call(Vector3(0.12, 1.9, 0.14), Vector3(3.42, 2.85, -3.42), wood_mat)
+	add_box.call(Vector3(0.06, 1.8, 0.12), Vector3(2.3, 2.85, -3.40), wood_mat)
+	add_box.call(Vector3(2.2, 0.06, 0.12), Vector3(2.3, 2.85, -3.40), wood_mat)
+	add_box.call(Vector3(0.28, 0.28, 0.06), Vector3(2.75, 3.28, -3.38), moon_mat, Vector3(0, 0, 0.4))
+	for sp in [Vector2(1.65, 3.35), Vector2(1.9, 2.45), Vector2(3.05, 2.40)]:
+		add_box.call(Vector3(0.07, 0.07, 0.05), Vector3(sp.x, sp.y, -3.38), moon_mat, Vector3(0, 0, 0.78))
+
+	# 2-Tier Wooden Display Shelves + Miniature Toy Props
+	var toy_cols := [Color("#ff6b6b"), Color("#4ecdc4"), Color("#ffd93d"), Color("#a78bfa"), Color("#ff9f43")]
+	for sy in [2.15, 3.10]:
+		add_box.call(Vector3(4.6, 0.10, 0.48), Vector3(-2.3, sy, -3.22), wood_mat)
+		for bx in [-3.9, -0.7]:
+			add_box.call(Vector3(0.10, 0.28, 0.40), Vector3(bx, sy - 0.18, -3.26), brass_mat)
+		for i in range(5):
+			var tm_mat: Material = make_mat.call(toy_cols[(i + int(sy)) % toy_cols.size()], 0.75)
+			var sz_h := randf_range(0.24, 0.40)
+			add_box.call(Vector3(0.28, sz_h, 0.26), Vector3(-3.8 + float(i) * 0.72, sy + 0.05 + sz_h * 0.5, -3.20), tm_mat, Vector3(0, randf_range(-0.3, 0.3), 0))
+
+	# 2 Warm Pendant Lamps
+	for lx in [-2.6, 2.1]:
+		add_box.call(Vector3(0.04, 1.8, 0.04), Vector3(lx, 5.2, -0.8), brass_mat)
+		add_box.call(Vector3(0.55, 0.22, 0.55), Vector3(lx, 4.35, -0.8), shade_mat)
+		add_box.call(Vector3(0.20, 0.16, 0.20), Vector3(lx, 4.20, -0.8), moon_mat)
+		var pl := OmniLight3D.new()
+		pl.light_color = Color("#ffcf7d")
+		pl.light_energy = 1.35
+		pl.omni_range = 7.5
+		pl.position = Vector3(lx, 4.05, -0.7)
+		room.add_child(pl)
 
 func _setup_nodes() -> void:
 	audio = AudioSynth.new()
