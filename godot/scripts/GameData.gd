@@ -1,147 +1,140 @@
 class_name GameData
 extends RefCounted
 
-# 6 Base Families (Slotbound-inspired) with Branching 2-star & 3-star Class Evolution Trees
+# 6 Papercraft & Stationery Base Families (Origami Arcade x Shredder Corp)
 const UNITS: Array[Dictionary] = [
 	{
-		"id": "warrior", "name": "전사", "family": "warrior", "rarity": "common",
-		"tags": ["철벽", "성광"], "hp": 540, "dps": 12, "range": 1.40, "cd": 5.5, "skill": "taunt", "mass": 0.95,
-		"art_base": "knight",
-		"pal": {"armor": "#b8c4d4", "trim": "#e63946", "skin": "#f6d0b1", "hair": "#4a3022", "cape": "#c92a2a"},
+		"id": "warrior", "name": "박스 기사", "family": "warrior", "rarity": "common",
+		"tags": ["철벽", "성광"], "hp": 540, "dps": 12, "range": 1.35, "cd": 5.5, "skill": "taunt", "mass": 0.95,
+		"art_base": "box_knight",
+		"pal": {"armor": "#c89f72", "trim": "#e85d4a", "skin": "#f6efe2", "hair": "#5c3d2e", "cape": "#d94e4e"},
 		"branches_2": ["paladin", "berserker"]
 	},
 	{
-		"id": "archer", "name": "궁수", "family": "archer", "rarity": "common",
-		"tags": ["질풍"], "hp": 290, "dps": 18, "range": 4.60, "cd": 2.4, "skill": "triple", "mass": 0.88,
-		"art_base": "archer",
-		"pal": {"armor": "#388e3c", "trim": "#a5d6a7", "skin": "#f6d0b1", "hair": "#e9c46a", "cape": "#2d6a4f"},
+		"id": "archer", "name": "비행기 사수", "family": "archer", "rarity": "common",
+		"tags": ["질풍"], "hp": 290, "dps": 18, "range": 4.40, "cd": 2.4, "skill": "triple", "mass": 0.88,
+		"art_base": "glider_archer",
+		"pal": {"armor": "#3a9d78", "trim": "#f4b942", "skin": "#f6efe2", "hair": "#2b6cb0", "cape": "#2d7d5e"},
 		"branches_2": ["marksman", "trapper"]
 	},
 	{
-		"id": "spearman", "name": "창병", "family": "spearman", "rarity": "common",
-		"tags": ["철벽", "질풍"], "hp": 450, "dps": 14, "range": 1.80, "cd": 4.5, "skill": "reflect", "mass": 0.98,
-		"art_base": "lancer",
-		"pal": {"armor": "#5a8bbd", "trim": "#e0fbfc", "skin": "#f6d0b1", "hair": "#2b2d42", "cape": "#1d4e89"},
+		"id": "spearman", "name": "연필 창병", "family": "spearman", "rarity": "common",
+		"tags": ["철벽", "질풍"], "hp": 450, "dps": 14, "range": 1.75, "cd": 4.5, "skill": "reflect", "mass": 0.98,
+		"art_base": "pencil_lancer",
+		"pal": {"armor": "#4a78a8", "trim": "#ffd166", "skin": "#f6efe2", "hair": "#2b3a67", "cape": "#2d527c"},
 		"branches_2": ["dragoon", "sentinel"]
 	},
 	{
-		"id": "mage", "name": "마법사", "family": "mage", "rarity": "rare",
-		"tags": ["화염", "비전"], "hp": 300, "dps": 21, "range": 3.85, "cd": 3.0, "skill": "aoe", "mass": 1.12,
-		"art_base": "pyro",
-		"pal": {"armor": "#6c3baa", "trim": "#ff9f1c", "skin": "#f6d0b1", "hair": "#ff595e", "cape": "#4a1c7a"},
+		"id": "mage", "name": "잉크 마법사", "family": "mage", "rarity": "rare",
+		"tags": ["화염", "비전"], "hp": 300, "dps": 21, "range": 3.75, "cd": 3.0, "skill": "aoe", "mass": 1.12,
+		"art_base": "ink_mage",
+		"pal": {"armor": "#6b4c9a", "trim": "#ff9f43", "skin": "#f6efe2", "hair": "#e85d4a", "cape": "#493170"},
 		"branches_2": ["pyromancer", "necromancer"]
 	},
 	{
-		"id": "cavalry", "name": "기병", "family": "cavalry", "rarity": "rare",
-		"tags": ["성광", "기계"], "hp": 490, "dps": 15, "range": 1.65, "cd": 4.8, "skill": "shield", "mass": 1.18,
-		"art_base": "paladin",
-		"pal": {"armor": "#f4c95d", "trim": "#fff3b0", "skin": "#f6d0b1", "hair": "#d4a373", "cape": "#2b6cb0"},
+		"id": "cavalry", "name": "종이말 기병", "family": "cavalry", "rarity": "rare",
+		"tags": ["성광", "기계"], "hp": 490, "dps": 15, "range": 1.60, "cd": 4.8, "skill": "shield", "mass": 1.18,
+		"art_base": "origami_rider",
+		"pal": {"armor": "#f4b942", "trim": "#fff3b0", "skin": "#f6efe2", "hair": "#b87b35", "cape": "#2b6cb0"},
 		"branches_2": ["lancer_knight", "clockwork"]
 	},
 	{
-		"id": "duelist", "name": "결투가", "family": "duelist", "rarity": "epic",
-		"tags": ["암흑", "질풍"], "hp": 330, "dps": 22, "range": 1.50, "cd": 3.4, "skill": "knockback", "mass": 1.24,
-		"art_base": "rogue",
-		"pal": {"armor": "#2f2c3d", "trim": "#4ecdc4", "skin": "#f6d0b1", "hair": "#1d1b26", "cape": "#1c7c7d"},
+		"id": "duelist", "name": "가위 결투가", "family": "duelist", "rarity": "epic",
+		"tags": ["암흑", "질풍"], "hp": 330, "dps": 22, "range": 1.45, "cd": 3.4, "skill": "knockback", "mass": 1.24,
+		"art_base": "scissor_duelist",
+		"pal": {"armor": "#2f3548", "trim": "#2ec4b6", "skin": "#f6efe2", "hair": "#1c2030", "cape": "#1f7a7a"},
 		"branches_2": ["assassin", "blademaster"]
 	},
 ]
 
-# Branching 2-star (Tier 2) & 3-star (Tier 3) Class Evolutions
+# Branching 2-star Blueprint Evolutions (전개도 선택)
 const CLASS_EVOLUTIONS: Dictionary = {
-	# Warrior branches
 	"paladin": {
-		"id": "paladin", "name": "성기사", "family": "warrior", "tier": 2,
-		"tags": ["성광", "철벽"], "skill": "shield", "desc": "강력한 성광 방어막 + 전열 수호",
-		"hp_mult": 2.4, "dps_mult": 2.0, "art_base": "paladin",
-		"pal": {"armor": "#f4c95d", "trim": "#fff3b0", "skin": "#f6d0b1", "hair": "#d4a373", "cape": "#2b6cb0"},
+		"id": "paladin", "name": "골판지 성기사", "family": "warrior", "tier": 2,
+		"tags": ["성광", "철벽"], "skill": "shield", "desc": "금박 스티커 방벽 + 전열 수호",
+		"hp_mult": 2.4, "dps_mult": 2.0, "art_base": "box_knight",
+		"pal": {"armor": "#f4c95d", "trim": "#fff3b0", "skin": "#f6efe2", "hair": "#c89f72", "cape": "#2b6cb0"},
 		"branches_3": ["seraph_guard", "veil_judge"]
 	},
 	"berserker": {
-		"id": "berserker", "name": "광전사", "family": "warrior", "tier": 2,
-		"tags": ["화염", "암흑"], "skill": "knockback", "desc": "흡혈 광폭화 + 강력한 일격",
-		"hp_mult": 2.1, "dps_mult": 2.6, "art_base": "knight",
-		"pal": {"armor": "#6b1d2f", "trim": "#ff595e", "skin": "#f6d0b1", "hair": "#2b1218", "cape": "#a4161a"},
+		"id": "berserker", "name": "찢어진 광전사", "family": "warrior", "tier": 2,
+		"tags": ["화염", "암흑"], "skill": "knockback", "desc": "붉은 색종이 광폭 + 톱니 일격",
+		"hp_mult": 2.1, "dps_mult": 2.6, "art_base": "box_knight",
+		"pal": {"armor": "#7f2336", "trim": "#ff595e", "skin": "#f6efe2", "hair": "#3a151c", "cape": "#b52328"},
 		"branches_3": ["blood_warlord", "doom_reaver"]
 	},
-	# Archer branches
 	"marksman": {
-		"id": "marksman", "name": "명사수", "family": "archer", "tier": 2,
-		"tags": ["질풍", "기계"], "skill": "pierce", "desc": "장거리 관통 저격 + 치명타 특화",
-		"hp_mult": 2.0, "dps_mult": 2.5, "art_base": "musketeer",
-		"pal": {"armor": "#3b4f78", "trim": "#ffd166", "skin": "#f6d0b1", "hair": "#3d2618", "cape": "#d62828"},
+		"id": "marksman", "name": "제트 스나이퍼", "family": "archer", "tier": 2,
+		"tags": ["질풍", "기계"], "skill": "pierce", "desc": "초고속 종이비행기 관통 저격",
+		"hp_mult": 2.0, "dps_mult": 2.5, "art_base": "glider_archer",
+		"pal": {"armor": "#3b4f78", "trim": "#ffd166", "skin": "#f6efe2", "hair": "#2b3a67", "cape": "#d62828"},
 		"branches_3": ["sniper_lord", "star_archer"]
 	},
 	"trapper": {
-		"id": "trapper", "name": "사냥꾼", "family": "archer", "tier": 2,
-		"tags": ["질풍", "빙결"], "skill": "triple", "desc": "부채꼴 3연사 + 빙결 둔화",
-		"hp_mult": 2.2, "dps_mult": 2.3, "art_base": "archer",
-		"pal": {"armor": "#2c6e73", "trim": "#90e0ef", "skin": "#f6d0b1", "hair": "#e9c46a", "cape": "#1d4e56"},
+		"id": "trapper", "name": "종이학 사냥꾼", "family": "archer", "tier": 2,
+		"tags": ["질풍", "빙결"], "skill": "triple", "desc": "종이학 3연사 부채꼴 + 빙결 둔화",
+		"hp_mult": 2.2, "dps_mult": 2.3, "art_base": "glider_archer",
+		"pal": {"armor": "#2c6e73", "trim": "#90e0ef", "skin": "#f6efe2", "hair": "#4895ef", "cape": "#1d4e56"},
 		"branches_3": ["frost_ranger", "tempest_hunter"]
 	},
-	# Spearman branches
 	"dragoon": {
-		"id": "dragoon", "name": "용기사", "family": "spearman", "tier": 2,
-		"tags": ["화염", "질풍"], "skill": "reflect", "desc": "화염 관통 찌르기 + 광역 반격",
-		"hp_mult": 2.2, "dps_mult": 2.45, "art_base": "lancer",
-		"pal": {"armor": "#9b2226", "trim": "#ffd166", "skin": "#f6d0b1", "hair": "#2b2d42", "cape": "#ae2012"},
+		"id": "dragoon", "name": "만년필 용기사", "family": "spearman", "tier": 2,
+		"tags": ["화염", "질풍"], "skill": "reflect", "desc": "황금 만년필 촉 + 붉은 잉크 관통",
+		"hp_mult": 2.2, "dps_mult": 2.45, "art_base": "pencil_lancer",
+		"pal": {"armor": "#9b2226", "trim": "#ffd166", "skin": "#f6efe2", "hair": "#2b2d42", "cape": "#ae2012"},
 		"branches_3": ["sky_dragoon", "inferno_lancer"]
 	},
 	"sentinel": {
-		"id": "sentinel", "name": "파수꾼", "family": "spearman", "tier": 2,
-		"tags": ["철벽", "빙결"], "skill": "taunt", "desc": "전열 고정 도발 + 빙결 방벽",
-		"hp_mult": 2.55, "dps_mult": 1.95, "art_base": "lancer",
-		"pal": {"armor": "#4a6fa5", "trim": "#caf0f8", "skin": "#f6d0b1", "hair": "#1b263b", "cape": "#274c77"},
+		"id": "sentinel", "name": "컴퍼스 파수꾼", "family": "spearman", "tier": 2,
+		"tags": ["철벽", "빙결"], "skill": "taunt", "desc": "쇠 컴퍼스 빙결 결계 + 도발",
+		"hp_mult": 2.55, "dps_mult": 1.95, "art_base": "pencil_lancer",
+		"pal": {"armor": "#4a6fa5", "trim": "#caf0f8", "skin": "#f6efe2", "hair": "#1b263b", "cape": "#274c77"},
 		"branches_3": ["glacier_warden", "iron_bastion"]
 	},
-	# Mage branches
 	"pyromancer": {
-		"id": "pyromancer", "name": "화염술사", "family": "mage", "tier": 2,
-		"tags": ["화염", "비전"], "skill": "aoe", "desc": "거대 화염구 폭발 광역 딜링",
-		"hp_mult": 2.0, "dps_mult": 2.55, "art_base": "pyro",
-		"pal": {"armor": "#7f1d1d", "trim": "#ff9f1c", "skin": "#f6d0b1", "hair": "#ff595e", "cape": "#991b1b"},
+		"id": "pyromancer", "name": "크레용 화염술사", "family": "mage", "tier": 2,
+		"tags": ["화염", "비전"], "skill": "aoe", "desc": "불타는 크레용 폭발 광역 딜링",
+		"hp_mult": 2.0, "dps_mult": 2.55, "art_base": "ink_mage",
+		"pal": {"armor": "#8c2323", "trim": "#ff9f1c", "skin": "#f6efe2", "hair": "#ff595e", "cape": "#b52b2b"},
 		"branches_3": ["solar_archmage", "meteor_sage"]
 	},
 	"necromancer": {
-		"id": "necromancer", "name": "강령술사", "family": "mage", "tier": 2,
-		"tags": ["암흑", "비전"], "skill": "buff", "desc": "암흑 가속 오라 + 영혼 흡수",
-		"hp_mult": 2.15, "dps_mult": 2.35, "art_base": "bard",
-		"pal": {"armor": "#2e1a47", "trim": "#9d4edd", "skin": "#e8dff5", "hair": "#5a189a", "cape": "#10002b"},
+		"id": "necromancer", "name": "먹물 강령술사", "family": "mage", "tier": 2,
+		"tags": ["암흑", "비전"], "skill": "buff", "desc": "먹물 오라 가속 + 영혼 수확",
+		"hp_mult": 2.15, "dps_mult": 2.35, "art_base": "ink_mage",
+		"pal": {"armor": "#2e1a47", "trim": "#b388ff", "skin": "#efe7f7", "hair": "#5a189a", "cape": "#1a0d2e"},
 		"branches_3": ["necro_lord", "lich_king"]
 	},
-	# Cavalry branches
 	"lancer_knight": {
-		"id": "lancer_knight", "name": "돌격기사", "family": "cavalry", "tier": 2,
-		"tags": ["성광", "화염"], "skill": "shield", "desc": "성광 돌진 방어막 + 반사",
-		"hp_mult": 2.45, "dps_mult": 2.2, "art_base": "paladin",
-		"pal": {"armor": "#e9c46a", "trim": "#ff6b6b", "skin": "#f6d0b1", "hair": "#d4a373", "cape": "#e76f51"},
+		"id": "lancer_knight", "name": "금박 태양기수", "family": "cavalry", "tier": 2,
+		"tags": ["성광", "화염"], "skill": "shield", "desc": "황금 화지 갑주 돌진 방벽",
+		"hp_mult": 2.45, "dps_mult": 2.2, "art_base": "origami_rider",
+		"pal": {"armor": "#e9c46a", "trim": "#ff6b6b", "skin": "#f6efe2", "hair": "#d4a373", "cape": "#e76f51"},
 		"branches_3": ["sun_cavalier", "dawn_breaker"]
 	},
 	"clockwork": {
-		"id": "clockwork", "name": "기계기수", "family": "cavalry", "tier": 2,
-		"tags": ["기계", "철벽"], "skill": "buff", "desc": "태엽 과충전 아군 전체 가속",
-		"hp_mult": 2.35, "dps_mult": 2.25, "art_base": "bard",
-		"pal": {"armor": "#5c677d", "trim": "#ffd166", "skin": "#f6d0b1", "hair": "#33415c", "cape": "#33415c"},
+		"id": "clockwork", "name": "태엽 종이탱크", "family": "cavalry", "tier": 2,
+		"tags": ["기계", "철벽"], "skill": "buff", "desc": "골판지 궤도 + 아군 전체 가속",
+		"hp_mult": 2.35, "dps_mult": 2.25, "art_base": "origami_rider",
+		"pal": {"armor": "#5c677d", "trim": "#ffd166", "skin": "#f6efe2", "hair": "#33415c", "cape": "#33415c"},
 		"branches_3": ["iron_chariot", "chrono_knight"]
 	},
-	# Duelist branches
 	"assassin": {
-		"id": "assassin", "name": "암살자", "family": "duelist", "tier": 2,
-		"tags": ["암흑", "기계"], "skill": "knockback", "desc": "치명타 급소 타격 + 강한 넉백",
-		"hp_mult": 2.0, "dps_mult": 2.65, "art_base": "rogue",
-		"pal": {"armor": "#1e1b2e", "trim": "#4ecdc4", "skin": "#f6d0b1", "hair": "#0f0d1a", "cape": "#115e59"},
+		"id": "assassin", "name": "커터칼 암살자", "family": "duelist", "tier": 2,
+		"tags": ["암흑", "기계"], "skill": "knockback", "desc": "날카로운 커터칼 급소 타격 + 넉백",
+		"hp_mult": 2.0, "dps_mult": 2.65, "art_base": "scissor_duelist",
+		"pal": {"armor": "#1e1b2e", "trim": "#4ecdc4", "skin": "#f6efe2", "hair": "#0f0d1a", "cape": "#115e59"},
 		"branches_3": ["phantom_blade", "night_reaper"]
 	},
 	"blademaster": {
-		"id": "blademaster", "name": "검성", "family": "duelist", "tier": 2,
-		"tags": ["질풍", "성광"], "skill": "reflect", "desc": "초고속 연격 + 칼날 폭풍",
-		"hp_mult": 2.2, "dps_mult": 2.55, "art_base": "knight",
-		"pal": {"armor": "#e2e8f0", "trim": "#38bdf8", "skin": "#f6d0b1", "hair": "#0f172a", "cape": "#0284c7"},
+		"id": "blademaster", "name": "종이바람 검성", "family": "duelist", "tier": 2,
+		"tags": ["질풍", "성광"], "skill": "reflect", "desc": "바람개비 칼날 폭풍 초고속 연격",
+		"hp_mult": 2.2, "dps_mult": 2.55, "art_base": "scissor_duelist",
+		"pal": {"armor": "#dce6f2", "trim": "#38bdf8", "skin": "#f6efe2", "hair": "#1e293b", "cape": "#0284c7"},
 		"branches_3": ["shadowless_sage", "celestial_blade"]
 	},
 }
 
-# 8 Faction Synergies (Slotbound-style: unique class count, no duplicate counting!)
 const SYNERGIES: Array[Dictionary] = [
 	{"tag": "성광", "desc": "2:쿨감14% 3:쿨감25% 4:개전가속+실드"},
 	{"tag": "철벽", "desc": "2:HP+16% 3:HP+30% 4:HP+46%"},
@@ -153,7 +146,6 @@ const SYNERGIES: Array[Dictionary] = [
 	{"tag": "기계", "desc": "2:방어+14% 3:방어+26% 4:방어+40%"},
 ]
 
-# Random Stats rolled on unit unboxing (Slotbound core variety)
 const RANDOM_STATS: Array[Dictionary] = [
 	{"id": "atk_pct", "label": "공격력 +%d%%", "min": 12, "max": 28, "rarity": "common"},
 	{"id": "aspd_pct", "label": "공격속도 +%d%%", "min": 10, "max": 24, "rarity": "common"},
@@ -164,27 +156,27 @@ const RANDOM_STATS: Array[Dictionary] = [
 	{"id": "lifesteal", "label": "흡혈 +%d%%", "min": 6, "max": 14, "rarity": "rare"},
 	{"id": "cdr_pct", "label": "스킬 쿨감 +%d%%", "min": 10, "max": 24, "rarity": "rare"},
 	{"id": "start_shield", "label": "개전 실드 +%d", "min": 80, "max": 180, "rarity": "rare"},
-	{"id": "xp_gain", "label": "흡수 XP 효율 +%d%%", "min": 20, "max": 40, "rarity": "epic"},
+	{"id": "xp_gain", "label": "덧접기 XP +%d%%", "min": 20, "max": 40, "rarity": "epic"},
 ]
 
-# Inheritable Unit Imprints (각인 — transferred/upgraded on Absorption!)
+# Wax Seals / Stamps (왁스 실링 — Inherited on Fold-Merge!)
 const IMPRINTS: Array[Dictionary] = [
-	{"id": "vampire", "name": "흡혈의 송곳니", "desc": "피해량의 10% 체력 회복", "color": "#ff595e"},
-	{"id": "chain_bolt", "name": "연쇄 번개", "desc": "치명타 시 주변 적에게 40% 추가 번개 피해", "color": "#4cc9f0"},
-	{"id": "executioner", "name": "처형자", "desc": "체력 35% 이하 적에게 피해 +35%", "color": "#f59e0b"},
-	{"id": "aegis_start", "name": "수호의 서약", "desc": "전투 시작 시 최대 HP의 22% 방어막 획득", "color": "#38bdf8"},
-	{"id": "soul_harvest", "name": "영혼 수확", "desc": "적 처치 시 이번 웨이브 공격력 +3 누적", "color": "#a78bfa"},
-	{"id": "thorns", "name": "가시 갑옷", "desc": "피격 시 공격자에게 25% 피해 반사", "color": "#51cf66"},
-	{"id": "swift_cast", "name": "속공 각인", "desc": "스킬 쿨다운 -18% 단축", "color": "#ffe66d"},
-	{"id": "heavy_blow", "name": "파쇄 타격", "desc": "공격 시 20% 확률로 적 0.5m 넉백", "color": "#ff9f43"},
-	{"id": "gold_touch", "name": "황금 손길", "desc": "적 처치 시 35% 확률로 코인 +2 추가", "color": "#ffd93d"},
-	{"id": "prism_aura", "name": "프리즘 공명", "desc": "모든 스탯 +15% (전설 각인)", "color": "#e879f9"},
+	{"id": "vampire", "name": "붉은 흡혈 인장", "desc": "피해량의 10% 체력 회복", "color": "#ff595e"},
+	{"id": "chain_bolt", "name": "정전기 번개 인장", "desc": "치명타 시 주변 적에게 40% 연쇄 피해", "color": "#4cc9f0"},
+	{"id": "executioner", "name": "재단사 가위 인장", "desc": "체력 35% 이하 적에게 피해 +35%", "color": "#f59e0b"},
+	{"id": "aegis_start", "name": "골판지 수호 인장", "desc": "전투 시작 시 최대 HP 22% 방어막", "color": "#38bdf8"},
+	{"id": "soul_harvest", "name": "먹물 수집 인장", "desc": "적 처치 시 이번 웨이브 공격력 +3", "color": "#a78bfa"},
+	{"id": "thorns", "name": "압정 가시 인장", "desc": "피격 시 공격자에게 25% 피해 반사", "color": "#51cf66"},
+	{"id": "swift_cast", "name": "종이바람 인장", "desc": "스킬 쿨다운 -18% 단축", "color": "#ffe66d"},
+	{"id": "heavy_blow", "name": "문진 파쇄 인장", "desc": "공격 시 20% 확률로 적 0.5m 넉백", "color": "#ff9f43"},
+	{"id": "gold_touch", "name": "금박 우표 인장", "desc": "적 처치 시 35% 확률로 코인 +2", "color": "#ffd93d"},
+	{"id": "prism_aura", "name": "홀로그램 특급 인장", "desc": "모든 스탯 +15% (전설 실링)", "color": "#e879f9"},
 ]
 
 const JUNK_TYPES: Dictionary = {
-	"rock": {"id": "rock", "name": "돌 블록", "mass": 2.1, "friction": 0.65, "stat_text": "HP +55 · XP +6"},
-	"can": {"id": "can", "name": "빈 캔", "mass": 0.75, "friction": 0.30, "stat_text": "방어 +4 · XP +6"},
-	"rubberduck": {"id": "rubberduck", "name": "고무오리", "mass": 0.85, "friction": 0.85, "stat_text": "공속 +6% · XP +6"},
+	"rock": {"id": "rock", "name": "지우개 블록", "mass": 2.1, "friction": 0.65, "stat_text": "HP +55 · XP +6"},
+	"can": {"id": "can", "name": "빈 풀통", "mass": 0.75, "friction": 0.30, "stat_text": "방어 +4 · XP +6"},
+	"rubberduck": {"id": "rubberduck", "name": "종이오리", "mass": 0.85, "friction": 0.85, "stat_text": "공속 +6% · XP +6"},
 }
 
 const CLAW_LEVELS: Array[Dictionary] = [
@@ -197,8 +189,8 @@ const CLAW_LEVELS: Array[Dictionary] = [
 
 const CLAW_MODS: Array[Dictionary] = [
 	{"id": "vr2_hold", "name": "홀드 전압 유지기 (VR2)", "cost": 45, "desc": "상승 중 유지 토크 0.62 → 0.88", "trade": "대가: 전력 과부하 없음"},
-	{"id": "rubber", "name": "고마찰 실리콘 골무", "cost": 40, "desc": "발 끝 마찰력 1.35 → 2.15", "trade": "대가: 꽝 소품도 잘 붙음"},
-	{"id": "l_hook", "name": "L자 갈고리 팁", "cost": 45, "desc": "모서리·종이 태그 고리 걸기 특화", "trade": "대가: 구형 캡슐 미끄러짐 주의"},
+	{"id": "rubber", "name": "고마찰 실리콘 골무", "cost": 40, "desc": "발 끝 마찰력 1.35 → 2.15", "trade": "대가: 문구 잡동사니도 잘 붙음"},
+	{"id": "l_hook", "name": "L자 갈고리 팁", "cost": 45, "desc": "종이 상자 모서리·태그 걸기 특화", "trade": "대가: 구형 캡슐 미끄러짐 주의"},
 	{"id": "stopper", "name": "천장 완충 스토퍼", "cost": 40, "desc": "상승 완료 '쿵' 충격 80% 감쇄", "trade": "대가: 감속 미세 증가"},
 	{"id": "damper", "name": "스윙 댐퍼", "cost": 40, "desc": "와이어 흔들림 댐핑 강화 (정밀 조준)", "trade": "대가: 스윙 폭 감소"},
 	{"id": "swivel", "name": "롱 와이어·회전 스위블", "cost": 40, "desc": "스윙 가속 및 회전 자유도 강화", "trade": "대가: 잔여 흔들림 증가"},
@@ -209,10 +201,10 @@ const CLAW_MODS: Array[Dictionary] = [
 
 const RELICS: Array[Dictionary] = [
 	{"id": "rail", "name": "늘어난 레일", "cost": 45, "desc": "뽑기 조준 시간 +4초"},
-	{"id": "sawdust", "name": "영양 톱밥", "cost": 40, "desc": "꽝 흡수 시 추가 보너스"},
-	{"id": "piggy", "name": "저금통", "cost": 50, "desc": "매 웨이브 시작 시 코인 +15"},
-	{"id": "shelf", "name": "진열대 확장", "cost": 40, "desc": "최대 배치 슬롯 8 → 10"},
-	{"id": "warranty", "name": "보증서", "cost": 55, "desc": "가게 치명타 1회 무효 + 부활"},
+	{"id": "sawdust", "name": "고급 아교풀", "cost": 40, "desc": "잡동사니 덧접기 시 추가 보너스"},
+	{"id": "piggy", "name": "종이 저금통", "cost": 50, "desc": "매 웨이브 시작 시 코인 +15"},
+	{"id": "shelf", "name": "커팅매트 확장", "cost": 40, "desc": "최대 배치 슬롯 8 → 10"},
+	{"id": "warranty", "name": "공방 보증서", "cost": 55, "desc": "공방 치명타 1회 무효 + 부활"},
 ]
 
 const WAVES: Array[Dictionary] = [
@@ -223,12 +215,40 @@ const WAVES: Array[Dictionary] = [
 	{"wave": 5, "count": 8, "hp": 145, "time": 55.0, "types": ["dust", "screw", "collector"], "boss": true, "judgement": false},
 ]
 
+# Shredder Corp (파쇄단) Enemies
 const ENEMY_DEFS: Dictionary = {
-	"dust": {"name": "먼지졸병", "hp_mult": 1.0, "spd": 0.78, "dmg": 10, "range": 0.65, "color": "#8d82a3", "skill": "none"},
-	"mold": {"name": "곰팡이방패", "hp_mult": 2.3, "spd": 0.45, "dmg": 14, "range": 0.65, "color": "#5c8a58", "skill": "tank"},
-	"screw": {"name": "태엽궁수", "hp_mult": 1.1, "spd": 0.60, "dmg": 12, "range": 2.6, "color": "#c46d4e", "skill": "ranged"},
-	"vac": {"name": "청소기사", "hp_mult": 2.5, "spd": 0.55, "dmg": 18, "range": 0.80, "color": "#e0566b", "skill": "knockback"},
-	"collector": {"name": "수거반원", "hp_mult": 1.6, "spd": 0.72, "dmg": 15, "range": 0.75, "color": "#475569", "skill": "grab"},
+	"dust": {"name": "지우개 찌꺼기", "hp_mult": 1.0, "spd": 0.78, "dmg": 10, "range": 0.65, "color": "#d8d2e1", "skill": "none"},
+	"mold": {"name": "박스테이프 병정", "hp_mult": 2.3, "spd": 0.45, "dmg": 14, "range": 0.65, "color": "#b07d4f", "skill": "tank"},
+	"screw": {"name": "스테이플러 궁수", "hp_mult": 1.1, "spd": 0.60, "dmg": 12, "range": 2.6, "color": "#d64550", "skill": "ranged"},
+	"vac": {"name": "쇠 문진 기사", "hp_mult": 2.5, "spd": 0.55, "dmg": 18, "range": 0.80, "color": "#4a5568", "skill": "knockback"},
+	"collector": {"name": "불독클립 수거원", "hp_mult": 1.6, "spd": 0.72, "dmg": 15, "range": 0.75, "color": "#2d3748", "skill": "grab"},
+}
+
+const TIER3_DEFS: Dictionary = {
+	"seraph_guard": {"name": "금박 세라핌 수호자", "desc": "절대 금박 방어막 + 체력 극대화", "hp_mult": 2.45, "dps_mult": 2.05},
+	"veil_judge": {"name": "금박 심판관", "desc": "성광 심판 폭딜 + 치명타 +12%", "hp_mult": 2.10, "dps_mult": 2.50, "crit_bonus": 0.12},
+	"blood_warlord": {"name": "붉은 화지 군주", "desc": "흡혈 +12% + 압도적 생존력", "hp_mult": 2.35, "dps_mult": 2.30, "ls_bonus": 0.12},
+	"doom_reaver": {"name": "파쇄의 사신", "desc": "광폭 치명 극대화 + 화력 폭발", "hp_mult": 1.95, "dps_mult": 2.75, "crit_bonus": 0.15},
+	"sniper_lord": {"name": "초음속 종이제트", "desc": "초정밀 치명타 +18% + 관통 저격", "hp_mult": 2.00, "dps_mult": 2.65, "crit_bonus": 0.18},
+	"star_archer": {"name": "금박 별빛 사수", "desc": "초고속 연사 + 공속 +28%", "hp_mult": 2.15, "dps_mult": 2.45, "aspd_bonus": 0.28},
+	"frost_ranger": {"name": "은박 종이학 레인저", "desc": "빙결 다중 사격 + 안정적 지속 딜", "hp_mult": 2.30, "dps_mult": 2.35},
+	"tempest_hunter": {"name": "폭풍 종이학 사냥꾼", "desc": "폭풍 연사 + 공속 +30%", "hp_mult": 2.05, "dps_mult": 2.55, "aspd_bonus": 0.30},
+	"sky_dragoon": {"name": "천공 황금만년필", "desc": "천공 창격 + 치명타 +14%", "hp_mult": 2.25, "dps_mult": 2.55, "crit_bonus": 0.14},
+	"inferno_lancer": {"name": "화염 잉크 창제", "desc": "화염 폭풍 찌르기 + 화력 극대화", "hp_mult": 2.10, "dps_mult": 2.65},
+	"glacier_warden": {"name": "빙하 컴퍼스 수호자", "desc": "난공불락 철벽 + HP 극대화", "hp_mult": 2.65, "dps_mult": 2.00},
+	"iron_bastion": {"name": "강철 제도 요새", "desc": "방어력 +18 + 전열 부동 탱킹", "hp_mult": 2.55, "dps_mult": 2.10, "armor_bonus": 18},
+	"solar_archmage": {"name": "태양 크레용 대마법사", "desc": "태양 폭발 광역 딜링 극대화", "hp_mult": 2.05, "dps_mult": 2.70},
+	"meteor_sage": {"name": "유성 파스텔 현자", "desc": "유성 낙하 + 치명타 +15%", "hp_mult": 2.00, "dps_mult": 2.60, "crit_bonus": 0.15},
+	"necro_lord": {"name": "먹물 네크로 로드", "desc": "먹물 군단 가속 + 흡혈 +10%", "hp_mult": 2.25, "dps_mult": 2.45, "ls_bonus": 0.10},
+	"lich_king": {"name": "만년먹물 리치 킹", "desc": "영혼 지배 + 공속 +25%", "hp_mult": 2.15, "dps_mult": 2.60, "aspd_bonus": 0.25},
+	"sun_cavalier": {"name": "금박 태양 기수", "desc": "황금 화지 돌진 방벽 + 균형 극대화", "hp_mult": 2.45, "dps_mult": 2.35},
+	"dawn_breaker": {"name": "여명 오리가미 기수", "desc": "여명 화염 일격 + 치명타 +14%", "hp_mult": 2.20, "dps_mult": 2.55, "crit_bonus": 0.14},
+	"iron_chariot": {"name": "골판지 강철 전차", "desc": "방어력 +16 + 강철 돌진", "hp_mult": 2.55, "dps_mult": 2.20, "armor_bonus": 16},
+	"chrono_knight": {"name": "태엽 시공 기수", "desc": "태엽 시공간 가속 + 공속 +30%", "hp_mult": 2.25, "dps_mult": 2.45, "aspd_bonus": 0.30},
+	"phantom_blade": {"name": "은빛 커터칼 검객", "desc": "그림자 급소 + 치명타 +20%", "hp_mult": 2.05, "dps_mult": 2.75, "crit_bonus": 0.20},
+	"night_reaper": {"name": "밤의 재단 사신", "desc": "흡혈 +14% + 암흑 처형", "hp_mult": 2.15, "dps_mult": 2.65, "ls_bonus": 0.14},
+	"shadowless_sage": {"name": "무영 바람개비 검제", "desc": "무영 초고속 연격 + 공속 +35%", "hp_mult": 2.15, "dps_mult": 2.60, "aspd_bonus": 0.35},
+	"celestial_blade": {"name": "천상 금박 검성", "desc": "성광 칼날 폭풍 + 치명타 +16%", "hp_mult": 2.25, "dps_mult": 2.65, "crit_bonus": 0.16},
 }
 
 static func get_unit(unit_id: String) -> Dictionary:
@@ -238,6 +258,9 @@ static func get_unit(unit_id: String) -> Dictionary:
 		if u["id"] == unit_id:
 			return u
 	return UNITS[0]
+
+static func get_tier3_def(t3_id: String) -> Dictionary:
+	return TIER3_DEFS.get(t3_id, {"name": t3_id, "desc": "금박 화지 3성 각성", "hp_mult": 2.3, "dps_mult": 2.3})
 
 static func get_imprint(imp_id: String) -> Dictionary:
 	for imp: Dictionary in IMPRINTS:
@@ -282,38 +305,8 @@ static func get_branch_preview(unit_id: String) -> String:
 		var names: Array[String] = []
 		for cid: String in b2:
 			names.append(str(get_unit(cid).get("name", cid)))
-		return "2성 분기: " + " / ".join(names)
+		return "2성 전개도: " + " / ".join(names)
 	var b3: Array = d.get("branches_3", [])
 	if not b3.is_empty():
-		return "3성 각성 가능"
-	return "최종 클래스"
-
-const TIER3_DEFS: Dictionary = {
-	"seraph_guard": {"name": "세라핌 수호자", "desc": "절대 성광 방어막 + 체력 극대화", "hp_mult": 2.45, "dps_mult": 2.05},
-	"veil_judge": {"name": "베일 심판관", "desc": "성광 심판 폭딜 + 치명타 +12%", "hp_mult": 2.10, "dps_mult": 2.50, "crit_bonus": 0.12},
-	"blood_warlord": {"name": "혈전 군주", "desc": "흡혈 +12% + 압도적 생존력", "hp_mult": 2.35, "dps_mult": 2.30, "ls_bonus": 0.12},
-	"doom_reaver": {"name": "파멸의 사신", "desc": "광폭 치명 극대화 + 화력 폭발", "hp_mult": 1.95, "dps_mult": 2.75, "crit_bonus": 0.15},
-	"sniper_lord": {"name": "스나이퍼 로드", "desc": "초정밀 치명타 +18% + 관통 저격", "hp_mult": 2.00, "dps_mult": 2.65, "crit_bonus": 0.18},
-	"star_archer": {"name": "별빛 사수", "desc": "초고속 연사 + 공속 +28%", "hp_mult": 2.15, "dps_mult": 2.45, "aspd_bonus": 0.28},
-	"frost_ranger": {"name": "빙결 레인저", "desc": "빙결 다중 사격 + 안정적 지속 딜", "hp_mult": 2.30, "dps_mult": 2.35},
-	"tempest_hunter": {"name": "폭풍 사냥꾼", "desc": "폭풍 연사 + 공속 +30%", "hp_mult": 2.05, "dps_mult": 2.55, "aspd_bonus": 0.30},
-	"sky_dragoon": {"name": "천공 창성", "desc": "천공 창격 + 치명타 +14%", "hp_mult": 2.25, "dps_mult": 2.55, "crit_bonus": 0.14},
-	"inferno_lancer": {"name": "화염 창제", "desc": "화염 폭풍 찌르기 + 화력 극대화", "hp_mult": 2.10, "dps_mult": 2.65},
-	"glacier_warden": {"name": "빙하 수호자", "desc": "난공불락 빙하 철벽 + HP 극대화", "hp_mult": 2.65, "dps_mult": 2.00},
-	"iron_bastion": {"name": "강철 요새", "desc": "방어력 +18 + 전열 부동 탱킹", "hp_mult": 2.55, "dps_mult": 2.10, "armor_bonus": 18},
-	"solar_archmage": {"name": "태양 대마법사", "desc": "태양 폭발 광역 딜링 극대화", "hp_mult": 2.05, "dps_mult": 2.70},
-	"meteor_sage": {"name": "유성 현자", "desc": "유성 낙하 + 치명타 +15%", "hp_mult": 2.00, "dps_mult": 2.60, "crit_bonus": 0.15},
-	"necro_lord": {"name": "네크로 로드", "desc": "암흑 군단 가속 + 흡혈 +10%", "hp_mult": 2.25, "dps_mult": 2.45, "ls_bonus": 0.10},
-	"lich_king": {"name": "리치 킹", "desc": "영혼 지배 + 공속 +25%", "hp_mult": 2.15, "dps_mult": 2.60, "aspd_bonus": 0.25},
-	"sun_cavalier": {"name": "태양 기수", "desc": "성광 돌진 방벽 + 균형 극대화", "hp_mult": 2.45, "dps_mult": 2.35},
-	"dawn_breaker": {"name": "여명 파괴자", "desc": "여명 화염 일격 + 치명타 +14%", "hp_mult": 2.20, "dps_mult": 2.55, "crit_bonus": 0.14},
-	"iron_chariot": {"name": "강철 전차", "desc": "방어력 +16 + 강철 돌진", "hp_mult": 2.55, "dps_mult": 2.20, "armor_bonus": 16},
-	"chrono_knight": {"name": "시공 기수", "desc": "태엽 시공간 가속 + 공속 +30%", "hp_mult": 2.25, "dps_mult": 2.45, "aspd_bonus": 0.30},
-	"phantom_blade": {"name": "환영 검객", "desc": "그림자 급소 + 치명타 +20%", "hp_mult": 2.05, "dps_mult": 2.75, "crit_bonus": 0.20},
-	"night_reaper": {"name": "밤의 사신", "desc": "흡혈 +14% + 암흑 처형", "hp_mult": 2.15, "dps_mult": 2.65, "ls_bonus": 0.14},
-	"shadowless_sage": {"name": "무영검제", "desc": "무영 초고속 연격 + 공속 +35%", "hp_mult": 2.15, "dps_mult": 2.60, "aspd_bonus": 0.35},
-	"celestial_blade": {"name": "천상 검성", "desc": "성광 칼날 폭풍 + 치명타 +16%", "hp_mult": 2.25, "dps_mult": 2.65, "crit_bonus": 0.16},
-}
-
-static func get_tier3_def(t3_id: String) -> Dictionary:
-	return TIER3_DEFS.get(t3_id, {"name": t3_id, "desc": "최종 3성 각성", "hp_mult": 2.3, "dps_mult": 2.3})
+		return "3성 금박 화지 각성 가능"
+	return "최종 금박 전개도"

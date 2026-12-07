@@ -6,7 +6,6 @@ signal reroll_pressed()
 signal skip_claw_pressed()
 signal start_battle_pressed()
 signal cam_mode_pressed()
-signal pixel_mode_pressed()
 signal feel_mode_pressed()
 signal speed_pressed()
 signal mute_pressed()
@@ -31,7 +30,6 @@ var lbl_caption: Label
 var lbl_boss: Label
 
 var btn_cam: Button
-var btn_pixel: Button
 var btn_feel: Button
 var btn_speed: Button
 var btn_mute: Button
@@ -103,10 +101,6 @@ func _build_ui() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(spacer)
-
-	btn_pixel = Button.new(); btn_pixel.text = "🎨 HD-2D"
-	btn_pixel.pressed.connect(func(): pixel_mode_pressed.emit())
-	th.add_child(btn_pixel)
 
 	btn_feel = Button.new(); btn_feel.text = "⚡ 연출:강"
 	btn_feel.pressed.connect(func(): feel_mode_pressed.emit())
@@ -192,7 +186,7 @@ func _build_ui() -> void:
 	sv.add_child(claw_box)
 
 	deploy_box = VBoxContainer.new(); deploy_box.visible = false
-	var dl := Label.new(); dl.text = "대기석 영웅 클릭 → 3×5 진열대 클릭!\n언박싱되며 2D 스탠디가 팝업됩니다."; dl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	var dl := Label.new(); dl.text = "대기석 영웅 클릭 → 초록 커팅매트 위 자유 배치!\n배치된 영웅은 마우스 드래그로 자유롭게 이동!"; dl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	deploy_box.add_child(dl)
 	btn_start_battle = Button.new(); btn_start_battle.text = "⚔️ 자동전투 시작!"
 	btn_start_battle.pressed.connect(func(): start_battle_pressed.emit())
@@ -200,7 +194,7 @@ func _build_ui() -> void:
 	sv.add_child(deploy_box)
 
 	battle_box = VBoxContainer.new(); battle_box.visible = false
-	var bl := Label.new(); bl.text = "종이 영웅들이 뽑기 기계를 수호 중!"
+	var bl := Label.new(); bl.text = "종이 영웅들이 파쇄단으로부터 공방을 수호 중!"
 	battle_box.add_child(bl)
 	sv.add_child(battle_box)
 
@@ -247,10 +241,10 @@ func _build_ui() -> void:
 	iv.add_child(insp_stats); iv.add_child(insp_opts); iv.add_child(insp_imprint); iv.add_child(insp_branch)
 	var arow := HBoxContainer.new()
 	arow.add_theme_constant_override("separation", 6)
-	btn_absorb_one = Button.new(); btn_absorb_one.text = "🍽️ 제물 먹이기"
+	btn_absorb_one = Button.new(); btn_absorb_one.text = "✂️ 덧접기(흡수)"
 	btn_absorb_one.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_absorb_one.pressed.connect(func(): absorb_mode_toggled.emit())
-	btn_absorb_all = Button.new(); btn_absorb_all.text = "⚡ 1성 일괄흡수"
+	btn_absorb_all = Button.new(); btn_absorb_all.text = "⚡ 1성 일괄덧접기"
 	btn_absorb_all.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_absorb_all.pressed.connect(func():
 		if _insp_uid != -1:
@@ -338,7 +332,7 @@ func _disable_button_focus(node: Node) -> void:
 
 func show_evolution(unit_name: String, target_star: int, choices: Array[Dictionary]) -> void:
 	evo_overlay.visible = true
-	evo_title_lbl.text = "✨ %s → %d성 분기 전직 선택!" % [unit_name, target_star]
+	evo_title_lbl.text = "📐 %s → %d성 전개도 선택!" % [unit_name, target_star]
 	for c in evo_choices_box.get_children():
 		c.queue_free()
 	for ch: Dictionary in choices:
@@ -455,10 +449,10 @@ func refresh(state: Dictionary) -> void:
 		for im: Dictionary in iu.get("imprints", []):
 			var lv := int(im.get("lv", 1))
 			imp_strs.append("[%s Lv.%d]" % [str(im["name"]), lv])
-		insp_imprint.text = "각인(%d): %s" % [imp_strs.size(), (" ".join(imp_strs) if not imp_strs.is_empty() else "없음")]
+		insp_imprint.text = "실링(%d): %s" % [imp_strs.size(), (" ".join(imp_strs) if not imp_strs.is_empty() else "없음")]
 		insp_branch.text = GameData.get_branch_preview(str(iu["id"]))
 		var abs_on := bool(state.get("absorb_mode", false))
-		btn_absorb_one.text = "🍽️ 대기석 클릭!(취소)" if abs_on else "🍽️ 제물 먹이기"
+		btn_absorb_one.text = "✂️ 대기석 클릭!(취소)" if abs_on else "✂️ 덧접기(흡수)"
 		btn_absorb_one.modulate = Color("#ff8787") if abs_on else Color.WHITE
 		var can_abs := (ph == "deploy" or ph == "claw")
 		btn_absorb_one.disabled = not can_abs
@@ -484,5 +478,5 @@ func hide_shop() -> void:
 
 func show_end(won: bool, wave: int) -> void:
 	end_overlay.visible = true
-	end_title_lbl.text = "🏆 종이 토이박스를 지켜냈습니다!" if won else "💀 수거반이 가게를 비웠습니다..."
-	end_desc_lbl.text = "Jolt 3D 물리 집게 & 2D 도트 영웅들과 5웨이브를 막아냈습니다!" if won else ("웨이브 %d에서 패배했습니다." % wave)
+	end_title_lbl.text = "🏆 오리가미 공방을 지켜냈습니다!" if won else "💀 파쇄단이 공방을 철거했습니다..."
+	end_desc_lbl.text = "3D 물리 집게 & 페이퍼크래프트 영웅들과 파쇄단을 막아냈습니다!" if won else ("웨이브 %d에서 패배했습니다." % wave)

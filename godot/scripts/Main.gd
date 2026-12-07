@@ -4,8 +4,6 @@ const BIN_CX := -2.9
 
 var vp_container: SubViewportContainer
 var sub_vp: SubViewport
-var pixel_shader_mat: ShaderMaterial
-var pixel_shrink := 1 # 1 = Crisp HD-2D, 3 = Retro 3x, 4 = Retro 4x
 var camera: Camera3D
 var claw_rig: ClawRig
 var battle_board: BattleBoard
@@ -51,6 +49,7 @@ var cam_target_y := 1.55
 var cam_parallax_yaw := 0.0
 var cam_parallax_pitch := 0.0
 var dragging_cam := false
+var dragging_unit_uid := -1
 
 # Game-feel state (trauma-based shake, overlap-safe hit-stop, accessibility toggles)
 var cam_trauma := 0.0
@@ -74,16 +73,9 @@ func _setup_world() -> void:
 	vp_container = SubViewportContainer.new()
 	vp_container.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vp_container.stretch = true
-	vp_container.stretch_shrink = pixel_shrink
-	vp_container.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	vp_container.stretch_shrink = 1
+	vp_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var sh := load("res://scripts/pixel_art.gdshader") as Shader
-	if sh != null:
-		pixel_shader_mat = ShaderMaterial.new()
-		pixel_shader_mat.shader = sh
-		pixel_shader_mat.set_shader_parameter("enabled", false)
-		vp_container.material = pixel_shader_mat
 	bg_layer.add_child(vp_container)
 
 	sub_vp = SubViewport.new()
@@ -254,7 +246,6 @@ func _setup_nodes() -> void:
 	hud.skip_claw_pressed.connect(_finish_claw_phase)
 	hud.start_battle_pressed.connect(_start_battle_phase)
 	hud.cam_mode_pressed.connect(_cycle_cam_mode)
-	hud.pixel_mode_pressed.connect(_cycle_pixel_mode)
 	hud.feel_mode_pressed.connect(_toggle_feel_mode)
 	hud.speed_pressed.connect(_toggle_speed)
 	hud.mute_pressed.connect(_toggle_mute)
@@ -330,7 +321,7 @@ func _create_unit(unit_id: String, star: int = 1) -> Dictionary:
 		"cdr": cdr, "start_shield": start_sh,
 		"random_stats": rstats, "imprints": [imp],
 		"xp": 0, "xp_next": 80 if star == 2 else 30, "locked": false,
-		"col": -1, "row": -1, "x": 0.0, "z": 0.0,
+		"col": -1, "row": -1, "x": 2.2, "z": 0.0, "home_x": 2.2, "home_z": 0.0,
 		"atk_t": 0.0, "skill_t": float(d["cd"]) * 0.5,
 		"shield": 0, "taunt_t": 0.0, "sealed_t": 0.0, "buff_t": 0.0,
 		"pop_angle": -PI * 0.5, "node": null
@@ -350,7 +341,7 @@ func _start_new_run() -> void:
 	_hit_stop_active = false
 	cam_trauma = 0.0
 	cam_zoom_punch = 0.0
-	selected_bench_uid = -1; selected_junk_idx = -1
+	selected_bench_uid = -1; selected_junk_idx = -1; dragging_unit_uid = -1; battle_board.set_drop_preview(false)
 	next_uid = 1
 
 	var shuf := GameData.SYNERGIES.duplicate()
@@ -360,7 +351,7 @@ func _start_new_run() -> void:
 	var starter := _create_unit("warrior", 1)
 	inspected_uid = int(starter["uid"])
 	next_uid += 1
-	starter["col"] = 3; starter["row"] = 1
+	starter["x"] = 2.6; starter["z"] = 0.0; starter["home_x"] = 2.6; starter["home_z"] = 0.0
 	battle_board.board_units.append(starter)
 	battle_board.rebuild_unit_meshes()
 	_start_claw_phase()
@@ -556,7 +547,7 @@ func _start_battle_phase() -> void:
 		hud.show_caption("진열대에 영웅을 최소 1기 배치하세요!")
 		return
 	phase = "battle"
-	selected_bench_uid = -1; selected_junk_idx = -1
+	selected_bench_uid = -1; selected_junk_idx = -1; dragging_unit_uid = -1; battle_board.set_drop_preview(false)
 	battle_board.highlight_tiles(false)
 	battle_board.start_wave(wave, _get_synergy_counts())
 	hud.show_caption("⚔️ 웨이브 %d 자동전투!" % wave)
@@ -684,7 +675,7 @@ func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
 	var gain := maxi(1, int(round(float(raw_xp) * xp_bonus)))
 	target["xp"] = int(target.get("xp", 0)) + gain
 	var tpos := Vector3(float(target.get("x", 1.8)), 0.50, float(target.get("z", 0.0)))
-	if int(target.get("col", -1)) >= 0:
+	if battle_board.board_units.has(target):
 		battle_board.spawn_ring_fx(Vector3(tpos.x, 0.32, tpos.z), Color(0.65, 0.92, 1.0, 0.85), 0.3, 1.5, 0.30, 0.4)
 		battle_board.spawn_damage_popup(tpos, "흡수! +%d XP" % gain, Color("#a5f3fc"), false)
 		target["sq_scale"] = Vector3(1.26, 0.76, 1.0)
@@ -708,7 +699,7 @@ func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
 				target["hp"] = target["max_hp"]
 				target["dps"] = int(round(float(target["dps"]) * 1.12))
 				audio.sfx_merge()
-				if int(target.get("col", -1)) >= 0:
+				if battle_board.board_units.has(target):
 					battle_board.spawn_damage_popup(tpos + Vector3(0, 0.3, 0), "✨ 초월 +%d!" % int(target["overfeed"]), Color("#ffd93d"), true)
 				hud.show_caption("✨ %s 초월 +%d! 전 스탯 +12%%!" % [str(target["name"]), int(target["overfeed"])])
 
@@ -835,7 +826,7 @@ func _on_evolution_chosen(choice_id: String) -> void:
 		target["pop_angle"] = -PI * 0.5
 
 	battle_board.rebuild_unit_meshes()
-	battle_board.spawn_merge_effect(int(target.get("col", -1)), int(target.get("row", -1)), int(target["star"]), str(target["name"]))
+	battle_board.spawn_merge_effect_at(Vector2(float(target.get("x", 2.0)), float(target.get("z", 0.0))), int(target["star"]), str(target["name"]))
 	hud.show_caption("⭐ %s %d성 전직 완료!" % [str(target["name"]), int(target["star"])])
 	_refresh_hud()
 
@@ -863,20 +854,6 @@ func _on_junk_selected(idx: int) -> void:
 func _cycle_cam_mode() -> void:
 	cam_mode = "all" if cam_mode == "auto" else "auto"
 	hud.btn_cam.text = "🎥 전체 디오라마" if cam_mode == "all" else "🎥 유리창 포커스"
-
-func _cycle_pixel_mode() -> void:
-	if pixel_shrink == 3:
-		pixel_shrink = 4
-		hud.btn_pixel.text = "🎨 도트 4×"
-	elif pixel_shrink == 4:
-		pixel_shrink = 1
-		hud.btn_pixel.text = "🎨 HD-2D"
-	else:
-		pixel_shrink = 3
-		hud.btn_pixel.text = "🎨 도트 3×"
-	vp_container.stretch_shrink = pixel_shrink
-	if pixel_shader_mat != null:
-		pixel_shader_mat.set_shader_parameter("enabled", pixel_shrink > 1)
 
 func _toggle_feel_mode() -> void:
 	reduce_motion = not reduce_motion
@@ -971,20 +948,42 @@ func _unhandled_input(event: InputEvent) -> void:
 				audio.sfx_joystick_click()
 			elif not in_claw:
 				dragging_cam = event.pressed
-		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			if in_claw:
-				var m_hit := _raycast_claw_bin_plane(event.position)
-				if bool(m_hit["inside"]) and tilt_lock_timer <= 0.0 and not overtime_active:
-					if claw_rig.request_drop_or_brake():
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				if in_claw:
+					var m_hit := _raycast_claw_bin_plane(event.position)
+					if bool(m_hit["inside"]) and tilt_lock_timer <= 0.0 and not overtime_active:
+						if claw_rig.request_drop_or_brake():
+							audio.sfx_joystick_click()
+				elif phase == "deploy" or phase == "battle":
+					_try_raycast_deploy(event.position)
+			else:
+				if dragging_unit_uid != -1:
+					var du := _find_unit_by_uid(dragging_unit_uid)
+					if not du.is_empty():
+						battle_board.resolve_unit_separation(du)
 						audio.sfx_joystick_click()
-			elif phase == "deploy" or phase == "battle":
-				_try_raycast_deploy(event.position)
-	elif event is InputEventMouseMotion and dragging_cam:
-		cam_yaw = clampf(cam_yaw - event.relative.x * 0.006, -0.85, 0.85)
-		cam_pitch = clampf(cam_pitch + event.relative.y * 0.005, 0.20, 1.20)
+					dragging_unit_uid = -1
+					battle_board.set_drop_preview(false)
+	elif event is InputEventMouseMotion:
+		if dragging_cam:
+			cam_yaw = clampf(cam_yaw - event.relative.x * 0.006, -0.85, 0.85)
+			cam_pitch = clampf(cam_pitch + event.relative.y * 0.005, 0.20, 1.20)
+		elif dragging_unit_uid != -1 and phase == "deploy":
+			var mpos := _raycast_cutting_mat(event.position)
+			if bool(mpos["hit"]):
+				var du := _find_unit_by_uid(dragging_unit_uid)
+				if not du.is_empty():
+					var p := battle_board.clamp_arena_pos(mpos["pos_xz"])
+					du["x"] = p.x; du["z"] = p.y
+					du["home_x"] = p.x; du["home_z"] = p.y
+					battle_board.set_drop_preview(true, p)
+		elif phase == "deploy" and selected_bench_uid != -1:
+			var mpos := _raycast_cutting_mat(event.position)
+			battle_board.set_drop_preview(bool(mpos["hit"]), mpos["pos_xz"])
 
 func _raycast_claw_bin_plane(screen_pos: Vector2) -> Dictionary:
-	var vp_pos := screen_pos / float(pixel_shrink)
+	var vp_pos := screen_pos
 	var from := camera.project_ray_origin(vp_pos)
 	var dir := camera.project_ray_normal(vp_pos)
 	if absf(dir.y) < 0.001:
@@ -999,27 +998,29 @@ func _raycast_claw_bin_plane(screen_pos: Vector2) -> Dictionary:
 	var inside := absf(lx) <= (ClawRig.BIN_W * 0.5 + 0.12) and absf(lz) <= (ClawRig.BIN_D * 0.5 + 0.12)
 	return {"inside": inside, "local_xz": Vector2(lx, lz)}
 
-func _try_raycast_deploy(screen_pos: Vector2) -> void:
-	var vp_pos := screen_pos / float(pixel_shrink)
-	var from := camera.project_ray_origin(vp_pos)
-	var to := from + camera.project_ray_normal(vp_pos) * 40.0
+func _raycast_cutting_mat(screen_pos: Vector2) -> Dictionary:
+	var from := camera.project_ray_origin(screen_pos)
+	var to := from + camera.project_ray_normal(screen_pos) * 40.0
 	var q := PhysicsRayQueryParameters3D.create(from, to, 8)
 	var res := sub_vp.world_3d.direct_space_state.intersect_ray(q)
 	if res.is_empty():
+		return {"hit": false, "pos_xz": Vector2.ZERO}
+	var hp: Vector3 = res["position"]
+	return {"hit": true, "pos_xz": Vector2(hp.x, hp.z)}
+
+func _try_raycast_deploy(screen_pos: Vector2) -> void:
+	var mhit := _raycast_cutting_mat(screen_pos)
+	if not bool(mhit["hit"]):
 		return
-	var col := int(res["collider"].get_meta("col"))
-	var row := int(res["collider"].get_meta("row"))
-	var existing: Dictionary = {}
-	for u in battle_board.board_units:
-		if int(u["col"]) == col and int(u["row"]) == row:
-			existing = u
-			break
+	var click_xz: Vector2 = battle_board.clamp_arena_pos(mhit["pos_xz"])
+	var existing: Dictionary = battle_board.find_unit_near(click_xz, 0.56)
 
 	if not existing.is_empty():
 		inspected_uid = int(existing["uid"])
 	if phase != "deploy":
 		_refresh_hud()
 		return
+
 	if selected_junk_idx != -1 and not existing.is_empty():
 		var jk: String = junk_bag.pop_at(selected_junk_idx)
 		selected_junk_idx = -1
@@ -1029,13 +1030,10 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 			"rubberduck": existing["atk_spd"] = float(existing["atk_spd"]) + 0.06
 		existing["pop_angle"] = -0.6
 		_grant_xp_and_check_evo(existing, 6)
-		hud.show_caption("냠! %s에게 %s!" % [existing["name"], GameData.JUNK_TYPES[jk]["stat_text"]])
+		hud.show_caption("✂️ 덧대기! %s에게 %s!" % [existing["name"], GameData.JUNK_TYPES[jk]["stat_text"]])
 		_refresh_hud()
 		return
 
-	if selected_bench_uid == -1:
-		_refresh_hud()
-		return
 	if selected_bench_uid != -1:
 		var bidx := -1
 		for i in range(bench.size()):
@@ -1045,21 +1043,29 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 		if bidx == -1:
 			return
 		var max_board := 10 if relics.has("shelf") else 8
-		if existing.is_empty() and battle_board.board_units.size() >= max_board:
-			hud.show_caption("최대 배치 도달!")
+		if battle_board.board_units.size() >= max_board:
+			hud.show_caption("최대 배치(%d기) 도달!" % max_board)
 			return
 		var u: Dictionary = bench.pop_at(bidx)
-		if not existing.is_empty():
-			battle_board.board_units.erase(existing)
-			bench.append(existing)
-		u["col"] = col; u["row"] = row; u["pop_angle"] = -PI * 0.5
+		u["x"] = click_xz.x; u["z"] = click_xz.y
+		u["home_x"] = click_xz.x; u["home_z"] = click_xz.y
+		u["pop_angle"] = -PI * 0.5
 		battle_board.board_units.append(u)
+		battle_board.resolve_unit_separation(u)
+		inspected_uid = int(u["uid"])
 		selected_bench_uid = -1
 		battle_board.highlight_tiles(false)
+		battle_board.set_drop_preview(false)
 		audio.sfx_pop()
-		battle_board.spawn_unbox_burst(col, row)
-		hud.show_caption("📦✨ %s 언박싱! 도트 영웅 팝업!" % u["name"])
+		battle_board.spawn_unbox_burst_at(Vector2(float(u["x"]), float(u["z"])))
+		hud.show_caption("📦✂️ %s 언박싱! 종이 인형 팝업!" % u["name"])
 		battle_board.rebuild_unit_meshes()
+		_refresh_hud()
+		return
+
+	if not existing.is_empty():
+		dragging_unit_uid = int(existing["uid"])
+		battle_board.set_drop_preview(true, Vector2(float(existing["x"]), float(existing["z"])))
 		_refresh_hud()
 
 func _physics_process(delta: float) -> void:
