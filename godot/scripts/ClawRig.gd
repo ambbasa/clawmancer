@@ -10,14 +10,14 @@ signal ceiling_thud(intensity: float)
 signal prize_impacted(mat_kind: String, strength: float)
 signal chute_flashed()
 
-const BIN_W := 3.2
-const BIN_D := 2.8
-const BIN_H := 3.55
+const BIN_W := 2.45
+const BIN_D := 2.20
+const BIN_H := 3.35
 const CEILING_Y := BIN_H - 0.14
 const MIN_CABLE_LEN := 0.28
-const MAX_CABLE_LEN := 2.88
+const MAX_CABLE_LEN := 2.68
 const CABLE_SEGS := 8
-const CHUTE_POS := Vector3(1.10, CEILING_Y, 0.92)
+const CHUTE_POS := Vector3(0.82, CEILING_Y, 0.70)
 
 var claw_state: String = "idle" # idle, descending, closing, ascending, to_chute, releasing
 var trolley_pos := Vector3(-0.3, CEILING_Y, 0.0)
@@ -123,8 +123,8 @@ func _build_cabinet() -> void:
 	var tick_mat := _make_std_mat(Color("#d8d0e8"), 0.35, 0.6)
 
 	# Floor (leaving open drop hole at front-right chute!)
-	_add_static_box(cabinet_visual, Vector3(2.22, 0.16, BIN_D), Vector3(-0.49, 0.08, 0.0), floor_mat)
-	_add_static_box(cabinet_visual, Vector3(0.98, 0.16, 1.86), Vector3(1.11, 0.08, -0.47), floor_mat)
+	_add_static_box(cabinet_visual, Vector3(1.645, 0.16, BIN_D), Vector3(-0.4025, 0.08, 0.0), floor_mat)
+	_add_static_box(cabinet_visual, Vector3(0.805, 0.16, 1.40), Vector3(0.8225, 0.08, -0.40), floor_mat)
 
 	# 4 Corner Pillars
 	for sx in [-1.0, 1.0]:
@@ -226,44 +226,44 @@ func _build_cabinet() -> void:
 			tick.position = Vector3(sx * (BIN_W * 0.5 - 0.10), CEILING_Y + 0.06, tz)
 			cabinet_visual.add_child(tick)
 
-	# Chute Partition Walls (taller Layer 1 acrylic walls: top at y = 1.34)
-	_add_static_box(cabinet_visual, Vector3(0.08, 1.18, 0.96), Vector3(0.60, 0.75, 0.92), chute_mat, 1, true, false)
-	_add_static_box(cabinet_visual, Vector3(1.00, 1.18, 0.08), Vector3(1.10, 0.75, 0.44), chute_mat, 1, true, false)
+	# Chute Partition Walls (taller Layer 1 acrylic walls: top at y = 1.18)
+	_add_static_box(cabinet_visual, Vector3(0.07, 1.02, 0.84), Vector3(0.40, 0.67, 0.68), chute_mat, 1, true, false)
+	_add_static_box(cabinet_visual, Vector3(0.84, 1.02, 0.07), Vector3(0.82, 0.67, 0.28), chute_mat, 1, true, false)
 
 	var edge1 := MeshInstance3D.new()
 	var e1m := BoxMesh.new()
-	e1m.size = Vector3(0.09, 0.035, 0.97)
+	e1m.size = Vector3(0.08, 0.03, 0.85)
 	edge1.mesh = e1m
 	edge1.material_override = chute_edge_mat
-	edge1.position = Vector3(0.60, 1.35, 0.92)
+	edge1.position = Vector3(0.40, 1.19, 0.68)
 	cabinet_visual.add_child(edge1)
 
 	var edge2 := MeshInstance3D.new()
 	var e2m := BoxMesh.new()
-	e2m.size = Vector3(1.01, 0.035, 0.09)
+	e2m.size = Vector3(0.85, 0.03, 0.08)
 	edge2.mesh = e2m
 	edge2.material_override = chute_edge_mat
-	edge2.position = Vector3(1.10, 1.35, 0.44)
+	edge2.position = Vector3(0.82, 1.19, 0.28)
 	cabinet_visual.add_child(edge2)
 
 	# Chute IR Sensor LED
 	chute_led_mat = _make_std_mat(Color("#2a6f68"), 0.3, 0.1, 1.0, Color("#103c38"))
 	chute_led = MeshInstance3D.new()
 	var clm := BoxMesh.new()
-	clm.size = Vector3(0.14, 0.06, 0.06)
+	clm.size = Vector3(0.12, 0.05, 0.05)
 	chute_led.mesh = clm
 	chute_led.material_override = chute_led_mat
-	chute_led.position = Vector3(0.60, 1.37, 0.44)
+	chute_led.position = Vector3(0.40, 1.21, 0.28)
 	cabinet_visual.add_child(chute_led)
 
 	# Chute Sensor Area3D below the open chute hole
 	var chute_area := Area3D.new()
-	chute_area.position = Vector3(1.10, -0.30, 0.92)
+	chute_area.position = Vector3(0.82, -0.30, 0.70)
 	chute_area.collision_layer = 0
 	chute_area.collision_mask = 2
 	var cshape := CollisionShape3D.new()
 	var cbox := BoxShape3D.new()
-	cbox.size = Vector3(0.95, 0.80, 0.95)
+	cbox.size = Vector3(0.76, 0.80, 0.76)
 	cshape.shape = cbox
 	chute_area.add_child(cshape)
 	chute_area.body_entered.connect(_on_chute_body_entered)
@@ -386,10 +386,10 @@ func _build_claw_assembly() -> void:
 		# 1. Upper curved arm
 		var upper_col := CollisionShape3D.new()
 		var upper_sh := BoxShape3D.new()
-		upper_sh.size = Vector3(0.052, 0.34, 0.058)
+		upper_sh.size = Vector3(0.052, 0.36, 0.058)
 		upper_col.shape = upper_sh
-		upper_col.position = Vector3(0.11, -0.14, 0)
-		upper_col.rotation.z = deg_to_rad(36.0)
+		upper_col.position = Vector3(0.125, -0.15, 0)
+		upper_col.rotation.z = deg_to_rad(38.0)
 		prong.add_child(upper_col)
 
 		var upper_mi := MeshInstance3D.new()
@@ -403,9 +403,9 @@ func _build_claw_assembly() -> void:
 		# 2. Lower inward hook
 		var lower_col := CollisionShape3D.new()
 		var lower_sh := BoxShape3D.new()
-		lower_sh.size = Vector3(0.048, 0.28, 0.052)
+		lower_sh.size = Vector3(0.048, 0.30, 0.052)
 		lower_col.shape = lower_sh
-		lower_col.position = Vector3(0.15, -0.39, 0)
+		lower_col.position = Vector3(0.165, -0.41, 0)
 		lower_col.rotation.z = deg_to_rad(-28.0)
 		prong.add_child(lower_col)
 
@@ -420,15 +420,15 @@ func _build_claw_assembly() -> void:
 		# 3. Rubber Thimble Grip Tip
 		var tip_col := CollisionShape3D.new()
 		var tip_sh := SphereShape3D.new()
-		tip_sh.radius = 0.046
+		tip_sh.radius = 0.048
 		tip_col.shape = tip_sh
-		tip_col.position = Vector3(0.09, -0.52, 0)
+		tip_col.position = Vector3(0.10, -0.56, 0)
 		prong.add_child(tip_col)
 
 		var tip_mi := MeshInstance3D.new()
 		var tip_sm := SphereMesh.new()
-		tip_sm.radius = 0.046
-		tip_sm.height = 0.092
+		tip_sm.radius = 0.048
+		tip_sm.height = 0.096
 		tip_mi.mesh = tip_sm
 		tip_mi.material_override = rubber_vis_mat
 		tip_mi.position = tip_col.position
@@ -439,7 +439,7 @@ func _build_claw_assembly() -> void:
 		var hook_sh := BoxShape3D.new()
 		hook_sh.size = Vector3(0.09, 0.026, 0.036)
 		hook_col.shape = hook_sh
-		hook_col.position = Vector3(0.045, -0.53, 0)
+		hook_col.position = Vector3(0.055, -0.57, 0)
 		hook_col.rotation.z = deg_to_rad(-12.0)
 		hook_col.disabled = not has_l_hook
 		prong.add_child(hook_col)
@@ -465,8 +465,8 @@ func _build_claw_assembly() -> void:
 		hinge.node_b = prong.get_path()
 		hinge.exclude_nodes_from_collision = true
 		hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(-14.0))
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(46.0))
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(-16.0))
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(52.0))
 		hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
 		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.2)
 		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 0.9)
@@ -615,13 +615,13 @@ func spawn_prize_box(sp: Dictionary, idx: int, high_drop: bool = false) -> void:
 		mat_kind = "box"
 		_build_box_prize(rb, sp)
 
-	# Natural 2-layer spawn positions (avoiding the front-right chute!)
-	var rx := randf_range(-1.20, 1.05)
-	var rz := randf_range(-1.02, 0.92)
-	if rx > 0.34 and rz > 0.22:
-		rx = randf_range(-1.18, 0.24)
+	# Dense 3-layer piled spawn positions inside compact bin (avoiding front-right chute!)
+	var rx := randf_range(-0.92, 0.82)
+	var rz := randf_range(-0.78, 0.72)
+	if rx > 0.16 and rz > 0.06:
+		rx = randf_range(-0.92, 0.14)
 	var lgroup := int(sp.get("layer_group", idx / 7))
-	var ry := (2.25 + float(lgroup) * 0.55 + randf() * 0.22) if high_drop else (0.48 + float(lgroup) * 0.52 + (float(idx % 6) * 0.05) + randf() * 0.10)
+	var ry := (1.85 + float(lgroup) * 0.45 + randf() * 0.15) if high_drop else (0.38 + float(lgroup) * 0.42 + float(idx % 5) * 0.07 + randf() * 0.06)
 	rb.position = Vector3(rx, ry, rz)
 	rb.rotation = Vector3(randf_range(-0.45, 0.45), randf_range(0.0, TAU), randf_range(-0.45, 0.45))
 
@@ -764,15 +764,15 @@ func _build_plush_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 		vis_root.add_child(tmi)
 
 func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
-	var size := Vector3(0.54, 0.66, 0.30)
+	var size := Vector3(0.36, 0.44, 0.22)
 	if sp["kind"] == "tag_hazard":
-		size = Vector3(0.48, 0.48, 0.36)
+		size = Vector3(0.34, 0.34, 0.24)
 	elif str(sp.get("rarity", "rare")) == "epic":
-		size = Vector3(0.58, 0.72, 0.33)
+		size = Vector3(0.40, 0.48, 0.24)
 
 	# Eccentric Center of Mass so off-center grips tilt realistically!
 	rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	rb.center_of_mass = Vector3(randf_range(-0.07, 0.07), -0.09, randf_range(-0.04, 0.04))
+	rb.center_of_mass = Vector3(randf_range(-0.04, 0.04), -0.06, randf_range(-0.025, 0.025))
 
 	var col := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
@@ -826,7 +826,7 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	rb.add_child(back_quad)
 
 func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
-	var r := 0.24
+	var r := 0.20
 	var col := CollisionShape3D.new()
 	var sh := SphereShape3D.new()
 	sh.radius = r
@@ -1079,8 +1079,8 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 			var accel := 13.5 if has_swivel else 10.5
 			trolley_vel.x = move_toward(trolley_vel.x, move_dir.x * spd, accel * delta)
 			trolley_vel.z = move_toward(trolley_vel.z, move_dir.y * spd, accel * delta)
-			trolley_pos.x = clampf(trolley_pos.x + trolley_vel.x * delta, -1.28, 1.28)
-			trolley_pos.z = clampf(trolley_pos.z + trolley_vel.z * delta, -1.08, 1.08)
+			trolley_pos.x = clampf(trolley_pos.x + trolley_vel.x * delta, -0.96, 0.96)
+			trolley_pos.z = clampf(trolley_pos.z + trolley_vel.z * delta, -0.84, 0.84)
 			trolley_pos.y = CEILING_Y
 			cable_len = move_toward(cable_len, MIN_CABLE_LEN, 2.5 * delta)
 			move_ratio = clampf(Vector2(trolley_vel.x, trolley_vel.z).length() / 3.1, 0.0, 1.0)

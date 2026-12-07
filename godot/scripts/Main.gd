@@ -42,9 +42,9 @@ var cam_mode := "auto" # auto, all
 var cam_side_view := false
 var cam_yaw := 0.0
 var cam_pitch := 0.24
-var cam_dist := 6.4
+var cam_dist := 5.6
 var cam_target_x := BIN_CX
-var cam_target_y := 1.65
+var cam_target_y := 1.55
 var cam_parallax_yaw := 0.0
 var cam_parallax_pitch := 0.0
 var dragging_cam := false
@@ -169,7 +169,7 @@ func _get_claw_torque() -> float:
 	return float(GameData.CLAW_LEVELS[clampi(claw_lv - 1, 0, 4)]["torque"])
 
 func _sync_claw_stats() -> void:
-	var fric := 2.15 if mods.has("rubber") else 1.35
+	var fric := 2.30 if mods.has("rubber") else 1.55
 	claw_rig.set_claw_config({
 		"torque": _get_claw_torque(),
 		"friction": fric,
@@ -234,11 +234,11 @@ func _build_bin_specs() -> Array[Dictionary]:
 	var rare_n := 3 if wave <= 2 else 4
 	for _i in range(rare_n):
 		var u: Dictionary = rares[randi() % rares.size()]
-		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "rare", "mass": float(u["mass"]) * 1.08, "friction": 0.36, "is_merge": _count_1star(u["id"]) >= 2, "layer_group": 0})
+		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "rare", "mass": 0.95, "friction": 0.48, "is_merge": _count_1star(u["id"]) >= 2, "layer_group": 0})
 
 	for _i in range(2):
 		var u: Dictionary = epics[randi() % epics.size()]
-		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "epic", "mass": float(u["mass"]) * 1.12, "friction": 0.34, "is_merge": _count_1star(u["id"]) >= 2, "layer_group": 0})
+		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "epic", "mass": 1.05, "friction": 0.46, "is_merge": _count_1star(u["id"]) >= 2, "layer_group": 0})
 
 	var cap_n := 3 if wave <= 2 else 4
 	for i in range(cap_n):
@@ -703,7 +703,7 @@ func _process(delta: float) -> void:
 		cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
 		cam_pitch = lerpf(cam_pitch, 0.62, clampf(6.0 * delta, 0.0, 1.0))
 	elif in_claw:
-		want_x = BIN_CX; want_y = 1.65; want_dist = 6.4
+		want_x = BIN_CX; want_y = 1.55; want_dist = 5.6
 		var target_yaw := -PI * 0.5 if cam_side_view else 0.0
 		cam_yaw = lerpf(cam_yaw, target_yaw, clampf(16.0 * delta, 0.0, 1.0))
 		cam_pitch = lerpf(cam_pitch, 0.24, clampf(12.0 * delta, 0.0, 1.0))
