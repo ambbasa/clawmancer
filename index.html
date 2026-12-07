@@ -225,7 +225,7 @@
         <span class="sub" id="claw-grabs-label">남은 시도: 3회</span>
       </div>
       <div class="vp-canvas-holder" id="splat-holder">
-        <canvas id="splat-canvas" width="300" height="330"></canvas>
+        <canvas id="splat-canvas" width="360" height="396"></canvas>
         <div id="target-hud">조준: -</div>
         <div id="splat-badge">WebGL2 Splats: 0</div>
         <div id="camera-hint">드래그: 시점 회전/고도 | Q/E</div>
@@ -395,9 +395,9 @@
     return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   }
 
-  function bakeSdfModel(evalFn, bounds = 0.68, step = 0.125, splatRad = 0.095) {
+  function bakeSdfModel(evalFn, bounds = 0.70, step = 0.088, splatRad = 0.068, extraSplats = null) {
     const splats = [];
-    const lx = 0.42, ly = 0.85, lz = 0.35;
+    const lx = 0.35, ly = 0.85, lz = 0.50;
     const lenL = Math.hypot(lx, ly, lz);
     const L = [lx / lenL, ly / lenL, lz / lenL];
 
@@ -405,174 +405,254 @@
       for (let y = -bounds; y <= bounds; y += step) {
         for (let z = -bounds; z <= bounds; z += step) {
           const hit = evalFn(x, y, z);
-          if (Math.abs(hit.d) <= step * 0.65) {
-            const e = 0.025;
+          if (Math.abs(hit.d) <= step * 0.66) {
+            const e = 0.02;
             const nx = evalFn(x + e, y, z).d - evalFn(x - e, y, z).d;
             const ny = evalFn(x, y + e, z).d - evalFn(x, y - e, z).d;
             const nz = evalFn(x, y, z + e).d - evalFn(x, y, z - e).d;
             const nl = Math.hypot(nx, ny, nz) || 1;
             const ndl = Math.max(0, (nx / nl) * L[0] + (ny / nl) * L[1] + (nz / nl) * L[2]);
-            // 4-step quantized palette ramp shading + cool rim light
-            const ramp = Math.round((0.36 + ndl * 0.72) * 4) / 4;
-            const rim = Math.max(0, -(nz / nl) * 0.22 + (ny / nl) * 0.16);
-            const r = Math.min(1, hit.rgb[0] * ramp + rim * 0.18);
-            const g = Math.min(1, hit.rgb[1] * ramp + rim * 0.24);
-            const b = Math.min(1, hit.rgb[2] * ramp + rim * 0.32);
-            splats.push(x, y, z, splatRad, r, g, b, hit.alpha ?? 1.0);
+            // Crisp 3-band cel-quantized shading so colors stay vivid and clean!
+            const ramp = ndl > 0.62 ? 1.08 : (ndl > 0.25 ? 0.86 : 0.62);
+            const r = Math.min(1, hit.rgb[0] * ramp);
+            const g = Math.min(1, hit.rgb[1] * ramp);
+            const b = Math.min(1, hit.rgb[2] * ramp);
+            splats.push(x, y, z, splatRad, r, g, b, 1.0);
           }
         }
+      }
+    }
+    // Append hand-placed high-precision facial & prop feature splats (never lost to grid!)
+    if (extraSplats) {
+      for (let i = 0; i < extraSplats.length; i++) {
+        const sp = extraSplats[i];
+        splats.push(sp[0], sp[1], sp[2], sp[3], sp[4], sp[5], sp[6], 1.0);
       }
     }
     return new Float32Array(splats);
   }
 
-  // Build 8 Distinct Authored Character Asset SDFs (Composed Spec Parts!)
+  function makeCuteFaceSplats(headY = 0.24, faceZ = 0.30, eyeSpan = 0.115, hasBlush = true) {
+    const out = [
+      // Left & Right glossy black eyes
+      [-eyeSpan, headY + 0.02, faceZ, 0.056, 0.06, 0.05, 0.10],
+      [ eyeSpan, headY + 0.02, faceZ, 0.056, 0.06, 0.05, 0.10],
+      // Bright white eye catchlights (makes characters instantly alive!)
+      [-eyeSpan - 0.015, headY + 0.045, faceZ + 0.025, 0.026, 1.0, 1.0, 1.0],
+      [ eyeSpan - 0.015, headY + 0.045, faceZ + 0.025, 0.026, 1.0, 1.0, 1.0],
+    ];
+    if (hasBlush) {
+      out.push(
+        [-eyeSpan - 0.06, headY - 0.04, faceZ - 0.02, 0.045, 1.0, 0.54, 0.62],
+        [ eyeSpan + 0.06, headY - 0.04, faceZ - 0.02, 0.045, 1.0, 0.54, 0.62]
+      );
+    }
+    return out;
+  }
+
   function makeCharacterSdf(unitId, bodyHex, accentHex) {
     const body = hexToRgb01(bodyHex);
     const acc = hexToRgb01(accentHex);
-    const eye = [0.06, 0.05, 0.10];
-    const white = [0.98, 0.96, 0.94];
-    const gold = [1.0, 0.84, 0.24];
-    const red = [0.94, 0.28, 0.32];
-    const orange = [1.0, 0.56, 0.16];
-    const teal = [0.30, 0.85, 0.80];
+    const white = [0.98, 0.96, 0.92];
+    const gold = [1.0, 0.85, 0.22];
+    const red = [0.96, 0.26, 0.32];
+    const orange = [1.0, 0.56, 0.14];
+    const teal = [0.24, 0.92, 0.86];
+    const dark = [0.10, 0.08, 0.15];
 
-    return bakeSdfModel((x, y, z) => {
-      // Base cute toy proportions
-      let dBody = sdSphere(x, y, z, 0, -0.12, 0, 0.34);
-      let dHead = sdSphere(x, y, z, 0, 0.23, 0.02, 0.28);
-      const dArms = Math.min(sdSphere(x, y, z, -0.32, -0.06, 0.08, 0.11), sdSphere(x, y, z, 0.32, -0.06, 0.08, 0.11));
-
-      if (unitId === 'bear') {
-        const dEars = Math.min(sdSphere(x, y, z, -0.22, 0.46, 0, 0.12), sdSphere(x, y, z, 0.22, 0.46, 0, 0.12));
-        const dBow = sdBox(x, y, z, 0, 0.02, 0.26, 0.14, 0.05, 0.05);
-        const dAll = Math.min(dBody, dHead, dArms, dEars, dBow);
-        if (dBow <= dAll + 0.01) return { d: dAll, rgb: red };
-        if (z > 0.20 && y > 0.17 && y < 0.33 && Math.abs(Math.abs(x) - 0.10) < 0.05) return { d: dAll, rgb: eye };
-        if (z > 0.20 && y > -0.28 && y < -0.02 && Math.abs(x) < 0.16) return { d: dAll, rgb: white };
-        if (dEars <= Math.min(dBody, dHead)) return { d: dAll, rgb: acc };
+    if (unitId === 'bear') {
+      const face = [
+        ...makeCuteFaceSplats(0.24, 0.30, 0.11, true),
+        // Cream snout + cute button nose + bright red bow tie
+        [0, 0.17, 0.32, 0.085, 0.98, 0.90, 0.78],
+        [0, 0.20, 0.38, 0.042, 0.12, 0.08, 0.10],
+        [-0.08, 0.02, 0.31, 0.068, 0.96, 0.24, 0.30],
+        [ 0.08, 0.02, 0.31, 0.068, 0.96, 0.24, 0.30],
+        [ 0.00, 0.02, 0.33, 0.052, 1.00, 0.85, 0.24],
+      ];
+      return bakeSdfModel((x, y, z) => {
+        const dBody = sdSphere(x, y, z, 0, -0.12, 0, 0.34);
+        const dHead = sdSphere(x, y, z, 0, 0.24, 0.02, 0.29);
+        const dEars = Math.min(sdSphere(x, y, z, -0.23, 0.47, 0, 0.13), sdSphere(x, y, z, 0.23, 0.47, 0, 0.13));
+        const dArms = Math.min(sdSphere(x, y, z, -0.33, -0.06, 0.08, 0.12), sdSphere(x, y, z, 0.33, -0.06, 0.08, 0.12));
+        const dAll = Math.min(dBody, dHead, dEars, dArms);
+        if (z > 0.22 && y > -0.28 && y < -0.02 && Math.abs(x) < 0.16) return { d: dAll, rgb: acc };
+        if (dEars <= Math.min(dBody, dHead) && z > 0.03) return { d: dAll, rgb: acc };
         return { d: dAll, rgb: body };
-      }
+      }, 0.65, 0.088, 0.068, face);
+    }
 
-      if (unitId === 'gear') {
-        // Octagonal metal robot + golden wind-up key on top!
-        dBody = sdBox(x, y, z, 0, -0.10, 0, 0.30, 0.28, 0.26);
-        dHead = sdBox(x, y, z, 0, 0.24, 0, 0.26, 0.20, 0.24);
-        const dKeyStem = sdCyl(x, y, z, 0, 0.50, 0, 0.05, 0.12);
-        const dKeyRing = sdBox(x, y, z, 0, 0.60, 0, 0.22, 0.08, 0.04);
-        const dAll = Math.min(dBody, dHead, dArms, dKeyStem, dKeyRing);
-        if (Math.min(dKeyStem, dKeyRing) <= dAll + 0.01) return { d: dAll, rgb: gold };
-        // Glowing visor eye band
-        if (z > 0.18 && y > 0.19 && y < 0.30 && Math.abs(x) < 0.18) return { d: dAll, rgb: teal };
+    if (unitId === 'gear') {
+      const face = [
+        // Glowing cyan robot visor bar + golden wind-up key highlights
+        [-0.12, 0.24, 0.27, 0.062, 0.24, 0.96, 0.92],
+        [ 0.00, 0.24, 0.28, 0.062, 0.50, 1.00, 0.98],
+        [ 0.12, 0.24, 0.27, 0.062, 0.24, 0.96, 0.92],
+        [-0.14, 0.60, 0.00, 0.072, 1.00, 0.85, 0.22],
+        [ 0.14, 0.60, 0.00, 0.072, 1.00, 0.85, 0.22],
+        [ 0.00, 0.52, 0.00, 0.062, 1.00, 0.85, 0.22],
+      ];
+      return bakeSdfModel((x, y, z) => {
+        const dBody = sdBox(x, y, z, 0, -0.10, 0, 0.30, 0.28, 0.25);
+        const dHead = sdBox(x, y, z, 0, 0.25, 0, 0.26, 0.20, 0.24);
+        const dKey = Math.min(sdCyl(x, y, z, 0, 0.50, 0, 0.05, 0.12), sdBox(x, y, z, 0, 0.61, 0, 0.22, 0.08, 0.04));
+        const dAll = Math.min(dBody, dHead, dKey);
+        if (dKey <= dAll + 0.01) return { d: dAll, rgb: gold };
         return { d: dAll, rgb: body };
-      }
+      }, 0.68, 0.088, 0.068, face);
+    }
 
-      if (unitId === 'duck') {
-        // Duck + Orange Beak + Red Captain Cap!
-        const dBeak = sdBox(x, y, z, 0, 0.18, 0.32, 0.12, 0.06, 0.12);
-        const dCap = Math.min(sdCyl(x, y, z, 0, 0.48, 0, 0.22, 0.09), sdBox(x, y, z, 0, 0.42, 0.16, 0.20, 0.03, 0.12));
-        const dAll = Math.min(dBody, dHead, dArms, dBeak, dCap);
+    if (unitId === 'duck') {
+      const face = [
+        ...makeCuteFaceSplats(0.26, 0.29, 0.12, false),
+        // Big protruding orange duck bill + gold cap emblem
+        [-0.06, 0.16, 0.36, 0.078, 1.0, 0.52, 0.10],
+        [ 0.06, 0.16, 0.36, 0.078, 1.0, 0.52, 0.10],
+        [ 0.00, 0.16, 0.41, 0.074, 1.0, 0.62, 0.16],
+        [ 0.00, 0.48, 0.23, 0.055, 1.0, 0.88, 0.26],
+      ];
+      return bakeSdfModel((x, y, z) => {
+        const dBody = sdSphere(x, y, z, 0, -0.12, 0, 0.34);
+        const dHead = sdSphere(x, y, z, 0, 0.23, 0.02, 0.28);
+        const dCap = Math.min(sdCyl(x, y, z, 0, 0.48, 0, 0.24, 0.10), sdBox(x, y, z, 0, 0.41, 0.18, 0.22, 0.035, 0.13));
+        const dAll = Math.min(dBody, dHead, dCap);
         if (dCap <= dAll + 0.01) return { d: dAll, rgb: red };
-        if (dBeak <= dAll + 0.01) return { d: dAll, rgb: orange };
-        if (z > 0.20 && y > 0.24 && y < 0.36 && Math.abs(Math.abs(x) - 0.11) < 0.05) return { d: dAll, rgb: eye };
         return { d: dAll, rgb: body };
-      }
+      }, 0.65, 0.088, 0.068, face);
+    }
 
-      if (unitId === 'raccoon') {
-        // Raccoon + Pointy Ears + Eye Mask + Bow weapon
-        const dEars = Math.min(sdCone(x, y, z, -0.18, 0.42, 0, 0.11, 0.18), sdCone(x, y, z, 0.18, 0.42, 0, 0.11, 0.18));
-        const dBow = sdBox(x, y, z, 0.40, 0.0, 0.18, 0.04, 0.26, 0.06);
-        const dAll = Math.min(dBody, dHead, dArms, dEars, dBow);
+    if (unitId === 'raccoon') {
+      const face = [
+        // Dark bandit mask across eyes + white eyes inside mask!
+        [-0.14, 0.25, 0.28, 0.082, 0.12, 0.11, 0.16],
+        [ 0.00, 0.25, 0.29, 0.065, 0.12, 0.11, 0.16],
+        [ 0.14, 0.25, 0.28, 0.082, 0.12, 0.11, 0.16],
+        [-0.12, 0.26, 0.33, 0.038, 1.00, 0.98, 0.92],
+        [ 0.12, 0.26, 0.33, 0.038, 1.00, 0.98, 0.92],
+        [ 0.00, 0.16, 0.33, 0.058, 0.96, 0.95, 0.92],
+      ];
+      return bakeSdfModel((x, y, z) => {
+        const dBody = sdSphere(x, y, z, 0, -0.12, 0, 0.33);
+        const dHead = sdSphere(x, y, z, 0, 0.24, 0.02, 0.28);
+        const dEars = Math.min(sdCone(x, y, z, -0.19, 0.43, 0, 0.11, 0.20), sdCone(x, y, z, 0.19, 0.43, 0, 0.11, 0.20));
+        const dBow = sdBox(x, y, z, 0.40, 0.0, 0.18, 0.045, 0.28, 0.06);
+        const dAll = Math.min(dBody, dHead, dEars, dBow);
         if (dBow <= dAll + 0.01) return { d: dAll, rgb: acc };
-        if (z > 0.18 && y > 0.17 && y < 0.31 && Math.abs(x) < 0.24) {
-          return { d: dAll, rgb: Math.abs(Math.abs(x) - 0.11) < 0.04 ? white : eye };
-        }
+        if (dEars <= dAll + 0.01) return { d: dAll, rgb: dark };
         return { d: dAll, rgb: body };
-      }
+      }, 0.68, 0.088, 0.068, face);
+    }
 
-      if (unitId === 'soldier') {
-        // Tin Soldier + Tall Red/Blue Shako Hat + Rifle
-        dBody = sdBox(x, y, z, 0, -0.12, 0, 0.26, 0.30, 0.22);
-        const dHat = sdCyl(x, y, z, 0, 0.50, 0, 0.22, 0.18);
-        const dPlume = sdSphere(x, y, z, 0, 0.66, 0.08, 0.09);
-        const dRifle = sdBox(x, y, z, -0.34, 0.04, 0.12, 0.05, 0.32, 0.05);
-        const dAll = Math.min(dBody, dHead, dArms, dHat, dPlume, dRifle);
-        if (dPlume <= dAll + 0.01) return { d: dAll, rgb: gold };
+    if (unitId === 'soldier') {
+      const face = [
+        ...makeCuteFaceSplats(0.22, 0.27, 0.10, true),
+        // Gold uniform buttons + hat plume
+        [0, -0.02, 0.26, 0.042, 1.0, 0.86, 0.24],
+        [0, -0.14, 0.26, 0.042, 1.0, 0.86, 0.24],
+        [0,  0.68, 0.06, 0.082, 1.0, 0.88, 0.28],
+      ];
+      return bakeSdfModel((x, y, z) => {
+        const dBody = sdBox(x, y, z, 0, -0.12, 0, 0.26, 0.29, 0.22);
+        const dHead = sdSphere(x, y, z, 0, 0.22, 0.02, 0.24);
+        const dHat = sdCyl(x, y, z, 0, 0.50, 0, 0.23, 0.18);
+        const dRifle = sdBox(x, y, z, -0.34, 0.04, 0.14, 0.05, 0.32, 0.05);
+        const dAll = Math.min(dBody, dHead, dHat, dRifle);
         if (dHat <= dAll + 0.01) return { d: dAll, rgb: acc };
-        if (dRifle <= dAll + 0.01) return { d: dAll, rgb: [0.35, 0.25, 0.18] };
-        if (z > 0.18 && y > 0.18 && y < 0.30 && Math.abs(Math.abs(x) - 0.10) < 0.04) return { d: dAll, rgb: eye };
-        if (z > 0.18 && y > -0.25 && y < 0.02 && Math.abs(x) < 0.05) return { d: dAll, rgb: gold };
+        if (dRifle <= dAll + 0.01) return { d: dAll, rgb: [0.42, 0.28, 0.18] };
+        if (dHead <= dBody) return { d: dAll, rgb: [0.98, 0.86, 0.76] };
         return { d: dAll, rgb: body };
-      }
+      }, 0.72, 0.088, 0.068, face);
+    }
 
-      if (unitId === 'witch') {
-        // Witch + Tall Pointed Hat + Mint Brim + Glowing Staff Orb
-        const dBrim = sdCyl(x, y, z, 0, 0.42, 0, 0.38, 0.04);
-        const dConeHat = sdCone(x, y, z, 0, 0.44, 0, 0.24, 0.36);
-        const dOrb = sdSphere(x, y, z, 0.42, 0.18, 0.16, 0.11);
-        const dStaff = sdCyl(x, y, z, 0.42, -0.05, 0.16, 0.035, 0.24);
-        const dAll = Math.min(dBody, dHead, dArms, dBrim, dConeHat, dOrb, dStaff);
-        if (dOrb <= dAll + 0.01) return { d: dAll, rgb: acc };
+    if (unitId === 'witch') {
+      const face = [
+        ...makeCuteFaceSplats(0.22, 0.28, 0.10, true),
+        // Glowing mint magic staff orb
+        [0.42, 0.22, 0.18, 0.115, 0.38, 1.00, 0.82],
+        [0.42, 0.26, 0.24, 0.055, 0.90, 1.00, 0.96],
+      ];
+      return bakeSdfModel((x, y, z) => {
+        const dBody = sdCone(x, y, z, 0, -0.40, 0, 0.35, 0.50);
+        const dHead = sdSphere(x, y, z, 0, 0.22, 0.02, 0.25);
+        const dBrim = sdCyl(x, y, z, 0, 0.42, 0, 0.40, 0.045);
+        const dHat = sdCone(x, y, z, 0, 0.45, 0, 0.25, 0.36);
+        const dStaff = sdCyl(x, y, z, 0.42, -0.06, 0.18, 0.04, 0.24);
+        const dAll = Math.min(dBody, dHead, dBrim, dHat, dStaff);
         if (dStaff <= dAll + 0.01) return { d: dAll, rgb: gold };
-        if (dBrim <= dAll + 0.01 && y < 0.44) return { d: dAll, rgb: acc };
-        if (z > 0.20 && y > 0.17 && y < 0.32 && Math.abs(Math.abs(x) - 0.10) < 0.05) return { d: dAll, rgb: eye };
+        if (dBrim <= dAll + 0.01 && y < 0.45) return { d: dAll, rgb: acc };
+        if (dHead <= Math.min(dBody, dBrim, dHat)) return { d: dAll, rgb: [0.98, 0.88, 0.80] };
         return { d: dAll, rgb: body };
-      }
+      }, 0.76, 0.088, 0.068, face);
+    }
 
-      if (unitId === 'musicbox') {
-        // Music Box Fairy + Cone Dress + Dual Translucent Wings + Crown
-        dBody = sdCone(x, y, z, 0, -0.38, 0, 0.34, 0.48);
-        const dWingL = sdBox(x, y, z, -0.34, 0.12, -0.18, 0.22, 0.18, 0.04);
-        const dWingR = sdBox(x, y, z, 0.34, 0.12, -0.18, 0.22, 0.18, 0.04);
-        const dCrown = sdCyl(x, y, z, 0, 0.50, 0, 0.14, 0.07);
-        const dAll = Math.min(dBody, dHead, dArms, dWingL, dWingR, dCrown);
-        if (dCrown <= dAll + 0.01) return { d: dAll, rgb: gold };
+    if (unitId === 'musicbox') {
+      const face = [
+        ...makeCuteFaceSplats(0.23, 0.28, 0.10, true),
+        [0, 0.52, 0.02, 0.09, 1.0, 0.86, 0.26],
+      ];
+      return bakeSdfModel((x, y, z) => {
+        const dBody = sdCone(x, y, z, 0, -0.38, 0, 0.34, 0.48);
+        const dHead = sdSphere(x, y, z, 0, 0.23, 0.02, 0.25);
+        const dWingL = sdBox(x, y, z, -0.36, 0.14, -0.16, 0.24, 0.20, 0.04);
+        const dWingR = sdBox(x, y, z,  0.36, 0.14, -0.16, 0.24, 0.20, 0.04);
+        const dAll = Math.min(dBody, dHead, dWingL, dWingR);
         if (Math.min(dWingL, dWingR) <= dAll + 0.01) return { d: dAll, rgb: acc };
-        if (z > 0.20 && y > 0.18 && y < 0.32 && Math.abs(Math.abs(x) - 0.10) < 0.05) return { d: dAll, rgb: eye };
+        if (dHead <= dBody) return { d: dAll, rgb: [0.99, 0.89, 0.84] };
         return { d: dAll, rgb: body };
-      }
+      }, 0.68, 0.088, 0.068, face);
+    }
 
-      // Pinwheel ('pinwheel'): 4-Blade Colorful Pinwheel on Back!
-      const dBladeH = sdBox(x, y, z, 0, 0.28, -0.28, 0.44, 0.10, 0.04);
-      const dBladeV = sdBox(x, y, z, 0, 0.28, -0.28, 0.10, 0.44, 0.04);
-      const dAll = Math.min(dBody, dHead, dArms, dBladeH, dBladeV);
-      if (dBladeH <= dAll + 0.01) return { d: dAll, rgb: x > 0 ? gold : red };
-      if (dBladeV <= dAll + 0.01) return { d: dAll, rgb: y > 0.28 ? white : orange };
-      if (z > 0.20 && y > 0.17 && y < 0.32 && Math.abs(Math.abs(x) - 0.10) < 0.05) return { d: dAll, rgb: eye };
+    // Pinwheel ('pinwheel')
+    const face = [
+      ...makeCuteFaceSplats(0.22, 0.29, 0.10, true),
+      // 4 vivid pinwheel blade tips
+      [ 0.40, 0.30, -0.22, 0.11, 1.00, 0.85, 0.22],
+      [-0.40, 0.30, -0.22, 0.11, 0.96, 0.28, 0.34],
+      [ 0.00, 0.66, -0.22, 0.11, 0.98, 0.96, 0.94],
+      [ 0.00, -0.06, -0.22, 0.11, 1.00, 0.56, 0.14],
+    ];
+    return bakeSdfModel((x, y, z) => {
+      const dBody = sdSphere(x, y, z, 0, -0.12, 0, 0.32);
+      const dHead = sdSphere(x, y, z, 0, 0.22, 0.02, 0.26);
+      const dBH = sdBox(x, y, z, 0, 0.30, -0.24, 0.42, 0.09, 0.04);
+      const dBV = sdBox(x, y, z, 0, 0.30, -0.24, 0.09, 0.42, 0.04);
+      const dAll = Math.min(dBody, dHead, dBH, dBV);
+      if (dBH <= dAll + 0.01) return { d: dAll, rgb: x > 0 ? gold : red };
+      if (dBV <= dAll + 0.01) return { d: dAll, rgb: y > 0.30 ? white : orange };
       return { d: dAll, rgb: body };
-    }, 0.72, 0.125, 0.095);
+    }, 0.72, 0.088, 0.068, face);
   }
 
   function makeCapsuleSdf(bottomHex) {
-    const bot = hexToRgb01(bottomHex), top = [0.96, 0.94, 1.0];
+    const bot = hexToRgb01(bottomHex), top = [0.96, 0.95, 1.0];
+    const hi = [[-0.14, 0.18, 0.36, 0.075, 1.0, 1.0, 1.0]];
     return bakeSdfModel((x, y, z) => {
       const d = sdSphere(x, y, z, 0, 0, 0, 0.42);
-      if (Math.abs(y) < 0.05) return { d, rgb: [0.16, 0.13, 0.24] };
+      if (Math.abs(y) < 0.05) return { d, rgb: [0.16, 0.12, 0.24] };
       return { d, rgb: y > 0 ? top : bot };
-    }, 0.50, 0.12, 0.092);
+    }, 0.48, 0.088, 0.068, hi);
   }
 
   function makeJunkSdf(kind) {
     if (kind === 'rock') {
-      return bakeSdfModel((x, y, z) => ({ d: sdBox(x, y, z, 0, 0, 0, 0.34, 0.28, 0.32) - 0.08, rgb: [0.50, 0.48, 0.56] }), 0.50, 0.125, 0.095);
+      return bakeSdfModel((x, y, z) => ({ d: sdBox(x, y, z, 0, 0, 0, 0.34, 0.26, 0.32) - 0.08, rgb: [0.52, 0.50, 0.58] }), 0.48, 0.095, 0.072);
     }
     if (kind === 'can') {
-      return bakeSdfModel((x, y, z) => ({ d: Math.max(Math.hypot(x, z) - 0.24, Math.abs(y) - 0.34), rgb: [0.74, 0.80, 0.88] }), 0.45, 0.12, 0.09);
+      return bakeSdfModel((x, y, z) => ({ d: Math.max(Math.hypot(x, z) - 0.24, Math.abs(y) - 0.34), rgb: [0.76, 0.82, 0.90] }), 0.44, 0.09, 0.07);
     }
+    const duckFace = [...makeCuteFaceSplats(0.24, 0.28, 0.09, false), [0, 0.18, 0.36, 0.07, 1.0, 0.52, 0.14]];
     return bakeSdfModel((x, y, z) => {
-      const dBody = sdSphere(x, y, z, 0, -0.08, 0, 0.30), dHead = sdSphere(x, y, z, 0, 0.22, 0.10, 0.22);
-      const dBeak = sdBox(x, y, z, 0, 0.18, 0.34, 0.09, 0.05, 0.09);
-      const d = Math.min(dBody, dHead, dBeak);
-      return { d, rgb: dBeak < Math.min(dBody, dHead) ? [1.0, 0.52, 0.18] : [1.0, 0.88, 0.26] };
-    }, 0.50, 0.12, 0.092);
+      const dBody = sdSphere(x, y, z, 0, -0.08, 0, 0.30), dHead = sdSphere(x, y, z, 0, 0.22, 0.08, 0.22);
+      return { d: Math.min(dBody, dHead), rgb: [1.0, 0.88, 0.24] };
+    }, 0.48, 0.09, 0.07, duckFace);
   }
 
   function makeHazardSdf() {
     return bakeSdfModel((x, y, z) => {
       const d = sdBox(x, y, z, 0, 0, 0, 0.32, 0.32, 0.32);
       const stripe = (Math.abs(x - y) < 0.08 || Math.abs(x + y) < 0.08) && z > 0.22;
-      return { d, rgb: stripe ? [1.0, 0.96, 0.9] : [1.0, 0.26, 0.34] };
-    }, 0.46, 0.12, 0.092);
+      return { d, rgb: stripe ? [1.0, 0.96, 0.9] : [1.0, 0.24, 0.32] };
+    }, 0.46, 0.09, 0.07);
   }
 
   // =========================================================================
@@ -582,7 +662,7 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
-      this.maxSplats = 8500;
+      this.maxSplats = 24000;
       this.buf = new Float32Array(this.maxSplats * 8);
       this.count = 0;
       this.mode = '2d';
@@ -592,58 +672,130 @@
 
     initWebGL2() {
       const gl = this.gl;
-      const vsSrc = `#version 300 es
+      const compile = (type, src) => {
+        const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(sh)); return null; }
+        return sh;
+      };
+      const link = (vsSrc, fsSrc) => {
+        const vs = compile(gl.VERTEX_SHADER, vsSrc), fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+        if (!vs || !fs) return null;
+        const p = gl.createProgram(); gl.attachShader(p, vs); gl.attachShader(p, fs); gl.linkProgram(p);
+        return gl.getProgramParameter(p, gl.LINK_STATUS) ? p : null;
+      };
+
+      // Pass 1: Solid Opaque Core Splat Pass (zero noisy interior Bayer holes!)
+      // alpha channel stores silhouette mask: 1.0 = character/claw (gets 1px dark outline), 0.3 = floor/frame
+      const vs1 = `#version 300 es
       precision highp float;
       layout(location = 0) in vec2 a_corner;
       layout(location = 1) in vec4 a_posRad;
-      layout(location = 2) in vec4 a_colAlpha;
+      layout(location = 2) in vec4 a_colMask;
       uniform mat4 u_viewProj;
       uniform vec2 u_viewport;
       uniform float u_focal;
-      out vec2 v_uv; out vec4 v_col; out float v_depth;
+      out vec2 v_uv; out vec4 v_col;
       void main() {
         vec4 clip = u_viewProj * vec4(a_posRad.xyz, 1.0);
         float pxRad = (a_posRad.w * u_focal) / max(0.35, clip.w);
         vec2 ndcOff = (a_corner * pxRad * 2.0) / u_viewport;
         gl_Position = vec4(clip.xy + ndcOff * clip.w, clip.z, clip.w);
-        v_uv = a_corner; v_col = a_colAlpha;
-        v_depth = clamp((clip.w - 4.5) / 10.0, 0.0, 1.0);
+        v_uv = a_corner; v_col = a_colMask;
       }`;
-      const fsSrc = `#version 300 es
+      const fs1 = `#version 300 es
       precision highp float;
-      in vec2 v_uv; in vec4 v_col; in float v_depth;
+      in vec2 v_uv; in vec4 v_col;
       out vec4 o_color;
       void main() {
         float r2 = dot(v_uv, v_uv);
         if (r2 > 1.0) discard;
-        float g = exp(-2.0 * r2) * v_col.a;
-        ivec2 p = ivec2(gl_FragCoord.xy);
-        const float bayer[16] = float[16](
-          0.0, 8.0, 2.0, 10.0,
-          12.0, 4.0, 14.0, 6.0,
-          3.0, 11.0, 1.0, 9.0,
-          15.0, 7.0, 13.0, 5.0
-        );
-        float thresh = (bayer[(p.x & 3) + ((p.y & 3) << 2)] + 0.5) / 16.0;
-        if (g < thresh * 0.72) discard;
-        vec3 fog = vec3(0.08, 0.06, 0.13);
-        o_color = vec4(mix(v_col.rgb, fog, v_depth * 0.30), 1.0);
+        // Subtle 1px rim quantization only at outer boundary; interior is 100% solid!
+        if (r2 > 0.88) {
+          ivec2 p = ivec2(gl_FragCoord.xy);
+          if (((p.x + p.y) & 1) == 0) discard;
+        }
+        o_color = v_col;
       }`;
 
-      const compile = (type, src) => {
-        const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
-        return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null;
-      };
-      const vs = compile(gl.VERTEX_SHADER, vsSrc), fs = compile(gl.FRAGMENT_SHADER, fsSrc);
-      if (!vs || !fs) { this.gl = null; this.ctx2d = this.canvas.getContext('2d'); return; }
-      const prog = gl.createProgram();
-      gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { this.gl = null; this.ctx2d = this.canvas.getContext('2d'); return; }
+      // Pass 2: Fullscreen 1px Depth & Silhouette Dark Outline Resolve (Ink-Studio PixelLook style)
+      const vs2 = `#version 300 es
+      precision highp float;
+      const vec2 pts[4] = vec2[4](vec2(-1,-1), vec2(1,-1), vec2(-1,1), vec2(1,1));
+      out vec2 v_uv;
+      void main() {
+        vec2 p = pts[gl_VertexID];
+        v_uv = p * 0.5 + 0.5;
+        gl_Position = vec4(p, 0.0, 1.0);
+      }`;
+      const fs2 = `#version 300 es
+      precision highp float;
+      uniform sampler2D u_colorTex;
+      uniform sampler2D u_depthTex;
+      uniform vec2 u_texel;
+      in vec2 v_uv;
+      out vec4 o_color;
+      void main() {
+        vec4 c = texture(u_colorTex, v_uv);
+        float d = texture(u_depthTex, v_uv).r;
+        // Only outline foreground characters, capsules, junk & claw (mask > 0.75)
+        if (c.a > 0.75) {
+          vec4 cL = texture(u_colorTex, v_uv + vec2(-u_texel.x, 0.0));
+          vec4 cR = texture(u_colorTex, v_uv + vec2( u_texel.x, 0.0));
+          vec4 cU = texture(u_colorTex, v_uv + vec2(0.0,  u_texel.y));
+          vec4 cD = texture(u_colorTex, v_uv + vec2(0.0, -u_texel.y));
+          float dL = texture(u_depthTex, v_uv + vec2(-u_texel.x, 0.0)).r;
+          float dR = texture(u_depthTex, v_uv + vec2( u_texel.x, 0.0)).r;
+          float dU = texture(u_depthTex, v_uv + vec2(0.0,  u_texel.y)).r;
+          float dD = texture(u_depthTex, v_uv + vec2(0.0, -u_texel.y)).r;
+          bool bgEdge = (cL.a < 0.5 || cR.a < 0.5 || cU.a < 0.5 || cD.a < 0.5);
+          bool depthEdge = (dL - d > 0.0085 || dR - d > 0.0085 || dU - d > 0.0085 || dD - d > 0.0085);
+          if (bgEdge || depthEdge) {
+            o_color = vec4(0.06, 0.04, 0.11, 1.0);
+            return;
+          }
+        }
+        o_color = vec4(c.rgb, 1.0);
+      }`;
 
-      this.prog = prog;
-      this.uViewProj = gl.getUniformLocation(prog, 'u_viewProj');
-      this.uViewport = gl.getUniformLocation(prog, 'u_viewport');
-      this.uFocal = gl.getUniformLocation(prog, 'u_focal');
+      this.prog = link(vs1, fs1);
+      this.progPost = link(vs2, fs2);
+      if (!this.prog || !this.progPost) { this.gl = null; this.ctx2d = this.canvas.getContext('2d'); return; }
+
+      this.uViewProj = gl.getUniformLocation(this.prog, 'u_viewProj');
+      this.uViewport = gl.getUniformLocation(this.prog, 'u_viewport');
+      this.uFocal = gl.getUniformLocation(this.prog, 'u_focal');
+
+      this.uColorTex = gl.getUniformLocation(this.progPost, 'u_colorTex');
+      this.uDepthTex = gl.getUniformLocation(this.progPost, 'u_depthTex');
+      this.uTexel = gl.getUniformLocation(this.progPost, 'u_texel');
+
+      // Setup Offscreen FBO (Color + Depth texture)
+      const w = this.canvas.width, h = this.canvas.height;
+      this.fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+
+      this.colorTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.colorTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.colorTex, 0);
+
+      this.depthTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.depthTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depthTex, 0);
+
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        this.fbo = null;
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
       this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
       const qbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qbo);
@@ -655,17 +807,17 @@
       gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(1, 1);
       gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(2, 1);
       gl.bindVertexArray(null);
-      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+      this.postVao = gl.createVertexArray();
       this.mode = 'webgl2';
     }
 
     begin() { this.count = 0; }
 
-    pushSplat(x, y, z, rad, r, g, b, a = 1.0) {
+    pushSplat(x, y, z, rad, r, g, b, mask = 0.3) {
       if (this.count >= this.maxSplats) return;
       const o = this.count * 8;
       this.buf[o] = x; this.buf[o + 1] = y; this.buf[o + 2] = z; this.buf[o + 3] = rad;
-      this.buf[o + 4] = r; this.buf[o + 5] = g; this.buf[o + 6] = b; this.buf[o + 7] = a;
+      this.buf[o + 4] = r; this.buf[o + 5] = g; this.buf[o + 6] = b; this.buf[o + 7] = mask;
       this.count++;
     }
 
@@ -682,15 +834,15 @@
         this.buf[o + 4] = Math.min(1, splats[i + 4] * tintMult);
         this.buf[o + 5] = Math.min(1, splats[i + 5] * tintMult);
         this.buf[o + 6] = Math.min(1, splats[i + 6] * tintMult);
-        this.buf[o + 7] = splats[i + 7];
+        this.buf[o + 7] = 1.0; // Foreground silhouette mask -> gets crisp 1px dark outline!
         this.count++;
       }
     }
 
-    pushLine(x1, y1, z1, x2, y2, z2, steps, rad, r, g, b, a = 1.0) {
+    pushLine(x1, y1, z1, x2, y2, z2, steps, rad, r, g, b, mask = 0.3) {
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
-        this.pushSplat(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, z1 + (z2 - z1) * t, rad, r, g, b, a);
+        this.pushSplat(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, z1 + (z2 - z1) * t, rad, r, g, b, mask);
       }
     }
 
@@ -723,22 +875,43 @@
 
     render(yaw, pitch, dist, tx, ty, tz) {
       const { mat, focal } = this.buildCameraMatrix(yaw, pitch, dist, tx, ty, tz);
+      const w = this.canvas.width, h = this.canvas.height;
       if (this.mode === 'webgl2') {
         const gl = this.gl;
-        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-        gl.clearColor(0.08, 0.06, 0.13, 1.0);
+        // Pass 1: Render crisp solid splats into FBO
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+        gl.viewport(0, 0, w, h);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.LEQUAL);
+        gl.clearColor(0.08, 0.06, 0.13, 0.0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.useProgram(this.prog);
         gl.uniformMatrix4fv(this.uViewProj, false, mat);
-        gl.uniform2f(this.uViewport, this.canvas.width, this.canvas.height);
+        gl.uniform2f(this.uViewport, w, h);
         gl.uniform1f(this.uFocal, focal);
         gl.bindVertexArray(this.vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.buf.subarray(0, this.count * 8));
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
         gl.bindVertexArray(null);
+
+        // Pass 2: Fullscreen 1px Depth & Silhouette Dark Outline Resolve
+        if (this.fbo) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.viewport(0, 0, w, h);
+          gl.disable(gl.DEPTH_TEST);
+          gl.useProgram(this.progPost);
+          gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.colorTex);
+          gl.uniform1i(this.uColorTex, 0);
+          gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.depthTex);
+          gl.uniform1i(this.uDepthTex, 1);
+          gl.uniform2f(this.uTexel, 1 / w, 1 / h);
+          gl.bindVertexArray(this.postVao);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          gl.bindVertexArray(null);
+        }
       } else {
-        const ctx = this.ctx2d, w = this.canvas.width, h = this.canvas.height;
+        const ctx = this.ctx2d;
         ctx.fillStyle = '#140f22'; ctx.fillRect(0, 0, w, h);
         const list = [];
         for (let i = 0; i < this.count; i++) {
@@ -1052,7 +1225,7 @@
       G_STATE.binItems.push({
         id: nextId++, ...sp, x, y, z,
         vx: (Math.random() - 0.5) * 0.5, vy: 0, vz: (Math.random() - 0.5) * 0.5,
-        rotY: (Math.random() - 0.5) * 0.9, tiltZ: 0, squashX: 1, squashY: 1, grabbed: false
+        rotY: (Math.random() - 0.5) * 0.45, tiltZ: 0, squashX: 1, squashY: 1, grabbed: false
       });
     });
 
@@ -1149,7 +1322,7 @@
       a.tiltZ *= 0.92;
       a.vy -= 9.5 * dt; a.vx *= 0.92; a.vz *= 0.92;
       a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt;
-      a.rotY += a.vx * dt * 0.4;
+      a.rotY = Math.max(-0.55, Math.min(0.55, a.rotY + a.vx * dt * 0.15));
 
       if (a.x < -1.55) { a.x = -1.55; a.vx = Math.abs(a.vx) * 0.35; }
       if (a.x > 1.55) { a.x = 1.55; a.vx = -Math.abs(a.vx) * 0.35; }
@@ -1672,8 +1845,8 @@
       for (let z = -1.5; z <= 1.51; z += 0.34) {
         const isChute = (x > 0.65 && z > 0.45);
         const checker = ((Math.round(x * 3) + Math.round(z * 3)) & 1) === 0;
-        if (isChute) splatRenderer.pushSplat(x + rockX, -0.02, z, 0.14, 0.05, 0.14, 0.16, 1);
-        else splatRenderer.pushSplat(x + rockX, 0.0, z, 0.18, checker ? 0.18 : 0.14, checker ? 0.14 : 0.11, checker ? 0.25 : 0.21, 1);
+        if (isChute) splatRenderer.pushSplat(x + rockX, -0.02, z, 0.20, 0.05, 0.13, 0.15, 0.25);
+        else splatRenderer.pushSplat(x + rockX, 0.0, z, 0.22, checker ? 0.14 : 0.12, checker ? 0.11 : 0.10, checker ? 0.21 : 0.18, 0.25);
       }
     }
 
@@ -1706,14 +1879,14 @@
     // 4. 3D Pendulum Cable + 3-Prong Articulated Claw
     splatRenderer.pushLine(c.x + rockX, 3.55, c.z, tipX + rockX, c.y, tipZ, 14, 0.04, 0.85, 0.90, 0.96);
     const clawCol = G_STATE.feverActive ? [1.0, 0.85, 0.24] : (G_STATE.failStreak >= 3 ? [0.31, 0.80, 0.77] : [0.90, 0.86, 0.96]);
-    splatRenderer.pushSplat(tipX + rockX, c.y, tipZ, 0.18, clawCol[0], clawCol[1], clawCol[2]);
+    splatRenderer.pushSplat(tipX + rockX, c.y, tipZ, 0.18, clawCol[0], clawCol[1], clawCol[2], 1.0);
     const spread = 0.22 + c.prongOpen * 0.26;
     for (let p = 0; p < 3; p++) {
       const ang = (p / 3) * Math.PI * 2 + 0.3;
       const midX = tipX + Math.cos(ang) * spread, midZ = tipZ + Math.sin(ang) * spread;
       const endX = tipX + Math.cos(ang) * (spread * 0.65), endZ = tipZ + Math.sin(ang) * (spread * 0.65);
-      splatRenderer.pushLine(tipX + rockX, c.y - 0.05, tipZ, midX + rockX, c.y - 0.32, midZ, 5, 0.055, clawCol[0], clawCol[1], clawCol[2]);
-      splatRenderer.pushLine(midX + rockX, c.y - 0.32, midZ, endX + rockX, c.y - 0.56, endZ, 4, 0.05, 1.0, 0.82, 0.45);
+      splatRenderer.pushLine(tipX + rockX, c.y - 0.05, tipZ, midX + rockX, c.y - 0.32, midZ, 6, 0.058, clawCol[0], clawCol[1], clawCol[2], 1.0);
+      splatRenderer.pushLine(midX + rockX, c.y - 0.32, midZ, endX + rockX, c.y - 0.56, endZ, 5, 0.052, 1.0, 0.82, 0.45, 1.0);
     }
 
     // 5. All 8 Distinct Authored Character Asset SDFs + Capsules + Junk!
@@ -1728,11 +1901,11 @@
         for (const u of G_STATE.bench) if (u.id === it.unitId && u.star === 1) own++;
         if (own >= 2) boost = 1.25 + Math.sin(performance.now() * 0.01) * 0.2;
       }
-      splatRenderer.pushModel(model, it.x + rockX, it.y, it.z, 0.88, it.rotY, it.tiltZ, boost, it.squashX, it.squashY);
+      splatRenderer.pushModel(model, it.x + rockX, it.y, it.z, 1.04, it.rotY, it.tiltZ, boost, it.squashX, it.squashY);
     }
 
     const shakeYaw = feel.trauma > 0 ? feel.trauma * feel.trauma * feel.shakeStrength * Math.sin(feel.t * 1.9) * 0.04 : 0;
-    splatRenderer.render(G_STATE.camYaw + shakeYaw, G_STATE.camPitch, 7.2, 0, 1.32, 0);
+    splatRenderer.render(G_STATE.camYaw + shakeYaw, G_STATE.camPitch, 6.2, 0, 1.25, 0);
     document.getElementById('splat-badge').textContent = `${splatRenderer.mode.toUpperCase()} Splats: ${splatRenderer.count}`;
   }
 
