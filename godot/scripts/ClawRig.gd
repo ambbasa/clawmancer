@@ -223,7 +223,7 @@ func _build_claw_assembly() -> void:
 		prong.collision_mask = 2 # Collides with Layer 2 prize boxes (never self-jams with other prongs!)
 		prong.physics_material_override = rubber_mat_phys
 		prong.position = claw_pos + radial * 0.13 + Vector3(0, -0.06, 0)
-		prong.rotation = Vector3(0, -yaw, 0) # Local +X points radially outward!
+		prong.rotation = Vector3(0, -yaw, deg_to_rad(28.0)) # Start wide open!
 
 		# 1. Upper curved arm (angled outward -> creates the hollow inner pocket!)
 		var upper_col := CollisionShape3D.new()
@@ -287,11 +287,11 @@ func _build_claw_assembly() -> void:
 		hinge.node_b = prong.get_path()
 		hinge.exclude_nodes_from_collision = true
 		hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(-20.0))
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(44.0))
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(-14.0))
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(46.0))
 		hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
-		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, 3.0)
-		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 5.0)
+		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -3.6)
+		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 6.0)
 		cabinet_visual.add_child(hinge)
 		hinges.append(hinge)
 
@@ -306,10 +306,10 @@ func set_claw_stats(torque: float, friction: float, spd_mult: float, laser: bool
 func _set_prongs_motor(closing: bool) -> void:
 	for h in hinges:
 		if closing:
-			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.9)
+			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, 2.9)
 			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, claw_torque)
 		else:
-			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, 3.4)
+			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -3.6)
 			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 6.0)
 
 func reset_claw() -> void:
