@@ -645,7 +645,7 @@ func spawn_prize_box(sp: Dictionary, idx: int, high_drop: bool = false) -> void:
 	prize_boxes.append(rb)
 
 func _build_plush_prize(rb: RigidBody3D, sp: Dictionary) -> void:
-	var ud := GameData.get_unit(str(sp.get("unit_id", "knight")))
+	var ud := GameData.get_unit(str(sp.get("unit_id", "warrior")))
 	var body_col := Color(ud["pal"]["cape"])
 	var trim_col := Color(ud["pal"]["trim"])
 	var skin_col := Color(ud["pal"]["skin"])
@@ -697,7 +697,7 @@ func _build_plush_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	vis_root.add_child(head_mi)
 
 	# 64x64 pixel face badge on front of head
-	var face_tex := PixelHeroArt.get_box_front_texture(str(sp.get("unit_id", "knight")), bool(sp.get("is_merge", false)))
+	var face_tex := PixelHeroArt.get_box_front_texture(str(sp.get("unit_id", "warrior")), bool(sp.get("is_merge", false)))
 	var face_mat := StandardMaterial3D.new()
 	face_mat.albedo_texture = face_tex
 	face_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
@@ -1064,7 +1064,7 @@ func _physics_process(delta: float) -> void:
 	_last_cable_dist = _apply_cable_pendulum(delta)
 	_sync_cable_and_laser_visuals()
 
-func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
+func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bool = false, mouse_local_xz: Vector2 = Vector2.ZERO) -> void:
 	if _cabinet_rock > 0.0:
 		_cabinet_rock = maxf(0.0, _cabinet_rock - 2.4 * delta)
 		_rock_phase += delta * 42.0
@@ -1086,10 +1086,18 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 	match claw_state:
 		"idle":
 			_set_prongs_motor(false)
-			var spd := 3.1 * speed_mult * (0.38 if fine else 1.0)
-			var accel := 13.5 if has_swivel else 10.5
-			trolley_vel.x = move_toward(trolley_vel.x, move_dir.x * spd, accel * delta)
-			trolley_vel.z = move_toward(trolley_vel.z, move_dir.y * spd, accel * delta)
+			var spd := 3.2 * speed_mult * (0.38 if fine else 1.0)
+			var accel := 14.0 if has_swivel else 11.0
+			var eff_dir := move_dir
+			if eff_dir.length_squared() < 0.001 and has_mouse_target:
+				var tx := clampf(mouse_local_xz.x, -0.96, 0.96)
+				var tz := clampf(mouse_local_xz.y, -0.84, 0.84)
+				var delta_xz := Vector2(tx - trolley_pos.x, tz - trolley_pos.z)
+				var dist_xz := delta_xz.length()
+				if dist_xz > 0.02:
+					eff_dir = (delta_xz / dist_xz) * minf(1.0, dist_xz * 3.8)
+			trolley_vel.x = move_toward(trolley_vel.x, eff_dir.x * spd, accel * delta)
+			trolley_vel.z = move_toward(trolley_vel.z, eff_dir.y * spd, accel * delta)
 			trolley_pos.x = clampf(trolley_pos.x + trolley_vel.x * delta, -0.96, 0.96)
 			trolley_pos.z = clampf(trolley_pos.z + trolley_vel.z * delta, -0.84, 0.84)
 			trolley_pos.y = CEILING_Y
@@ -1178,10 +1186,16 @@ func _sync_cable_and_laser_visuals() -> void:
 			else:
 				cable_segs[i].visible = false
 
-		var show_laser := has_laser and claw_state == "idle"
+		var show_laser := (claw_state == "idle" or claw_state == "descending")
 		laser_beam.visible = show_laser
 		laser_dot.visible = show_laser
 		if show_laser:
+			var bmat := laser_beam.material_override as StandardMaterial3D
+			var dmat := laser_dot.material_override as StandardMaterial3D
+			if bmat != null:
+				bmat.albedo_color = Color(1.0, 0.22, 0.28, 0.62) if has_laser else Color(0.68, 0.94, 1.0, 0.28)
+			if dmat != null:
+				dmat.albedo_color = Color(1.0, 0.22, 0.28, 0.92) if has_laser else Color(0.72, 0.96, 1.0, 0.72)
 			var from := claw_hub.global_position - Vector3(0, 0.10, 0)
 			var to := from + Vector3(0, -4.0, 0)
 			var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 2)

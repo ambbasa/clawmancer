@@ -15,6 +15,7 @@ signal bench_selected(uid: int)
 signal junk_selected(idx: int)
 signal shop_buy_pressed(item_idx: int)
 signal shop_next_pressed()
+signal unit_lock_toggled(uid: int)
 
 var lbl_wave: Label
 var lbl_phase: Label
@@ -43,6 +44,14 @@ var bench_grid: GridContainer
 var junk_grid: GridContainer
 var syn_label: Label
 var relic_label: Label
+var insp_panel: PanelContainer
+var insp_title: Label
+var insp_stats: Label
+var insp_opts: Label
+var insp_imprint: Label
+var insp_branch: Label
+var btn_insp_lock: Button
+var _insp_uid := -1
 
 var shop_overlay: ColorRect
 var shop_items_box: VBoxContainer
@@ -134,7 +143,7 @@ func _build_ui() -> void:
 
 	# Bottom Control Hint
 	var hint := Label.new()
-	hint.text = "이동: WASD/방향키 | 하강: Space | 정면↔측면: Q/E·Tab·우클릭 | 무료 흔들기: R(틸트 주의)"
+	hint.text = "마우스 이동·클릭으로 바로 뽑기 (WASD·Space 병행) | 측면뷰: Q/E·우클릭 | 흔들기: R"
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.offset_left = 14
 	hint.offset_top = -30
@@ -202,6 +211,32 @@ func _build_ui() -> void:
 
 	relic_label = Label.new(); relic_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	sv.add_child(relic_label)
+
+	# Unit Detail Inspector Card (Slotbound-style random stats, imprints, XP, lock)
+	insp_panel = PanelContainer.new()
+	insp_panel.add_theme_stylebox_override("panel", _style_panel(Color("#231c36"), Color("#6d5a94")))
+	insp_panel.visible = false
+	sv.add_child(insp_panel)
+	var iv := VBoxContainer.new()
+	iv.add_theme_constant_override("separation", 3)
+	insp_panel.add_child(iv)
+	var ih := HBoxContainer.new()
+	insp_title = Label.new(); insp_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	insp_title.add_theme_color_override("font_color", Color("#ffd93d"))
+	btn_insp_lock = Button.new(); btn_insp_lock.text = "🔓"
+	btn_insp_lock.pressed.connect(func():
+		if _insp_uid != -1:
+			unit_lock_toggled.emit(_insp_uid))
+	ih.add_child(insp_title); ih.add_child(btn_insp_lock)
+	iv.add_child(ih)
+	insp_stats = Label.new(); insp_stats.autowrap_mode = TextServer.AUTOWRAP_WORD
+	insp_opts = Label.new(); insp_opts.autowrap_mode = TextServer.AUTOWRAP_WORD
+	insp_opts.add_theme_color_override("font_color", Color("#a5f3fc"))
+	insp_imprint = Label.new(); insp_imprint.autowrap_mode = TextServer.AUTOWRAP_WORD
+	insp_imprint.add_theme_color_override("font_color", Color("#f9a8d4"))
+	insp_branch = Label.new(); insp_branch.autowrap_mode = TextServer.AUTOWRAP_WORD
+	insp_branch.add_theme_color_override("font_color", Color("#fde68a"))
+	iv.add_child(insp_stats); iv.add_child(insp_opts); iv.add_child(insp_imprint); iv.add_child(insp_branch)
 
 	# Shop Modal Overlay
 	shop_overlay = ColorRect.new()
@@ -291,7 +326,7 @@ func refresh(state: Dictionary) -> void:
 		b.custom_minimum_size = Vector2(78, 42)
 		if i < bench.size():
 			var u: Dictionary = bench[i]
-			b.text = "%s\n%s" % ["★".repeat(int(u["star"])), u["name"]]
+			b.text = "%s%s\n%s" % ["🔒" if bool(u.get("locked", false)) else "", "★".repeat(int(u["star"])), u["name"]]
 			if int(u["uid"]) == sel_b:
 				b.modulate = Color("#ffd93d")
 			var uid := int(u["uid"])
@@ -317,12 +352,37 @@ func refresh(state: Dictionary) -> void:
 		junk_grid.add_child(jb)
 
 	var syn: Dictionary = state["syn_counts"]
-	var stxt := "시너지: "
-	for s in GameData.SYNERGIES:
+	var sparts: Array[String] = []
+	for s: Dictionary in GameData.SYNERGIES:
 		var t: String = s["tag"]
-		stxt += "%s(%d) " % [t, int(syn.get(t, 0))]
-	syn_label.text = stxt
+		var cnt := int(syn.get(t, 0))
+		if cnt > 0:
+			sparts.append("%s(%d)" % [t, cnt])
+	syn_label.text = "진영: " + (" ".join(sparts) if not sparts.is_empty() else "없음")
 	relic_label.text = "개조/유물: " + (", ".join(state["upgrades"]) if not state["upgrades"].is_empty() else "없음")
+
+	var iu: Dictionary = state.get("inspected_unit", {})
+	if iu.is_empty():
+		insp_panel.visible = false
+		_insp_uid = -1
+	else:
+		insp_panel.visible = true
+		_insp_uid = int(iu["uid"])
+		var locked := bool(iu.get("locked", false))
+		btn_insp_lock.text = "🔒 잠금" if locked else "🔓 해제"
+		insp_title.text = "%s %s [%s]" % ["★".repeat(int(iu["star"])), str(iu["name"]), "/".join(iu["tags"])]
+		var crit_p := int(round(float(iu.get("crit_chance", 0.10)) * 100.0))
+		var ls_p := int(round(float(iu.get("lifesteal", 0.0)) * 100.0))
+		insp_stats.text = "HP %d | DPS %d | 치명 %d%% | 흡혈 %d%% | XP %d/%d" % [int(iu["max_hp"]), int(iu["dps"]), crit_p, ls_p, int(iu.get("xp", 0)), int(iu.get("xp_next", 30))]
+		var opt_strs: Array[String] = []
+		for rs: Dictionary in iu.get("random_stats", []):
+			opt_strs.append("• " + str(rs["text"]))
+		insp_opts.text = "옵션: " + (" ".join(opt_strs) if not opt_strs.is_empty() else "기본")
+		var imp_strs: Array[String] = []
+		for im: Dictionary in iu.get("imprints", []):
+			imp_strs.append("[%s] %s" % [str(im["name"]), str(im["desc"])])
+		insp_imprint.text = "각인: " + (" / ".join(imp_strs) if not imp_strs.is_empty() else "없음")
+		insp_branch.text = GameData.get_branch_preview(str(iu["id"]))
 
 func show_shop(coins: int, offers: Array[Dictionary]) -> void:
 	shop_overlay.visible = true

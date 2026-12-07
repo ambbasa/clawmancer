@@ -485,11 +485,17 @@ func start_wave(wave_num: int, syn_counts: Dictionary) -> void:
 
 	var wdef: Dictionary = GameData.WAVES[clampi(wave_num - 1, 0, GameData.WAVES.size() - 1)]
 	battle_timer = float(wdef["time"])
-	var hp_mult := 1.40 if syn_counts.get("수호", 0) >= 4 else (1.26 if syn_counts.get("수호", 0) >= 3 else (1.14 if syn_counts.get("수호", 0) >= 2 else 1.0))
+	var hp_mult := 1.46 if syn_counts.get("철벽", 0) >= 4 else (1.30 if syn_counts.get("철벽", 0) >= 3 else (1.16 if syn_counts.get("철벽", 0) >= 2 else 1.0))
+	var light_shield := 120 if syn_counts.get("성광", 0) >= 4 else 0
 
 	for u in board_units:
-		u["hp"] = int(round(float(u["max_hp"]) * hp_mult))
-		u["shield"] = 0
+		var mhp := int(round(float(u["max_hp"]) * hp_mult))
+		u["hp"] = mhp
+		var init_sh := int(u.get("start_shield", 0)) + light_shield
+		if _has_imprint(u, "aegis_start"):
+			init_sh += int(round(float(mhp) * 0.22))
+		u["shield"] = init_sh
+		u["wave_bonus_dps"] = 0
 		u["taunt_t"] = 0.0
 		u["sealed_t"] = 0.0
 		u["buff_t"] = 5.0 if syn_counts.get("성광", 0) >= 4 else 0.0
@@ -506,6 +512,8 @@ func start_wave(wave_num: int, syn_counts: Dictionary) -> void:
 		spawn_queue.append({"type": types[i % types.size()], "delay": 0.5 if i == 0 else 1.15})
 	spawn_timer = 0.4
 
+	if bool(wdef.get("judgement", false)):
+		caption_requested.emit("⚖️ 심판 웨이브! 정예 수거반의 맹공을 버텨내세요!")
 	if bool(wdef["boss"]):
 		var b_idle := PixelHeroArt.get_enemy_anim_frames("boss", true, "idle")
 		var b_atk := PixelHeroArt.get_enemy_anim_frames("boss", true, "attack")
@@ -624,20 +632,53 @@ func step_visuals(delta: float) -> void:
 		var pulse := 1.0 + sin(_tell_t * 16.0) * 0.14
 		_tell_marker.scale = Vector3(pulse, 1.0, pulse)
 
-func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false, is_skill: bool = false) -> void:
-	target["hp"] = int(target["hp"]) - dmg
+func _has_imprint(u: Dictionary, imp_id: String) -> bool:
+	for imp: Dictionary in u.get("imprints", []):
+		if str(imp.get("id", "")) == imp_id:
+			return true
+	return false
+
+func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false, is_skill: bool = false, attacker: Dictionary = {}, all_targets: Array[Dictionary] = []) -> void:
+	var final_dmg := dmg
+	if not attacker.is_empty():
+		if _has_imprint(attacker, "executioner") and float(target["hp"]) <= float(target["max_hp"]) * 0.35:
+			final_dmg = int(round(float(final_dmg) * 1.35))
+		var ls := float(attacker.get("lifesteal", 0.0)) + (0.10 if _has_imprint(attacker, "vampire") else 0.0)
+		if ls > 0.0 and int(attacker.get("hp", 0)) > 0:
+			var heal := maxi(1, int(round(float(final_dmg) * ls)))
+			attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + heal)
+		if _has_imprint(attacker, "heavy_blow") and target != boss and randf() < 0.20:
+			target["x"] = minf(5.0, float(target["x"]) + 0.45)
+
+	var was_alive := int(target["hp"]) > 0
+	target["hp"] = int(target["hp"]) - final_dmg
 	var pos := Vector3(float(target["x"]), 0.48, float(target["z"]))
 	_trigger_hit_react(target, 1.0)
 	var col := Color("#ffd93d") if is_crit else (Color("#ff9f43") if is_skill else Color.WHITE)
-	var txt := "%d!" % dmg if is_crit else "%d" % dmg
+	var txt := "%d!" % final_dmg if is_crit else "%d" % final_dmg
 	spawn_damage_popup(pos, txt, col, is_crit or is_skill)
 	spawn_particle_burst(pos, 7 if (is_crit or is_skill) else 4, col, Color("#fff5d6"), 1.0, 2.3, 1.2, 2.5, 0.34)
 	if is_crit:
 		feedback_requested.emit("medium", pos, "crit")
+		if not attacker.is_empty() and _has_imprint(attacker, "chain_bolt") and not all_targets.is_empty():
+			var bolt_dmg := maxi(4, int(round(float(final_dmg) * 0.40)))
+			for o: Dictionary in all_targets:
+				if o != target and int(o["hp"]) > 0 and Vector2(float(o["x"]) - float(target["x"]), float(o["z"]) - float(target["z"])).length() <= 1.6:
+					o["hp"] = int(o["hp"]) - bolt_dmg
+					var opos := Vector3(float(o["x"]), 0.50, float(o["z"]))
+					spawn_damage_popup(opos, "⚡%d" % bolt_dmg, Color("#4cc9f0"), false)
+					break
 	elif is_skill:
 		feedback_requested.emit("medium", pos, "hit_heavy")
 	else:
 		feedback_requested.emit("small", pos, "hit")
+
+	if was_alive and int(target["hp"]) <= 0 and not attacker.is_empty():
+		if _has_imprint(attacker, "soul_harvest"):
+			attacker["wave_bonus_dps"] = int(attacker.get("wave_bonus_dps", 0)) + 3
+		if _has_imprint(attacker, "gold_touch") and randf() < 0.35:
+			coins_earned.emit(2)
+			spawn_damage_popup(pos + Vector3(0, 0.25, 0), "+2🪙", Color("#ffd93d"), false)
 
 func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 	var dt := delta * speed_mult
@@ -670,9 +711,11 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			enemies.append(enemy_dict)
 			spawn_timer = float(nxt["delay"])
 
-	var atk_syn := 1.36 if syn.get("민첩", 0) >= 4 else (1.24 if syn.get("민첩", 0) >= 3 else (1.12 if syn.get("민첩", 0) >= 2 else 1.0))
-	var arm_syn := 0.36 if syn.get("강철", 0) >= 4 else (0.24 if syn.get("강철", 0) >= 3 else (0.12 if syn.get("강철", 0) >= 2 else 0.0))
-	var mag_syn := 1.50 if syn.get("마법", 0) >= 4 else (1.32 if syn.get("마법", 0) >= 3 else (1.16 if syn.get("마법", 0) >= 2 else 1.0))
+	var atk_syn := 1.40 if syn.get("질풍", 0) >= 4 else (1.26 if syn.get("질풍", 0) >= 3 else (1.14 if syn.get("질풍", 0) >= 2 else 1.0))
+	var arm_syn := 0.40 if syn.get("기계", 0) >= 4 else (0.26 if syn.get("기계", 0) >= 3 else (0.14 if syn.get("기계", 0) >= 2 else 0.0))
+	var mag_syn := 1.45 if syn.get("화염", 0) >= 4 else (1.28 if syn.get("화염", 0) >= 3 else (1.14 if syn.get("화염", 0) >= 2 else 1.0))
+	var crit_syn := 0.20 if syn.get("암흑", 0) >= 3 else (0.10 if syn.get("암흑", 0) >= 2 else 0.0)
+	var frost_slow := 0.72 if syn.get("빙결", 0) >= 3 else (0.85 if syn.get("빙결", 0) >= 2 else 1.0)
 
 	var alive: Array[Dictionary] = []
 	for u in board_units:
@@ -715,21 +758,24 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			if is_instance_valid(u.get("node")):
 				u["node"].get_node("Hinge").rotation.z = -0.24
 			_trigger_attack_anim(u)
-			var is_crit := randf() < (0.18 if int(u["star"]) >= 2 else 0.10)
-			var base_dmg := float(u["dps"]) * (mag_syn if u["skill"] == "aoe" else 1.0)
-			var dmg := int(round(base_dmg * (1.55 if is_crit else 1.0)))
+			var crit_ch := float(u.get("crit_chance", 0.10)) + crit_syn + (0.08 if int(u["star"]) >= 2 else 0.0)
+			var is_crit := randf() < crit_ch
+			var eff_dps := float(u["dps"]) + float(u.get("wave_bonus_dps", 0))
+			var base_dmg := eff_dps * mag_syn
+			var dmg := int(round(base_dmg * (float(u.get("crit_mult", 1.55)) if is_crit else 1.0)))
 			if float(u["range"]) <= 1.8:
-				_apply_damage_to_enemy(tgt, dmg, is_crit, false)
+				_apply_damage_to_enemy(tgt, dmg, is_crit, false, u, targets)
 			else:
 				var ux := float(u["x"]) + 0.22
 				var uz := float(u["z"])
 				if u["skill"] == "pierce":
 					spawn_particle_burst(Vector3(ux + 0.15, 0.72, uz), 4, Color("#ffe66d"), Color.WHITE, 0.8, 1.8, 0.4, 1.2, 0.18)
-				_spawn_projectile(ux, 0.75, uz, float(tgt["x"]), float(tgt["z"]), dmg, 1 if u["skill"] == "pierce" else 0, 1.1 if u["skill"] == "aoe" else 0.0, is_crit)
+				_spawn_projectile(ux, 0.75, uz, float(tgt["x"]), float(tgt["z"]), dmg, 1 if u["skill"] == "pierce" else 0, 1.1 if u["skill"] == "aoe" else 0.0, is_crit, u)
 
 		u["skill_t"] -= dt
 		if float(u["skill_t"]) <= 0.0:
-			u["skill_t"] = float(u["cd"]) * (0.78 if syn.get("성광", 0) >= 3 else (0.88 if syn.get("성광", 0) >= 2 else 1.0))
+			var cdr_m := (0.75 if syn.get("성광", 0) >= 3 else (0.86 if syn.get("성광", 0) >= 2 else 1.0)) * (1.0 - float(u.get("cdr", 0.0))) * (0.82 if _has_imprint(u, "swift_cast") else 1.0)
+			u["skill_t"] = maxf(0.9, float(u["cd"]) * cdr_m)
 			var upos := Vector3(float(u["x"]), 0.34, float(u["z"]))
 			match u["skill"]:
 				"shield":
@@ -807,11 +853,13 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 				_trigger_attack_anim(e, Vector3(1.20, 0.84, 1.0))
 				var mdmg := maxi(2, int(round(float(e["dmg"]) * (1.0 - arm_syn) - float(tgt_u["armor"]))))
 				_damage_unit(tgt_u, mdmg)
+				if _has_imprint(tgt_u, "thorns"):
+					_apply_damage_to_enemy(e, maxi(2, int(round(float(mdmg) * 0.25))), false, false, tgt_u, targets)
 				if e["skill"] == "grab":
 					tgt_u["sealed_t"] = 2.0
 					spawn_damage_popup(Vector3(float(tgt_u["x"]), 0.55, float(tgt_u["z"])), "포획!", Color("#ff6b6b"), false)
 		else:
-			e["x"] = float(e["x"]) - float(e["spd"]) * rush * dt
+			e["x"] = float(e["x"]) - float(e["spd"]) * rush * frost_slow * dt
 			e["wobble"] = float(e["wobble"]) + dt * 8.0
 			if is_instance_valid(e.get("node")):
 				e["node"].get_node("Hinge").rotation.z = sin(float(e["wobble"])) * 0.1
@@ -888,10 +936,10 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 					feedback_requested.emit("medium", ppos, "skill_aoe")
 					for o in targets:
 						if int(o["hp"]) > 0 and Vector2(float(o["x"]) - float(p["x"]), float(o["z"]) - float(p["z"])).length() <= float(p["aoe"]):
-							_apply_damage_to_enemy(o, int(p["dmg"]), bool(p.get("crit", false)), true)
+							_apply_damage_to_enemy(o, int(p["dmg"]), bool(p.get("crit", false)), true, p.get("attacker", {}), targets)
 					rm = true
 				else:
-					_apply_damage_to_enemy(e, int(p["dmg"]), bool(p.get("crit", false)), false)
+					_apply_damage_to_enemy(e, int(p["dmg"]), bool(p.get("crit", false)), false, p.get("attacker", {}), targets)
 					if int(p["pierce"]) > 0:
 						p["pierce"] = int(p["pierce"]) - 1
 					else:
@@ -917,7 +965,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		_tell_marker.visible = false
 		wave_cleared.emit(not boss.is_empty())
 
-func _spawn_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: int, pierce: int, aoe: float, is_crit: bool = false) -> void:
+func _spawn_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: int, pierce: int, aoe: float, is_crit: bool = false, attacker: Dictionary = {}) -> void:
 	var ang := atan2(tz - z, tx - x)
 	var mi := MeshInstance3D.new()
 	var sm := SphereMesh.new()
@@ -933,7 +981,7 @@ func _spawn_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: 
 	projectiles.append({
 		"x": x, "y": y, "z": z,
 		"vx": cos(ang) * 6.8, "vz": sin(ang) * 6.8,
-		"dmg": dmg, "pierce": pierce, "aoe": aoe, "crit": is_crit, "mesh": mi
+		"dmg": dmg, "pierce": pierce, "aoe": aoe, "crit": is_crit, "attacker": attacker, "mesh": mi
 	})
 
 func _damage_unit(u: Dictionary, dmg: int) -> void:

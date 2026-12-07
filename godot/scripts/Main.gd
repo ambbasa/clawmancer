@@ -34,6 +34,7 @@ var bench: Array[Dictionary] = []
 var junk_bag: Array[String] = []
 var selected_bench_uid := -1
 var selected_junk_idx := -1
+var inspected_uid := -1
 var shop_offers: Array[Dictionary] = []
 var next_uid := 1
 
@@ -260,6 +261,7 @@ func _setup_nodes() -> void:
 	hud.junk_selected.connect(_on_junk_selected)
 	hud.shop_buy_pressed.connect(_on_shop_buy)
 	hud.shop_next_pressed.connect(_on_shop_next)
+	hud.unit_lock_toggled.connect(_on_unit_lock_toggled)
 	add_child(hud)
 
 func _get_claw_torque() -> float:
@@ -283,13 +285,46 @@ func _sync_claw_stats() -> void:
 
 func _create_unit(unit_id: String, star: int = 1) -> Dictionary:
 	var d := GameData.get_unit(unit_id)
+	var rarity := str(d.get("rarity", "common"))
+	var rstats := GameData.roll_random_stats(rarity)
+	var imp := GameData.roll_imprint(rarity)
 	var mult := 5.0 if star == 3 else (2.2 if star == 2 else 1.0)
-	var hp := int(round(float(d["hp"]) * mult))
+	var hp_f := float(d["hp"]) * mult
+	var dps_f := float(d["dps"]) * mult
+	var armor := 0
+	var atk_spd := 1.0
+	var crit_ch := 0.10
+	var crit_m := 1.55
+	var lifesteal := 0.0
+	var cdr := 0.0
+	var start_sh := 0
+	for rs: Dictionary in rstats:
+		var v := float(rs["val"])
+		match str(rs["id"]):
+			"atk_pct": dps_f *= (1.0 + v * 0.01)
+			"aspd_pct": atk_spd += v * 0.01
+			"hp_pct": hp_f *= (1.0 + v * 0.01)
+			"armor_flat": armor += int(v)
+			"crit_pct": crit_ch += v * 0.01
+			"crit_dmg": crit_m += v * 0.01
+			"lifesteal": lifesteal += v * 0.01
+			"cdr_pct": cdr = minf(0.45, cdr + v * 0.01)
+			"start_shield": start_sh += int(v)
+	if str(imp["id"]) == "prism_aura":
+		hp_f *= 1.15
+		dps_f *= 1.15
+		atk_spd *= 1.15
+	var hp := int(round(hp_f))
 	return {
-		"uid": next_uid, "id": d["id"], "name": d["name"], "star": star,
-		"max_hp": hp, "hp": hp, "dps": int(round(float(d["dps"]) * mult)),
+		"uid": next_uid, "id": d["id"], "family": str(d.get("family", d["id"])),
+		"name": d["name"], "star": star, "rarity": rarity,
+		"max_hp": hp, "hp": hp, "dps": int(round(dps_f)),
 		"range": float(d["range"]), "cd": float(d["cd"]), "skill": d["skill"],
-		"tags": d["tags"], "armor": 0, "atk_spd": 1.0,
+		"tags": d["tags"], "armor": armor, "atk_spd": atk_spd,
+		"crit_chance": crit_ch, "crit_mult": crit_m, "lifesteal": lifesteal,
+		"cdr": cdr, "start_shield": start_sh,
+		"random_stats": rstats, "imprints": [imp],
+		"xp": 0, "xp_next": 80 if star == 2 else 30, "locked": false,
 		"col": -1, "row": -1, "x": 0.0, "z": 0.0,
 		"atk_t": 0.0, "skill_t": float(d["cd"]) * 0.5,
 		"shield": 0, "taunt_t": 0.0, "sealed_t": 0.0, "buff_t": 0.0,
@@ -314,7 +349,8 @@ func _start_new_run() -> void:
 	shuf.shuffle()
 	special_tags = [shuf[0]["tag"], shuf[1]["tag"]]
 
-	var starter := _create_unit("knight", 1)
+	var starter := _create_unit("warrior", 1)
+	inspected_uid = int(starter["uid"])
 	next_uid += 1
 	starter["col"] = 3; starter["row"] = 1
 	battle_board.board_units.append(starter)
@@ -378,7 +414,7 @@ func _start_claw_phase() -> void:
 	claw_rig.reset_claw(false)
 	claw_rig.populate_bin(_build_bin_specs(), false)
 	battle_board.highlight_tiles(false)
-	hud.show_caption("웨이브 %d — 28초 스피드 뽑기! Q/E·Tab·우클릭으로 측면 확인!" % wave)
+	hud.show_caption("웨이브 %d — 통 위에 마우스 이동·클릭으로 바로 뽑기! (WASD·Space 병행)" % wave)
 	_refresh_hud()
 
 func _start_emergency_claw() -> void:
@@ -607,8 +643,25 @@ func _trigger_reroll() -> void:
 	claw_rig.populate_bin(_build_bin_specs(), true)
 	_refresh_hud()
 
+func _find_unit_by_uid(uid: int) -> Dictionary:
+	for u in battle_board.board_units:
+		if int(u["uid"]) == uid:
+			return u
+	for u in bench:
+		if int(u["uid"]) == uid:
+			return u
+	return {}
+
+func _on_unit_lock_toggled(uid: int) -> void:
+	var u := _find_unit_by_uid(uid)
+	if not u.is_empty():
+		u["locked"] = not bool(u.get("locked", false))
+		audio.sfx_joystick_click()
+		_refresh_hud()
+
 func _on_bench_selected(uid: int) -> void:
 	selected_junk_idx = -1
+	inspected_uid = uid
 	selected_bench_uid = -1 if selected_bench_uid == uid else uid
 	battle_board.highlight_tiles(phase == "deploy" and selected_bench_uid != -1)
 	_refresh_hud()
@@ -721,11 +774,33 @@ func _unhandled_input(event: InputEvent) -> void:
 				audio.sfx_joystick_click()
 			elif not in_claw:
 				dragging_cam = event.pressed
-		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed and phase == "deploy":
-			_try_raycast_deploy(event.position)
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			if in_claw:
+				var m_hit := _raycast_claw_bin_plane(event.position)
+				if bool(m_hit["inside"]) and tilt_lock_timer <= 0.0 and not overtime_active:
+					if claw_rig.request_drop_or_brake():
+						audio.sfx_joystick_click()
+			elif phase == "deploy" or phase == "battle":
+				_try_raycast_deploy(event.position)
 	elif event is InputEventMouseMotion and dragging_cam:
 		cam_yaw = clampf(cam_yaw - event.relative.x * 0.006, -0.85, 0.85)
 		cam_pitch = clampf(cam_pitch + event.relative.y * 0.005, 0.20, 1.20)
+
+func _raycast_claw_bin_plane(screen_pos: Vector2) -> Dictionary:
+	var vp_pos := screen_pos / float(pixel_shrink)
+	var from := camera.project_ray_origin(vp_pos)
+	var dir := camera.project_ray_normal(vp_pos)
+	if absf(dir.y) < 0.001:
+		return {"inside": false, "local_xz": Vector2.ZERO}
+	var plane_y := 0.85
+	var t := (plane_y - from.y) / dir.y
+	if t <= 0.0:
+		return {"inside": false, "local_xz": Vector2.ZERO}
+	var hit := from + dir * t
+	var lx := hit.x - BIN_CX
+	var lz := hit.z
+	var inside := absf(lx) <= (ClawRig.BIN_W * 0.5 + 0.12) and absf(lz) <= (ClawRig.BIN_D * 0.5 + 0.12)
+	return {"inside": inside, "local_xz": Vector2(lx, lz)}
 
 func _try_raycast_deploy(screen_pos: Vector2) -> void:
 	var vp_pos := screen_pos / float(pixel_shrink)
@@ -743,6 +818,11 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 			existing = u
 			break
 
+	if not existing.is_empty():
+		inspected_uid = int(existing["uid"])
+	if phase != "deploy":
+		_refresh_hud()
+		return
 	if selected_junk_idx != -1 and not existing.is_empty():
 		var jk: String = junk_bag.pop_at(selected_junk_idx)
 		selected_junk_idx = -1
@@ -750,12 +830,16 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 			"rock": existing["max_hp"] = int(existing["max_hp"]) + 55; existing["hp"] = existing["max_hp"]
 			"can": existing["armor"] = int(existing["armor"]) + 4
 			"rubberduck": existing["atk_spd"] = float(existing["atk_spd"]) + 0.06
+		existing["xp"] = int(existing.get("xp", 0)) + 6
 		existing["pop_angle"] = -0.6
 		audio.sfx_pop()
 		hud.show_caption("냠! %s에게 %s!" % [existing["name"], GameData.JUNK_TYPES[jk]["stat_text"]])
 		_refresh_hud()
 		return
 
+	if selected_bench_uid == -1:
+		_refresh_hud()
+		return
 	if selected_bench_uid != -1:
 		var bidx := -1
 		for i in range(bench.size()):
@@ -821,7 +905,9 @@ func _physics_process(delta: float) -> void:
 			move_dir = Vector2(world_v.x, world_v.z).normalized() * minf(1.0, raw_dir.length())
 
 		var fine := mods.has("fine_gear") and Input.is_key_pressed(KEY_SHIFT)
-		claw_rig.step_claw(delta, move_dir, fine)
+		var m_aim := _raycast_claw_bin_plane(get_viewport().get_mouse_position())
+		var use_mouse := (tilt_lock_timer <= 0.0 and not overtime_active and raw_dir == Vector2.ZERO and bool(m_aim["inside"]))
+		claw_rig.step_claw(delta, move_dir, fine, use_mouse, m_aim["local_xz"])
 		audio.set_motor_state(claw_rig.current_move_ratio, claw_rig.current_winch_ratio)
 		hud.lbl_timer.text = "%.1fs" % aim_timer
 		if overtime_active:
@@ -860,10 +946,11 @@ func _process(delta: float) -> void:
 		cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
 		cam_pitch = lerpf(cam_pitch, 0.62, clampf(6.0 * delta, 0.0, 1.0))
 	elif in_claw:
-		want_x = BIN_CX; want_y = 1.55; want_dist = 5.6
-		var target_yaw := -PI * 0.5 if cam_side_view else 0.0
-		cam_yaw = lerpf(cam_yaw, target_yaw, clampf(16.0 * delta, 0.0, 1.0))
-		cam_pitch = lerpf(cam_pitch, 0.24, clampf(12.0 * delta, 0.0, 1.0))
+		want_x = BIN_CX; want_y = 1.42; want_dist = 6.15
+		var target_yaw := -PI * 0.5 if cam_side_view else 0.28
+		var target_pitch := 0.26 if cam_side_view else 0.44
+		cam_yaw = lerpf(cam_yaw, target_yaw, clampf(14.0 * delta, 0.0, 1.0))
+		cam_pitch = lerpf(cam_pitch, target_pitch, clampf(12.0 * delta, 0.0, 1.0))
 	else:
 		want_x = 1.65; want_y = 1.0; want_dist = 8.4
 		if not dragging_cam:
@@ -916,5 +1003,6 @@ func _refresh_hud() -> void:
 		"overtime": overtime_active, "tilt_locked": tilt_lock_timer > 0.0,
 		"bench": bench, "junk_bag": junk_bag,
 		"selected_bench_uid": selected_bench_uid, "selected_junk_idx": selected_junk_idx,
-		"syn_counts": _get_synergy_counts(), "upgrades": ups
+		"syn_counts": _get_synergy_counts(), "upgrades": ups,
+		"inspected_unit": _find_unit_by_uid(inspected_uid)
 	})

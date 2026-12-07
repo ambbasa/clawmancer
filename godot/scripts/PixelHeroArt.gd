@@ -298,7 +298,7 @@ static func _draw_hi_res_hero(img: Image, u: Dictionary, anim_name: String = "id
 	_fill_rect(img, 30, 30 + head_y, 4, 1, Color("#b86b5e"))
 
 	# 6. Class Headgear & Iconic Weapons (animated with wep_dx / wep_dy)
-	match u["id"]:
+	match str(u.get("art_base", u["id"])):
 		"knight":
 			_fill_rect(img, 20, 10 + head_y, 24, 8, Color("#bcc8d8"))
 			_fill_rect(img, 22, 10 + head_y, 10, 4, Color("#edf4fc"))
