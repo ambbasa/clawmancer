@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Clawmancer (클로맨서) — 3D 픽셀아트 가우시안 스플랫 프로토타입 (Ink Studio 아키텍처)</title>
+<title>Clawmancer (클로맨서) — 3D 캐릭터 에셋 가우시안 스플랫 프로토타입</title>
 <style>
   :root {
     --bg: #110e19;
@@ -56,7 +56,6 @@
 
   #main-area { flex: 1; display: flex; min-height: 0; position: relative; }
 
-  /* Dual Stage: Left WebGL2 3D Splat Claw Cabinet | Right 3x5 Display Shelf */
   #stage-wrap {
     flex: 1; display: flex; align-items: center; justify-content: center;
     gap: 10px; padding: 8px; background: #0d0a14; position: relative; min-width: 0;
@@ -66,8 +65,8 @@
     background: #161124; border: 2px solid var(--border); border-radius: 8px;
     overflow: hidden; position: relative; box-shadow: 0 10px 28px rgba(0,0,0,0.6);
   }
-  #claw-viewport { flex: 0 0 43%; max-width: 440px; }
-  #battle-viewport { flex: 1 1 57%; max-width: 580px; }
+  #claw-viewport { flex: 0 0 44%; max-width: 450px; }
+  #battle-viewport { flex: 1 1 56%; max-width: 580px; }
   .vp-header {
     display: flex; align-items: center; justify-content: space-between;
     padding: 5px 10px; background: #211933; border-bottom: 1px solid var(--border);
@@ -81,15 +80,21 @@
   }
   #splat-badge {
     position: absolute; bottom: 6px; left: 8px;
-    background: rgba(15, 11, 24, 0.82); border: 1px solid #4d3d6e;
+    background: rgba(15, 11, 24, 0.85); border: 1px solid #4d3d6e;
     border-radius: 4px; padding: 2px 6px; font-size: 10px; color: var(--teal);
     pointer-events: none; font-family: monospace;
   }
   #camera-hint {
     position: absolute; bottom: 6px; right: 8px;
-    background: rgba(15, 11, 24, 0.82); border: 1px solid #4d3d6e;
+    background: rgba(15, 11, 24, 0.85); border: 1px solid #4d3d6e;
     border-radius: 4px; padding: 2px 6px; font-size: 10px; color: var(--muted);
     pointer-events: none;
+  }
+  #target-hud {
+    position: absolute; top: 8px; left: 8px;
+    background: rgba(16, 12, 26, 0.88); border: 1px solid var(--amber-dim);
+    border-radius: 5px; padding: 3px 8px; font-size: 11px; font-weight: 700;
+    color: #ffe8a3; pointer-events: none; display: none;
   }
   #caption-toast {
     position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
@@ -100,7 +105,6 @@
   }
   #caption-toast.show { opacity: 1; }
 
-  /* Right Side Panel */
   #side-panel {
     width: 256px; background: var(--panel); border-left: 2px solid var(--border);
     display: flex; flex-direction: column; overflow-y: auto; flex-shrink: 0;
@@ -202,6 +206,7 @@
       <span>천장</span>
       <span class="pity-dots" id="hud-pity"></span>
     </div>
+    <button class="icon-btn" id="btn-cam-angle" title="하이 앵글 / 탑뷰 전환">🎥 하이앵글</button>
     <button class="icon-btn" id="btn-speed">1× 배속</button>
     <button class="icon-btn" id="btn-mute">🔊 소리</button>
     <button class="icon-btn" id="btn-settings">⚙️ 접근성</button>
@@ -213,16 +218,17 @@
   <div id="stage-wrap">
     <div id="caption-toast"></div>
 
-    <!-- LEFT: Real-Time WebGL2 3D Pixel-Art Gaussian Splat Claw Machine -->
+    <!-- LEFT: High-Angle 3D Pixel-Art Gaussian Splat Claw Machine -->
     <section class="viewport-box" id="claw-viewport">
       <div class="vp-header">
-        <span>★ TOYBOX 3D 가우시안 뽑기</span>
+        <span>★ TOYBOX 3D 캐릭터 뽑기</span>
         <span class="sub" id="claw-grabs-label">남은 시도: 3회</span>
       </div>
       <div class="vp-canvas-holder" id="splat-holder">
-        <canvas id="splat-canvas" width="280" height="310"></canvas>
-        <div id="splat-badge">WebGL2 Splat: 0</div>
-        <div id="camera-hint">Q/E 또는 드래그: 3D 측면 보기</div>
+        <canvas id="splat-canvas" width="300" height="330"></canvas>
+        <div id="target-hud">조준: -</div>
+        <div id="splat-badge">WebGL2 Splats: 0</div>
+        <div id="camera-hint">드래그: 시점 회전/고도 | Q/E</div>
       </div>
     </section>
 
@@ -307,18 +313,18 @@
 <!-- Start Modal -->
 <div class="modal-backdrop open" id="modal-start">
   <div class="modal" style="text-align:center">
-    <h2>✨ Clawmancer — 3D 픽셀아트 가우시안 스플랫</h2>
-    <p><strong>`@shapeshift-labs/ink-studio` SDF → 3D 픽셀 가우시안 스플랫 아키텍처</strong></p>
+    <h2>✨ Clawmancer — 3D 캐릭터 에셋 가우시안 뽑기</h2>
+    <p><strong>하이 앵글 3D 시점 + 8종 고유 파츠 조각 캐릭터 에셋</strong></p>
     <p style="font-size:12px;color:var(--muted)">
-      모든 인형과 3발 집게가 <strong>코드 SDF 조각 → 3D 가우시안 스플랫 버퍼 → WebGL 2 베이어 디더링 셰이더</strong>로 실시간 렌더링됩니다.<br>
-      진짜 오락실처럼 <strong>Q/E(또는 마우스 드래그)로 옆 유리창을 엿보며</strong> 깊이를 맞추고, <strong>진자 흔들림</strong>이 있는 3발 집게로 원하는 인형을 저격하세요!
+      이제 뽑기 기계를 <strong>위에서 내려다보는 하이 앵글(및 탑뷰 전환)</strong>로 보며 바닥 조준이 훨씬 쉬워졌습니다!<br>
+      곰순이(리본)·톱니(황금 태엽)·오리대장(해군 모자·부리)·너구리사수(마스크·활)·양철병정(깃털 모자)·뽀글마녀(마녀 모자·지팡이)·오르골요정(날개)·바람개비(4색 날개)까지 <strong>8종 고유 3D 캐릭터 에셋</strong>을 직접 뽑아보세요.
     </p>
     <div style="background:#151120;border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:14px;font-size:12px;text-align:left">
-      • <strong>이동:</strong> W/A/S/D 또는 방향키 (정밀: Shift) &nbsp;|&nbsp; <strong>3D 측면 엿보기:</strong> Q / E 또는 왼쪽 화면 드래그<br>
-      • <strong>하강:</strong> Space 누르기 (진자 관성을 읽고 발 끝으로 감싸 쥐세요!)<br>
-      • <strong>흔들기(R):</strong> 아래 깔린 3D 인형을 위로 튀어 오르게 합니다 (10🪙)
+      • <strong>이동:</strong> W/A/S/D 또는 방향키 (정밀: Shift) &nbsp;|&nbsp; <strong>시점 조절:</strong> 마우스 드래그 · Q/E · 상단 🎥 버튼<br>
+      • <strong>하강:</strong> Space 누르기 (집게 아래 타깃 이름이 실시간 표시됩니다!)<br>
+      • <strong>흔들기(R):</strong> 아래 깔린 캐릭터를 위로 튀어 오르게 합니다 (10🪙)
     </div>
-    <button class="btn primary" id="btn-play-start" style="font-size:15px;padding:11px">🌙 3D 가우시안 토이박스 시작</button>
+    <button class="btn primary" id="btn-play-start" style="font-size:15px;padding:11px">🌙 3D 캐릭터 토이박스 시작</button>
   </div>
 </div>
 
@@ -363,28 +369,35 @@
   'use strict';
 
   // =========================================================================
-  // 1. INK-STUDIO ARCHITECTURE: 3D SDF SCULPTOR -> GAUSSIAN SPLAT BAKER
+  // 1. AUTHORED 3D CHARACTER ASSET SCULPTOR (Asset-QA Spec + Ink-Studio SDF)
   // =========================================================================
-  // Sculpting primitives modeled after @shapeshift-labs/ink-studio (S.ball, S.box, S.bake)
   function sdSphere(px, py, pz, cx, cy, cz, r) {
     return Math.hypot(px - cx, py - cy, pz - cz) - r;
   }
   function sdBox(px, py, pz, cx, cy, cz, hx, hy, hz) {
-    const dx = Math.abs(px - cx) - hx;
-    const dy = Math.abs(py - cy) - hy;
-    const dz = Math.abs(pz - cz) - hz;
+    const dx = Math.abs(px - cx) - hx, dy = Math.abs(py - cy) - hy, dz = Math.abs(pz - cz) - hz;
     return Math.hypot(Math.max(dx, 0), Math.max(dy, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dy, dz), 0);
+  }
+  function sdCyl(px, py, pz, cx, cy, cz, r, hh) {
+    const dXZ = Math.hypot(px - cx, pz - cz) - r;
+    const dY = Math.abs(py - cy) - hh;
+    return Math.min(Math.max(dXZ, dY), 0) + Math.hypot(Math.max(dXZ, 0), Math.max(dY, 0));
+  }
+  function sdCone(px, py, pz, cx, baseY, cz, rBase, height) {
+    const hNorm = Math.max(0, Math.min(1, (py - baseY) / height));
+    const rAtY = rBase * (1 - hNorm);
+    const dRadial = Math.hypot(px - cx, pz - cz) - rAtY;
+    const dVert = Math.max(baseY - py, py - (baseY + height));
+    return Math.max(dRadial, dVert);
   }
   function hexToRgb01(hex) {
     const n = parseInt(hex.slice(1), 16);
     return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   }
 
-  // Bake an SDF plushie/object into local 3D Gaussian Splats: [x, y, z, radius, r, g, b, alpha]
-  function bakeSdfModel(evalFn, bounds = 0.65, step = 0.145, splatRad = 0.105) {
+  function bakeSdfModel(evalFn, bounds = 0.68, step = 0.125, splatRad = 0.095) {
     const splats = [];
-    // Warm tungsten key light + cool teal rim light (Clawmancer palette)
-    const lx = 0.45, ly = 0.80, lz = 0.40;
+    const lx = 0.42, ly = 0.85, lz = 0.35;
     const lenL = Math.hypot(lx, ly, lz);
     const L = [lx / lenL, ly / lenL, lz / lenL];
 
@@ -392,20 +405,19 @@
       for (let y = -bounds; y <= bounds; y += step) {
         for (let z = -bounds; z <= bounds; z += step) {
           const hit = evalFn(x, y, z);
-          if (Math.abs(hit.d) <= step * 0.62) {
-            // Finite-difference normal
-            const e = 0.03;
+          if (Math.abs(hit.d) <= step * 0.65) {
+            const e = 0.025;
             const nx = evalFn(x + e, y, z).d - evalFn(x - e, y, z).d;
             const ny = evalFn(x, y + e, z).d - evalFn(x, y - e, z).d;
             const nz = evalFn(x, y, z + e).d - evalFn(x, y, z - e).d;
             const nl = Math.hypot(nx, ny, nz) || 1;
             const ndl = Math.max(0, (nx / nl) * L[0] + (ny / nl) * L[1] + (nz / nl) * L[2]);
-            // Ink-studio 4-step quantized palette ramp shading!
-            const ramp = Math.round((0.34 + ndl * 0.72) * 4) / 4;
-            const rim = Math.max(0, -(nz / nl) * 0.25 + (ny / nl) * 0.15);
+            // 4-step quantized palette ramp shading + cool rim light
+            const ramp = Math.round((0.36 + ndl * 0.72) * 4) / 4;
+            const rim = Math.max(0, -(nz / nl) * 0.22 + (ny / nl) * 0.16);
             const r = Math.min(1, hit.rgb[0] * ramp + rim * 0.18);
-            const g = Math.min(1, hit.rgb[1] * ramp + rim * 0.22);
-            const b = Math.min(1, hit.rgb[2] * ramp + rim * 0.30);
+            const g = Math.min(1, hit.rgb[1] * ramp + rim * 0.24);
+            const b = Math.min(1, hit.rgb[2] * ramp + rim * 0.32);
             splats.push(x, y, z, splatRad, r, g, b, hit.alpha ?? 1.0);
           }
         }
@@ -414,79 +426,153 @@
     return new Float32Array(splats);
   }
 
-  function makePlushSdf(bodyHex, accentHex, earStyle = 'round') {
+  // Build 8 Distinct Authored Character Asset SDFs (Composed Spec Parts!)
+  function makeCharacterSdf(unitId, bodyHex, accentHex) {
     const body = hexToRgb01(bodyHex);
     const acc = hexToRgb01(accentHex);
-    const eye = [0.08, 0.06, 0.12];
-    const hi = [0.98, 0.96, 0.94];
-    return bakeSdfModel((x, y, z) => {
-      // Cute chubby plushie torso + head
-      const dBody = sdSphere(x, y, z, 0, -0.10, 0, 0.36);
-      const dHead = sdSphere(x, y, z, 0, 0.24, 0.02, 0.30);
-      // Ears / hat
-      let dEar;
-      if (earStyle === 'pointy') {
-        dEar = Math.min(sdBox(x, y, z, 0, 0.54, 0, 0.18, 0.14, 0.18), sdSphere(x, y, z, 0, 0.48, 0, 0.24));
-      } else {
-        dEar = Math.min(sdSphere(x, y, z, -0.22, 0.48, 0, 0.13), sdSphere(x, y, z, 0.22, 0.48, 0, 0.13));
-      }
-      // Arms
-      const dArm = Math.min(sdSphere(x, y, z, -0.34, -0.06, 0.08, 0.12), sdSphere(x, y, z, 0.34, -0.06, 0.08, 0.12));
-      const dMain = Math.min(dBody, dHead, dArm);
-      const dAll = Math.min(dMain, dEar);
+    const eye = [0.06, 0.05, 0.10];
+    const white = [0.98, 0.96, 0.94];
+    const gold = [1.0, 0.84, 0.24];
+    const red = [0.94, 0.28, 0.32];
+    const orange = [1.0, 0.56, 0.16];
+    const teal = [0.30, 0.85, 0.80];
 
-      // Eyes on front face (+z)
-      if (z > 0.20 && y > 0.18 && y < 0.36 && (Math.abs(Math.abs(x) - 0.11) < 0.06)) {
-        return { d: dAll, rgb: eye, alpha: 1.0 };
+    return bakeSdfModel((x, y, z) => {
+      // Base cute toy proportions
+      let dBody = sdSphere(x, y, z, 0, -0.12, 0, 0.34);
+      let dHead = sdSphere(x, y, z, 0, 0.23, 0.02, 0.28);
+      const dArms = Math.min(sdSphere(x, y, z, -0.32, -0.06, 0.08, 0.11), sdSphere(x, y, z, 0.32, -0.06, 0.08, 0.11));
+
+      if (unitId === 'bear') {
+        const dEars = Math.min(sdSphere(x, y, z, -0.22, 0.46, 0, 0.12), sdSphere(x, y, z, 0.22, 0.46, 0, 0.12));
+        const dBow = sdBox(x, y, z, 0, 0.02, 0.26, 0.14, 0.05, 0.05);
+        const dAll = Math.min(dBody, dHead, dArms, dEars, dBow);
+        if (dBow <= dAll + 0.01) return { d: dAll, rgb: red };
+        if (z > 0.20 && y > 0.17 && y < 0.33 && Math.abs(Math.abs(x) - 0.10) < 0.05) return { d: dAll, rgb: eye };
+        if (z > 0.20 && y > -0.28 && y < -0.02 && Math.abs(x) < 0.16) return { d: dAll, rgb: white };
+        if (dEars <= Math.min(dBody, dHead)) return { d: dAll, rgb: acc };
+        return { d: dAll, rgb: body };
       }
-      // Belly patch
-      if (z > 0.22 && y > -0.28 && y < 0.04 && Math.abs(x) < 0.16) {
-        return { d: dAll, rgb: hi, alpha: 1.0 };
+
+      if (unitId === 'gear') {
+        // Octagonal metal robot + golden wind-up key on top!
+        dBody = sdBox(x, y, z, 0, -0.10, 0, 0.30, 0.28, 0.26);
+        dHead = sdBox(x, y, z, 0, 0.24, 0, 0.26, 0.20, 0.24);
+        const dKeyStem = sdCyl(x, y, z, 0, 0.50, 0, 0.05, 0.12);
+        const dKeyRing = sdBox(x, y, z, 0, 0.60, 0, 0.22, 0.08, 0.04);
+        const dAll = Math.min(dBody, dHead, dArms, dKeyStem, dKeyRing);
+        if (Math.min(dKeyStem, dKeyRing) <= dAll + 0.01) return { d: dAll, rgb: gold };
+        // Glowing visor eye band
+        if (z > 0.18 && y > 0.19 && y < 0.30 && Math.abs(x) < 0.18) return { d: dAll, rgb: teal };
+        return { d: dAll, rgb: body };
       }
-      if (dEar <= dMain) return { d: dAll, rgb: acc, alpha: 1.0 };
-      return { d: dAll, rgb: body, alpha: 1.0 };
-    }, 0.62, 0.135, 0.105);
+
+      if (unitId === 'duck') {
+        // Duck + Orange Beak + Red Captain Cap!
+        const dBeak = sdBox(x, y, z, 0, 0.18, 0.32, 0.12, 0.06, 0.12);
+        const dCap = Math.min(sdCyl(x, y, z, 0, 0.48, 0, 0.22, 0.09), sdBox(x, y, z, 0, 0.42, 0.16, 0.20, 0.03, 0.12));
+        const dAll = Math.min(dBody, dHead, dArms, dBeak, dCap);
+        if (dCap <= dAll + 0.01) return { d: dAll, rgb: red };
+        if (dBeak <= dAll + 0.01) return { d: dAll, rgb: orange };
+        if (z > 0.20 && y > 0.24 && y < 0.36 && Math.abs(Math.abs(x) - 0.11) < 0.05) return { d: dAll, rgb: eye };
+        return { d: dAll, rgb: body };
+      }
+
+      if (unitId === 'raccoon') {
+        // Raccoon + Pointy Ears + Eye Mask + Bow weapon
+        const dEars = Math.min(sdCone(x, y, z, -0.18, 0.42, 0, 0.11, 0.18), sdCone(x, y, z, 0.18, 0.42, 0, 0.11, 0.18));
+        const dBow = sdBox(x, y, z, 0.40, 0.0, 0.18, 0.04, 0.26, 0.06);
+        const dAll = Math.min(dBody, dHead, dArms, dEars, dBow);
+        if (dBow <= dAll + 0.01) return { d: dAll, rgb: acc };
+        if (z > 0.18 && y > 0.17 && y < 0.31 && Math.abs(x) < 0.24) {
+          return { d: dAll, rgb: Math.abs(Math.abs(x) - 0.11) < 0.04 ? white : eye };
+        }
+        return { d: dAll, rgb: body };
+      }
+
+      if (unitId === 'soldier') {
+        // Tin Soldier + Tall Red/Blue Shako Hat + Rifle
+        dBody = sdBox(x, y, z, 0, -0.12, 0, 0.26, 0.30, 0.22);
+        const dHat = sdCyl(x, y, z, 0, 0.50, 0, 0.22, 0.18);
+        const dPlume = sdSphere(x, y, z, 0, 0.66, 0.08, 0.09);
+        const dRifle = sdBox(x, y, z, -0.34, 0.04, 0.12, 0.05, 0.32, 0.05);
+        const dAll = Math.min(dBody, dHead, dArms, dHat, dPlume, dRifle);
+        if (dPlume <= dAll + 0.01) return { d: dAll, rgb: gold };
+        if (dHat <= dAll + 0.01) return { d: dAll, rgb: acc };
+        if (dRifle <= dAll + 0.01) return { d: dAll, rgb: [0.35, 0.25, 0.18] };
+        if (z > 0.18 && y > 0.18 && y < 0.30 && Math.abs(Math.abs(x) - 0.10) < 0.04) return { d: dAll, rgb: eye };
+        if (z > 0.18 && y > -0.25 && y < 0.02 && Math.abs(x) < 0.05) return { d: dAll, rgb: gold };
+        return { d: dAll, rgb: body };
+      }
+
+      if (unitId === 'witch') {
+        // Witch + Tall Pointed Hat + Mint Brim + Glowing Staff Orb
+        const dBrim = sdCyl(x, y, z, 0, 0.42, 0, 0.38, 0.04);
+        const dConeHat = sdCone(x, y, z, 0, 0.44, 0, 0.24, 0.36);
+        const dOrb = sdSphere(x, y, z, 0.42, 0.18, 0.16, 0.11);
+        const dStaff = sdCyl(x, y, z, 0.42, -0.05, 0.16, 0.035, 0.24);
+        const dAll = Math.min(dBody, dHead, dArms, dBrim, dConeHat, dOrb, dStaff);
+        if (dOrb <= dAll + 0.01) return { d: dAll, rgb: acc };
+        if (dStaff <= dAll + 0.01) return { d: dAll, rgb: gold };
+        if (dBrim <= dAll + 0.01 && y < 0.44) return { d: dAll, rgb: acc };
+        if (z > 0.20 && y > 0.17 && y < 0.32 && Math.abs(Math.abs(x) - 0.10) < 0.05) return { d: dAll, rgb: eye };
+        return { d: dAll, rgb: body };
+      }
+
+      if (unitId === 'musicbox') {
+        // Music Box Fairy + Cone Dress + Dual Translucent Wings + Crown
+        dBody = sdCone(x, y, z, 0, -0.38, 0, 0.34, 0.48);
+        const dWingL = sdBox(x, y, z, -0.34, 0.12, -0.18, 0.22, 0.18, 0.04);
+        const dWingR = sdBox(x, y, z, 0.34, 0.12, -0.18, 0.22, 0.18, 0.04);
+        const dCrown = sdCyl(x, y, z, 0, 0.50, 0, 0.14, 0.07);
+        const dAll = Math.min(dBody, dHead, dArms, dWingL, dWingR, dCrown);
+        if (dCrown <= dAll + 0.01) return { d: dAll, rgb: gold };
+        if (Math.min(dWingL, dWingR) <= dAll + 0.01) return { d: dAll, rgb: acc };
+        if (z > 0.20 && y > 0.18 && y < 0.32 && Math.abs(Math.abs(x) - 0.10) < 0.05) return { d: dAll, rgb: eye };
+        return { d: dAll, rgb: body };
+      }
+
+      // Pinwheel ('pinwheel'): 4-Blade Colorful Pinwheel on Back!
+      const dBladeH = sdBox(x, y, z, 0, 0.28, -0.28, 0.44, 0.10, 0.04);
+      const dBladeV = sdBox(x, y, z, 0, 0.28, -0.28, 0.10, 0.44, 0.04);
+      const dAll = Math.min(dBody, dHead, dArms, dBladeH, dBladeV);
+      if (dBladeH <= dAll + 0.01) return { d: dAll, rgb: x > 0 ? gold : red };
+      if (dBladeV <= dAll + 0.01) return { d: dAll, rgb: y > 0.28 ? white : orange };
+      if (z > 0.20 && y > 0.17 && y < 0.32 && Math.abs(Math.abs(x) - 0.10) < 0.05) return { d: dAll, rgb: eye };
+      return { d: dAll, rgb: body };
+    }, 0.72, 0.125, 0.095);
   }
 
   function makeCapsuleSdf(bottomHex) {
-    const bot = hexToRgb01(bottomHex);
-    const top = [0.96, 0.94, 1.0];
+    const bot = hexToRgb01(bottomHex), top = [0.96, 0.94, 1.0];
     return bakeSdfModel((x, y, z) => {
       const d = sdSphere(x, y, z, 0, 0, 0, 0.42);
-      if (Math.abs(y) < 0.05) return { d, rgb: [0.16, 0.13, 0.24], alpha: 1.0 };
-      return { d, rgb: y > 0 ? top : bot, alpha: 1.0 };
-    }, 0.50, 0.125, 0.095);
+      if (Math.abs(y) < 0.05) return { d, rgb: [0.16, 0.13, 0.24] };
+      return { d, rgb: y > 0 ? top : bot };
+    }, 0.50, 0.12, 0.092);
   }
 
   function makeJunkSdf(kind) {
     if (kind === 'rock') {
-      return bakeSdfModel((x, y, z) => {
-        const d = sdBox(x, y, z, 0, 0, 0, 0.34, 0.28, 0.32) - 0.08;
-        return { d, rgb: [0.50, 0.48, 0.56], alpha: 1.0 };
-      }, 0.50, 0.13, 0.10);
+      return bakeSdfModel((x, y, z) => ({ d: sdBox(x, y, z, 0, 0, 0, 0.34, 0.28, 0.32) - 0.08, rgb: [0.50, 0.48, 0.56] }), 0.50, 0.125, 0.095);
     }
     if (kind === 'can') {
-      return bakeSdfModel((x, y, z) => {
-        const d = Math.max(Math.hypot(x, z) - 0.24, Math.abs(y) - 0.34);
-        return { d, rgb: [0.74, 0.80, 0.88], alpha: 1.0 };
-      }, 0.45, 0.12, 0.09);
+      return bakeSdfModel((x, y, z) => ({ d: Math.max(Math.hypot(x, z) - 0.24, Math.abs(y) - 0.34), rgb: [0.74, 0.80, 0.88] }), 0.45, 0.12, 0.09);
     }
-    // Rubber duck
     return bakeSdfModel((x, y, z) => {
-      const dBody = sdSphere(x, y, z, 0, -0.08, 0, 0.30);
-      const dHead = sdSphere(x, y, z, 0, 0.22, 0.10, 0.22);
+      const dBody = sdSphere(x, y, z, 0, -0.08, 0, 0.30), dHead = sdSphere(x, y, z, 0, 0.22, 0.10, 0.22);
       const dBeak = sdBox(x, y, z, 0, 0.18, 0.34, 0.09, 0.05, 0.09);
       const d = Math.min(dBody, dHead, dBeak);
-      return { d, rgb: dBeak < Math.min(dBody, dHead) ? [1.0, 0.52, 0.18] : [1.0, 0.88, 0.26], alpha: 1.0 };
-    }, 0.50, 0.125, 0.095);
+      return { d, rgb: dBeak < Math.min(dBody, dHead) ? [1.0, 0.52, 0.18] : [1.0, 0.88, 0.26] };
+    }, 0.50, 0.12, 0.092);
   }
 
   function makeHazardSdf() {
     return bakeSdfModel((x, y, z) => {
       const d = sdBox(x, y, z, 0, 0, 0, 0.32, 0.32, 0.32);
       const stripe = (Math.abs(x - y) < 0.08 || Math.abs(x + y) < 0.08) && z > 0.22;
-      return { d, rgb: stripe ? [1.0, 0.96, 0.9] : [1.0, 0.26, 0.34], alpha: 1.0 };
-    }, 0.46, 0.125, 0.095);
+      return { d, rgb: stripe ? [1.0, 0.96, 0.9] : [1.0, 0.26, 0.34] };
+    }, 0.46, 0.12, 0.092);
   }
 
   // =========================================================================
@@ -496,7 +582,7 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
-      this.maxSplats = 6500;
+      this.maxSplats = 8500;
       this.buf = new Float32Array(this.maxSplats * 8);
       this.count = 0;
       this.mode = '2d';
@@ -514,24 +600,18 @@
       uniform mat4 u_viewProj;
       uniform vec2 u_viewport;
       uniform float u_focal;
-      out vec2 v_uv;
-      out vec4 v_col;
-      out float v_depth;
+      out vec2 v_uv; out vec4 v_col; out float v_depth;
       void main() {
         vec4 clip = u_viewProj * vec4(a_posRad.xyz, 1.0);
         float pxRad = (a_posRad.w * u_focal) / max(0.35, clip.w);
         vec2 ndcOff = (a_corner * pxRad * 2.0) / u_viewport;
         gl_Position = vec4(clip.xy + ndcOff * clip.w, clip.z, clip.w);
-        v_uv = a_corner;
-        v_col = a_colAlpha;
+        v_uv = a_corner; v_col = a_colAlpha;
         v_depth = clamp((clip.w - 4.5) / 10.0, 0.0, 1.0);
       }`;
-      // Ink-studio 4x4 ordered Bayer dithering + Gaussian falloff!
       const fsSrc = `#version 300 es
       precision highp float;
-      in vec2 v_uv;
-      in vec4 v_col;
-      in float v_depth;
+      in vec2 v_uv; in vec4 v_col; in float v_depth;
       out vec4 o_color;
       void main() {
         float r2 = dot(v_uv, v_uv);
@@ -547,61 +627,35 @@
         float thresh = (bayer[(p.x & 3) + ((p.y & 3) << 2)] + 0.5) / 16.0;
         if (g < thresh * 0.72) discard;
         vec3 fog = vec3(0.08, 0.06, 0.13);
-        vec3 col = mix(v_col.rgb, fog, v_depth * 0.35);
-        o_color = vec4(col, 1.0);
+        o_color = vec4(mix(v_col.rgb, fog, v_depth * 0.30), 1.0);
       }`;
 
       const compile = (type, src) => {
-        const sh = gl.createShader(type);
-        gl.shaderSource(sh, src);
-        gl.compileShader(sh);
-        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-          console.error(gl.getShaderInfoLog(sh));
-          return null;
-        }
-        return sh;
+        const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+        return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null;
       };
-      const vs = compile(gl.VERTEX_SHADER, vsSrc);
-      const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+      const vs = compile(gl.VERTEX_SHADER, vsSrc), fs = compile(gl.FRAGMENT_SHADER, fsSrc);
       if (!vs || !fs) { this.gl = null; this.ctx2d = this.canvas.getContext('2d'); return; }
-
       const prog = gl.createProgram();
-      gl.attachShader(prog, vs); gl.attachShader(prog, fs);
-      gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-        this.gl = null; this.ctx2d = this.canvas.getContext('2d'); return;
-      }
+      gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { this.gl = null; this.ctx2d = this.canvas.getContext('2d'); return; }
 
       this.prog = prog;
       this.uViewProj = gl.getUniformLocation(prog, 'u_viewProj');
       this.uViewport = gl.getUniformLocation(prog, 'u_viewport');
       this.uFocal = gl.getUniformLocation(prog, 'u_focal');
 
-      this.vao = gl.createVertexArray();
-      gl.bindVertexArray(this.vao);
+      this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
+      const qbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-      // Quad corners
-      const quad = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
-      const qbo = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, qbo);
-      gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-      // Instance buffer (8 floats per splat)
-      this.ibo = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
+      this.ibo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
       gl.bufferData(gl.ARRAY_BUFFER, this.buf.byteLength, gl.DYNAMIC_DRAW);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
-      gl.vertexAttribDivisor(1, 1);
-      gl.enableVertexAttribArray(2);
-      gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
-      gl.vertexAttribDivisor(2, 1);
-
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(1, 1);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(2, 1);
       gl.bindVertexArray(null);
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthFunc(gl.LEQUAL);
+      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
       this.mode = 'webgl2';
     }
 
@@ -620,20 +674,11 @@
       const cz = Math.cos(tiltZ), sz = Math.sin(tiltZ);
       for (let i = 0; i < splats.length; i += 8) {
         if (this.count >= this.maxSplats) return;
-        let lx = splats[i] * scale * squashX;
-        let ly = splats[i + 1] * scale * squashY;
-        let lz = splats[i + 2] * scale * squashX;
-        // Tilt Z (for slipping tilt!)
-        const tx = lx * cz - ly * sz;
-        const ty = lx * sz + ly * cz;
-        // Rotate Y
-        const rx = tx * cy + lz * sy;
-        const rz = -tx * sy + lz * cy;
+        const lx = splats[i] * scale * squashX, ly = splats[i + 1] * scale * squashY, lz = splats[i + 2] * scale * squashX;
+        const tx = lx * cz - ly * sz, ty = lx * sz + ly * cz;
+        const rx = tx * cy + lz * sy, rz = -tx * sy + lz * cy;
         const o = this.count * 8;
-        this.buf[o] = ox + rx;
-        this.buf[o + 1] = oy + ty;
-        this.buf[o + 2] = oz + rz;
-        this.buf[o + 3] = splats[i + 3] * scale;
+        this.buf[o] = ox + rx; this.buf[o + 1] = oy + ty; this.buf[o + 2] = oz + rz; this.buf[o + 3] = splats[i + 3] * scale;
         this.buf[o + 4] = Math.min(1, splats[i + 4] * tintMult);
         this.buf[o + 5] = Math.min(1, splats[i + 5] * tintMult);
         this.buf[o + 6] = Math.min(1, splats[i + 6] * tintMult);
@@ -654,46 +699,24 @@
       const eyeY = ty + Math.sin(pitch) * dist;
       const eyeZ = tz + Math.cos(yaw) * Math.cos(pitch) * dist;
 
-      // LookAt view matrix
       let zx = eyeX - tx, zy = eyeY - ty, zz = eyeZ - tz;
       let zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
-      let xx = zz, xy = 0, xz = -zx; // cross(up=[0,1,0], z)
+      let xx = zz, xy = 0, xz = -zx;
       let xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
       const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
 
       const view = [
-        xx, yx, zx, 0,
-        xy, yy, zy, 0,
-        xz, yz, zz, 0,
+        xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
         -(xx * eyeX + xy * eyeY + xz * eyeZ),
         -(yx * eyeX + yy * eyeY + yz * eyeZ),
-        -(zx * eyeX + zy * eyeY + zz * eyeZ),
-        1
+        -(zx * eyeX + zy * eyeY + zz * eyeZ), 1
       ];
-
-      // Perspective projection
-      const fov = 42 * Math.PI / 180;
-      const aspect = this.canvas.width / this.canvas.height;
-      const f = 1 / Math.tan(fov / 2);
-      const near = 0.5, far = 40.0;
-      const nf = 1 / (near - far);
-      const proj = [
-        f / aspect, 0, 0, 0,
-        0, f, 0, 0,
-        0, 0, (far + near) * nf, -1,
-        0, 0, 2 * far * near * nf, 0
-      ];
-
-      // Multiply proj * view (column-major)
+      const fov = 42 * Math.PI / 180, aspect = this.canvas.width / this.canvas.height;
+      const f = 1 / Math.tan(fov / 2), near = 0.5, far = 40.0, nf = 1 / (near - far);
+      const proj = [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0];
       const out = new Float32Array(16);
-      for (let c = 0; c < 4; c++) {
-        for (let r = 0; r < 4; r++) {
-          out[c * 4 + r] =
-            proj[0 * 4 + r] * view[c * 4 + 0] +
-            proj[1 * 4 + r] * view[c * 4 + 1] +
-            proj[2 * 4 + r] * view[c * 4 + 2] +
-            proj[3 * 4 + r] * view[c * 4 + 3];
-        }
+      for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] = proj[r] * view[c * 4] + proj[4 + r] * view[c * 4 + 1] + proj[8 + r] * view[c * 4 + 2] + proj[12 + r] * view[c * 4 + 3];
       }
       return { mat: out, focal: f * this.canvas.height * 0.5 };
     }
@@ -715,14 +738,11 @@
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
         gl.bindVertexArray(null);
       } else {
-        // Software 2D Splat Fallback (guaranteed non-blank even without WebGL2)
-        const ctx = this.ctx2d;
-        const w = this.canvas.width, h = this.canvas.height;
+        const ctx = this.ctx2d, w = this.canvas.width, h = this.canvas.height;
         ctx.fillStyle = '#140f22'; ctx.fillRect(0, 0, w, h);
         const list = [];
         for (let i = 0; i < this.count; i++) {
-          const o = i * 8;
-          const x = this.buf[o], y = this.buf[o + 1], z = this.buf[o + 2];
+          const o = i * 8, x = this.buf[o], y = this.buf[o + 1], z = this.buf[o + 2];
           const cw = mat[3] * x + mat[7] * y + mat[11] * z + mat[15];
           if (cw <= 0.4) continue;
           const cx = (mat[0] * x + mat[4] * y + mat[8] * z + mat[12]) / cw;
@@ -732,10 +752,7 @@
         list.sort((a, b) => b.cw - a.cw);
         for (let i = 0; i < list.length; i++) {
           const it = list[i];
-          const r = Math.round(this.buf[it.o + 4] * 255);
-          const g = Math.round(this.buf[it.o + 5] * 255);
-          const b = Math.round(this.buf[it.o + 6] * 255);
-          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fillStyle = `rgb(${Math.round(this.buf[it.o + 4] * 255)},${Math.round(this.buf[it.o + 5] * 255)},${Math.round(this.buf[it.o + 6] * 255)})`;
           const sz = Math.max(2, Math.round(it.rad * 1.6));
           ctx.fillRect(Math.round(it.sx - sz / 2), Math.round(it.sy - sz / 2), sz, sz);
         }
@@ -744,7 +761,7 @@
   }
 
   // =========================================================================
-  // 3. GAME DATA & BAKED 3D SPLAT PROTOTYPES
+  // 3. GAME DATA & BAKED CHARACTER ASSETS
   // =========================================================================
   const FIXED_STEP = 1 / 60;
   const MAX_FRAME_TIME = 0.25;
@@ -758,20 +775,19 @@
   ];
 
   const UNITS = [
-    { id: 'bear', name: '곰순이', tags: ['봉제'], rarity: 'common', hp: 520, dps: 10, range: 54, cd: 6.0, skill: 'taunt', color: '#c4834b', accent: '#f7d5a8', ear: 'round' },
-    { id: 'gear', name: '톱니', tags: ['금속', '태엽'], rarity: 'common', hp: 480, dps: 12, range: 54, cd: 5.0, skill: 'shield', color: '#8ea2b8', accent: '#ffd93d', ear: 'pointy' },
-    { id: 'duck', name: '오리대장', tags: ['금속', '플라스틱'], rarity: 'common', hp: 430, dps: 13, range: 54, cd: 4.5, skill: 'reflect', color: '#f2c94c', accent: '#eb5757', ear: 'round' },
-    { id: 'raccoon', name: '너구리사수', tags: ['플라스틱'], rarity: 'common', hp: 280, dps: 17, range: 240, cd: 2.2, skill: 'triple', color: '#7a8b99', accent: '#f2994a', ear: 'round' },
-    { id: 'soldier', name: '양철병정', tags: ['금속'], rarity: 'rare', hp: 330, dps: 16, range: 210, cd: 2.4, skill: 'pierce', color: '#569cd6', accent: '#ff5252', ear: 'pointy' },
-    { id: 'witch', name: '뽀글마녀', tags: ['마법', '봉제'], rarity: 'rare', hp: 310, dps: 21, range: 185, cd: 3.0, skill: 'aoe', color: '#9b59b6', accent: '#55efc4', ear: 'pointy' },
-    { id: 'musicbox', name: '오르골요정', tags: ['태엽', '마법'], rarity: 'epic', hp: 260, dps: 9, range: 175, cd: 4.0, skill: 'buff', color: '#ff85a2', accent: '#ffeaa7', ear: 'round' },
-    { id: 'pinwheel', name: '바람개비', tags: ['태엽', '금속'], rarity: 'epic', hp: 310, dps: 12, range: 180, cd: 3.8, skill: 'knockback', color: '#4ecdc4', accent: '#ffffff', ear: 'pointy' },
+    { id: 'bear', name: '곰순이', tags: ['봉제'], rarity: 'common', hp: 520, dps: 10, range: 54, cd: 6.0, skill: 'taunt', color: '#c4834b', accent: '#f7d5a8' },
+    { id: 'gear', name: '톱니', tags: ['금속', '태엽'], rarity: 'common', hp: 480, dps: 12, range: 54, cd: 5.0, skill: 'shield', color: '#8ea2b8', accent: '#ffd93d' },
+    { id: 'duck', name: '오리대장', tags: ['금속', '플라스틱'], rarity: 'common', hp: 430, dps: 13, range: 54, cd: 4.5, skill: 'reflect', color: '#f2c94c', accent: '#eb5757' },
+    { id: 'raccoon', name: '너구리사수', tags: ['플라스틱'], rarity: 'common', hp: 280, dps: 17, range: 240, cd: 2.2, skill: 'triple', color: '#7a8b99', accent: '#f2994a' },
+    { id: 'soldier', name: '양철병정', tags: ['금속'], rarity: 'rare', hp: 330, dps: 16, range: 210, cd: 2.4, skill: 'pierce', color: '#569cd6', accent: '#ff5252' },
+    { id: 'witch', name: '뽀글마녀', tags: ['마법', '봉제'], rarity: 'rare', hp: 310, dps: 21, range: 185, cd: 3.0, skill: 'aoe', color: '#9b59b6', accent: '#55efc4' },
+    { id: 'musicbox', name: '오르골요정', tags: ['태엽', '마법'], rarity: 'epic', hp: 260, dps: 9, range: 175, cd: 4.0, skill: 'buff', color: '#ff85a2', accent: '#ffeaa7' },
+    { id: 'pinwheel', name: '바람개비', tags: ['태엽', '금속'], rarity: 'epic', hp: 310, dps: 12, range: 180, cd: 3.8, skill: 'knockback', color: '#4ecdc4', accent: '#ffffff' },
   ];
   const UNIT_MAP = new Map(UNITS.map(u => [u.id, u]));
 
-  // Bake all SDF 3D Gaussian Splat Models once at boot!
   const SPLAT_MODELS = {};
-  UNITS.forEach(u => { SPLAT_MODELS['unit_' + u.id] = makePlushSdf(u.color, u.accent, u.ear); });
+  UNITS.forEach(u => { SPLAT_MODELS['unit_' + u.id] = makeCharacterSdf(u.id, u.color, u.accent); });
   SPLAT_MODELS.cap_rare = makeCapsuleSdf('#4cc9f0');
   SPLAT_MODELS.cap_epic = makeCapsuleSdf('#b388ff');
   SPLAT_MODELS.cap_legendary = makeCapsuleSdf('#ffd93d');
@@ -838,14 +854,13 @@
   }
 
   // =========================================================================
-  // 4. ARCADE SOUND ENGINE (Motor, Relay Click, Clack, Music Box)
+  // 4. ARCADE SOUND ENGINE
   // =========================================================================
   class SoundEngine {
     constructor() {
       this.ctx = null; this.muted = false;
       this.bgmVol = 0.55; this.sfxVol = 0.80;
-      this.bgmTimer = 0; this.bgmStep = 0; this.silenceTimer = 0;
-      this.motorTimer = 0;
+      this.bgmTimer = 0; this.bgmStep = 0; this.silenceTimer = 0; this.motorTimer = 0;
     }
     init() {
       if (!this.ctx) {
@@ -857,8 +872,7 @@
     playTone(freq, dur, type = 'triangle', vol = 0.16, slideTo = null) {
       if (this.muted || !this.ctx || this.silenceTimer > 0) return;
       const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+      const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq * (1 + (Math.random() - 0.5) * 0.03), now);
       if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
@@ -867,13 +881,7 @@
       osc.connect(gain); gain.connect(this.ctx.destination);
       osc.start(now); osc.stop(now + dur + 0.02);
     }
-    sfxMotorHum(dt) {
-      this.motorTimer -= dt;
-      if (this.motorTimer <= 0) {
-        this.motorTimer = 0.09;
-        this.playTone(105, 0.08, 'sawtooth', 0.045, 112);
-      }
-    }
+    sfxMotorHum(dt) { this.motorTimer -= dt; if (this.motorTimer <= 0) { this.motorTimer = 0.09; this.playTone(105, 0.08, 'sawtooth', 0.045, 112); } }
     sfxRelayClick() { this.playTone(1400, 0.025, 'square', 0.08, 900); }
     sfxGrab(sec) { this.playTone(sec ? 360 : 230, 0.09, 'square', 0.14, sec ? 520 : 180); }
     sfxSlipTick() { this.playTone(680, 0.05, 'sawtooth', 0.09, 520); }
@@ -886,8 +894,7 @@
       setTimeout(() => this.playTone(320, 0.10, 'triangle', 0.11, 210), 140);
     }
     sfxRarity(r) {
-      const notes = { common: 523.25, rare: 659.25, epic: 783.99, legendary: 987.77 };
-      const f = notes[r] || 523.25;
+      const f = { common: 523.25, rare: 659.25, epic: 783.99, legendary: 987.77 }[r] || 523.25;
       this.playTone(f, 0.22, 'triangle', 0.22);
       if (r === 'epic' || r === 'legendary') setTimeout(() => this.playTone(f * 1.25, 0.28, 'sine', 0.2), 90);
     }
@@ -924,10 +931,8 @@
   const sound = new SoundEngine();
 
   // =========================================================================
-  // 5. GAME FEEL & STATE (3D World Coordinates for Claw Cabinet!)
+  // 5. GAME FEEL & STATE (High-Angle 3D Camera Default!)
   // =========================================================================
-  // 3D Cabinet box: x in [-1.8, 1.8], z in [-1.6, 1.6], y in [0.0, 3.6]
-  // Chute occupies front-right corner: x > 0.75 && z > 0.55
   const feel = {
     trauma: 0, decay: 1.5, t: 0, shakeStrength: 1.0, reduceFlash: false, captionsOn: true,
     timeScale: 1.0, hitStopId: 0, cabinetRock: 0, rockPhase: 0,
@@ -957,14 +962,12 @@
     warrantyUsed: false, springUsedWave: false,
     commonStreak: 0, failStreak: 0, phaseSuccessStreak: 0, feverActive: false,
     aimTimer: 15.0, grabsLeft: 3,
-    camYaw: 0.24, camPitch: 0.36, // Interactive 3D Side-Glass Peek Camera!
+    camMode: 'high', // 'high' (0.68 rad) | 'top' (1.02 rad)
+    camYaw: 0.22, camPitch: 0.68,
     claw: {
-      x: -0.3, y: 3.15, z: 0.0,
-      vx: 0, vz: 0,
-      // Real-world pendulum swing angles & angular velocities!
+      x: -0.3, y: 3.15, z: 0.0, vx: 0, vz: 0,
       swingX: 0, swingVx: 0, swingZ: 0, swingVz: 0,
-      prongOpen: 1.0,
-      state: 'idle', target: null, gripInfo: null,
+      prongOpen: 1.0, state: 'idle', target: null, gripInfo: null,
       slipGauge: 100, slipDrop: 0, closeTimer: 0, returnTimer: 0, wasMoving: false
     },
     binItems: [],
@@ -1023,60 +1026,54 @@
 
     for (let i = 0; i < (w <= 2 ? 7 : 5); i++) {
       const u = commons[Math.floor(Math.random() * commons.length)];
-      specs.push({ kind: 'unit', unitId: u.id, modelKey: 'unit_' + u.id, rarity: 'common', W: 0.96, R: 0.95, rad: 0.42 });
+      specs.push({ kind: 'unit', unitId: u.id, modelKey: 'unit_' + u.id, rarity: 'common', W: 0.96, R: 0.95, rad: 0.44 });
     }
     for (let i = 0; i < (w <= 2 ? 4 : 5); i++) {
       const u = rares[Math.floor(Math.random() * rares.length)];
-      specs.push({ kind: 'unit', unitId: u.id, modelKey: 'unit_' + u.id, rarity: 'rare', W: 1.12, R: 0.95, rad: 0.44 });
+      specs.push({ kind: 'unit', unitId: u.id, modelKey: 'unit_' + u.id, rarity: 'rare', W: 1.12, R: 0.95, rad: 0.45 });
     }
     for (let i = 0; i < (w <= 2 ? 2 : 3); i++) {
       const u = epics[Math.floor(Math.random() * epics.length)];
-      specs.push({ kind: 'unit', unitId: u.id, modelKey: 'unit_' + u.id, rarity: 'epic', W: 1.30, R: 0.95, rad: 0.45 });
+      specs.push({ kind: 'unit', unitId: u.id, modelKey: 'unit_' + u.id, rarity: 'epic', W: 1.30, R: 0.95, rad: 0.46 });
     }
-    // 2 Bonus Mystery Capsules
     for (let i = 0; i < 2; i++) {
       const rty = (i === 0 && w >= 4) ? 'legendary' : (i === 0 ? 'epic' : 'rare');
       specs.push({ kind: 'capsule', modelKey: 'cap_' + rty, rarity: rty, W: rty === 'legendary' ? 1.50 : 1.15, R: 0.85, rad: 0.42 });
     }
-    // 3 Visible Junk items
     ['rock', 'can', 'rubberduck'].forEach(jk => {
       const jd = JUNK_TYPES[jk];
       specs.push({ kind: 'junk', junkId: jk, modelKey: 'junk_' + jk, rarity: 'junk', W: jd.W, R: jd.R, rad: 0.38 });
     });
 
     specs.forEach((sp, idx) => {
-      let x = -1.45 + Math.random() * 2.8;
-      let z = -1.25 + Math.random() * 2.4;
+      let x = -1.45 + Math.random() * 2.8, z = -1.25 + Math.random() * 2.4;
       if (x > 0.55 && z > 0.35) x = -1.3 + Math.random() * 1.6;
       const y = isReroll ? (2.4 + (idx % 4) * 0.45) : (0.45 + (idx % 3) * 0.65);
       G_STATE.binItems.push({
         id: nextId++, ...sp, x, y, z,
         vx: (Math.random() - 0.5) * 0.5, vy: 0, vz: (Math.random() - 0.5) * 0.5,
-        rotY: Math.random() * Math.PI * 2, tiltZ: 0, squashX: 1, squashY: 1, grabbed: false
+        rotY: (Math.random() - 0.5) * 0.9, tiltZ: 0, squashX: 1, squashY: 1, grabbed: false
       });
     });
 
     if (isReroll) {
       feel.cabinetRock = 0.7;
       sound.playTone(520, 0.16, 'triangle', 0.16, 820);
-      showCaption('🔄 3D 통 리롤! 새 가우시안 인형들이 쏟아집니다!');
+      showCaption('🔄 3D 통 리롤! 새 캐릭터 에셋들이 쏟아집니다!');
     }
   }
 
   function triggerShakeBin() {
     if (G_STATE.coins < 10 || G_STATE.phase !== 'claw') return;
-    G_STATE.coins -= 10;
-    feel.cabinetRock = 1.0;
-    feel.addTrauma(0.45);
+    G_STATE.coins -= 10; feel.cabinetRock = 1.0; feel.addTrauma(0.45);
     G_STATE.binItems.forEach(it => {
       if (it.grabbed) return;
       const buried = it.y < 0.75;
       it.vy += buried ? (4.6 + Math.random() * 1.4) : (2.2 + Math.random() * 1.2);
-      it.vx += (Math.random() - 0.5) * 3.8;
-      it.vz += (Math.random() - 0.5) * 3.2;
+      it.vx += (Math.random() - 0.5) * 3.8; it.vz += (Math.random() - 0.5) * 3.2;
     });
     sound.sfxShake();
-    showCaption('🫨 3D 캐비닛 흔들기! 아래 깔린 인형이 위로 튀어 오릅니다!');
+    showCaption('🫨 3D 캐비닛 흔들기! 아래 깔린 캐릭터가 위로 튀어 오릅니다!');
     updateUI();
   }
 
@@ -1104,9 +1101,8 @@
     if (hasRelic('piggy') && G_STATE.wave > 1) G_STATE.coins += 15;
     G_STATE.aimTimer = 15.0 + (hasRelic('rail') ? 3 : 0) - (hasMod('laser') ? 2 : 0);
     G_STATE.grabsLeft = 3;
-    resetClaw();
-    populateBin(false);
-    showCaption(`웨이브 ${G_STATE.wave} — Q/E로 옆면을 보며 3D 인형을 저격하세요!`);
+    resetClaw(); populateBin(false);
+    showCaption(`웨이브 ${G_STATE.wave} — 위에서 내려다보며 원하는 캐릭터를 저격하세요!`);
     updateUI();
   }
 
@@ -1121,8 +1117,7 @@
         vx: 0, vy: -1.5, vz: 0, rotY: 0, tiltZ: 0, squashX: 1, squashY: 1, grabbed: false
       });
     }
-    feel.addTrauma(0.75);
-    sound.sfxBossHorn();
+    feel.addTrauma(0.75); sound.sfxBossHorn();
     showCaption('⚠️ 보스가 3D 통에 검수 태그 투척! 태그를 피해 2회 긴급 뽑기!');
     updateUI();
   }
@@ -1152,8 +1147,7 @@
       a.squashY += (1 - a.squashY) * 10 * dt;
       if (a.grabbed) continue;
       a.tiltZ *= 0.92;
-      a.vy -= 9.5 * dt;
-      a.vx *= 0.92; a.vz *= 0.92;
+      a.vy -= 9.5 * dt; a.vx *= 0.92; a.vz *= 0.92;
       a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt;
       a.rotY += a.vx * dt * 0.4;
 
@@ -1161,7 +1155,6 @@
       if (a.x > 1.55) { a.x = 1.55; a.vx = -Math.abs(a.vx) * 0.35; }
       if (a.z < -1.35) { a.z = -1.35; a.vz = Math.abs(a.vz) * 0.35; }
       if (a.z > 1.35) { a.z = 1.35; a.vz = -Math.abs(a.vz) * 0.35; }
-      // Chute wall (front-right: x > 0.65 && z > 0.45)
       if (a.x > 0.60 && a.z > 0.40) {
         if (Math.abs(a.x - 0.60) < Math.abs(a.z - 0.40)) { a.x = 0.60; a.vx = -Math.abs(a.vx) * 0.35; }
         else { a.z = 0.40; a.vz = -Math.abs(a.vz) * 0.35; }
@@ -1170,15 +1163,13 @@
       if (a.y > 3.2) { a.y = 3.2; a.vy = 0; }
     }
 
-    // 3D Sphere stacking collision
     for (let iter = 0; iter < 3; iter++) {
       for (let i = 0; i < items.length; i++) {
         const a = items[i]; if (a.grabbed) continue;
         for (let j = i + 1; j < items.length; j++) {
           const b = items[j]; if (b.grabbed) continue;
           const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-          const minD = (a.rad + b.rad) * 0.94;
-          const d2 = dx * dx + dy * dy + dz * dz;
+          const minD = (a.rad + b.rad) * 0.94, d2 = dx * dx + dy * dy + dz * dz;
           if (d2 > 0.0001 && d2 < minD * minD) {
             const d = Math.sqrt(d2), push = (minD - d) * 0.48;
             const nx = dx / d, ny = dy / d, nz = dz / d;
@@ -1190,20 +1181,56 @@
     }
   }
 
+  function findAimTarget(tipX, tipZ, grabR) {
+    let chosen = null, bestS = Infinity;
+    for (let i = 0; i < G_STATE.binItems.length; i++) {
+      const it = G_STATE.binItems[i];
+      const dH = Math.hypot(it.x - tipX, it.z - tipZ);
+      if (dH <= grabR) {
+        const sc = dH - it.y * 0.25;
+        if (sc < bestS) { bestS = sc; chosen = it; }
+      }
+    }
+    return chosen;
+  }
+
   function step3DClaw(dt) {
     const c = G_STATE.claw;
     const spdMult = hasMod('heavy') ? 0.85 : 1.0;
+    if (keys.peekL) G_STATE.camYaw = Math.max(-0.95, G_STATE.camYaw - 1.4 * dt);
+    if (keys.peekR) G_STATE.camYaw = Math.min(0.95, G_STATE.camYaw + 1.4 * dt);
 
-    // Camera Q/E side-glass peek
-    if (keys.peekL) G_STATE.camYaw = Math.max(-0.85, G_STATE.camYaw - 1.4 * dt);
-    if (keys.peekR) G_STATE.camYaw = Math.min(0.85, G_STATE.camYaw + 1.4 * dt);
-
-    // Real-World Pendulum Swing Physics on Cable!
     const kSpring = 18.0, damp = 3.2;
     c.swingVx += (-kSpring * c.swingX - damp * c.swingVx) * dt;
     c.swingVz += (-kSpring * c.swingZ - damp * c.swingVz) * dt;
-    c.swingX += c.swingVx * dt;
-    c.swingZ += c.swingVz * dt;
+    c.swingX += c.swingVx * dt; c.swingZ += c.swingVz * dt;
+
+    const tipX = c.x + Math.sin(c.swingX) * 0.55;
+    const tipZ = c.z + Math.sin(c.swingZ) * 0.55;
+    const grabR = hasMod('magnet') ? 0.78 : 0.62;
+
+    // Live Target HUD readout!
+    const tHud = document.getElementById('target-hud');
+    if (c.state === 'idle' && (G_STATE.phase === 'claw' || G_STATE.phase === 'emergency_claw')) {
+      const aimIt = findAimTarget(tipX, tipZ, grabR);
+      if (aimIt) {
+        tHud.style.display = 'block';
+        if (aimIt.kind === 'unit') {
+          const ud = UNIT_MAP.get(aimIt.unitId);
+          tHud.textContent = `조준: ${ud.name} (${ud.tags.join('·')})`;
+        } else if (aimIt.kind === 'capsule') {
+          tHud.textContent = `조준: ${aimIt.rarity.toUpperCase()} 캡슐`;
+        } else if (aimIt.kind === 'junk') {
+          tHud.textContent = `조준: 꽝(${JUNK_TYPES[aimIt.junkId].name})`;
+        } else {
+          tHud.textContent = `⚠️ 위험: 검수 태그!`;
+        }
+      } else {
+        tHud.style.display = 'none';
+      }
+    } else {
+      tHud.style.display = 'none';
+    }
 
     if (c.state === 'idle') {
       G_STATE.aimTimer = Math.max(0, G_STATE.aimTimer - dt);
@@ -1219,7 +1246,6 @@
       if (dz !== 0) c.vz = Math.max(-maxS, Math.min(maxS, c.vz + dz * 12 * dt));
       else c.vz *= Math.max(0, 1 - 11 * dt);
 
-      // Inject acceleration into pendulum swing! (Stopping jolts the claw!)
       c.swingVx -= (c.vx - prevVx) * 0.42;
       c.swingVz -= (c.vz - prevVz) * 0.42;
 
@@ -1240,15 +1266,10 @@
       }
     } else if (c.state === 'descending') {
       c.y -= 2.4 * dt;
-      const tipX = c.x + Math.sin(c.swingX) * 0.55;
-      const tipZ = c.z + Math.sin(c.swingZ) * 0.55;
-      const grabR = hasMod('magnet') ? 0.78 : 0.62;
-
       let hit = null, bestY = -1;
       for (let i = 0; i < G_STATE.binItems.length; i++) {
         const it = G_STATE.binItems[i];
         const dH = Math.hypot(it.x - tipX, it.z - tipZ);
-        // Push nearby items aside gently as prongs descend!
         if (dH < 0.75 && Math.abs(c.y - it.y) < 0.55 && dH > 0.25) {
           it.vx += ((it.x - tipX) / dH) * 1.4 * dt;
           it.vz += ((it.z - tipZ) / dH) * 1.4 * dt;
@@ -1260,20 +1281,8 @@
       if (hit || !keys.drop || c.y <= 0.65) {
         c.state = 'closing'; c.closeTimer = 0.20;
         G_STATE.grabsLeft--; G_STATE.stats.grabs++;
-        let chosen = hit;
-        if (!chosen) {
-          let bestS = Infinity;
-          for (let i = 0; i < G_STATE.binItems.length; i++) {
-            const it = G_STATE.binItems[i];
-            const dH = Math.hypot(it.x - tipX, it.z - tipZ);
-            if (dH <= grabR) {
-              const sc = dH - it.y * 0.3;
-              if (sc < bestS) { bestS = sc; chosen = it; }
-            }
-          }
-        }
+        const chosen = hit || findAimTarget(tipX, tipZ, grabR);
         if (chosen) {
-          // Physical plushie squash on prong contact!
           chosen.squashX = 1.25; chosen.squashY = 0.76;
           let G = getClawG(), R = chosen.R;
           if (hasMod('magnet') && chosen.kind === 'capsule') R += 0.30;
@@ -1310,7 +1319,6 @@
       const W = c.target ? c.target.W : 0.5;
       c.y += (1.75 * spdMult) / (0.7 + 0.3 * W) * dt;
       if (c.target) {
-        // Real pendulum sway + physical slip-out tilt!
         if (c.gripInfo && c.gripInfo.state === 'slip') {
           c.swingVx += Math.sin(performance.now() * 0.012) * 3.8 * dt;
           const userDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -1318,7 +1326,6 @@
           let drain = c.gripInfo.baseDrain * (countering ? 0.65 : 1.35);
           if (hasRelic('grip')) drain *= 0.70;
           c.slipGauge -= drain * dt;
-          // Plushie visibly slides down & tilts out of the 3 prongs!
           c.slipDrop = (1 - Math.max(0, c.slipGauge) / 100) * 0.38;
           c.target.tiltZ = c.swingX * 1.6 + c.slipDrop * 1.4;
           if (Math.random() < 0.14) sound.sfxSlipTick();
@@ -1648,7 +1655,7 @@
   }
 
   // =========================================================================
-  // 8. RENDERERS (Left: WebGL2 3D Gaussian Splats | Right: 2.5D Battlefield)
+  // 8. RENDERERS (High-Angle 3D Gaussian Splats | Matching 2D Silhouettes)
   // =========================================================================
   const splatCanvas = document.getElementById('splat-canvas');
   const splatRenderer = new InkSplatRenderer(splatCanvas);
@@ -1660,66 +1667,60 @@
     splatRenderer.begin();
     const rockX = feel.cabinetRock > 0 ? Math.sin(feel.rockPhase) * feel.cabinetRock * 0.16 : 0;
 
-    // 1. 3D Floor Grid Splats (warm dark wood/felt floor)
+    // 1. 3D Floor Grid Splats
     for (let x = -1.7; x <= 1.71; x += 0.34) {
       for (let z = -1.5; z <= 1.51; z += 0.34) {
         const isChute = (x > 0.65 && z > 0.45);
         const checker = ((Math.round(x * 3) + Math.round(z * 3)) & 1) === 0;
-        if (isChute) splatRenderer.pushSplat(x + rockX, -0.02, z, 0.14, 0.05, 0.12, 0.14, 1);
-        else splatRenderer.pushSplat(x + rockX, 0.0, z, 0.18, checker ? 0.17 : 0.14, checker ? 0.13 : 0.11, checker ? 0.24 : 0.20, 1);
+        if (isChute) splatRenderer.pushSplat(x + rockX, -0.02, z, 0.14, 0.05, 0.14, 0.16, 1);
+        else splatRenderer.pushSplat(x + rockX, 0.0, z, 0.18, checker ? 0.18 : 0.14, checker ? 0.14 : 0.11, checker ? 0.25 : 0.21, 1);
       }
     }
 
-    // 2. 3D Cabinet Glass Corner Pillars & Chute Acrylic Barrier
-    const corners = [[-1.8, -1.6], [1.8, -1.6], [-1.8, 1.6], [1.8, 1.6]];
+    // 2. 3D Cabinet Glass Corner Pillars & Chute Acrylic Rim
     const frameCol = G_STATE.feverActive ? [1.0, 0.85, 0.24] : (G_STATE.phase === 'emergency_claw' ? [1.0, 0.28, 0.34] : [0.46, 0.36, 0.64]);
-    corners.forEach(([cx, cz]) => splatRenderer.pushLine(cx + rockX, 0, cz, cx + rockX, 3.6, cz, 22, 0.07, frameCol[0], frameCol[1], frameCol[2]));
-    // Top rails
+    [[-1.8, -1.6], [1.8, -1.6], [-1.8, 1.6], [1.8, 1.6]].forEach(([cx, cz]) => {
+      splatRenderer.pushLine(cx + rockX, 0, cz, cx + rockX, 3.6, cz, 22, 0.07, frameCol[0], frameCol[1], frameCol[2]);
+    });
     splatRenderer.pushLine(-1.8 + rockX, 3.6, -1.6, 1.8 + rockX, 3.6, -1.6, 18, 0.07, frameCol[0], frameCol[1], frameCol[2]);
     splatRenderer.pushLine(-1.8 + rockX, 3.6, 1.6, 1.8 + rockX, 3.6, 1.6, 18, 0.07, frameCol[0], frameCol[1], frameCol[2]);
     splatRenderer.pushLine(-1.8 + rockX, 3.6, -1.6, -1.8 + rockX, 3.6, 1.6, 16, 0.07, frameCol[0], frameCol[1], frameCol[2]);
     splatRenderer.pushLine(1.8 + rockX, 3.6, -1.6, 1.8 + rockX, 3.6, 1.6, 16, 0.07, frameCol[0], frameCol[1], frameCol[2]);
-    // Chute acrylic rim (teal)
     splatRenderer.pushLine(0.65 + rockX, 0.75, 0.45, 0.65 + rockX, 0.75, 1.55, 8, 0.06, 0.31, 0.80, 0.77);
     splatRenderer.pushLine(0.65 + rockX, 0.75, 0.45, 1.75 + rockX, 0.75, 0.45, 8, 0.06, 0.31, 0.80, 0.77);
 
     // 3. Moving 3D Gantry Bridge + Target Floor Shadow Ring!
     const c = G_STATE.claw;
     splatRenderer.pushLine(-1.75 + rockX, 3.55, c.z, 1.75 + rockX, 3.55, c.z, 18, 0.06, 0.65, 0.58, 0.78);
-    // Floor aiming reticle splats directly below pendulum tip!
     const tipX = c.x + Math.sin(c.swingX) * 0.55;
     const tipZ = c.z + Math.sin(c.swingZ) * 0.55;
     const retRad = hasMod('magnet') ? 0.60 : 0.46;
-    for (let a = 0; a < 14; a++) {
-      const ang = (a / 14) * Math.PI * 2;
+    for (let a = 0; a < 16; a++) {
+      const ang = (a / 16) * Math.PI * 2;
       splatRenderer.pushSplat(tipX + Math.cos(ang) * retRad + rockX, 0.04, tipZ + Math.sin(ang) * retRad, 0.055, 1.0, 0.86, 0.24);
     }
     if (hasMod('laser') && c.state === 'idle') {
       splatRenderer.pushLine(tipX + rockX, 0.06, tipZ, tipX + rockX, c.y, tipZ, 18, 0.035, 1.0, 0.32, 0.32);
     }
 
-    // 4. 3D Pendulum Cable + 3-Prong Articulated Gaussian Splat Claw!
+    // 4. 3D Pendulum Cable + 3-Prong Articulated Claw
     splatRenderer.pushLine(c.x + rockX, 3.55, c.z, tipX + rockX, c.y, tipZ, 14, 0.04, 0.85, 0.90, 0.96);
     const clawCol = G_STATE.feverActive ? [1.0, 0.85, 0.24] : (G_STATE.failStreak >= 3 ? [0.31, 0.80, 0.77] : [0.90, 0.86, 0.96]);
     splatRenderer.pushSplat(tipX + rockX, c.y, tipZ, 0.18, clawCol[0], clawCol[1], clawCol[2]);
-    // 3 Prongs at 120° intervals opening/closing!
     const spread = 0.22 + c.prongOpen * 0.26;
     for (let p = 0; p < 3; p++) {
       const ang = (p / 3) * Math.PI * 2 + 0.3;
-      const midX = tipX + Math.cos(ang) * spread;
-      const midZ = tipZ + Math.sin(ang) * spread;
-      const endX = tipX + Math.cos(ang) * (spread * 0.65);
-      const endZ = tipZ + Math.sin(ang) * (spread * 0.65);
+      const midX = tipX + Math.cos(ang) * spread, midZ = tipZ + Math.sin(ang) * spread;
+      const endX = tipX + Math.cos(ang) * (spread * 0.65), endZ = tipZ + Math.sin(ang) * (spread * 0.65);
       splatRenderer.pushLine(tipX + rockX, c.y - 0.05, tipZ, midX + rockX, c.y - 0.32, midZ, 5, 0.055, clawCol[0], clawCol[1], clawCol[2]);
       splatRenderer.pushLine(midX + rockX, c.y - 0.32, midZ, endX + rockX, c.y - 0.56, endZ, 4, 0.05, 1.0, 0.82, 0.45);
     }
 
-    // 5. All 3D SDF-Baked Gaussian Splat Plushies, Bonus Capsules & Junk!
+    // 5. All 8 Distinct Authored Character Asset SDFs + Capsules + Junk!
     for (let i = 0; i < G_STATE.binItems.length; i++) {
       const it = G_STATE.binItems[i];
       const model = SPLAT_MODELS[it.modelKey];
       if (!model) continue;
-      // Bright pulse if player owns 2 copies of this unit (3-match snipe target!)
       let boost = 1.0;
       if (it.kind === 'unit') {
         let own = 0;
@@ -1731,27 +1732,53 @@
     }
 
     const shakeYaw = feel.trauma > 0 ? feel.trauma * feel.trauma * feel.shakeStrength * Math.sin(feel.t * 1.9) * 0.04 : 0;
-    splatRenderer.render(G_STATE.camYaw + shakeYaw, G_STATE.camPitch, 7.6, 0, 1.65, 0);
+    splatRenderer.render(G_STATE.camYaw + shakeYaw, G_STATE.camPitch, 7.2, 0, 1.32, 0);
     document.getElementById('splat-badge').textContent = `${splatRenderer.mode.toUpperCase()} Splats: ${splatRenderer.count}`;
   }
 
-  function drawPixelToy2D(ctx, x, y, color, accent, star, sx = 1, sy = 1, sealed = false) {
-    ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(sx, sy);
-    const sz = star === 3 ? 15 : (star === 2 ? 13 : 10);
+  function drawCharacter2D(ctx, u, sx = 1, sy = 1, sealed = false) {
+    ctx.save(); ctx.translate(Math.round(u.x), Math.round(u.y)); ctx.scale(sx, sy);
+    const sz = u.star === 3 ? 15 : (u.star === 2 ? 13 : 10);
     ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(-sz, sz - 2, sz * 2, 4);
     ctx.fillStyle = '#120e1c'; ctx.fillRect(-sz - 1, -sz - 1, sz * 2 + 2, sz * 2 + 2);
-    ctx.fillStyle = color; ctx.fillRect(-sz, -sz, sz * 2, sz * 2);
-    ctx.fillStyle = accent; ctx.fillRect(-sz + 2, -sz - 3, 4, 3); ctx.fillRect(sz - 6, -sz - 3, 4, 3);
-    ctx.fillStyle = '#120e1c'; ctx.fillRect(-4, -2, 2, 3); ctx.fillRect(2, -2, 2, 3);
-    ctx.fillStyle = '#fff'; ctx.fillRect(-4, -2, 1, 1); ctx.fillRect(2, -2, 1, 1);
-    if (star >= 2) { ctx.fillStyle = star === 3 ? '#ffd93d' : '#d6e4f0'; ctx.fillRect(-4, -sz - 6, 8, 3); }
+    ctx.fillStyle = u.color; ctx.fillRect(-sz, -sz, sz * 2, sz * 2);
+
+    // Distinct silhouette matching 3D Character Asset!
+    if (u.id === 'bear') {
+      ctx.fillStyle = u.accent; ctx.fillRect(-sz + 1, -sz - 3, 4, 3); ctx.fillRect(sz - 5, -sz - 3, 4, 3);
+      ctx.fillStyle = '#eb5757'; ctx.fillRect(-3, 2, 6, 3);
+    } else if (u.id === 'gear') {
+      ctx.fillStyle = '#ffd93d'; ctx.fillRect(-4, -sz - 5, 8, 2); ctx.fillRect(-1, -sz - 3, 2, 3);
+      ctx.fillStyle = '#4ecdc4'; ctx.fillRect(-5, -3, 10, 3);
+    } else if (u.id === 'duck') {
+      ctx.fillStyle = '#eb5757'; ctx.fillRect(-sz, -sz - 4, sz * 2, 4);
+      ctx.fillStyle = '#ff9f43'; ctx.fillRect(2, -1, 7, 3);
+    } else if (u.id === 'witch') {
+      ctx.fillStyle = u.accent; ctx.fillRect(-sz - 2, -sz - 2, sz * 2 + 4, 3);
+      ctx.fillStyle = u.color; ctx.fillRect(-5, -sz - 8, 10, 6);
+    } else if (u.id === 'soldier') {
+      ctx.fillStyle = u.accent; ctx.fillRect(-6, -sz - 7, 12, 7);
+      ctx.fillStyle = '#ffd93d'; ctx.fillRect(-2, -sz - 9, 4, 2);
+    } else if (u.id === 'musicbox') {
+      ctx.fillStyle = u.accent; ctx.fillRect(-sz - 4, -4, 4, 8); ctx.fillRect(sz, -4, 4, 8);
+    } else if (u.id === 'pinwheel') {
+      ctx.fillStyle = '#ffd93d'; ctx.fillRect(-sz - 3, -sz - 3, 5, 5);
+      ctx.fillStyle = '#ff6b6b'; ctx.fillRect(sz - 2, -sz - 3, 5, 5);
+    } else {
+      ctx.fillStyle = u.accent; ctx.fillRect(-sz + 2, -sz - 3, 4, 3); ctx.fillRect(sz - 6, -sz - 3, 4, 3);
+    }
+
+    if (u.id !== 'gear') {
+      ctx.fillStyle = '#120e1c'; ctx.fillRect(-4, -2, 2, 3); ctx.fillRect(2, -2, 2, 3);
+      ctx.fillStyle = '#fff'; ctx.fillRect(-4, -2, 1, 1); ctx.fillRect(2, -2, 1, 1);
+    }
+    if (u.star >= 2) { ctx.fillStyle = u.star === 3 ? '#ffd93d' : '#d6e4f0'; ctx.fillRect(-4, -sz - 7, 8, 2); }
     if (sealed) { ctx.fillStyle = 'rgba(255,90,90,0.5)'; ctx.fillRect(-sz - 2, -sz - 2, sz * 2 + 4, sz * 2 + 4); }
     ctx.restore();
   }
 
   function renderBattlefield() {
     bCtx.fillStyle = '#161124'; bCtx.fillRect(0, 0, 380, 310);
-    // Shop defense barrier on left
     bCtx.fillStyle = G_STATE.shopHp === 1 ? '#ff4757' : '#4ecdc4';
     bCtx.fillRect(12, 48, 5, BOARD.rows * BOARD.cellH + 12);
 
@@ -1769,10 +1796,10 @@
 
     for (const u of G_STATE.boardUnits) {
       if (u.hp <= 0) continue;
-      drawPixelToy2D(bCtx, u.x, u.y, u.color, u.accent, u.star, u.scaleX, u.scaleY, u.sealedTimer > 0);
+      drawCharacter2D(bCtx, u, u.scaleX, u.scaleY, u.sealedTimer > 0);
       const bw = 30, ratio = Math.max(0, u.hp / (u.battleMaxHp || u.maxHp));
-      bCtx.fillStyle = '#0e0b16'; bCtx.fillRect(Math.round(u.x - bw / 2), Math.round(u.y - 22), bw, 4);
-      bCtx.fillStyle = '#4ecdc4'; bCtx.fillRect(Math.round(u.x - bw / 2), Math.round(u.y - 22), Math.round(bw * ratio), 4);
+      bCtx.fillStyle = '#0e0b16'; bCtx.fillRect(Math.round(u.x - bw / 2), Math.round(u.y - 23), bw, 4);
+      bCtx.fillStyle = '#4ecdc4'; bCtx.fillRect(Math.round(u.x - bw / 2), Math.round(u.y - 23), Math.round(bw * ratio), 4);
       bCtx.fillStyle = '#e5ddf5'; bCtx.font = '8px sans-serif'; bCtx.fillText(u.name, Math.round(u.x - 14), Math.round(u.y + 22));
       if (u.tier > 0) { bCtx.fillStyle = '#ffd93d'; bCtx.fillText(`T${u.tier}`, Math.round(u.x + 11), Math.round(u.y - 11)); }
     }
@@ -1908,23 +1935,24 @@
 
   function openEndModal(won) {
     document.getElementById('end-title').textContent = won ? '🏆 토이박스를 지켜냈습니다!' : '💀 수거반이 가게를 비웠습니다...';
-    document.getElementById('end-desc').textContent = won ? '3D 가우시안 뽑기와 오토배틀러로 5웨이브를 돌파했습니다!' : `웨이브 ${G_STATE.wave}에서 패배했습니다.`;
+    document.getElementById('end-desc').textContent = won ? '3D 캐릭터 가우시안 뽑기와 오토배틀러로 5웨이브를 돌파했습니다!' : `웨이브 ${G_STATE.wave}에서 패배했습니다.`;
     const rate = G_STATE.stats.grabs ? Math.round((G_STATE.stats.grabsOk / G_STATE.stats.grabs) * 100) : 0;
     document.getElementById('end-stats').innerHTML = `집게 성공률: <strong>${rate}%</strong> &nbsp;|&nbsp; 합성: <strong>${G_STATE.stats.merges}회</strong> &nbsp;|&nbsp; 흡수: <strong>${G_STATE.stats.absorbed}회</strong>`;
     document.getElementById('modal-end').classList.add('open');
   }
 
-  // Drag on 3D Splat Canvas to orbit side-glass view!
-  let draggingCam = false, lastCamX = 0;
-  splatCanvas.addEventListener('pointerdown', e => { draggingCam = true; lastCamX = e.clientX; sound.init(); });
+  // Drag on 3D Splat Canvas to orbit Yaw & Pitch!
+  let draggingCam = false, lastCamX = 0, lastCamY = 0;
+  splatCanvas.addEventListener('pointerdown', e => { draggingCam = true; lastCamX = e.clientX; lastCamY = e.clientY; sound.init(); });
   window.addEventListener('pointermove', e => {
     if (!draggingCam) return;
-    const dx = e.clientX - lastCamX; lastCamX = e.clientX;
+    const dx = e.clientX - lastCamX, dy = e.clientY - lastCamY;
+    lastCamX = e.clientX; lastCamY = e.clientY;
     G_STATE.camYaw = Math.max(-0.95, Math.min(0.95, G_STATE.camYaw + dx * 0.008));
+    G_STATE.camPitch = Math.max(0.32, Math.min(1.15, G_STATE.camPitch + dy * 0.006));
   });
   window.addEventListener('pointerup', () => { draggingCam = false; });
 
-  // Click on Right Battle Canvas to Deploy / Feed Junk
   bCanvas.addEventListener('pointerdown', e => {
     sound.init();
     if (G_STATE.phase !== 'deploy') return;
@@ -1992,6 +2020,15 @@
   bindHold('ctrl-up', 'up'); bindHold('ctrl-down', 'down');
   bindHold('ctrl-drop', 'drop'); bindHold('ctrl-peek-l', 'peekL'); bindHold('ctrl-peek-r', 'peekR');
 
+  document.getElementById('btn-cam-angle').addEventListener('click', e => {
+    if (G_STATE.camMode === 'high') {
+      G_STATE.camMode = 'top'; G_STATE.camPitch = 1.05; G_STATE.camYaw = 0.0;
+      e.target.textContent = '🎥 탑뷰';
+    } else {
+      G_STATE.camMode = 'high'; G_STATE.camPitch = 0.68; G_STATE.camYaw = 0.22;
+      e.target.textContent = '🎥 하이앵글';
+    }
+  });
   document.getElementById('ctrl-shake').addEventListener('click', () => { sound.init(); triggerShakeBin(); });
   document.getElementById('btn-play-start').addEventListener('click', () => { sound.init(); document.getElementById('modal-start').classList.remove('open'); startNewRun(); });
   document.getElementById('btn-shake').addEventListener('click', () => { sound.init(); triggerShakeBin(); });
@@ -2012,7 +2049,6 @@
   document.getElementById('opt-bgm').addEventListener('input', e => { sound.bgmVol = Number(e.target.value) / 100; });
   document.getElementById('opt-sfx').addEventListener('input', e => { sound.sfxVol = Number(e.target.value) / 100; });
 
-  // Fixed-timestep loop
   let acc = 0, lastT = performance.now() / 1000;
   function step(dt) {
     if (!G_STATE.started) return;
