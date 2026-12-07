@@ -26,6 +26,7 @@ var cable_len := MIN_CABLE_LEN
 var state_timer := 0.0
 var _descend_elapsed := 0.0
 var _slack_timer := 0.0
+var _last_cable_dist := MIN_CABLE_LEN
 var _vr2_switched := false
 var collected_this_drop := false
 
@@ -87,7 +88,7 @@ func _make_std_mat(col: Color, rough: float = 0.75, metal: float = 0.05, alpha: 
 		m.emission_energy_multiplier = 1.3
 	return m
 
-func _add_static_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, layer: int = 1, visible_mesh: bool = true) -> StaticBody3D:
+func _add_static_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, layer: int = 1, visible_mesh: bool = true, cast_shadow: bool = true) -> StaticBody3D:
 	var sb := StaticBody3D.new()
 	sb.collision_layer = layer
 	sb.collision_mask = 0
@@ -103,7 +104,7 @@ func _add_static_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material,
 		bm.size = size
 		mi.mesh = bm
 		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sb.add_child(mi)
 	parent.add_child(sb)
 	return sb
@@ -114,9 +115,10 @@ func _build_cabinet() -> void:
 
 	var wood_mat := _make_std_mat(Color("#38284e"), 0.82)
 	var floor_mat := _make_std_mat(Color("#2f2442"), 0.90)
-	var glass_mat := _make_std_mat(Color("#cdeeff"), 0.12, 0.0, 0.08)
+	var glass_mat := _make_std_mat(Color("#cdeeff"), 0.08, 0.15, 0.10)
 	var glass_sheen_mat := _make_std_mat(Color("#e8f7ff"), 0.08, 0.1, 0.065)
-	var chute_mat := _make_std_mat(Color("#1f6e73"), 0.35, 0.05, 0.52)
+	var chute_mat := _make_std_mat(Color("#1f6e73"), 0.35, 0.05, 0.56)
+	var chute_edge_mat := _make_std_mat(Color("#56cfe1"), 0.25, 0.1, 0.85, Color("#1a6b75"))
 	var led_mat := _make_std_mat(Color("#fff4cc"), 0.2, 0.0, 1.0, Color("#ffe39f"))
 	var tick_mat := _make_std_mat(Color("#d8d0e8"), 0.35, 0.6)
 
@@ -135,11 +137,30 @@ func _build_cabinet() -> void:
 			pil.position = Vector3(sx * (BIN_W * 0.5), BIN_H * 0.5, sz * (BIN_D * 0.5))
 			cabinet_visual.add_child(pil)
 
-	# 4 Containment Walls (Layer 1)
-	_add_static_box(cabinet_visual, Vector3(0.10, BIN_H, BIN_D), Vector3(-BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, false)
-	_add_static_box(cabinet_visual, Vector3(0.10, BIN_H, BIN_D), Vector3(BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, false)
-	_add_static_box(cabinet_visual, Vector3(BIN_W, BIN_H, 0.10), Vector3(0, BIN_H * 0.5, -BIN_D * 0.5), glass_mat, 1, true)
-	_add_static_box(cabinet_visual, Vector3(BIN_W, BIN_H, 0.10), Vector3(0, BIN_H * 0.5, BIN_D * 0.5), glass_mat, 1, false)
+	# 4 Containment Glass Walls (Layer 1, visible on all 4 sides, no shadow cast)
+	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(-BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)
+	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)
+	_add_static_box(cabinet_visual, Vector3(BIN_W, BIN_H, 0.06), Vector3(0, BIN_H * 0.5, -BIN_D * 0.5), glass_mat, 1, true, false)
+	_add_static_box(cabinet_visual, Vector3(BIN_W, BIN_H, 0.06), Vector3(0, BIN_H * 0.5, BIN_D * 0.5), glass_mat, 1, true, false)
+
+	# Top & Bottom Perimeter Frame Bars
+	for fy in [0.16, BIN_H - 0.04]:
+		for sz in [-1.0, 1.0]:
+			var fb := MeshInstance3D.new()
+			var fbm := BoxMesh.new()
+			fbm.size = Vector3(BIN_W + 0.06, 0.07, 0.07)
+			fb.mesh = fbm
+			fb.material_override = wood_mat
+			fb.position = Vector3(0.0, fy, sz * (BIN_D * 0.5))
+			cabinet_visual.add_child(fb)
+		for sx in [-1.0, 1.0]:
+			var sb_bar := MeshInstance3D.new()
+			var sbm := BoxMesh.new()
+			sbm.size = Vector3(0.07, 0.07, BIN_D + 0.06)
+			sb_bar.mesh = sbm
+			sb_bar.material_override = wood_mat
+			sb_bar.position = Vector3(sx * (BIN_W * 0.5), fy, 0.0)
+			cabinet_visual.add_child(sb_bar)
 
 	# Subtle Glass Sheen Highlights (front & left viewing windows)
 	var front_sheen := MeshInstance3D.new()
@@ -205,9 +226,25 @@ func _build_cabinet() -> void:
 			tick.position = Vector3(sx * (BIN_W * 0.5 - 0.10), CEILING_Y + 0.06, tz)
 			cabinet_visual.add_child(tick)
 
-	# Chute Partition Walls (Layer 1 acrylic walls)
-	_add_static_box(cabinet_visual, Vector3(0.08, 0.74, 0.96), Vector3(0.60, 0.45, 0.92), chute_mat, 1, true)
-	_add_static_box(cabinet_visual, Vector3(1.00, 0.74, 0.08), Vector3(1.10, 0.45, 0.44), chute_mat, 1, true)
+	# Chute Partition Walls (taller Layer 1 acrylic walls: top at y = 1.34)
+	_add_static_box(cabinet_visual, Vector3(0.08, 1.18, 0.96), Vector3(0.60, 0.75, 0.92), chute_mat, 1, true, false)
+	_add_static_box(cabinet_visual, Vector3(1.00, 1.18, 0.08), Vector3(1.10, 0.75, 0.44), chute_mat, 1, true, false)
+
+	var edge1 := MeshInstance3D.new()
+	var e1m := BoxMesh.new()
+	e1m.size = Vector3(0.09, 0.035, 0.97)
+	edge1.mesh = e1m
+	edge1.material_override = chute_edge_mat
+	edge1.position = Vector3(0.60, 1.35, 0.92)
+	cabinet_visual.add_child(edge1)
+
+	var edge2 := MeshInstance3D.new()
+	var e2m := BoxMesh.new()
+	e2m.size = Vector3(1.01, 0.035, 0.09)
+	edge2.mesh = e2m
+	edge2.material_override = chute_edge_mat
+	edge2.position = Vector3(1.10, 1.35, 0.44)
+	cabinet_visual.add_child(edge2)
 
 	# Chute IR Sensor LED
 	chute_led_mat = _make_std_mat(Color("#2a6f68"), 0.3, 0.1, 1.0, Color("#103c38"))
@@ -216,7 +253,7 @@ func _build_cabinet() -> void:
 	clm.size = Vector3(0.14, 0.06, 0.06)
 	chute_led.mesh = clm
 	chute_led.material_override = chute_led_mat
-	chute_led.position = Vector3(0.60, 0.84, 0.44)
+	chute_led.position = Vector3(0.60, 1.37, 0.44)
 	cabinet_visual.add_child(chute_led)
 
 	# Chute Sensor Area3D below the open chute hole
@@ -1000,6 +1037,10 @@ func _step_prize_effects(delta: float) -> void:
 			elif vis.scale != Vector3.ONE:
 				vis.scale = Vector3.ONE
 
+func _physics_process(delta: float) -> void:
+	_last_cable_dist = _apply_cable_pendulum(delta)
+	_sync_cable_and_laser_visuals()
+
 func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 	if _cabinet_rock > 0.0:
 		_cabinet_rock = maxf(0.0, _cabinet_rock - 2.4 * delta)
@@ -1035,7 +1076,7 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 			_descend_elapsed += delta
 			cable_len = minf(MAX_CABLE_LEN, cable_len + 2.25 * delta)
 			winch_ratio = 0.85
-			var dist := _apply_cable_pendulum(delta)
+			var dist := _last_cable_dist
 			if _descend_elapsed >= 0.25 and claw_hub.linear_velocity.y > -0.18 and cable_len > dist + 0.10:
 				_slack_timer += delta
 			else:
@@ -1045,7 +1086,6 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 				_enter_closing_state()
 		"closing":
 			state_timer -= delta
-			_apply_cable_pendulum(delta)
 			if state_timer <= 0.0:
 				claw_state = "ascending"
 				_descend_elapsed = 0.0
@@ -1058,7 +1098,6 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 				vr2_dropped.emit()
 			cable_len = maxf(MIN_CABLE_LEN, cable_len - 2.05 * speed_mult * delta)
 			winch_ratio = 1.0
-			_apply_cable_pendulum(delta)
 			if cable_len <= MIN_CABLE_LEN + 0.005:
 				cable_len = MIN_CABLE_LEN
 				var shock := 0.20 if has_stopper else 1.0
@@ -1080,22 +1119,20 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 				claw_state = "releasing"
 				state_timer = 0.48
 				_set_prongs_motor(false)
-			_apply_cable_pendulum(delta)
 		"releasing":
 			state_timer -= delta
-			_apply_cable_pendulum(delta)
 			if state_timer <= 0.0:
 				claw_state = "idle"
 				grab_attempt_finished.emit(collected_this_drop)
 
-	if claw_state == "idle":
-		_apply_cable_pendulum(delta)
 	if absf(cable_len - prev_cable) < 0.0005:
 		winch_ratio = 0.0
 	current_move_ratio = move_ratio
 	current_winch_ratio = winch_ratio
 
-	# Sync visual gantry, trolley, angled cable, and optional laser raycast
+func _sync_cable_and_laser_visuals() -> void:
+	if not gantry_bar or not trolley_box:
+		return
 	gantry_bar.position.z = trolley_pos.z
 	trolley_box.position = trolley_pos
 	if claw_hub:
