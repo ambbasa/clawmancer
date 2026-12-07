@@ -288,7 +288,7 @@ func _check_auto_merge() -> void:
 					for sac in [lst[1], lst[2]]:
 						battle_board.board_units.erase(sac)
 						bench.erase(sac)
-					var ns := st + 1
+					var ns: int = int(st) + 1
 					var def := GameData.get_unit(uid_key)
 					var m := 5.0 if ns == 3 else 2.2
 					keep["star"] = ns

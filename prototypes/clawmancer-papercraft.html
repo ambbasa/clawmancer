@@ -1,0 +1,2021 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Clawmancer (클로맨서) — Papertrails 3D 팝업 종이 인형 프로토타입</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg: #12101a;
+    --panel: #1b1726;
+    --panel-light: #262036;
+    --border: #3d3354;
+    --amber: #f5a623;
+    --amber-dim: #9a6516;
+    --teal: #4ecdc4;
+    --rose: #ff6b6b;
+    --violet: #b388ff;
+    --gold: #ffd93d;
+    --text: #f3ece0;
+    --muted: #a399b2;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: 'Pretendard', 'Inter', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  #topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 6px 12px;
+    background: var(--panel); border-bottom: 2px solid var(--border);
+    font-size: 12px; flex-shrink: 0; flex-wrap: wrap;
+  }
+  .hud-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    background: var(--panel-light); border: 1px solid var(--border);
+    border-radius: 6px; padding: 3px 8px; display: inline-flex; align-items: center; gap: 5px;
+    font-weight: 600; white-space: nowrap;
+  }
+  .pill.amber { border-color: var(--amber-dim); color: var(--gold); }
+  .pill.rose { border-color: #7c2d37; color: #ff8e8e; }
+  .pill.teal { border-color: #246a66; color: var(--teal); }
+  .pill.violet { border-color: #5b3d8f; color: var(--violet); }
+  .pity-dots { display: inline-flex; gap: 3px; align-items: center; }
+  .pity-dot { width: 8px; height: 8px; border-radius: 2px; background: #332c45; border: 1px solid #554970; }
+  .pity-dot.on { background: var(--gold); border-color: #fff2a6; box-shadow: 0 0 4px var(--gold); }
+  .icon-btn {
+    background: var(--panel-light); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 4px 8px; cursor: pointer; font-size: 12px; font-weight: 600;
+  }
+  .icon-btn:hover { background: #332a47; }
+  .icon-btn.active { background: var(--amber-dim); border-color: var(--amber); color: #fff; }
+
+  #main-area { flex: 1; display: flex; min-height: 0; position: relative; }
+  #viewport-wrap {
+    flex: 1; position: relative; background: #0f0c18; overflow: hidden; min-width: 0;
+  }
+  #three-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  /* Subtle Tilt-Shift Miniature Lens Blur Bands (Papertrails signature!) */
+  #tiltshift-top, #tiltshift-bot {
+    position: absolute; left: 0; right: 0; height: 9%; pointer-events: none; z-index: 4;
+  }
+  #tiltshift-top { top: 0; background: linear-gradient(to bottom, rgba(15,12,24,0.45), transparent); backdrop-filter: blur(1.2px); }
+  #tiltshift-bot { bottom: 0; background: linear-gradient(to top, rgba(15,12,24,0.45), transparent); backdrop-filter: blur(1.2px); }
+
+  #target-hud {
+    position: absolute; top: 10px; left: 12px; z-index: 12;
+    background: rgba(18, 14, 28, 0.90); border: 1px solid var(--amber);
+    border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 700;
+    color: #ffe8a3; pointer-events: none; display: none;
+  }
+  #slip-hud {
+    position: absolute; top: 44px; left: 12px; z-index: 12;
+    background: rgba(24, 12, 20, 0.92); border: 1px solid var(--rose);
+    border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 700;
+    color: #ffb3b3; pointer-events: none; display: none; min-width: 170px;
+  }
+  #slip-bar-bg { width: 100%; height: 6px; background: #2c1622; border-radius: 3px; margin-top: 4px; overflow: hidden; }
+  #slip-bar-fill { height: 100%; width: 100%; background: var(--gold); transition: width 0.05s linear; }
+
+  #boss-hud {
+    position: absolute; top: 10px; right: 14px; z-index: 12;
+    background: rgba(24, 12, 24, 0.90); border: 1px solid var(--rose);
+    border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 700;
+    color: #ffd6d6; pointer-events: none; display: none; min-width: 210px;
+  }
+  #boss-bar-bg { width: 100%; height: 7px; background: #2a1420; border-radius: 3px; margin-top: 4px; overflow: hidden; }
+  #boss-bar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff4757, #ff7b54); }
+
+  #caption-toast {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    background: rgba(15, 12, 24, 0.92); border: 1px solid var(--amber);
+    color: #fff6d6; padding: 5px 14px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; pointer-events: none;
+    opacity: 0; transition: opacity 0.18s; z-index: 20; white-space: nowrap;
+  }
+  #caption-toast.show { opacity: 1; }
+
+  #cam-hint {
+    position: absolute; bottom: 8px; left: 12px; z-index: 10;
+    background: rgba(16, 12, 24, 0.78); border: 1px solid var(--border);
+    border-radius: 5px; padding: 3px 8px; font-size: 10px; color: var(--muted); pointer-events: none;
+  }
+
+  /* Side Panel */
+  #side-panel {
+    width: 262px; background: var(--panel); border-left: 2px solid var(--border);
+    display: flex; flex-direction: column; overflow-y: auto; flex-shrink: 0;
+    padding: 9px; gap: 8px;
+  }
+  .card { background: var(--panel-light); border: 1px solid var(--border); border-radius: 8px; padding: 8px 9px; }
+  .card-title {
+    font-size: 11px; color: var(--muted); font-weight: 700; margin-bottom: 6px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .btn {
+    width: 100%; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--border);
+    background: #302845; color: var(--text); font-weight: 700; font-size: 12px; cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { background: #3e3459; }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+  .btn.primary { background: linear-gradient(180deg, #e5961c, #b8700e); border-color: #ffca63; color: #191208; }
+  .btn.teal { background: #1e5b58; border-color: var(--teal); color: #e2fffd; }
+  .btn-row { display: flex; gap: 5px; }
+  .btn-row .btn { flex: 1; padding: 6px 5px; font-size: 11px; }
+
+  .slot-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .slot {
+    background: #171322; border: 1px solid #352c4a; border-radius: 6px;
+    padding: 4px; text-align: center; cursor: pointer; font-size: 11px;
+    min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .slot:hover:not(.empty) { border-color: #7c6ba6; }
+  .slot.selected { border-color: var(--gold); background: #352a1c; }
+  .slot.empty { opacity: 0.45; cursor: default; }
+  .stars { color: var(--gold); font-size: 10px; letter-spacing: -1px; }
+  .tag-list { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tag-chip {
+    font-size: 11px; padding: 2px 6px; border-radius: 4px;
+    background: #181424; border: 1px solid #362e4d; color: var(--muted);
+  }
+  .tag-chip.active { border-color: var(--teal); color: #c9fffb; background: #173638; }
+  .tag-chip.special { border-color: var(--amber); }
+
+  #controls-bar {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 6px 10px; background: var(--panel); border-top: 2px solid var(--border);
+    flex-shrink: 0; flex-wrap: wrap;
+  }
+  .ctrl-btn {
+    padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border);
+    background: #2b233d; color: var(--text); font-weight: 800; font-size: 12px; cursor: pointer;
+    touch-action: manipulation;
+  }
+  .ctrl-btn:active { background: #443861; transform: scale(0.96); }
+  .ctrl-btn.drop { background: linear-gradient(180deg, #ff7b54, #c94626); border-color: #ffb299; color: #fff; min-width: 112px; }
+  .ctrl-btn.shake-btn { background: #3a2b52; border-color: var(--violet); color: #efe3ff; }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(8, 6, 14, 0.80);
+    display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 2px solid var(--amber); border-radius: 12px;
+    max-width: 560px; width: 100%; max-height: 88vh; overflow-y: auto;
+    padding: 16px 18px; box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+  }
+  .modal h2 { margin: 0 0 8px 0; font-size: 18px; color: var(--gold); }
+  .modal p { margin: 0 0 12px 0; font-size: 13px; color: #ddd5e8; line-height: 1.5; }
+  .shop-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+  .shop-item {
+    background: var(--panel-light); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+  }
+  .shop-item h4 { margin: 0; font-size: 13px; color: #fff; }
+  .shop-item .desc { font-size: 11px; color: var(--muted); }
+  .shop-item .trade { font-size: 10px; color: #ff9a9a; }
+  .setting-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+  }
+
+  @media (max-width: 860px) {
+    #main-area { flex-direction: column; }
+    #side-panel { width: 100%; max-height: 33vh; border-left: none; border-top: 2px solid var(--border); flex-direction: row; flex-wrap: wrap; }
+    #side-panel .card { flex: 1 1 180px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <div class="hud-group">
+    <span class="pill amber" id="hud-wave">웨이브 1 / 5</span>
+    <span class="pill" id="hud-phase">🕹️ 뽑기 페이즈</span>
+    <span class="pill rose" id="hud-hp">가게 ❤️❤️❤️</span>
+    <span class="pill amber" id="hud-coin">🪙 45</span>
+    <span class="pill teal" id="hud-claw">집게 Lv.1 (1.20kg)</span>
+  </div>
+  <div class="hud-group">
+    <div class="pill violet">
+      <span>천장</span>
+      <span class="pity-dots" id="hud-pity"></span>
+    </div>
+    <button class="icon-btn active" id="btn-cam-mode">🎥 자동 포커스</button>
+    <button class="icon-btn" id="btn-speed">1× 배속</button>
+    <button class="icon-btn" id="btn-mute">🔊 소리</button>
+    <button class="icon-btn" id="btn-settings">⚙️ 접근성</button>
+    <button class="icon-btn" id="btn-restart">↻ 리셋</button>
+  </div>
+</div>
+
+<div id="main-area">
+  <div id="viewport-wrap">
+    <canvas id="three-canvas"></canvas>
+    <div id="tiltshift-top"></div>
+    <div id="tiltshift-bot"></div>
+    <div id="target-hud">조준: -</div>
+    <div id="slip-hud">
+      <div>⚠️ 미끄러짐! 반대 방향키(←/→)로 버티기!</div>
+      <div id="slip-bar-bg"><div id="slip-bar-fill"></div></div>
+    </div>
+    <div id="boss-hud">
+      <div id="boss-name-text">🚨 검수관 픽셀 2400/2400</div>
+      <div id="boss-bar-bg"><div id="boss-bar-fill"></div></div>
+    </div>
+    <div id="caption-toast"></div>
+    <div id="cam-hint">우클릭 드래그 또는 Q/E: 3D 시점 회전 | 휠: 줌</div>
+  </div>
+
+  <aside id="side-panel">
+    <div class="card">
+      <div class="card-title">
+        <span id="phase-card-label">3D 종이 뽑기 기계</span>
+        <span id="phase-timer-label" style="color:var(--gold)">15.0s</span>
+      </div>
+      <div id="claw-actions">
+        <div style="font-size:11px;color:var(--teal);margin-bottom:5px" id="grabs-left-text">남은 시도: 3회</div>
+        <div class="btn-row" style="margin-bottom:6px">
+          <button class="btn" id="btn-shake">🫨 흔들기 (10🪙)</button>
+          <button class="btn" id="btn-reroll">🔄 리롤 (20🪙)</button>
+        </div>
+        <button class="btn primary" id="btn-skip-claw">배치 페이즈로 →</button>
+      </div>
+      <div id="deploy-actions" style="display:none">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px">
+          대기석 영웅 클릭 → 오른쪽 3×5 진열대 칸 클릭!<br>박스에서 꺼낸 도트 영웅이 "탁!" 하고 팝업됩니다.
+        </div>
+        <button class="btn primary" id="btn-start-battle">⚔️ 자동전투 시작!</button>
+      </div>
+      <div id="battle-actions" style="display:none">
+        <div style="font-size:11px;color:var(--teal)">종이 영웅들이 뽑기 기계를 지키고 있습니다!</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>대기석 (<span id="bench-count">0</span>/6)</span>
+        <span id="board-count" style="color:var(--teal)">배치 1/8</span>
+      </div>
+      <div class="slot-grid" id="bench-grid"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>꽝 주머니 (흡수용)</span>
+        <span style="font-size:10px;color:var(--amber)">클릭→영웅 클릭</span>
+      </div>
+      <div class="slot-grid" id="junk-grid"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>시너지 (2/3/4단)</span>
+        <span style="font-size:10px;color:var(--gold)">★특가(+1)</span>
+      </div>
+      <div class="tag-list" id="synergy-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>장착 개조 & 유물</span></div>
+      <div class="tag-list" id="relic-list" style="font-size:11px;color:var(--muted)">아직 없음</div>
+    </div>
+  </aside>
+</div>
+
+<div id="controls-bar">
+  <button class="ctrl-btn" id="ctrl-left">◀ 좌 (A)</button>
+  <button class="ctrl-btn" id="ctrl-up">▲ 안쪽 (W)</button>
+  <button class="ctrl-btn" id="ctrl-down">▼ 앞쪽 (S)</button>
+  <button class="ctrl-btn" id="ctrl-right">우 (D) ▶</button>
+  <button class="ctrl-btn drop" id="ctrl-drop">⬇ 집게 하강 (Space)</button>
+  <button class="ctrl-btn shake-btn" id="ctrl-shake">🫨 흔들기 (R)</button>
+  <button class="ctrl-btn" id="ctrl-peek-l">⟲ 좌시선 (Q)</button>
+  <button class="ctrl-btn" id="ctrl-peek-r">우시선 (E) ⟳</button>
+</div>
+
+<!-- Start Modal -->
+<div class="modal-backdrop open" id="modal-start">
+  <div class="modal" style="text-align:center">
+    <h2>📖 Clawmancer — Papertrails 3D 팝업 디오라마</h2>
+    <p><strong>"운은 통이 정하고, 결과는 손이 정한다."</strong></p>
+    <p style="font-size:12px;color:var(--muted)">
+      뽑기 통 안에는 선명한 <strong>2D 도트 인간형 영웅 8종</strong>이 인쇄된 <strong>3D 피규어 박스</strong>들이 실제 인형뽑기처럼 눕고 겹쳐 쌓여 있습니다!<br>
+      3발 집게로 박스를 뽑아 오른쪽 3×5 진열대에 놓으면 <strong>박스가 언박싱되며 안의 도트 영웅 스탠디가 팝업북처럼 "탁!" 하고 펼쳐져</strong> 전투합니다.
+    </p>
+    <div style="background:#151120;border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:14px;font-size:12px;text-align:left">
+      • <strong>3D 뽑기 이동:</strong> W/A/S/D 또는 방향키 (정밀: Shift) + <strong>하강:</strong> Space<br>
+      • <strong>흔들기(R):</strong> 아래 깔린 피규어 박스를 위로 뒤집어 올립니다 (10🪙)<br>
+      • <strong>시점:</strong> Q/E 또는 우클릭 드래그로 3D 디오라마 시점을 자유롭게 볼 수 있습니다
+    </div>
+    <button class="btn primary" id="btn-play-start" style="font-size:15px;padding:11px">🌙 종이 장난감 가게 지키기 시작</button>
+  </div>
+</div>
+
+<!-- Shop Modal -->
+<div class="modal-backdrop" id="modal-shop">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <h2 style="margin:0">🔧 밤의 공방 (상점 · 개조)</h2>
+      <span class="pill amber" id="shop-coin-label">🪙 0</span>
+    </div>
+    <p style="font-size:12px">집게를 강화하거나 유물·특가 영웅을 구매해 다음 웨이브를 준비하세요.</p>
+    <div class="shop-grid" id="shop-items"></div>
+    <button class="btn primary" id="btn-shop-next">다음 웨이브로 →</button>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-backdrop" id="modal-settings">
+  <div class="modal">
+    <h2>⚙️ 접근성 & 오디오 설정</h2>
+    <div class="setting-row"><span>화면 흔들림 강도</span><input type="range" id="opt-shake" min="0" max="100" value="100"></div>
+    <div class="setting-row"><span>시각 자막 캡션 (XAG 105)</span><input type="checkbox" id="opt-captions" checked></div>
+    <div class="setting-row"><span>BGM 볼륨</span><input type="range" id="opt-bgm" min="0" max="100" value="55"></div>
+    <div class="setting-row"><span>SFX 볼륨</span><input type="range" id="opt-sfx" min="0" max="100" value="80"></div>
+    <button class="btn primary" id="btn-close-settings" style="margin-top:12px">닫기</button>
+  </div>
+</div>
+
+<!-- End Modal -->
+<div class="modal-backdrop" id="modal-end">
+  <div class="modal" style="text-align:center">
+    <h2 id="end-title">승리!</h2>
+    <p id="end-desc"></p>
+    <div id="end-stats" style="background:#151120;border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:14px;font-size:12px"></div>
+    <button class="btn primary" id="btn-end-restart">↻ 새 런 시작</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. CRISP 2D PIXEL-ART HUMANOID HERO SPRITE GENERATOR (32x32 NearestFilter)
+  // =========================================================================
+  const UNITS = [
+    { id: 'knight',    name: '기사',       tags: ['강철', '수호'], rarity: 'common', hp: 540, dps: 11, range: 1.3, cd: 6.0, skill: 'taunt',     pal: { armor: '#b8c4d4', trim: '#e63946', skin: '#f6d0b1', hair: '#4a3022', cape: '#c92a2a' } },
+    { id: 'paladin',   name: '성기사',     tags: ['강철', '성광'], rarity: 'common', hp: 500, dps: 12, range: 1.3, cd: 5.0, skill: 'shield',    pal: { armor: '#f4c95d', trim: '#fff3b0', skin: '#f6d0b1', hair: '#d4a373', cape: '#2b6cb0' } },
+    { id: 'lancer',    name: '창병',       tags: ['강철', '민첩'], rarity: 'common', hp: 440, dps: 14, range: 1.7, cd: 4.5, skill: 'reflect',   pal: { armor: '#5a8bbd', trim: '#e0fbfc', skin: '#f6d0b1', hair: '#2b2d42', cape: '#1d4e89' } },
+    { id: 'archer',    name: '궁수',       tags: ['민첩'],         rarity: 'common', hp: 290, dps: 18, range: 4.6, cd: 2.2, skill: 'triple',    pal: { armor: '#388e3c', trim: '#a5d6a7', skin: '#f6d0b1', hair: '#e9c46a', cape: '#2d6a4f' } },
+    { id: 'musketeer', name: '총사',       tags: ['강철', '민첩'], rarity: 'rare',   hp: 330, dps: 17, range: 4.2, cd: 2.4, skill: 'pierce',    pal: { armor: '#3b4f78', trim: '#ffd166', skin: '#f6d0b1', hair: '#3d2618', cape: '#d62828' } },
+    { id: 'pyro',      name: '화염마법사', tags: ['마법', '성광'], rarity: 'rare',   hp: 300, dps: 22, range: 3.8, cd: 3.0, skill: 'aoe',       pal: { armor: '#6c3baa', trim: '#ff9f1c', skin: '#f6d0b1', hair: '#ff595e', cape: '#4a1c7a' } },
+    { id: 'bard',      name: '음유시인',   tags: ['성광', '마법'], rarity: 'epic',   hp: 270, dps: 10, range: 3.5, cd: 4.0, skill: 'buff',      pal: { armor: '#e86a92', trim: '#ffe66d', skin: '#f6d0b1', hair: '#f4a261', cape: '#b5179e' } },
+    { id: 'rogue',     name: '암살자',     tags: ['민첩', '마법'], rarity: 'epic',   hp: 320, dps: 21, range: 1.5, cd: 3.6, skill: 'knockback', pal: { armor: '#2f2c3d', trim: '#4ecdc4', skin: '#f6d0b1', hair: '#1d1b26', cape: '#1c7c7d' } },
+  ];
+  const UNIT_MAP = new Map(UNITS.map(u => [u.id, u]));
+
+  const SYNERGIES = [
+    { tag: '수호', desc: '2:HP+14% 3:HP+26% 4:HP+40%' },
+    { tag: '민첩', desc: '2:공속+12% 3:공속+24% 4:공속+36%' },
+    { tag: '강철', desc: '2:방어+12% 3:방어+24% 4:방어+36%' },
+    { tag: '마법', desc: '2:범위+16% 3:범위+32% 4:폭발' },
+    { tag: '성광', desc: '2:쿨감12% 3:쿨감22% 4:시작가속' },
+  ];
+
+  const JUNK_TYPES = {
+    rock: { id: 'rock', name: '돌', W: 2.15, R: 1.00, statText: 'HP +55', apply: u => { u.maxHp += 55; u.hp += 55; } },
+    can: { id: 'can', name: '빈 캔', W: 0.78, R: 0.72, statText: '방어 +4', apply: u => { u.armor += 4; } },
+    rubberduck: { id: 'rubberduck', name: '고무오리', W: 0.85, R: 0.90, statText: '공속 +6%', apply: u => { u.atkSpeedMult += 0.06; } },
+  };
+
+  const CLAW_LEVELS = [
+    { lv: 1, G: 1.20, cost: 0 }, { lv: 2, G: 1.50, cost: 35 },
+    { lv: 3, G: 1.85, cost: 45 }, { lv: 4, G: 2.25, cost: 55 }, { lv: 5, G: 2.70, cost: 65 },
+  ];
+  const CLAW_MODS = [
+    { id: 'heavy', name: '대형 집게', cost: 40, desc: '집게 힘 +0.55 kg', trade: '대가: 이동/상승 속도 -15%' },
+    { id: 'magnet', name: '자석 집게', cost: 45, desc: '파지 반경 확대 + 마찰 보정', trade: '대가: 꽝 무게 +15%' },
+    { id: 'laser', name: '레이저 조준선', cost: 45, desc: '중심 보너스 최대 0.50 + 수직 레이저', trade: '대가: 조준 타이머 -2초' },
+    { id: 'spring', name: '스프링 집게', cost: 35, desc: '웨이브당 1회 미끄러짐 자동 구출', trade: '대가: 힘 -0.08 kg' },
+  ];
+  const RELICS = [
+    { id: 'rail', name: '늘어난 레일', cost: 45, desc: '뽑기 조준 시간 +3초' },
+    { id: 'grip', name: '고무 손잡이', cost: 40, desc: '미끄러짐 게이지 소모 -30%' },
+    { id: 'sawdust', name: '영양 톱밥', cost: 40, desc: '꽝 흡수 XP 2배' },
+    { id: 'piggy', name: '저금통', cost: 50, desc: '매 웨이브 시작 시 코인 +15' },
+    { id: 'shelf', name: '진열대 확장', cost: 40, desc: '최대 배치 슬롯 +2 (8 → 10)' },
+    { id: 'warranty', name: '보증서', cost: 55, desc: '가게 치명타 1회 무효 + 부활' },
+  ];
+  const WAVES = [
+    { wave: 1, count: 6, hp: 48, time: 28, types: ['dust'], boss: false },
+    { wave: 2, count: 8, hp: 66, time: 31, types: ['dust', 'mold'], boss: false },
+    { wave: 3, count: 10, hp: 88, time: 34, types: ['dust', 'mold', 'screw'], boss: false },
+    { wave: 4, count: 12, hp: 118, time: 37, types: ['dust', 'mold', 'screw', 'vac'], boss: false },
+    { wave: 5, count: 8, hp: 145, time: 55, types: ['dust', 'screw', 'collector'], boss: true },
+  ];
+  const ENEMY_DEFS = {
+    dust: { name: '먼지졸병', hpMult: 1.0, spd: 0.78, dmg: 10, range: 0.65, color: '#8d82a3', tellTicks: 12, skill: 'none' },
+    mold: { name: '곰팡이방패', hpMult: 2.3, spd: 0.45, dmg: 14, range: 0.65, color: '#5c8a58', tellTicks: 18, skill: 'tank' },
+    screw: { name: '태엽궁수', hpMult: 1.1, spd: 0.60, dmg: 12, range: 2.6, color: '#c46d4e', tellTicks: 24, skill: 'ranged' },
+    vac: { name: '청소기사', hpMult: 2.5, spd: 0.55, dmg: 18, range: 0.80, color: '#e0566b', tellTicks: 36, skill: 'knockback' },
+    collector: { name: '수거반원', hpMult: 1.6, spd: 0.72, dmg: 15, range: 0.75, color: '#475569', tellTicks: 48, skill: 'grab' },
+  };
+
+  // Paint crisp 32x32 2D pixel-art humanoid hero onto a cream paper cutout card texture!
+  const TEX_CACHE = new Map();
+  function makePaperHeroTexture(unitId, star = 1, isMergeTarget = false) {
+    const key = `hero_${unitId}_${star}_${isMergeTarget ? 1 : 0}`;
+    if (TEX_CACHE.has(key)) return TEX_CACHE.get(key);
+
+    const u = UNIT_MAP.get(unitId);
+    const c = document.createElement('canvas');
+    c.width = 48; c.height = 56;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    // 1. Cream textured paper cutout card base (Papertrails signature!)
+    const rarityBorder = star === 3 ? '#ffd93d' : (u.rarity === 'epic' ? '#b388ff' : (u.rarity === 'rare' ? '#4cc9f0' : '#d6c8b0'));
+    ctx.fillStyle = '#f6efe2';
+    ctx.fillRect(2, 2, 44, 52);
+    // Warm paper grain dots
+    ctx.fillStyle = 'rgba(130, 100, 70, 0.08)';
+    for (let i = 0; i < 40; i++) ctx.fillRect((i * 17) % 44 + 2, (i * 23) % 52 + 2, 2, 1);
+    // Rarity painted frame
+    ctx.strokeStyle = isMergeTarget ? '#ffd93d' : rarityBorder;
+    ctx.lineWidth = isMergeTarget || star === 3 ? 3 : 2;
+    ctx.strokeRect(3, 3, 42, 50);
+
+    // 2. Crisp 2D Pixel-Art Humanoid Character (Slotbound style!)
+    const p = u.pal;
+    const px = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+
+    // Ground shadow inside card
+    px(13, 44, 22, 4, 'rgba(40,30,50,0.22)');
+
+    // Cape behind body
+    px(14, 24, 20, 17, p.cape);
+
+    // Boots & Legs
+    px(17, 38, 5, 7, '#2d2438');
+    px(26, 38, 5, 7, '#2d2438');
+
+    // Torso Armor / Tunic with 1px dark outline
+    px(15, 23, 18, 16, '#1a1426');
+    px(16, 24, 16, 14, p.armor);
+    px(19, 25, 10, 11, p.trim); // Chest emblem/belt
+    px(16, 34, 16, 3, '#3b2b20'); // Belt
+    px(22, 34, 4, 3, '#ffd93d'); // Buckle
+
+    // Arms
+    px(11, 25, 4, 9, p.armor);
+    px(33, 25, 4, 9, p.armor);
+
+    // Head (Humanoid face with crisp dark outline!)
+    px(16, 10, 16, 14, '#1a1426');
+    px(17, 11, 14, 12, p.skin);
+    // Hair / bangs
+    px(17, 10, 14, 5, p.hair);
+    px(16, 12, 3, 7, p.hair);
+    px(29, 12, 3, 7, p.hair);
+    // Expressive pixel eyes + white catchlights + rosy cheeks
+    px(19, 16, 3, 4, '#151020');
+    px(26, 16, 3, 4, '#151020');
+    px(19, 16, 1, 1, '#ffffff');
+    px(26, 16, 1, 1, '#ffffff');
+    px(17, 19, 2, 2, '#f28b95');
+    px(29, 19, 2, 2, '#f28b95');
+
+    // Class-Specific Iconic Headgear & Weapons!
+    if (u.id === 'knight') {
+      px(16, 8, 16, 6, '#b8c4d4'); px(22, 5, 4, 4, '#e63946'); // Plumed helm
+      px(36, 14, 3, 22, '#e2e8f0'); px(34, 28, 7, 3, '#ffd93d'); // Greatsword
+      px(7, 24, 7, 12, '#c92a2a'); px(9, 26, 3, 8, '#ffd93d');   // Shield
+    } else if (u.id === 'paladin') {
+      px(16, 8, 16, 5, '#ffd93d'); px(22, 5, 4, 4, '#fff3b0'); // Crown helm
+      px(35, 16, 3, 20, '#8d5524'); px(32, 13, 10, 6, '#ffd93d'); // Warhammer
+    } else if (u.id === 'lancer') {
+      px(16, 8, 16, 5, '#5a8bbd'); px(18, 6, 12, 3, '#e0fbfc');
+      px(36, 8, 2, 32, '#cbd5e1'); px(35, 6, 4, 5, '#4ecdc4'); // Long Spear
+    } else if (u.id === 'archer') {
+      px(15, 8, 18, 6, '#2d6a4f'); px(14, 11, 4, 8, '#2d6a4f'); // Ranger hood
+      px(36, 16, 3, 18, '#8d5524'); px(34, 17, 2, 16, '#f1faee'); // Bow
+    } else if (u.id === 'musketeer') {
+      px(13, 9, 22, 3, '#2b3a55'); px(17, 5, 14, 5, '#3b4f78'); px(29, 4, 5, 4, '#e63946'); // Plumed Hat
+      px(33, 22, 11, 3, '#4a5568'); px(31, 24, 5, 3, '#8d5524'); // Musket
+    } else if (u.id === 'pyro') {
+      px(12, 10, 24, 3, '#4a1c7a'); px(17, 4, 14, 7, '#6c3baa'); px(21, 2, 6, 3, '#ff9f1c'); // Witch/Mage Hat
+      px(36, 14, 3, 24, '#8d5524'); px(34, 10, 7, 7, '#ff9f1c'); px(36, 12, 3, 3, '#fff3b0'); // Fire Staff
+    } else if (u.id === 'bard') {
+      px(15, 7, 18, 5, '#e86a92'); px(28, 5, 5, 4, '#ffe66d'); // Beret
+      px(34, 20, 8, 11, '#ffd93d'); px(36, 22, 4, 7, '#f6efe2'); // Harp
+    } else if (u.id === 'rogue') {
+      px(16, 9, 16, 5, '#1d1b26'); px(17, 19, 14, 4, '#4ecdc4'); // Ninja mask/scarf
+      px(8, 26, 4, 10, '#4ecdc4'); px(36, 26, 4, 10, '#4ecdc4'); // Twin Daggers
+    }
+
+    // Star badge at top-left
+    if (star >= 2) {
+      px(5, 5, 16, 7, '#1a1426');
+      ctx.fillStyle = star === 3 ? '#ffd93d' : '#d6e4f0';
+      ctx.font = 'bold 7px monospace';
+      ctx.fillText('★'.repeat(star), 6, 11);
+    }
+    if (isMergeTarget) {
+      px(5, 44, 38, 8, '#1a1426');
+      ctx.fillStyle = '#ffd93d';
+      ctx.font = 'bold 7px sans-serif';
+      ctx.fillText('★합성!', 12, 50);
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    TEX_CACHE.set(key, tex);
+    return tex;
+  }
+
+  function makePaperSpecialTexture(kind, label, bgHex, accentHex) {
+    const key = `spec_${kind}_${label}`;
+    if (TEX_CACHE.has(key)) return TEX_CACHE.get(key);
+    const c = document.createElement('canvas'); c.width = 48; c.height = 56;
+    const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#f6efe2'; ctx.fillRect(2, 2, 44, 52);
+    ctx.strokeStyle = accentHex; ctx.lineWidth = 3; ctx.strokeRect(3, 3, 42, 50);
+    ctx.fillStyle = bgHex; ctx.fillRect(8, 10, 32, 28);
+    ctx.fillStyle = accentHex; ctx.fillRect(21, 10, 6, 28); ctx.fillRect(8, 21, 32, 6);
+    ctx.fillStyle = '#1b1726'; ctx.font = 'bold 9px sans-serif';
+    ctx.fillText(label, 10, 48);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
+    TEX_CACHE.set(key, tex);
+    return tex;
+  }
+
+  function makeEnemyPaperTexture(type, isBoss = false) {
+    const key = `en_${type}_${isBoss ? 1 : 0}`;
+    if (TEX_CACHE.has(key)) return TEX_CACHE.get(key);
+    const c = document.createElement('canvas'); c.width = 48; c.height = 56;
+    const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = isBoss ? '#2c1828' : '#e8dfd1'; ctx.fillRect(2, 2, 44, 52);
+    ctx.strokeStyle = isBoss ? '#ff4757' : '#5e4b6e'; ctx.lineWidth = 3; ctx.strokeRect(3, 3, 42, 50);
+    const col = isBoss ? '#ff4757' : (ENEMY_DEFS[type]?.color || '#777');
+    // Menacing paper monster/collector silhouette
+    ctx.fillStyle = '#140f1d'; ctx.fillRect(11, 12, 26, 30);
+    ctx.fillStyle = col; ctx.fillRect(13, 14, 22, 26);
+    // Angry eyes
+    ctx.fillStyle = '#ffd93d'; ctx.fillRect(16, 20, 5, 4); ctx.fillRect(27, 20, 5, 4);
+    ctx.fillStyle = '#140f1d'; ctx.fillRect(18, 21, 2, 2); ctx.fillRect(28, 21, 2, 2);
+    if (isBoss) {
+      ctx.fillStyle = '#ffd93d'; ctx.fillRect(12, 6, 24, 6);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 7px sans-serif'; ctx.fillText('검수관', 13, 49);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
+    TEX_CACHE.set(key, tex);
+    return tex;
+  }
+
+  // Create a Thick Paper Cutout Standee Mesh (Papertrails aesthetic: cream edge + printed front/back + wooden stand!)
+  const paperEdgeMat = new THREE.MeshStandardMaterial({ color: 0xf4ead8, roughness: 0.9 });
+  const standBaseMat = new THREE.MeshStandardMaterial({ color: 0x6b4c35, roughness: 0.85 });
+  const cardGeo = new THREE.BoxGeometry(0.76, 0.90, 0.06);
+  const standBaseGeo = new THREE.BoxGeometry(0.68, 0.07, 0.28);
+
+  function createPaperStandeeMesh(tex, scale = 1.0) {
+    const group = new THREE.Group();
+    const frontMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78, metalness: 0.02 });
+    const mats = [paperEdgeMat, paperEdgeMat, paperEdgeMat, paperEdgeMat, frontMat, frontMat];
+    const card = new THREE.Mesh(cardGeo, mats);
+    card.position.y = 0.48;
+    card.castShadow = true;
+    card.receiveShadow = true;
+
+    const base = new THREE.Mesh(standBaseGeo, standBaseMat);
+    base.position.y = 0.035;
+    base.castShadow = true;
+    base.receiveShadow = true;
+
+    const hinge = new THREE.Group();
+    hinge.add(card);
+    group.add(base);
+    group.add(hinge);
+    group.scale.setScalar(scale);
+    group.userData = { hinge, card, frontMat };
+    return group;
+  }
+
+  // --- 3D COLLECTOR FIGURE BOXES FOR THE CLAW MACHINE BIN ---
+  // Front/Back show the crisp 2D pixel-art character inside a collector's window box;
+  // Sides & Top show themed packaging stripes, rarity foil & box flap seams!
+  const BOX_TEX_CACHE = new Map();
+  function makeHeroBoxMaterials(unitId, isMergeTarget = false) {
+    const key = `box_${unitId}_${isMergeTarget ? 1 : 0}`;
+    if (BOX_TEX_CACHE.has(key)) return BOX_TEX_CACHE.get(key);
+
+    const u = UNIT_MAP.get(unitId);
+    const rarityCol = isMergeTarget ? '#ffd93d' : (u.rarity === 'epic' ? '#b388ff' : (u.rarity === 'rare' ? '#4cc9f0' : '#f5a623'));
+    const heroTex = makePaperHeroTexture(unitId, 1, isMergeTarget);
+
+    // Front/Back collector window face (64x80)
+    const fc = document.createElement('canvas');
+    fc.width = 64; fc.height = 80;
+    const fctx = fc.getContext('2d');
+    fctx.imageSmoothingEnabled = false;
+    // Outer cardboard color tinted by hero cape/armor
+    fctx.fillStyle = u.pal.cape;
+    fctx.fillRect(0, 0, 64, 80);
+    // Dark inner framing
+    fctx.fillStyle = '#1b1626';
+    fctx.fillRect(3, 3, 58, 74);
+    // Rarity foil border
+    fctx.strokeStyle = rarityCol;
+    fctx.lineWidth = isMergeTarget ? 3 : 2;
+    fctx.strokeRect(4, 4, 56, 72);
+    // Top header strip
+    fctx.fillStyle = rarityCol;
+    fctx.fillRect(6, 6, 52, 8);
+    fctx.fillStyle = '#161120';
+    fctx.font = 'bold 7px sans-serif';
+    fctx.fillText(isMergeTarget ? '★합성 가능!' : `NO.${UNITS.indexOf(u) + 1} ${u.tags[0]}`, 9, 12);
+    // Transparent-style showcase window showing the exact crisp pixel hero!
+    fctx.drawImage(heroTex.image, 8, 15, 48, 52);
+    // Subtle acetate window diagonal gloss highlight
+    fctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    fctx.beginPath(); fctx.moveTo(10, 16); fctx.lineTo(22, 16); fctx.lineTo(10, 34); fctx.closePath(); fctx.fill();
+    fctx.beginPath(); fctx.moveTo(46, 66); fctx.lineTo(54, 66); fctx.lineTo(54, 54); fctx.closePath(); fctx.fill();
+    // Bottom name plate
+    fctx.fillStyle = '#14101d';
+    fctx.fillRect(6, 65, 52, 10);
+    fctx.fillStyle = '#fff5e0';
+    fctx.font = 'bold 8px sans-serif';
+    fctx.textAlign = 'center';
+    fctx.fillText(u.name, 32, 73);
+    const frontTex = new THREE.CanvasTexture(fc);
+    frontTex.magFilter = THREE.NearestFilter; frontTex.minFilter = THREE.NearestFilter;
+
+    // Side panel packaging texture (32x80)
+    const sc = document.createElement('canvas');
+    sc.width = 32; sc.height = 80;
+    const sctx = sc.getContext('2d');
+    sctx.imageSmoothingEnabled = false;
+    sctx.fillStyle = u.pal.cape; sctx.fillRect(0, 0, 32, 80);
+    sctx.fillStyle = '#1b1626'; sctx.fillRect(3, 4, 26, 72);
+    sctx.fillStyle = rarityCol; sctx.fillRect(5, 6, 22, 6);
+    sctx.fillStyle = u.pal.armor; sctx.fillRect(8, 20, 16, 24);
+    sctx.fillStyle = '#f6efe2'; sctx.fillRect(10, 22, 12, 12);
+    // Mini barcode at bottom
+    sctx.fillStyle = '#f6efe2'; sctx.fillRect(6, 60, 20, 10);
+    sctx.fillStyle = '#14101d';
+    for (let x = 8; x < 24; x += 3) sctx.fillRect(x, 62, (x % 2) + 1, 6);
+    const sideTex = new THREE.CanvasTexture(sc);
+    sideTex.magFilter = THREE.NearestFilter; sideTex.minFilter = THREE.NearestFilter;
+
+    // Top/Bottom box lid texture with cardboard flap seam (64x32)
+    const tc = document.createElement('canvas');
+    tc.width = 64; tc.height = 32;
+    const tctx = tc.getContext('2d');
+    tctx.imageSmoothingEnabled = false;
+    tctx.fillStyle = u.pal.cape; tctx.fillRect(0, 0, 64, 32);
+    tctx.strokeStyle = rarityCol; tctx.lineWidth = 2; tctx.strokeRect(2, 2, 60, 28);
+    // Box lid flap crease + clear tape strip
+    tctx.fillStyle = 'rgba(0,0,0,0.28)'; tctx.fillRect(4, 15, 56, 2);
+    tctx.fillStyle = 'rgba(255,255,255,0.28)'; tctx.fillRect(24, 6, 16, 20);
+    tctx.fillStyle = '#fff5e0'; tctx.font = 'bold 8px sans-serif'; tctx.textAlign = 'center';
+    tctx.fillText(u.name, 32, 19);
+    const topTex = new THREE.CanvasTexture(tc);
+    topTex.magFilter = THREE.NearestFilter; topTex.minFilter = THREE.NearestFilter;
+
+    const frontMat = new THREE.MeshStandardMaterial({ map: frontTex, roughness: 0.42, metalness: 0.06 });
+    const sideMat  = new THREE.MeshStandardMaterial({ map: sideTex,  roughness: 0.62, metalness: 0.04 });
+    const topMat   = new THREE.MeshStandardMaterial({ map: topTex,   roughness: 0.68, metalness: 0.04 });
+    // BoxGeometry face order: +x, -x, +y, -y, +z (front), -z (back)
+    const mats = [sideMat, sideMat, topMat, topMat, frontMat, frontMat];
+    BOX_TEX_CACHE.set(key, mats);
+    return mats;
+  }
+
+  function makeSpecialBoxMaterials(kind, label, bgHex, accentHex) {
+    const key = `sbox_${kind}_${label}`;
+    if (BOX_TEX_CACHE.has(key)) return BOX_TEX_CACHE.get(key);
+    const tex = makePaperSpecialTexture(kind, label, bgHex, accentHex);
+    const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.08 });
+    const sideMat = new THREE.MeshStandardMaterial({ color: bgHex, roughness: 0.65 });
+    const mats = [sideMat, sideMat, faceMat, sideMat, faceMat, faceMat];
+    BOX_TEX_CACHE.set(key, mats);
+    return mats;
+  }
+
+  const heroBoxGeo = new THREE.BoxGeometry(0.62, 0.78, 0.34);
+  const specialBoxGeo = new THREE.BoxGeometry(0.56, 0.56, 0.42);
+  const junkBoxGeo = new THREE.BoxGeometry(0.52, 0.44, 0.42);
+
+  function createPrizeBoxMesh(sp) {
+    let geo = heroBoxGeo, mats;
+    if (sp.kind === 'unit') {
+      mats = makeHeroBoxMaterials(sp.unitId, countOwned1Star(sp.unitId) >= 2);
+    } else if (sp.kind === 'capsule') {
+      geo = specialBoxGeo;
+      mats = makeSpecialBoxMaterials(sp.rarity, sp.rarity === 'legendary' ? '황금박스' : '보너스!', sp.rarity === 'legendary' ? '#e5961c' : '#7b4bb7', '#ffd93d');
+    } else if (sp.kind === 'tag_hazard') {
+      geo = specialBoxGeo;
+      mats = makeSpecialBoxMaterials('hazard', '⚠️태그', '#c92a2a', '#ffd93d');
+    } else {
+      geo = junkBoxGeo;
+      mats = makeSpecialBoxMaterials(sp.junkId, JUNK_TYPES[sp.junkId].name, '#5a5366', '#ffd93d');
+    }
+    const mesh = new THREE.Mesh(geo, mats);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  // Brief paper unboxing burst when a hero pops out of the box onto the 3x5 display shelf!
+  const unboxParticles = [];
+  function spawnUnboxBurst(x, z, colorHex = 0xffd93d) {
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.09, 0.02),
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? colorHex : 0xf6efe2 })
+      );
+      m.position.set(x, 0.36, z);
+      fxGroup.add(m);
+      const ang = (i / 10) * Math.PI * 2 + Math.random() * 0.4;
+      unboxParticles.push({
+        mesh: m,
+        vx: Math.cos(ang) * (1.2 + Math.random() * 1.1),
+        vy: 2.2 + Math.random() * 1.4,
+        vz: Math.sin(ang) * (1.2 + Math.random() * 1.1),
+        life: 0.55
+      });
+    }
+  }
+
+  // =========================================================================
+  // 2. SOUND ENGINE (Web Audio Music Box + Paper Rustle + Arcade Motor)
+  // =========================================================================
+  class SoundEngine {
+    constructor() { this.ctx = null; this.muted = false; this.bgmVol = 0.55; this.sfxVol = 0.80; this.bgmTimer = 0; this.bgmStep = 0; this.motorTimer = 0; }
+    init() {
+      if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ctx = new AC(); }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    }
+    playTone(freq, dur, type = 'triangle', vol = 0.16, slideTo = null) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+      osc.type = type; osc.frequency.setValueAtTime(freq * (1 + (Math.random() - 0.5) * 0.03), now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+      g.gain.setValueAtTime(vol * this.sfxVol, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(g); g.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + dur + 0.02);
+    }
+    sfxPaperPop() { this.playTone(320, 0.08, 'triangle', 0.16, 620); }
+    sfxMotor(dt) { this.motorTimer -= dt; if (this.motorTimer <= 0) { this.motorTimer = 0.09; this.playTone(108, 0.08, 'sawtooth', 0.04, 115); } }
+    sfxRelay() { this.playTone(1350, 0.025, 'square', 0.07, 880); }
+    sfxGrab(sec) { this.playTone(sec ? 380 : 230, 0.09, 'square', 0.14, sec ? 540 : 180); }
+    sfxSlipTick() { this.playTone(680, 0.05, 'sawtooth', 0.09, 520); }
+    sfxFail() { this.playTone(210, 0.22, 'triangle', 0.18, 95); }
+    sfxCoin() { this.playTone(987, 0.07, 'sine', 0.14, 1318); }
+    sfxShake() { this.playTone(115, 0.12, 'sawtooth', 0.18, 70); setTimeout(() => this.playTone(160, 0.12, 'square', 0.12, 90), 75); }
+    sfxRarity(r) {
+      const f = { common: 523.25, rare: 659.25, epic: 783.99, legendary: 987.77 }[r] || 523.25;
+      this.playTone(f, 0.22, 'triangle', 0.22);
+      if (r === 'epic' || r === 'legendary') setTimeout(() => this.playTone(f * 1.25, 0.25, 'sine', 0.20), 90);
+    }
+    sfxMerge(s) {
+      const b = s === 3 ? 523 : 440;
+      this.playTone(b, 0.15, 'triangle', 0.22);
+      setTimeout(() => this.playTone(b * 1.25, 0.15, 'triangle', 0.22), 80);
+      setTimeout(() => this.playTone(b * 1.5, 0.30, 'sine', 0.25), 160);
+    }
+    sfxHit() { this.playTone(160, 0.06, 'square', 0.08, 90); }
+    sfxBossHorn() { this.playTone(92, 0.55, 'sawtooth', 0.25, 75); }
+    updateBgm(dt, phase, fever, boss) {
+      if (this.muted || !this.ctx || this.bgmVol <= 0.01) return;
+      const tempo = fever ? 0.19 : (boss ? 0.23 : (phase === 'battle' ? 0.26 : 0.36));
+      if ((this.bgmTimer += dt) < tempo) return;
+      this.bgmTimer -= tempo;
+      const sc = boss ? [220, 261.6, 293.6, 311.1, 329.6, 293.6, 261.6, 196] : [392, 440, 523.2, 659.2, 587.3, 523.2, 440, 329.6];
+      const n = sc[this.bgmStep++ % sc.length];
+      const now = this.ctx.currentTime, osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+      osc.type = fever ? 'triangle' : 'sine'; osc.frequency.setValueAtTime(n * (fever ? 1.5 : 1), now);
+      g.gain.setValueAtTime(0.05 * this.bgmVol, now); g.gain.exponentialRampToValueAtTime(0.001, now + tempo * 0.9);
+      osc.connect(g); g.connect(this.ctx.destination); osc.start(now); osc.stop(now + tempo);
+    }
+  }
+  const sound = new SoundEngine();
+
+  // =========================================================================
+  // 3. THREE.JS PAPERCRAFT MINIATURE WORLD SETUP
+  // =========================================================================
+  const canvas = document.getElementById('three-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x161224);
+  scene.fog = new THREE.FogExp2(0x161224, 0.028);
+
+  const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.2, 60);
+
+  // Warm Night Toy-Shop Papertrails Lighting (Key Tungsten + Cool Night Hemisphere + Cabinet Lamp!)
+  const hemiLight = new THREE.HemisphereLight(0xa8c5ff, 0x3b2640, 0.85);
+  scene.add(hemiLight);
+
+  const keyLight = new THREE.DirectionalLight(0xffe0a8, 1.35);
+  keyLight.position.set(4, 11, 7);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.camera.left = -8; keyLight.shadow.camera.right = 8;
+  keyLight.shadow.camera.top = 6; keyLight.shadow.camera.bottom = -6;
+  keyLight.shadow.bias = -0.001;
+  scene.add(keyLight);
+
+  const cabinetLamp = new THREE.PointLight(0xffd27d, 1.4, 8);
+  cabinetLamp.position.set(-2.9, 3.6, 0.2);
+  scene.add(cabinetLamp);
+
+  // Wooden Tabletop Floor
+  const tableMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(26, 0.5, 16),
+    new THREE.MeshStandardMaterial({ color: 0x261d34, roughness: 0.92 })
+  );
+  tableMesh.position.set(0.8, -0.25, 0);
+  tableMesh.receiveShadow = true;
+  scene.add(tableMesh);
+
+  // --- LEFT: 3D PAPERCRAFT CLAW MACHINE CABINET (Centered at x = -2.9, z = 0) ---
+  const BIN_CX = -2.9, BIN_W = 3.2, BIN_D = 2.8, BIN_H = 3.5;
+  const cabinetGroup = new THREE.Group();
+  cabinetGroup.position.set(BIN_CX, 0, 0);
+  scene.add(cabinetGroup);
+
+  const cabWoodMat = new THREE.MeshStandardMaterial({ color: 0x38284e, roughness: 0.82 });
+  const cabAmberMat = new THREE.MeshStandardMaterial({ color: 0xf5a623, roughness: 0.5, emissive: 0x5c3605 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xd8f0ff, transparent: true, opacity: 0.14, roughness: 0.15 });
+
+  // Bin Floor
+  const binFloor = new THREE.Mesh(new THREE.BoxGeometry(BIN_W, 0.14, BIN_D), new THREE.MeshStandardMaterial({ color: 0x2f2442, roughness: 0.9 }));
+  binFloor.position.y = 0.07; binFloor.receiveShadow = true;
+  cabinetGroup.add(binFloor);
+
+  // 4 Corner Pillars & Top Frame
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.14, BIN_H, 0.14), cabWoodMat);
+    pil.position.set(sx * (BIN_W / 2), BIN_H / 2, sz * (BIN_D / 2));
+    pil.castShadow = true;
+    cabinetGroup.add(pil);
+  });
+  // Glowing Marquee Sign
+  const marquee = new THREE.Mesh(new THREE.BoxGeometry(BIN_W + 0.18, 0.36, 0.24), cabAmberMat);
+  marquee.position.set(0, BIN_H + 0.16, BIN_D / 2);
+  cabinetGroup.add(marquee);
+
+  // Subtle Glass Walls (back & sides)
+  const backGlass = new THREE.Mesh(new THREE.PlaneGeometry(BIN_W, BIN_H), glassMat);
+  backGlass.position.set(0, BIN_H / 2, -BIN_D / 2);
+  cabinetGroup.add(backGlass);
+
+  // Front-Right Teal Prize Chute Box
+  const chuteBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.88, 0.62, 0.88),
+    new THREE.MeshStandardMaterial({ color: 0x164a4d, transparent: true, opacity: 0.65, roughness: 0.3 })
+  );
+  chuteBox.position.set(BIN_W / 2 - 0.48, 0.36, BIN_D / 2 - 0.48);
+  cabinetGroup.add(chuteBox);
+
+  // 3D Moving Gantry Rail + Articulated 3-Prong Pendulum Claw
+  const gantryBar = new THREE.Mesh(new THREE.BoxGeometry(BIN_W - 0.1, 0.08, 0.08), new THREE.MeshStandardMaterial({ color: 0xb8a9d1, metalness: 0.5, roughness: 0.3 }));
+  gantryBar.position.set(0, BIN_H - 0.1, 0);
+  cabinetGroup.add(gantryBar);
+
+  const clawPivot = new THREE.Group();
+  clawPivot.position.set(0, BIN_H - 0.1, 0);
+  cabinetGroup.add(clawPivot);
+
+  const cableMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 8), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6 }));
+  clawPivot.add(cableMesh);
+
+  const clawHeadGroup = new THREE.Group();
+  clawPivot.add(clawHeadGroup);
+  const clawBodyMat = new THREE.MeshStandardMaterial({ color: 0xf4ece1, metalness: 0.4, roughness: 0.3 });
+  const clawTipMat = new THREE.MeshStandardMaterial({ color: 0xffd93d, metalness: 0.3, roughness: 0.3 });
+  const headHub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.18, 12), clawBodyMat);
+  clawHeadGroup.add(headHub);
+
+  const clawProngs = [];
+  for (let i = 0; i < 3; i++) {
+    const pGroup = new THREE.Group();
+    pGroup.rotation.y = (i / 3) * Math.PI * 2 + 0.3;
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.38, 0.055), clawBodyMat);
+    upper.position.set(0.16, -0.18, 0); upper.rotation.z = 0.55;
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.30, 0.05), clawTipMat);
+    lower.position.set(0.20, -0.44, 0); lower.rotation.z = -0.45;
+    pGroup.add(upper, lower);
+    clawHeadGroup.add(pGroup);
+    clawProngs.push(pGroup);
+  }
+
+  // Floor Aiming Ring + Optional Laser Beam
+  const aimRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.40, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffd93d, side: THREE.DoubleSide })
+  );
+  aimRing.rotation.x = -Math.PI / 2;
+  aimRing.position.set(0, 0.16, 0);
+  cabinetGroup.add(aimRing);
+
+  const laserBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.018, 3.2, 6),
+    new THREE.MeshBasicMaterial({ color: 0xff5252, transparent: true, opacity: 0.65 })
+  );
+  laserBeam.visible = false;
+  cabinetGroup.add(laserBeam);
+
+  // --- RIGHT: 3x5 POP-UP BOOK WOODEN DISPLAY SHELF (x: -0.2 .. 4.3, z: -1.35 .. 1.35) ---
+  const BOARD_X0 = 0.1, BOARD_Z0 = -1.0, CELL_W = 0.92, CELL_D = 1.0;
+  const shelfGroup = new THREE.Group();
+  scene.add(shelfGroup);
+
+  const shelfBase = new THREE.Mesh(
+    new THREE.BoxGeometry(5.6, 0.22, 3.3),
+    new THREE.MeshStandardMaterial({ color: 0x3b2a4a, roughness: 0.88 })
+  );
+  shelfBase.position.set(2.3, 0.11, 0);
+  shelfBase.receiveShadow = true;
+  shelfGroup.add(shelfBase);
+
+  // Shop Defense Glass Barrier right beside the Claw Machine!
+  const defenseBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.10, 0.55, 3.1),
+    new THREE.MeshStandardMaterial({ color: 0x4ecdc4, emissive: 0x164a4d, transparent: true, opacity: 0.7 })
+  );
+  defenseBar.position.set(-0.48, 0.35, 0);
+  shelfGroup.add(defenseBar);
+
+  // Interactive 3x5 Grid Tiles (Clickable via Raycaster!)
+  const tileMeshes = [];
+  const tileGeo = new THREE.BoxGeometry(CELL_W - 0.06, 0.06, CELL_D - 0.06);
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 5; c++) {
+      const mat = new THREE.MeshStandardMaterial({ color: (r + c) % 2 === 0 ? 0x4b3860 : 0x56416e, roughness: 0.85 });
+      const tile = new THREE.Mesh(tileGeo, mat);
+      tile.position.set(BOARD_X0 + c * CELL_W, 0.25, BOARD_Z0 + r * CELL_D);
+      tile.receiveShadow = true;
+      tile.userData = { col: c, row: r, baseColor: mat.color.getHex() };
+      shelfGroup.add(tile);
+      tileMeshes.push(tile);
+    }
+  }
+
+  // Dynamic Entity Groups
+  const binItemsGroup = new THREE.Group(); cabinetGroup.add(binItemsGroup);
+  const boardUnitsGroup = new THREE.Group(); scene.add(boardUnitsGroup);
+  const enemiesGroup = new THREE.Group(); scene.add(enemiesGroup);
+  const fxGroup = new THREE.Group(); scene.add(fxGroup);
+
+  // =========================================================================
+  // 4. GAME STATE & CORE LOGIC
+  // =========================================================================
+  const FIXED_STEP = 1 / 60;
+  let nextId = 1;
+  const G_STATE = {
+    started: false, phase: 'claw', wave: 1, shopHp: 3, coins: 45, clawLv: 1,
+    mods: [], relics: [], specialTags: [], speedMult: 1,
+    warrantyUsed: false, springUsedWave: false,
+    commonStreak: 0, failStreak: 0, phaseSuccessStreak: 0, feverActive: false,
+    aimTimer: 15.0, grabsLeft: 3,
+    camMode: 'auto', // 'auto' | 'claw' | 'all'
+    camYaw: 0.0, camPitch: 0.68, camDist: 7.4,
+    camTargetX: BIN_CX, camTargetY: 1.0, camTargetZ: 0.1,
+    cabinetRock: 0, rockPhase: 0, trauma: 0, shakeStrength: 1.0, captionsOn: true,
+    claw: {
+      x: -0.3, y: 3.05, z: 0.0, vx: 0, vz: 0,
+      swingX: 0, swingVx: 0, swingZ: 0, swingVz: 0,
+      prongOpen: 1.0, state: 'idle', target: null, gripInfo: null,
+      slipGauge: 100, slipDrop: 0, closeTimer: 0, returnTimer: 0, wasMoving: false
+    },
+    binItems: [], bench: [], junkBag: [], boardUnits: [], enemies: [], boss: null,
+    battleTimer: 0, spawnQueue: [], spawnTimer: 0, suddenDeath: false,
+    selectedBenchId: null, selectedJunkIdx: null,
+    stats: { grabs: 0, grabsOk: 0, merges: 0, absorbed: 0 },
+  };
+
+  const projectiles = [];
+  let captionTimer = null;
+  function showCaption(msg) {
+    if (!G_STATE.captionsOn) return;
+    const el = document.getElementById('caption-toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(captionTimer);
+    captionTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function hasMod(id) { return G_STATE.mods.includes(id); }
+  function hasRelic(id) { return G_STATE.relics.includes(id); }
+  function getMaxBoard() { return hasRelic('shelf') ? 10 : 8; }
+  function getClawG() {
+    let g = CLAW_LEVELS[G_STATE.clawLv - 1].G;
+    if (hasMod('heavy')) g += 0.55;
+    if (hasMod('spring')) g -= 0.08;
+    if (G_STATE.feverActive) g *= 1.4;
+    if (G_STATE.failStreak >= 3) g *= 1.6;
+    else if (G_STATE.failStreak === 2) g *= 1.25;
+    return g;
+  }
+
+  function calcGrip(G, R, dist, W, maxB = 0.30, maxRad = 0.58) {
+    const clamped = Math.min(Math.abs(dist), maxRad);
+    const B = maxB * Math.cos((clamped / maxRad) * (Math.PI / 2));
+    const r = (G * R * (1 + B)) / W;
+    let state = 'fail';
+    if (r >= 1.30) state = 'secure';
+    else if (r >= 1.00) state = 'slip';
+    return { r, B, state, baseDrain: state === 'slip' ? ((1.30 - r) * 160 + 15) : 0 };
+  }
+
+  function createUnitInstance(unitId, star = 1) {
+    const def = UNIT_MAP.get(unitId);
+    const mult = star === 3 ? 5.0 : (star === 2 ? 2.2 : 1.0);
+    return {
+      uid: nextId++, id: def.id, name: def.name, star,
+      maxHp: Math.round(def.hp * mult), hp: Math.round(def.hp * mult),
+      dps: Math.round(def.dps * mult), range: def.range, cd: def.cd,
+      skill: def.skill, tags: def.tags, armor: 0, atkSpeedMult: 1.0, xp: 0, tier: 0,
+      col: -1, row: -1, x: 0, z: 0,
+      atkTimer: 0, skillTimer: def.cd * 0.5, shield: 0, tauntTimer: 0, sealedTimer: 0, buffTimer: 0,
+      popAngle: -Math.PI / 2, mesh: null
+    };
+  }
+
+  function clearGroup(grp) { while (grp.children.length) grp.remove(grp.children[0]); }
+
+  function countOwned1Star(unitId) {
+    let n = 0;
+    for (const u of G_STATE.boardUnits) if (u.id === unitId && u.star === 1) n++;
+    for (const u of G_STATE.bench) if (u.id === unitId && u.star === 1) n++;
+    return n;
+  }
+
+  function populateBin(isReroll = false) {
+    clearGroup(binItemsGroup);
+    G_STATE.binItems = [];
+    const w = G_STATE.wave;
+    const specs = [];
+    const commons = UNITS.filter(u => u.rarity === 'common');
+    const rares = UNITS.filter(u => u.rarity === 'rare');
+    const epics = UNITS.filter(u => u.rarity === 'epic');
+
+    for (let i = 0; i < (w <= 2 ? 7 : 5); i++) {
+      const u = commons[Math.floor(Math.random() * commons.length)];
+      specs.push({ kind: 'unit', unitId: u.id, rarity: 'common', W: 0.96, R: 0.95 });
+    }
+    for (let i = 0; i < (w <= 2 ? 4 : 5); i++) {
+      const u = rares[Math.floor(Math.random() * rares.length)];
+      specs.push({ kind: 'unit', unitId: u.id, rarity: 'rare', W: 1.12, R: 0.95 });
+    }
+    for (let i = 0; i < (w <= 2 ? 2 : 3); i++) {
+      const u = epics[Math.floor(Math.random() * epics.length)];
+      specs.push({ kind: 'unit', unitId: u.id, rarity: 'epic', W: 1.28, R: 0.95 });
+    }
+    for (let i = 0; i < 2; i++) {
+      const rty = (i === 0 && w >= 4) ? 'legendary' : (i === 0 ? 'epic' : 'rare');
+      specs.push({ kind: 'capsule', rarity: rty, W: rty === 'legendary' ? 1.48 : 1.15, R: 0.85 });
+    }
+    ['rock', 'can', 'rubberduck'].forEach(jk => {
+      const jd = JUNK_TYPES[jk];
+      specs.push({ kind: 'junk', junkId: jk, rarity: 'junk', W: jd.W, R: jd.R });
+    });
+
+    specs.forEach((sp, idx) => {
+      // Pile boxes organically across the bin (avoiding the front-right chute)
+      let x = -1.18 + Math.random() * 2.25, z = -0.98 + Math.random() * 1.88;
+      if (x > 0.38 && z > 0.28) x = -1.12 + Math.random() * 1.35;
+      // 3 natural stacked layers so boxes visibly overlap and pile up like a real UFO catcher!
+      const layer = Math.floor(idx / 6);
+      const y = isReroll ? (2.1 + layer * 0.52 + Math.random() * 0.25) : (0.36 + layer * 0.44 + Math.random() * 0.14);
+
+      const mesh = createPrizeBoxMesh(sp);
+      // Natural resting posture: mostly lying on back/front (art facing up!) or leaning/tilted on sides
+      const roll = Math.random();
+      let restRx, restRz, halfH;
+      if (roll < 0.65) {
+        // Lying flat on back (Front character artwork faces straight UP!) with slight pile tilt
+        restRx = -Math.PI / 2 + (Math.random() - 0.5) * 0.36;
+        restRz = (Math.random() - 0.5) * 0.34;
+        halfH = 0.20;
+      } else if (roll < 0.85) {
+        // Leaning diagonally against the pile
+        restRx = -Math.PI / 3 + (Math.random() - 0.5) * 0.35;
+        restRz = (Math.random() - 0.5) * 0.55;
+        halfH = 0.30;
+      } else {
+        // Standing / tilted upright on its side
+        restRx = (Math.random() - 0.5) * 0.32;
+        restRz = (Math.random() < 0.5 ? 1 : -1) * (0.28 + Math.random() * 0.35);
+        halfH = 0.36;
+      }
+      const ry = (Math.random() - 0.5) * Math.PI * 1.6;
+      const rx = isReroll ? (Math.random() * Math.PI) : restRx;
+      const rz = isReroll ? (Math.random() * Math.PI) : restRz;
+
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rx, ry, rz);
+      binItemsGroup.add(mesh);
+
+      G_STATE.binItems.push({
+        id: nextId++, ...sp, x, y, z, vx: 0, vy: 0, vz: 0,
+        rx, ry, rz, vrx: 0, vry: 0, vrz: 0, restRx, restRz, halfH,
+        rad: 0.36, grabbed: false, mesh
+      });
+    });
+    if (isReroll) { G_STATE.cabinetRock = 0.7; sound.sfxPaperPop(); showCaption('🔄 통 리롤! 새 피규어 박스들이 와르르 쏟아집니다!'); }
+  }
+
+  function triggerShakeBin() {
+    if (G_STATE.coins < 10 || G_STATE.phase !== 'claw') return;
+    G_STATE.coins -= 10; G_STATE.cabinetRock = 1.0; G_STATE.trauma = Math.min(1, G_STATE.trauma + 0.4);
+    G_STATE.binItems.forEach(it => {
+      if (it.grabbed) return;
+      it.vy += (it.y < 0.55 ? 4.6 : 2.3) + Math.random() * 1.3;
+      it.vx += (Math.random() - 0.5) * 3.4;
+      it.vz += (Math.random() - 0.5) * 2.8;
+      it.vrx = (Math.random() - 0.5) * 9.0;
+      it.vry = (Math.random() - 0.5) * 7.0;
+      it.vrz = (Math.random() - 0.5) * 9.0;
+      // Refresh resting tilt slightly so buried boxes settle freshly
+      it.restRx = -Math.PI / 2 + (Math.random() - 0.5) * 0.42;
+      it.restRz = (Math.random() - 0.5) * 0.42;
+      it.halfH = 0.21;
+    });
+    sound.sfxShake();
+    showCaption('🫨 기계 흔들기! 바닥에 깔린 피규어 박스가 뒤집혀 올라옵니다!');
+    updateUI();
+  }
+
+  function rebuildBoardMeshes() {
+    clearGroup(boardUnitsGroup);
+    for (const u of G_STATE.boardUnits) {
+      const tex = makePaperHeroTexture(u.id, u.star, false);
+      const scale = u.star === 3 ? 1.18 : (u.star === 2 ? 1.0 : 0.88);
+      const mesh = createPaperStandeeMesh(tex, scale);
+      u.x = BOARD_X0 + u.col * CELL_W;
+      u.z = BOARD_Z0 + u.row * CELL_D;
+      mesh.position.set(u.x, 0.28, u.z);
+      mesh.userData.hinge.rotation.x = u.popAngle;
+      boardUnitsGroup.add(mesh);
+      u.mesh = mesh;
+    }
+  }
+
+  function startNewRun() {
+    G_STATE.started = true; G_STATE.wave = 1; G_STATE.shopHp = 3; G_STATE.coins = 45; G_STATE.clawLv = 1;
+    G_STATE.mods = []; G_STATE.relics = []; G_STATE.warrantyUsed = false;
+    G_STATE.commonStreak = 0; G_STATE.failStreak = 0;
+    G_STATE.bench = []; G_STATE.junkBag = []; G_STATE.boardUnits = [];
+    G_STATE.enemies = []; G_STATE.boss = null;
+    clearGroup(enemiesGroup); clearGroup(fxGroup); projectiles.length = 0;
+    G_STATE.selectedBenchId = null; G_STATE.selectedJunkIdx = null;
+    G_STATE.stats = { grabs: 0, grabsOk: 0, merges: 0, absorbed: 0 };
+
+    const shuf = [...SYNERGIES].sort(() => Math.random() - 0.5);
+    G_STATE.specialTags = [shuf[0].tag, shuf[1].tag];
+
+    const starter = createUnitInstance('knight', 1);
+    starter.col = 3; starter.row = 1; starter.popAngle = -Math.PI / 2;
+    G_STATE.boardUnits.push(starter);
+    rebuildBoardMeshes();
+    startClawPhase();
+  }
+
+  function startClawPhase() {
+    G_STATE.phase = 'claw';
+    G_STATE.phaseSuccessStreak = 0; G_STATE.feverActive = false; G_STATE.springUsedWave = false;
+    if (hasRelic('piggy') && G_STATE.wave > 1) G_STATE.coins += 15;
+    G_STATE.aimTimer = 15.0 + (hasRelic('rail') ? 3 : 0) - (hasMod('laser') ? 2 : 0);
+    G_STATE.grabsLeft = 3;
+    resetClaw(); populateBin(false);
+    showCaption(`웨이브 ${G_STATE.wave} — 3D 종이 영웅들을 저격해 뽑으세요!`);
+    updateUI();
+  }
+
+  function startEmergencyClawPhase() {
+    G_STATE.phase = 'emergency_claw';
+    G_STATE.aimTimer = 10.0; G_STATE.grabsLeft = 2; G_STATE.feverActive = false;
+    resetClaw();
+    for (let i = 0; i < 3; i++) {
+      const sp = { kind: 'tag_hazard', rarity: 'hazard', W: 1.0, R: 0.9 };
+      const mesh = createPrizeBoxMesh(sp);
+      const x = -0.8 + i * 0.8, y = 2.8, z = -0.3 + Math.random() * 0.6;
+      const restRx = -Math.PI / 2 + (Math.random() - 0.5) * 0.3, restRz = (Math.random() - 0.5) * 0.3;
+      mesh.position.set(x, y, z); binItemsGroup.add(mesh);
+      G_STATE.binItems.push({ id: nextId++, ...sp, x, y, z, vx: 0, vy: -1.5, vz: 0, rx: 0, ry: Math.random() * 3, rz: 0, vrx: 4, vry: 3, vrz: -4, restRx, restRz, halfH: 0.22, rad: 0.35, grabbed: false, mesh });
+    }
+    G_STATE.trauma = 0.7; sound.sfxBossHorn();
+    showCaption('⚠️ 보스가 뽑기 기계에 검수 태그 투척! 피해가며 2회 긴급 뽑기!');
+    updateUI();
+  }
+
+  function resetClaw() {
+    const c = G_STATE.claw;
+    c.x = -0.3; c.y = 3.05; c.z = 0.0; c.vx = 0; c.vz = 0;
+    c.swingX = 0; c.swingVx = 0; c.swingZ = 0; c.swingVz = 0;
+    c.prongOpen = 1.0; c.state = 'idle'; c.target = null; c.gripInfo = null; c.slipGauge = 100; c.slipDrop = 0;
+  }
+
+  // =========================================================================
+  // 5. 3D PHYSICS + PENDULUM CLAW + AUTO-BATTLER SIMULATION
+  // =========================================================================
+  const keys = { left: false, right: false, up: false, down: false, shift: false, drop: false, peekL: false, peekR: false };
+
+  function stepBinPhysics(dt) {
+    for (const a of G_STATE.binItems) {
+      if (a.grabbed) continue;
+      a.vy -= 9.5 * dt; a.vx *= 0.90; a.vz *= 0.90;
+      a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt;
+      const floorY = 0.14 + (a.halfH || 0.20);
+      if (a.x < -1.26) { a.x = -1.26; a.vx = Math.abs(a.vx) * 0.25; }
+      if (a.x > 1.26) { a.x = 1.26; a.vx = -Math.abs(a.vx) * 0.25; }
+      if (a.z < -1.06) { a.z = -1.06; a.vz = Math.abs(a.vz) * 0.25; }
+      if (a.z > 1.06) { a.z = 1.06; a.vz = -Math.abs(a.vz) * 0.25; }
+      if (a.x > 0.48 && a.z > 0.38) {
+        if (Math.abs(a.x - 0.48) < Math.abs(a.z - 0.38)) { a.x = 0.48; a.vx = -Math.abs(a.vx) * 0.25; }
+        else { a.z = 0.38; a.vz = -Math.abs(a.vz) * 0.25; }
+      }
+      const inAir = a.y > floorY + 0.06;
+      if (a.y < floorY) {
+        a.y = floorY; a.vy = -Math.abs(a.vy) * 0.10;
+        a.vx *= 0.78; a.vz *= 0.78;
+      }
+      if (a.y > 2.95) { a.y = 2.95; a.vy = 0; }
+
+      // Realistic 3D box tumble while airborne & natural settled tilt in the pile
+      if (inAir) {
+        a.rx += (a.vrx || 0) * dt; a.ry += (a.vry || 0) * dt; a.rz += (a.vrz || 0) * dt;
+        a.vrx *= 0.96; a.vry *= 0.96; a.vrz *= 0.96;
+      } else {
+        a.vrx *= 0.80; a.vry *= 0.80; a.vrz *= 0.80;
+        a.rx += ((a.restRx ?? -Math.PI / 2) - a.rx) * 6.0 * dt;
+        a.rz += ((a.restRz ?? 0) - a.rz) * 6.0 * dt;
+      }
+      a.mesh.position.set(a.x, a.y, a.z);
+      a.mesh.rotation.set(a.rx, a.ry, a.rz);
+    }
+
+    // Ellipsoidal 3D box-on-box stacking & overlap separation (wider in X/Z, flatter in Y so boxes pile naturally!)
+    for (let iter = 0; iter < 4; iter++) {
+      for (let i = 0; i < G_STATE.binItems.length; i++) {
+        const a = G_STATE.binItems[i]; if (a.grabbed) continue;
+        for (let j = i + 1; j < G_STATE.binItems.length; j++) {
+          const b = G_STATE.binItems[j]; if (b.grabbed) continue;
+          const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+          // Scale Y by 1.55 so stacked flat boxes rest cleanly on top of each other without floating too high
+          const sy = dy * 1.55;
+          const minD = 0.56, d2 = dx * dx + sy * sy + dz * dz;
+          if (d2 > 0.0001 && d2 < minD * minD) {
+            const d = Math.sqrt(d2), push = (minD - d) * 0.42;
+            const nx = dx / d, ny = sy / d, nz = dz / d;
+            const fa = 0.14 + (a.halfH || 0.20), fb = 0.14 + (b.halfH || 0.20);
+            a.x -= nx * push; a.z -= nz * push;
+            b.x += nx * push; b.z += nz * push;
+            // Support upper box vertically on lower box!
+            if (b.y >= a.y) {
+              b.y = Math.max(fb, b.y + Math.abs(ny) * push * 0.85);
+              if (b.vy < 0 && Math.abs(ny) > 0.35) b.vy *= 0.35;
+            } else {
+              a.y = Math.max(fa, a.y + Math.abs(ny) * push * 0.85);
+              if (a.vy < 0 && Math.abs(ny) > 0.35) a.vy *= 0.35;
+            }
+          }
+        }
+      }
+      // Re-sync positions after stack resolution
+      for (const a of G_STATE.binItems) {
+        if (!a.grabbed) a.mesh.position.set(a.x, a.y, a.z);
+      }
+    }
+  }
+
+  function findAimTarget(tx, tz, grabR) {
+    let chosen = null, best = Infinity;
+    for (const it of G_STATE.binItems) {
+      const d = Math.hypot(it.x - tx, it.z - tz);
+      if (d <= grabR) { const sc = d - it.y * 0.25; if (sc < best) { best = sc; chosen = it; } }
+    }
+    return chosen;
+  }
+
+  function stepClaw(dt) {
+    const c = G_STATE.claw;
+    const spdMult = hasMod('heavy') ? 0.85 : 1.0;
+
+    c.swingVx += (-18 * c.swingX - 3.2 * c.swingVx) * dt;
+    c.swingVz += (-18 * c.swingZ - 3.2 * c.swingVz) * dt;
+    c.swingX += c.swingVx * dt; c.swingZ += c.swingVz * dt;
+
+    const tipX = c.x + Math.sin(c.swingX) * 0.48;
+    const tipZ = c.z + Math.sin(c.swingZ) * 0.48;
+    const grabR = hasMod('magnet') ? 0.74 : 0.56;
+
+    // Live target HUD
+    const tHud = document.getElementById('target-hud');
+    const slipHud = document.getElementById('slip-hud');
+    if (c.state === 'idle' && (G_STATE.phase === 'claw' || G_STATE.phase === 'emergency_claw')) {
+      const aimIt = findAimTarget(tipX, tipZ, grabR);
+      if (aimIt) {
+        tHud.style.display = 'block';
+        if (aimIt.kind === 'unit') {
+          const ud = UNIT_MAP.get(aimIt.unitId);
+          tHud.textContent = `조준: ${ud.name} (${ud.tags.join('·')})`;
+        } else if (aimIt.kind === 'capsule') tHud.textContent = `조준: 보너스 선물 상자`;
+        else if (aimIt.kind === 'junk') tHud.textContent = `조준: 꽝(${JUNK_TYPES[aimIt.junkId].name})`;
+        else tHud.textContent = `⚠️ 위험: 검수 태그!`;
+      } else tHud.style.display = 'none';
+    } else tHud.style.display = 'none';
+
+    slipHud.style.display = (c.state === 'ascending' && c.target && c.gripInfo?.state === 'slip') ? 'block' : 'none';
+    if (slipHud.style.display === 'block') document.getElementById('slip-bar-fill').style.width = `${Math.max(0, c.slipGauge)}%`;
+
+    if (c.state === 'idle') {
+      G_STATE.aimTimer = Math.max(0, G_STATE.aimTimer - dt);
+      c.prongOpen += (1.0 - c.prongOpen) * 10 * dt;
+      const dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const dz = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+      const fine = keys.shift ? 0.38 : 1.0;
+      const maxS = 2.2 * spdMult * fine;
+      const pvx = c.vx, pvz = c.vz;
+
+      c.vx = dx !== 0 ? Math.max(-maxS, Math.min(maxS, c.vx + dx * 11 * dt)) : c.vx * Math.max(0, 1 - 11 * dt);
+      c.vz = dz !== 0 ? Math.max(-maxS, Math.min(maxS, c.vz + dz * 11 * dt)) : c.vz * Math.max(0, 1 - 11 * dt);
+      c.swingVx -= (c.vx - pvx) * 0.38; c.swingVz -= (c.vz - pvz) * 0.38;
+
+      const moving = Math.hypot(c.vx, c.vz) > 0.15;
+      if (moving) sound.sfxMotor(dt); else if (c.wasMoving) sound.sfxRelay();
+      c.wasMoving = moving;
+
+      c.x = Math.max(-1.35, Math.min(1.35, c.x + c.vx * dt));
+      c.z = Math.max(-1.15, Math.min(1.15, c.z + c.vz * dt));
+
+      if (keys.drop && G_STATE.grabsLeft > 0) {
+        c.state = 'descending'; c.vx = 0; c.vz = 0; sound.sfxRelay();
+      } else if (G_STATE.aimTimer <= 0 || G_STATE.grabsLeft <= 0) finishClawPhase();
+    } else if (c.state === 'descending') {
+      c.y -= 2.3 * dt;
+      let hit = null, bestY = -1;
+      for (const it of G_STATE.binItems) {
+        const dH = Math.hypot(it.x - tipX, it.z - tipZ);
+        if (dH <= grabR * 0.85 && c.y <= it.y + 0.72 && it.y > bestY) { bestY = it.y; hit = it; }
+      }
+      if (hit || !keys.drop || c.y <= 0.65) {
+        c.state = 'closing'; c.closeTimer = 0.20;
+        G_STATE.grabsLeft--; G_STATE.stats.grabs++;
+        const chosen = hit || findAimTarget(tipX, tipZ, grabR);
+        if (chosen) {
+          let G = getClawG(), R = chosen.R;
+          if (hasMod('magnet')) R += 0.22;
+          const dist = Math.hypot(chosen.x - tipX, chosen.z - tipZ);
+          const info = calcGrip(G, R, dist, chosen.W, hasMod('laser') ? 0.50 : 0.30, grabR);
+          if (G_STATE.failStreak >= 3) { info.state = 'secure'; info.baseDrain = 0; }
+          c.target = chosen; c.gripInfo = info; c.slipGauge = 100; c.slipDrop = 0;
+          if (info.state !== 'fail') {
+            chosen.grabbed = true; sound.sfxGrab(info.state === 'secure');
+            showCaption(info.state === 'secure' ? '✨ 3발 확정 파지!' : '⚠️ 미끄러짐! 반대키(←/→)로 버티세요!');
+          } else { onGrabFailed(chosen); c.target = null; }
+        } else { sound.sfxFail(); G_STATE.failStreak++; G_STATE.coins += 3; showCaption('헛손질! (+3🪙)'); }
+        updateUI();
+      }
+    } else if (c.state === 'closing') {
+      c.closeTimer -= dt; c.prongOpen = Math.max(0.25, c.prongOpen - 4 * dt);
+      if (c.target) {
+        c.target.x += (tipX - c.target.x) * 12 * dt; c.target.z += (tipZ - c.target.z) * 12 * dt;
+        c.target.y += ((c.y - 0.65) - c.target.y) * 12 * dt;
+        c.target.mesh.position.set(c.target.x, c.target.y, c.target.z);
+      }
+      if (c.closeTimer <= 0) c.state = 'ascending';
+    } else if (c.state === 'ascending') {
+      const W = c.target ? c.target.W : 0.5;
+      c.y += (1.75 * spdMult) / (0.7 + 0.3 * W) * dt;
+      if (c.target) {
+        if (c.gripInfo?.state === 'slip') {
+          c.swingVx += Math.sin(performance.now() * 0.012) * 3.5 * dt;
+          const uDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+          const cnt = (uDir !== 0 && Math.sign(uDir) === -Math.sign(c.swingX));
+          let dr = c.gripInfo.baseDrain * (cnt ? 0.65 : 1.35);
+          if (hasRelic('grip')) dr *= 0.70;
+          c.slipGauge -= dr * dt;
+          c.slipDrop = (1 - Math.max(0, c.slipGauge) / 100) * 0.35;
+          c.target.mesh.rotation.z = c.swingX * 1.4 + c.slipDrop * 1.2;
+          if (Math.random() < 0.14) sound.sfxSlipTick();
+          if (c.slipGauge <= 0) {
+            if (hasMod('spring') && !G_STATE.springUsedWave) { G_STATE.springUsedWave = true; c.slipGauge = 65; c.slipDrop = 0; showCaption('🔧 스프링 자동 재집기!'); }
+            else { onGrabFailed(c.target); c.target = null; }
+          }
+        }
+        if (c.target) {
+          c.target.x = tipX; c.target.z = tipZ; c.target.y = Math.max(0.2, c.y - 0.65 - c.slipDrop);
+          c.target.mesh.position.set(c.target.x, c.target.y, c.target.z);
+        }
+      }
+      if (c.y >= 3.05) { c.y = 3.05; c.state = c.target ? 'to_chute' : 'returning'; }
+    } else if (c.state === 'to_chute') {
+      const tx = 1.1, tz = 0.92, dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
+      if (d > 0.06) { const s = Math.min(d, 2.6 * dt); c.x += (dx / d) * s; c.z += (dz / d) * s; }
+      else { c.prongOpen = 1.0; collectBinItem(c.target); c.target = null; c.state = 'returning'; c.returnTimer = 0.4; }
+      if (c.target) { c.target.x = c.x; c.target.z = c.z; c.target.y = c.y - 0.65; c.target.mesh.position.set(c.target.x, c.target.y, c.target.z); }
+    } else if (c.state === 'returning') {
+      c.returnTimer -= dt; c.x += (-0.3 - c.x) * 5.5 * dt; c.z += (0.0 - c.z) * 5.5 * dt;
+      if (c.returnTimer <= 0 && Math.hypot(c.x + 0.3, c.z) < 0.16) {
+        c.state = 'idle';
+        if (G_STATE.grabsLeft <= 0 || G_STATE.aimTimer <= 0) finishClawPhase();
+      }
+    }
+
+    // Sync 3D Claw & Gantry Meshes
+    gantryBar.position.z = c.z;
+    clawPivot.position.set(c.x, BIN_H - 0.1, c.z);
+    clawPivot.rotation.z = -c.swingX;
+    clawPivot.rotation.x = c.swingZ;
+    const cableLen = Math.max(0.15, (BIN_H - 0.1) - c.y);
+    cableMesh.scale.y = cableLen;
+    cableMesh.position.y = -cableLen / 2;
+    clawHeadGroup.position.y = -cableLen;
+    clawProngs.forEach(p => { p.children[0].rotation.z = 0.25 + c.prongOpen * 0.45; });
+    aimRing.position.set(tipX, 0.16, tipZ);
+    aimRing.scale.setScalar(hasMod('magnet') ? 1.25 : 1.0);
+    laserBeam.visible = hasMod('laser') && c.state === 'idle';
+    if (laserBeam.visible) { laserBeam.position.set(tipX, c.y / 2, tipZ); laserBeam.scale.y = c.y / 3.2; }
+  }
+
+  function onGrabFailed(it) {
+    it.grabbed = false; it.vy = -1.2; it.vx = (Math.random() - 0.5) * 1.4; it.vrx = (Math.random() - 0.5) * 6; it.vrz = (Math.random() - 0.5) * 6;
+    G_STATE.failStreak++; G_STATE.phaseSuccessStreak = 0; G_STATE.coins += 4;
+    sound.sfxFail(); showCaption(`놓침! (+4🪙${G_STATE.failStreak >= 3 ? ' / ✨ 구원 집게 준비!' : ''})`);
+    updateUI();
+  }
+
+  function collectBinItem(it) {
+    if (!it) return;
+    binItemsGroup.remove(it.mesh);
+    G_STATE.binItems = G_STATE.binItems.filter(x => x.id !== it.id);
+    G_STATE.failStreak = 0; G_STATE.stats.grabsOk++; G_STATE.phaseSuccessStreak++;
+
+    if (it.kind === 'tag_hazard') {
+      sound.sfxFail(); G_STATE.trauma = 0.6;
+      showCaption('⚠️ 검수 태그 획득! 아군 1기 5초 봉인!');
+      if (G_STATE.boardUnits.length) G_STATE.boardUnits[Math.floor(Math.random() * G_STATE.boardUnits.length)].sealedTimer = 5.0;
+      updateUI(); return;
+    }
+    if (it.kind === 'junk') { G_STATE.junkBag.push(it.junkId); sound.sfxCoin(); showCaption(`꽝 획득: ${JUNK_TYPES[it.junkId].name}`); }
+    else if (it.kind === 'unit') { addUnitToBench(it.unitId, 1); sound.sfxRarity(it.rarity); showCaption(`📦 ${UNIT_MAP.get(it.unitId).name} 피규어 박스 획득! 배치 시 언박싱!`); }
+    else if (it.kind === 'capsule') {
+      const pool = UNITS.filter(u => it.rarity === 'legendary' || it.rarity === 'epic' ? u.rarity !== 'common' : true);
+      const ch = pool[Math.floor(Math.random() * pool.length)];
+      const cnt = Math.random() < 0.55 ? 2 : 1;
+      for (let i = 0; i < cnt; i++) addUnitToBench(ch.id, 1);
+      sound.sfxRarity(it.rarity); showCaption(`🎁 보너스 상자! ${ch.name} ×${cnt}!`);
+    }
+    if (G_STATE.phase === 'claw' && G_STATE.phaseSuccessStreak === 2 && !G_STATE.feverActive) {
+      G_STATE.feverActive = true; G_STATE.grabsLeft++;
+      const sp = { kind: 'capsule', rarity: 'legendary', W: 1.1, R: 0.95 };
+      const mesh = createPrizeBoxMesh(sp); mesh.position.set(-0.2, 2.8, 0); binItemsGroup.add(mesh);
+      G_STATE.binItems.push({ id: nextId++, ...sp, x: -0.2, y: 2.8, z: 0, vx: 0, vy: -1, vz: 0, rx: 0.3, ry: 0.4, rz: 0.2, vrx: 3, vry: 4, vrz: 2, restRx: -Math.PI / 2, restRz: 0.1, halfH: 0.22, rad: 0.35, grabbed: false, mesh });
+      sound.sfxRarity('legendary'); showCaption('🔥 피버 발동! 무료 +1회 + 황금 상자 투하!');
+    }
+    updateUI();
+  }
+
+  function addUnitToBench(unitId, star) {
+    if (G_STATE.bench.length >= 6) { G_STATE.coins += 8; showCaption('대기석 만석! +8🪙'); return; }
+    G_STATE.bench.push(createUnitInstance(unitId, star));
+    checkAutoMerge();
+  }
+
+  function checkAutoMerge() {
+    let merged = true;
+    while (merged) {
+      merged = false;
+      const all = [...G_STATE.boardUnits, ...G_STATE.bench];
+      for (const star of [1, 2]) {
+        const groups = new Map();
+        for (const u of all) { if (u.star !== star) continue; if (!groups.has(u.id)) groups.set(u.id, []); groups.get(u.id).push(u); }
+        for (const [id, list] of groups.entries()) {
+          if (list.length >= 3) {
+            const keep = list[0];
+            for (const s of [list[1], list[2]]) {
+              G_STATE.boardUnits = G_STATE.boardUnits.filter(x => x.uid !== s.uid);
+              G_STATE.bench = G_STATE.bench.filter(x => x.uid !== s.uid);
+            }
+            const ns = star + 1, def = UNIT_MAP.get(id), m = ns === 3 ? 5.0 : 2.2;
+            keep.star = ns; keep.maxHp = Math.round(def.hp * m) + keep.tier * 40; keep.hp = keep.maxHp; keep.dps = Math.round(def.dps * m);
+            keep.popAngle = -Math.PI / 2;
+            G_STATE.stats.merges++; sound.sfxMerge(ns); G_STATE.trauma = ns === 3 ? 0.65 : 0.3;
+            showCaption(`⭐ ${keep.name} ${ns}성 금박 팝업 합성!`);
+            rebuildBoardMeshes();
+            merged = true; break;
+          }
+        }
+        if (merged) break;
+      }
+    }
+  }
+
+  function finishClawPhase() {
+    if (G_STATE.phase === 'emergency_claw') { G_STATE.phase = 'battle'; showCaption('⚔️ 보스전 재개!'); updateUI(); return; }
+    G_STATE.phase = 'deploy'; showCaption('배치 페이즈 — 오른쪽 3×5 진열대 칸을 클릭해 팝업 배치하세요!'); updateUI();
+  }
+
+  function getSynergyCounts() {
+    const uniq = new Map(); SYNERGIES.forEach(s => uniq.set(s.tag, new Set()));
+    G_STATE.boardUnits.forEach(u => u.tags.forEach(t => uniq.get(t)?.add(u.id)));
+    const out = {}; SYNERGIES.forEach(s => out[s.tag] = uniq.get(s.tag).size + (G_STATE.specialTags.includes(s.tag) ? 1 : 0));
+    return out;
+  }
+
+  function startBattlePhase() {
+    if (G_STATE.boardUnits.length === 0 && G_STATE.bench.length > 0) {
+      const u = G_STATE.bench.shift(); u.col = 3; u.row = 1; G_STATE.boardUnits.push(u); rebuildBoardMeshes();
+    }
+    G_STATE.phase = 'battle'; G_STATE.selectedBenchId = null; G_STATE.selectedJunkIdx = null;
+    G_STATE.enemies = []; G_STATE.boss = null; G_STATE.suddenDeath = false;
+    clearGroup(enemiesGroup); clearGroup(fxGroup); projectiles.length = 0;
+
+    const wDef = WAVES[G_STATE.wave - 1]; G_STATE.battleTimer = wDef.time;
+    const syn = getSynergyCounts();
+    for (const u of G_STATE.boardUnits) {
+      const hpB = syn['수호'] >= 4 ? 1.4 : (syn['수호'] >= 3 ? 1.26 : (syn['수호'] >= 2 ? 1.14 : 1.0));
+      u.hp = Math.round(u.maxHp * hpB); u.battleMaxHp = u.hp; u.shield = 0; u.tauntTimer = 0; u.sealedTimer = 0;
+      u.buffTimer = syn['성광'] >= 4 ? 5 : 0; u.atkTimer = 0.2;
+      if (u.mesh) u.mesh.visible = true;
+    }
+    G_STATE.spawnQueue = [];
+    for (let i = 0; i < wDef.count; i++) G_STATE.spawnQueue.push({ type: wDef.types[i % wDef.types.length], delay: i === 0 ? 0.5 : 1.15 });
+    G_STATE.spawnTimer = 0.4;
+
+    if (wDef.boss) {
+      sound.sfxBossHorn();
+      const bMesh = createPaperStandeeMesh(makeEnemyPaperTexture('boss', true), 1.55);
+      bMesh.position.set(4.9, 0.28, 0); enemiesGroup.add(bMesh);
+      G_STATE.boss = {
+        name: '검수관 픽셀', maxHp: 2400, hp: 2400, x: 4.9, z: 0, row: 1, spd: 0.25,
+        transitionsDone: new Set(), skillTimer: 4.5, tellTicks: 0, tellTarget: null, mesh: bMesh
+      };
+      showCaption('🚨 보스 출현: 「검수관 픽셀」 (HP 60% 시 통 간섭!)');
+    }
+    updateUI();
+  }
+
+  function stepBattle(dt) {
+    const simDt = dt * G_STATE.speedMult;
+    G_STATE.battleTimer = Math.max(0, G_STATE.battleTimer - simDt);
+    if (G_STATE.battleTimer <= 0 && !G_STATE.suddenDeath) { G_STATE.suddenDeath = true; showCaption('⏰ 서든데스! 수거반 가속!'); }
+
+    if (G_STATE.spawnQueue.length > 0 && (G_STATE.spawnTimer -= simDt) <= 0) {
+      const next = G_STATE.spawnQueue.shift(), ed = ENEMY_DEFS[next.type], wDef = WAVES[G_STATE.wave - 1];
+      const row = G_STATE.wave === 1 ? 1 : Math.floor(Math.random() * 3);
+      const ez = BOARD_Z0 + row * CELL_D;
+      const eMesh = createPaperStandeeMesh(makeEnemyPaperTexture(next.type, false), 0.85);
+      eMesh.position.set(5.1, 0.28, ez); enemiesGroup.add(eMesh);
+      G_STATE.enemies.push({
+        uid: nextId++, type: next.type, maxHp: Math.round(wDef.hp * ed.hpMult), hp: Math.round(wDef.hp * ed.hpMult),
+        spd: ed.spd, dmg: ed.dmg, range: ed.range, skill: ed.skill, tellMax: ed.tellTicks, tellTicks: 0,
+        row, x: 5.1, z: ez, atkTimer: 0.6, mesh: eMesh, wobble: Math.random() * 6
+      });
+      G_STATE.spawnTimer = next.delay;
+    }
+
+    const syn = getSynergyCounts();
+    const atkSyn = syn['민첩'] >= 4 ? 1.36 : (syn['민첩'] >= 3 ? 1.24 : (syn['민첩'] >= 2 ? 1.12 : 1.0));
+    const armSyn = syn['강철'] >= 4 ? 0.36 : (syn['강철'] >= 3 ? 0.24 : (syn['강철'] >= 2 ? 0.12 : 0));
+    const magSyn = syn['마법'] >= 4 ? 1.50 : (syn['마법'] >= 3 ? 1.32 : (syn['마법'] >= 2 ? 1.16 : 1.0));
+
+    const alive = G_STATE.boardUnits.filter(u => u.hp > 0);
+    const targets = [...G_STATE.enemies];
+    if (G_STATE.boss && G_STATE.boss.hp > 0) targets.push(G_STATE.boss);
+
+    for (const u of alive) {
+      if (u.sealedTimer > 0) { u.sealedTimer -= simDt; if (u.mesh) u.mesh.userData.hinge.rotation.x = -0.6; continue; }
+      if (u.tauntTimer > 0) u.tauntTimer -= simDt;
+      if (u.buffTimer > 0) u.buffTimer -= simDt;
+
+      let tgt = null, best = Infinity;
+      for (const e of targets) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - u.x, e.z - u.z);
+        if (d <= u.range + 0.4) { const sc = d + (e.row === u.row ? 0 : 1.5); if (sc < best) { best = sc; tgt = e; } }
+      }
+      u.atkTimer -= simDt * u.atkSpeedMult * atkSyn * (u.buffTimer > 0 ? 1.25 : 1);
+      if (tgt && u.atkTimer <= 0) {
+        u.atkTimer = 0.85;
+        if (u.mesh) u.mesh.userData.hinge.rotation.z = -0.22; // Paper attack tilt!
+        const dmg = Math.round(u.dps * (u.skill === 'aoe' ? magSyn : 1));
+        if (u.range <= 1.8) { tgt.hp -= dmg; sound.sfxHit(); }
+        else spawnProjectile3D(u.x + 0.2, 0.75, u.z, tgt.x, tgt.z, dmg, u.skill === 'pierce' ? 1 : 0, u.skill === 'aoe' ? 1.1 : 0);
+      }
+      if ((u.skillTimer -= simDt) <= 0) {
+        u.skillTimer = u.cd * (syn['성광'] >= 3 ? 0.78 : (syn['성광'] >= 2 ? 0.88 : 1));
+        if (u.skill === 'shield') u.shield += 90 * u.star;
+        else if (u.skill === 'taunt') u.tauntTimer = 2.5;
+        else if (u.skill === 'buff') alive.forEach(a => a.buffTimer = 3.5);
+        else if (u.skill === 'knockback' && tgt && tgt !== G_STATE.boss) tgt.x = Math.min(5.0, tgt.x + 0.9);
+      }
+    }
+
+    const rush = (alive.length === 0 ? 2 : 1) * (G_STATE.suddenDeath ? 1.5 : 1);
+    for (let i = G_STATE.enemies.length - 1; i >= 0; i--) {
+      const e = G_STATE.enemies[i];
+      if (e.hp <= 0) { enemiesGroup.remove(e.mesh); G_STATE.coins += 2; G_STATE.enemies.splice(i, 1); continue; }
+      let tgt = null, minD = Infinity;
+      for (const u of alive) {
+        const d = Math.hypot(u.x - e.x, u.z - e.z);
+        if (d <= e.range + 0.3 && (u.row === e.row || u.tauntTimer > 0) && d < minD) { minD = d; tgt = u; }
+      }
+      if (tgt) {
+        if (e.tellTicks > 0) {
+          e.mesh.userData.hinge.rotation.z = 0.25;
+          if (--e.tellTicks === 0) {
+            const m = Math.max(2, Math.round(e.dmg * (1 - armSyn) - tgt.armor));
+            damageUnit(tgt, m);
+            if (e.skill === 'knockback' && tgt.col > 0) { tgt.col--; tgt.x = BOARD_X0 + tgt.col * CELL_W; if (tgt.mesh) tgt.mesh.position.x = tgt.x; }
+            else if (e.skill === 'grab') tgt.sealedTimer = 2.0;
+            e.atkTimer = 1.25;
+          }
+        } else if ((e.atkTimer -= simDt * rush) <= 0) e.tellTicks = e.tellMax;
+      } else {
+        e.tellTicks = 0; e.x -= e.spd * rush * simDt; e.wobble += simDt * 8;
+        e.mesh.position.x = e.x; e.mesh.userData.hinge.rotation.z = Math.sin(e.wobble) * 0.1;
+        if (e.x < -0.45) { enemiesGroup.remove(e.mesh); G_STATE.enemies.splice(i, 1); damageShop(1); }
+      }
+    }
+
+    const bHud = document.getElementById('boss-hud');
+    if (G_STATE.boss && G_STATE.boss.hp > 0) {
+      const b = G_STATE.boss;
+      bHud.style.display = 'block';
+      document.getElementById('boss-name-text').textContent = `🚨 ${b.name} ${b.hp}/${b.maxHp}`;
+      document.getElementById('boss-bar-fill').style.width = `${Math.max(0, (b.hp / b.maxHp) * 100)}%`;
+      if (b.hp / b.maxHp <= 0.60 && !b.transitionsDone.has('EC1')) { b.transitionsDone.add('EC1'); startEmergencyClawPhase(); return; }
+      if (b.x > 4.2) { b.x -= b.spd * simDt; b.mesh.position.x = b.x; }
+      if ((b.skillTimer -= simDt) <= 0 && alive.length) {
+        const t = alive[Math.floor(Math.random() * alive.length)];
+        t.sealedTimer = 4.0; damageUnit(t, 35); b.skillTimer = 5.5; showCaption('⚠️ 보스 도장 봉인!');
+      }
+    } else bHud.style.display = 'none';
+
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const p = projectiles[i];
+      p.x += p.vx * simDt; p.z += p.vz * simDt; p.mesh.position.set(p.x, p.y, p.z);
+      let remove = p.x > 6 || p.x < -1;
+      for (const e of targets) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - p.x, e.z - p.z) < 0.45) {
+          if (p.aoe > 0) { targets.forEach(o => { if (o.hp > 0 && Math.hypot(o.x - p.x, o.z - p.z) <= p.aoe) o.hp -= p.dmg; }); remove = true; }
+          else { e.hp -= p.dmg; sound.sfxHit(); if (p.pierce > 0) p.pierce--; else remove = true; }
+          break;
+        }
+      }
+      if (remove) { fxGroup.remove(p.mesh); projectiles.splice(i, 1); }
+    }
+
+    const bossDead = !G_STATE.boss || G_STATE.boss.hp <= 0;
+    if (G_STATE.spawnQueue.length === 0 && G_STATE.enemies.length === 0 && bossDead) {
+      if (G_STATE.boss) { G_STATE.phase = 'victory'; openEndModal(true); }
+      else { G_STATE.coins += 25 + 5 * G_STATE.wave; sound.sfxCoin(); openShopModal(); }
+    }
+  }
+
+  function spawnProjectile3D(x, y, z, tx, tz, dmg, pierce, aoe) {
+    const a = Math.atan2(tz - z, tx - x);
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), new THREE.MeshBasicMaterial({ color: aoe > 0 ? 0xff9f1c : 0xffe66d }));
+    mesh.position.set(x, y, z); fxGroup.add(mesh);
+    projectiles.push({ x, y, z, vx: Math.cos(a) * 6.5, vz: Math.sin(a) * 6.5, dmg, pierce, aoe, mesh });
+  }
+
+  function damageUnit(u, d) {
+    if (u.shield > 0) { const a = Math.min(u.shield, d); u.shield -= a; d -= a; }
+    u.hp = Math.max(0, u.hp - d);
+    if (u.hp <= 0 && u.mesh) u.mesh.visible = false;
+  }
+
+  function damageShop(d) {
+    if (G_STATE.shopHp - d <= 0 && hasRelic('warranty') && !G_STATE.warrantyUsed) {
+      G_STATE.warrantyUsed = true; showCaption('📜 보증서 발동! 부활!');
+      const b = [...G_STATE.boardUnits].sort((a, b) => b.star - a.star)[0];
+      if (b) { b.hp = Math.round(b.maxHp * 0.6); if (b.mesh) b.mesh.visible = true; }
+      return;
+    }
+    G_STATE.shopHp = Math.max(0, G_STATE.shopHp - d);
+    G_STATE.trauma = 0.65; sound.sfxFail(); updateUI();
+    if (G_STATE.shopHp <= 0) { G_STATE.phase = 'gameover'; openEndModal(false); }
+  }
+
+  // =========================================================================
+  // 6. UI, RAYCASTER 3D DEPLOY, SHOP & CONTROLS
+  // =========================================================================
+  function updateUI() {
+    document.getElementById('hud-wave').textContent = `웨이브 ${G_STATE.wave} / 5`;
+    const pn = { claw: '🕹️ 3D 종이 뽑기', emergency_claw: '🚨 긴급 뽑기!', deploy: '📖 팝업 배치', battle: '⚔️ 자동전투', shop: '🔧 공방', gameover: '💀 패배', victory: '🏆 승리!' };
+    document.getElementById('hud-phase').textContent = pn[G_STATE.phase] || G_STATE.phase;
+    document.getElementById('hud-hp').textContent = `가게 ${'❤️'.repeat(G_STATE.shopHp)}${'🖤'.repeat(3 - G_STATE.shopHp)}`;
+    document.getElementById('hud-coin').textContent = `🪙 ${G_STATE.coins}`;
+    document.getElementById('hud-claw').textContent = `집게 Lv.${G_STATE.clawLv} (${getClawG().toFixed(2)}kg)`;
+    document.getElementById('grabs-left-text').textContent = `남은 시도: ${G_STATE.grabsLeft}회`;
+
+    const pityEl = document.getElementById('hud-pity'); pityEl.innerHTML = '';
+    for (let i = 0; i < 4; i++) { const d = document.createElement('span'); d.className = 'pity-dot' + (i < G_STATE.commonStreak ? ' on' : ''); pityEl.appendChild(d); }
+
+    document.getElementById('claw-actions').style.display = (G_STATE.phase === 'claw' || G_STATE.phase === 'emergency_claw') ? 'block' : 'none';
+    document.getElementById('deploy-actions').style.display = G_STATE.phase === 'deploy' ? 'block' : 'none';
+    document.getElementById('battle-actions').style.display = G_STATE.phase === 'battle' ? 'block' : 'none';
+    document.getElementById('btn-shake').disabled = G_STATE.coins < 10 || G_STATE.phase === 'emergency_claw';
+    document.getElementById('btn-reroll').disabled = G_STATE.coins < 20 || G_STATE.phase === 'emergency_claw';
+
+    document.getElementById('bench-count').textContent = G_STATE.bench.length;
+    document.getElementById('board-count').textContent = `배치 ${G_STATE.boardUnits.length}/${getMaxBoard()}`;
+    const benchEl = document.getElementById('bench-grid'); benchEl.innerHTML = '';
+    for (let i = 0; i < 6; i++) {
+      const u = G_STATE.bench[i], div = document.createElement('div');
+      div.className = 'slot' + (!u ? ' empty' : '') + (u && G_STATE.selectedBenchId === u.uid ? ' selected' : '');
+      if (u) {
+        div.innerHTML = `<span class="stars">${'★'.repeat(u.star)}</span><strong>${u.name}</strong><span style="font-size:9px;color:var(--muted)">${u.tags.join('·')}</span>`;
+        div.addEventListener('click', () => { sound.init(); G_STATE.selectedJunkIdx = null; G_STATE.selectedBenchId = G_STATE.selectedBenchId === u.uid ? null : u.uid; updateUI(); });
+      } else div.textContent = '빈 칸';
+      benchEl.appendChild(div);
+    }
+
+    const junkEl = document.getElementById('junk-grid'); junkEl.innerHTML = '';
+    if (!G_STATE.junkBag.length) junkEl.innerHTML = '<div class="slot empty" style="grid-column:span 3;min-height:30px">없음</div>';
+    else G_STATE.junkBag.slice(0, 6).forEach((jk, idx) => {
+      const jd = JUNK_TYPES[jk], div = document.createElement('div');
+      div.className = 'slot' + (G_STATE.selectedJunkIdx === idx ? ' selected' : '');
+      div.innerHTML = `<strong>${jd.name}</strong><span style="font-size:9px;color:var(--teal)">${jd.statText}</span>`;
+      div.addEventListener('click', () => { sound.init(); G_STATE.selectedBenchId = null; G_STATE.selectedJunkIdx = G_STATE.selectedJunkIdx === idx ? null : idx; updateUI(); });
+      junkEl.appendChild(div);
+    });
+
+    const sc = getSynergyCounts(), synEl = document.getElementById('synergy-list'); synEl.innerHTML = '';
+    SYNERGIES.forEach(s => {
+      const c = sc[s.tag] || 0, sp = G_STATE.specialTags.includes(s.tag);
+      const ch = document.createElement('span');
+      ch.className = 'tag-chip' + (c >= 2 ? ' active' : '') + (sp ? ' special' : '');
+      ch.textContent = `${sp ? '★' : ''}${s.tag} ${c}/4`;
+      synEl.appendChild(ch);
+    });
+
+    const relEl = document.getElementById('relic-list');
+    const items = [...G_STATE.mods.map(id => `🔧${CLAW_MODS.find(m => m.id === id)?.name}`), ...G_STATE.relics.map(id => `✨${RELICS.find(r => r.id === id)?.name}`)];
+    relEl.innerHTML = items.length ? items.map(t => `<span class="tag-chip active">${t}</span>`).join('') : '아직 없음';
+
+    // Highlight shelf tiles when deploying
+    tileMeshes.forEach(t => {
+      t.material.color.setHex(G_STATE.phase === 'deploy' && G_STATE.selectedBenchId ? 0x6f558c : t.userData.baseColor);
+    });
+  }
+
+  function openShopModal() {
+    G_STATE.phase = 'shop'; document.getElementById('shop-coin-label').textContent = `🪙 ${G_STATE.coins}`;
+    const c = document.getElementById('shop-items'); c.innerHTML = '';
+    if (G_STATE.clawLv < 5) {
+      const nl = CLAW_LEVELS[G_STATE.clawLv];
+      addShopCard(c, `집게 힘 Lv.${nl.lv}`, `힘 ${nl.G.toFixed(2)}kg로 강화`, '', nl.cost, () => { G_STATE.clawLv++; sound.sfxMerge(2); openShopModal(); });
+    }
+    const am = CLAW_MODS.filter(m => !hasMod(m.id));
+    if (G_STATE.mods.length < 2 && am.length) {
+      const m = am[Math.floor(Math.random() * am.length)];
+      addShopCard(c, `🔧 ${m.name}`, m.desc, m.trade, m.cost, () => { G_STATE.mods.push(m.id); sound.sfxCoin(); openShopModal(); });
+    }
+    const ar = RELICS.filter(r => !hasRelic(r.id));
+    if (ar.length) {
+      const r = ar[Math.floor(Math.random() * ar.length)];
+      addShopCard(c, `✨ ${r.name}`, r.desc, '', r.cost, () => { G_STATE.relics.push(r.id); sound.sfxCoin(); openShopModal(); });
+    }
+    const uo = UNITS[Math.floor(Math.random() * UNITS.length)];
+    addShopCard(c, `📖 특가 영웅: ${uo.name}`, `[${uo.tags.join('·')}] 즉시 영입`, '', 18, () => { addUnitToBench(uo.id, 1); sound.sfxRarity(uo.rarity); openShopModal(); });
+    document.getElementById('modal-shop').classList.add('open');
+    updateUI();
+  }
+
+  function addShopCard(p, t, d, tr, cost, cb) {
+    const div = document.createElement('div'); div.className = 'shop-item';
+    div.innerHTML = `<div><h4>${t}</h4><div class="desc">${d}</div>${tr ? `<div class="trade">${tr}</div>` : ''}</div>`;
+    const b = document.createElement('button'); b.className = 'btn teal'; b.textContent = `구매 (${cost}🪙)`; b.disabled = G_STATE.coins < cost;
+    b.addEventListener('click', () => { if (G_STATE.coins < cost) return; G_STATE.coins -= cost; cb(); });
+    div.appendChild(b); p.appendChild(div);
+  }
+
+  function openEndModal(won) {
+    document.getElementById('end-title').textContent = won ? '🏆 종이 토이박스를 지켜냈습니다!' : '💀 수거반이 가게를 비웠습니다...';
+    document.getElementById('end-desc').textContent = won ? 'Papertrails 3D 팝업 영웅들과 함께 5웨이브를 막아냈습니다!' : `웨이브 ${G_STATE.wave}에서 패배했습니다.`;
+    const rate = G_STATE.stats.grabs ? Math.round((G_STATE.stats.grabsOk / G_STATE.stats.grabs) * 100) : 0;
+    document.getElementById('end-stats').innerHTML = `집게 성공률: <strong>${rate}%</strong> &nbsp;|&nbsp; 합성: <strong>${G_STATE.stats.merges}회</strong> &nbsp;|&nbsp; 흡수: <strong>${G_STATE.stats.absorbed}회</strong>`;
+    document.getElementById('modal-end').classList.add('open');
+  }
+
+  // Three.js Raycaster for clicking 3x5 Display Shelf tiles & Right-Click Drag Orbit
+  const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+  let draggingCam = false, lastX = 0, lastY = 0;
+
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', e => {
+    sound.init();
+    if (e.button === 2 || G_STATE.phase !== 'deploy') {
+      draggingCam = true; lastX = e.clientX; lastY = e.clientY; return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(tileMeshes);
+    if (!hits.length) { draggingCam = true; lastX = e.clientX; lastY = e.clientY; return; }
+    const { col, row } = hits[0].object.userData;
+    const existing = G_STATE.boardUnits.find(u => u.col === col && u.row === row);
+
+    if (G_STATE.selectedJunkIdx !== null && existing) {
+      const jk = G_STATE.junkBag.splice(G_STATE.selectedJunkIdx, 1)[0]; G_STATE.selectedJunkIdx = null;
+      const jd = JUNK_TYPES[jk]; jd.apply(existing);
+      existing.xp += hasRelic('sawdust') ? 4 : 2; existing.popAngle = -0.6;
+      G_STATE.stats.absorbed++; sound.sfxPaperPop();
+      showCaption(`냠! ${existing.name}에게 ${jd.statText}!`);
+      if (existing.xp >= 6 && existing.tier < 5) {
+        existing.xp -= 6; existing.tier++; existing.maxHp = Math.round(existing.maxHp * 1.08); existing.hp = existing.maxHp; existing.dps = Math.round(existing.dps * 1.08);
+      }
+      updateUI(); return;
+    }
+    if (G_STATE.selectedBenchId !== null) {
+      const idx = G_STATE.bench.findIndex(u => u.uid === G_STATE.selectedBenchId); if (idx === -1) return;
+      if (!existing && G_STATE.boardUnits.length >= getMaxBoard()) { showCaption('최대 배치 도달!'); return; }
+      const u = G_STATE.bench.splice(idx, 1)[0];
+      if (existing) { G_STATE.boardUnits = G_STATE.boardUnits.filter(x => x.uid !== existing.uid); G_STATE.bench.push(existing); }
+      u.col = col; u.row = row; u.popAngle = -Math.PI / 2; // Triggers spring Pop-Up Book hinge animation!
+      G_STATE.boardUnits.push(u); G_STATE.selectedBenchId = null;
+      sound.sfxPaperPop();
+      spawnUnboxBurst(BOARD_X0 + col * CELL_W, BOARD_Z0 + row * CELL_D, 0xffd93d);
+      showCaption(`📦✨ ${u.name} 언박싱! 도트 영웅 팝업!`);
+      checkAutoMerge(); rebuildBoardMeshes(); updateUI();
+    }
+  });
+
+  window.addEventListener('pointermove', e => {
+    if (!draggingCam) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
+    G_STATE.camYaw = Math.max(-0.85, Math.min(0.85, G_STATE.camYaw - dx * 0.006));
+    G_STATE.camPitch = Math.max(0.32, Math.min(1.15, G_STATE.camPitch + dy * 0.005));
+  });
+  window.addEventListener('pointerup', () => { draggingCam = false; });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); G_STATE.camDist = Math.max(5.5, Math.min(13.0, G_STATE.camDist + e.deltaY * 0.005)); }, { passive: false });
+
+  window.addEventListener('keydown', e => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') { if (G_STATE.phase === 'claw' || G_STATE.phase === 'emergency_claw') e.preventDefault(); keys.up = true; }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') { if (G_STATE.phase === 'claw' || G_STATE.phase === 'emergency_claw') e.preventDefault(); keys.down = true; }
+    if (e.code === 'KeyQ') keys.peekL = true;
+    if (e.code === 'KeyE') keys.peekR = true;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.shift = true;
+    if (e.code === 'KeyR' && !e.repeat) { sound.init(); triggerShakeBin(); }
+    if (e.code === 'Space') { if (G_STATE.phase === 'claw' || G_STATE.phase === 'emergency_claw') e.preventDefault(); sound.init(); keys.drop = true; }
+  });
+  window.addEventListener('keyup', e => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+    if (e.code === 'KeyQ') keys.peekL = false;
+    if (e.code === 'KeyE') keys.peekR = false;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.shift = false;
+    if (e.code === 'Space') keys.drop = false;
+  });
+
+  function bindHold(id, k) {
+    const el = document.getElementById(id);
+    const on = e => { e.preventDefault(); sound.init(); keys[k] = true; };
+    const off = () => { keys[k] = false; };
+    el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off);
+    el.addEventListener('pointerleave', off); el.addEventListener('pointercancel', off);
+  }
+  bindHold('ctrl-left', 'left'); bindHold('ctrl-right', 'right'); bindHold('ctrl-up', 'up'); bindHold('ctrl-down', 'down');
+  bindHold('ctrl-drop', 'drop'); bindHold('ctrl-peek-l', 'peekL'); bindHold('ctrl-peek-r', 'peekR');
+
+  document.getElementById('btn-cam-mode').addEventListener('click', e => {
+    const modes = ['auto', 'all', 'top'];
+    const labels = { auto: '🎥 자동 포커스', all: '🎥 전체 디오라마', top: '🎥 뽑기 탑뷰' };
+    G_STATE.camMode = modes[(modes.indexOf(G_STATE.camMode) + 1) % modes.length];
+    e.target.textContent = labels[G_STATE.camMode];
+    if (G_STATE.camMode === 'top') { G_STATE.camPitch = 1.05; G_STATE.camYaw = 0; }
+    else { G_STATE.camPitch = 0.68; }
+  });
+  document.getElementById('ctrl-shake').addEventListener('click', () => { sound.init(); triggerShakeBin(); });
+  document.getElementById('btn-play-start').addEventListener('click', () => { sound.init(); document.getElementById('modal-start').classList.remove('open'); startNewRun(); });
+  document.getElementById('btn-shake').addEventListener('click', () => { sound.init(); triggerShakeBin(); });
+  document.getElementById('btn-reroll').addEventListener('click', () => { sound.init(); if (G_STATE.coins < 20) return; G_STATE.coins -= 20; populateBin(true); updateUI(); });
+  document.getElementById('btn-skip-claw').addEventListener('click', () => { sound.init(); finishClawPhase(); });
+  document.getElementById('btn-start-battle').addEventListener('click', () => { sound.init(); startBattlePhase(); });
+  document.getElementById('btn-shop-next').addEventListener('click', () => { sound.init(); document.getElementById('modal-shop').classList.remove('open'); G_STATE.wave++; startClawPhase(); });
+  document.getElementById('btn-speed').addEventListener('click', e => { G_STATE.speedMult = G_STATE.speedMult === 1 ? 2 : 1; e.target.textContent = `${G_STATE.speedMult}× 배속`; e.target.classList.toggle('active', G_STATE.speedMult === 2); });
+  document.getElementById('btn-mute').addEventListener('click', e => { sound.muted = !sound.muted; e.target.textContent = sound.muted ? '🔇 음소거' : '🔊 소리'; });
+  document.getElementById('btn-settings').addEventListener('click', () => document.getElementById('modal-settings').classList.add('open'));
+  document.getElementById('btn-close-settings').addEventListener('click', () => document.getElementById('modal-settings').classList.remove('open'));
+  document.getElementById('btn-restart').addEventListener('click', () => { sound.init(); document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open')); startNewRun(); });
+  document.getElementById('btn-end-restart').addEventListener('click', () => { sound.init(); document.getElementById('modal-end').classList.remove('open'); startNewRun(); });
+  document.getElementById('opt-shake').addEventListener('input', e => { G_STATE.shakeStrength = Number(e.target.value) / 100; });
+  document.getElementById('opt-captions').addEventListener('change', e => { G_STATE.captionsOn = e.target.checked; });
+  document.getElementById('opt-bgm').addEventListener('input', e => { sound.bgmVol = Number(e.target.value) / 100; });
+  document.getElementById('opt-sfx').addEventListener('input', e => { sound.sfxVol = Number(e.target.value) / 100; });
+
+  function resize() {
+    const wrap = document.getElementById('viewport-wrap');
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / Math.max(1, h);
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+
+  // =========================================================================
+  // 7. MAIN FIXED-TIMESTEP LOOP & SMOOTH CAMERA FOCUS
+  // =========================================================================
+  let acc = 0, lastT = performance.now() / 1000;
+  function step(dt) {
+    if (!G_STATE.started) return;
+    stepBinPhysics(dt);
+    if (G_STATE.phase === 'claw' || G_STATE.phase === 'emergency_claw') {
+      stepClaw(dt);
+      document.getElementById('phase-timer-label').textContent = `${G_STATE.aimTimer.toFixed(1)}s`;
+    } else if (G_STATE.phase === 'battle') {
+      stepBattle(dt);
+      document.getElementById('phase-timer-label').textContent = `${G_STATE.battleTimer.toFixed(0)}s`;
+    } else {
+      document.getElementById('phase-timer-label').textContent = '배치';
+    }
+
+    // Pop-Up Book Hinge Spring Animation for deployed paper standees!
+    for (const u of G_STATE.boardUnits) {
+      if (!u.mesh) continue;
+      u.popAngle += (0 - u.popAngle) * 11 * dt;
+      u.mesh.userData.hinge.rotation.x = u.popAngle;
+      u.mesh.userData.hinge.rotation.z *= Math.max(0, 1 - 10 * dt);
+    }
+    // Update unboxing paper confetti particles
+    for (let i = unboxParticles.length - 1; i >= 0; i--) {
+      const p = unboxParticles[i];
+      p.life -= dt;
+      p.vy -= 8.5 * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.mesh.rotation.x += 8 * dt; p.mesh.rotation.y += 6 * dt;
+      if (p.life <= 0) { fxGroup.remove(p.mesh); unboxParticles.splice(i, 1); }
+    }
+  }
+
+  function animate() {
+    const now = performance.now() / 1000;
+    const dt = Math.min(now - lastT, 0.25); lastT = now;
+
+    if (keys.peekL) G_STATE.camYaw = Math.max(-0.85, G_STATE.camYaw - 1.3 * dt);
+    if (keys.peekR) G_STATE.camYaw = Math.min(0.85, G_STATE.camYaw + 1.3 * dt);
+    if (G_STATE.trauma > 0) G_STATE.trauma = Math.max(0, G_STATE.trauma - 1.5 * dt);
+    if (G_STATE.cabinetRock > 0) {
+      G_STATE.cabinetRock = Math.max(0, G_STATE.cabinetRock - 2.3 * dt);
+      G_STATE.rockPhase += dt * 42;
+      cabinetGroup.position.x = BIN_CX + Math.sin(G_STATE.rockPhase) * G_STATE.cabinetRock * 0.14;
+    } else cabinetGroup.position.x = BIN_CX;
+
+    sound.updateBgm(dt, G_STATE.phase, G_STATE.feverActive, Boolean(G_STATE.boss && G_STATE.boss.hp > 0));
+    acc += dt;
+    while (acc >= FIXED_STEP) { step(FIXED_STEP); acc -= FIXED_STEP; }
+
+    // Smooth Miniature Camera Framing (Auto-focuses Claw Cabinet vs Full Diorama vs Battle!)
+    let wantX = 0.2, wantDist = 10.6;
+    if (G_STATE.camMode === 'top') { wantX = BIN_CX; wantDist = 6.6; }
+    else if (G_STATE.camMode === 'all') { wantX = 0.4; wantDist = 11.2; }
+    else if (G_STATE.phase === 'claw' || G_STATE.phase === 'emergency_claw') { wantX = BIN_CX + 0.55; wantDist = 7.4; }
+    else { wantX = 1.65; wantDist = 8.4; }
+
+    G_STATE.camTargetX += (wantX - G_STATE.camTargetX) * 4.5 * dt;
+    const curDist = G_STATE.camMode === 'auto' ? (G_STATE.camDist += (wantDist - G_STATE.camDist) * 4.0 * dt) : G_STATE.camDist;
+    const shakeX = G_STATE.trauma > 0 ? G_STATE.trauma * G_STATE.trauma * G_STATE.shakeStrength * Math.sin(now * 52) * 0.22 : 0;
+
+    camera.position.set(
+      G_STATE.camTargetX + Math.sin(G_STATE.camYaw) * Math.cos(G_STATE.camPitch) * curDist + shakeX,
+      1.0 + Math.sin(G_STATE.camPitch) * curDist,
+      Math.cos(G_STATE.camYaw) * Math.cos(G_STATE.camPitch) * curDist
+    );
+    camera.lookAt(G_STATE.camTargetX, 1.0, 0);
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(animate);
+  }
+
+  window.onload = () => {
+    resize();
+    populateBin(false);
+    updateUI();
+    requestAnimationFrame(animate);
+  };
+})();
+</script>
+</body>
+</html>
