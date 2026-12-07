@@ -49,6 +49,15 @@ var cam_parallax_yaw := 0.0
 var cam_parallax_pitch := 0.0
 var dragging_cam := false
 
+# Game-feel state (trauma-based shake, overlap-safe hit-stop, accessibility toggles)
+var cam_trauma := 0.0
+var cam_shake_t := 0.0
+var cam_zoom_punch := 0.0
+var shake_strength := 0.85
+var reduce_motion := false
+var _hit_stop_id := 0
+var _hit_stop_active := false
+
 func _ready() -> void:
 	_setup_world()
 	_setup_nodes()
@@ -222,7 +231,7 @@ func _setup_nodes() -> void:
 	claw_rig.caption_requested.connect(func(m): hud.show_caption(m))
 	claw_rig.solenoid_clicked.connect(func(): audio.sfx_solenoid_clamp())
 	claw_rig.vr2_dropped.connect(func(): audio.sfx_vr2_drop())
-	claw_rig.ceiling_thud.connect(func(intensity): audio.sfx_ceiling_thud(intensity))
+	claw_rig.ceiling_thud.connect(func(intensity): audio.sfx_ceiling_thud(intensity); _add_trauma(0.18 * intensity))
 	claw_rig.prize_impacted.connect(func(mk, st): audio.sfx_impact(mk, st))
 	sub_vp.add_child(claw_rig)
 
@@ -232,6 +241,7 @@ func _setup_nodes() -> void:
 	battle_board.boss_emergency_claw.connect(_start_emergency_claw)
 	battle_board.wave_cleared.connect(_on_wave_cleared)
 	battle_board.caption_requested.connect(func(m): hud.show_caption(m))
+	battle_board.feedback_requested.connect(_on_battle_feedback)
 	sub_vp.add_child(battle_board)
 
 	hud = HUD.new()
@@ -242,6 +252,7 @@ func _setup_nodes() -> void:
 	hud.start_battle_pressed.connect(_start_battle_phase)
 	hud.cam_mode_pressed.connect(_cycle_cam_mode)
 	hud.pixel_mode_pressed.connect(_cycle_pixel_mode)
+	hud.feel_mode_pressed.connect(_toggle_feel_mode)
 	hud.speed_pressed.connect(_toggle_speed)
 	hud.mute_pressed.connect(_toggle_mute)
 	hud.restart_pressed.connect(_start_new_run)
@@ -292,6 +303,10 @@ func _start_new_run() -> void:
 	mods.clear(); relics.clear(); bench.clear(); junk_bag.clear()
 	battle_board.board_units.clear()
 	warranty_used = false
+	Engine.time_scale = 1.0
+	_hit_stop_active = false
+	cam_trauma = 0.0
+	cam_zoom_punch = 0.0
 	selected_bench_uid = -1; selected_junk_idx = -1
 	next_uid = 1
 
@@ -461,9 +476,11 @@ func _check_auto_merge() -> void:
 					keep["hp"] = keep["max_hp"]
 					keep["dps"] = int(round(float(def["dps"]) * m))
 					keep["pop_angle"] = -PI * 0.5
-					audio.sfx_merge()
-					hud.show_caption("⭐ %s %d성 금박 팝업 합성!" % [keep["name"], ns])
+					var mcol := int(keep.get("col", -1))
+					var mrow := int(keep.get("row", -1))
 					battle_board.rebuild_unit_meshes()
+					battle_board.spawn_merge_effect(mcol, mrow, ns, str(keep["name"]))
+					hud.show_caption("⭐ %s %d성 금박 팝업 합성!" % [keep["name"], ns])
 					merged = true
 					break
 			if merged:
@@ -572,11 +589,13 @@ func _trigger_shake() -> void:
 	if shake_count_wave == 1:
 		audio.sfx_shake()
 		claw_rig.shake_bin()
+		_add_trauma(0.45)
 		hud.show_caption("⚠️ 틸트 센서 경고! 한 번 더 흔들면 크레인이 잠깁니다!")
 	else:
 		audio.sfx_tilt_alarm()
 		tilt_lock_timer = 3.0
 		claw_rig.shake_bin()
+		_add_trauma(0.75)
 		hud.show_caption("🚨 TILT! 과도한 흔들기로 크레인 3초 잠금!")
 	_refresh_hud()
 
@@ -617,6 +636,57 @@ func _cycle_pixel_mode() -> void:
 	vp_container.stretch_shrink = pixel_shrink
 	if pixel_shader_mat != null:
 		pixel_shader_mat.set_shader_parameter("enabled", pixel_shrink > 1)
+
+func _toggle_feel_mode() -> void:
+	reduce_motion = not reduce_motion
+	shake_strength = 0.25 if reduce_motion else 0.85
+	battle_board.reduce_flash = reduce_motion
+	hud.btn_feel.text = "⚡ 연출:약" if reduce_motion else "⚡ 연출:강"
+	hud.show_caption("접근성 저자극 연출 모드 (쉐이크·플래시 완화)" if reduce_motion else "풀 타격감 연출 모드 활성화!")
+
+func _add_trauma(amount: float) -> void:
+	cam_trauma = clampf(cam_trauma + amount, 0.0, 1.0)
+
+func _trigger_hit_stop(duration: float, slow: float = 0.06) -> void:
+	if reduce_motion or _hit_stop_active:
+		return
+	_hit_stop_active = true
+	_hit_stop_id += 1
+	var my_id := _hit_stop_id
+	Engine.time_scale = slow
+	await get_tree().create_timer(duration, true, false, true).timeout
+	if my_id == _hit_stop_id:
+		Engine.time_scale = 1.0
+		_hit_stop_active = false
+
+func _on_battle_feedback(tier: String, _pos: Vector3, sfx_tag: String) -> void:
+	match sfx_tag:
+		"hit": audio.sfx_hit(false)
+		"hit_heavy": audio.sfx_hit(true)
+		"crit": audio.sfx_crit()
+		"enemy_die": audio.sfx_enemy_die()
+		"tell": audio.sfx_tell_warning()
+		"merge2": audio.sfx_merge()
+		"merge3": audio.sfx_merge_3star()
+		"shop_hit": audio.sfx_fail()
+		"skill_taunt": audio.sfx_skill("taunt")
+		"skill_shield": audio.sfx_skill("shield")
+		"skill_buff": audio.sfx_skill("buff")
+		"skill_aoe": audio.sfx_skill("aoe")
+		"skill_triple": audio.sfx_skill("triple")
+		"skill_reflect": audio.sfx_skill("reflect")
+		"skill_knockback": audio.sfx_skill("knockback")
+	match tier:
+		"small":
+			_add_trauma(0.11)
+		"medium":
+			_add_trauma(0.32)
+			_trigger_hit_stop(0.042, 0.08)
+		"large":
+			_add_trauma(0.72)
+			if not reduce_motion:
+				cam_zoom_punch = minf(cam_zoom_punch + 0.55, 0.75)
+			_trigger_hit_stop(0.095, 0.05)
 
 func _toggle_speed() -> void:
 	speed_mult = 2.0 if speed_mult == 1.0 else 1.0
@@ -805,14 +875,34 @@ func _process(delta: float) -> void:
 	if cam_mode == "auto":
 		cam_dist = lerpf(cam_dist, want_dist, clampf(7.0 * delta, 0.0, 1.0))
 
+	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
+	var shake_off := Vector3.ZERO
+	var shake_roll := 0.0
+	if cam_trauma > 0.0:
+		cam_trauma = maxf(0.0, cam_trauma - 1.35 * real_dt)
+		var sh := cam_trauma * cam_trauma * shake_strength
+		cam_shake_t += real_dt * 32.0
+		shake_off = Vector3(
+			0.24 * sh * (0.6 * sin(cam_shake_t * 1.7) + 0.4 * sin(cam_shake_t * 2.9)),
+			0.18 * sh * (0.6 * sin(cam_shake_t * 2.3) + 0.4 * sin(cam_shake_t * 3.7)),
+			0.0
+		)
+		if not reduce_motion:
+			shake_roll = 0.045 * sh * sin(cam_shake_t * 1.1)
+	if cam_zoom_punch > 0.0:
+		cam_zoom_punch = maxf(0.0, cam_zoom_punch - 3.2 * real_dt)
+
+	var eff_dist := maxf(3.8, cam_dist - cam_zoom_punch)
 	var eff_yaw := cam_yaw + cam_parallax_yaw
 	var eff_pitch := clampf(cam_pitch + cam_parallax_pitch, 0.12, 1.25)
 	camera.position = Vector3(
-		cam_target_x + sin(eff_yaw) * cos(eff_pitch) * cam_dist,
-		cam_target_y + sin(eff_pitch) * cam_dist,
-		cos(eff_yaw) * cos(eff_pitch) * cam_dist
-	)
-	camera.look_at(Vector3(cam_target_x, cam_target_y, 0.0))
+		cam_target_x + sin(eff_yaw) * cos(eff_pitch) * eff_dist,
+		cam_target_y + sin(eff_pitch) * eff_dist,
+		cos(eff_yaw) * cos(eff_pitch) * eff_dist
+	) + shake_off
+	camera.look_at(Vector3(cam_target_x, cam_target_y, 0.0) + shake_off * 0.35)
+	if shake_roll != 0.0:
+		camera.rotate_object_local(Vector3.FORWARD, shake_roll)
 
 func _refresh_hud() -> void:
 	var ups: Array[String] = []

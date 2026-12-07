@@ -7,6 +7,7 @@ signal skip_claw_pressed()
 signal start_battle_pressed()
 signal cam_mode_pressed()
 signal pixel_mode_pressed()
+signal feel_mode_pressed()
 signal speed_pressed()
 signal mute_pressed()
 signal restart_pressed()
@@ -27,6 +28,7 @@ var lbl_boss: Label
 
 var btn_cam: Button
 var btn_pixel: Button
+var btn_feel: Button
 var btn_speed: Button
 var btn_mute: Button
 var btn_shake: Button
@@ -88,6 +90,10 @@ func _build_ui() -> void:
 	btn_pixel = Button.new(); btn_pixel.text = "🎨 HD-2D"
 	btn_pixel.pressed.connect(func(): pixel_mode_pressed.emit())
 	th.add_child(btn_pixel)
+
+	btn_feel = Button.new(); btn_feel.text = "⚡ 연출:강"
+	btn_feel.pressed.connect(func(): feel_mode_pressed.emit())
+	th.add_child(btn_feel)
 
 	btn_cam = Button.new(); btn_cam.text = "🎥 유리창 포커스"
 	btn_cam.pressed.connect(func(): cam_mode_pressed.emit())
@@ -250,7 +256,7 @@ func show_caption(msg: String) -> void:
 
 func _process(delta: float) -> void:
 	if _caption_t > 0.0:
-		_caption_t -= delta
+		_caption_t -= delta / maxf(Engine.time_scale, 0.0001)
 		if _caption_t <= 0.0:
 			lbl_caption.visible = false
 

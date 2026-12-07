@@ -2,7 +2,7 @@ class_name AudioSynth
 extends Node
 
 const SAMPLE_RATE := 22050.0
-const MAX_VOICES := 6
+const MAX_VOICES := 8
 
 var muted := false
 var _player: AudioStreamPlayer
@@ -10,6 +10,7 @@ var _pb: AudioStreamGeneratorPlayback
 
 var _voices: Array[Dictionary] = []
 var _impact_cd := 0.0
+var _hit_cd := 0.0
 var _melody_queue: Array[Dictionary] = []
 var _melody_timer := 0.0
 
@@ -60,6 +61,72 @@ func sfx_fail() -> void:
 func sfx_merge() -> void:
 	_spawn_voice("triangle", 523.25, 783.99, 0.19, 7.0)
 	_spawn_voice("sine", 1046.50, 1567.98, 0.11, 8.0)
+
+func sfx_merge_3star() -> void:
+	if muted:
+		return
+	_spawn_voice("sine", 261.63, 523.25, 0.22, 4.5)
+	_melody_queue = [
+		{"delay": 0.00, "freq": 523.25},
+		{"delay": 0.055, "freq": 659.25},
+		{"delay": 0.11, "freq": 783.99},
+		{"delay": 0.165, "freq": 1046.50},
+		{"delay": 0.23, "freq": 1318.51},
+		{"delay": 0.30, "freq": 1567.98},
+	]
+	_melody_timer = 0.0
+
+func sfx_hit(heavy: bool = false) -> void:
+	if muted or _hit_cd > 0.0:
+		return
+	_hit_cd = 0.045
+	if heavy:
+		_spawn_voice("sine", 210.0, 82.0, 0.22, 16.0)
+		_spawn_voice("triangle", 620.0, 280.0, 0.14, 22.0)
+	else:
+		_spawn_voice("triangle", 460.0, 220.0, 0.12, 26.0)
+		_spawn_voice("sine", 290.0, 140.0, 0.10, 22.0)
+
+func sfx_crit() -> void:
+	if muted:
+		return
+	_spawn_voice("triangle", 880.0, 1320.0, 0.18, 15.0)
+	_spawn_voice("sine", 240.0, 95.0, 0.22, 14.0)
+
+func sfx_enemy_die() -> void:
+	if muted:
+		return
+	_spawn_voice("sine", 420.0, 840.0, 0.14, 18.0)
+	_spawn_voice("triangle", 640.0, 320.0, 0.08, 16.0)
+
+func sfx_tell_warning() -> void:
+	if muted:
+		return
+	_spawn_voice("triangle", 740.0, 988.0, 0.15, 11.0)
+	_spawn_voice("sine", 370.0, 494.0, 0.11, 10.0)
+
+func sfx_skill(skill_id: String) -> void:
+	if muted:
+		return
+	match skill_id:
+		"taunt":
+			_spawn_voice("sine", 260.0, 420.0, 0.18, 10.0)
+		"shield":
+			_spawn_voice("sine", 587.33, 880.0, 0.16, 12.0)
+			_spawn_voice("triangle", 1174.66, 1318.51, 0.08, 14.0)
+		"buff":
+			_spawn_voice("triangle", 659.25, 987.77, 0.15, 10.0)
+			_spawn_voice("sine", 1318.51, 1567.98, 0.08, 11.0)
+		"aoe":
+			_spawn_voice("sine", 180.0, 68.0, 0.24, 9.0)
+			_spawn_voice("triangle", 480.0, 160.0, 0.14, 12.0)
+		"triple", "pierce":
+			_spawn_voice("triangle", 920.0, 520.0, 0.13, 24.0)
+		"knockback", "reflect":
+			_spawn_voice("triangle", 740.0, 1180.0, 0.15, 18.0)
+			_spawn_voice("sine", 320.0, 160.0, 0.14, 16.0)
+		_:
+			_spawn_voice("sine", 520.0, 740.0, 0.13, 16.0)
 
 func sfx_joystick_click() -> void:
 	_spawn_voice("sine", 780.0, 620.0, 0.08, 36.0)
@@ -120,11 +187,14 @@ func _osc(wave: String, phase: float) -> float:
 	return sin(phase * TAU)
 
 func _process(delta: float) -> void:
+	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 	if _impact_cd > 0.0:
-		_impact_cd = maxf(0.0, _impact_cd - delta)
+		_impact_cd = maxf(0.0, _impact_cd - real_dt)
+	if _hit_cd > 0.0:
+		_hit_cd = maxf(0.0, _hit_cd - real_dt)
 
 	if not _melody_queue.is_empty():
-		_melody_timer += delta
+		_melody_timer += real_dt
 		while not _melody_queue.is_empty() and _melody_timer >= float(_melody_queue[0]["delay"]):
 			var note: Dictionary = _melody_queue.pop_front()
 			var nf := float(note["freq"])
