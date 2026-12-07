@@ -104,13 +104,7 @@ func _build_cabinet() -> void:
 			pil.position = Vector3(sx * (BIN_W * 0.5), BIN_H * 0.5, sz * (BIN_D * 0.5))
 			cabinet_visual.add_child(pil)
 
-	var marquee := MeshInstance3D.new()
-	var mm := BoxMesh.new()
-	mm.size = Vector3(BIN_W + 0.18, 0.36, 0.24)
-	marquee.mesh = mm
-	marquee.material_override = amber_mat
-	marquee.position = Vector3(0, BIN_H + 0.16, BIN_D * 0.5)
-	cabinet_visual.add_child(marquee)
+
 
 	# 4 Invisible/Glass Containment Walls so boxes never escape!
 	_add_static_box(cabinet_visual, Vector3(0.10, BIN_H, BIN_D), Vector3(-BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, false)
