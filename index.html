@@ -225,7 +225,7 @@
         <span class="sub" id="claw-grabs-label">남은 시도: 3회</span>
       </div>
       <div class="vp-canvas-holder" id="splat-holder">
-        <canvas id="splat-canvas" width="360" height="396"></canvas>
+        <canvas id="splat-canvas" width="440" height="484"></canvas>
         <div id="target-hud">조준: -</div>
         <div id="splat-badge">WebGL2 Splats: 0</div>
         <div id="camera-hint">드래그: 시점 회전/고도 | Q/E</div>
@@ -395,38 +395,39 @@
     return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   }
 
-  function bakeSdfModel(evalFn, bounds = 0.70, step = 0.088, splatRad = 0.068, extraSplats = null) {
+  // True 3DGS Surfel Baker: Newton-step projects every sample onto the exact d=0 surface
+  // and stores 12 floats per splat: [x, y, z, rad, nx, ny, nz, flatness, r, g, b, mask]
+  function bakeSdfModel(evalFn, bounds = 0.70, step = 0.082, splatRad = 0.074, extraSplats = null) {
     const splats = [];
-    const lx = 0.35, ly = 0.85, lz = 0.50;
-    const lenL = Math.hypot(lx, ly, lz);
-    const L = [lx / lenL, ly / lenL, lz / lenL];
-
     for (let x = -bounds; x <= bounds; x += step) {
       for (let y = -bounds; y <= bounds; y += step) {
         for (let z = -bounds; z <= bounds; z += step) {
           const hit = evalFn(x, y, z);
-          if (Math.abs(hit.d) <= step * 0.66) {
-            const e = 0.02;
-            const nx = evalFn(x + e, y, z).d - evalFn(x - e, y, z).d;
-            const ny = evalFn(x, y + e, z).d - evalFn(x, y - e, z).d;
-            const nz = evalFn(x, y, z + e).d - evalFn(x, y, z - e).d;
+          if (Math.abs(hit.d) <= step * 0.62) {
+            const e = 0.018;
+            let nx = evalFn(x + e, y, z).d - evalFn(x - e, y, z).d;
+            let ny = evalFn(x, y + e, z).d - evalFn(x, y - e, z).d;
+            let nz = evalFn(x, y, z + e).d - evalFn(x, y, z - e).d;
             const nl = Math.hypot(nx, ny, nz) || 1;
-            const ndl = Math.max(0, (nx / nl) * L[0] + (ny / nl) * L[1] + (nz / nl) * L[2]);
-            // Crisp 3-band cel-quantized shading so colors stay vivid and clean!
-            const ramp = ndl > 0.62 ? 1.08 : (ndl > 0.25 ? 0.86 : 0.62);
-            const r = Math.min(1, hit.rgb[0] * ramp);
-            const g = Math.min(1, hit.rgb[1] * ramp);
-            const b = Math.min(1, hit.rgb[2] * ramp);
-            splats.push(x, y, z, splatRad, r, g, b, 1.0);
+            nx /= nl; ny /= nl; nz /= nl;
+            // Newton-step snap directly onto exact smooth iso-surface (eliminates lumpy grid!)
+            const px = x - hit.d * nx;
+            const py = y - hit.d * ny;
+            const pz = z - hit.d * nz;
+            // Re-evaluate color at exact surface point
+            const exact = evalFn(px, py, pz);
+            // Flatness 0.24 = flattened tangent-aligned 3D Gaussian ellipsoid (EWA surfel!)
+            splats.push(px, py, pz, splatRad, nx, ny, nz, 0.24, exact.rgb[0], exact.rgb[1], exact.rgb[2], 1.0);
           }
         }
       }
     }
-    // Append hand-placed high-precision facial & prop feature splats (never lost to grid!)
+    // Hand-placed high-precision facial & prop feature splats (glossy spherical/slightly flat)
     if (extraSplats) {
       for (let i = 0; i < extraSplats.length; i++) {
         const sp = extraSplats[i];
-        splats.push(sp[0], sp[1], sp[2], sp[3], sp[4], sp[5], sp[6], 1.0);
+        const l = Math.hypot(sp[0], sp[1], sp[2]) || 1;
+        splats.push(sp[0], sp[1], sp[2], sp[3], sp[0] / l, sp[1] / l, Math.max(0.6, sp[2] / l), 0.75, sp[4], sp[5], sp[6], 1.0);
       }
     }
     return new Float32Array(splats);
@@ -662,8 +663,9 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
-      this.maxSplats = 24000;
-      this.buf = new Float32Array(this.maxSplats * 8);
+      this.maxSplats = 26000;
+      this.stride = 12; // [x,y,z,rad, nx,ny,nz,flatness, r,g,b,mask]
+      this.buf = new Float32Array(this.maxSplats * this.stride);
       this.count = 0;
       this.mode = '2d';
       if (this.gl) this.initWebGL2();
@@ -684,40 +686,108 @@
         return gl.getProgramParameter(p, gl.LINK_STATUS) ? p : null;
       };
 
-      // Pass 1: Solid Opaque Core Splat Pass (zero noisy interior Bayer holes!)
-      // alpha channel stores silhouette mask: 1.0 = character/claw (gets 1px dark outline), 0.3 = floor/frame
+      // Pass 1: True Anisotropic EWA 3D Gaussian Splatting (Σ' = J W Σ W^T J^T) + Dynamic View-Space Lighting!
       const vs1 = `#version 300 es
       precision highp float;
       layout(location = 0) in vec2 a_corner;
       layout(location = 1) in vec4 a_posRad;
-      layout(location = 2) in vec4 a_colMask;
-      uniform mat4 u_viewProj;
+      layout(location = 2) in vec4 a_normFlat;
+      layout(location = 3) in vec4 a_colMask;
+      uniform mat4 u_view;
+      uniform mat4 u_proj;
       uniform vec2 u_viewport;
-      uniform float u_focal;
-      out vec2 v_uv; out vec4 v_col;
+      uniform float u_fx;
+      uniform float u_fy;
+      out vec2 v_uv;
+      out vec4 v_col;
       void main() {
-        vec4 clip = u_viewProj * vec4(a_posRad.xyz, 1.0);
-        float pxRad = (a_posRad.w * u_focal) / max(0.35, clip.w);
-        vec2 ndcOff = (a_corner * pxRad * 2.0) / u_viewport;
+        vec4 tv = u_view * vec4(a_posRad.xyz, 1.0);
+        float z = -tv.z;
+        if (z <= 0.4) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+
+        // Transform surface normal to view space & build tangent-aligned 3D ellipsoid basis
+        vec3 nv = normalize(mat3(u_view) * a_normFlat.xyz);
+        vec3 up = abs(nv.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+        vec3 t1 = normalize(cross(up, nv));
+        vec3 t2 = cross(nv, t1);
+
+        float rad = a_posRad.w;
+        float flatN = a_normFlat.w;
+        vec3 s1 = t1 * rad;
+        vec3 s2 = t2 * rad;
+        vec3 s3 = nv * (rad * flatN);
+
+        // Exact EWA Perspective Projection Jacobian J (Kerbl et al. 2023)
+        float invZ = 1.0 / z;
+        float invZ2 = invZ * invZ;
+        vec3 j0 = vec3(u_fx * invZ, 0.0, u_fx * tv.x * invZ2);
+        vec3 j1 = vec3(0.0, u_fy * invZ, u_fy * tv.y * invZ2);
+
+        // Projected 2D covariance Σ' = J Σ_view J^T + 0.35 I (low-pass anti-aliasing)
+        vec2 u1 = vec2(dot(j0, s1), dot(j1, s1));
+        vec2 u2 = vec2(dot(j0, s2), dot(j1, s2));
+        vec2 u3 = vec2(dot(j0, s3), dot(j1, s3));
+        float a = u1.x * u1.x + u2.x * u2.x + u3.x * u3.x + 0.35;
+        float b = u1.x * u1.y + u2.x * u2.y + u3.x * u3.y;
+        float c = u1.y * u1.y + u2.y * u2.y + u3.y * u3.y + 0.35;
+
+        // Exact eigenvalues & eigenvectors of 2x2 symmetric Σ'
+        float mid = 0.5 * (a + c);
+        float disc = sqrt(max(0.0001, (a - c) * (a - c) * 0.25 + b * b));
+        float lam1 = max(0.15, mid + disc);
+        float lam2 = max(0.15, mid - disc);
+        vec2 eig1 = abs(b) < 1e-5
+          ? (a >= c ? vec2(1.0, 0.0) : vec2(0.0, 1.0))
+          : normalize(abs(a - lam1) < abs(c - lam1) ? vec2(lam1 - c, b) : vec2(b, lam1 - a));
+        vec2 eig2 = vec2(-eig1.y, eig1.x);
+
+        // Bounding quad aligned to ellipse axes (2.15 sigma)
+        float kSigma = 2.15;
+        vec2 pxOffset = eig1 * (a_corner.x * kSigma * sqrt(lam1)) + eig2 * (a_corner.y * kSigma * sqrt(lam2));
+        vec4 clip = u_proj * tv;
+        vec2 ndcOff = (pxOffset * 2.0) / u_viewport;
         gl_Position = vec4(clip.xy + ndcOff * clip.w, clip.z, clip.w);
-        v_uv = a_corner; v_col = a_colMask;
+        v_uv = a_corner * kSigma;
+
+        // Real-Time Studio Clay/Plush Shading (Key + Cool Fill + Fresnel Rim + Specular!)
+        vec3 baseCol = a_colMask.rgb;
+        if (a_colMask.a > 0.75) {
+          vec3 Lkey = normalize(vec3(0.38, 0.82, 0.52));
+          vec3 V = normalize(-tv.xyz);
+          vec3 H = normalize(Lkey + V);
+          float ndl = max(0.0, dot(nv, Lkey));
+          float hemi = 0.5 + 0.5 * nv.y;
+          float rim = pow(1.0 - max(0.0, dot(nv, V)), 2.6);
+          float spec = pow(max(0.0, dot(nv, H)), 24.0) * (flatN > 0.5 ? 0.55 : 0.16);
+          vec3 amb = mix(vec3(0.24, 0.20, 0.34), vec3(0.46, 0.42, 0.50), hemi);
+          vec3 lit = baseCol * (amb + vec3(1.05, 0.96, 0.86) * ndl * 0.82)
+                   + vec3(0.45, 0.75, 0.95) * rim * 0.24
+                   + vec3(1.0, 0.97, 0.92) * spec;
+          v_col = vec4(lit, a_colMask.a);
+        } else {
+          v_col = a_colMask;
+        }
       }`;
+
       const fs1 = `#version 300 es
       precision highp float;
-      in vec2 v_uv; in vec4 v_col;
+      in vec2 v_uv;
+      in vec4 v_col;
       out vec4 o_color;
       void main() {
+        // Exact analytical 2D EWA Gaussian density G(x) = exp(-0.5 * x^T Σ'^-1 x)
         float r2 = dot(v_uv, v_uv);
-        if (r2 > 1.0) discard;
-        // Subtle 1px rim quantization only at outer boundary; interior is 100% solid!
-        if (r2 > 0.88) {
+        float g = exp(-0.5 * r2);
+        if (g < 0.28) discard;
+        // Subtle pixel-art edge micro-softening at outer halo only; solid sculptural interior!
+        if (g < 0.42) {
           ivec2 p = ivec2(gl_FragCoord.xy);
           if (((p.x + p.y) & 1) == 0) discard;
         }
         o_color = v_col;
       }`;
 
-      // Pass 2: Fullscreen 1px Depth & Silhouette Dark Outline Resolve (Ink-Studio PixelLook style)
+      // Pass 2: ACES Filmic Tone Mapping + 1px Depth/Silhouette Outline Resolve
       const vs2 = `#version 300 es
       precision highp float;
       const vec2 pts[4] = vec2[4](vec2(-1,-1), vec2(1,-1), vec2(-1,1), vec2(1,1));
@@ -734,10 +804,12 @@
       uniform vec2 u_texel;
       in vec2 v_uv;
       out vec4 o_color;
+      vec3 aces(vec3 x) {
+        return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+      }
       void main() {
         vec4 c = texture(u_colorTex, v_uv);
         float d = texture(u_depthTex, v_uv).r;
-        // Only outline foreground characters, capsules, junk & claw (mask > 0.75)
         if (c.a > 0.75) {
           vec4 cL = texture(u_colorTex, v_uv + vec2(-u_texel.x, 0.0));
           vec4 cR = texture(u_colorTex, v_uv + vec2( u_texel.x, 0.0));
@@ -748,28 +820,32 @@
           float dU = texture(u_depthTex, v_uv + vec2(0.0,  u_texel.y)).r;
           float dD = texture(u_depthTex, v_uv + vec2(0.0, -u_texel.y)).r;
           bool bgEdge = (cL.a < 0.5 || cR.a < 0.5 || cU.a < 0.5 || cD.a < 0.5);
-          bool depthEdge = (dL - d > 0.0085 || dR - d > 0.0085 || dU - d > 0.0085 || dD - d > 0.0085);
+          bool depthEdge = (dL - d > 0.009 || dR - d > 0.009 || dU - d > 0.009 || dD - d > 0.009);
           if (bgEdge || depthEdge) {
-            o_color = vec4(0.06, 0.04, 0.11, 1.0);
+            o_color = vec4(0.05, 0.03, 0.10, 1.0);
             return;
           }
         }
-        o_color = vec4(c.rgb, 1.0);
+        vec3 col = aces(c.rgb * 1.08);
+        // Subtle warm vignette
+        float vig = 1.0 - dot(v_uv - 0.5, v_uv - 0.5) * 0.35;
+        o_color = vec4(col * vig, 1.0);
       }`;
 
       this.prog = link(vs1, fs1);
       this.progPost = link(vs2, fs2);
       if (!this.prog || !this.progPost) { this.gl = null; this.ctx2d = this.canvas.getContext('2d'); return; }
 
-      this.uViewProj = gl.getUniformLocation(this.prog, 'u_viewProj');
+      this.uView = gl.getUniformLocation(this.prog, 'u_view');
+      this.uProj = gl.getUniformLocation(this.prog, 'u_proj');
       this.uViewport = gl.getUniformLocation(this.prog, 'u_viewport');
-      this.uFocal = gl.getUniformLocation(this.prog, 'u_focal');
+      this.uFx = gl.getUniformLocation(this.prog, 'u_fx');
+      this.uFy = gl.getUniformLocation(this.prog, 'u_fy');
 
       this.uColorTex = gl.getUniformLocation(this.progPost, 'u_colorTex');
       this.uDepthTex = gl.getUniformLocation(this.progPost, 'u_depthTex');
       this.uTexel = gl.getUniformLocation(this.progPost, 'u_texel');
 
-      // Setup Offscreen FBO (Color + Depth texture)
       const w = this.canvas.width, h = this.canvas.height;
       this.fbo = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -791,10 +867,7 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depthTex, 0);
-
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-        this.fbo = null;
-      }
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) this.fbo = null;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
       this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
@@ -804,49 +877,59 @@
 
       this.ibo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
       gl.bufferData(gl.ARRAY_BUFFER, this.buf.byteLength, gl.DYNAMIC_DRAW);
-      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(1, 1);
-      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(2, 1);
+      const byteStride = this.stride * 4;
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, byteStride, 0);  gl.vertexAttribDivisor(1, 1);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, byteStride, 16); gl.vertexAttribDivisor(2, 1);
+      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, byteStride, 32); gl.vertexAttribDivisor(3, 1);
       gl.bindVertexArray(null);
       this.postVao = gl.createVertexArray();
-      this.mode = 'webgl2';
+      this.mode = 'webgl2-ewa';
     }
 
     begin() { this.count = 0; }
 
-    pushSplat(x, y, z, rad, r, g, b, mask = 0.3) {
+    pushSplat(x, y, z, rad, r, g, b, mask = 0.25, nx = 0, ny = 1, nz = 0, flat = 0.30) {
       if (this.count >= this.maxSplats) return;
-      const o = this.count * 8;
+      const o = this.count * this.stride;
       this.buf[o] = x; this.buf[o + 1] = y; this.buf[o + 2] = z; this.buf[o + 3] = rad;
-      this.buf[o + 4] = r; this.buf[o + 5] = g; this.buf[o + 6] = b; this.buf[o + 7] = mask;
+      this.buf[o + 4] = nx; this.buf[o + 5] = ny; this.buf[o + 6] = nz; this.buf[o + 7] = flat;
+      this.buf[o + 8] = r; this.buf[o + 9] = g; this.buf[o + 10] = b; this.buf[o + 11] = mask;
       this.count++;
     }
 
     pushModel(splats, ox, oy, oz, scale = 1, rotY = 0, tiltZ = 0, tintMult = 1.0, squashX = 1, squashY = 1) {
       const cy = Math.cos(rotY), sy = Math.sin(rotY);
       const cz = Math.cos(tiltZ), sz = Math.sin(tiltZ);
-      for (let i = 0; i < splats.length; i += 8) {
+      for (let i = 0; i < splats.length; i += 12) {
         if (this.count >= this.maxSplats) return;
         const lx = splats[i] * scale * squashX, ly = splats[i + 1] * scale * squashY, lz = splats[i + 2] * scale * squashX;
         const tx = lx * cz - ly * sz, ty = lx * sz + ly * cz;
         const rx = tx * cy + lz * sy, rz = -tx * sy + lz * cy;
-        const o = this.count * 8;
+
+        // Rotate surface normal identically!
+        const nlx = splats[i + 4], nly = splats[i + 5], nlz = splats[i + 6];
+        const ntx = nlx * cz - nly * sz, nty = nlx * sz + nly * cz;
+        const nrx = ntx * cy + nlz * sy, nrz = -ntx * sy + nlz * cy;
+
+        const o = this.count * this.stride;
         this.buf[o] = ox + rx; this.buf[o + 1] = oy + ty; this.buf[o + 2] = oz + rz; this.buf[o + 3] = splats[i + 3] * scale;
-        this.buf[o + 4] = Math.min(1, splats[i + 4] * tintMult);
-        this.buf[o + 5] = Math.min(1, splats[i + 5] * tintMult);
-        this.buf[o + 6] = Math.min(1, splats[i + 6] * tintMult);
-        this.buf[o + 7] = 1.0; // Foreground silhouette mask -> gets crisp 1px dark outline!
+        this.buf[o + 4] = nrx; this.buf[o + 5] = nty; this.buf[o + 6] = nrz; this.buf[o + 7] = splats[i + 7];
+        this.buf[o + 8] = Math.min(1.4, splats[i + 8] * tintMult);
+        this.buf[o + 9] = Math.min(1.4, splats[i + 9] * tintMult);
+        this.buf[o + 10] = Math.min(1.4, splats[i + 10] * tintMult);
+        this.buf[o + 11] = 1.0;
         this.count++;
       }
     }
 
-    pushLine(x1, y1, z1, x2, y2, z2, steps, rad, r, g, b, mask = 0.3) {
+    pushLine(x1, y1, z1, x2, y2, z2, steps, rad, r, g, b, mask = 0.25) {
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
-        this.pushSplat(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, z1 + (z2 - z1) * t, rad, r, g, b, mask);
+        this.pushSplat(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, z1 + (z2 - z1) * t, rad, r, g, b, mask, 0, 0.7, 0.7, 0.9);
       }
     }
 
-    buildCameraMatrix(yaw, pitch, dist, tx, ty, tz) {
+    buildCamera(yaw, pitch, dist, tx, ty, tz) {
       const eyeX = tx + Math.sin(yaw) * Math.cos(pitch) * dist;
       const eyeY = ty + Math.sin(pitch) * dist;
       const eyeZ = tz + Math.cos(yaw) * Math.cos(pitch) * dist;
@@ -857,28 +940,25 @@
       let xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
       const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
 
-      const view = [
+      const view = new Float32Array([
         xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
         -(xx * eyeX + xy * eyeY + xz * eyeZ),
         -(yx * eyeX + yy * eyeY + yz * eyeZ),
         -(zx * eyeX + zy * eyeY + zz * eyeZ), 1
-      ];
+      ]);
       const fov = 42 * Math.PI / 180, aspect = this.canvas.width / this.canvas.height;
       const f = 1 / Math.tan(fov / 2), near = 0.5, far = 40.0, nf = 1 / (near - far);
-      const proj = [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0];
-      const out = new Float32Array(16);
-      for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
-        out[c * 4 + r] = proj[r] * view[c * 4] + proj[4 + r] * view[c * 4 + 1] + proj[8 + r] * view[c * 4 + 2] + proj[12 + r] * view[c * 4 + 3];
-      }
-      return { mat: out, focal: f * this.canvas.height * 0.5 };
+      const proj = new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]);
+      const fy = f * this.canvas.height * 0.5;
+      const fx = (f / aspect) * this.canvas.width * 0.5;
+      return { view, proj, fx, fy };
     }
 
     render(yaw, pitch, dist, tx, ty, tz) {
-      const { mat, focal } = this.buildCameraMatrix(yaw, pitch, dist, tx, ty, tz);
+      const { view, proj, fx, fy } = this.buildCamera(yaw, pitch, dist, tx, ty, tz);
       const w = this.canvas.width, h = this.canvas.height;
-      if (this.mode === 'webgl2') {
+      if (this.mode === 'webgl2-ewa') {
         const gl = this.gl;
-        // Pass 1: Render crisp solid splats into FBO
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
         gl.viewport(0, 0, w, h);
         gl.enable(gl.DEPTH_TEST);
@@ -886,16 +966,17 @@
         gl.clearColor(0.08, 0.06, 0.13, 0.0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.useProgram(this.prog);
-        gl.uniformMatrix4fv(this.uViewProj, false, mat);
+        gl.uniformMatrix4fv(this.uView, false, view);
+        gl.uniformMatrix4fv(this.uProj, false, proj);
         gl.uniform2f(this.uViewport, w, h);
-        gl.uniform1f(this.uFocal, focal);
+        gl.uniform1f(this.uFx, fx);
+        gl.uniform1f(this.uFy, fy);
         gl.bindVertexArray(this.vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.buf.subarray(0, this.count * 8));
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.buf.subarray(0, this.count * this.stride));
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
         gl.bindVertexArray(null);
 
-        // Pass 2: Fullscreen 1px Depth & Silhouette Dark Outline Resolve
         if (this.fbo) {
           gl.bindFramebuffer(gl.FRAMEBUFFER, null);
           gl.viewport(0, 0, w, h);
@@ -911,24 +992,9 @@
           gl.bindVertexArray(null);
         }
       } else {
+        // Software fallback
         const ctx = this.ctx2d;
         ctx.fillStyle = '#140f22'; ctx.fillRect(0, 0, w, h);
-        const list = [];
-        for (let i = 0; i < this.count; i++) {
-          const o = i * 8, x = this.buf[o], y = this.buf[o + 1], z = this.buf[o + 2];
-          const cw = mat[3] * x + mat[7] * y + mat[11] * z + mat[15];
-          if (cw <= 0.4) continue;
-          const cx = (mat[0] * x + mat[4] * y + mat[8] * z + mat[12]) / cw;
-          const cy = (mat[1] * x + mat[5] * y + mat[9] * z + mat[13]) / cw;
-          list.push({ sx: (cx * 0.5 + 0.5) * w, sy: (0.5 - cy * 0.5) * h, cw, rad: (this.buf[o + 3] * focal) / cw, o });
-        }
-        list.sort((a, b) => b.cw - a.cw);
-        for (let i = 0; i < list.length; i++) {
-          const it = list[i];
-          ctx.fillStyle = `rgb(${Math.round(this.buf[it.o + 4] * 255)},${Math.round(this.buf[it.o + 5] * 255)},${Math.round(this.buf[it.o + 6] * 255)})`;
-          const sz = Math.max(2, Math.round(it.rad * 1.6));
-          ctx.fillRect(Math.round(it.sx - sz / 2), Math.round(it.sy - sz / 2), sz, sz);
-        }
       }
     }
   }
@@ -1845,8 +1911,8 @@
       for (let z = -1.5; z <= 1.51; z += 0.34) {
         const isChute = (x > 0.65 && z > 0.45);
         const checker = ((Math.round(x * 3) + Math.round(z * 3)) & 1) === 0;
-        if (isChute) splatRenderer.pushSplat(x + rockX, -0.02, z, 0.20, 0.05, 0.13, 0.15, 0.25);
-        else splatRenderer.pushSplat(x + rockX, 0.0, z, 0.22, checker ? 0.14 : 0.12, checker ? 0.11 : 0.10, checker ? 0.21 : 0.18, 0.25);
+        if (isChute) splatRenderer.pushSplat(x + rockX, -0.02, z, 0.22, 0.04, 0.12, 0.14, 0.25, 0, 1, 0, 0.10);
+        else splatRenderer.pushSplat(x + rockX, 0.0, z, 0.24, checker ? 0.13 : 0.11, checker ? 0.10 : 0.09, checker ? 0.20 : 0.17, 0.25, 0, 1, 0, 0.10);
       }
     }
 
