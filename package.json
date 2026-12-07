@@ -1,0 +1,13 @@
+{
+  "name": "clawmancer",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Clawmancer — 3D Pixel-Art Gaussian Splat Claw Machine x Auto-Battler Defense",
+  "scripts": {
+    "dev": "npx serve .",
+    "render:plush": "npx ink-studio render ink-studio-scenes/clawmancer-plushies.js --colored"
+  },
+  "dependencies": {
+    "@shapeshift-labs/ink-studio": "github:siliconjungle/shapeshift-labs-ink-studio"
+  }
+}
