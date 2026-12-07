@@ -18,6 +18,10 @@ signal unit_lock_toggled(uid: int)
 signal absorb_mode_toggled()
 signal absorb_all_pressed(target_uid: int)
 signal evolution_chosen(choice_id: String)
+signal core_chosen(core_id: String)
+signal item_equip_pressed(item_idx: int)
+signal shop_freeze_toggled(item_idx: int)
+signal shop_reroll_pressed()
 
 var lbl_wave: Label
 var lbl_phase: Label
@@ -58,6 +62,12 @@ var _insp_uid := -1
 var evo_overlay: ColorRect
 var evo_title_lbl: Label
 var evo_choices_box: VBoxContainer
+var core_overlay: ColorRect
+var core_choices_box: VBoxContainer
+var core_label: Label
+var item_grid: GridContainer
+var insp_items: Label
+var btn_shop_reroll: Button
 
 var shop_overlay: ColorRect
 var shop_items_box: VBoxContainer
@@ -208,6 +218,15 @@ func _build_ui() -> void:
 	junk_grid = GridContainer.new(); junk_grid.columns = 3
 	sv.add_child(junk_grid)
 
+	var ititle := Label.new(); ititle.text = "장비 주머니 (영웅 선택 후 클릭 장착)"
+	sv.add_child(ititle)
+	item_grid = GridContainer.new(); item_grid.columns = 2
+	sv.add_child(item_grid)
+
+	core_label = Label.new(); core_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	core_label.add_theme_color_override("font_color", Color("#ffd93d"))
+	sv.add_child(core_label)
+
 	syn_label = Label.new(); syn_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	sv.add_child(syn_label)
 
@@ -238,7 +257,9 @@ func _build_ui() -> void:
 	insp_imprint.add_theme_color_override("font_color", Color("#f9a8d4"))
 	insp_branch = Label.new(); insp_branch.autowrap_mode = TextServer.AUTOWRAP_WORD
 	insp_branch.add_theme_color_override("font_color", Color("#fde68a"))
-	iv.add_child(insp_stats); iv.add_child(insp_opts); iv.add_child(insp_imprint); iv.add_child(insp_branch)
+	insp_items = Label.new(); insp_items.autowrap_mode = TextServer.AUTOWRAP_WORD
+	insp_items.add_theme_color_override("font_color", Color("#93c5fd"))
+	iv.add_child(insp_stats); iv.add_child(insp_opts); iv.add_child(insp_imprint); iv.add_child(insp_items); iv.add_child(insp_branch)
 	var arow := HBoxContainer.new()
 	arow.add_theme_constant_override("separation", 6)
 	btn_absorb_one = Button.new(); btn_absorb_one.text = "✂️ 덧접기(흡수)"
@@ -262,7 +283,7 @@ func _build_ui() -> void:
 	var sp := PanelContainer.new()
 	sp.add_theme_stylebox_override("panel", _style_panel(Color("#1b1726"), Color("#f5a623")))
 	sp.set_anchors_preset(Control.PRESET_CENTER)
-	sp.offset_left = -240; sp.offset_right = 240; sp.offset_top = -200; sp.offset_bottom = 200
+	sp.offset_left = -285; sp.offset_right = 285; sp.offset_top = -225; sp.offset_bottom = 225
 	shop_overlay.add_child(sp)
 
 	var shop_v := VBoxContainer.new()
@@ -272,9 +293,16 @@ func _build_ui() -> void:
 	shop_v.add_child(shop_coin_lbl)
 	shop_items_box = VBoxContainer.new()
 	shop_v.add_child(shop_items_box)
+	var sfoot := HBoxContainer.new()
+	sfoot.add_theme_constant_override("separation", 8)
+	btn_shop_reroll = Button.new(); btn_shop_reroll.text = "🔄 상점 리롤 (10🪙)"
+	btn_shop_reroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_shop_reroll.pressed.connect(func(): shop_reroll_pressed.emit())
 	var btn_next := Button.new(); btn_next.text = "다음 웨이브로 →"
+	btn_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_next.pressed.connect(func(): shop_next_pressed.emit())
-	shop_v.add_child(btn_next)
+	sfoot.add_child(btn_shop_reroll); sfoot.add_child(btn_next)
+	shop_v.add_child(sfoot)
 
 	# End Modal Overlay
 	end_overlay = ColorRect.new()
@@ -322,6 +350,31 @@ func _build_ui() -> void:
 	evo_choices_box.add_theme_constant_override("separation", 10)
 	evv.add_child(evo_choices_box)
 
+	# Master Craft Tool (Core) 3-Choice Modal Overlay
+	core_overlay = ColorRect.new()
+	core_overlay.color = Color(0.04, 0.03, 0.09, 0.88)
+	core_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	core_overlay.visible = false
+	add_child(core_overlay)
+
+	var cp := PanelContainer.new()
+	cp.add_theme_stylebox_override("panel", _style_panel(Color("#1e1730"), Color("#4ecdc4")))
+	cp.set_anchors_preset(Control.PRESET_CENTER)
+	cp.offset_left = -280; cp.offset_right = 280; cp.offset_top = -205; cp.offset_bottom = 205
+	core_overlay.add_child(cp)
+
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 10)
+	cp.add_child(cv)
+	var ctitle := Label.new()
+	ctitle.text = "🧰 공방 마스터 도구 (코어) 3택1 — 룰을 비트는 패시브!"
+	ctitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ctitle.add_theme_color_override("font_color", Color("#4ecdc4"))
+	cv.add_child(ctitle)
+	core_choices_box = VBoxContainer.new()
+	core_choices_box.add_theme_constant_override("separation", 10)
+	cv.add_child(core_choices_box)
+
 	_disable_button_focus(self)
 
 func _disable_button_focus(node: Node) -> void:
@@ -346,6 +399,22 @@ func show_evolution(unit_name: String, target_star: int, choices: Array[Dictiona
 
 func hide_evolution() -> void:
 	evo_overlay.visible = false
+
+func show_core_choices(choices: Array[Dictionary]) -> void:
+	core_overlay.visible = true
+	for c in core_choices_box.get_children():
+		c.queue_free()
+	for ch: Dictionary in choices:
+		var btn := Button.new()
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.custom_minimum_size = Vector2(510, 74)
+		btn.text = "%s %s\n%s" % [str(ch["icon"]), str(ch["name"]), str(ch["desc"])]
+		var cid := str(ch["id"])
+		btn.pressed.connect(func(): core_chosen.emit(cid))
+		core_choices_box.add_child(btn)
+
+func hide_core_choices() -> void:
+	core_overlay.visible = false
 
 func show_caption(msg: String) -> void:
 	lbl_caption.text = msg
@@ -425,6 +494,24 @@ func refresh(state: Dictionary) -> void:
 			sparts.append("%s(%d)" % [t, cnt])
 	syn_label.text = "진영: " + (" ".join(sparts) if not sparts.is_empty() else "없음")
 	relic_label.text = "개조/유물: " + (", ".join(state["upgrades"]) if not state["upgrades"].is_empty() else "없음")
+	var c_names: Array[String] = []
+	for cid: String in state.get("cores", []):
+		var cd := GameData.get_core(cid)
+		c_names.append("%s%s" % [str(cd["icon"]), str(cd["name"])])
+	core_label.text = "코어(%d/5): %s" % [c_names.size(), (" ".join(c_names) if not c_names.is_empty() else "없음")]
+
+	for c in item_grid.get_children():
+		c.queue_free()
+	var ibag: Array = state.get("item_bag", [])
+	for i in range(mini(6, ibag.size())):
+		var idf := GameData.get_item(str(ibag[i]))
+		var ib := Button.new()
+		ib.focus_mode = Control.FOCUS_NONE
+		ib.custom_minimum_size = Vector2(118, 30)
+		ib.text = "🔧 " + str(idf["name"])
+		var idx := i
+		ib.pressed.connect(func(): item_equip_pressed.emit(idx))
+		item_grid.add_child(ib)
 
 	var iu: Dictionary = state.get("inspected_unit", {})
 	if iu.is_empty():
@@ -450,6 +537,10 @@ func refresh(state: Dictionary) -> void:
 			var lv := int(im.get("lv", 1))
 			imp_strs.append("[%s Lv.%d]" % [str(im["name"]), lv])
 		insp_imprint.text = "실링(%d): %s" % [imp_strs.size(), (" ".join(imp_strs) if not imp_strs.is_empty() else "없음")]
+		var eq_names: Array[String] = []
+		for iid: String in iu.get("items", []):
+			eq_names.append(str(GameData.get_item(iid)["name"]))
+		insp_items.text = "장비(%d/3): %s" % [eq_names.size(), (", ".join(eq_names) if not eq_names.is_empty() else "없음")]
 		insp_branch.text = GameData.get_branch_preview(str(iu["id"]))
 		var abs_on := bool(state.get("absorb_mode", false))
 		btn_absorb_one.text = "✂️ 대기석 클릭!(취소)" if abs_on else "✂️ 덧접기(흡수)"
@@ -458,20 +549,32 @@ func refresh(state: Dictionary) -> void:
 		btn_absorb_one.disabled = not can_abs
 		btn_absorb_all.disabled = not can_abs
 
-func show_shop(coins: int, offers: Array[Dictionary]) -> void:
+func show_shop(coins: int, offers: Array[Dictionary], reroll_cost: int = 10) -> void:
 	shop_overlay.visible = true
-	shop_coin_lbl.text = "🔧 밤의 공방 — 보유 🪙 %d" % coins
+	shop_coin_lbl.text = "🔧 밤의 공방 — 보유 🪙 %d (❄️ 잠금 시 다음 웨이브 유지)" % coins
+	btn_shop_reroll.text = "🔄 상점 리롤 (%d🪙)" % reroll_cost
+	btn_shop_reroll.disabled = coins < reroll_cost
 	for c in shop_items_box.get_children():
 		c.queue_free()
 	for i in range(offers.size()):
 		var o: Dictionary = offers[i]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
 		var btn := Button.new()
 		btn.focus_mode = Control.FOCUS_NONE
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.text = "%s (%d🪙) — %s" % [o["title"], int(o["cost"]), o["desc"]]
 		btn.disabled = coins < int(o["cost"])
 		var idx := i
 		btn.pressed.connect(func(): shop_buy_pressed.emit(idx))
-		shop_items_box.add_child(btn)
+		var fbtn := Button.new()
+		fbtn.focus_mode = Control.FOCUS_NONE
+		var is_frz := bool(o.get("frozen", false))
+		fbtn.text = "❄️잠금됨" if is_frz else "❄️잠금"
+		fbtn.modulate = Color("#7dd3fc") if is_frz else Color.WHITE
+		fbtn.pressed.connect(func(): shop_freeze_toggled.emit(idx))
+		row.add_child(btn); row.add_child(fbtn)
+		shop_items_box.add_child(row)
 
 func hide_shop() -> void:
 	shop_overlay.visible = false

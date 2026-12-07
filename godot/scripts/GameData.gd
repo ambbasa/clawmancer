@@ -310,3 +310,45 @@ static func get_branch_preview(unit_id: String) -> String:
 	if not b3.is_empty():
 		return "3성 금박 화지 각성 가능"
 	return "최종 금박 전개도"
+
+# Master Craft Tools / Cores (12 Rule-Bending Slotbound-style Cores, max 5 slots)
+const CORES: Array[Dictionary] = [
+	{"id": "devour_heart", "name": "포식의 풀통", "icon": "🍯", "desc": "덧접기 시 주력 영웅 HP +45 · DPS +4 영구 증가"},
+	{"id": "lone_crown", "name": "고독한 금관", "icon": "👑", "desc": "전장 아군 3기 이하 시 최종 피해 +75% · 흡혈 +12%"},
+	{"id": "magnet_coil", "name": "자석 자", "icon": "🧲", "desc": "집게 마찰력 +35% · 레어/에픽 경품 비중 증가"},
+	{"id": "golden_gear", "name": "황금 톱니", "icon": "⚙️", "desc": "웨이브 클리어 시 보유 코인 10당 이자 +2🪙 (최대 +10)"},
+	{"id": "prism_resonance", "name": "홀로그램 공명", "icon": "🌈", "desc": "활성 진영 시너지(2단+) 1개당 공속 +14% · 피해 +12%"},
+	{"id": "alchemy_bin", "name": "연금술 공방", "icon": "🧪", "desc": "잡동사니 덧대기 시 45% 확률로 희귀 실링(각인) 추가"},
+	{"id": "double_fold", "name": "이중 접기 도면", "icon": "📐", "desc": "모든 덧접기 XP 획득량 +40% 증가"},
+	{"id": "wax_master", "name": "마스터 왁스 인장", "icon": "🏵️", "desc": "아군 전원 치명타 확률 +15% · 치명타 피해 +35%"},
+	{"id": "paper_fortress", "name": "골판지 요새", "icon": "🛡️", "desc": "전투 시작 시 아군 전원 최대 HP의 25% 보호막 획득"},
+	{"id": "scissor_frenzy", "name": "광란의 재단가위", "icon": "✂️", "desc": "적 처치 시 아군 전원 2.5초간 공격속도 가속"},
+	{"id": "discount_coupon", "name": "공방 단골 쿠폰", "icon": "🎟️", "desc": "상점 모든 상품 25% 할인 · 통 리롤 20→10🪙"},
+	{"id": "safety_net", "name": "쿠션 매트", "icon": "🧸", "desc": "뽑기 실패 시 환급 3→10🪙 · 실패 시 토크 +20% 보정"},
+]
+
+# Unit Equipment Items (10 zero-trap items, 3 slots per unit, auto-returned on Fold-Merge!)
+const ITEMS: Array[Dictionary] = [
+	{"id": "craft_knife", "name": "예리한 공예칼", "cost": 22, "desc": "DPS +14 · 치명 +10%", "dps": 14, "crit": 0.10},
+	{"id": "gold_tape", "name": "금박 마스킹테이프", "cost": 22, "desc": "HP +180 · 방어 +8", "hp": 180, "armor": 8},
+	{"id": "paper_wings", "name": "종이 날개", "cost": 24, "desc": "공속 +25%", "aspd": 0.25},
+	{"id": "red_ink", "name": "붉은 만년필 잉크", "cost": 26, "desc": "흡혈 +12% · DPS +8", "lifesteal": 0.12, "dps": 8},
+	{"id": "brass_compass", "name": "황동 컴퍼스", "cost": 24, "desc": "쿨감 +20% · 치명피해 +40%", "cdr": 0.20, "crit_dmg": 0.40},
+	{"id": "thick_board", "name": "두꺼운 하드보드지", "cost": 24, "desc": "개전실드 +220 · HP +120", "shield": 220, "hp": 120},
+	{"id": "glue_stick", "name": "강력 딱풀", "cost": 20, "desc": "덧접기 XP +35% · HP +100", "xp_gain": 35, "hp": 100},
+	{"id": "origami_star", "name": "별빛 색종이", "cost": 28, "desc": "HP +120 · DPS +12 · 공속 +12%", "hp": 120, "dps": 12, "aspd": 0.12},
+	{"id": "staple_clip", "name": "강철 스테이플", "cost": 22, "desc": "방어 +12 · DPS +10", "armor": 12, "dps": 10},
+	{"id": "lucky_stamp", "name": "행운의 우표", "cost": 26, "desc": "치명 +15% · DPS +8", "crit": 0.15, "dps": 8},
+]
+
+static func get_core(core_id: String) -> Dictionary:
+	for c: Dictionary in CORES:
+		if str(c["id"]) == core_id:
+			return c
+	return CORES[0]
+
+static func get_item(item_id: String) -> Dictionary:
+	for it: Dictionary in ITEMS:
+		if str(it["id"]) == item_id:
+			return it
+	return ITEMS[0]

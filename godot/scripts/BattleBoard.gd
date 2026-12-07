@@ -40,6 +40,7 @@ var current_wave := 1
 var next_uid := 1
 
 var reduce_flash := false
+var active_cores: Array[String] = []
 
 var _pixel_font: Font
 var _shared_particle_mesh: BoxMesh
@@ -588,6 +589,8 @@ func start_wave(wave_num: int, syn_counts: Dictionary) -> void:
 		var init_sh := int(u.get("start_shield", 0)) + light_shield
 		if _has_imprint(u, "aegis_start"):
 			init_sh += int(round(float(mhp) * 0.22))
+		if active_cores.has("paper_fortress"):
+			init_sh += int(round(float(mhp) * 0.25))
 		u["shield"] = init_sh
 		u["wave_bonus_dps"] = 0
 		u["taunt_t"] = 0.0
@@ -737,7 +740,8 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 		if _has_imprint(attacker, "executioner") and float(target["hp"]) <= float(target["max_hp"]) * 0.35:
 			final_dmg = int(round(float(final_dmg) * 1.35))
 		var vamp_lv := _imprint_lv(attacker, "vampire")
-		var ls := float(attacker.get("lifesteal", 0.0)) + (0.05 + 0.05 * float(vamp_lv) if vamp_lv > 0 else 0.0)
+		var lone_on := active_cores.has("lone_crown") and board_units.size() <= 3
+		var ls := float(attacker.get("lifesteal", 0.0)) + (0.05 + 0.05 * float(vamp_lv) if vamp_lv > 0 else 0.0) + (0.12 if lone_on else 0.0)
 		if ls > 0.0 and int(attacker.get("hp", 0)) > 0:
 			var heal := maxi(1, int(round(float(final_dmg) * ls)))
 			attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + heal)
@@ -768,6 +772,10 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 		feedback_requested.emit("small", pos, "hit")
 
 	if was_alive and int(target["hp"]) <= 0 and not attacker.is_empty():
+		if active_cores.has("scissor_frenzy"):
+			for au: Dictionary in board_units:
+				if int(au["hp"]) > 0:
+					au["buff_t"] = maxf(float(au.get("buff_t", 0.0)), 2.5)
 		if _has_imprint(attacker, "soul_harvest"):
 			attacker["wave_bonus_dps"] = int(attacker.get("wave_bonus_dps", 0)) + 3
 		if _has_imprint(attacker, "gold_touch") and randf() < 0.35:
@@ -809,6 +817,16 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 	var mag_syn := 1.45 if syn.get("화염", 0) >= 4 else (1.28 if syn.get("화염", 0) >= 3 else (1.14 if syn.get("화염", 0) >= 2 else 1.0))
 	var crit_syn := 0.20 if syn.get("암흑", 0) >= 3 else (0.10 if syn.get("암흑", 0) >= 2 else 0.0)
 	var frost_slow := 0.72 if syn.get("빙결", 0) >= 3 else (0.85 if syn.get("빙결", 0) >= 2 else 1.0)
+	var core_dmg_mult := 1.75 if (active_cores.has("lone_crown") and board_units.size() <= 3) else 1.0
+	var core_crit_add := 0.15 if active_cores.has("wax_master") else 0.0
+	var core_crit_dmg_add := 0.35 if active_cores.has("wax_master") else 0.0
+	if active_cores.has("prism_resonance"):
+		var active_syn_n := 0
+		for k in syn.keys():
+			if int(syn[k]) >= 2:
+				active_syn_n += 1
+		atk_syn *= (1.0 + 0.14 * float(active_syn_n))
+		core_dmg_mult *= (1.0 + 0.12 * float(active_syn_n))
 
 	var alive: Array[Dictionary] = []
 	for u in board_units:
@@ -869,11 +887,12 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			if is_instance_valid(u.get("node")):
 				u["node"].get_node("Hinge").rotation.z = -0.24
 			_trigger_attack_anim(u)
-			var crit_ch := float(u.get("crit_chance", 0.10)) + crit_syn + (0.08 if int(u["star"]) >= 2 else 0.0)
+			var crit_ch := float(u.get("crit_chance", 0.10)) + crit_syn + core_crit_add + (0.08 if int(u["star"]) >= 2 else 0.0)
 			var is_crit := randf() < crit_ch
 			var eff_dps := float(u["dps"]) + float(u.get("wave_bonus_dps", 0))
-			var base_dmg := eff_dps * mag_syn
-			var dmg := int(round(base_dmg * (float(u.get("crit_mult", 1.55)) if is_crit else 1.0)))
+			var base_dmg := eff_dps * mag_syn * core_dmg_mult
+			var crit_m := float(u.get("crit_mult", 1.55)) + core_crit_dmg_add
+			var dmg := int(round(base_dmg * (crit_m if is_crit else 1.0)))
 			if float(u["range"]) <= 1.85:
 				_apply_damage_to_enemy(tgt, dmg, is_crit, false, u, targets)
 			else:

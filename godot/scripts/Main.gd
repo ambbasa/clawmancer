@@ -17,6 +17,11 @@ var coins := 45
 var claw_lv := 1
 var mods: Array[String] = []
 var relics: Array[String] = []
+var cores: Array[String] = []
+var item_bag: Array[String] = []
+var frozen_offers: Array[Dictionary] = []
+var fail_torque_bonus := 0.0
+var _pending_shop_after_core := false
 var special_tags: Array[String] = []
 var speed_mult := 1.0
 var warranty_used := false
@@ -258,15 +263,20 @@ func _setup_nodes() -> void:
 	hud.absorb_mode_toggled.connect(_on_absorb_mode_toggled)
 	hud.absorb_all_pressed.connect(_on_absorb_all_pressed)
 	hud.evolution_chosen.connect(_on_evolution_chosen)
+	hud.core_chosen.connect(_on_core_chosen)
+	hud.item_equip_pressed.connect(_on_item_equip_pressed)
+	hud.shop_freeze_toggled.connect(_on_shop_freeze_toggled)
+	hud.shop_reroll_pressed.connect(_on_shop_reroll)
 	add_child(hud)
 
 func _get_claw_torque() -> float:
 	return float(GameData.CLAW_LEVELS[clampi(claw_lv - 1, 0, 4)]["torque"])
 
 func _sync_claw_stats() -> void:
-	var fric := 2.35 if mods.has("rubber") else 1.45
+	var fric := (2.35 if mods.has("rubber") else 1.45) * (1.35 if cores.has("magnet_coil") else 1.0)
+	var tq := _get_claw_torque() * (1.0 + fail_torque_bonus)
 	claw_rig.set_claw_config({
-		"torque": _get_claw_torque(),
+		"torque": tq,
 		"friction": fric,
 		"spd_mult": 1.0,
 		"laser": mods.has("laser"),
@@ -319,7 +329,7 @@ func _create_unit(unit_id: String, star: int = 1) -> Dictionary:
 		"tags": d["tags"], "armor": armor, "atk_spd": atk_spd,
 		"crit_chance": crit_ch, "crit_mult": crit_m, "lifesteal": lifesteal,
 		"cdr": cdr, "start_shield": start_sh,
-		"random_stats": rstats, "imprints": [imp],
+		"random_stats": rstats, "imprints": [imp], "items": [],
 		"xp": 0, "xp_next": 80 if star == 2 else 30, "locked": false,
 		"col": -1, "row": -1, "x": 2.2, "z": 0.0, "home_x": 2.2, "home_z": 0.0,
 		"atk_t": 0.0, "skill_t": float(d["cd"]) * 0.5,
@@ -334,7 +344,11 @@ func _start_new_run() -> void:
 	absorb_mode = false
 	pending_evo_uid = -1
 	wave = 1; shop_hp = 3; coins = 45; claw_lv = 1
-	mods.clear(); relics.clear(); bench.clear(); junk_bag.clear()
+	mods.clear(); relics.clear(); cores.clear(); item_bag.clear(); frozen_offers.clear(); bench.clear(); junk_bag.clear()
+	fail_torque_bonus = 0.0
+	_pending_shop_after_core = false
+	hud.hide_core_choices()
+	battle_board.active_cores = cores
 	battle_board.board_units.clear()
 	warranty_used = false
 	Engine.time_scale = 1.0
@@ -355,6 +369,7 @@ func _start_new_run() -> void:
 	battle_board.board_units.append(starter)
 	battle_board.rebuild_unit_meshes()
 	_start_claw_phase()
+	_open_core_selection(false)
 
 func _build_bin_specs() -> Array[Dictionary]:
 	var specs: Array[Dictionary] = []
@@ -368,7 +383,7 @@ func _build_bin_specs() -> Array[Dictionary]:
 		var jd: Dictionary = GameData.JUNK_TYPES[jk]
 		specs.append({"kind": "junk", "shape_type": "junk", "junk_id": jk, "mass": jd["mass"], "friction": jd["friction"], "layer_group": 0})
 
-	var rare_n := 5 if wave <= 2 else 6
+	var rare_n := (7 if wave <= 2 else 8) if cores.has("magnet_coil") else (5 if wave <= 2 else 6)
 	for _i in range(rare_n):
 		var u: Dictionary = rares[randi() % rares.size()]
 		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "rare", "mass": 0.95, "friction": 0.48, "is_merge": false, "layer_group": 0})
@@ -452,9 +467,17 @@ func _on_prize_collected(sp: Dictionary) -> void:
 
 func _on_grab_finished(collected_any: bool) -> void:
 	if not collected_any:
-		coins += 3
+		var refund := 10 if cores.has("safety_net") else 3
+		coins += refund
+		if cores.has("safety_net"):
+			fail_torque_bonus = minf(0.40, fail_torque_bonus + 0.20)
+			_sync_claw_stats()
 		audio.sfx_fail()
-		hud.show_caption("아쉽게 미끄러짐! (+3🪙)")
+		hud.show_caption("아쉽게 미끄러짐! (+%d🪙)" % refund)
+	else:
+		if fail_torque_bonus > 0.0:
+			fail_torque_bonus = 0.0
+			_sync_claw_stats()
 	if overtime_active or aim_timer <= 0.0:
 		_finish_claw_phase()
 	_refresh_hud()
@@ -570,31 +593,130 @@ func _on_wave_cleared(is_final_boss: bool) -> void:
 		phase = "victory"
 		hud.show_end(true, wave)
 		return
-	coins += 25 + 5 * wave
+	var interest := mini(10, int(coins / 10) * 2) if cores.has("golden_gear") else 0
+	coins += 25 + 5 * wave + interest
 	audio.sfx_coin()
-	_open_shop()
+	if interest > 0:
+		hud.show_caption("⚙️ 황금 톱니 이자 +%d🪙!" % interest)
+	if (wave == 2 or wave == 4) and cores.size() < 5:
+		_open_core_selection(true)
+	else:
+		_open_shop(true)
 
-func _open_shop() -> void:
-	phase = "shop"
-	shop_offers.clear()
-	if claw_lv < 5:
-		var nl: Dictionary = GameData.CLAW_LEVELS[claw_lv]
-		shop_offers.append({"type": "claw", "title": "집게 솔레노이드 Lv.%d" % int(nl["lv"]), "desc": "VR1 닫힘 토크 %.1f로 강화" % float(nl["torque"]), "cost": int(nl["cost"])})
-	var am := GameData.CLAW_MODS.filter(func(m): return not mods.has(m["id"]))
-	am.shuffle()
-	var mod_slots := mini(2, am.size())
-	if mods.size() < 5:
-		for i in range(mod_slots):
-			var m: Dictionary = am[i]
-			shop_offers.append({"type": "mod", "id": m["id"], "title": "🔧 " + m["name"], "desc": m["desc"], "cost": int(m["cost"])})
-	var ar := GameData.RELICS.filter(func(r): return not relics.has(r["id"]))
-	if not ar.is_empty():
-		var r: Dictionary = ar[randi() % ar.size()]
-		shop_offers.append({"type": "relic", "id": r["id"], "title": "✨ " + r["name"], "desc": r["desc"], "cost": int(r["cost"])})
-	var uo: Dictionary = GameData.UNITS[randi() % GameData.UNITS.size()]
-	shop_offers.append({"type": "unit", "id": uo["id"], "title": "📖 특가 영웅: " + uo["name"], "desc": "즉시 대기석 영입", "cost": 18})
-	hud.show_shop(coins, shop_offers)
+func _shop_price(base_cost: int) -> int:
+	return maxi(5, int(round(float(base_cost) * (0.75 if cores.has("discount_coupon") else 1.0))))
+
+func _open_core_selection(open_shop_after: bool) -> void:
+	_pending_shop_after_core = open_shop_after
+	var avail: Array[Dictionary] = []
+	for c: Dictionary in GameData.CORES:
+		if not cores.has(str(c["id"])):
+			avail.append(c)
+	avail.shuffle()
+	var picks: Array[Dictionary] = []
+	for i in range(mini(3, avail.size())):
+		picks.append(avail[i])
+	if picks.is_empty():
+		if open_shop_after:
+			_open_shop(true)
+		return
+	hud.show_core_choices(picks)
+
+func _on_core_chosen(core_id: String) -> void:
+	hud.hide_core_choices()
+	if not cores.has(core_id) and cores.size() < 5:
+		cores.append(core_id)
+	battle_board.active_cores = cores
+	_sync_claw_stats()
+	audio.sfx_merge()
+	var cd := GameData.get_core(core_id)
+	hud.show_caption("🧰 코어 장착: %s %s!" % [str(cd["icon"]), str(cd["name"])])
+	if _pending_shop_after_core:
+		_pending_shop_after_core = false
+		_open_shop(true)
+	else:
+		_refresh_hud()
+
+func _on_item_equip_pressed(item_idx: int) -> void:
+	if item_idx < 0 or item_idx >= item_bag.size():
+		return
+	var target := _find_unit_by_uid(inspected_uid)
+	if target.is_empty():
+		hud.show_caption("장비를 장착할 영웅을 먼저 선택하세요!")
+		return
+	var eqs: Array = target.get("items", [])
+	if eqs.size() >= 3:
+		hud.show_caption("이 영웅의 장비 슬롯(3/3)이 가득 찼습니다!")
+		return
+	var iid: String = item_bag.pop_at(item_idx)
+	eqs.append(iid)
+	target["items"] = eqs
+	var idf := GameData.get_item(iid)
+	target["max_hp"] = int(target["max_hp"]) + int(idf.get("hp", 0))
+	target["hp"] = int(target["max_hp"])
+	target["dps"] = int(target["dps"]) + int(idf.get("dps", 0))
+	target["armor"] = int(target.get("armor", 0)) + int(idf.get("armor", 0))
+	target["atk_spd"] = float(target.get("atk_spd", 1.0)) + float(idf.get("aspd", 0.0))
+	target["crit_chance"] = float(target.get("crit_chance", 0.10)) + float(idf.get("crit", 0.0))
+	target["crit_mult"] = float(target.get("crit_mult", 1.55)) + float(idf.get("crit_dmg", 0.0))
+	target["lifesteal"] = float(target.get("lifesteal", 0.0)) + float(idf.get("lifesteal", 0.0))
+	target["cdr"] = minf(0.55, float(target.get("cdr", 0.0)) + float(idf.get("cdr", 0.0)))
+	target["start_shield"] = int(target.get("start_shield", 0)) + int(idf.get("shield", 0))
+	audio.sfx_pop()
+	if battle_board.board_units.has(target):
+		var tpos := Vector3(float(target["x"]), 0.55, float(target["z"]))
+		battle_board.spawn_damage_popup(tpos, "🔧 %s!" % str(idf["name"]), Color("#93c5fd"), false)
+		target["sq_scale"] = Vector3(1.22, 0.80, 1.0)
+	hud.show_caption("🔧 %s에게 [%s] 장착!" % [str(target["name"]), str(idf["name"])])
 	_refresh_hud()
+
+func _open_shop(regenerate: bool = true) -> void:
+	phase = "shop"
+	if regenerate:
+		var kept: Array[Dictionary] = []
+		for fo: Dictionary in frozen_offers:
+			kept.append(fo)
+		frozen_offers.clear()
+		shop_offers = kept
+		if shop_offers.size() < 5 and claw_lv < 5:
+			var nl: Dictionary = GameData.CLAW_LEVELS[claw_lv]
+			shop_offers.append({"type": "claw", "title": "집게 솔레노이드 Lv.%d" % int(nl["lv"]), "desc": "닫힘 토크 %.1f로 강화" % float(nl["torque"]), "cost": _shop_price(int(nl["cost"])), "frozen": false})
+		var am := GameData.CLAW_MODS.filter(func(m): return not mods.has(m["id"]))
+		am.shuffle()
+		if shop_offers.size() < 5 and not am.is_empty() and mods.size() < 5:
+			var m: Dictionary = am[0]
+			shop_offers.append({"type": "mod", "id": m["id"], "title": "🔧 " + m["name"], "desc": m["desc"], "cost": _shop_price(int(m["cost"])), "frozen": false})
+		var it_pool := GameData.ITEMS.duplicate()
+		it_pool.shuffle()
+		var it_i := 0
+		while shop_offers.size() < 4 and it_i < it_pool.size():
+			var it: Dictionary = it_pool[it_i]
+			it_i += 1
+			shop_offers.append({"type": "item", "id": it["id"], "title": "🎒 장비: " + it["name"], "desc": it["desc"], "cost": _shop_price(int(it["cost"])), "frozen": false})
+		if shop_offers.size() < 5:
+			var uo: Dictionary = GameData.UNITS[randi() % GameData.UNITS.size()]
+			shop_offers.append({"type": "unit", "id": uo["id"], "title": "📦 특가 영웅: " + uo["name"], "desc": "즉시 대기석 영입", "cost": _shop_price(18), "frozen": false})
+	hud.show_shop(coins, shop_offers, _shop_price(10))
+	_refresh_hud()
+
+func _on_shop_freeze_toggled(idx: int) -> void:
+	if idx < 0 or idx >= shop_offers.size():
+		return
+	shop_offers[idx]["frozen"] = not bool(shop_offers[idx].get("frozen", false))
+	audio.sfx_joystick_click()
+	hud.show_shop(coins, shop_offers, _shop_price(10))
+
+func _on_shop_reroll() -> void:
+	var rcost := _shop_price(10)
+	if coins < rcost:
+		return
+	coins -= rcost
+	frozen_offers.clear()
+	for o: Dictionary in shop_offers:
+		if bool(o.get("frozen", false)):
+			frozen_offers.append(o)
+	audio.sfx_pop()
+	_open_shop(true)
 
 func _on_shop_buy(idx: int) -> void:
 	if idx < 0 or idx >= shop_offers.size():
@@ -607,10 +729,16 @@ func _on_shop_buy(idx: int) -> void:
 		"claw": claw_lv += 1; audio.sfx_merge()
 		"mod": mods.append(o["id"]); audio.sfx_coin()
 		"relic": relics.append(o["id"]); audio.sfx_coin()
+		"item": item_bag.append(o["id"]); audio.sfx_coin()
 		"unit": _add_to_bench(o["id"], 1); audio.sfx_pop()
-	_open_shop()
+	shop_offers.remove_at(idx)
+	_open_shop(false)
 
 func _on_shop_next() -> void:
+	frozen_offers.clear()
+	for o: Dictionary in shop_offers:
+		if bool(o.get("frozen", false)):
+			frozen_offers.append(o)
 	hud.hide_shop()
 	wave += 1
 	_start_claw_phase()
@@ -633,9 +761,10 @@ func _trigger_shake() -> void:
 	_refresh_hud()
 
 func _trigger_reroll() -> void:
-	if coins < 20 or phase != "claw":
+	var cost := 10 if cores.has("discount_coupon") else 20
+	if coins < cost or phase != "claw":
 		return
-	coins -= 20
+	coins -= cost
 	audio.sfx_pop()
 	claw_rig.populate_bin(_build_bin_specs(), true)
 	_refresh_hud()
@@ -668,10 +797,12 @@ func _on_absorb_mode_toggled() -> void:
 	_refresh_hud()
 
 func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
-	var xp_bonus := 1.0
+	var xp_bonus := 1.40 if cores.has("double_fold") else 1.0
 	for rs: Dictionary in target.get("random_stats", []):
 		if str(rs["id"]) == "xp_gain":
 			xp_bonus += float(rs["val"]) * 0.01
+	for iid: String in target.get("items", []):
+		xp_bonus += float(GameData.get_item(iid).get("xp_gain", 0)) * 0.01
 	var gain := maxi(1, int(round(float(raw_xp) * xp_bonus)))
 	target["xp"] = int(target.get("xp", 0)) + gain
 	var tpos := Vector3(float(target.get("x", 1.8)), 0.50, float(target.get("z", 0.0)))
@@ -731,6 +862,14 @@ func _absorb_sacrifice(target: Dictionary, sac: Dictionary) -> bool:
 		return false
 	bench.erase(sac)
 	battle_board.board_units.erase(sac)
+	# Auto-return equipped items from sacrificed unit (zero loss!)
+	for eq_id: String in sac.get("items", []):
+		item_bag.append(eq_id)
+	sac["items"] = []
+	if cores.has("devour_heart"):
+		target["max_hp"] = int(target["max_hp"]) + 45
+		target["hp"] = int(target["max_hp"])
+		target["dps"] = int(target["dps"]) + 4
 	var same_fam := str(target.get("family", "")) == str(sac.get("family", ""))
 	var base_xp := 35 if int(sac["star"]) >= 2 else (15 if same_fam else 10)
 	var imp_msg := _inherit_imprints(target, sac)
@@ -755,6 +894,13 @@ func _on_absorb_all_pressed(target_uid: int) -> void:
 	var last_imp := ""
 	for s: Dictionary in sacs:
 		bench.erase(s)
+		for eq_id: String in s.get("items", []):
+			item_bag.append(eq_id)
+		s["items"] = []
+		if cores.has("devour_heart"):
+			target["max_hp"] = int(target["max_hp"]) + 45
+			target["hp"] = int(target["max_hp"])
+			target["dps"] = int(target["dps"]) + 4
 		var same_fam := str(target.get("family", "")) == str(s.get("family", ""))
 		total_xp += 15 if same_fam else 10
 		var im := _inherit_imprints(target, s)
@@ -917,7 +1063,7 @@ func _toggle_mute() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
 		var in_claw := (phase == "claw" or phase == "emergency_claw")
-		if in_claw and not hud.shop_overlay.visible and not hud.evo_overlay.visible and not hud.end_overlay.visible:
+		if in_claw and not hud.shop_overlay.visible and not hud.evo_overlay.visible and not hud.core_overlay.visible and not hud.end_overlay.visible:
 			get_viewport().set_input_as_handled()
 			if tilt_lock_timer <= 0.0 and not overtime_active:
 				if claw_rig.request_drop_or_brake():
@@ -1029,6 +1175,11 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 			"can": existing["armor"] = int(existing["armor"]) + 4
 			"rubberduck": existing["atk_spd"] = float(existing["atk_spd"]) + 0.06
 		existing["pop_angle"] = -0.6
+		if cores.has("alchemy_bin") and randf() < 0.45:
+			var bonus_imp := GameData.roll_imprint("rare")
+			var im_msg := _inherit_imprints(existing, {"imprints": [bonus_imp]})
+			if im_msg != "":
+				hud.show_caption("🧪 연금술 공방 발동! %s" % im_msg)
 		_grant_xp_and_check_evo(existing, 6)
 		hud.show_caption("✂️ 덧대기! %s에게 %s!" % [existing["name"], GameData.JUNK_TYPES[jk]["stat_text"]])
 		_refresh_hud()
@@ -1205,5 +1356,5 @@ func _refresh_hud() -> void:
 		"bench": bench, "junk_bag": junk_bag,
 		"selected_bench_uid": selected_bench_uid, "selected_junk_idx": selected_junk_idx,
 		"syn_counts": _get_synergy_counts(), "upgrades": ups,
-		"inspected_unit": _find_unit_by_uid(inspected_uid), "absorb_mode": absorb_mode
+		"inspected_unit": _find_unit_by_uid(inspected_uid), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag
 	})
