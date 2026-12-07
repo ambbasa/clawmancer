@@ -367,22 +367,55 @@ func spawn_prize_box(sp: Dictionary, idx: int, high_drop: bool = false) -> void:
 	mi.mesh = bm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
-	var mat := StandardMaterial3D.new()
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	mat.roughness = 0.72
-	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	# Clean themed cardboard body (no stretched character texture on side/top faces!)
+	var body_mat := StandardMaterial3D.new()
+	body_mat.roughness = 0.78
+	body_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	body_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+	var front_tex: Texture2D
 	if sp["kind"] == "unit":
-		mat.albedo_texture = PixelHeroArt.get_box_front_texture(sp["unit_id"], bool(sp.get("is_merge", false)))
+		var ud := GameData.get_unit(sp["unit_id"])
+		body_mat.albedo_color = Color(ud["pal"]["cape"])
+		front_tex = PixelHeroArt.get_box_front_texture(sp["unit_id"], bool(sp.get("is_merge", false)))
 	elif sp["kind"] == "capsule":
 		var bg := "#e5961c" if sp.get("rarity") == "legendary" else "#7b4bb7"
-		mat.albedo_texture = PixelHeroArt.get_special_box_texture(sp.get("rarity", "rare"), bg, "#ffd93d")
+		body_mat.albedo_color = Color(bg)
+		front_tex = PixelHeroArt.get_special_box_texture(sp.get("rarity", "rare"), bg, "#ffd93d")
 	elif sp["kind"] == "tag_hazard":
-		mat.albedo_texture = PixelHeroArt.get_special_box_texture("hazard", "#c92a2a", "#ffd93d")
+		body_mat.albedo_color = Color("#c92a2a")
+		front_tex = PixelHeroArt.get_special_box_texture("hazard", "#c92a2a", "#ffd93d")
 	else:
-		mat.albedo_texture = PixelHeroArt.get_special_box_texture(sp.get("junk_id", "rock"), "#5a5366", "#ffd93d")
-	mi.material_override = mat
+		body_mat.albedo_color = Color("#5a5366")
+		front_tex = PixelHeroArt.get_special_box_texture(sp.get("junk_id", "rock"), "#5a5366", "#ffd93d")
+
+	mi.material_override = body_mat
 	rb.add_child(mi)
+
+	# Crisp Front & Back Display Window Quads (+Z and -Z faces)
+	var win_mat := StandardMaterial3D.new()
+	win_mat.albedo_texture = front_tex
+	win_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	win_mat.roughness = 0.45
+	win_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	win_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var qm := QuadMesh.new()
+	qm.size = Vector2(size.x * 0.90, size.y * 0.90)
+
+	var front_quad := MeshInstance3D.new()
+	front_quad.mesh = qm
+	front_quad.material_override = win_mat
+	front_quad.position = Vector3(0, 0, size.z * 0.5 + 0.002)
+	front_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rb.add_child(front_quad)
+
+	var back_quad := MeshInstance3D.new()
+	back_quad.mesh = qm
+	back_quad.material_override = win_mat
+	back_quad.position = Vector3(0, 0, -size.z * 0.5 - 0.002)
+	back_quad.rotation.y = PI
+	back_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rb.add_child(back_quad)
 
 	# Natural piled spawn positions (avoiding the front-right chute!)
 	var rx := randf_range(-1.18, 1.05)
