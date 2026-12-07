@@ -250,11 +250,11 @@ func _build_cabinet() -> void:
 
 	cable_mesh = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 0.018
-	cm.bottom_radius = 0.018
+	cm.top_radius = 0.006
+	cm.bottom_radius = 0.006
 	cm.height = 1.0
 	cable_mesh.mesh = cm
-	cable_mesh.material_override = _make_std_mat(Color("#e2e8f0"), 0.25, 0.75)
+	cable_mesh.material_override = _make_std_mat(Color("#525b6b"), 0.3, 0.75)
 	cabinet_visual.add_child(cable_mesh)
 
 	laser_beam = MeshInstance3D.new()
@@ -504,6 +504,8 @@ func request_drop_or_brake() -> bool:
 		_vr2_switched = false
 		collected_this_drop = false
 		trolley_vel = Vector3.ZERO
+		if claw_hub:
+			claw_hub.linear_velocity.y = minf(claw_hub.linear_velocity.y, -1.6)
 		return true
 	elif claw_state == "descending" and has_drop_brake and _descend_elapsed >= 0.14:
 		_enter_closing_state()
@@ -960,7 +962,7 @@ func _apply_cable_pendulum(delta: float) -> float:
 		var stretch := dist - cable_len
 		var rel_vel := claw_hub.linear_velocity - trolley_vel
 		var radial_vel := rel_vel.dot(dir)
-		var k_spring := 290.0
+		var k_spring := 340.0
 		var c_damp := 26.0 if has_damper else (14.0 if has_swivel else 19.0)
 		var force_mag := maxf(0.0, stretch * k_spring + radial_vel * c_damp)
 		var force := -dir * minf(force_mag, 180.0)
@@ -1032,14 +1034,14 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 			move_ratio = clampf(Vector2(trolley_vel.x, trolley_vel.z).length() / 3.1, 0.0, 1.0)
 		"descending":
 			_descend_elapsed += delta
-			cable_len = minf(MAX_CABLE_LEN, cable_len + 2.65 * delta)
+			cable_len = minf(MAX_CABLE_LEN, cable_len + 2.35 * delta)
 			winch_ratio = 0.85
 			var dist := _apply_cable_pendulum(delta)
-			if cable_len > dist + 0.09:
+			if _descend_elapsed >= 0.22 and cable_len > dist + 0.14 and claw_hub.linear_velocity.y > -0.45:
 				_slack_timer += delta
 			else:
 				_slack_timer = 0.0
-			var hit_contact := _descend_elapsed >= 0.12 and _any_claw_contact()
+			var hit_contact := _descend_elapsed >= 0.22 and claw_hub.position.y < CEILING_Y - 0.45 and _any_claw_contact()
 			var reached_bottom := cable_len >= MAX_CABLE_LEN - 0.01 or claw_hub.position.y <= 0.60
 			if _slack_timer >= 0.045 or hit_contact or reached_bottom:
 				_enter_closing_state()
@@ -1105,9 +1107,8 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 		var d := vec.length()
 		if d > 0.005:
 			cable_mesh.global_position = (anchor + eyebolt) * 0.5
-			cable_mesh.scale = Vector3(1.0, d, 1.0)
 			var dir := vec / d
-			cable_mesh.global_basis = Basis(Quaternion(Vector3.DOWN, dir))
+			cable_mesh.global_basis = Basis(Quaternion(Vector3.DOWN, dir)).scaled(Vector3(1.0, d, 1.0))
 
 		var show_laser := has_laser and claw_state == "idle"
 		laser_beam.visible = show_laser
