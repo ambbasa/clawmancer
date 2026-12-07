@@ -124,27 +124,24 @@ static func get_standee_texture(unit_id: String, star: int = 1) -> ImageTexture:
 	return tex
 
 static func get_box_front_texture(unit_id: String, is_merge: bool = false) -> ImageTexture:
-	var key := "box_%s_%d" % [unit_id, 1 if is_merge else 0]
+	var key := "box_v2_%s_%d" % [unit_id, 1 if is_merge else 0]
 	if _cache.has(key):
 		return _cache[key]
 	var u := GameData.get_unit(unit_id)
 	var rarity_col := Color("#ffd93d") if is_merge else (Color("#b388ff") if u["rarity"] == "epic" else (Color("#4cc9f0") if u["rarity"] == "rare" else Color("#f5a623")))
-	var img := Image.create(64, 80, false, Image.FORMAT_RGBA8)
+	# Draw crisp 48x56 hero window directly so the character fills ~80% of the box front!
+	var img := Image.create(48, 56, false, Image.FORMAT_RGBA8)
 	img.fill(Color(u["pal"]["cape"]))
-	_fill_rect(img, 3, 3, 58, 74, Color("#1b1626"))
-	_stroke_rect(img, 4, 4, 56, 72, 3 if is_merge else 2, rarity_col)
-	# Header bar
-	_fill_rect(img, 6, 6, 52, 7, rarity_col)
-	# Cream window with pixel hero inside!
-	_fill_rect(img, 8, 15, 48, 52, Color("#f6efe2"))
-	_draw_humanoid_hero(img, 8, 13, u)
-	# Window acetate gloss corner
-	for i in range(9):
-		_fill_rect(img, 9 + i, 16, 1, 9 - i, Color(1, 1, 1, 0.22))
-	# Bottom barcode / nameplate strip
-	_fill_rect(img, 6, 68, 52, 7, Color("#14101d"))
-	_fill_rect(img, 10, 70, 26, 3, rarity_col)
-	_fill_rect(img, 42, 70, 12, 3, Color("#f6efe2"))
+	_stroke_rect(img, 0, 0, 48, 56, 2, rarity_col)
+	_fill_rect(img, 2, 2, 44, 52, Color("#fff7e8"))
+	_stroke_rect(img, 2, 2, 44, 52, 1, Color("#1b1626"))
+	# Draw hero centered and bold
+	_draw_humanoid_hero(img, 0, 1, u)
+	# Top rarity header tag
+	_fill_rect(img, 2, 2, 44, 4, rarity_col)
+	# Subtle glossy window corner highlight
+	for i in range(6):
+		_fill_rect(img, 4 + i, 7, 1, 6 - i, Color(1, 1, 1, 0.35))
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex
