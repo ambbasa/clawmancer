@@ -16,6 +16,7 @@ const BIN_H := 3.55
 const CEILING_Y := BIN_H - 0.14
 const MIN_CABLE_LEN := 0.28
 const MAX_CABLE_LEN := 2.88
+const CABLE_SEGS := 8
 const CHUTE_POS := Vector3(1.10, CEILING_Y, 0.92)
 
 var claw_state: String = "idle" # idle, descending, closing, ascending, to_chute, releasing
@@ -47,7 +48,7 @@ var current_winch_ratio := 0.0
 var claw_hub: RigidBody3D
 var gantry_bar: MeshInstance3D
 var trolley_box: MeshInstance3D
-var cable_mesh: MeshInstance3D
+var cable_segs: Array[MeshInstance3D] = []
 var laser_beam: MeshInstance3D
 var laser_dot: MeshInstance3D
 var chute_led: MeshInstance3D
@@ -248,14 +249,18 @@ func _build_cabinet() -> void:
 	trolley_box.position = trolley_pos
 	cabinet_visual.add_child(trolley_box)
 
-	cable_mesh = MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.006
-	cm.bottom_radius = 0.006
-	cm.height = 1.0
-	cable_mesh.mesh = cm
-	cable_mesh.material_override = _make_std_mat(Color("#525b6b"), 0.3, 0.75)
-	cabinet_visual.add_child(cable_mesh)
+	var rope_mat := _make_std_mat(Color("#3f4756"), 0.45, 0.45)
+	var seg_cm := CylinderMesh.new()
+	seg_cm.top_radius = 0.005
+	seg_cm.bottom_radius = 0.005
+	seg_cm.height = 1.0
+	for _i in range(CABLE_SEGS):
+		var seg := MeshInstance3D.new()
+		seg.mesh = seg_cm
+		seg.material_override = rope_mat
+		seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cabinet_visual.add_child(seg)
+		cable_segs.append(seg)
 
 	laser_beam = MeshInstance3D.new()
 	var lm := CylinderMesh.new()
@@ -285,11 +290,11 @@ func _build_claw_assembly() -> void:
 	# Dynamic Claw Hub suspended from trolley by virtual steel cable!
 	claw_hub = RigidBody3D.new()
 	claw_hub.freeze = false
-	claw_hub.mass = 1.15
+	claw_hub.mass = 1.8
 	claw_hub.continuous_cd = true
 	claw_hub.can_sleep = false
-	claw_hub.linear_damp = 1.1
-	claw_hub.angular_damp = 2.6
+	claw_hub.linear_damp = 0.35
+	claw_hub.angular_damp = 1.8
 	claw_hub.contact_monitor = true
 	claw_hub.max_contacts_reported = 4
 	claw_hub.collision_layer = 4
@@ -331,8 +336,8 @@ func _build_claw_assembly() -> void:
 		prong.mass = 0.26
 		prong.continuous_cd = true
 		prong.can_sleep = false
-		prong.linear_damp = 1.4
-		prong.angular_damp = 2.2
+		prong.linear_damp = 0.45
+		prong.angular_damp = 1.4
 		prong.contact_monitor = true
 		prong.max_contacts_reported = 4
 		prong.collision_layer = 4
@@ -426,8 +431,8 @@ func _build_claw_assembly() -> void:
 		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(-14.0))
 		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(46.0))
 		hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
-		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -3.8)
-		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 6.0)
+		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.2)
+		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 0.9)
 		cabinet_visual.add_child(hinge)
 		hinges.append(hinge)
 
@@ -450,14 +455,14 @@ func set_claw_config(cfg: Dictionary) -> void:
 		hook_meshes[i].visible = has_l_hook
 	if claw_hub:
 		if has_damper and not has_swivel:
-			claw_hub.linear_damp = 2.9
-			claw_hub.angular_damp = 5.5
+			claw_hub.linear_damp = 1.4
+			claw_hub.angular_damp = 3.8
 		elif has_swivel and not has_damper:
-			claw_hub.linear_damp = 0.55
+			claw_hub.linear_damp = 0.15
 			claw_hub.angular_damp = 0.65
 		else:
-			claw_hub.linear_damp = 1.15
-			claw_hub.angular_damp = 2.6
+			claw_hub.linear_damp = 0.35
+			claw_hub.angular_damp = 1.8
 
 func _set_prongs_motor(closing: bool, max_torque_override: float = -1.0) -> void:
 	var tq := claw_torque if max_torque_override < 0.0 else max_torque_override
@@ -466,8 +471,8 @@ func _set_prongs_motor(closing: bool, max_torque_override: float = -1.0) -> void
 			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, 3.3)
 			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, tq)
 		else:
-			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -4.0)
-			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 6.0)
+			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.2)
+			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 0.9)
 
 func reset_claw(keep_position: bool = false) -> void:
 	if not keep_position:
@@ -949,11 +954,11 @@ func _any_claw_contact() -> bool:
 			return true
 	return false
 
-func _apply_cable_pendulum(delta: float) -> float:
+func _apply_cable_pendulum(_delta: float) -> float:
 	if not claw_hub:
 		return cable_len
 	var anchor := cabinet_visual.to_global(trolley_pos)
-	var eyebolt := claw_hub.to_global(Vector3(0.0, 0.12, 0.0))
+	var eyebolt := claw_hub.to_global(Vector3(0.0, 0.14, 0.0))
 	var offset := eyebolt - anchor
 	var dist := offset.length()
 
@@ -962,17 +967,11 @@ func _apply_cable_pendulum(delta: float) -> float:
 		var stretch := dist - cable_len
 		var rel_vel := claw_hub.linear_velocity - trolley_vel
 		var radial_vel := rel_vel.dot(dir)
-		var k_spring := 340.0
-		var c_damp := 26.0 if has_damper else (14.0 if has_swivel else 19.0)
-		var force_mag := maxf(0.0, stretch * k_spring + radial_vel * c_damp)
-		var force := -dir * minf(force_mag, 180.0)
-		claw_hub.apply_force(force, eyebolt - claw_hub.global_position)
 		if radial_vel > 0.0:
-			claw_hub.linear_velocity -= dir * (radial_vel * clampf(delta * 26.0, 0.0, 0.85))
-
-	# Gentle upright restoring torque so hub hangs vertically unless tilted by off-center load
-	var tilt_axis := claw_hub.global_basis.y.cross(Vector3.UP)
-	claw_hub.apply_torque(tilt_axis * 8.5)
+			claw_hub.linear_velocity -= dir * radial_vel
+		claw_hub.linear_velocity -= dir * minf(stretch * 18.0, 3.5)
+		var arm := eyebolt - claw_hub.global_position
+		claw_hub.apply_torque(arm.cross(-dir * (claw_hub.mass * 9.8)))
 
 	# Clamp hub inside cabinet safety bounds and cap linear velocity
 	var spd := claw_hub.linear_velocity.length()
@@ -1034,16 +1033,15 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 			move_ratio = clampf(Vector2(trolley_vel.x, trolley_vel.z).length() / 3.1, 0.0, 1.0)
 		"descending":
 			_descend_elapsed += delta
-			cable_len = minf(MAX_CABLE_LEN, cable_len + 2.35 * delta)
+			cable_len = minf(MAX_CABLE_LEN, cable_len + 2.25 * delta)
 			winch_ratio = 0.85
 			var dist := _apply_cable_pendulum(delta)
-			if _descend_elapsed >= 0.22 and cable_len > dist + 0.14 and claw_hub.linear_velocity.y > -0.45:
+			if _descend_elapsed >= 0.25 and claw_hub.linear_velocity.y > -0.18 and cable_len > dist + 0.10:
 				_slack_timer += delta
 			else:
 				_slack_timer = 0.0
-			var hit_contact := _descend_elapsed >= 0.22 and claw_hub.position.y < CEILING_Y - 0.45 and _any_claw_contact()
-			var reached_bottom := cable_len >= MAX_CABLE_LEN - 0.01 or claw_hub.position.y <= 0.60
-			if _slack_timer >= 0.045 or hit_contact or reached_bottom:
+			var reached_bottom := cable_len >= MAX_CABLE_LEN - 0.01 or claw_hub.position.y <= 0.62
+			if _slack_timer >= 0.09 or reached_bottom:
 				_enter_closing_state()
 		"closing":
 			state_timer -= delta
@@ -1101,14 +1099,24 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 	gantry_bar.position.z = trolley_pos.z
 	trolley_box.position = trolley_pos
 	if claw_hub:
-		var eyebolt := claw_hub.to_global(Vector3(0.0, 0.12, 0.0))
+		var eyebolt := claw_hub.to_global(Vector3(0.0, 0.14, 0.0))
 		var anchor := cabinet_visual.to_global(trolley_pos)
-		var vec := eyebolt - anchor
-		var d := vec.length()
-		if d > 0.005:
-			cable_mesh.global_position = (anchor + eyebolt) * 0.5
-			var dir := vec / d
-			cable_mesh.global_basis = Basis(Quaternion(Vector3.DOWN, dir)).scaled(Vector3(1.0, d, 1.0))
+		var d := anchor.distance_to(eyebolt)
+		var slack := maxf(0.0, cable_len - d)
+		var sag := sqrt(slack * cable_len * 0.28) if slack > 0.015 else 0.0
+		for i in range(cable_segs.size()):
+			var t0 := float(i) / float(CABLE_SEGS)
+			var t1 := float(i + 1) / float(CABLE_SEGS)
+			var p0 := anchor.lerp(eyebolt, t0) - Vector3(0.0, 4.0 * t0 * (1.0 - t0) * sag, 0.0)
+			var p1 := anchor.lerp(eyebolt, t1) - Vector3(0.0, 4.0 * t1 * (1.0 - t1) * sag, 0.0)
+			var seg_vec := p1 - p0
+			var seg_len := seg_vec.length()
+			if seg_len > 0.002:
+				cable_segs[i].visible = true
+				cable_segs[i].global_position = (p0 + p1) * 0.5
+				cable_segs[i].global_basis = Basis(Quaternion(Vector3.DOWN, seg_vec / seg_len)).scaled(Vector3(1.0, seg_len + 0.004, 1.0))
+			else:
+				cable_segs[i].visible = false
 
 		var show_laser := has_laser and claw_state == "idle"
 		laser_beam.visible = show_laser
