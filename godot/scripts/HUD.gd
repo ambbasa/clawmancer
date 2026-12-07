@@ -1,0 +1,330 @@
+class_name HUD
+extends CanvasLayer
+
+signal shake_pressed()
+signal reroll_pressed()
+signal skip_claw_pressed()
+signal start_battle_pressed()
+signal cam_mode_pressed()
+signal speed_pressed()
+signal mute_pressed()
+signal restart_pressed()
+signal bench_selected(uid: int)
+signal junk_selected(idx: int)
+signal shop_buy_pressed(item_idx: int)
+signal shop_next_pressed()
+
+var lbl_wave: Label
+var lbl_phase: Label
+var lbl_hp: Label
+var lbl_coin: Label
+var lbl_claw: Label
+var lbl_timer: Label
+var lbl_grabs: Label
+var lbl_caption: Label
+var lbl_boss: Label
+
+var btn_cam: Button
+var btn_speed: Button
+var btn_mute: Button
+var btn_shake: Button
+var btn_reroll: Button
+var btn_skip_claw: Button
+var btn_start_battle: Button
+
+var claw_box: VBoxContainer
+var deploy_box: VBoxContainer
+var battle_box: VBoxContainer
+var bench_grid: GridContainer
+var junk_grid: GridContainer
+var syn_label: Label
+var relic_label: Label
+
+var shop_overlay: ColorRect
+var shop_items_box: VBoxContainer
+var shop_coin_lbl: Label
+var end_overlay: ColorRect
+var end_title_lbl: Label
+var end_desc_lbl: Label
+
+var _caption_t := 0.0
+
+func _ready() -> void:
+	_build_ui()
+
+func _style_panel(bg: Color, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(8)
+	return sb
+
+func _build_ui() -> void:
+	# Top HUD Bar
+	var top := PanelContainer.new()
+	top.add_theme_stylebox_override("panel", _style_panel(Color("#1b1726"), Color("#3d3354")))
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.offset_bottom = 44
+	add_child(top)
+
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", 12)
+	top.add_child(th)
+
+	lbl_wave = Label.new(); lbl_wave.text = "웨이브 1 / 5"; th.add_child(lbl_wave)
+	lbl_phase = Label.new(); lbl_phase.text = "🕹️ Jolt 3D 뽑기"; th.add_child(lbl_phase)
+	lbl_hp = Label.new(); lbl_hp.text = "가게 ❤️❤️❤️"; th.add_child(lbl_hp)
+	lbl_coin = Label.new(); lbl_coin.text = "🪙 45"; th.add_child(lbl_coin)
+	lbl_claw = Label.new(); lbl_claw.text = "집게 Lv.1"; th.add_child(lbl_claw)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	th.add_child(spacer)
+
+	btn_cam = Button.new(); btn_cam.text = "🎥 자동 포커스"
+	btn_cam.pressed.connect(func(): cam_mode_pressed.emit())
+	th.add_child(btn_cam)
+
+	btn_speed = Button.new(); btn_speed.text = "1× 배속"
+	btn_speed.pressed.connect(func(): speed_pressed.emit())
+	th.add_child(btn_speed)
+
+	btn_mute = Button.new(); btn_mute.text = "🔊 소리"
+	btn_mute.pressed.connect(func(): mute_pressed.emit())
+	th.add_child(btn_mute)
+
+	var btn_rst := Button.new(); btn_rst.text = "↻ 리셋"
+	btn_rst.pressed.connect(func(): restart_pressed.emit())
+	th.add_child(btn_rst)
+
+	# Caption Toast
+	lbl_caption = Label.new()
+	lbl_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_caption.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	lbl_caption.offset_top = 54
+	lbl_caption.offset_left = -260
+	lbl_caption.offset_right = 260
+	lbl_caption.add_theme_color_override("font_color", Color("#ffe8a3"))
+	lbl_caption.visible = false
+	add_child(lbl_caption)
+
+	# Boss HP Label
+	lbl_boss = Label.new()
+	lbl_boss.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	lbl_boss.offset_left = -520
+	lbl_boss.offset_right = -290
+	lbl_boss.offset_top = 54
+	lbl_boss.add_theme_color_override("font_color", Color("#ff8e8e"))
+	lbl_boss.visible = false
+	add_child(lbl_boss)
+
+	# Bottom Control Hint
+	var hint := Label.new()
+	hint.text = "이동: WASD/방향키(정밀:Shift) | 하강: Space | 흔들기: R(10🪙) | 3D 시점: Q/E · 우클릭 드래그 · 휠"
+	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	hint.offset_left = 14
+	hint.offset_top = -30
+	hint.add_theme_color_override("font_color", Color("#c4b8d8"))
+	add_child(hint)
+
+	# Right Side Panel
+	var side := PanelContainer.new()
+	side.add_theme_stylebox_override("panel", _style_panel(Color("#1b1726"), Color("#3d3354")))
+	side.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	side.offset_left = -275
+	side.offset_top = 46
+	add_child(side)
+
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 8)
+	side.add_child(sv)
+
+	var phase_row := HBoxContainer.new()
+	var pl := Label.new(); pl.text = "Jolt 3D 뽑기 기계"; pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl_timer = Label.new(); lbl_timer.text = "18.0s"
+	phase_row.add_child(pl); phase_row.add_child(lbl_timer)
+	sv.add_child(phase_row)
+
+	claw_box = VBoxContainer.new()
+	lbl_grabs = Label.new(); lbl_grabs.text = "남은 시도: 3회"
+	claw_box.add_child(lbl_grabs)
+	var crow := HBoxContainer.new()
+	btn_shake = Button.new(); btn_shake.text = "🫨 흔들기(10🪙)"; btn_shake.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_shake.pressed.connect(func(): shake_pressed.emit())
+	btn_reroll = Button.new(); btn_reroll.text = "🔄 리롤(20🪙)"; btn_reroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_reroll.pressed.connect(func(): reroll_pressed.emit())
+	crow.add_child(btn_shake); crow.add_child(btn_reroll)
+	claw_box.add_child(crow)
+	btn_skip_claw = Button.new(); btn_skip_claw.text = "배치 페이즈로 →"
+	btn_skip_claw.pressed.connect(func(): skip_claw_pressed.emit())
+	claw_box.add_child(btn_skip_claw)
+	sv.add_child(claw_box)
+
+	deploy_box = VBoxContainer.new(); deploy_box.visible = false
+	var dl := Label.new(); dl.text = "대기석 영웅 클릭 → 3×5 진열대 클릭!\n언박싱되며 2D 스탠디가 팝업됩니다."; dl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	deploy_box.add_child(dl)
+	btn_start_battle = Button.new(); btn_start_battle.text = "⚔️ 자동전투 시작!"
+	btn_start_battle.pressed.connect(func(): start_battle_pressed.emit())
+	deploy_box.add_child(btn_start_battle)
+	sv.add_child(deploy_box)
+
+	battle_box = VBoxContainer.new(); battle_box.visible = false
+	var bl := Label.new(); bl.text = "종이 영웅들이 뽑기 기계를 수호 중!"
+	battle_box.add_child(bl)
+	sv.add_child(battle_box)
+
+	var btitle := Label.new(); btitle.text = "대기석 (최대 6)"
+	sv.add_child(btitle)
+	bench_grid = GridContainer.new(); bench_grid.columns = 3
+	sv.add_child(bench_grid)
+
+	var jtitle := Label.new(); jtitle.text = "꽝 주머니 (클릭→배치 영웅 클릭)"
+	sv.add_child(jtitle)
+	junk_grid = GridContainer.new(); junk_grid.columns = 3
+	sv.add_child(junk_grid)
+
+	syn_label = Label.new(); syn_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	sv.add_child(syn_label)
+
+	relic_label = Label.new(); relic_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	sv.add_child(relic_label)
+
+	# Shop Modal Overlay
+	shop_overlay = ColorRect.new()
+	shop_overlay.color = Color(0.05, 0.04, 0.08, 0.82)
+	shop_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shop_overlay.visible = false
+	add_child(shop_overlay)
+
+	var sp := PanelContainer.new()
+	sp.add_theme_stylebox_override("panel", _style_panel(Color("#1b1726"), Color("#f5a623")))
+	sp.set_anchors_preset(Control.PRESET_CENTER)
+	sp.offset_left = -240; sp.offset_right = 240; sp.offset_top = -200; sp.offset_bottom = 200
+	shop_overlay.add_child(sp)
+
+	var shop_v := VBoxContainer.new()
+	shop_v.add_theme_constant_override("separation", 10)
+	sp.add_child(shop_v)
+	shop_coin_lbl = Label.new(); shop_coin_lbl.text = "🔧 밤의 공방 — 🪙 0"
+	shop_v.add_child(shop_coin_lbl)
+	shop_items_box = VBoxContainer.new()
+	shop_v.add_child(shop_items_box)
+	var btn_next := Button.new(); btn_next.text = "다음 웨이브로 →"
+	btn_next.pressed.connect(func(): shop_next_pressed.emit())
+	shop_v.add_child(btn_next)
+
+	# End Modal Overlay
+	end_overlay = ColorRect.new()
+	end_overlay.color = Color(0.05, 0.04, 0.08, 0.85)
+	end_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	end_overlay.visible = false
+	add_child(end_overlay)
+
+	var ep := PanelContainer.new()
+	ep.add_theme_stylebox_override("panel", _style_panel(Color("#1b1726"), Color("#ffd93d")))
+	ep.set_anchors_preset(Control.PRESET_CENTER)
+	ep.offset_left = -210; ep.offset_right = 210; ep.offset_top = -120; ep.offset_bottom = 120
+	end_overlay.add_child(ep)
+
+	var ev := VBoxContainer.new()
+	ev.add_theme_constant_override("separation", 12)
+	ep.add_child(ev)
+	end_title_lbl = Label.new(); end_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_desc_lbl = Label.new(); end_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; end_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	var btn_er := Button.new(); btn_er.text = "↻ 새 런 시작"
+	btn_er.pressed.connect(func(): restart_pressed.emit())
+	ev.add_child(end_title_lbl); ev.add_child(end_desc_lbl); ev.add_child(btn_er)
+
+func show_caption(msg: String) -> void:
+	lbl_caption.text = msg
+	lbl_caption.visible = true
+	_caption_t = 2.4
+
+func _process(delta: float) -> void:
+	if _caption_t > 0.0:
+		_caption_t -= delta
+		if _caption_t <= 0.0:
+			lbl_caption.visible = false
+
+func refresh(state: Dictionary) -> void:
+	lbl_wave.text = "웨이브 %d / 5" % int(state["wave"])
+	var pnames := {"claw": "🕹️ Jolt 3D 뽑기", "emergency_claw": "🚨 긴급 뽑기!", "deploy": "📖 언박싱 배치", "battle": "⚔️ 자동전투", "shop": "🔧 공방"}
+	lbl_phase.text = pnames.get(state["phase"], state["phase"])
+	var hp := int(state["shop_hp"])
+	lbl_hp.text = "가게 " + "❤️".repeat(hp) + "🖤".repeat(maxi(0, 3 - hp))
+	lbl_coin.text = "🪙 %d" % int(state["coins"])
+	lbl_claw.text = "집게 Lv.%d (토크 %.1f)" % [int(state["claw_lv"]), float(state["torque"])]
+	lbl_grabs.text = "남은 시도: %d회" % int(state["grabs_left"])
+
+	var ph: String = state["phase"]
+	claw_box.visible = (ph == "claw" or ph == "emergency_claw")
+	deploy_box.visible = (ph == "deploy")
+	battle_box.visible = (ph == "battle")
+	btn_shake.disabled = int(state["coins"]) < 10 or ph == "emergency_claw"
+	btn_reroll.disabled = int(state["coins"]) < 20 or ph == "emergency_claw"
+
+	for c in bench_grid.get_children():
+		c.queue_free()
+	var bench: Array = state["bench"]
+	var sel_b := int(state["selected_bench_uid"])
+	for i in range(6):
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(78, 42)
+		if i < bench.size():
+			var u: Dictionary = bench[i]
+			b.text = "%s\n%s" % ["★".repeat(int(u["star"])), u["name"]]
+			if int(u["uid"]) == sel_b:
+				b.modulate = Color("#ffd93d")
+			var uid := int(u["uid"])
+			b.pressed.connect(func(): bench_selected.emit(uid))
+		else:
+			b.text = "빈 칸"
+			b.disabled = true
+		bench_grid.add_child(b)
+
+	for c in junk_grid.get_children():
+		c.queue_free()
+	var jbag: Array = state["junk_bag"]
+	var sel_j := int(state["selected_junk_idx"])
+	for i in range(mini(6, jbag.size())):
+		var jd: Dictionary = GameData.JUNK_TYPES[jbag[i]]
+		var jb := Button.new()
+		jb.custom_minimum_size = Vector2(78, 36)
+		jb.text = jd["name"]
+		if i == sel_j:
+			jb.modulate = Color("#4ecdc4")
+		var idx := i
+		jb.pressed.connect(func(): junk_selected.emit(idx))
+		junk_grid.add_child(jb)
+
+	var syn: Dictionary = state["syn_counts"]
+	var stxt := "시너지: "
+	for s in GameData.SYNERGIES:
+		var t: String = s["tag"]
+		stxt += "%s(%d) " % [t, int(syn.get(t, 0))]
+	syn_label.text = stxt
+	relic_label.text = "개조/유물: " + (", ".join(state["upgrades"]) if not state["upgrades"].is_empty() else "없음")
+
+func show_shop(coins: int, offers: Array[Dictionary]) -> void:
+	shop_overlay.visible = true
+	shop_coin_lbl.text = "🔧 밤의 공방 — 보유 🪙 %d" % coins
+	for c in shop_items_box.get_children():
+		c.queue_free()
+	for i in range(offers.size()):
+		var o: Dictionary = offers[i]
+		var btn := Button.new()
+		btn.text = "%s (%d🪙) — %s" % [o["title"], int(o["cost"]), o["desc"]]
+		btn.disabled = coins < int(o["cost"])
+		var idx := i
+		btn.pressed.connect(func(): shop_buy_pressed.emit(idx))
+		shop_items_box.add_child(btn)
+
+func hide_shop() -> void:
+	shop_overlay.visible = false
+
+func show_end(won: bool, wave: int) -> void:
+	end_overlay.visible = true
+	end_title_lbl.text = "🏆 종이 토이박스를 지켜냈습니다!" if won else "💀 수거반이 가게를 비웠습니다..."
+	end_desc_lbl.text = "Jolt 3D 물리 집게 & 2D 도트 영웅들과 5웨이브를 막아냈습니다!" if won else ("웨이브 %d에서 패배했습니다." % wave)

@@ -1,0 +1,103 @@
+class_name GameData
+extends RefCounted
+
+const UNITS: Array[Dictionary] = [
+	{
+		"id": "knight", "name": "기사", "tags": ["강철", "수호"], "rarity": "common",
+		"hp": 540, "dps": 11, "range": 1.35, "cd": 6.0, "skill": "taunt", "mass": 0.95,
+		"pal": {"armor": "#b8c4d4", "trim": "#e63946", "skin": "#f6d0b1", "hair": "#4a3022", "cape": "#c92a2a"}
+	},
+	{
+		"id": "paladin", "name": "성기사", "tags": ["강철", "성광"], "rarity": "common",
+		"hp": 500, "dps": 12, "range": 1.35, "cd": 5.0, "skill": "shield", "mass": 1.00,
+		"pal": {"armor": "#f4c95d", "trim": "#fff3b0", "skin": "#f6d0b1", "hair": "#d4a373", "cape": "#2b6cb0"}
+	},
+	{
+		"id": "lancer", "name": "창병", "tags": ["강철", "민첩"], "rarity": "common",
+		"hp": 440, "dps": 14, "range": 1.75, "cd": 4.5, "skill": "reflect", "mass": 0.98,
+		"pal": {"armor": "#5a8bbd", "trim": "#e0fbfc", "skin": "#f6d0b1", "hair": "#2b2d42", "cape": "#1d4e89"}
+	},
+	{
+		"id": "archer", "name": "궁수", "tags": ["민첩"], "rarity": "common",
+		"hp": 290, "dps": 18, "range": 4.6, "cd": 2.2, "skill": "triple", "mass": 0.88,
+		"pal": {"armor": "#388e3c", "trim": "#a5d6a7", "skin": "#f6d0b1", "hair": "#e9c46a", "cape": "#2d6a4f"}
+	},
+	{
+		"id": "musketeer", "name": "총사", "tags": ["강철", "민첩"], "rarity": "rare",
+		"hp": 330, "dps": 17, "range": 4.2, "cd": 2.4, "skill": "pierce", "mass": 1.15,
+		"pal": {"armor": "#3b4f78", "trim": "#ffd166", "skin": "#f6d0b1", "hair": "#3d2618", "cape": "#d62828"}
+	},
+	{
+		"id": "pyro", "name": "화염마법사", "tags": ["마법", "성광"], "rarity": "rare",
+		"hp": 300, "dps": 22, "range": 3.8, "cd": 3.0, "skill": "aoe", "mass": 1.18,
+		"pal": {"armor": "#6c3baa", "trim": "#ff9f1c", "skin": "#f6d0b1", "hair": "#ff595e", "cape": "#4a1c7a"}
+	},
+	{
+		"id": "bard", "name": "음유시인", "tags": ["성광", "마법"], "rarity": "epic",
+		"hp": 270, "dps": 10, "range": 3.5, "cd": 4.0, "skill": "buff", "mass": 1.32,
+		"pal": {"armor": "#e86a92", "trim": "#ffe66d", "skin": "#f6d0b1", "hair": "#f4a261", "cape": "#b5179e"}
+	},
+	{
+		"id": "rogue", "name": "암살자", "tags": ["민첩", "마법"], "rarity": "epic",
+		"hp": 320, "dps": 21, "range": 1.5, "cd": 3.6, "skill": "knockback", "mass": 1.30,
+		"pal": {"armor": "#2f2c3d", "trim": "#4ecdc4", "skin": "#f6d0b1", "hair": "#1d1b26", "cape": "#1c7c7d"}
+	},
+]
+
+const SYNERGIES: Array[Dictionary] = [
+	{"tag": "수호", "desc": "2:HP+14% 3:HP+26% 4:HP+40%"},
+	{"tag": "민첩", "desc": "2:공속+12% 3:공속+24% 4:공속+36%"},
+	{"tag": "강철", "desc": "2:방어+12% 3:방어+24% 4:방어+36%"},
+	{"tag": "마법", "desc": "2:범위+16% 3:범위+32% 4:폭발"},
+	{"tag": "성광", "desc": "2:쿨감12% 3:쿨감22% 4:시작가속"},
+]
+
+const JUNK_TYPES: Dictionary = {
+	"rock": {"id": "rock", "name": "돌 블록", "mass": 2.1, "friction": 0.65, "stat_text": "HP +55"},
+	"can": {"id": "can", "name": "빈 캔", "mass": 0.75, "friction": 0.30, "stat_text": "방어 +4"},
+	"rubberduck": {"id": "rubberduck", "name": "고무오리", "mass": 0.85, "friction": 0.85, "stat_text": "공속 +6%"},
+}
+
+const CLAW_LEVELS: Array[Dictionary] = [
+	{"lv": 1, "torque": 2.4, "kg": 1.20, "cost": 0},
+	{"lv": 2, "torque": 3.2, "kg": 1.50, "cost": 35},
+	{"lv": 3, "torque": 4.2, "kg": 1.85, "cost": 45},
+	{"lv": 4, "torque": 5.4, "kg": 2.25, "cost": 55},
+	{"lv": 5, "torque": 6.8, "kg": 2.70, "cost": 65},
+]
+
+const CLAW_MODS: Array[Dictionary] = [
+	{"id": "heavy", "name": "대형 집게", "cost": 40, "desc": "집게 힌지 토크 +45%", "trade": "대가: 이동 속도 -15%"},
+	{"id": "rubber", "name": "특수 실리콘 골무", "cost": 45, "desc": "고무 골무 마찰력 1.4 → 2.0", "trade": "대가: 꽝도 잘 붙음"},
+	{"id": "laser", "name": "레이저 조준선", "cost": 45, "desc": "수직 레이저 조준 표시", "trade": "대가: 조준 타이머 -2초"},
+]
+
+const RELICS: Array[Dictionary] = [
+	{"id": "rail", "name": "늘어난 레일", "cost": 45, "desc": "뽑기 조준 시간 +3초"},
+	{"id": "sawdust", "name": "영양 톱밥", "cost": 40, "desc": "꽝 흡수 시 추가 보너스"},
+	{"id": "piggy", "name": "저금통", "cost": 50, "desc": "매 웨이브 시작 시 코인 +15"},
+	{"id": "shelf", "name": "진열대 확장", "cost": 40, "desc": "최대 배치 슬롯 8 → 10"},
+	{"id": "warranty", "name": "보증서", "cost": 55, "desc": "가게 치명타 1회 무효 + 부활"},
+]
+
+const WAVES: Array[Dictionary] = [
+	{"wave": 1, "count": 6, "hp": 48, "time": 28.0, "types": ["dust"], "boss": false},
+	{"wave": 2, "count": 8, "hp": 66, "time": 31.0, "types": ["dust", "mold"], "boss": false},
+	{"wave": 3, "count": 10, "hp": 88, "time": 34.0, "types": ["dust", "mold", "screw"], "boss": false},
+	{"wave": 4, "count": 12, "hp": 118, "time": 37.0, "types": ["dust", "mold", "screw", "vac"], "boss": false},
+	{"wave": 5, "count": 8, "hp": 145, "time": 55.0, "types": ["dust", "screw", "collector"], "boss": true},
+]
+
+const ENEMY_DEFS: Dictionary = {
+	"dust": {"name": "먼지졸병", "hp_mult": 1.0, "spd": 0.78, "dmg": 10, "range": 0.65, "color": "#8d82a3", "skill": "none"},
+	"mold": {"name": "곰팡이방패", "hp_mult": 2.3, "spd": 0.45, "dmg": 14, "range": 0.65, "color": "#5c8a58", "skill": "tank"},
+	"screw": {"name": "태엽궁수", "hp_mult": 1.1, "spd": 0.60, "dmg": 12, "range": 2.6, "color": "#c46d4e", "skill": "ranged"},
+	"vac": {"name": "청소기사", "hp_mult": 2.5, "spd": 0.55, "dmg": 18, "range": 0.80, "color": "#e0566b", "skill": "knockback"},
+	"collector": {"name": "수거반원", "hp_mult": 1.6, "spd": 0.72, "dmg": 15, "range": 0.75, "color": "#475569", "skill": "grab"},
+}
+
+static func get_unit(unit_id: String) -> Dictionary:
+	for u in UNITS:
+		if u["id"] == unit_id:
+			return u
+	return UNITS[0]
