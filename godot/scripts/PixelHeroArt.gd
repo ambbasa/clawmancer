@@ -27,9 +27,9 @@ static func _add_pixel_outline(img: Image, outline_col: Color) -> void:
 			if copy.get_pixel(x, y).a > 0.1:
 				continue
 			var hit := false
-			for d in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
-				var nx := x + d.x
-				var ny := y + d.y
+			for d: Vector2i in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+				var nx: int = x + d.x
+				var ny: int = y + d.y
 				if nx >= 0 and nx < w and ny >= 0 and ny < h:
 					if copy.get_pixel(nx, ny).a > 0.5:
 						hit = true
