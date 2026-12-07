@@ -542,6 +542,8 @@ func _toggle_mute() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	var in_claw := (phase == "claw" or phase == "emergency_claw")
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.ctrl_pressed or event.meta_pressed or event.alt_pressed:
+			return
 		if event.keycode == KEY_R:
 			_trigger_shake()
 		elif in_claw and (event.keycode == KEY_Q or event.keycode == KEY_E or event.keycode == KEY_TAB):

@@ -112,7 +112,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"index_0bb3593a.pck","experimentalVK":false,"fileSizes":{"index_0bb3593a.pck":118020,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","mainPack":"index_568c3b6d.pck","experimentalVK":false,"fileSizes":{"index_568c3b6d.pck":118084,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -215,6 +215,11 @@ const engine = new Engine(GODOT_CONFIG);
 		}, displayFailureNotice);
 	}
 }());
+window.addEventListener('keydown', function (e) {
+	if (((e.ctrlKey || e.metaKey) && e.key && e.key.toLowerCase() === 'r') || e.key === 'F5' || e.key === 'F12') {
+		e.stopImmediatePropagation();
+	}
+}, true);
 		</script>
 	</body>
 </html>
