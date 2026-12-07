@@ -2,6 +2,10 @@ extends Node3D
 
 const BIN_CX := -2.9
 
+var vp_container: SubViewportContainer
+var sub_vp: SubViewport
+var pixel_shader_mat: ShaderMaterial
+var pixel_shrink := 3 # 3 = 426x240 HD Pixel Art, 4 = 320x180 Retro, 1 = Smooth 3D
 var camera: Camera3D
 var claw_rig: ClawRig
 var battle_board: BattleBoard
@@ -42,6 +46,32 @@ func _ready() -> void:
 	_start_new_run()
 
 func _setup_world() -> void:
+	# Low-Res SubViewport Container for 3D-to-Pixel-Art (HUD stays crisp high-res on top!)
+	var bg_layer := CanvasLayer.new()
+	bg_layer.layer = 0
+	add_child(bg_layer)
+
+	vp_container = SubViewportContainer.new()
+	vp_container.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vp_container.stretch = true
+	vp_container.stretch_shrink = pixel_shrink
+	vp_container.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var sh := load("res://scripts/pixel_art.gdshader") as Shader
+	if sh != null:
+		pixel_shader_mat = ShaderMaterial.new()
+		pixel_shader_mat.shader = sh
+		vp_container.material = pixel_shader_mat
+	bg_layer.add_child(vp_container)
+
+	sub_vp = SubViewport.new()
+	sub_vp.own_world_3d = true
+	sub_vp.handle_input_locally = false
+	sub_vp.msaa_3d = Viewport.MSAA_DISABLED
+	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	vp_container.add_child(sub_vp)
+
 	# Warm Night Toy-Shop Lighting (Papertrails aesthetic)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
@@ -55,7 +85,7 @@ func _setup_world() -> void:
 	e.fog_light_color = Color("#161224")
 	e.fog_density = 0.015
 	env.environment = e
-	add_child(env)
+	sub_vp.add_child(env)
 
 	var key_light := DirectionalLight3D.new()
 	key_light.light_color = Color("#ffe0a8")
@@ -63,14 +93,14 @@ func _setup_world() -> void:
 	key_light.shadow_enabled = true
 	key_light.position = Vector3(4, 11, 7)
 	key_light.look_at(Vector3.ZERO)
-	add_child(key_light)
+	sub_vp.add_child(key_light)
 
 	var cab_lamp := OmniLight3D.new()
 	cab_lamp.light_color = Color("#ffd27d")
 	cab_lamp.light_energy = 2.0
 	cab_lamp.omni_range = 8.0
 	cab_lamp.position = Vector3(BIN_CX, 3.6, 0.2)
-	add_child(cab_lamp)
+	sub_vp.add_child(cab_lamp)
 
 	# Tabletop
 	var table := MeshInstance3D.new()
@@ -82,11 +112,11 @@ func _setup_world() -> void:
 	tmat.roughness = 0.92
 	table.material_override = tmat
 	table.position = Vector3(0.8, -0.25, 0)
-	add_child(table)
+	sub_vp.add_child(table)
 
 	camera = Camera3D.new()
 	camera.fov = 40.0
-	add_child(camera)
+	sub_vp.add_child(camera)
 
 func _setup_nodes() -> void:
 	claw_rig = ClawRig.new()
@@ -94,7 +124,7 @@ func _setup_nodes() -> void:
 	claw_rig.prize_collected.connect(_on_prize_collected)
 	claw_rig.grab_attempt_finished.connect(_on_grab_finished)
 	claw_rig.caption_requested.connect(func(m): hud.show_caption(m))
-	add_child(claw_rig)
+	sub_vp.add_child(claw_rig)
 
 	battle_board = BattleBoard.new()
 	battle_board.shop_damaged.connect(_on_shop_damaged)
@@ -102,17 +132,19 @@ func _setup_nodes() -> void:
 	battle_board.boss_emergency_claw.connect(_start_emergency_claw)
 	battle_board.wave_cleared.connect(_on_wave_cleared)
 	battle_board.caption_requested.connect(func(m): hud.show_caption(m))
-	add_child(battle_board)
+	sub_vp.add_child(battle_board)
 
 	audio = AudioSynth.new()
 	add_child(audio)
 
 	hud = HUD.new()
+	hud.layer = 1
 	hud.shake_pressed.connect(_trigger_shake)
 	hud.reroll_pressed.connect(_trigger_reroll)
 	hud.skip_claw_pressed.connect(_finish_claw_phase)
 	hud.start_battle_pressed.connect(_start_battle_phase)
 	hud.cam_mode_pressed.connect(_cycle_cam_mode)
+	hud.pixel_mode_pressed.connect(_cycle_pixel_mode)
 	hud.speed_pressed.connect(_toggle_speed)
 	hud.mute_pressed.connect(_toggle_mute)
 	hud.restart_pressed.connect(_start_new_run)
@@ -434,6 +466,20 @@ func _cycle_cam_mode() -> void:
 	if cam_mode == "top":
 		cam_yaw = 0.0
 
+func _cycle_pixel_mode() -> void:
+	if pixel_shrink == 3:
+		pixel_shrink = 4
+		hud.btn_pixel.text = "🎨 도트 4×"
+	elif pixel_shrink == 4:
+		pixel_shrink = 1
+		hud.btn_pixel.text = "🎨 도트 OFF"
+	else:
+		pixel_shrink = 3
+		hud.btn_pixel.text = "🎨 도트 3×"
+	vp_container.stretch_shrink = pixel_shrink
+	if pixel_shader_mat != null:
+		pixel_shader_mat.set_shader_parameter("enabled", pixel_shrink > 1)
+
 func _toggle_speed() -> void:
 	speed_mult = 2.0 if speed_mult == 1.0 else 1.0
 	hud.btn_speed.text = "%d× 배속" % int(speed_mult)
@@ -460,10 +506,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		cam_pitch = clampf(cam_pitch + event.relative.y * 0.005, 0.35, 1.20)
 
 func _try_raycast_deploy(screen_pos: Vector2) -> void:
-	var from := camera.project_ray_origin(screen_pos)
-	var to := from + camera.project_ray_normal(screen_pos) * 40.0
+	var vp_pos := screen_pos / float(pixel_shrink)
+	var from := camera.project_ray_origin(vp_pos)
+	var to := from + camera.project_ray_normal(vp_pos) * 40.0
 	var q := PhysicsRayQueryParameters3D.create(from, to, 8) # Layer 8: 3x5 tiles
-	var res := get_world_3d().direct_space_state.intersect_ray(q)
+	var res := sub_vp.world_3d.direct_space_state.intersect_ray(q)
 	if res.is_empty():
 		return
 	var col := int(res["collider"].get_meta("col"))

@@ -46,6 +46,8 @@ func _make_std_mat(col: Color, rough: float = 0.75, metal: float = 0.05, alpha: 
 	m.albedo_color = Color(col.r, col.g, col.b, alpha)
 	m.roughness = rough
 	m.metallic = metal
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_TOON
 	if alpha < 0.99:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if emit != Color.BLACK:
@@ -367,7 +369,9 @@ func spawn_prize_box(sp: Dictionary, idx: int, high_drop: bool = false) -> void:
 
 	var mat := StandardMaterial3D.new()
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	mat.roughness = 0.48
+	mat.roughness = 0.72
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	if sp["kind"] == "unit":
 		mat.albedo_texture = PixelHeroArt.get_box_front_texture(sp["unit_id"], bool(sp.get("is_merge", false)))
 	elif sp["kind"] == "capsule":

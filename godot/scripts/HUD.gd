@@ -6,6 +6,7 @@ signal reroll_pressed()
 signal skip_claw_pressed()
 signal start_battle_pressed()
 signal cam_mode_pressed()
+signal pixel_mode_pressed()
 signal speed_pressed()
 signal mute_pressed()
 signal restart_pressed()
@@ -25,6 +26,7 @@ var lbl_caption: Label
 var lbl_boss: Label
 
 var btn_cam: Button
+var btn_pixel: Button
 var btn_speed: Button
 var btn_mute: Button
 var btn_shake: Button
@@ -82,6 +84,10 @@ func _build_ui() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(spacer)
+
+	btn_pixel = Button.new(); btn_pixel.text = "🎨 도트 3×"
+	btn_pixel.pressed.connect(func(): pixel_mode_pressed.emit())
+	th.add_child(btn_pixel)
 
 	btn_cam = Button.new(); btn_cam.text = "🎥 자동 포커스"
 	btn_cam.pressed.connect(func(): cam_mode_pressed.emit())
