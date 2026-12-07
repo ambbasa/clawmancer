@@ -89,7 +89,7 @@ func _build_ui() -> void:
 	btn_pixel.pressed.connect(func(): pixel_mode_pressed.emit())
 	th.add_child(btn_pixel)
 
-	btn_cam = Button.new(); btn_cam.text = "🎥 자동 포커스"
+	btn_cam = Button.new(); btn_cam.text = "🎥 유리창 포커스"
 	btn_cam.pressed.connect(func(): cam_mode_pressed.emit())
 	th.add_child(btn_cam)
 
@@ -128,7 +128,7 @@ func _build_ui() -> void:
 
 	# Bottom Control Hint
 	var hint := Label.new()
-	hint.text = "이동: WASD/방향키(정밀:Shift) | 하강: Space | 흔들기: R(10🪙) | 3D 시점: Q/E · 우클릭 드래그 · 휠"
+	hint.text = "이동: WASD/방향키 | 하강: Space | 정면↔측면: Q/E·Tab·우클릭 | 무료 흔들기: R(틸트 주의)"
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.offset_left = 14
 	hint.offset_top = -30
@@ -154,10 +154,10 @@ func _build_ui() -> void:
 	sv.add_child(phase_row)
 
 	claw_box = VBoxContainer.new()
-	lbl_grabs = Label.new(); lbl_grabs.text = "남은 시도: 3회"
+	lbl_grabs = Label.new(); lbl_grabs.text = "⏱️ 무제한 스피드 뽑기"
 	claw_box.add_child(lbl_grabs)
 	var crow := HBoxContainer.new()
-	btn_shake = Button.new(); btn_shake.text = "🫨 흔들기(10🪙)"; btn_shake.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_shake = Button.new(); btn_shake.text = "🫨 흔들기(R·무료)"; btn_shake.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_shake.pressed.connect(func(): shake_pressed.emit())
 	btn_reroll = Button.new(); btn_reroll.text = "🔄 리롤(20🪙)"; btn_reroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_reroll.pressed.connect(func(): reroll_pressed.emit())
@@ -262,13 +262,18 @@ func refresh(state: Dictionary) -> void:
 	lbl_hp.text = "가게 " + "❤️".repeat(hp) + "🖤".repeat(maxi(0, 3 - hp))
 	lbl_coin.text = "🪙 %d" % int(state["coins"])
 	lbl_claw.text = "집게 Lv.%d (토크 %.1f)" % [int(state["claw_lv"]), float(state["torque"])]
-	lbl_grabs.text = "남은 시도: %d회" % int(state["grabs_left"])
+	if bool(state.get("overtime", false)):
+		lbl_grabs.text = "⚡ 오버타임 인양 중!"
+	elif bool(state.get("tilt_locked", false)):
+		lbl_grabs.text = "🚨 TILT 잠금 중!"
+	else:
+		lbl_grabs.text = "⏱️ 무제한 스피드 뽑기"
 
 	var ph: String = state["phase"]
 	claw_box.visible = (ph == "claw" or ph == "emergency_claw")
 	deploy_box.visible = (ph == "deploy")
 	battle_box.visible = (ph == "battle")
-	btn_shake.disabled = int(state["coins"]) < 10 or ph == "emergency_claw"
+	btn_shake.disabled = bool(state.get("tilt_locked", false)) or ph == "emergency_claw"
 	btn_reroll.disabled = int(state["coins"]) < 20 or ph == "emergency_claw"
 
 	for c in bench_grid.get_children():

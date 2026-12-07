@@ -5,7 +5,7 @@ const BIN_CX := -2.9
 var vp_container: SubViewportContainer
 var sub_vp: SubViewport
 var pixel_shader_mat: ShaderMaterial
-var pixel_shrink := 1 # 1 = Crisp HD-2D (Slotbound style), 3 = Retro 3x, 4 = Retro 4x
+var pixel_shrink := 1 # 1 = Crisp HD-2D, 3 = Retro 3x, 4 = Retro 4x
 var camera: Camera3D
 var claw_rig: ClawRig
 var battle_board: BattleBoard
@@ -23,8 +23,13 @@ var special_tags: Array[String] = []
 var speed_mult := 1.0
 var warranty_used := false
 
-var aim_timer := 18.0
-var grabs_left := 3
+var aim_timer := 28.0
+var overtime_active := false
+var shake_count_wave := 0
+var tilt_lock_timer := 0.0
+var _last_countdown_sec := -1
+var _was_moving_dir := Vector2.ZERO
+
 var bench: Array[Dictionary] = []
 var junk_bag: Array[String] = []
 var selected_bench_uid := -1
@@ -32,12 +37,16 @@ var selected_junk_idx := -1
 var shop_offers: Array[Dictionary] = []
 var next_uid := 1
 
-# Camera state
-var cam_mode := "auto" # auto, all, top
+# Camera state (Front 0° <-> Left -90° snap + subtle mouse parallax)
+var cam_mode := "auto" # auto, all
+var cam_side_view := false
 var cam_yaw := 0.0
-var cam_pitch := 0.72
-var cam_dist := 7.6
+var cam_pitch := 0.24
+var cam_dist := 5.4
 var cam_target_x := BIN_CX
+var cam_target_y := 1.52
+var cam_parallax_yaw := 0.0
+var cam_parallax_pitch := 0.0
 var dragging_cam := false
 
 func _ready() -> void:
@@ -46,7 +55,6 @@ func _ready() -> void:
 	_start_new_run()
 
 func _setup_world() -> void:
-	# Low-Res SubViewport Container for 3D-to-Pixel-Art (HUD stays crisp high-res on top!)
 	var bg_layer := CanvasLayer.new()
 	bg_layer.layer = 0
 	add_child(bg_layer)
@@ -73,7 +81,6 @@ func _setup_world() -> void:
 	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	vp_container.add_child(sub_vp)
 
-	# Warm Night Toy-Shop Lighting (Papertrails aesthetic)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
@@ -90,7 +97,7 @@ func _setup_world() -> void:
 
 	var key_light := DirectionalLight3D.new()
 	key_light.light_color = Color("#ffe0a8")
-	key_light.light_energy = 1.45
+	key_light.light_energy = 1.35
 	key_light.shadow_enabled = true
 	key_light.position = Vector3(4, 11, 7)
 	key_light.look_at(Vector3.ZERO)
@@ -98,12 +105,11 @@ func _setup_world() -> void:
 
 	var cab_lamp := OmniLight3D.new()
 	cab_lamp.light_color = Color("#ffd27d")
-	cab_lamp.light_energy = 2.0
+	cab_lamp.light_energy = 1.8
 	cab_lamp.omni_range = 8.0
 	cab_lamp.position = Vector3(BIN_CX, 3.6, 0.2)
 	sub_vp.add_child(cab_lamp)
 
-	# Tabletop
 	var table := MeshInstance3D.new()
 	var tm := BoxMesh.new()
 	tm.size = Vector3(26, 0.5, 16)
@@ -116,15 +122,22 @@ func _setup_world() -> void:
 	sub_vp.add_child(table)
 
 	camera = Camera3D.new()
-	camera.fov = 40.0
+	camera.fov = 42.0
 	sub_vp.add_child(camera)
 
 func _setup_nodes() -> void:
+	audio = AudioSynth.new()
+	add_child(audio)
+
 	claw_rig = ClawRig.new()
 	claw_rig.position = Vector3(BIN_CX, 0, 0)
 	claw_rig.prize_collected.connect(_on_prize_collected)
 	claw_rig.grab_attempt_finished.connect(_on_grab_finished)
 	claw_rig.caption_requested.connect(func(m): hud.show_caption(m))
+	claw_rig.solenoid_clicked.connect(func(): audio.sfx_solenoid_clamp())
+	claw_rig.vr2_dropped.connect(func(): audio.sfx_vr2_drop())
+	claw_rig.ceiling_thud.connect(func(intensity): audio.sfx_ceiling_thud(intensity))
+	claw_rig.prize_impacted.connect(func(mk, st): audio.sfx_impact(mk, st))
 	sub_vp.add_child(claw_rig)
 
 	battle_board = BattleBoard.new()
@@ -134,9 +147,6 @@ func _setup_nodes() -> void:
 	battle_board.wave_cleared.connect(_on_wave_cleared)
 	battle_board.caption_requested.connect(func(m): hud.show_caption(m))
 	sub_vp.add_child(battle_board)
-
-	audio = AudioSynth.new()
-	add_child(audio)
 
 	hud = HUD.new()
 	hud.layer = 1
@@ -156,15 +166,22 @@ func _setup_nodes() -> void:
 	add_child(hud)
 
 func _get_claw_torque() -> float:
-	var base := float(GameData.CLAW_LEVELS[clampi(claw_lv - 1, 0, 4)]["torque"])
-	if mods.has("heavy"):
-		base *= 1.45
-	return base
+	return float(GameData.CLAW_LEVELS[clampi(claw_lv - 1, 0, 4)]["torque"])
 
 func _sync_claw_stats() -> void:
-	var fric := 2.0 if mods.has("rubber") else 1.40
-	var spd := 0.85 if mods.has("heavy") else 1.0
-	claw_rig.set_claw_stats(_get_claw_torque(), fric, spd, mods.has("laser"))
+	var fric := 2.15 if mods.has("rubber") else 1.35
+	claw_rig.set_claw_config({
+		"torque": _get_claw_torque(),
+		"friction": fric,
+		"spd_mult": 1.0,
+		"laser": mods.has("laser"),
+		"vr2_hold": mods.has("vr2_hold"),
+		"l_hook": mods.has("l_hook"),
+		"stopper": mods.has("stopper"),
+		"damper": mods.has("damper"),
+		"swivel": mods.has("swivel"),
+		"drop_brake": mods.has("drop_brake"),
+	})
 
 func _create_unit(unit_id: String, star: int = 1) -> Dictionary:
 	var d := GameData.get_unit(unit_id)
@@ -208,21 +225,32 @@ func _build_bin_specs() -> Array[Dictionary]:
 	var rares := GameData.UNITS.filter(func(u): return u["rarity"] == "rare")
 	var epics := GameData.UNITS.filter(func(u): return u["rarity"] == "epic")
 
-	for _i in range(7 if wave <= 2 else 5):
-		var u: Dictionary = commons[randi() % commons.size()]
-		specs.append({"kind": "unit", "unit_id": u["id"], "rarity": "common", "mass": u["mass"], "friction": 0.46, "is_merge": _count_1star(u["id"]) >= 2})
-	for _i in range(4 if wave <= 2 else 5):
-		var u: Dictionary = rares[randi() % rares.size()]
-		specs.append({"kind": "unit", "unit_id": u["id"], "rarity": "rare", "mass": u["mass"], "friction": 0.44, "is_merge": _count_1star(u["id"]) >= 2})
-	for _i in range(2 if wave <= 2 else 3):
-		var u: Dictionary = epics[randi() % epics.size()]
-		specs.append({"kind": "unit", "unit_id": u["id"], "rarity": "epic", "mass": u["mass"], "friction": 0.40, "is_merge": _count_1star(u["id"]) >= 2})
-	for i in range(2):
-		var rty := "legendary" if (i == 0 and wave >= 4) else ("epic" if i == 0 else "rare")
-		specs.append({"kind": "capsule", "rarity": rty, "mass": 1.35 if rty == "legendary" else 1.1, "friction": 0.42})
-	for jk in ["rock", "can", "rubberduck"]:
+	# Lower Layer (layer_group = 0): 4 Junk + 5-6 Figure Boxes + 3-4 Capsules
+	var junk_pool := ["rock", "can", "rubberduck", "rock" if wave >= 3 else "can"]
+	for jk in junk_pool:
 		var jd: Dictionary = GameData.JUNK_TYPES[jk]
-		specs.append({"kind": "junk", "junk_id": jk, "mass": jd["mass"], "friction": jd["friction"]})
+		specs.append({"kind": "junk", "shape_type": "junk", "junk_id": jk, "mass": jd["mass"], "friction": jd["friction"], "layer_group": 0})
+
+	var rare_n := 3 if wave <= 2 else 4
+	for _i in range(rare_n):
+		var u: Dictionary = rares[randi() % rares.size()]
+		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "rare", "mass": float(u["mass"]) * 1.08, "friction": 0.36, "is_merge": _count_1star(u["id"]) >= 2, "layer_group": 0})
+
+	for _i in range(2):
+		var u: Dictionary = epics[randi() % epics.size()]
+		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "epic", "mass": float(u["mass"]) * 1.12, "friction": 0.34, "is_merge": _count_1star(u["id"]) >= 2, "layer_group": 0})
+
+	var cap_n := 3 if wave <= 2 else 4
+	for i in range(cap_n):
+		var rty := "legendary" if (i == 0 and wave >= 4) else ("epic" if i == 0 else "rare")
+		specs.append({"kind": "capsule", "shape_type": "capsule", "rarity": rty, "mass": 1.15 if rty == "legendary" else 0.95, "friction": 0.26, "layer_group": 0})
+
+	# Upper Layer (layer_group = 1): 8-10 Plushies (quick, high-friction, tag-snaggable)
+	var plush_n := 8 if wave <= 2 else 10
+	for _i in range(plush_n):
+		var u: Dictionary = commons[randi() % commons.size()]
+		specs.append({"kind": "unit", "shape_type": "plush", "unit_id": u["id"], "rarity": "common", "mass": 0.78, "friction": 0.82, "is_merge": _count_1star(u["id"]) >= 2, "layer_group": 1})
+
 	return specs
 
 func _count_1star(unit_id: String) -> int:
@@ -239,23 +267,28 @@ func _start_claw_phase() -> void:
 	phase = "claw"
 	if relics.has("piggy") and wave > 1:
 		coins += 15
-	aim_timer = 18.0 + (3.0 if relics.has("rail") else 0.0) - (2.0 if mods.has("laser") else 0.0)
-	grabs_left = 3
+	aim_timer = 28.0 + (4.0 if relics.has("rail") else 0.0)
+	overtime_active = false
+	shake_count_wave = 0
+	tilt_lock_timer = 0.0
+	_last_countdown_sec = -1
 	_sync_claw_stats()
-	claw_rig.reset_claw()
+	claw_rig.reset_claw(false)
 	claw_rig.populate_bin(_build_bin_specs(), false)
 	battle_board.highlight_tiles(false)
-	hud.show_caption("웨이브 %d — Jolt 3D 물리 집게로 피규어 박스를 뽑으세요!" % wave)
+	hud.show_caption("웨이브 %d — 28초 스피드 뽑기! Q/E·Tab·우클릭으로 측면 확인!" % wave)
 	_refresh_hud()
 
 func _start_emergency_claw() -> void:
 	phase = "emergency_claw"
-	aim_timer = 12.0
-	grabs_left = 2
-	claw_rig.reset_claw()
+	aim_timer = 15.0
+	overtime_active = false
+	tilt_lock_timer = 0.0
+	_last_countdown_sec = -1
+	claw_rig.reset_claw(false)
 	for i in range(3):
-		claw_rig.spawn_prize_box({"kind": "tag_hazard", "mass": 1.0, "friction": 0.55}, i, true)
-	hud.show_caption("⚠️ 보스가 검수 태그 박스를 투척! 피해가며 2회 긴급 뽑기!")
+		claw_rig.spawn_prize_box({"kind": "tag_hazard", "shape_type": "tag_hazard", "mass": 1.0, "friction": 0.45, "layer_group": 1}, i, true)
+	hud.show_caption("⚠️ 보스가 검수 태그 투척! 피해가며 15초 긴급 뽑기!")
 	_refresh_hud()
 
 func _on_prize_collected(sp: Dictionary) -> void:
@@ -266,33 +299,45 @@ func _on_prize_collected(sp: Dictionary) -> void:
 			battle_board.board_units[randi() % battle_board.board_units.size()]["sealed_t"] = 5.0
 	elif sp["kind"] == "junk":
 		junk_bag.append(sp["junk_id"])
-		audio.sfx_coin()
+		audio.sfx_chute_melody()
 		hud.show_caption("꽝 획득: %s (진열대 영웅에 흡수 가능)" % GameData.JUNK_TYPES[sp["junk_id"]]["name"])
 	elif sp["kind"] == "unit":
 		_add_to_bench(sp["unit_id"], 1)
-		audio.sfx_pop()
-		hud.show_caption("📦 %s 피규어 박스 획득! 배치 시 언박싱!" % GameData.get_unit(sp["unit_id"])["name"])
+		audio.sfx_chute_melody()
+		var kind_lbl := "봉제인형" if sp.get("shape_type") == "plush" else "피규어 박스"
+		hud.show_caption("📦 %s %s 회수!" % [GameData.get_unit(sp["unit_id"])["name"], kind_lbl])
 	elif sp["kind"] == "capsule":
 		var ch: Dictionary = GameData.UNITS[randi() % GameData.UNITS.size()]
 		_add_to_bench(ch["id"], 1)
-		audio.sfx_merge()
-		hud.show_caption("🎁 보너스 박스! %s 영입!" % ch["name"])
+		audio.sfx_chute_melody()
+		hud.show_caption("🎁 가챠 캡슐 대박! %s 영입!" % ch["name"])
 	_refresh_hud()
 
 func _on_grab_finished(collected_any: bool) -> void:
-	grabs_left = maxi(0, grabs_left - 1)
 	if not collected_any:
-		coins += 4
+		coins += 3
 		audio.sfx_fail()
-		hud.show_caption("아쉽게 미끄러짐! (+4🪙)")
-	if grabs_left <= 0 or aim_timer <= 0.0:
+		hud.show_caption("아쉽게 미끄러짐! (+3🪙)")
+	if overtime_active or aim_timer <= 0.0:
 		_finish_claw_phase()
 	_refresh_hud()
 
+func _can_auto_merge_with(unit_id: String, star: int) -> bool:
+	var matches := 0
+	for u in battle_board.board_units:
+		if u["id"] == unit_id and int(u["star"]) == star:
+			matches += 1
+	for u in bench:
+		if u["id"] == unit_id and int(u["star"]) == star:
+			matches += 1
+	return matches >= 2
+
 func _add_to_bench(unit_id: String, star: int) -> void:
-	if bench.size() >= 6:
-		coins += 8
-		hud.show_caption("대기석 만석! +8🪙")
+	var can_merge := _can_auto_merge_with(unit_id, star)
+	if bench.size() >= 6 and not can_merge:
+		var refund := 8 * star
+		coins += refund
+		hud.show_caption("대기석 만석! 자동 환급 +%d🪙" % refund)
 		return
 	var u := _create_unit(unit_id, star)
 	next_uid += 1
@@ -338,6 +383,8 @@ func _check_auto_merge() -> void:
 				break
 
 func _finish_claw_phase() -> void:
+	overtime_active = false
+	audio.set_motor_state(0.0, 0.0)
 	if phase == "emergency_claw":
 		phase = "battle"
 		hud.show_caption("⚔️ 보스전 재개!")
@@ -353,22 +400,20 @@ func _get_synergy_counts() -> Dictionary:
 		var t: String = s["tag"]
 		var seen: Dictionary = {}
 		for u in battle_board.board_units:
-			if u["tags"].has(t):
+			if t in u["tags"]:
 				seen[u["id"]] = true
-		out[t] = seen.size() + (1 if special_tags.has(t) else 0)
+		out[t] = seen.size() + (1 if t in special_tags else 0)
 	return out
 
 func _start_battle_phase() -> void:
-	if battle_board.board_units.is_empty() and not bench.is_empty():
-		var u: Dictionary = bench.pop_front()
-		u["col"] = 3; u["row"] = 1
-		battle_board.board_units.append(u)
-		battle_board.rebuild_unit_meshes()
+	if battle_board.board_units.is_empty():
+		hud.show_caption("진열대에 영웅을 최소 1기 배치하세요!")
+		return
 	phase = "battle"
-	selected_bench_uid = -1
-	selected_junk_idx = -1
+	selected_bench_uid = -1; selected_junk_idx = -1
 	battle_board.highlight_tiles(false)
 	battle_board.start_wave(wave, _get_synergy_counts())
+	hud.show_caption("⚔️ 웨이브 %d 자동전투!" % wave)
 	_refresh_hud()
 
 func _on_shop_damaged(dmg: int) -> void:
@@ -397,11 +442,14 @@ func _open_shop() -> void:
 	shop_offers.clear()
 	if claw_lv < 5:
 		var nl: Dictionary = GameData.CLAW_LEVELS[claw_lv]
-		shop_offers.append({"type": "claw", "title": "집게 힘 Lv.%d" % int(nl["lv"]), "desc": "힌지 토크 %.1f로 강화" % float(nl["torque"]), "cost": int(nl["cost"])})
+		shop_offers.append({"type": "claw", "title": "집게 솔레노이드 Lv.%d" % int(nl["lv"]), "desc": "VR1 닫힘 토크 %.1f로 강화" % float(nl["torque"]), "cost": int(nl["cost"])})
 	var am := GameData.CLAW_MODS.filter(func(m): return not mods.has(m["id"]))
-	if mods.size() < 2 and not am.is_empty():
-		var m: Dictionary = am[randi() % am.size()]
-		shop_offers.append({"type": "mod", "id": m["id"], "title": "🔧 " + m["name"], "desc": m["desc"], "cost": int(m["cost"])})
+	am.shuffle()
+	var mod_slots := mini(2, am.size())
+	if mods.size() < 5:
+		for i in range(mod_slots):
+			var m: Dictionary = am[i]
+			shop_offers.append({"type": "mod", "id": m["id"], "title": "🔧 " + m["name"], "desc": m["desc"], "cost": int(m["cost"])})
 	var ar := GameData.RELICS.filter(func(r): return not relics.has(r["id"]))
 	if not ar.is_empty():
 		var r: Dictionary = ar[randi() % ar.size()]
@@ -431,11 +479,18 @@ func _on_shop_next() -> void:
 	_start_claw_phase()
 
 func _trigger_shake() -> void:
-	if coins < 10 or phase != "claw":
+	if phase != "claw" or tilt_lock_timer > 0.0:
 		return
-	coins -= 10
-	audio.sfx_shake()
-	claw_rig.shake_bin()
+	shake_count_wave += 1
+	if shake_count_wave == 1:
+		audio.sfx_shake()
+		claw_rig.shake_bin()
+		hud.show_caption("⚠️ 틸트 센서 경고! 한 번 더 흔들면 크레인이 잠깁니다!")
+	else:
+		audio.sfx_tilt_alarm()
+		tilt_lock_timer = 3.0
+		claw_rig.shake_bin()
+		hud.show_caption("🚨 TILT! 과도한 흔들기로 크레인 3초 잠금!")
 	_refresh_hud()
 
 func _trigger_reroll() -> void:
@@ -459,13 +514,8 @@ func _on_junk_selected(idx: int) -> void:
 	_refresh_hud()
 
 func _cycle_cam_mode() -> void:
-	var modes := ["auto", "all", "top"]
-	var labels := {"auto": "🎥 자동 포커스", "all": "🎥 전체 디오라마", "top": "🎥 뽑기 탑뷰"}
-	cam_mode = modes[(modes.find(cam_mode) + 1) % modes.size()]
-	hud.btn_cam.text = labels[cam_mode]
-	cam_pitch = 1.12 if cam_mode == "top" else 0.72
-	if cam_mode == "top":
-		cam_yaw = 0.0
+	cam_mode = "all" if cam_mode == "auto" else "auto"
+	hud.btn_cam.text = "🎥 전체 디오라마" if cam_mode == "all" else "🎥 유리창 포커스"
 
 func _cycle_pixel_mode() -> void:
 	if pixel_shrink == 3:
@@ -490,27 +540,39 @@ func _toggle_mute() -> void:
 	hud.btn_mute.text = "🔇 음소거" if audio.muted else "🔊 소리"
 
 func _unhandled_input(event: InputEvent) -> void:
+	var in_claw := (phase == "claw" or phase == "emergency_claw")
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_R:
 			_trigger_shake()
+		elif in_claw and (event.keycode == KEY_Q or event.keycode == KEY_E or event.keycode == KEY_TAB):
+			cam_side_view = not cam_side_view
+			audio.sfx_joystick_click()
+		elif in_claw and event.keycode == KEY_SPACE:
+			if tilt_lock_timer <= 0.0 and not overtime_active:
+				if claw_rig.request_drop_or_brake():
+					audio.sfx_joystick_click()
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			cam_dist = clampf(cam_dist - 0.45, 5.2, 13.0)
+			cam_dist = clampf(cam_dist - 0.45, 4.4, 13.0)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			cam_dist = clampf(cam_dist + 0.45, 5.2, 13.0)
+			cam_dist = clampf(cam_dist + 0.45, 4.4, 13.0)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			dragging_cam = event.pressed
+			if in_claw and event.pressed:
+				cam_side_view = not cam_side_view
+				audio.sfx_joystick_click()
+			elif not in_claw:
+				dragging_cam = event.pressed
 		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed and phase == "deploy":
 			_try_raycast_deploy(event.position)
 	elif event is InputEventMouseMotion and dragging_cam:
 		cam_yaw = clampf(cam_yaw - event.relative.x * 0.006, -0.85, 0.85)
-		cam_pitch = clampf(cam_pitch + event.relative.y * 0.005, 0.35, 1.20)
+		cam_pitch = clampf(cam_pitch + event.relative.y * 0.005, 0.20, 1.20)
 
 func _try_raycast_deploy(screen_pos: Vector2) -> void:
 	var vp_pos := screen_pos / float(pixel_shrink)
 	var from := camera.project_ray_origin(vp_pos)
 	var to := from + camera.project_ray_normal(vp_pos) * 40.0
-	var q := PhysicsRayQueryParameters3D.create(from, to, 8) # Layer 8: 3x5 tiles
+	var q := PhysicsRayQueryParameters3D.create(from, to, 8)
 	var res := sub_vp.world_3d.direct_space_state.intersect_ray(q)
 	if res.is_empty():
 		return
@@ -564,16 +626,51 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 
 func _physics_process(delta: float) -> void:
 	if phase == "claw" or phase == "emergency_claw":
-		if claw_rig.claw_state == "idle":
+		if tilt_lock_timer > 0.0:
+			tilt_lock_timer = maxf(0.0, tilt_lock_timer - delta)
+		if not overtime_active:
 			aim_timer = maxf(0.0, aim_timer - delta)
+			if aim_timer <= 5.0 and aim_timer > 0.0:
+				var sec := int(ceil(aim_timer))
+				if sec != _last_countdown_sec:
+					_last_countdown_sec = sec
+					audio.sfx_countdown_tick(sec <= 2)
 			if aim_timer <= 0.0:
-				_finish_claw_phase()
-		var mx := (1.0 if (Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) else 0.0) - (1.0 if (Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) else 0.0)
-		var mz := (1.0 if (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) else 0.0) - (1.0 if (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) else 0.0)
-		var fine := Input.is_key_pressed(KEY_SHIFT)
-		var drop_held := Input.is_key_pressed(KEY_SPACE)
-		claw_rig.step_claw(delta, Vector2(mx, mz), fine, drop_held, grabs_left > 0)
+				if claw_rig.claw_state == "idle":
+					_finish_claw_phase()
+					return
+				else:
+					overtime_active = true
+					hud.show_caption("⚡ 시간 종료! 현재 인양 중인 경품까지 완료!")
+
+		var raw_x := (1.0 if (Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) else 0.0) - (1.0 if (Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) else 0.0)
+		var raw_z := (1.0 if (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) else 0.0) - (1.0 if (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) else 0.0)
+		var raw_dir := Vector2(raw_x, raw_z)
+		if tilt_lock_timer <= 0.0 and raw_dir != Vector2.ZERO and _was_moving_dir == Vector2.ZERO and claw_rig.claw_state == "idle":
+			audio.sfx_joystick_click()
+		_was_moving_dir = raw_dir
+
+		var move_dir := Vector2.ZERO
+		if tilt_lock_timer <= 0.0 and not overtime_active and raw_dir != Vector2.ZERO:
+			var cam_right := camera.global_basis.x
+			cam_right.y = 0.0
+			cam_right = cam_right.normalized()
+			var cam_back := camera.global_basis.z
+			cam_back.y = 0.0
+			cam_back = cam_back.normalized()
+			var world_v := cam_right * raw_x + cam_back * raw_z
+			move_dir = Vector2(world_v.x, world_v.z).normalized() * minf(1.0, raw_dir.length())
+
+		var fine := mods.has("fine_gear") and Input.is_key_pressed(KEY_SHIFT)
+		claw_rig.step_claw(delta, move_dir, fine)
+		audio.set_motor_state(claw_rig.current_move_ratio, claw_rig.current_winch_ratio)
 		hud.lbl_timer.text = "%.1fs" % aim_timer
+		if overtime_active:
+			hud.lbl_grabs.text = "⚡ 오버타임 인양 중!"
+		elif tilt_lock_timer > 0.0:
+			hud.lbl_grabs.text = "🚨 TILT 잠금 %.1fs" % tilt_lock_timer
+		else:
+			hud.lbl_grabs.text = "⏱️ 무제한 스피드 뽑기"
 	elif phase == "battle":
 		battle_board.step_battle(delta, _get_synergy_counts(), speed_mult)
 		hud.lbl_timer.text = "%ds" % int(battle_board.battle_timer)
@@ -587,32 +684,46 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	battle_board.step_visuals(delta)
-	if Input.is_key_pressed(KEY_Q):
-		cam_yaw = maxf(-0.85, cam_yaw - 1.3 * delta)
-	if Input.is_key_pressed(KEY_E):
-		cam_yaw = minf(0.85, cam_yaw + 1.3 * delta)
 
+	var vp_size := get_viewport().get_visible_rect().size
+	var mpos := get_viewport().get_mouse_position()
+	var nx := clampf((mpos.x / maxf(1.0, vp_size.x)) * 2.0 - 1.0, -1.0, 1.0)
+	var ny := clampf((mpos.y / maxf(1.0, vp_size.y)) * 2.0 - 1.0, -1.0, 1.0)
+	cam_parallax_yaw = lerpf(cam_parallax_yaw, -nx * deg_to_rad(10.0), clampf(8.0 * delta, 0.0, 1.0))
+	cam_parallax_pitch = lerpf(cam_parallax_pitch, ny * deg_to_rad(4.0), clampf(8.0 * delta, 0.0, 1.0))
+
+	var in_claw := (phase == "claw" or phase == "emergency_claw")
 	var want_x := 0.2
+	var want_y := 1.0
 	var want_dist := 10.6
-	if cam_mode == "top":
-		want_x = BIN_CX; want_dist = 6.6
-	elif cam_mode == "all":
-		want_x = 0.4; want_dist = 11.2
-	elif phase == "claw" or phase == "emergency_claw":
-		want_x = BIN_CX + 0.55; want_dist = 7.6
+	if cam_mode == "all":
+		want_x = 0.4; want_y = 1.1; want_dist = 11.2
+		cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
+		cam_pitch = lerpf(cam_pitch, 0.62, clampf(6.0 * delta, 0.0, 1.0))
+	elif in_claw:
+		want_x = BIN_CX; want_y = 1.52; want_dist = 5.4
+		var target_yaw := -PI * 0.5 if cam_side_view else 0.0
+		cam_yaw = lerpf(cam_yaw, target_yaw, clampf(16.0 * delta, 0.0, 1.0))
+		cam_pitch = lerpf(cam_pitch, 0.24, clampf(12.0 * delta, 0.0, 1.0))
 	else:
-		want_x = 1.65; want_dist = 8.4
+		want_x = 1.65; want_y = 1.0; want_dist = 8.4
+		if not dragging_cam:
+			cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.68, clampf(6.0 * delta, 0.0, 1.0))
 
-	cam_target_x = lerpf(cam_target_x, want_x, clampf(4.5 * delta, 0.0, 1.0))
+	cam_target_x = lerpf(cam_target_x, want_x, clampf(7.5 * delta, 0.0, 1.0))
+	cam_target_y = lerpf(cam_target_y, want_y, clampf(7.5 * delta, 0.0, 1.0))
 	if cam_mode == "auto":
-		cam_dist = lerpf(cam_dist, want_dist, clampf(4.0 * delta, 0.0, 1.0))
+		cam_dist = lerpf(cam_dist, want_dist, clampf(7.0 * delta, 0.0, 1.0))
 
+	var eff_yaw := cam_yaw + cam_parallax_yaw
+	var eff_pitch := clampf(cam_pitch + cam_parallax_pitch, 0.12, 1.25)
 	camera.position = Vector3(
-		cam_target_x + sin(cam_yaw) * cos(cam_pitch) * cam_dist,
-		1.0 + sin(cam_pitch) * cam_dist,
-		cos(cam_yaw) * cos(cam_pitch) * cam_dist
+		cam_target_x + sin(eff_yaw) * cos(eff_pitch) * cam_dist,
+		cam_target_y + sin(eff_pitch) * cam_dist,
+		cos(eff_yaw) * cos(eff_pitch) * cam_dist
 	)
-	camera.look_at(Vector3(cam_target_x, 1.0, 0.0))
+	camera.look_at(Vector3(cam_target_x, cam_target_y, 0.0))
 
 func _refresh_hud() -> void:
 	var ups: Array[String] = []
@@ -622,7 +733,8 @@ func _refresh_hud() -> void:
 		ups.append("✨" + r)
 	hud.refresh({
 		"wave": wave, "phase": phase, "shop_hp": shop_hp, "coins": coins,
-		"claw_lv": claw_lv, "torque": _get_claw_torque(), "grabs_left": grabs_left,
+		"claw_lv": claw_lv, "torque": _get_claw_torque(),
+		"overtime": overtime_active, "tilt_locked": tilt_lock_timer > 0.0,
 		"bench": bench, "junk_bag": junk_bag,
 		"selected_bench_uid": selected_bench_uid, "selected_junk_idx": selected_junk_idx,
 		"syn_counts": _get_synergy_counts(), "upgrades": ups

@@ -67,9 +67,15 @@ const CLAW_LEVELS: Array[Dictionary] = [
 ]
 
 const CLAW_MODS: Array[Dictionary] = [
-	{"id": "heavy", "name": "대형 집게", "cost": 40, "desc": "집게 힌지 토크 +45%", "trade": "대가: 이동 속도 -15%"},
-	{"id": "rubber", "name": "특수 실리콘 골무", "cost": 45, "desc": "고무 골무 마찰력 1.4 → 2.0", "trade": "대가: 꽝도 잘 붙음"},
-	{"id": "laser", "name": "레이저 조준선", "cost": 45, "desc": "수직 레이저 조준 표시", "trade": "대가: 조준 타이머 -2초"},
+	{"id": "vr2_hold", "name": "홀드 전압 유지기 (VR2)", "cost": 45, "desc": "상승 중 유지 토크 0.62 → 0.88", "trade": "대가: 전력 과부하 없음 (순수 튜닝)"},
+	{"id": "rubber", "name": "고마찰 실리콘 골무", "cost": 40, "desc": "발 끝 마찰력 1.35 → 2.15", "trade": "대가: 꽝 소품도 잘 붙음"},
+	{"id": "l_hook", "name": "L자 갈고리 팁", "cost": 45, "desc": "모서리·종이 태그 고리 걸기 특화 갈고리", "trade": "대가: 구형 캡슐 미끄러짐 주의"},
+	{"id": "stopper", "name": "천장 완충 스토퍼", "cost": 40, "desc": "상승 완료 '쿵' 충격 80% 감쇄", "trade": "대가: 상승 완료 감속 미세 증가"},
+	{"id": "damper", "name": "스윙 댐퍼", "cost": 40, "desc": "와이어 흔들림 댐핑 강화 (정밀 조준)", "trade": "대가: 회오리 스윙 폭 감소"},
+	{"id": "swivel", "name": "롱 와이어·회전 스위블", "cost": 40, "desc": "스윙 가속 및 회전 자유도 강화", "trade": "대가: 정지 시 잔여 흔들림 증가"},
+	{"id": "drop_brake", "name": "하강 브레이크", "cost": 35, "desc": "하강 중 Space 재입력으로 중도 정지·닫힘", "trade": "대가: 타이밍 숙련 필요"},
+	{"id": "fine_gear", "name": "정밀 감속 기어", "cost": 30, "desc": "Shift 입력 시 미세 저속 이동 해금", "trade": "대가: 없음"},
+	{"id": "laser", "name": "레이저 조준선", "cost": 45, "desc": "집게 하강 지점 빨간 레이저 점 표시", "trade": "대가: 없음"},
 ]
 
 const RELICS: Array[Dictionary] = [
