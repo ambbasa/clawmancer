@@ -36,6 +36,7 @@ var rubber_friction := 1.35
 var speed_mult := 1.0
 var has_laser := false
 var has_vr2_hold := false
+var has_rubber := false
 var has_l_hook := false
 var has_stopper := false
 var has_damper := false
@@ -60,8 +61,11 @@ var boxes_root: Node3D
 
 var prongs: Array[RigidBody3D] = []
 var hinges: Array[HingeJoint3D] = []
+var tip_meshes: Array[MeshInstance3D] = []
 var hook_cols: Array[CollisionShape3D] = []
 var hook_meshes: Array[MeshInstance3D] = []
+var stock_tip_mat: StandardMaterial3D
+var rubber_tip_mat: StandardMaterial3D
 var rubber_mat_phys: PhysicsMaterial
 var prize_boxes: Array[RigidBody3D] = []
 
@@ -361,7 +365,8 @@ func _build_claw_assembly() -> void:
 	rubber_mat_phys.bounce = 0.03
 
 	var metal_mat := _make_std_mat(Color("#e8dfd2"), 0.30, 0.58)
-	var rubber_vis_mat := _make_std_mat(Color("#ff595e"), 0.90, 0.0)
+	stock_tip_mat = _make_std_mat(Color("#9aa3b2"), 0.32, 0.65)
+	rubber_tip_mat = _make_std_mat(Color("#ff595e"), 0.90, 0.0)
 	var hook_vis_mat := _make_std_mat(Color("#ffd166"), 0.25, 0.75)
 
 	var hub_pos := claw_hub.position
@@ -381,7 +386,7 @@ func _build_claw_assembly() -> void:
 		prong.collision_mask = 1 | 2 # Collides with cabinet walls/floor/chute AND prizes!
 		prong.physics_material_override = rubber_mat_phys
 		prong.position = hub_pos + radial * 0.13 + Vector3(0, -0.06, 0)
-		prong.rotation = Vector3(0, -yaw, deg_to_rad(28.0))
+		prong.rotation = Vector3(0, -yaw, deg_to_rad(24.0))
 
 		# 1. Upper curved arm
 		var upper_col := CollisionShape3D.new()
@@ -427,12 +432,14 @@ func _build_claw_assembly() -> void:
 
 		var tip_mi := MeshInstance3D.new()
 		var tip_sm := SphereMesh.new()
-		tip_sm.radius = 0.048
-		tip_sm.height = 0.096
+		tip_sm.radius = 0.042
+		tip_sm.height = 0.084
 		tip_mi.mesh = tip_sm
-		tip_mi.material_override = rubber_vis_mat
+		tip_mi.material_override = rubber_tip_mat if has_rubber else stock_tip_mat
+		tip_mi.scale = Vector3.ONE * (1.22 if has_rubber else 1.0)
 		tip_mi.position = tip_col.position
 		prong.add_child(tip_mi)
+		tip_meshes.append(tip_mi)
 
 		# 4. Optional L-Hook Tip (mod: l_hook)
 		var hook_col := CollisionShape3D.new()
@@ -466,7 +473,7 @@ func _build_claw_assembly() -> void:
 		hinge.exclude_nodes_from_collision = true
 		hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
 		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(-16.0))
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(52.0))
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(30.0))
 		hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
 		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.2)
 		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 0.9)
@@ -479,6 +486,7 @@ func set_claw_config(cfg: Dictionary) -> void:
 	speed_mult = float(cfg.get("spd_mult", 1.0))
 	has_laser = bool(cfg.get("laser", false))
 	has_vr2_hold = bool(cfg.get("vr2_hold", false))
+	has_rubber = bool(cfg.get("rubber", false))
 	has_l_hook = bool(cfg.get("l_hook", false))
 	has_stopper = bool(cfg.get("stopper", false))
 	has_damper = bool(cfg.get("damper", false))
@@ -487,6 +495,9 @@ func set_claw_config(cfg: Dictionary) -> void:
 
 	if rubber_mat_phys:
 		rubber_mat_phys.friction = rubber_friction
+	for tm in tip_meshes:
+		tm.material_override = rubber_tip_mat if has_rubber else stock_tip_mat
+		tm.scale = Vector3.ONE * (1.22 if has_rubber else 1.0)
 	for i in range(hook_cols.size()):
 		hook_cols[i].disabled = not has_l_hook
 		hook_meshes[i].visible = has_l_hook
@@ -536,7 +547,7 @@ func reset_claw(keep_position: bool = false) -> void:
 			prongs[i].linear_velocity = Vector3.ZERO
 			prongs[i].angular_velocity = Vector3.ZERO
 			prongs[i].position = hub_p + radial * 0.13 + Vector3(0, -0.06, 0)
-			prongs[i].rotation = Vector3(0, -yaw, deg_to_rad(28.0))
+			prongs[i].rotation = Vector3(0, -yaw, deg_to_rad(24.0))
 
 func request_drop_or_brake() -> bool:
 	if claw_state == "idle":

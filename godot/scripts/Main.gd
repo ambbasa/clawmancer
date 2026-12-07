@@ -169,13 +169,14 @@ func _get_claw_torque() -> float:
 	return float(GameData.CLAW_LEVELS[clampi(claw_lv - 1, 0, 4)]["torque"])
 
 func _sync_claw_stats() -> void:
-	var fric := 2.30 if mods.has("rubber") else 1.55
+	var fric := 2.35 if mods.has("rubber") else 1.45
 	claw_rig.set_claw_config({
 		"torque": _get_claw_torque(),
 		"friction": fric,
 		"spd_mult": 1.0,
 		"laser": mods.has("laser"),
 		"vr2_hold": mods.has("vr2_hold"),
+		"rubber": mods.has("rubber"),
 		"l_hook": mods.has("l_hook"),
 		"stopper": mods.has("stopper"),
 		"damper": mods.has("damper"),

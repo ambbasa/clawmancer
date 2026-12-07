@@ -59,7 +59,7 @@ const JUNK_TYPES: Dictionary = {
 }
 
 const CLAW_LEVELS: Array[Dictionary] = [
-	{"lv": 1, "torque": 2.9, "kg": 1.35, "cost": 0},
+	{"lv": 1, "torque": 3.1, "kg": 1.40, "cost": 0},
 	{"lv": 2, "torque": 3.7, "kg": 1.65, "cost": 35},
 	{"lv": 3, "torque": 4.7, "kg": 2.00, "cost": 45},
 	{"lv": 4, "torque": 5.9, "kg": 2.40, "cost": 55},
