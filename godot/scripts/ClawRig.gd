@@ -294,7 +294,7 @@ func _build_claw_assembly() -> void:
 	claw_hub.max_contacts_reported = 4
 	claw_hub.collision_layer = 4
 	claw_hub.collision_mask = 1 | 2
-	claw_hub.position = trolley_pos - Vector3(0, cable_len, 0)
+	claw_hub.position = trolley_pos - Vector3(0, cable_len + 0.12, 0)
 
 	var hub_col := CollisionShape3D.new()
 	var hub_sh := CylinderShape3D.new()
@@ -483,7 +483,7 @@ func reset_claw(keep_position: bool = false) -> void:
 	_set_prongs_motor(false)
 
 	if claw_hub:
-		var hub_p := trolley_pos - Vector3(0, cable_len, 0)
+		var hub_p := trolley_pos - Vector3(0, cable_len + 0.12, 0)
 		claw_hub.linear_velocity = Vector3.ZERO
 		claw_hub.angular_velocity = Vector3.ZERO
 		claw_hub.position = hub_p
@@ -950,7 +950,7 @@ func _any_claw_contact() -> bool:
 func _apply_cable_pendulum(delta: float) -> float:
 	if not claw_hub:
 		return cable_len
-	var anchor := trolley_pos
+	var anchor := cabinet_visual.to_global(trolley_pos)
 	var eyebolt := claw_hub.to_global(Vector3(0.0, 0.12, 0.0))
 	var offset := eyebolt - anchor
 	var dist := offset.length()
@@ -967,6 +967,10 @@ func _apply_cable_pendulum(delta: float) -> float:
 		claw_hub.apply_force(force, eyebolt - claw_hub.global_position)
 		if radial_vel > 0.0:
 			claw_hub.linear_velocity -= dir * (radial_vel * clampf(delta * 26.0, 0.0, 0.85))
+
+	# Gentle upright restoring torque so hub hangs vertically unless tilted by off-center load
+	var tilt_axis := claw_hub.global_basis.y.cross(Vector3.UP)
+	claw_hub.apply_torque(tilt_axis * 8.5)
 
 	# Clamp hub inside cabinet safety bounds and cap linear velocity
 	var spd := claw_hub.linear_velocity.length()
@@ -1096,7 +1100,7 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool) -> void:
 	trolley_box.position = trolley_pos
 	if claw_hub:
 		var eyebolt := claw_hub.to_global(Vector3(0.0, 0.12, 0.0))
-		var anchor := to_global(trolley_pos)
+		var anchor := cabinet_visual.to_global(trolley_pos)
 		var vec := eyebolt - anchor
 		var d := vec.length()
 		if d > 0.005:

@@ -42,9 +42,9 @@ var cam_mode := "auto" # auto, all
 var cam_side_view := false
 var cam_yaw := 0.0
 var cam_pitch := 0.24
-var cam_dist := 5.4
+var cam_dist := 6.4
 var cam_target_x := BIN_CX
-var cam_target_y := 1.52
+var cam_target_y := 1.65
 var cam_parallax_yaw := 0.0
 var cam_parallax_pitch := 0.0
 var dragging_cam := false
@@ -703,7 +703,7 @@ func _process(delta: float) -> void:
 		cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
 		cam_pitch = lerpf(cam_pitch, 0.62, clampf(6.0 * delta, 0.0, 1.0))
 	elif in_claw:
-		want_x = BIN_CX; want_y = 1.52; want_dist = 5.4
+		want_x = BIN_CX; want_y = 1.65; want_dist = 6.4
 		var target_yaw := -PI * 0.5 if cam_side_view else 0.0
 		cam_yaw = lerpf(cam_yaw, target_yaw, clampf(16.0 * delta, 0.0, 1.0))
 		cam_pitch = lerpf(cam_pitch, 0.24, clampf(12.0 * delta, 0.0, 1.0))
