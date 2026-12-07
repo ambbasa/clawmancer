@@ -390,9 +390,7 @@ func spawn_prize_box(sp: Dictionary, idx: int, high_drop: bool = false) -> void:
 	var win_mat := StandardMaterial3D.new()
 	win_mat.albedo_texture = front_tex
 	win_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	win_mat.roughness = 0.45
-	win_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	win_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	win_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var qm := QuadMesh.new()
 	qm.size = Vector2(size.x * 0.90, size.y * 0.90)
 

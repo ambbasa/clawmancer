@@ -85,7 +85,7 @@ func _build_ui() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(spacer)
 
-	btn_pixel = Button.new(); btn_pixel.text = "🎨 도트 3×"
+	btn_pixel = Button.new(); btn_pixel.text = "🎨 HD-2D"
 	btn_pixel.pressed.connect(func(): pixel_mode_pressed.emit())
 	th.add_child(btn_pixel)
 

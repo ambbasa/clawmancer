@@ -5,7 +5,7 @@ const BIN_CX := -2.9
 var vp_container: SubViewportContainer
 var sub_vp: SubViewport
 var pixel_shader_mat: ShaderMaterial
-var pixel_shrink := 3 # 3 = 426x240 HD Pixel Art, 4 = 320x180 Retro, 1 = Smooth 3D
+var pixel_shrink := 1 # 1 = Crisp HD-2D (Slotbound style), 3 = Retro 3x, 4 = Retro 4x
 var camera: Camera3D
 var claw_rig: ClawRig
 var battle_board: BattleBoard
@@ -62,13 +62,14 @@ func _setup_world() -> void:
 	if sh != null:
 		pixel_shader_mat = ShaderMaterial.new()
 		pixel_shader_mat.shader = sh
+		pixel_shader_mat.set_shader_parameter("enabled", false)
 		vp_container.material = pixel_shader_mat
 	bg_layer.add_child(vp_container)
 
 	sub_vp = SubViewport.new()
 	sub_vp.own_world_3d = true
 	sub_vp.handle_input_locally = false
-	sub_vp.msaa_3d = Viewport.MSAA_DISABLED
+	sub_vp.msaa_3d = Viewport.MSAA_2X
 	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	vp_container.add_child(sub_vp)
 
@@ -472,7 +473,7 @@ func _cycle_pixel_mode() -> void:
 		hud.btn_pixel.text = "🎨 도트 4×"
 	elif pixel_shrink == 4:
 		pixel_shrink = 1
-		hud.btn_pixel.text = "🎨 도트 OFF"
+		hud.btn_pixel.text = "🎨 HD-2D"
 	else:
 		pixel_shrink = 3
 		hud.btn_pixel.text = "🎨 도트 3×"

@@ -102,28 +102,33 @@ func highlight_tiles(active: bool) -> void:
 
 func create_standee_node(tex: Texture2D, scale_val: float = 1.0) -> Node3D:
 	var root := Node3D.new()
-	# Wooden stand base
-	var base := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.68, 0.07, 0.28)
-	base.mesh = bm
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color("#6b4c35")
-	bmat.roughness = 0.85
-	base.material_override = bmat
-	base.position.y = 0.035
-	root.add_child(base)
+	# Subtle dark RPG ground shadow disc (Slotbound / HD-2D style, no wood block!)
+	var sh := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.32
+	cm.bottom_radius = 0.32
+	cm.height = 0.01
+	sh.mesh = cm
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.06, 0.04, 0.10, 0.45)
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sh.material_override = smat
+	sh.position.y = 0.01
+	root.add_child(sh)
 
-	# Pop-Up Book Hinge Node!
+	# Crisp Unshaded 2D Pixel-Art Cutout Character (Slotbound / HD-2D look!)
 	var hinge := Node3D.new()
 	hinge.name = "Hinge"
 	var sp := Sprite3D.new()
 	sp.texture = tex
-	sp.pixel_size = 0.017
+	sp.pixel_size = 0.028
 	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	sp.shaded = false
+	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	sp.position.y = 0.50
+	sp.position.y = 0.46
 	hinge.add_child(sp)
 	root.add_child(hinge)
 	root.scale = Vector3.ONE * scale_val
