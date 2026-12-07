@@ -77,8 +77,9 @@ func _build_cutting_mat_arena() -> void:
 	bm.size = Vector3(5.8, 0.22, 3.4)
 	base.mesh = bm
 	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color("#4a3328")
-	bmat.roughness = 0.88
+	bmat.albedo_texture = PixelHeroArt.get_kraft_cardboard_texture(Color("#a87b4f"))
+	bmat.uv1_triplanar = true
+	bmat.roughness = 0.92
 	base.material_override = bmat
 	base.position = Vector3(2.35, 0.11, 0.0)
 	add_child(base)
@@ -99,8 +100,9 @@ func _build_cutting_mat_arena() -> void:
 	mm.size = Vector3(4.95, 0.04, 2.95)
 	mat_mesh.mesh = mm
 	mat_material = StandardMaterial3D.new()
-	mat_material.albedo_color = Color("#1f6b52")
-	mat_material.roughness = 0.90
+	mat_material.albedo_texture = PixelHeroArt.get_cutting_mat_texture()
+	mat_material.albedo_color = Color.WHITE
+	mat_material.roughness = 0.88
 	mat_mesh.material_override = mat_material
 	sb.add_child(mat_mesh)
 	add_child(sb)
@@ -170,7 +172,7 @@ func set_drop_preview(active: bool, world_xz: Vector2 = Vector2.ZERO) -> void:
 
 func highlight_tiles(active: bool) -> void:
 	if mat_material != null:
-		mat_material.albedo_color = Color("#288264") if active else Color("#1f6b52")
+		mat_material.albedo_color = Color(1.18, 1.24, 1.15, 1.0) if active else Color.WHITE
 
 func clamp_arena_pos(pos: Vector2) -> Vector2:
 	return Vector2(clampf(pos.x, ARENA_MIN_X, ARENA_MAX_X), clampf(pos.y, ARENA_MIN_Z, ARENA_MAX_Z))
@@ -433,8 +435,8 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0) -> Node3D:
 	pbm.size = Vector3(0.42, 0.035, 0.16)
 	pstand.mesh = pbm
 	var psmat := StandardMaterial3D.new()
-	psmat.albedo_color = Color("#f6efe2")
-	psmat.roughness = 0.92
+	psmat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#f8f1e2"))
+	psmat.roughness = 0.94
 	pstand.material_override = psmat
 	pstand.position.y = 0.022
 	root.add_child(pstand)

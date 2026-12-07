@@ -93,14 +93,14 @@ func _setup_world() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#161224")
+	e.background_color = Color("#242a42")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#7f94cc")
-	e.ambient_light_energy = 0.65
+	e.ambient_light_color = Color("#f0dfbe")
+	e.ambient_light_energy = 0.82
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
 	e.fog_enabled = true
-	e.fog_light_color = Color("#161224")
-	e.fog_density = 0.015
+	e.fog_light_color = Color("#2a2f4a")
+	e.fog_density = 0.008
 	env.environment = e
 	sub_vp.add_child(env)
 
@@ -123,8 +123,9 @@ func _setup_world() -> void:
 	tm.size = Vector3(26, 0.5, 16)
 	table.mesh = tm
 	var tmat := StandardMaterial3D.new()
-	tmat.albedo_color = Color("#36253b")
-	tmat.roughness = 0.88
+	tmat.albedo_texture = PixelHeroArt.get_craft_wood_texture(Color("#c49664"))
+	tmat.uv1_triplanar = true
+	tmat.roughness = 0.86
 	table.material_override = tmat
 	table.position = Vector3(0.8, -0.25, 0)
 	sub_vp.add_child(table)
@@ -137,20 +138,22 @@ func _setup_world() -> void:
 
 func _build_workshop_backdrop() -> void:
 	var room := Node3D.new()
-	room.name = "WorkshopBackdrop"
+	room.name = "PapercraftWorkshopBackdrop"
 	sub_vp.add_child(room)
 
-	var make_mat := func(col: Color, rough: float = 0.85, metal: float = 0.05, emit: Color = Color.BLACK) -> StandardMaterial3D:
+	var make_paper_mat := func(tex: Texture2D, tint: Color = Color.WHITE, emit: Color = Color.BLACK) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
-		m.albedo_color = col
-		m.roughness = rough
-		m.metallic = metal
+		m.albedo_texture = tex
+		m.albedo_color = tint
+		m.uv1_triplanar = true
+		m.roughness = 0.92
+		m.metallic = 0.0
 		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		if emit != Color.BLACK:
 			m.emission_enabled = true
 			m.emission = emit
-			m.emission_energy_multiplier = 1.4
+			m.emission_energy_multiplier = 1.25
 		return m
 
 	var add_box := func(sz: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
@@ -165,58 +168,81 @@ func _build_workshop_backdrop() -> void:
 		room.add_child(mi)
 		return mi
 
-	var wall_mat: Material = make_mat.call(Color("#1f1a33"), 0.92)
-	var wainscot_mat: Material = make_mat.call(Color("#472f38"), 0.85)
-	var wood_mat: Material = make_mat.call(Color("#5c3d3e"), 0.80)
-	var brass_mat: Material = make_mat.call(Color("#d4a359"), 0.35, 0.65)
-	var felt_mat: Material = make_mat.call(Color("#2a4d54"), 0.95)
-	var sky_mat: Material = make_mat.call(Color("#10172e"), 0.9, 0.0, Color("#18254a"))
-	var moon_mat: Material = make_mat.call(Color("#ffeaa7"), 0.3, 0.0, Color("#ffd166"))
-	var shade_mat: Material = make_mat.call(Color("#2b213a"), 0.7, 0.2)
+	var add_cone := func(rad: float, h: float, segs: int, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = rad
+		cm.height = h
+		cm.radial_segments = segs
+		mi.mesh = cm
+		mi.material_override = mat
+		mi.position = pos
+		mi.rotation = rot
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		room.add_child(mi)
+		return mi
 
-	# Back & Side Workshop Walls (keeps side-view -90° cozy and enclosed)
-	add_box.call(Vector3(24.0, 9.0, 0.3), Vector3(0.5, 4.3, -3.6), wall_mat)
-	add_box.call(Vector3(24.0, 1.4, 0.34), Vector3(0.5, 0.7, -3.56), wainscot_mat)
-	add_box.call(Vector3(24.0, 0.12, 0.38), Vector3(0.5, 1.42, -3.55), wood_mat)
+	var wall_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#e8dec8")))
+	var wainscot_mat: Material = make_paper_mat.call(PixelHeroArt.get_kraft_cardboard_texture(Color("#b58657")))
+	var wood_mat: Material = make_paper_mat.call(PixelHeroArt.get_craft_wood_texture(Color("#8c5e3c")))
+	var tape_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_tape_texture(Color("#e85d4a"), Color("#f6efe2")))
+	var sky_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#253059")), Color.WHITE, Color("#1a2345"))
+	var moon_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#ffeaa7")), Color.WHITE, Color("#ffd166"))
+	var cloud_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#faf5eb")))
+	var mtn_a: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#5fa89a")))
+	var mtn_b: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#3d7d76")))
+	var shade_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#e85d4a")))
+
+	# Cozy Washi Wallpaper & Kraft Cardboard Wainscoting Walls
+	add_box.call(Vector3(26.0, 9.0, 0.3), Vector3(0.5, 4.3, -3.7), wall_mat)
+	add_box.call(Vector3(26.0, 1.5, 0.34), Vector3(0.5, 0.75, -3.65), wainscot_mat)
+	add_box.call(Vector3(26.0, 0.14, 0.38), Vector3(0.5, 1.52, -3.63), tape_mat)
 	add_box.call(Vector3(0.3, 9.0, 16.0), Vector3(-7.8, 4.3, 0.0), wall_mat)
-	add_box.call(Vector3(0.3, 9.0, 16.0), Vector3(9.2, 4.3, 0.0), wall_mat)
+	add_box.call(Vector3(0.3, 9.0, 16.0), Vector3(9.4, 4.3, 0.0), wall_mat)
 
-	# Brass Front Counter Trim & Felt Battle Mat Runner
-	add_box.call(Vector3(17.0, 0.08, 0.12), Vector3(0.5, 0.02, 2.35), brass_mat)
-	add_box.call(Vector3(5.6, 0.02, 3.8), Vector3(2.1, 0.01, 0.0), felt_mat)
+	# Front Counter Washi Tape Edge Trim
+	add_box.call(Vector3(17.5, 0.08, 0.14), Vector3(0.5, 0.02, 2.38), tape_mat)
 
-	# Night Window with Crescent Moon & Stars
-	add_box.call(Vector3(2.2, 1.8, 0.08), Vector3(2.3, 2.85, -3.44), sky_mat)
-	add_box.call(Vector3(2.36, 0.12, 0.14), Vector3(2.3, 3.76, -3.42), wood_mat)
-	add_box.call(Vector3(2.36, 0.12, 0.14), Vector3(2.3, 1.94, -3.42), wood_mat)
-	add_box.call(Vector3(0.12, 1.9, 0.14), Vector3(1.18, 2.85, -3.42), wood_mat)
-	add_box.call(Vector3(0.12, 1.9, 0.14), Vector3(3.42, 2.85, -3.42), wood_mat)
-	add_box.call(Vector3(0.06, 1.8, 0.12), Vector3(2.3, 2.85, -3.40), wood_mat)
-	add_box.call(Vector3(2.2, 0.06, 0.12), Vector3(2.3, 2.85, -3.40), wood_mat)
-	add_box.call(Vector3(0.28, 0.28, 0.06), Vector3(2.75, 3.28, -3.38), moon_mat, Vector3(0, 0, 0.4))
-	for sp in [Vector2(1.65, 3.35), Vector2(1.9, 2.45), Vector2(3.05, 2.40)]:
-		add_box.call(Vector3(0.07, 0.07, 0.05), Vector3(sp.x, sp.y, -3.38), moon_mat, Vector3(0, 0, 0.78))
+	# Pop-up Paper Diorama Night Window (Hanging Paper Moon, Stars & Layered Origami Clouds!)
+	add_box.call(Vector3(2.8, 2.1, 0.08), Vector3(2.3, 2.95, -3.52), sky_mat)
+	add_box.call(Vector3(2.96, 0.14, 0.16), Vector3(2.3, 4.02, -3.48), wood_mat)
+	add_box.call(Vector3(2.96, 0.14, 0.16), Vector3(2.3, 1.88, -3.48), wood_mat)
+	add_box.call(Vector3(0.14, 2.2, 0.16), Vector3(0.86, 2.95, -3.48), wood_mat)
+	add_box.call(Vector3(0.14, 2.2, 0.16), Vector3(3.74, 2.95, -3.48), wood_mat)
+	# Hanging paper moon & clouds on strings
+	add_box.call(Vector3(0.02, 0.55, 0.02), Vector3(2.95, 3.68, -3.44), cloud_mat)
+	add_box.call(Vector3(0.34, 0.34, 0.05), Vector3(2.95, 3.35, -3.44), moon_mat, Vector3(0, 0, 0.45))
+	add_box.call(Vector3(0.65, 0.24, 0.05), Vector3(1.55, 3.28, -3.42), cloud_mat)
+	add_box.call(Vector3(0.45, 0.20, 0.05), Vector3(1.75, 3.40, -3.40), cloud_mat)
+	for sp: Vector2 in [Vector2(1.45, 2.55), Vector2(2.25, 3.55), Vector2(3.35, 2.45)]:
+		add_box.call(Vector3(0.09, 0.09, 0.04), Vector3(sp.x, sp.y, -3.44), moon_mat, Vector3(0, 0, 0.78))
 
-	# 2-Tier Wooden Display Shelves + Miniature Toy Props
-	var toy_cols := [Color("#ff6b6b"), Color("#4ecdc4"), Color("#ffd93d"), Color("#a78bfa"), Color("#ff9f43")]
-	for sy in [2.15, 3.10]:
-		add_box.call(Vector3(4.6, 0.10, 0.48), Vector3(-2.3, sy, -3.22), wood_mat)
-		for bx in [-3.9, -0.7]:
-			add_box.call(Vector3(0.10, 0.28, 0.40), Vector3(bx, sy - 0.18, -3.26), brass_mat)
+	# Pop-up Origami Paper Mountains along the back of the Cutting Mat!
+	add_cone.call(1.05, 1.35, 4, Vector3(0.95, 0.68, -2.55), mtn_a, Vector3(0, 0.4, 0))
+	add_cone.call(1.25, 1.65, 4, Vector3(2.25, 0.82, -2.75), mtn_b, Vector3(0, 0.7, 0))
+	add_cone.call(0.95, 1.20, 4, Vector3(3.65, 0.60, -2.50), mtn_a, Vector3(0, 0.2, 0))
+
+	# 2-Tier Kraft Cardboard Display Shelves + Origami Pyramids & Paper Box Props
+	var toy_cols: Array[Color] = [Color("#e85d4a"), Color("#2ec4b6"), Color("#f4b942"), Color("#9b7ede"), Color("#ff9f43")]
+	for sy: float in [2.15, 3.15]:
+		add_box.call(Vector3(4.6, 0.12, 0.50), Vector3(-2.3, sy, -3.28), wood_mat)
 		for i in range(5):
-			var tm_mat: Material = make_mat.call(toy_cols[(i + int(sy)) % toy_cols.size()], 0.75)
-			var sz_h := randf_range(0.24, 0.40)
-			add_box.call(Vector3(0.28, sz_h, 0.26), Vector3(-3.8 + float(i) * 0.72, sy + 0.05 + sz_h * 0.5, -3.20), tm_mat, Vector3(0, randf_range(-0.3, 0.3), 0))
+			var tm_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(toy_cols[(i + int(sy)) % toy_cols.size()]))
+			if i % 2 == 0:
+				add_cone.call(0.22, 0.42, 4, Vector3(-3.8 + float(i) * 0.72, sy + 0.27, -3.24), tm_mat, Vector3(0, randf_range(-0.4, 0.4), 0))
+			else:
+				add_box.call(Vector3(0.30, 0.32, 0.28), Vector3(-3.8 + float(i) * 0.72, sy + 0.22, -3.24), tm_mat, Vector3(0, randf_range(-0.3, 0.3), 0))
 
-	# 2 Warm Pendant Lamps
-	for lx in [-2.6, 2.1]:
-		add_box.call(Vector3(0.04, 1.8, 0.04), Vector3(lx, 5.2, -0.8), brass_mat)
-		add_box.call(Vector3(0.55, 0.22, 0.55), Vector3(lx, 4.35, -0.8), shade_mat)
-		add_box.call(Vector3(0.20, 0.16, 0.20), Vector3(lx, 4.20, -0.8), moon_mat)
+	# 2 Origami Paper Lantern Pendant Lamps (warm tungsten workshop light!)
+	for lx: float in [-2.6, 2.1]:
+		add_box.call(Vector3(0.03, 1.8, 0.03), Vector3(lx, 5.2, -0.8), wood_mat)
+		add_cone.call(0.42, 0.34, 6, Vector3(lx, 4.35, -0.8), shade_mat)
+		add_box.call(Vector3(0.18, 0.14, 0.18), Vector3(lx, 4.18, -0.8), moon_mat)
 		var pl := OmniLight3D.new()
-		pl.light_color = Color("#ffcf7d")
-		pl.light_energy = 1.35
-		pl.omni_range = 7.5
+		pl.light_color = Color("#ffdb94")
+		pl.light_energy = 1.55
+		pl.omni_range = 8.5
 		pl.position = Vector3(lx, 4.05, -0.7)
 		room.add_child(pl)
 

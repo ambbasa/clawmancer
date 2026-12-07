@@ -117,8 +117,12 @@ func _build_cabinet() -> void:
 	cabinet_visual = Node3D.new()
 	add_child(cabinet_visual)
 
-	var wood_mat := _make_std_mat(Color("#38284e"), 0.82)
-	var floor_mat := _make_std_mat(Color("#2f2442"), 0.90)
+	var wood_mat := _make_std_mat(Color.WHITE, 0.90)
+	wood_mat.albedo_texture = PixelHeroArt.get_kraft_cardboard_texture(Color("#c49664"))
+	wood_mat.uv1_triplanar = true
+	var floor_mat := _make_std_mat(Color.WHITE, 0.94)
+	floor_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#efe5d0"))
+	floor_mat.uv1_triplanar = true
 	var glass_mat := _make_std_mat(Color("#cdeeff"), 0.08, 0.15, 0.10)
 	var glass_sheen_mat := _make_std_mat(Color("#e8f7ff"), 0.08, 0.1, 0.065)
 	var chute_mat := _make_std_mat(Color("#1f6e73"), 0.35, 0.05, 0.56)
@@ -186,6 +190,17 @@ func _build_cabinet() -> void:
 	left_sheen.rotation.x = deg_to_rad(-14.0)
 	left_sheen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cabinet_visual.add_child(left_sheen)
+
+	# Decorative Red/Cream Washi Masking Tape Trim on Papercraft Cabinet!
+	var tape_mat := _make_std_mat(Color.WHITE, 0.88)
+	tape_mat.albedo_texture = PixelHeroArt.get_washi_tape_texture(Color("#e85d4a"), Color("#f6efe2"))
+	var ftape := MeshInstance3D.new()
+	var ftm := BoxMesh.new()
+	ftm.size = Vector3(BIN_W + 0.08, 0.14, 0.09)
+	ftape.mesh = ftm
+	ftape.material_override = tape_mat
+	ftape.position = Vector3(0.0, BIN_H - 0.02, BIN_D * 0.5)
+	cabinet_visual.add_child(ftape)
 
 	# Ceiling LED Strips & Overhead Shadow SpotLight (depth perception clue!)
 	for sz in [-1.0, 1.0]:
