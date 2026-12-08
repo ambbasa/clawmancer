@@ -239,14 +239,13 @@ static func _apply_papercraft_finish(img: Image, border_col: Color, ink_col: Col
 			dist[idx] = d
 
 	# Pass 2: Backward chamfer distance + paint die-cut cream paper margin & 1px outer cut edge!
-	var br := int(border_col.r8)
-	var bg := int(border_col.g8)
-	var bb := int(border_col.b8)
 	var ir := int(ink_col.r8)
 	var ig := int(ink_col.g8)
 	var ib := int(ink_col.b8)
-	var inner_lim := radius * 3
-	var outer_lim := (radius + 1) * 3
+	var br := int(border_col.r8)
+	var bg := int(border_col.g8)
+	var bb := int(border_col.b8)
+	var cut_lim := maxi(6, radius * 3) # thin ~2px dark brown cut edge (no sticker halo!)
 
 	for y in range(h - 1, -1, -1):
 		var row_off := y * w
@@ -254,6 +253,12 @@ static func _apply_papercraft_finish(img: Image, border_col: Color, ink_col: Col
 			var idx := row_off + x
 			var d := dist[idx]
 			if d == 0:
+				# Pale lit highlight lip ONLY on top-left silhouette edge facing key light!
+				if x > 1 and y > 1 and (dist[idx - 1] > 0 or dist[idx - w] > 0):
+					var bi0 := idx * 4
+					raw[bi0] = mini(255, int(raw[bi0] * 0.65 + br * 0.35))
+					raw[bi0 + 1] = mini(255, int(raw[bi0 + 1] * 0.65 + bg * 0.35))
+					raw[bi0 + 2] = mini(255, int(raw[bi0 + 2] * 0.65 + bb * 0.35))
 				continue
 			if x < w - 1:
 				d = mini(d, dist[idx + 1] + 3)
@@ -264,10 +269,7 @@ static func _apply_papercraft_finish(img: Image, border_col: Color, ink_col: Col
 				if x > 0:
 					d = mini(d, dist[idx + w - 1] + 4)
 			dist[idx] = d
-			if d <= inner_lim:
-				var bi := idx * 4
-				raw[bi] = br; raw[bi + 1] = bg; raw[bi + 2] = bb; raw[bi + 3] = 255
-			elif d <= outer_lim:
+			if d <= cut_lim:
 				var bi := idx * 4
 				raw[bi] = ir; raw[bi + 1] = ig; raw[bi + 2] = ib; raw[bi + 3] = 255
 
@@ -544,8 +546,8 @@ static func get_unit_anim_frames(unit_id: String, star: int = 1, anim_name: Stri
 		return _anim_cache[key]
 
 	var frames: Array[Texture2D] = []
-	var border_col := Color("#ffd93d") if star >= 3 else Color("#f8f3e6")
-	var ink_col := Color("#23192d")
+	var border_col := Color("#ffe999") if star >= 3 else Color("#f6ecd9")
+	var ink_col := Color("#b8861e") if star >= 3 else Color("#382418")
 
 	var ext_imgs := _try_load_external_anim_images("heroes", unit_id, anim_name)
 	if not ext_imgs.is_empty():
@@ -556,12 +558,12 @@ static func get_unit_anim_frames(unit_id: String, star: int = 1, anim_name: Stri
 			frames.append(ImageTexture.create_from_image(img))
 	else:
 		var u := GameData.get_unit(unit_id)
-		var count := 3 if anim_name == "attack" else 4
+		var count := 2
 		for i in range(count):
 			var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
 			img.fill(Color(0, 0, 0, 0))
 			_draw_papercraft_hero(img, u, anim_name, i)
-			_apply_papercraft_finish(img, border_col, ink_col, 4)
+			_apply_papercraft_finish(img, border_col, ink_col, 2)
 			_draw_star_stickers(img, star)
 			frames.append(ImageTexture.create_from_image(img))
 
@@ -585,12 +587,12 @@ static func get_enemy_anim_frames(enemy_type: String, is_boss: bool = false, ani
 			_apply_papercraft_finish(img, border_col, ink_col, 3)
 			frames.append(ImageTexture.create_from_image(img))
 	else:
-		var count := 3 if anim_name == "attack" else 4
+		var count := 2
 		for i in range(count):
 			var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
 			img.fill(Color(0, 0, 0, 0))
 			_draw_papercraft_enemy(img, enemy_type, is_boss, anim_name, i)
-			_apply_papercraft_finish(img, border_col, ink_col, 4)
+			_apply_papercraft_finish(img, border_col, ink_col, 2)
 			frames.append(ImageTexture.create_from_image(img))
 
 	_anim_cache[key] = frames
@@ -645,3 +647,31 @@ static func get_special_box_texture(kind: String, bg_hex: String, accent_hex: St
 static func get_enemy_texture(enemy_type: String, is_boss: bool = false) -> ImageTexture:
 	var frames := get_enemy_anim_frames(enemy_type, is_boss, "idle")
 	return frames[0] as ImageTexture
+
+static func get_paper_tree_texture(variant: int = 0) -> ImageTexture:
+	var key := "paper_tree_%d" % variant
+	if _cache.has(key):
+		return _cache[key]
+	var img := Image.create(96, 128, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var trunk_c := Color("#6b4a33")
+	var leaf_a := Color("#3d6b47") if variant == 0 else (Color("#5a7d44") if variant == 1 else Color("#9e5a38"))
+	var leaf_b := leaf_a.lightened(0.18)
+	var accent := Color("#e06c4e") if variant == 2 else Color("#d4a84f")
+	# Trunk
+	_fill_rect(img, 42, 86, 12, 36, trunk_c)
+	_fill_rect(img, 42, 86, 5, 36, trunk_c.lightened(0.16))
+	# Layered tiered conifer/foliage triangles (hand-cut paper collage!)
+	_fill_tri(img, Vector2(48, 44), Vector2(14, 92), Vector2(82, 92), leaf_a)
+	_fill_tri(img, Vector2(48, 44), Vector2(14, 92), Vector2(48, 92), leaf_b)
+	_fill_tri(img, Vector2(48, 24), Vector2(20, 68), Vector2(76, 68), leaf_a.darkened(0.08))
+	_fill_tri(img, Vector2(48, 24), Vector2(20, 68), Vector2(48, 68), leaf_b)
+	_fill_tri(img, Vector2(48, 8), Vector2(28, 44), Vector2(68, 44), leaf_a)
+	_fill_tri(img, Vector2(48, 8), Vector2(28, 44), Vector2(48, 44), leaf_b)
+	# Contrasting paper berry/leaf ornaments (xikhar Law 4!)
+	for pt: Vector2 in [Vector2(36, 78), Vector2(60, 74), Vector2(42, 54), Vector2(56, 50), Vector2(46, 32)]:
+		_fill_ellipse(img, pt.x, pt.y, 4.0, 4.0, accent)
+	_apply_papercraft_finish(img, Color("#f2e6cf"), Color("#2c1d14"), 2)
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex

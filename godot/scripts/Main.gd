@@ -81,6 +81,11 @@ func _setup_world() -> void:
 	vp_container.stretch_shrink = 1
 	vp_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ts_sh := load("res://scripts/tilt_shift.gdshader") as Shader
+	if ts_sh != null:
+		var ts_mat := ShaderMaterial.new()
+		ts_mat.shader = ts_sh
+		vp_container.material = ts_mat
 	bg_layer.add_child(vp_container)
 
 	sub_vp = SubViewport.new()
@@ -93,29 +98,39 @@ func _setup_world() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#242a42")
+	e.background_color = Color("#161d36")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#f0dfbe")
-	e.ambient_light_energy = 0.82
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.fog_enabled = true
-	e.fog_light_color = Color("#2a2f4a")
-	e.fog_density = 0.008
+	e.ambient_light_color = Color("#6e84b8")
+	e.ambient_light_energy = 0.42
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.fog_enabled = false
 	env.environment = e
 	sub_vp.add_child(env)
 
+	# xikhar/papercraft Law 3: One crisp side-angled cool-neutral key (52 deg side, 48 deg up)
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#ffe0a8")
-	key_light.light_energy = 1.35
+	key_light.light_color = Color("#dce8ff")
+	key_light.light_energy = 1.05
 	key_light.shadow_enabled = true
+	key_light.shadow_blur = 1.8
 	sub_vp.add_child(key_light)
-	key_light.look_at_from_position(Vector3(4, 11, 7), Vector3.ZERO)
+	key_light.look_at_from_position(Vector3(-6.5, 9.5, 6.0), Vector3.ZERO)
 
+	# Subtle frontal fill (~1/3 of key) so camera-facing paper cards never turn grey
+	var fill_light := DirectionalLight3D.new()
+	fill_light.light_color = Color("#9eb2d8")
+	fill_light.light_energy = 0.34
+	fill_light.shadow_enabled = false
+	sub_vp.add_child(fill_light)
+	fill_light.look_at_from_position(Vector3(3.0, 4.0, 9.0), Vector3.ZERO)
+
+	# Focused warm lamp pool inside the claw cabinet (narrow range, zero yellow washout!)
 	var cab_lamp := OmniLight3D.new()
-	cab_lamp.light_color = Color("#ffd27d")
-	cab_lamp.light_energy = 1.8
-	cab_lamp.omni_range = 8.0
-	cab_lamp.position = Vector3(BIN_CX, 3.6, 0.2)
+	cab_lamp.light_color = Color("#ffd89e")
+	cab_lamp.light_energy = 0.88
+	cab_lamp.omni_range = 4.6
+	cab_lamp.omni_attenuation = 1.5
+	cab_lamp.position = Vector3(BIN_CX, 3.35, 0.25)
 	sub_vp.add_child(cab_lamp)
 
 	var table := MeshInstance3D.new()
@@ -123,7 +138,8 @@ func _setup_world() -> void:
 	tm.size = Vector3(26, 0.5, 16)
 	table.mesh = tm
 	var tmat := StandardMaterial3D.new()
-	tmat.albedo_texture = PixelHeroArt.get_craft_wood_texture(Color("#c49664"))
+	tmat.albedo_texture = PixelHeroArt.get_craft_wood_texture(Color("#7a5a3e"))
+	tmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	tmat.uv1_triplanar = true
 	tmat.roughness = 0.86
 	table.material_override = tmat
@@ -133,7 +149,7 @@ func _setup_world() -> void:
 	_build_workshop_backdrop()
 
 	camera = Camera3D.new()
-	camera.fov = 42.0
+	camera.fov = 34.0
 	sub_vp.add_child(camera)
 
 func _build_workshop_backdrop() -> void:
@@ -183,8 +199,8 @@ func _build_workshop_backdrop() -> void:
 		room.add_child(mi)
 		return mi
 
-	var wall_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#e8dec8")))
-	var wainscot_mat: Material = make_paper_mat.call(PixelHeroArt.get_kraft_cardboard_texture(Color("#b58657")))
+	var wall_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#364160")))
+	var wainscot_mat: Material = make_paper_mat.call(PixelHeroArt.get_kraft_cardboard_texture(Color("#6b4c35")))
 	var wood_mat: Material = make_paper_mat.call(PixelHeroArt.get_craft_wood_texture(Color("#8c5e3c")))
 	var tape_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_tape_texture(Color("#e85d4a"), Color("#f6efe2")))
 	var sky_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#253059")), Color.WHITE, Color("#1a2345"))
@@ -218,10 +234,37 @@ func _build_workshop_backdrop() -> void:
 	for sp: Vector2 in [Vector2(1.45, 2.55), Vector2(2.25, 3.55), Vector2(3.35, 2.45)]:
 		add_box.call(Vector3(0.09, 0.09, 0.04), Vector3(sp.x, sp.y, -3.44), moon_mat, Vector3(0, 0, 0.78))
 
-	# Pop-up Origami Paper Mountains along the back of the Cutting Mat!
+	# Pop-up Origami Paper Mountains along the back of the Cutting Mat
 	add_cone.call(1.05, 1.35, 4, Vector3(0.95, 0.68, -2.55), mtn_a, Vector3(0, 0.4, 0))
 	add_cone.call(1.25, 1.65, 4, Vector3(2.25, 0.82, -2.75), mtn_b, Vector3(0, 0.7, 0))
 	add_cone.call(0.95, 1.20, 4, Vector3(3.65, 0.60, -2.50), mtn_a, Vector3(0, 0.2, 0))
+
+	# xikhar/papercraft Law 1 & 8: Slotted-Cross 90-degree 3D Paper Trees & Diorama Cluster!
+	var tree_spots: Array[Vector3] = [
+		Vector3(0.25, 0.0, -1.92), Vector3(1.15, 0.0, -2.05), Vector3(2.05, 0.0, -1.95),
+		Vector3(3.10, 0.0, -2.02), Vector3(4.15, 0.0, -1.90), Vector3(5.25, 0.0, -1.55),
+		Vector3(5.40, 0.0, 1.45), Vector3(-0.35, 0.0, 1.98), Vector3(4.55, 0.0, 1.88)
+	]
+	for ti in range(tree_spots.size()):
+		var ttex := PixelHeroArt.get_paper_tree_texture(ti % 3)
+		var tnode := Node3D.new()
+		tnode.position = tree_spots[ti]
+		var tsc := randf_range(0.72, 1.15)
+		tnode.scale = Vector3.ONE * tsc
+		tnode.rotation.y = randf() * TAU
+		for rot_y: float in [0.0, PI * 0.5]:
+			var sp := Sprite3D.new()
+			sp.texture = ttex
+			sp.pixel_size = 0.0085
+			sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+			sp.shaded = true
+			sp.double_sided = true
+			sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			sp.position.y = 0.52
+			sp.rotation.y = rot_y
+			tnode.add_child(sp)
+		room.add_child(tnode)
 
 	# 2-Tier Kraft Cardboard Display Shelves + Origami Pyramids & Paper Box Props
 	var toy_cols: Array[Color] = [Color("#e85d4a"), Color("#2ec4b6"), Color("#f4b942"), Color("#9b7ede"), Color("#ff9f43")]
@@ -240,9 +283,10 @@ func _build_workshop_backdrop() -> void:
 		add_cone.call(0.42, 0.34, 6, Vector3(lx, 4.35, -0.8), shade_mat)
 		add_box.call(Vector3(0.18, 0.14, 0.18), Vector3(lx, 4.18, -0.8), moon_mat)
 		var pl := OmniLight3D.new()
-		pl.light_color = Color("#ffdb94")
-		pl.light_energy = 1.55
-		pl.omni_range = 8.5
+		pl.light_color = Color("#ffd394")
+		pl.light_energy = 0.78
+		pl.omni_range = 4.8
+		pl.omni_attenuation = 1.6
 		pl.position = Vector3(lx, 4.05, -0.7)
 		room.add_child(pl)
 
@@ -1172,13 +1216,15 @@ func _raycast_claw_bin_plane(screen_pos: Vector2) -> Dictionary:
 
 func _raycast_cutting_mat(screen_pos: Vector2) -> Dictionary:
 	var from := camera.project_ray_origin(screen_pos)
-	var to := from + camera.project_ray_normal(screen_pos) * 40.0
-	var q := PhysicsRayQueryParameters3D.create(from, to, 8)
-	var res := sub_vp.world_3d.direct_space_state.intersect_ray(q)
-	if res.is_empty():
+	var dir := camera.project_ray_normal(screen_pos)
+	if absf(dir.y) < 0.001:
 		return {"hit": false, "pos_xz": Vector2.ZERO}
-	var hp: Vector3 = res["position"]
-	return {"hit": true, "pos_xz": Vector2(hp.x, hp.z)}
+	var t := (0.27 - from.y) / dir.y
+	if t <= 0.0:
+		return {"hit": false, "pos_xz": Vector2.ZERO}
+	var hp := from + dir * t
+	var inside := hp.x >= (BattleBoard.ARENA_MIN_X - 0.35) and hp.x <= (BattleBoard.ARENA_MAX_X + 0.35) and hp.z >= (BattleBoard.ARENA_MIN_Z - 0.25) and hp.z <= (BattleBoard.ARENA_MAX_Z + 0.25)
+	return {"hit": inside, "pos_xz": Vector2(hp.x, hp.z)}
 
 func _try_raycast_deploy(screen_pos: Vector2) -> void:
 	var mhit := _raycast_cutting_mat(screen_pos)
@@ -1320,17 +1366,17 @@ func _process(delta: float) -> void:
 	var want_y := 1.0
 	var want_dist := 10.6
 	if cam_mode == "all":
-		want_x = 0.4; want_y = 1.1; want_dist = 11.2
+		want_x = 0.2; want_y = 1.05; want_dist = 13.5
 		cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
 		cam_pitch = lerpf(cam_pitch, 0.62, clampf(6.0 * delta, 0.0, 1.0))
 	elif in_claw:
-		want_x = BIN_CX; want_y = 1.42; want_dist = 6.15
+		want_x = BIN_CX; want_y = 1.42; want_dist = 7.45
 		var target_yaw := -PI * 0.5 if cam_side_view else 0.28
 		var target_pitch := 0.26 if cam_side_view else 0.44
 		cam_yaw = lerpf(cam_yaw, target_yaw, clampf(14.0 * delta, 0.0, 1.0))
 		cam_pitch = lerpf(cam_pitch, target_pitch, clampf(12.0 * delta, 0.0, 1.0))
 	else:
-		want_x = 1.65; want_y = 1.0; want_dist = 8.4
+		want_x = 1.95; want_y = 0.85; want_dist = 9.8
 		if not dragging_cam:
 			cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
 			cam_pitch = lerpf(cam_pitch, 0.68, clampf(6.0 * delta, 0.0, 1.0))

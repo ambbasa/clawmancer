@@ -101,8 +101,9 @@ func _build_cutting_mat_arena() -> void:
 	mat_mesh.mesh = mm
 	mat_material = StandardMaterial3D.new()
 	mat_material.albedo_texture = PixelHeroArt.get_cutting_mat_texture()
-	mat_material.albedo_color = Color.WHITE
-	mat_material.roughness = 0.88
+	mat_material.albedo_color = Color(0.86, 0.92, 0.88, 1.0)
+	mat_material.roughness = 0.98
+	mat_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mat_mesh.material_override = mat_material
 	sb.add_child(mat_mesh)
 	add_child(sb)
@@ -172,7 +173,7 @@ func set_drop_preview(active: bool, world_xz: Vector2 = Vector2.ZERO) -> void:
 
 func highlight_tiles(active: bool) -> void:
 	if mat_material != null:
-		mat_material.albedo_color = Color(1.18, 1.24, 1.15, 1.0) if active else Color.WHITE
+		mat_material.albedo_color = Color(1.05, 1.12, 1.04, 1.0) if active else Color(0.86, 0.92, 0.88, 1.0)
 
 func clamp_arena_pos(pos: Vector2) -> Vector2:
 	return Vector2(clampf(pos.x, ARENA_MIN_X, ARENA_MAX_X), clampf(pos.y, ARENA_MIN_Z, ARENA_MAX_Z))
@@ -539,9 +540,16 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 	node.position.y = 0.27 + float(ent.get("hop_y", 0.0))
 
 func rebuild_unit_meshes() -> void:
-	for c in units_root.get_children():
-		c.queue_free()
+	# Keep existing unit nodes if id & star unchanged (prevents Web/WASM freeze on deploy!)
+	var alive_nodes: Dictionary = {}
 	for u: Dictionary in board_units:
+		var nd: Node3D = u.get("node")
+		var key := "%s_%d" % [str(u["id"]), int(u["star"])]
+		if is_instance_valid(nd) and str(u.get("_mesh_key", "")) == key:
+			alive_nodes[nd.get_instance_id()] = true
+			continue
+		if is_instance_valid(nd):
+			nd.queue_free()
 		var sc := 1.18 if int(u["star"]) == 3 else (1.02 if int(u["star"]) == 2 else 0.88)
 		var idle_f := PixelHeroArt.get_unit_anim_frames(u["id"], int(u["star"]), "idle")
 		var atk_f := PixelHeroArt.get_unit_anim_frames(u["id"], int(u["star"]), "attack")
@@ -555,7 +563,12 @@ func rebuild_unit_meshes() -> void:
 		hinge.rotation.x = float(u["pop_angle"])
 		units_root.add_child(node)
 		u["node"] = node
+		u["_mesh_key"] = key
 		_init_anim_fields(u, idle_f, atk_f)
+		alive_nodes[node.get_instance_id()] = true
+	for c in units_root.get_children():
+		if not alive_nodes.has(c.get_instance_id()):
+			c.queue_free()
 
 func return_units_home() -> void:
 	for u: Dictionary in board_units:
