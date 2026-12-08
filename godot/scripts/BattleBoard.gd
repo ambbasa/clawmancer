@@ -731,7 +731,7 @@ func spawn_merge_effect_at(pos_xz: Vector2, star: int, unit_name: String) -> voi
 		spawn_damage_popup(Vector3(cx, 0.55, cz), "★★ %s 전개도 완성!" % unit_name, Color("#ffe66d"), true)
 		feedback_requested.emit("medium", pos, "merge2")
 
-func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1, unit_id: String = "", tier3_id: String = "", fold_ratio: float = 0.0, fold_patches: Array = []) -> Node3D:
+func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1, unit_id: String = "", tier3_id: String = "", fold_ratio: float = 0.0, fold_patches: Array = [], enemy_type: String = "", is_boss: bool = false) -> Node3D:
 	var root := Node3D.new()
 
 	# Soft ambient contact shadow
@@ -789,6 +789,12 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 		if puppet.has_meta("puppet_mats"):
 			for pm: ShaderMaterial in puppet.get_meta("puppet_mats"):
 				puppet_mats.append(pm)
+	elif enemy_type != "" or is_boss:
+		var epuppet := PapercraftBuilder.build_enemy_puppet(enemy_type, is_boss, _current_leak)
+		hinge.add_child(epuppet)
+		if epuppet.has_meta("puppet_mats"):
+			for pm: ShaderMaterial in epuppet.get_meta("puppet_mats"):
+				puppet_mats.append(pm)
 	else:
 		var cutout := PapercraftBuilder.build_thick_cutout(tex, 1.08, _current_leak, 0.024)
 		cutout.name = "Cutout"
@@ -840,8 +846,8 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 			hinge.set_meta("evo3_spin", float(h_info.get("spin", 0.0)))
 
 	# Visual Per-Fold Paper Thickness Layers & Sacrifice Paper Patches (덧접기 누적 시각화!)
-	var stack_layers := clampi(int(floor(fold_ratio * 3.99)), 0, 3)
-	var base_asp := float(maxi(1, tex.get_width())) / float(maxi(1, tex.get_height()))
+	var stack_layers := clampi(int(floor(fold_ratio * 3.99)), 0, 3) if (tex != null and not hinge.has_node("OrigamiPuppet")) else 0
+	var base_asp := (float(maxi(1, tex.get_width())) / float(maxi(1, tex.get_height()))) if tex != null else 1.0
 	for li in range(stack_layers):
 		var l_mi := MeshInstance3D.new()
 		var l_h := 1.08 * (1.03 + float(li) * 0.015)
@@ -1174,6 +1180,10 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 			p_head.rotation.x = lerpf(p_head.rotation.x, -hpitch * 0.55, dt_k)
 			if p_fam == "duelist":
 				p_back.rotation.z += real_dt * (12.0 if (state == "attack" or sk_t > 0.0) else 1.4)
+			elif p_fam == "shred_roller":
+				p_back.rotation.x += real_dt * (10.0 if state == "attack" else 4.2)
+			elif p_fam == "collector":
+				p_back.rotation.x = sin(bt * 4.5) * 0.22
 
 	var lx := float(ent.get("lunge_x", 0.0))
 	var lz := float(ent.get("lunge_z", 0.0))
@@ -1332,7 +1342,7 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 		var is_roller := (b_id == "shred_roller")
 		var b_idle := PixelHeroArt.get_enemy_anim_frames(b_id, true, "idle")
 		var b_atk := PixelHeroArt.get_enemy_anim_frames(b_id, true, "attack")
-		var bnode := create_standee_node(b_idle[0], 1.95 if is_roller else 1.70)
+		var bnode := create_standee_node(b_idle[0], 1.75 if is_roller else 1.55, 1, "", "", 0.0, [], b_id, true)
 		bnode.position = Vector3(9.85, 0.27, 0.0)
 		enemies_root.add_child(bnode)
 		var b_hp := 11500 if is_roller else 3800
@@ -1558,7 +1568,7 @@ func _step_spawn_queue(dt: float) -> void:
 	var spawn_x := 7.6 if bool(nxt.get("vanguard", false)) else 10.05
 	var e_idle := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "idle")
 	var e_atk := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "attack")
-	var enode := create_standee_node(e_idle[0], 1.42 if is_elite else 0.92)
+	var enode := create_standee_node(e_idle[0], 1.38 if is_elite else 0.96, 1, "", "", 0.0, [], str(nxt["type"]), false)
 	enode.position = Vector3(spawn_x, 0.27, ez)
 	enemies_root.add_child(enode)
 	var ehp := int(round(float(wdef["hp"]) * float(ed["hp_mult"]) * (4.2 if is_elite else 1.0)))

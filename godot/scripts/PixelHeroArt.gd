@@ -718,10 +718,27 @@ static func get_special_box_texture(kind: String, bg_hex: String, accent_hex: St
 	return tex
 
 
-static func get_village_cobblestone_texture() -> ImageTexture:
+static func get_village_prop_texture(prop_name: String) -> Texture2D:
+	var key := "vprop_%s" % prop_name
+	if _cache.has(key):
+		return _cache[key] as Texture2D
+	var path := "res://assets/props/%s.png" % prop_name
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = ResourceLoader.load(path) as Texture2D
+	_cache[key] = tex
+	return tex
+
+static func get_village_cobblestone_texture() -> Texture2D:
 	var key := "tex_village_cobble_v2"
 	if _cache.has(key):
-		return _cache[key]
+		return _cache[key] as Texture2D
+	var ext_path := "res://assets/env/village_cobble.png"
+	if ResourceLoader.exists(ext_path):
+		var ext_tex := ResourceLoader.load(ext_path) as Texture2D
+		if ext_tex != null:
+			_cache[key] = ext_tex
+			return ext_tex
 	var w := 256
 	var h := 256
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
@@ -757,73 +774,6 @@ static func get_village_cobblestone_texture() -> ImageTexture:
 				clampf(c.r + tooth, 0.0, 1.0),
 				clampf(c.g + tooth * 0.96, 0.0, 1.0),
 				clampf(c.b + tooth * 0.90, 0.0, 1.0),
-				1.0
-			))
-	var tex := ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
-
-static func get_brick_wall_texture(tint: Color = Color("#c87c5d")) -> ImageTexture:
-	var key := "tex_brick_%s" % tint.to_html(false)
-	if _cache.has(key):
-		return _cache[key]
-	var w := 128
-	var h := 128
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var mortar := tint.lightened(0.24)
-	for y in range(h):
-		var row := int(y / 12)
-		var ly := y % 12
-		var off := 12 if (row % 2 == 1) else 0
-		for x in range(w):
-			var sx := (x + off) % w
-			var col := int(sx / 24)
-			var lx := sx % 24
-			var hv := ((x * 1597334677 + y * 3812015801) ^ (x * y)) & 255
-			var grain := (float(hv) / 255.0 - 0.5) * 0.055
-			var c: Color
-			if ly == 0 or lx == 0:
-				c = mortar
-			else:
-				var shade := float(((row * 19 + col * 31) & 15) - 7) * 0.011
-				c = Color(
-					clampf(tint.r + shade, 0.0, 1.0),
-					clampf(tint.g + shade * 0.92, 0.0, 1.0),
-					clampf(tint.b + shade * 0.85, 0.0, 1.0),
-					1.0
-				)
-			img.set_pixel(x, y, Color(
-				clampf(c.r + grain, 0.0, 1.0),
-				clampf(c.g + grain * 0.95, 0.0, 1.0),
-				clampf(c.b + grain * 0.90, 0.0, 1.0),
-				1.0
-			))
-	var tex := ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
-
-static func get_roof_shingle_texture(tint: Color = Color("#586170")) -> ImageTexture:
-	var key := "tex_roof_%s" % tint.to_html(false)
-	if _cache.has(key):
-		return _cache[key]
-	var w := 128
-	var h := 128
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var ink := tint.darkened(0.32)
-	for y in range(h):
-		var row := int(y / 14)
-		var ly := y % 14
-		var off := 8 if (row % 2 == 1) else 0
-		for x in range(w):
-			var sx := (x + off) % w
-			var lx := sx % 16
-			var hv := ((x * 374761393 + y * 668265263)) & 255
-			var grain := (float(hv) / 255.0 - 0.5) * 0.045
-			var c := ink if (ly == 0 or lx == 0) else (tint.lightened(0.08) if ly == 1 else tint)
-			img.set_pixel(x, y, Color(
-				clampf(c.r + grain, 0.0, 1.0),
-				clampf(c.g + grain, 0.0, 1.0),
-				clampf(c.b + grain, 0.0, 1.0),
 				1.0
 			))
 	var tex := ImageTexture.create_from_image(img)

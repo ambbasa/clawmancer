@@ -137,7 +137,8 @@ func _setup_world() -> void:
 	# xikhar/papercraft Law 3: One crisp side-angled key (52 deg side, 48 deg up)
 	var key_light := DirectionalLight3D.new()
 	key_light.light_color = Color("#ffc890")
-	key_light.light_energy = 1.05
+	key_light.light_color = Color("#fffcf7")
+	key_light.light_energy = 0.84
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 2.5
 	key_light.shadow_blur = 2.2
@@ -148,8 +149,8 @@ func _setup_world() -> void:
 
 	# Subtle frontal fill (~1/3 of key) so camera-facing paper cards never turn grey
 	var fill_light := DirectionalLight3D.new()
-	fill_light.light_color = Color("#b9bcd8")
-	fill_light.light_energy = 0.34
+	fill_light.light_color = Color("#dce4f2")
+	fill_light.light_energy = 0.26
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
@@ -157,8 +158,8 @@ func _setup_world() -> void:
 
 	# Focused warm lamp pool inside the claw cabinet (narrow range, zero yellow washout!)
 	var cab_lamp := OmniLight3D.new()
-	cab_lamp.light_color = Color("#ffd89e")
-	cab_lamp.light_energy = 0.88
+	cab_lamp.light_color = Color("#fff4e0")
+	cab_lamp.light_energy = 0.42
 	cab_lamp.omni_range = 4.6
 	cab_lamp.omni_attenuation = 1.5
 	cab_lamp.position = Vector3(BIN_CX, 3.35, 0.25)
@@ -169,7 +170,7 @@ func _setup_world() -> void:
 	var tm := PlaneMesh.new()
 	tm.size = Vector2(68.0, 52.0)
 	table.mesh = tm
-	_table_mat = PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_village_cobblestone_texture(), Vector2(18.0, 14.0), Color("#8f5034"))
+	_table_mat = PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_village_cobblestone_texture(), Vector2(16.0, 12.0), Color("#3e3a36"))
 	table.material_override = _table_mat
 	table.position = Vector3(3.8, 0.0, 0.0)
 	sub_vp.add_child(table)

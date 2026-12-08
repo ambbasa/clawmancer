@@ -4,8 +4,8 @@ render_mode diffuse_lambert, specular_disabled;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec2 uv_scale = vec2(1.0);
 uniform vec4 tint_color : source_color = vec4(1.0);
-uniform vec3 leak_color : source_color = vec3(0.56, 0.31, 0.20);
-uniform float wrap_amount : hint_range(0.0, 0.6) = 0.28;
+uniform vec3 leak_color : source_color = vec3(0.24, 0.23, 0.21);
+uniform float wrap_amount : hint_range(0.0, 0.6) = 0.14;
 uniform float fibre_strength : hint_range(0.0, 0.25) = 0.06;
 
 float hash21(vec2 p) {

@@ -8,15 +8,12 @@ var _leaves_t := 0.0
 var _paper_mats: Array[ShaderMaterial] = []
 var _lamps: Array[OmniLight3D] = []
 var _flames: Array[Node3D] = []
-var _popup_flaps: Array[Dictionary] = []
+var _sway_props: Array[Dictionary] = []
 var _smoke_puffs: Array[Dictionary] = []
 var _birds: Array[Dictionary] = []
 var _bunting_nodes: Array[Node3D] = []
 
-var _windmill_blades: Node3D = null
-var _clock_hand_h: MeshInstance3D = null
-var _clock_hand_m: MeshInstance3D = null
-var _current_leak: Color = Color("#8f5034")
+var _current_leak: Color = Color("#3e3a36")
 var _world_t := 0.0
 
 func _ready() -> void:
@@ -26,216 +23,142 @@ func _ready() -> void:
 	_build_smoke_puffs()
 	_build_origami_birds()
 
-func _register_flap(node: Node3D, size_h: float, sway_amp: float = 0.0, rot_y: float = 0.0) -> void:
-	var f := PaperMotion.FlapSpring.new()
-	f.init(clampf(size_h / 3.2, 0.14, 0.68), randf_range(-1.0, 1.0), randf_range(0.88, 1.15), 1.0)
-	_popup_flaps.append({
-		"node": node,
-		"flap": f,
-		"rot_y": rot_y,
-		"sway_amp": sway_amp,
-		"sway_phase": randf() * TAU,
-	})
-
 func trigger_popup_choreography() -> void:
-	for i in range(_popup_flaps.size()):
-		var entry: Dictionary = _popup_flaps[i]
-		var nd: Node3D = entry["node"]
-		var f: PaperMotion.FlapSpring = entry["flap"]
-		var dist := Vector2(nd.position.x - 3.0, nd.position.z).length()
-		var delay := clampf(dist * 0.032 + float(i % 5) * 0.015, 0.02, 0.68)
-		f.init(0.38, randf_range(-1.0, 1.0), randf_range(0.88, 1.15), 0.0)
-		f.set_target(1, delay)
-		nd.rotation.x = f.get_fold_angle(-PI * 0.48)
+	# Keep all village buildings standing crisp & upright (zero flat-lying bug!)
+	pass
 
 func apply_mood(preset: Dictionary) -> void:
-	var leak: Color = preset.get("leak", Color("#8f5034"))
+	var leak: Color = preset.get("leak", Color("#3e3a36"))
 	_current_leak = leak
 	var leak_v := Vector3(leak.r, leak.g, leak.b)
 	for sm in _paper_mats:
 		if is_instance_valid(sm):
 			sm.set_shader_parameter("leak_color", leak_v)
-	var l_energy := float(preset.get("lamp_energy", 0.92))
+	var l_energy := float(preset.get("lamp_energy", 0.22))
 	for pl in _lamps:
 		if is_instance_valid(pl):
 			pl.light_energy = l_energy
+
+func _spawn_village_prop(parent: Node3D, pname: String, pos: Vector3, height_m: float, rot_y: float = 0.0, sway_amp: float = 0.0) -> Node3D:
+	var tex := PixelHeroArt.get_village_prop_texture(pname)
+	if tex == null:
+		return null
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	# Soft grounded contact shadow beneath each papercraft building/prop
+	var sh := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = height_m * 0.34
+	cm.bottom_radius = height_m * 0.36
+	cm.height = 0.008
+	sh.mesh = cm
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.10, 0.09, 0.08, 0.30)
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sh.material_override = smat
+	sh.position.y = 0.008
+	root.add_child(sh)
+
+	var card := PapercraftBuilder.build_thick_cutout(tex, height_m, _current_leak, 0.036)
+	root.add_child(card)
+	parent.add_child(root)
+	if sway_amp > 0.0:
+		_sway_props.append({"node": root, "amp": sway_amp, "phase": randf() * TAU})
+	return root
 
 func _build_workshop_backdrop() -> void:
 	var village := Node3D.new()
 	village.name = "PapercraftVillageDiorama"
 	add_child(village)
 
-	# 1. Warm Cream Flagstone Sidewalks framing the cobblestone avenue (Baker Street 221B feel!)
-	var sidewalk_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#e8decb")), Vector2(14.0, 2.0), _current_leak)
-	var curb_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_kraft_cardboard_texture(Color("#cfc2ab")), Vector2(16.0, 1.0), _current_leak)
+	# 1. Neutral Cream Flagstone Sidewalks framing the cobblestone street (zero yellow cast!)
+	var sidewalk_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#e6dfd2")), Vector2(14.0, 2.0), _current_leak)
+	var curb_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_kraft_cardboard_texture(Color("#c4b9a8")), Vector2(16.0, 1.0), _current_leak)
 	for side_z: float in [-4.55, 4.55]:
 		var sw := MeshInstance3D.new()
 		var swm := BoxMesh.new()
-		swm.size = Vector3(26.0, 0.07, 2.15)
+		swm.size = Vector3(26.0, 0.06, 2.15)
 		sw.mesh = swm
 		sw.material_override = sidewalk_mat
-		sw.position = Vector3(3.6, 0.035, side_z)
+		sw.position = Vector3(3.6, 0.03, side_z)
 		village.add_child(sw)
 
 		var curb := MeshInstance3D.new()
 		var cm := BoxMesh.new()
-		cm.size = Vector3(26.0, 0.09, 0.14)
+		cm.size = Vector3(26.0, 0.08, 0.14)
 		curb.mesh = cm
 		curb.material_override = curb_mat
-		curb.position = Vector3(3.6, 0.045, side_z + (1.05 if side_z < 0.0 else -1.05))
+		curb.position = Vector3(3.6, 0.04, side_z + (1.05 if side_z < 0.0 else -1.05))
 		village.add_child(curb)
 
-	# 2. Stepped Layered Paper Horizon Hills behind the village skyline
-	var ridge_specs := [
-		[-8.2, "#7e8a7d", 3.4, 46.0, 0.02],
-		[-7.1, "#9aa389", 2.4, 42.0, -0.02],
-	]
-	for rs in ridge_specs:
-		var r_tex := PixelHeroArt.get_washi_paper_texture(Color(str(rs[1])))
-		var r_mat := PapercraftBuilder.make_card_shader_mat(r_tex, _current_leak)
-		var r_mesh := MeshInstance3D.new()
-		var qm := QuadMesh.new()
-		qm.size = Vector2(float(rs[3]), float(rs[2]))
-		r_mesh.mesh = qm
-		r_mesh.material_override = r_mat
-		r_mesh.position = Vector3(3.2, float(rs[2]) * 0.42, float(rs[0]))
-		r_mesh.rotation.z = float(rs[4])
-		r_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		village.add_child(r_mesh)
+	# 2. Hand-Painted Baker Street 221B Papercraft Village Skyline (standing upright, crisp watercolor-ink!)
+	_spawn_village_prop(village, "village_clocktower", Vector3(-4.5, 0.06, -5.05), 3.35, 0.10)
+	_spawn_village_prop(village, "village_bakery",     Vector3(-2.1, 0.06, -5.10), 2.85, 0.04)
+	_spawn_village_prop(village, "village_bookshop",   Vector3(0.55, 0.06, -5.05), 2.70, 0.02)
+	_spawn_village_prop(village, "village_atelier",    Vector3(3.25, 0.06, -5.05), 2.75, 0.0)
+	_spawn_village_prop(village, "village_cafe",       Vector3(6.00, 0.06, -5.05), 2.80, -0.02)
+	_spawn_village_prop(village, "village_windmill",   Vector3(8.65, 0.06, -5.10), 2.95, -0.04)
+	_spawn_village_prop(village, "village_cottage",    Vector3(11.1, 0.06, -4.95), 2.65, -0.10)
 
-	# 3. Picturesque Row of 3D Baker-Street Papercraft Townhouses & Artisan Shops!
-	# [pos, size, wall_hex, roof_hex, awning_hex, floors, rot_y]
-	var houses := [
-		[Vector3(-4.5, 0.07, -5.2), Vector3(1.95, 2.35, 1.45), "#c57659", "#4f5866", "#d94e4e", 3, 0.08],
-		[Vector3(-2.3, 0.07, -5.3), Vector3(2.05, 1.95, 1.40), "#d9b073", "#5c6473", "#3a8d7a", 2, 0.02],
-		[Vector3(0.0,  0.07, -5.25), Vector3(2.20, 2.55, 1.50), "#b8684c", "#47505e", "#c94c4c", 3, 0.0],
-		[Vector3(2.45, 0.07, -5.3), Vector3(2.10, 2.15, 1.45), "#e0cca6", "#6b5447", "#2b6cb0", 2, 0.0],
-		[Vector3(4.80, 0.07, -5.2), Vector3(2.30, 2.45, 1.50), "#c88160", "#4d5663", "#d65145", 3, 0.0],
-		[Vector3(7.30, 0.07, -5.3), Vector3(2.15, 2.05, 1.42), "#c2c9b0", "#55606e", "#d49b3b", 2, -0.02],
-		[Vector3(9.65, 0.07, -5.2), Vector3(2.15, 2.35, 1.48), "#b97356", "#46515e", "#3b7a75", 3, -0.06],
-		# Side village cottages framing left & right avenue entrances
-		[Vector3(-5.2, 0.07, -1.6), Vector3(1.55, 1.85, 1.75), "#d8b47c", "#596270", "#d94e4e", 2, 1.42],
-		[Vector3(12.2, 0.07, -1.8), Vector3(1.65, 2.05, 1.80), "#c6795c", "#4b5563", "#3a8d7a", 2, -1.45],
-		[Vector3(12.1, 0.07, 1.9),  Vector3(1.55, 1.75, 1.65), "#dfd0b2", "#5e5047", "#d49b3b", 2, -1.52],
-	]
-	for hs in houses:
-		var th := PapercraftBuilder.build_village_townhouse(hs[1], str(hs[2]), str(hs[3]), str(hs[4]), int(hs[5]), _current_leak)
-		th.position = hs[0]
-		th.rotation.y = float(hs[6])
-		village.add_child(th)
-		_register_flap(th, (hs[1] as Vector3).y, 0.0, float(hs[6]))
+	# Side village facades framing left & right edges of the street
+	_spawn_village_prop(village, "village_cottage",    Vector3(-5.1, 0.06, -1.65), 2.40, 0.28)
+	_spawn_village_prop(village, "village_bookshop",   Vector3(12.2, 0.06, -1.55), 2.50, -0.28)
+	_spawn_village_prop(village, "village_cafe",       Vector3(12.1, 0.06, 2.05),  2.35, -0.32)
 
-	# Clockface mounted on tall center-left townhouse gable + Windmill Accent on right atelier
-	var clock_dial := MeshInstance3D.new()
-	var dm := CylinderMesh.new()
-	dm.top_radius = 0.28; dm.bottom_radius = 0.28; dm.height = 0.04
-	clock_dial.mesh = dm
-	clock_dial.material_override = PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#fbf4e4")), Vector2.ONE, _current_leak)
-	clock_dial.rotation.x = PI * 0.5
-	clock_dial.position = Vector3(0.0, 2.86, -4.46)
-	village.add_child(clock_dial)
-	var hand_mat := StandardMaterial3D.new()
-	hand_mat.albedo_color = Color("#2e221b")
-	hand_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_clock_hand_h = MeshInstance3D.new()
-	var hbm := BoxMesh.new(); hbm.size = Vector3(0.035, 0.16, 0.02)
-	_clock_hand_h.mesh = hbm; _clock_hand_h.material_override = hand_mat
-	_clock_hand_h.position = Vector3(0.0, 2.86, -4.43)
-	village.add_child(_clock_hand_h)
-	_clock_hand_m = MeshInstance3D.new()
-	var mbm := BoxMesh.new(); mbm.size = Vector3(0.025, 0.22, 0.02)
-	_clock_hand_m.mesh = mbm; _clock_hand_m.material_override = hand_mat
-	_clock_hand_m.position = Vector3(0.0, 2.86, -4.42)
-	village.add_child(_clock_hand_m)
+	# 3. Hand-Painted Layered Cut-Paper Village Trees (Sage & Autumn Maple)
+	_spawn_village_prop(village, "village_trees_green", Vector3(-3.3, 0.06, -4.15), 1.65, 0.0, 0.012)
+	_spawn_village_prop(village, "village_tree_autumn", Vector3(1.90, 0.06, -4.10), 1.58, 0.0, 0.012)
+	_spawn_village_prop(village, "village_trees_green", Vector3(7.35, 0.06, -4.15), 1.68, 0.0, 0.012)
+	_spawn_village_prop(village, "village_tree_autumn", Vector3(-4.8, 0.06, 1.35),  1.72, 0.0, 0.012)
+	_spawn_village_prop(village, "village_trees_green", Vector3(-3.9, 0.06, 3.85),  1.48, 0.0, 0.012)
+	_spawn_village_prop(village, "village_tree_autumn", Vector3(1.85, 0.06, 4.30),  1.40, 0.0, 0.012)
+	_spawn_village_prop(village, "village_trees_green", Vector3(7.60, 0.06, 4.35),  1.45, 0.0, 0.012)
+	_spawn_village_prop(village, "village_tree_autumn", Vector3(11.9, 0.06, 3.75),  1.58, 0.0, 0.012)
 
-	# Cozy Forge Brazier Flame near right workshop
-	var mill_flame := PapercraftBuilder.build_paper_flame(0.55)
-	mill_flame.position = Vector3(11.15, 0.12, -3.95)
-	village.add_child(mill_flame)
-	_flames.append(mill_flame)
+	# 4. Vintage Paper Carriages & Sidewalk Luggage / Postbox Clusters
+	_spawn_village_prop(village, "village_carriage", Vector3(4.55, 0.02, -3.88), 1.48, 0.0)
+	_spawn_village_prop(village, "village_carriage", Vector3(-4.3, 0.02, 2.75),  1.42, 0.18)
+	_spawn_village_prop(village, "village_luggage",  Vector3(-0.7, 0.06, -4.15), 0.95, 0.0)
+	_spawn_village_prop(village, "village_luggage",  Vector3(9.85, 0.06, -4.10), 0.98, 0.0)
+	_spawn_village_prop(village, "village_luggage",  Vector3(4.65, 0.06, 4.25),  0.92, 0.0)
 
-	# 4. 3D Layered Origami Village Trees (Warm Sage, Olive & Autumn Gold!)
-	var tree_specs := [
-		[Vector3(-3.5, 0.07, -4.1), 1.48, "#6f8c64"],
-		[Vector3(-5.0, 0.07, 1.3),  1.62, "#879c63"],
-		[Vector3(-4.2, 0.07, 3.6),  1.38, "#c98b49"],
-		[Vector3(1.2,  0.07, -4.05), 1.32, "#759168"],
-		[Vector3(6.1,  0.07, -4.05), 1.42, "#c28648"],
-		[Vector3(10.8, 0.07, -4.05), 1.50, "#68855f"],
-		[Vector3(12.0, 0.07, 3.7),  1.58, "#809860"],
-		[Vector3(1.5,  0.07, 4.35), 1.26, "#789668"],
-		[Vector3(6.8,  0.07, 4.40), 1.35, "#c98b49"],
-		[Vector3(9.8,  0.07, 4.30), 1.28, "#6e8b62"],
-	]
-	for ts in tree_specs:
-		var tr := PapercraftBuilder.build_village_tree(float(ts[1]), str(ts[2]), _current_leak)
-		tr.position = ts[0]
-		village.add_child(tr)
-		_register_flap(tr, float(ts[1]), 0.014)
-
-	# 5. Charming 3D Folded Victorian Paper Carriages & Sidewalk Crates/Luggage!
-	var carriage_a := PapercraftBuilder.build_village_carriage(_current_leak)
-	carriage_a.position = Vector3(3.6, 0.02, -3.92)
-	carriage_a.rotation.y = 0.06
-	village.add_child(carriage_a)
-	_register_flap(carriage_a, 0.95, 0.0, 0.06)
-
-	var carriage_b := PapercraftBuilder.build_village_carriage(_current_leak)
-	carriage_b.position = Vector3(-4.5, 0.02, 2.55)
-	carriage_b.rotation.y = 1.22
-	village.add_child(carriage_b)
-	_register_flap(carriage_b, 0.95, 0.0, 1.22)
-
-	var crate_specs := [
-		[Vector3(-1.3, 0.07, -4.15), Vector3(0.42, 0.34, 0.42), "#b88250", 0.2],
-		[Vector3(8.5,  0.07, -4.10), Vector3(0.48, 0.36, 0.44), "#a86b49", -0.15],
-		[Vector3(4.3,  0.07, 4.30),  Vector3(0.52, 0.38, 0.44), "#b88250", 0.12],
-		[Vector3(-0.6, 0.07, 4.25),  Vector3(0.44, 0.34, 0.44), "#8c5b3e", -0.25],
-	]
-	for cs in crate_specs:
-		var cmat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_kraft_cardboard_texture(Color(str(cs[2]))), Vector2.ONE, _current_leak)
-		var bx := MeshInstance3D.new()
-		var bm := BoxMesh.new(); bm.size = cs[1]
-		bx.mesh = bm; bx.material_override = cmat
-		bx.position = (cs[0] as Vector3) + Vector3(0.0, (cs[1] as Vector3).y * 0.5, 0.0)
-		bx.rotation.y = float(cs[3])
-		bx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		village.add_child(bx)
-
-	# 6. Vintage Iron-and-Paper Village Streetlamps + Warm Amber Light Pools!
+	# 5. Vintage Iron-and-Brass Papercraft Streetlamps (subtle accent glow, zero yellow blowout!)
 	var lamp_spots: Array[Vector3] = [
-		Vector3(-3.8, 0.07, -3.55),
-		Vector3(0.7,  0.07, -3.55),
-		Vector3(5.4,  0.07, -3.55),
-		Vector3(10.0, 0.07, -3.55),
-		Vector3(-1.8, 0.07, 3.65),
-		Vector3(4.8,  0.07, 3.65),
-		Vector3(10.6, 0.07, 3.55),
+		Vector3(-3.7, 0.06, -3.65),
+		Vector3(0.95, 0.06, -3.65),
+		Vector3(5.65, 0.06, -3.65),
+		Vector3(10.3, 0.06, -3.65),
+		Vector3(-1.3, 0.06, 3.75),
+		Vector3(5.85, 0.06, 3.75),
 	]
 	for lp: Vector3 in lamp_spots:
-		var l_root := PapercraftBuilder.build_village_lamp(_current_leak)
-		l_root.position = lp
-		village.add_child(l_root)
-		_register_flap(l_root, 1.95, 0.0)
-
+		_spawn_village_prop(village, "village_lamp", lp, 1.95, 0.0)
 		var pl := OmniLight3D.new()
-		pl.light_color = Color("#ffd58c")
-		pl.light_energy = 0.92
-		pl.omni_range = 4.8
-		pl.omni_attenuation = 1.6
-		pl.position = lp + Vector3(0.0, 1.95, 0.15)
+		pl.light_color = Color("#ffe6bd")
+		pl.light_energy = 0.22
+		pl.omni_range = 2.6
+		pl.omni_attenuation = 1.8
+		pl.position = lp + Vector3(0.0, 1.85, 0.15)
 		village.add_child(pl)
 		_lamps.append(pl)
 
-	# 7. Cozy Festival Paper Bunting Pennants across the Village Street
+	# Subtle paper forge flame accent near workshop
+	var mill_flame := PapercraftBuilder.build_paper_flame(0.42)
+	mill_flame.position = Vector3(11.0, 0.12, -3.85)
+	village.add_child(mill_flame)
+	_flames.append(mill_flame)
+
+	# 6. Overhead Festival Paper Bunting Pennants
 	var bunting_cols := [Color("#d95b43"), Color("#ecc054"), Color("#4ea295"), Color("#f5ecda")]
 	for bi in range(11):
 		var b_node := Node3D.new()
 		var bx := -3.2 + float(bi) * 1.32
-		var sag := sin(float(bi) / 10.0 * PI) * 0.38
-		b_node.position = Vector3(bx, 3.15 - sag, -4.10)
+		var sag := sin(float(bi) / 10.0 * PI) * 0.36
+		b_node.position = Vector3(bx, 3.15 - sag, -4.15)
 		var tri := MeshInstance3D.new()
-		var pm := PrismMesh.new(); pm.size = Vector3(0.24, 0.30, 0.02)
+		var pm := PrismMesh.new(); pm.size = Vector3(0.22, 0.28, 0.02)
 		tri.mesh = pm
 		tri.material_override = PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(bunting_cols[bi % bunting_cols.size()]), Vector2.ONE, _current_leak)
 		tri.rotation.x = PI
@@ -254,10 +177,9 @@ func _build_sky_rays() -> void:
 	add_child(rays_root)
 
 	var ray_specs: Array[Array] = [
-		[Vector3(-2.6, 3.8, -1.8), Vector2(2.6, 8.2), Color(1.0, 0.94, 0.78, 0.11)],
-		[Vector3(1.6, 4.0, -2.0), Vector2(3.4, 9.2), Color(1.0, 0.94, 0.78, 0.10)],
-		[Vector3(5.8, 4.2, -1.8), Vector2(3.8, 9.6), Color(1.0, 0.92, 0.74, 0.11)],
-		[Vector3(9.4, 3.9, -1.5), Vector2(3.0, 8.8), Color(1.0, 0.94, 0.80, 0.09)],
+		[Vector3(-2.6, 3.8, -1.8), Vector2(2.4, 7.6), Color(1.0, 0.98, 0.94, 0.045)],
+		[Vector3(2.4,  4.0, -2.0), Vector2(3.0, 8.2), Color(1.0, 0.98, 0.94, 0.040)],
+		[Vector3(7.6,  3.9, -1.8), Vector2(2.8, 7.8), Color(1.0, 0.98, 0.94, 0.040)],
 	]
 	for spec: Array in ray_specs:
 		var mi := MeshInstance3D.new()
@@ -275,14 +197,14 @@ func _build_sky_rays() -> void:
 		rays_root.add_child(mi)
 
 func _build_falling_leaves() -> void:
-	var count := 42
+	var count := 36
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.instance_count = count
 
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.16, 0.11)
+	qm.size = Vector2(0.15, 0.10)
 	mm.mesh = qm
 
 	var lmat := StandardMaterial3D.new()
@@ -313,21 +235,21 @@ func _build_falling_leaves() -> void:
 			"omega": randf_range(1.6, 3.2),
 			"slip": randf_range(0.45, 0.95),
 			"roll_spd": randf_range(0.9, 2.2),
-			"sc": randf_range(0.75, 1.30),
+			"sc": randf_range(0.75, 1.25),
 		})
 
 func _build_smoke_puffs() -> void:
-	var origins := [Vector3(0.6, 3.45, -5.42), Vector3(5.4, 3.35, -5.38), Vector3(10.2, 3.25, -5.38)]
+	var origins := [Vector3(-2.4, 2.95, -5.08), Vector3(3.4, 2.85, -5.05), Vector3(6.1, 2.88, -5.05)]
 	var smoke_tex := PixelHeroArt.get_washi_paper_texture(Color("#f2ece2"))
 	for oi in range(origins.size()):
 		for pi in range(4):
 			var puff := MeshInstance3D.new()
 			var sm := BoxMesh.new()
-			sm.size = Vector3(0.24, 0.20, 0.04)
+			sm.size = Vector3(0.22, 0.18, 0.04)
 			puff.mesh = sm
 			var mat := StandardMaterial3D.new()
 			mat.albedo_texture = smoke_tex
-			mat.albedo_color = Color(0.95, 0.92, 0.88, 0.65)
+			mat.albedo_color = Color(0.95, 0.93, 0.90, 0.58)
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			mat.roughness = 1.0
 			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
@@ -361,32 +283,19 @@ func _build_origami_birds() -> void:
 
 func _process(delta: float) -> void:
 	_world_t += delta
-	if _windmill_blades != null:
-		_windmill_blades.rotation.z += delta * 0.85
-	if _clock_hand_h != null:
-		_clock_hand_h.rotation.z = -_world_t * 0.12
-	if _clock_hand_m != null:
-		_clock_hand_m.rotation.z = -_world_t * 0.75
 
 	for fi in range(_flames.size()):
 		var fl: Node3D = _flames[fi]
 		if is_instance_valid(fl):
 			var wob := 1.0 + sin(_world_t * 11.0 + float(fi) * 1.7) * 0.12
-			fl.scale = Vector3(0.55, 0.55 * wob, 0.55)
-			fl.rotation.z = sin(_world_t * 8.3 + float(fi)) * 0.09
+			fl.scale = Vector3(0.42, 0.42 * wob, 0.42)
+			fl.rotation.z = sin(_world_t * 8.3 + float(fi)) * 0.08
 
-	for pf in _popup_flaps:
-		var f: PaperMotion.FlapSpring = pf["flap"]
-		var nd: Node3D = pf["node"]
-		if not is_instance_valid(nd):
-			continue
-		var sway_amp := float(pf["sway_amp"])
-		if not f.still:
-			f.step_dt(delta)
-			nd.rotation.x = f.get_fold_angle(-PI * 0.48)
-		elif sway_amp > 0.0:
-			nd.rotation.x = sin(_world_t * 1.65 + float(pf["sway_phase"])) * sway_amp
-			nd.rotation.z = cos(_world_t * 1.15 + float(pf["sway_phase"])) * sway_amp * 0.5
+	for sw in _sway_props:
+		var nd: Node3D = sw["node"]
+		if is_instance_valid(nd):
+			var amp := float(sw["amp"])
+			nd.rotation.z = sin(_world_t * 1.6 + float(sw["phase"])) * amp
 
 	for bi in range(_bunting_nodes.size()):
 		var bn: Node3D = _bunting_nodes[bi]
@@ -398,11 +307,11 @@ func _process(delta: float) -> void:
 		var nd: MeshInstance3D = sp["node"]
 		var mat: StandardMaterial3D = sp["mat"]
 		var org: Vector3 = sp["origin"]
-		nd.position = org + Vector3(sin(t_p * TAU) * 0.22 + t_p * 0.48, t_p * 1.85, cos(t_p * 4.0) * 0.12)
+		nd.position = org + Vector3(sin(t_p * TAU) * 0.20 + t_p * 0.42, t_p * 1.75, cos(t_p * 4.0) * 0.10)
 		nd.rotation.z = t_p * 1.4
-		var sc := 0.45 + t_p * 1.15
+		var sc := 0.45 + t_p * 1.10
 		nd.scale = Vector3(sc, sc, 1.0)
-		mat.albedo_color.a = (1.0 - t_p) * 0.60
+		mat.albedo_color.a = (1.0 - t_p) * 0.55
 
 	for bd in _birds:
 		var nd: Node3D = bd["node"]
