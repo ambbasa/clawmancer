@@ -32,6 +32,7 @@ var unit_bonds: Dictionary = {}
 var stage_stars: Dictionary = {}
 var unlocked_blueprints: Array[String] = []
 var daily_quests: Array[Dictionary] = []
+var settings: Dictionary = {"muted": false, "bgm_vol": 0.85, "sfx_vol": 0.85, "reduce_motion": false, "speed_mult": 1.0}
 
 func _init() -> void:
 	_ensure_defaults()
@@ -212,6 +213,10 @@ func award_stage_outcome(wdef: Dictionary, stars: int, active_families: Array[St
 		"bond_ups": bond_ups,
 	}
 
+func set_setting(key: String, val: Variant) -> void:
+	settings[key] = val
+	save_state()
+
 func save_state() -> void:
 	var data := {
 		"player_lv": player_lv, "player_xp": player_xp,
@@ -219,6 +224,7 @@ func save_state() -> void:
 		"paper_essence": paper_essence, "fusion_tier": fusion_tier,
 		"runes": runes, "unit_bonds": unit_bonds, "stage_stars": stage_stars,
 		"unlocked_blueprints": unlocked_blueprints, "daily_quests": daily_quests,
+		"settings": settings,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -259,4 +265,9 @@ func load_state() -> void:
 		for q in d["daily_quests"]:
 			if typeof(q) == TYPE_DICTIONARY:
 				daily_quests.append(q)
+	if typeof(d.get("settings")) == TYPE_DICTIONARY:
+		var sd: Dictionary = d["settings"]
+		for sk in ["muted", "bgm_vol", "sfx_vol", "reduce_motion", "speed_mult"]:
+			if sd.has(sk):
+				settings[sk] = sd[sk]
 	_ensure_defaults()

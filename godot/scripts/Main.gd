@@ -75,6 +75,7 @@ var cam_shake_t := 0.0
 var cam_zoom_punch := 0.0
 var shake_strength := 0.85
 var reduce_motion := false
+var is_paused := false
 var _hit_stop_id := 0
 var _hit_stop_active := false
 
@@ -84,7 +85,8 @@ var diorama: WorkshopDiorama
 func _ready() -> void:
 	_setup_world()
 	_setup_nodes()
-	_start_new_run()
+	_apply_saved_settings()
+	_start_new_run(true)
 
 func _setup_world() -> void:
 	var bg_layer := CanvasLayer.new()
@@ -230,6 +232,11 @@ func _setup_nodes() -> void:
 	hud.hub_glory_buy.connect(_on_hub_glory_buy)
 	hud.outcome_continue_pressed.connect(_on_outcome_continue)
 	hud.claw_head_selected.connect(_on_claw_head_selected)
+	hud.menu_pressed.connect(_toggle_pause_menu)
+	hud.title_new_run_pressed.connect(_on_title_new_run)
+	hud.title_continue_pressed.connect(_on_title_continue)
+	hud.pause_resume_pressed.connect(_on_pause_resume)
+	hud.settings_changed.connect(_on_settings_changed)
 	add_child(hud)
 
 func _get_claw_torque() -> float:
@@ -254,10 +261,18 @@ func _sync_claw_stats() -> void:
 	})
 
 func _create_unit(unit_id: String, star: int = 1) -> Dictionary:
-	return UnitOps.create_unit(next_uid, unit_id, star)
+	var uid := next_uid
+	next_uid += 1
+	return UnitOps.create_unit(uid, unit_id, star)
 
-func _start_new_run() -> void:
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+	PixelHeroArt.clear_cache()
+
+func _start_new_run(show_title_after: bool = false) -> void:
 	hud.end_overlay.visible = false
+	hud.menu_overlay.visible = false
+	is_paused = false
 	hud.hide_shop()
 	hud.hide_evolution()
 	absorb_mode = false
@@ -271,6 +286,7 @@ func _start_new_run() -> void:
 	battle_board.board_units.clear()
 	warranty_used = false
 	Engine.time_scale = 1.0
+	_hit_stop_id += 1
 	_hit_stop_active = false
 	cam_trauma = 0.0
 	cam_zoom_punch = 0.0
@@ -283,13 +299,126 @@ func _start_new_run() -> void:
 
 	var starter := _create_unit("warrior", 1)
 	inspected_uid = int(starter["uid"])
-	next_uid += 1
 	starter["x"] = 3.2; starter["z"] = 0.0; starter["home_x"] = 3.2; starter["home_z"] = 0.0
 	battle_zoom_offset = 0.0; battle_pan = Vector2.ZERO
 	battle_board.board_units.append(starter)
 	battle_board.rebuild_unit_meshes()
-	_start_claw_phase()
-	_open_core_selection(false)
+	if show_title_after:
+		_start_claw_phase(false)
+		is_paused = true
+		hud.menu_overlay.show_title(RunState.has_saved_run(), RunState.get_saved_wave(), meta)
+	else:
+		RunState.clear_saved_run()
+		_start_claw_phase(true)
+		_open_core_selection(false)
+
+func _save_current_run() -> void:
+	if phase == "gameover" or phase == "victory":
+		return
+	RunState.save_run({
+		"wave": wave, "shop_hp": shop_hp, "coins": coins, "claw_lv": claw_lv,
+		"claw_head_id": claw_head_id, "prism_pity": prism_pity,
+		"mods": mods, "relics": relics, "cores": cores, "item_bag": item_bag,
+		"frozen_offers": frozen_offers, "fail_torque_bonus": fail_torque_bonus,
+		"special_tags": special_tags, "warranty_used": warranty_used,
+		"next_uid": next_uid, "junk_bag": junk_bag,
+		"bench": bench, "board_units": battle_board.board_units,
+	})
+
+func _restore_saved_run() -> bool:
+	var d := RunState.load_run()
+	if d.is_empty():
+		return false
+	hud.end_overlay.visible = false
+	hud.menu_overlay.visible = false
+	hud.hide_shop()
+	hud.hide_evolution()
+	hud.hide_core_choices()
+	is_paused = false
+	absorb_mode = false
+	pending_evo_uid = -1
+	wave = int(d["wave"]); shop_hp = int(d["shop_hp"]); coins = int(d["coins"])
+	claw_lv = int(d["claw_lv"]); claw_head_id = str(d["claw_head_id"])
+	prism_pity = int(d["prism_pity"])
+	mods = d["mods"]; relics = d["relics"]; cores = d["cores"]
+	item_bag = d["item_bag"]; frozen_offers = d["frozen_offers"]
+	fail_torque_bonus = float(d["fail_torque_bonus"])
+	special_tags = d["special_tags"]; warranty_used = bool(d["warranty_used"])
+	next_uid = int(d["next_uid"]); junk_bag = d["junk_bag"]
+	bench = d["bench"]
+	battle_board.active_cores = cores
+	battle_board.board_units = d["board_units"]
+	if not battle_board.board_units.is_empty():
+		inspected_uid = int(battle_board.board_units[0].get("uid", -1))
+	elif not bench.is_empty():
+		inspected_uid = int(bench[0].get("uid", -1))
+	else:
+		inspected_uid = -1
+	battle_board.rebuild_unit_meshes()
+	_start_claw_phase(false)
+	hud.show_caption("저장된 런을 불러왔습니다! (웨이브 %d)" % wave)
+	return true
+
+func _apply_saved_settings() -> void:
+	if meta == null:
+		return
+	var s: Dictionary = meta.settings
+	var m := bool(s.get("muted", false))
+	var bv := float(s.get("bgm_vol", 0.85))
+	var sv := float(s.get("sfx_vol", 0.85))
+	var rm := bool(s.get("reduce_motion", false))
+	speed_mult = 2.0 if float(s.get("speed_mult", 1.0)) >= 1.5 else 1.0
+	audio.set_volumes(bv, sv)
+	audio.set_muted(m)
+	hud.btn_mute.text = "음소거" if m else "소리 ON"
+	hud.btn_speed.text = "%dx 배속" % int(speed_mult)
+	_apply_feel_mode(rm, false)
+
+func _apply_feel_mode(enabled: bool, show_toast: bool = true) -> void:
+	reduce_motion = enabled
+	shake_strength = 0.25 if reduce_motion else 0.85
+	battle_board.reduce_flash = reduce_motion
+	if vp_container != null:
+		vp_container.material = null if reduce_motion else _ts_mat
+	if sub_vp != null:
+		sub_vp.msaa_3d = Viewport.MSAA_DISABLED if reduce_motion else Viewport.MSAA_2X
+	hud.btn_feel.text = "연출:약" if reduce_motion else "연출:강"
+	if meta != null:
+		meta.set_setting("reduce_motion", reduce_motion)
+	if show_toast:
+		hud.show_caption("저자극·고성능 모드 (블러·MSAA·플래시 완화)" if reduce_motion else "풀 타격감 연출 모드 활성화!")
+
+func _toggle_pause_menu() -> void:
+	if hud.menu_overlay.visible:
+		if not hud.menu_overlay.is_title_mode():
+			_on_pause_resume()
+	else:
+		is_paused = true
+		hud.menu_overlay.show_pause(meta.settings, wave)
+
+func _on_title_new_run() -> void:
+	_start_new_run(false)
+
+func _on_title_continue() -> void:
+	if not _restore_saved_run():
+		_start_new_run(false)
+
+func _on_pause_resume() -> void:
+	hud.menu_overlay.visible = false
+	is_paused = false
+
+func _on_settings_changed(m: bool, bv: float, sv: float, rm: bool) -> void:
+	audio.set_volumes(bv, sv)
+	audio.set_muted(m)
+	hud.btn_mute.text = "음소거" if m else "소리 ON"
+	if meta != null:
+		meta.settings["muted"] = m
+		meta.settings["bgm_vol"] = bv
+		meta.settings["sfx_vol"] = sv
+		meta.settings["reduce_motion"] = rm
+		meta.save_state()
+	if rm != reduce_motion:
+		_apply_feel_mode(rm, false)
 
 func _build_bin_specs() -> Array[Dictionary]:
 	var specs: Array[Dictionary] = []
@@ -338,7 +467,7 @@ func _count_1star(unit_id: String) -> int:
 			n += 1
 	return n
 
-func _start_claw_phase() -> void:
+func _start_claw_phase(save_now: bool = true) -> void:
 	phase = "claw"
 	if relics.has("piggy") and wave > 1:
 		coins += 15
@@ -353,6 +482,8 @@ func _start_claw_phase() -> void:
 	battle_board.highlight_tiles(false)
 	hud.show_caption("웨이브 %d — 통 위에 마우스 이동·클릭으로 바로 뽑기! (WASD·Space 병행)" % wave)
 	_refresh_hud()
+	if save_now:
+		_save_current_run()
 
 func _start_emergency_claw() -> void:
 	phase = "emergency_claw"
@@ -476,7 +607,6 @@ func _add_to_bench(unit_id: String, star: int) -> void:
 		hud.show_caption("대기석 만석! 자동 환급 +%dG" % refund)
 		return
 	var u := _create_unit(unit_id, star)
-	next_uid += 1
 	bench.append(u)
 
 func _check_auto_merge() -> void:
@@ -572,6 +702,7 @@ func _on_shop_damaged(dmg: int) -> void:
 	_refresh_hud()
 	if shop_hp <= 0:
 		phase = "gameover"
+		RunState.clear_saved_run()
 		hud.show_end(false, wave)
 
 func _on_wave_cleared(is_boss_wave: bool) -> void:
@@ -601,6 +732,7 @@ func _on_wave_cleared(is_boss_wave: bool) -> void:
 
 	if wave >= GameData.WAVES.size():
 		phase = "victory"
+		RunState.clear_saved_run()
 		hud.show_end(true, wave)
 		_refresh_hud()
 		return
@@ -611,6 +743,7 @@ func _on_wave_cleared(is_boss_wave: bool) -> void:
 	_refresh_hud()
 
 func _on_outcome_continue() -> void:
+	_save_current_run()
 	if _pending_after_outcome_core:
 		_open_core_selection(true)
 	else:
@@ -973,15 +1106,7 @@ func _cycle_cam_mode() -> void:
 	hud.btn_cam.text = "시점:전체" if cam_mode == "all" else "시점:자동"
 
 func _toggle_feel_mode() -> void:
-	reduce_motion = not reduce_motion
-	shake_strength = 0.25 if reduce_motion else 0.85
-	battle_board.reduce_flash = reduce_motion
-	if vp_container != null:
-		vp_container.material = null if reduce_motion else _ts_mat
-	if sub_vp != null:
-		sub_vp.msaa_3d = Viewport.MSAA_DISABLED if reduce_motion else Viewport.MSAA_2X
-	hud.btn_feel.text = "연출:약" if reduce_motion else "연출:강"
-	hud.show_caption("저자극·고성능 모드 (블러·MSAA·플래시 완화)" if reduce_motion else "풀 타격감 연출 모드 활성화!")
+	_apply_feel_mode(not reduce_motion, true)
 
 func _add_trauma(amount: float) -> void:
 	cam_trauma = clampf(cam_trauma + amount, 0.0, 1.0)
@@ -1035,11 +1160,15 @@ func _on_battle_feedback(tier: String, _pos: Vector3, sfx_tag: String) -> void:
 
 func _toggle_speed() -> void:
 	speed_mult = 2.0 if speed_mult == 1.0 else 1.0
-	hud.btn_speed.text = "%d× 배속" % int(speed_mult)
+	hud.btn_speed.text = "%dx 배속" % int(speed_mult)
+	if meta != null:
+		meta.set_setting("speed_mult", speed_mult)
 
 func _toggle_mute() -> void:
-	audio.muted = not audio.muted
+	audio.set_muted(not audio.muted)
 	hud.btn_mute.text = "음소거" if audio.muted else "소리 ON"
+	if meta != null:
+		meta.set_setting("muted", audio.muted)
 
 func _on_drop_claw_btn() -> void:
 	var in_claw := (phase == "claw" or phase == "emergency_claw")
@@ -1056,28 +1185,38 @@ func _on_side_view_btn() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and hud != null and not hud.show_touch_pad:
 		hud.set_touch_pad(true)
-	if event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey:
+	if event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey or event is InputEventJoypadButton:
 		if audio != null:
 			audio.ensure_bgm_started()
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
+	if event.is_action_pressed("pause_menu"):
+		get_viewport().set_input_as_handled()
+		_toggle_pause_menu()
+		return
+	if is_paused:
+		return
+	if event.is_action_pressed("claw_drop"):
 		var in_claw := (phase == "claw" or phase == "emergency_claw")
-		if in_claw and not hud.shop_overlay.visible and not hud.evo_overlay.visible and not hud.core_overlay.visible and not hud.end_overlay.visible:
+		if in_claw and not hud.shop_overlay.visible and not hud.evo_overlay.visible and not hud.core_overlay.visible and not hud.end_overlay.visible and not hud.menu_overlay.visible:
 			get_viewport().set_input_as_handled()
 			if tilt_lock_timer <= 0.0 and not overtime_active:
 				if claw_rig.request_drop_or_brake():
 					audio.sfx_joystick_click()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_paused:
+		return
 	var in_claw := (phase == "claw" or phase == "emergency_claw")
+	if event.is_action_pressed("claw_shake"):
+		_trigger_shake()
+		return
+	if in_claw and event.is_action_pressed("claw_side_view"):
+		cam_side_view = not cam_side_view
+		audio.sfx_joystick_click()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.ctrl_pressed or event.meta_pressed or event.alt_pressed:
 			return
-		if event.keycode == KEY_R:
-			_trigger_shake()
-		elif in_claw and (event.keycode == KEY_Q or event.keycode == KEY_E or event.keycode == KEY_TAB):
-			cam_side_view = not cam_side_view
-			audio.sfx_joystick_click()
-		elif in_claw and event.keycode == KEY_SPACE:
+		if in_claw and event.keycode == KEY_SPACE:
 			if tilt_lock_timer <= 0.0 and not overtime_active:
 				if claw_rig.request_drop_or_brake():
 					audio.sfx_joystick_click()
@@ -1237,6 +1376,8 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 		_refresh_hud()
 
 func _physics_process(delta: float) -> void:
+	if is_paused:
+		return
 	if phase == "claw" or phase == "emergency_claw":
 		if tilt_lock_timer > 0.0:
 			tilt_lock_timer = maxf(0.0, tilt_lock_timer - delta)
@@ -1255,8 +1396,9 @@ func _physics_process(delta: float) -> void:
 					overtime_active = true
 					hud.show_caption("[!] 시간 종료! 현재 인양 중인 경품까지 완료!")
 
-		var raw_x := (1.0 if (Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) else 0.0) - (1.0 if (Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) else 0.0)
-		var raw_z := (1.0 if (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) else 0.0) - (1.0 if (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) else 0.0)
+		var act_vec := Input.get_vector("claw_left", "claw_right", "claw_up", "claw_down")
+		var raw_x := act_vec.x
+		var raw_z := act_vec.y
 		if hud.joy_vec.length() > 0.08:
 			raw_x = clampf(raw_x + hud.joy_vec.x, -1.0, 1.0)
 			raw_z = clampf(raw_z + hud.joy_vec.y, -1.0, 1.0)
@@ -1276,7 +1418,7 @@ func _physics_process(delta: float) -> void:
 			var world_v := cam_right * raw_x + cam_back * raw_z
 			move_dir = Vector2(world_v.x, world_v.z).normalized() * minf(1.0, raw_dir.length())
 
-		var fine := mods.has("fine_gear") and Input.is_key_pressed(KEY_SHIFT)
+		var fine := mods.has("fine_gear") and Input.is_action_pressed("claw_fine")
 		var aim_screen := _claw_touch_pos if _claw_press_active else get_viewport().get_mouse_position()
 		var m_aim := _raycast_claw_bin_plane(aim_screen)
 		var use_mouse := (tilt_lock_timer <= 0.0 and not overtime_active and raw_dir == Vector2.ZERO and bool(m_aim["inside"]))

@@ -5,6 +5,8 @@ const SAMPLE_RATE := 22050.0
 const MAX_VOICES := 8
 
 var muted := false
+var bgm_volume := 0.85
+var sfx_volume := 0.85
 var _player: AudioStreamPlayer
 var _pb: AudioStreamGeneratorPlayback
 var _bgm_player: AudioStreamPlayer
@@ -27,7 +29,7 @@ func _ready() -> void:
 	_pb = _player.get_stream_playback()
 
 	_bgm_player = AudioStreamPlayer.new()
-	_bgm_player.volume_db = -8.5
+	_apply_bgm_volume()
 	var bgm_path := "res://assets/audio/bgm_workshop.ogg"
 	if ResourceLoader.exists(bgm_path):
 		var st := ResourceLoader.load(bgm_path) as AudioStream
@@ -37,11 +39,30 @@ func _ready() -> void:
 			_bgm_player.stream = st
 	add_child(_bgm_player)
 
+func _apply_bgm_volume() -> void:
+	if _bgm_player == null:
+		return
+	var lin := clampf(bgm_volume, 0.0, 1.0) * 0.42
+	_bgm_player.volume_db = -80.0 if (muted or lin <= 0.001) else linear_to_db(lin)
+	_bgm_player.stream_paused = muted
+
+func set_muted(v: bool) -> void:
+	muted = v
+	_apply_bgm_volume()
+	if not muted:
+		ensure_bgm_started()
+
+func set_volumes(bgm_v: float, sfx_v: float) -> void:
+	bgm_volume = clampf(bgm_v, 0.0, 1.0)
+	sfx_volume = clampf(sfx_v, 0.0, 1.0)
+	_apply_bgm_volume()
+
 func ensure_bgm_started() -> void:
 	if _bgm_player == null or _bgm_player.stream == null:
 		return
 	if muted:
 		return
+	_bgm_player.stream_paused = false
 	if not _bgm_player.playing:
 		_bgm_player.play()
 		_bgm_started = true
@@ -50,7 +71,7 @@ func set_motor_state(_move_ratio: float, _winch_ratio: float) -> void:
 	pass
 
 func _spawn_voice(wave: String, freq: float, end_freq: float, env: float, decay: float) -> void:
-	if muted:
+	if muted or sfx_volume <= 0.001:
 		return
 	if _voices.size() >= MAX_VOICES:
 		_voices.remove_at(0)
@@ -59,7 +80,7 @@ func _spawn_voice(wave: String, freq: float, end_freq: float, env: float, decay:
 		"freq": freq * randf_range(0.99, 1.01),
 		"end_freq": end_freq,
 		"phase": 0.0,
-		"env": env,
+		"env": env * sfx_volume,
 		"decay": decay
 	})
 

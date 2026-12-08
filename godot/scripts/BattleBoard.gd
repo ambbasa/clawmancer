@@ -941,40 +941,46 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		sudden_death = true
 		caption_requested.emit("[경고] 서든데스! 파쇄단 가속!")
 
-	if not spawn_queue.is_empty():
-		spawn_timer -= dt
-		if spawn_timer <= 0.0:
-			var nxt: Dictionary = spawn_queue.pop_front()
-			var ed: Dictionary = GameData.ENEMY_DEFS[nxt["type"]]
-			var wdef: Dictionary = GameData.WAVES[clampi(current_wave - 1, 0, GameData.WAVES.size() - 1)]
-			var sp_ph: int = int(nxt.get("subphase", 1))
-			if sp_ph != current_subphase:
-				current_subphase = sp_ph
-				if sp_ph == 2:
-					caption_requested.emit("[Phase 2/3] 파쇄단 본대 압박 시작!")
-				elif sp_ph == 3:
-					caption_requested.emit("[Phase 3/3] 최종 결전! 정예 대장 출현!")
-			var is_elite := bool(nxt.get("elite", false))
-			var lane_i: int = clampi(int(nxt.get("lane", 1)), 0, 2)
-			var ez := clampf(LANE_ZS[lane_i] + randf_range(-0.48, 0.48), ARENA_MIN_Z, ARENA_MAX_Z)
-			var spawn_x := 7.6 if bool(nxt.get("vanguard", false)) else 10.05
-			var e_idle := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "idle")
-			var e_atk := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "attack")
-			var enode := create_standee_node(e_idle[0], 1.42 if is_elite else 0.92)
-			enode.position = Vector3(spawn_x, 0.27, ez)
-			enemies_root.add_child(enode)
-			var ehp := int(round(float(wdef["hp"]) * float(ed["hp_mult"]) * (4.2 if is_elite else 1.0)))
-			var edmg := int(round(float(ed["dmg"]) * _wave_dmg_mult * (1.45 if is_elite else 1.0)))
-			var enemy_dict := {
-				"type": nxt["type"], "max_hp": ehp, "hp": ehp, "elite": is_elite,
-				"spd": float(ed["spd"]) * _wave_spd_mult * (0.88 if is_elite else 1.0), "dmg": edmg, "range": float(ed["range"]),
-				"skill": ed["skill"], "x": spawn_x, "z": ez,
-				"atk_t": 0.6, "wobble": randf() * TAU, "node": enode
-			}
-			_init_anim_fields(enemy_dict, e_idle, e_atk)
-			enemies.append(enemy_dict)
-			spawn_timer = float(nxt["delay"])
+	_step_spawn_queue(dt)
 
+	var mods_ctx := _compute_synergy_mods(syn)
+	var alive: Array[Dictionary] = []
+	for u in board_units:
+		if int(u["hp"]) > 0:
+			alive.append(u)
+
+	var targets: Array[Dictionary] = []
+	for e in enemies:
+		if int(e["hp"]) > 0:
+			targets.append(e)
+	if not boss.is_empty() and int(boss["hp"]) > 0:
+		targets.append(boss)
+
+	_step_allies(dt, alive, targets, syn, mods_ctx)
+	_step_enemies(dt, alive, targets, mods_ctx)
+	if _step_boss(dt, alive):
+		return
+	_step_projectiles(dt, alive, targets)
+
+	var boss_dead := boss.is_empty() or int(boss["hp"]) <= 0
+	if not boss.is_empty() and int(boss["hp"]) <= 0 and not bool(boss.get("death_fx_done", false)):
+		boss["death_fx_done"] = true
+		_tell_marker.visible = false
+		var bpos := Vector3(float(boss["x"]), 0.65, float(boss["z"]))
+		spawn_particle_burst(bpos, 32, Color("#ffd93d"), Color("#ff4757"), 1.8, 4.5, 2.4, 5.0, 0.90)
+		spawn_ring_fx(Vector3(bpos.x, 0.34, bpos.z), Color(1.0, 0.85, 0.25, 0.95), 0.5, 3.8, 0.60, 0.2)
+		feedback_requested.emit("large", bpos, "merge3")
+		if is_instance_valid(boss.get("node")):
+			boss["node"].visible = false
+
+	if spawn_queue.is_empty() and enemies.is_empty() and boss_dead:
+		wave_active = false
+		_tell_marker.visible = false
+		_lane_tell_strip.visible = false
+		return_units_home()
+		wave_cleared.emit(not boss.is_empty())
+
+func _compute_synergy_mods(syn: Dictionary) -> Dictionary:
 	var atk_syn := 1.40 if syn.get("질풍", 0) >= 4 else (1.26 if syn.get("질풍", 0) >= 3 else (1.14 if syn.get("질풍", 0) >= 2 else 1.0))
 	var arm_syn := 0.40 if syn.get("기계", 0) >= 4 else (0.26 if syn.get("기계", 0) >= 3 else (0.14 if syn.get("기계", 0) >= 2 else 0.0))
 	var mag_syn := 1.45 if syn.get("화염", 0) >= 4 else (1.28 if syn.get("화염", 0) >= 3 else (1.14 if syn.get("화염", 0) >= 2 else 1.0))
@@ -990,18 +996,56 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 				active_syn_n += 1
 		atk_syn *= (1.0 + 0.14 * float(active_syn_n))
 		core_dmg_mult *= (1.0 + 0.12 * float(active_syn_n))
+	return {
+		"atk_syn": atk_syn, "arm_syn": arm_syn, "mag_syn": mag_syn, "crit_syn": crit_syn,
+		"frost_slow": frost_slow, "core_dmg_mult": core_dmg_mult,
+		"core_crit_add": core_crit_add, "core_crit_dmg_add": core_crit_dmg_add,
+	}
 
-	var alive: Array[Dictionary] = []
-	for u in board_units:
-		if int(u["hp"]) > 0:
-			alive.append(u)
+func _step_spawn_queue(dt: float) -> void:
+	if spawn_queue.is_empty():
+		return
+	spawn_timer -= dt
+	if spawn_timer > 0.0:
+		return
+	var nxt: Dictionary = spawn_queue.pop_front()
+	var ed: Dictionary = GameData.ENEMY_DEFS[nxt["type"]]
+	var wdef: Dictionary = GameData.get_wave(current_wave)
+	var sp_ph: int = int(nxt.get("subphase", 1))
+	if sp_ph != current_subphase:
+		current_subphase = sp_ph
+		if sp_ph == 2:
+			caption_requested.emit("[Phase 2/3] 파쇄단 본대 압박 시작!")
+		elif sp_ph == 3:
+			caption_requested.emit("[Phase 3/3] 최종 결전! 정예 대장 출현!")
+	var is_elite := bool(nxt.get("elite", false))
+	var lane_i: int = clampi(int(nxt.get("lane", 1)), 0, 2)
+	var ez := clampf(LANE_ZS[lane_i] + randf_range(-0.48, 0.48), ARENA_MIN_Z, ARENA_MAX_Z)
+	var spawn_x := 7.6 if bool(nxt.get("vanguard", false)) else 10.05
+	var e_idle := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "idle")
+	var e_atk := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "attack")
+	var enode := create_standee_node(e_idle[0], 1.42 if is_elite else 0.92)
+	enode.position = Vector3(spawn_x, 0.27, ez)
+	enemies_root.add_child(enode)
+	var ehp := int(round(float(wdef["hp"]) * float(ed["hp_mult"]) * (4.2 if is_elite else 1.0)))
+	var edmg := int(round(float(ed["dmg"]) * _wave_dmg_mult * (1.45 if is_elite else 1.0)))
+	var enemy_dict := {
+		"type": nxt["type"], "max_hp": ehp, "hp": ehp, "elite": is_elite,
+		"spd": float(ed["spd"]) * _wave_spd_mult * (0.88 if is_elite else 1.0), "dmg": edmg, "range": float(ed["range"]),
+		"skill": ed["skill"], "x": spawn_x, "z": ez,
+		"atk_t": 0.6, "wobble": randf() * TAU, "node": enode
+	}
+	_init_anim_fields(enemy_dict, e_idle, e_atk)
+	enemies.append(enemy_dict)
+	spawn_timer = float(nxt["delay"])
 
-	var targets: Array[Dictionary] = []
-	for e in enemies:
-		if int(e["hp"]) > 0:
-			targets.append(e)
-	if not boss.is_empty() and int(boss["hp"]) > 0:
-		targets.append(boss)
+func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary], syn: Dictionary, m: Dictionary) -> void:
+	var atk_syn: float = m["atk_syn"]
+	var mag_syn: float = m["mag_syn"]
+	var crit_syn: float = m["crit_syn"]
+	var core_dmg_mult: float = m["core_dmg_mult"]
+	var core_crit_add: float = m["core_crit_add"]
+	var core_crit_dmg_add: float = m["core_crit_dmg_add"]
 
 	for u in alive:
 		if float(u["sealed_t"]) > 0.0:
@@ -1015,7 +1059,6 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		if float(u["buff_t"]) > 0.0:
 			u["buff_t"] -= dt
 
-		# Role-distinct target selection: Cavalry/Duelist prioritize ranged/backline enemies!
 		var fam: String = str(u.get("family", ""))
 		var is_flanker := (fam == "cavalry" or fam == "duelist")
 		var nearest_e: Dictionary = {}
@@ -1040,7 +1083,6 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			var is_ranged := u_range > 2.4
 			if nearest_d <= u_range + 0.30:
 				tgt = nearest_e
-				# Smart Kiting: if melee enemy gets too close to a ranged hero, step back smoothly!
 				if is_ranged and nearest_d < 1.35 and float(u["x"]) > 0.45:
 					var away := Vector2(float(u["x"]) - float(nearest_e["x"]), float(u["z"]) - float(nearest_e["z"])).normalized()
 					var kpos := clamp_battle_pos(Vector2(float(u["x"]), float(u["z"])) + away * 1.15 * dt)
@@ -1049,7 +1091,6 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 					u["is_walking"] = true
 					u["walk_phase"] = float(u.get("walk_phase", 0.0)) + dt * 8.2
 			else:
-				# Smart Advance: BOTH melee AND ranged units march toward out-of-range enemies!
 				var dir := Vector2(float(nearest_e["x"]) - float(u["x"]), float(nearest_e["z"]) - float(u["z"])).normalized()
 				if fam == "cavalry" and nearest_d > 2.4:
 					var flank_sign := -1.0 if float(u["z"]) < 0.0 else 1.0
@@ -1061,7 +1102,6 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 				u["is_walking"] = true
 				u["walk_phase"] = float(u.get("walk_phase", 0.0)) + dt * (11.5 if is_flanker else 8.8)
 
-		# Check Magnet Clip Pad terrain buff (+25% attack speed)
 		var terrain_aspd := 1.0
 		for tf: Dictionary in terrain_features:
 			if str(tf["kind"]) == "magnet":
@@ -1148,6 +1188,9 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 						spawn_particle_burst(Vector3(float(tgt["x"]), 0.55, float(tgt["z"])), 10, Color("#4ecdc4"), Color.WHITE, 1.4, 3.0, 1.2, 2.8, 0.36)
 						feedback_requested.emit("medium", Vector3(float(tgt["x"]), 0.5, float(tgt["z"])), "skill_knockback")
 
+func _step_enemies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary], m: Dictionary) -> void:
+	var arm_syn: float = m["arm_syn"]
+	var frost_slow: float = m["frost_slow"]
 	var rush := (2.0 if alive.is_empty() else 1.0) * (1.5 if sudden_death else 1.0)
 	for i in range(enemies.size() - 1, -1, -1):
 		var e: Dictionary = enemies[i]
@@ -1226,99 +1269,101 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 				breaches_this_wave += 1
 				shop_damaged.emit(1)
 
-	if not boss.is_empty() and int(boss["hp"]) > 0:
-		if float(boss["hp"]) / float(boss["max_hp"]) <= 0.60 and not bool(boss["ec_done"]):
-			boss["ec_done"] = true
+func _step_boss(dt: float, alive: Array[Dictionary]) -> bool:
+	if boss.is_empty() or int(boss["hp"]) <= 0:
+		return false
+	if float(boss["hp"]) / float(boss["max_hp"]) <= 0.60 and not bool(boss["ec_done"]):
+		boss["ec_done"] = true
+		_tell_marker.visible = false
+		_lane_tell_strip.visible = false
+		boss["tell_t"] = 0.0
+		boss_emergency_claw.emit()
+		return true
+	var stop_x := 7.4 if str(boss.get("boss_id", "")) == "shred_roller" else 7.8
+	boss["is_walking"] = false
+	if float(boss["x"]) > stop_x:
+		boss["x"] = float(boss["x"]) - float(boss["spd"]) * dt
+		boss["is_walking"] = true
+		boss["walk_phase"] = float(boss.get("walk_phase", 0.0)) + dt * 5.2
+
+	var is_roller := str(boss.get("boss_id", "")) == "shred_roller"
+	if float(boss.get("tell_t", 0.0)) > 0.0:
+		boss["tell_t"] = float(boss["tell_t"]) - dt
+		boss["sq_scale"] = Vector3(1.16, 0.88, 1.0)
+		if float(boss["tell_t"]) <= 0.0:
 			_tell_marker.visible = false
 			_lane_tell_strip.visible = false
-			boss["tell_t"] = 0.0
-			boss_emergency_claw.emit()
-			return
-		var stop_x := 7.4 if str(boss.get("boss_id", "")) == "shred_roller" else 7.8
-		boss["is_walking"] = false
-		if float(boss["x"]) > stop_x:
-			boss["x"] = float(boss["x"]) - float(boss["spd"]) * dt
-			boss["is_walking"] = true
-			boss["walk_phase"] = float(boss.get("walk_phase", 0.0)) + dt * 5.2
-
-		var is_roller := str(boss.get("boss_id", "")) == "shred_roller"
-		if float(boss.get("tell_t", 0.0)) > 0.0:
-			boss["tell_t"] = float(boss["tell_t"]) - dt
-			boss["sq_scale"] = Vector3(1.16, 0.88, 1.0)
-			if float(boss["tell_t"]) <= 0.0:
-				_tell_marker.visible = false
-				_lane_tell_strip.visible = false
-				_trigger_attack_anim(boss, Vector3(1.32, 0.72, 1.0))
-				if is_roller:
-					var lz: float = float(boss.get("tell_lane_z", 0.0))
-					var hit_any := false
+			_trigger_attack_anim(boss, Vector3(1.32, 0.72, 1.0))
+			if is_roller:
+				var lz: float = float(boss.get("tell_lane_z", 0.0))
+				var hit_any := false
+				for u: Dictionary in alive:
+					if absf(float(u["z"]) - lz) <= 1.25:
+						_damage_unit(u, 65)
+						hit_any = true
+				var bpos := Vector3(4.5, 0.45, lz)
+				spawn_ring_fx(bpos, Color(0.95, 0.22, 0.28, 0.95), 0.6, 3.4, 0.45, 0.1)
+				spawn_particle_burst(bpos, 20, Color("#ff4757"), Color("#ffd93d"), 1.6, 3.6, 1.8, 3.6, 0.52)
+				spawn_damage_popup(bpos, "파쇄 롤러 강타!", Color("#ff4757"), true)
+				feedback_requested.emit("large", bpos, "skill_aoe")
+				if hit_any:
+					caption_requested.emit("[!] 대형 파쇄 롤러 레인 강타!")
+				boss["skill_t"] = 5.0
+			else:
+				var victim: Dictionary = {}
+				var target_uid := int(boss.get("tell_uid", -1))
+				for u in alive:
+					if int(u["uid"]) == target_uid:
+						victim = u
+						break
+				if victim.is_empty() and not alive.is_empty():
+					victim = alive[0]
+				if not victim.is_empty():
+					victim["sealed_t"] = 3.5
+					_damage_unit(victim, 40)
+					var vpos := Vector3(float(victim["x"]), 0.42, float(victim["z"]))
+					spawn_ring_fx(vpos, Color(0.95, 0.22, 0.28, 0.95), 0.35, 2.2, 0.42, 0.1)
+					spawn_particle_burst(vpos, 14, Color("#ff4757"), Color("#ffd93d"), 1.4, 3.0, 1.8, 3.4, 0.48)
+					spawn_damage_popup(vpos, "후열 불합격 도장!", Color("#ff4757"), true)
+					feedback_requested.emit("large", vpos, "skill_aoe")
+					caption_requested.emit("[!] 보스 후열 불합격 도장 봉인!")
+				boss["skill_t"] = 5.2
+	else:
+		boss["skill_t"] = float(boss["skill_t"]) - dt
+		if float(boss["skill_t"]) <= 0.0 and not alive.is_empty():
+			if is_roller:
+				var best_lz := 0.0
+				var best_cnt := -1
+				for lz: float in LANE_ZS:
+					var cnt := 0
 					for u: Dictionary in alive:
 						if absf(float(u["z"]) - lz) <= 1.25:
-							_damage_unit(u, 65)
-							hit_any = true
-					var bpos := Vector3(4.5, 0.45, lz)
-					spawn_ring_fx(bpos, Color(0.95, 0.22, 0.28, 0.95), 0.6, 3.4, 0.45, 0.1)
-					spawn_particle_burst(bpos, 20, Color("#ff4757"), Color("#ffd93d"), 1.6, 3.6, 1.8, 3.6, 0.52)
-					spawn_damage_popup(bpos, "파쇄 롤러 강타!", Color("#ff4757"), true)
-					feedback_requested.emit("large", bpos, "skill_aoe")
-					if hit_any:
-						caption_requested.emit("[!] 대형 파쇄 롤러 레인 강타!")
-					boss["skill_t"] = 5.0
-				else:
-					var victim: Dictionary = {}
-					var target_uid := int(boss.get("tell_uid", -1))
-					for u in alive:
-						if int(u["uid"]) == target_uid:
-							victim = u
-							break
-					if victim.is_empty() and not alive.is_empty():
-						victim = alive[0]
-					if not victim.is_empty():
-						victim["sealed_t"] = 3.5
-						_damage_unit(victim, 40)
-						var vpos := Vector3(float(victim["x"]), 0.42, float(victim["z"]))
-						spawn_ring_fx(vpos, Color(0.95, 0.22, 0.28, 0.95), 0.35, 2.2, 0.42, 0.1)
-						spawn_particle_burst(vpos, 14, Color("#ff4757"), Color("#ffd93d"), 1.4, 3.0, 1.8, 3.4, 0.48)
-						spawn_damage_popup(vpos, "후열 불합격 도장!", Color("#ff4757"), true)
-						feedback_requested.emit("large", vpos, "skill_aoe")
-						caption_requested.emit("[!] 보스 후열 불합격 도장 봉인!")
-					boss["skill_t"] = 5.2
-		else:
-			boss["skill_t"] = float(boss["skill_t"]) - dt
-			if float(boss["skill_t"]) <= 0.0 and not alive.is_empty():
-				if is_roller:
-					# Pick lane with most allies for a clear spatial exam
-					var best_lz := 0.0
-					var best_cnt := -1
-					for lz: float in LANE_ZS:
-						var cnt := 0
-						for u: Dictionary in alive:
-							if absf(float(u["z"]) - lz) <= 1.25:
-								cnt += 1
-						if cnt > best_cnt:
-							best_cnt = cnt
-							best_lz = lz
-					boss["tell_lane_z"] = best_lz
-					boss["tell_t"] = 0.95
-					_lane_tell_strip.position = Vector3(5.30, 0.275, best_lz)
-					_lane_tell_strip.visible = true
-					spawn_damage_popup(Vector3(5.30, 0.55, best_lz), "[!] 레인 파쇄 예고!", Color("#ffd93d"), true)
-					feedback_requested.emit("small", Vector3(5.30, 0.4, best_lz), "tell")
-				else:
-					# Slotbound Beholder-style exam: target farthest backline ally (lowest X)!
-					var chosen: Dictionary = alive[0]
-					for u: Dictionary in alive:
-						if float(u["x"]) < float(chosen["x"]):
-							chosen = u
-					boss["tell_uid"] = int(chosen["uid"])
-					boss["tell_t"] = 0.85
-					_tell_t = 0.0
-					var tpos := Vector3(float(chosen["x"]), 0.30, float(chosen["z"]))
-					_tell_marker.position = tpos
-					_tell_marker.visible = true
-					spawn_damage_popup(tpos, "[!] 후열 도장 예고!", Color("#ffd93d"), false)
-					feedback_requested.emit("small", tpos, "tell")
+							cnt += 1
+					if cnt > best_cnt:
+						best_cnt = cnt
+						best_lz = lz
+				boss["tell_lane_z"] = best_lz
+				boss["tell_t"] = 0.95
+				_lane_tell_strip.position = Vector3(5.30, 0.275, best_lz)
+				_lane_tell_strip.visible = true
+				spawn_damage_popup(Vector3(5.30, 0.55, best_lz), "[!] 레인 파쇄 예고!", Color("#ffd93d"), true)
+				feedback_requested.emit("small", Vector3(5.30, 0.4, best_lz), "tell")
+			else:
+				var chosen: Dictionary = alive[0]
+				for u: Dictionary in alive:
+					if float(u["x"]) < float(chosen["x"]):
+						chosen = u
+				boss["tell_uid"] = int(chosen["uid"])
+				boss["tell_t"] = 0.85
+				_tell_t = 0.0
+				var tpos := Vector3(float(chosen["x"]), 0.30, float(chosen["z"]))
+				_tell_marker.position = tpos
+				_tell_marker.visible = true
+				spawn_damage_popup(tpos, "[!] 후열 도장 예고!", Color("#ffd93d"), false)
+				feedback_requested.emit("small", tpos, "tell")
+	return false
 
+func _step_projectiles(dt: float, alive: Array[Dictionary], targets: Array[Dictionary]) -> void:
 	for i in range(projectiles.size() - 1, -1, -1):
 		var p: Dictionary = projectiles[i]
 		p["x"] = float(p["x"]) + float(p["vx"]) * dt
@@ -1361,24 +1406,6 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			if is_instance_valid(p.get("mesh")):
 				p["mesh"].queue_free()
 			projectiles.remove_at(i)
-
-	var boss_dead := boss.is_empty() or int(boss["hp"]) <= 0
-	if not boss.is_empty() and int(boss["hp"]) <= 0 and not bool(boss.get("death_fx_done", false)):
-		boss["death_fx_done"] = true
-		_tell_marker.visible = false
-		var bpos := Vector3(float(boss["x"]), 0.65, float(boss["z"]))
-		spawn_particle_burst(bpos, 32, Color("#ffd93d"), Color("#ff4757"), 1.8, 4.5, 2.4, 5.0, 0.90)
-		spawn_ring_fx(Vector3(bpos.x, 0.34, bpos.z), Color(1.0, 0.85, 0.25, 0.95), 0.5, 3.8, 0.60, 0.2)
-		feedback_requested.emit("large", bpos, "merge3")
-		if is_instance_valid(boss.get("node")):
-			boss["node"].visible = false
-
-	if spawn_queue.is_empty() and enemies.is_empty() and boss_dead:
-		wave_active = false
-		_tell_marker.visible = false
-		_lane_tell_strip.visible = false
-		return_units_home()
-		wave_cleared.emit(not boss.is_empty())
 
 func _spawn_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: int, pierce: int, aoe: float, is_crit: bool = false, attacker: Dictionary = {}) -> void:
 	var ang := atan2(tz - z, tx - x)

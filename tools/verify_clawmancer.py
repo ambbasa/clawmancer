@@ -50,6 +50,22 @@ def main() -> int:
             if "energy_tea" in line or "MAX_ENERGY" in line or "에너지" in line:
                 errors.append(f"Dead energy reference in {name}:{i}: {line.strip()}")
 
+    # 4. Atomic next_uid guard (only incremented inside _create_unit)
+    uid_incs = [i for i, l in enumerate(scripts["Main.gd"].splitlines(), 1) if "next_uid +=" in l]
+    if len(uid_incs) != 1:
+        errors.append(f"Main.gd next_uid += must occur exactly once inside _create_unit (found lines {uid_incs})")
+
+    # 5. Cache cleanup guard
+    if "PixelHeroArt.clear_cache()" not in scripts["Main.gd"]:
+        errors.append("Main.gd must call PixelHeroArt.clear_cache() in _exit_tree()")
+
+    # 6. Required InputMap actions in project.godot
+    with open("godot/project.godot", encoding="utf-8") as f:
+        proj_txt = f.read()
+    for act in ("claw_left", "claw_right", "claw_up", "claw_down", "claw_drop", "claw_side_view", "claw_shake", "claw_fine", "pause_menu"):
+        if f"{act}={{" not in proj_txt:
+            errors.append(f"Missing InputMap action in godot/project.godot: {act}")
+
     if errors:
         print(f"VERIFICATION FAILED ({len(errors)} issues):")
         for e in errors[:25]:

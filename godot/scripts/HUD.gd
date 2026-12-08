@@ -34,6 +34,11 @@ signal hub_quest_claim(quest_id: String)
 signal hub_glory_buy(offer_id: String)
 signal outcome_continue_pressed()
 signal claw_head_selected(head_id: String)
+signal menu_pressed()
+signal title_new_run_pressed()
+signal title_continue_pressed()
+signal pause_resume_pressed()
+signal settings_changed(muted: bool, bgm_vol: float, sfx_vol: float, reduce_motion: bool)
 
 const COL_CREAM := Color("#f5ecd9")
 const COL_KRAFT := Color("#e7d7ba")
@@ -100,6 +105,7 @@ var evo_title_lbl: Label
 var evo_choices_box: VBoxContainer
 var core_overlay: ColorRect
 var core_choices_box: VBoxContainer
+var menu_overlay: TitlePauseModal
 
 var _caption_panel: PanelContainer
 var _boss_panel: PanelContainer
@@ -280,6 +286,11 @@ func _build_ui() -> void:
 	_style_btn(btn_mute, COL_CARD)
 	btn_mute.pressed.connect(func(): mute_pressed.emit())
 	th.add_child(btn_mute)
+
+	var btn_menu := Button.new(); btn_menu.text = "메뉴"
+	_style_btn(btn_menu, COL_BLUE, Color.WHITE)
+	btn_menu.pressed.connect(func(): menu_pressed.emit())
+	th.add_child(btn_menu)
 
 	var btn_rst := Button.new(); btn_rst.text = "새 런"
 	_style_btn(btn_rst, COL_RED, Color.WHITE)
@@ -673,6 +684,16 @@ func _build_ui() -> void:
 	core_choices_box = VBoxContainer.new()
 	core_choices_box.add_theme_constant_override("separation", 10)
 	cv.add_child(core_choices_box)
+
+	# 11. Title & Pause / Settings Modal
+	menu_overlay = TitlePauseModal.new()
+	menu_overlay.setup(_style_paper, _style_btn, _make_ink_label)
+	menu_overlay.start_new_pressed.connect(func(): title_new_run_pressed.emit())
+	menu_overlay.continue_run_pressed.connect(func(): title_continue_pressed.emit())
+	menu_overlay.resume_pressed.connect(func(): pause_resume_pressed.emit())
+	menu_overlay.open_hub_pressed.connect(func(): hub_opened.emit())
+	menu_overlay.settings_changed.connect(func(m, bv, sv, rm): settings_changed.emit(m, bv, sv, rm))
+	add_child(menu_overlay)
 
 func show_evolution(unit_name: String, target_star: int, choices: Array[Dictionary]) -> void:
 	evo_overlay.visible = true

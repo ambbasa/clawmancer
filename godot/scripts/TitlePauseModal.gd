@@ -1,0 +1,187 @@
+class_name TitlePauseModal
+extends ColorRect
+
+signal start_new_pressed()
+signal continue_run_pressed()
+signal resume_pressed()
+signal open_hub_pressed()
+signal settings_changed(muted: bool, bgm_vol: float, sfx_vol: float, reduce_motion: bool)
+
+var _mode := "title"
+var _title_lbl: Label
+var _sub_lbl: Label
+var _guide_lbl: Label
+var _btn_continue: Button
+var _btn_new: Button
+var _btn_resume: Button
+var _btn_hub: Button
+var _settings_box: VBoxContainer
+var _chk_mute: CheckBox
+var _chk_reduce: CheckBox
+var _bgm_slider: HSlider
+var _sfx_slider: HSlider
+var _bgm_val_lbl: Label
+var _sfx_val_lbl: Label
+var _suppress_emit := false
+
+var _style_paper_cb: Callable
+var _style_btn_cb: Callable
+var _make_label_cb: Callable
+
+func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Callable) -> void:
+	_style_paper_cb = style_paper_cb
+	_style_btn_cb = style_btn_cb
+	_make_label_cb = make_label_cb
+	color = Color(0.07, 0.05, 0.04, 0.72)
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	visible = false
+
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _style_paper_cb.call(HUD.COL_CREAM, HUD.COL_BORDER, 10, 20, 10))
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -280; card.offset_right = 280; card.offset_top = -235; card.offset_bottom = 235
+	add_child(card)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	card.add_child(vbox)
+
+	_title_lbl = _make_label_cb.call("★ CLAWMANCER : 클로맨서 ★", HUD.COL_INK)
+	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_lbl.add_theme_font_size_override("font_size", 22)
+	vbox.add_child(_title_lbl)
+
+	_sub_lbl = _make_label_cb.call("3D 물리 집게 × 페이퍼크래프트 오토배틀러 로그라이트", HUD.COL_INK_MUTED)
+	_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_sub_lbl)
+
+	var guide_panel := PanelContainer.new()
+	guide_panel.add_theme_stylebox_override("panel", _style_paper_cb.call(HUD.COL_CARD, HUD.COL_KRAFT, 6, 10, 2))
+	vbox.add_child(guide_panel)
+	_guide_lbl = _make_label_cb.call(
+		"조작: [WASD/방향키/스틱] 집게 이동 · [SPACE/클릭/A] 투하 및 브레이크\n" +
+		"시점: [Q/E/우클릭/RB] 측면 조준 · [R/Y] 본체 흔들기 · [ESC/Start] 메뉴\n" +
+		"전투: 대기석 영웅을 커팅매트에 배치하고 3기 합성으로 2·3성 전개도 진화!",
+		HUD.COL_INK
+	)
+	_guide_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	guide_panel.add_child(_guide_lbl)
+
+	_settings_box = VBoxContainer.new()
+	_settings_box.add_theme_constant_override("separation", 6)
+	vbox.add_child(_settings_box)
+
+	var bgm_row := HBoxContainer.new()
+	bgm_row.add_child(_make_label_cb.call("BGM 음량", HUD.COL_INK))
+	_bgm_slider = HSlider.new()
+	_bgm_slider.min_value = 0.0; _bgm_slider.max_value = 1.0; _bgm_slider.step = 0.05; _bgm_slider.value = 0.85
+	_bgm_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bgm_slider.value_changed.connect(func(_v): _emit_settings())
+	bgm_row.add_child(_bgm_slider)
+	_bgm_val_lbl = _make_label_cb.call("85%", HUD.COL_INK_MUTED)
+	bgm_row.add_child(_bgm_val_lbl)
+	_settings_box.add_child(bgm_row)
+
+	var sfx_row := HBoxContainer.new()
+	sfx_row.add_child(_make_label_cb.call("SFX 음량", HUD.COL_INK))
+	_sfx_slider = HSlider.new()
+	_sfx_slider.min_value = 0.0; _sfx_slider.max_value = 1.0; _sfx_slider.step = 0.05; _sfx_slider.value = 0.85
+	_sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sfx_slider.value_changed.connect(func(_v): _emit_settings())
+	sfx_row.add_child(_sfx_slider)
+	_sfx_val_lbl = _make_label_cb.call("85%", HUD.COL_INK_MUTED)
+	sfx_row.add_child(_sfx_val_lbl)
+	_settings_box.add_child(sfx_row)
+
+	var tog_row := HBoxContainer.new()
+	tog_row.add_theme_constant_override("separation", 14)
+	_chk_mute = CheckBox.new()
+	_chk_mute.text = "전체 음소거"
+	_chk_mute.add_theme_color_override("font_color", HUD.COL_INK)
+	_chk_mute.toggled.connect(func(_b): _emit_settings())
+	tog_row.add_child(_chk_mute)
+
+	_chk_reduce = CheckBox.new()
+	_chk_reduce.text = "연출 약화 (저사양/모바일 권장)"
+	_chk_reduce.add_theme_color_override("font_color", HUD.COL_INK)
+	_chk_reduce.toggled.connect(func(_b): _emit_settings())
+	tog_row.add_child(_chk_reduce)
+	_settings_box.add_child(tog_row)
+
+	var btn_box := VBoxContainer.new()
+	btn_box.add_theme_constant_override("separation", 8)
+	vbox.add_child(btn_box)
+
+	_btn_resume = Button.new()
+	_btn_resume.text = "게임 계속하기 (ESC)"
+	_btn_resume.custom_minimum_size = Vector2(0, 42)
+	_style_btn_cb.call(_btn_resume, HUD.COL_TEAL, Color.WHITE)
+	_btn_resume.pressed.connect(func(): resume_pressed.emit())
+	btn_box.add_child(_btn_resume)
+
+	_btn_continue = Button.new()
+	_btn_continue.text = "저장된 런 이어하기"
+	_btn_continue.custom_minimum_size = Vector2(0, 42)
+	_style_btn_cb.call(_btn_continue, HUD.COL_GOLD, HUD.COL_INK)
+	_btn_continue.pressed.connect(func(): continue_run_pressed.emit())
+	btn_box.add_child(_btn_continue)
+
+	_btn_new = Button.new()
+	_btn_new.text = "새 런 시작"
+	_btn_new.custom_minimum_size = Vector2(0, 42)
+	_style_btn_cb.call(_btn_new, HUD.COL_RED, Color.WHITE)
+	_btn_new.pressed.connect(func(): start_new_pressed.emit())
+	btn_box.add_child(_btn_new)
+
+	_btn_hub = Button.new()
+	_btn_hub.text = "공방 성장 허브 (룬 · 도면 · 퀘스트)"
+	_btn_hub.custom_minimum_size = Vector2(0, 36)
+	_style_btn_cb.call(_btn_hub, HUD.COL_CARD, HUD.COL_INK)
+	_btn_hub.pressed.connect(func(): open_hub_pressed.emit())
+	btn_box.add_child(_btn_hub)
+
+func _sync_sliders(settings: Dictionary) -> void:
+	_suppress_emit = true
+	_chk_mute.button_pressed = bool(settings.get("muted", false))
+	_chk_reduce.button_pressed = bool(settings.get("reduce_motion", false))
+	_bgm_slider.value = float(settings.get("bgm_vol", 0.85))
+	_sfx_slider.value = float(settings.get("sfx_vol", 0.85))
+	_bgm_val_lbl.text = "%d%%" % int(round(_bgm_slider.value * 100.0))
+	_sfx_val_lbl.text = "%d%%" % int(round(_sfx_slider.value * 100.0))
+	_suppress_emit = false
+
+func _emit_settings() -> void:
+	_bgm_val_lbl.text = "%d%%" % int(round(_bgm_slider.value * 100.0))
+	_sfx_val_lbl.text = "%d%%" % int(round(_sfx_slider.value * 100.0))
+	if _suppress_emit:
+		return
+	settings_changed.emit(_chk_mute.button_pressed, _bgm_slider.value, _sfx_slider.value, _chk_reduce.button_pressed)
+
+func show_title(has_save: bool, saved_wave: int, meta: MetaState) -> void:
+	_mode = "title"
+	visible = true
+	_title_lbl.text = "★ CLAWMANCER : 클로맨서 ★"
+	_sub_lbl.text = "장인 Lv.%d | 클리어 기록 %d개 | 가루 %d · 별 %d" % [
+		meta.player_lv, meta.stage_stars.size(), meta.paper_dust, meta.star_gems
+	]
+	_btn_resume.visible = false
+	_btn_continue.visible = has_save
+	if has_save:
+		var wdef := GameData.get_wave(saved_wave)
+		_btn_continue.text = "이어하기 ([%s] %s)" % [str(wdef.get("stage_tag", "1-1")), str(wdef.get("name", ""))]
+	_btn_new.text = "새 런 시작"
+	_sync_sliders(meta.settings)
+
+func show_pause(settings: Dictionary, wave: int) -> void:
+	_mode = "pause"
+	visible = true
+	var wdef := GameData.get_wave(wave)
+	_title_lbl.text = "일시정지 및 설정"
+	_sub_lbl.text = "현재 스테이지: [%s] %s (자동 저장됨)" % [str(wdef.get("stage_tag", "1-1")), str(wdef.get("name", ""))]
+	_btn_resume.visible = true
+	_btn_continue.visible = false
+	_btn_new.text = "현재 런 포기하고 새 런 시작"
+	_sync_sliders(settings)
+
+func is_title_mode() -> bool:
+	return visible and _mode == "title"

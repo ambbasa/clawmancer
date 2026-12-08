@@ -222,7 +222,7 @@ const WAVES: Array[Dictionary] = [
 	{"wave": 5, "stage_tag": "1-5", "name": "보스: 붉은 검수 도장", "count": 24, "hp": 230, "dmg_mult": 1.50, "spd_mult": 1.08, "time": 155.0, "types": ["dust", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "red_stamp", "mini_boss": false, "judgement": false, "rule": "[1-5 챕터 보스] 붉은 검수 도장 (후열 저격)", "coins": 80, "dust": 65, "xp": 80, "bond_xp": 65},
 	{"wave": 6, "stage_tag": "2-1", "name": "3레인 전면 압박", "count": 30, "hp": 285, "dmg_mult": 1.65, "spd_mult": 1.12, "time": 135.0, "types": ["mold", "screw", "vac"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[2-1] 3레인 전면 물량 압박", "coins": 58, "dust": 52, "xp": 65, "bond_xp": 52},
 	{"wave": 7, "stage_tag": "2-2", "name": "심판: 양면 기습", "count": 34, "hp": 325, "dmg_mult": 1.80, "spd_mult": 1.22, "time": 140.0, "types": ["dust", "screw", "collector"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[2-2 심판] 상·하단 기습 & 봉인 수거원", "coins": 68, "dust": 64, "xp": 78, "bond_xp": 62},
-	{"wave": 8, "stage_tag": "2-3", "name": "정예 파쇄 혼성대", "count": 32, "hp": 430, "dmg_mult": 1.98, "spd_mult": 1.14, "time": 145.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[2-3] 파쇄단 정예 4종 혼합 편대", "coins": 72, "dust": 72, "xp": 90, "bond_xp": 72},
+	{"wave": 8, "stage_tag": "2-3", "name": "정예 파쇄 혼성대", "count": 32, "hp": 390, "dmg_mult": 1.92, "spd_mult": 1.14, "time": 145.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[2-3] 파쇄단 정예 4종 혼합 편대", "coins": 72, "dust": 72, "xp": 90, "bond_xp": 72},
 	{"wave": 9, "stage_tag": "2-4", "name": "최종 심판: 총공세", "count": 38, "hp": 500, "dmg_mult": 2.15, "spd_mult": 1.20, "time": 150.0, "types": ["dust", "mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[2-4 최종 심판] 전 레인 파쇄단 총공세", "coins": 85, "dust": 88, "xp": 108, "bond_xp": 86},
 	{"wave": 10, "stage_tag": "2-5", "name": "최종 보스: 대형 파쇄 롤러", "count": 30, "hp": 550, "dmg_mult": 2.35, "spd_mult": 1.12, "time": 170.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "shred_roller", "mini_boss": false, "judgement": false, "rule": "[2-5 최종 보스] 대형 파쇄 롤러 (레인 강타)", "coins": 140, "dust": 130, "xp": 160, "bond_xp": 130},
 ]
@@ -364,3 +364,6 @@ static func get_item(item_id: String) -> Dictionary:
 		if str(it["id"]) == item_id:
 			return it
 	return ITEMS[0]
+
+static func get_wave(w: int) -> Dictionary:
+	return WAVES[clampi(w - 1, 0, WAVES.size() - 1)]
