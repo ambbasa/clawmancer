@@ -292,7 +292,7 @@ func _build_ui() -> void:
 	btn_right_toggle.pressed.connect(func():
 		_right_panel_manual = not _right_panel_manual
 		if right_panel != null:
-			right_panel.visible = _right_panel_manual or (_insp_uid != -1))
+			right_panel.visible = _right_panel_manual)
 	th.add_child(btn_right_toggle)
 
 	btn_speed = Button.new(); btn_speed.text = "1x 배속"
@@ -576,15 +576,17 @@ func _build_ui() -> void:
 	relic_label = _make_ink_label("개조/유물: 없음", COL_INK_MUTED, true)
 	sv.add_child(relic_label)
 
-	# 6. Papercraft Kraft Tag Unit Inspector Card
+	# 6. Floating Papercraft Unit Status Popup (appears near the clicked unit, never opens right panel!)
 	insp_panel = PanelContainer.new()
-	insp_panel.add_theme_stylebox_override("panel", _style_paper(COL_CARD, COL_BORDER, 6, 8, 3))
+	insp_panel.add_theme_stylebox_override("panel", _style_paper(Color(0.99, 0.96, 0.89, 0.97), COL_BORDER, 10, 10, 4))
+	insp_panel.custom_minimum_size = Vector2(310, 0)
 	insp_panel.visible = false
-	sv.add_child(insp_panel)
+	add_child(insp_panel)
 	var iv := VBoxContainer.new()
 	iv.add_theme_constant_override("separation", 4)
 	insp_panel.add_child(iv)
 	var ih := HBoxContainer.new()
+	ih.add_theme_constant_override("separation", 4)
 	insp_title = _make_ink_label("", Color("#8c2d19"))
 	insp_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_insp_lock = Button.new(); btn_insp_lock.text = "잠금 해제"
@@ -592,7 +594,10 @@ func _build_ui() -> void:
 	btn_insp_lock.pressed.connect(func():
 		if _insp_uid != -1:
 			unit_lock_toggled.emit(_insp_uid))
-	ih.add_child(insp_title); ih.add_child(btn_insp_lock)
+	var btn_insp_close := Button.new(); btn_insp_close.text = "닫기"
+	_style_btn(btn_insp_close, Color("#f4c2c2"), COL_INK)
+	btn_insp_close.pressed.connect(func(): inspector_closed.emit())
+	ih.add_child(insp_title); ih.add_child(btn_insp_lock); ih.add_child(btn_insp_close)
 	iv.add_child(ih)
 	insp_stats = _make_ink_label("", COL_INK, true)
 	insp_opts = _make_ink_label("", COL_TEAL, true)
@@ -1031,17 +1036,25 @@ func refresh(state: Dictionary) -> void:
 					qb.pressed.connect(func(): bench_selected.emit(buid))
 					bottom_bench_row.add_child(qb)
 
+	if right_panel != null:
+		right_panel.visible = _right_panel_manual
 	var iu: Dictionary = state.get("inspected_unit", {})
 	if iu.is_empty():
 		insp_panel.visible = false
 		_insp_uid = -1
-		if right_panel != null:
-			right_panel.visible = _right_panel_manual
 	else:
 		insp_panel.visible = true
 		_insp_uid = int(iu["uid"])
-		if right_panel != null:
-			right_panel.visible = true
+		var vp_sz := get_viewport().get_visible_rect().size
+		var anchor_pos: Vector2 = state.get("insp_screen_pos", Vector2(vp_sz.x * 0.5, vp_sz.y * 0.48))
+		var pw := maxf(310.0, insp_panel.size.x)
+		var ph_px := maxf(220.0, insp_panel.size.y)
+		var px := anchor_pos.x + 42.0
+		if px + pw > vp_sz.x - 14.0:
+			px = anchor_pos.x - pw - 42.0
+		px = clampf(px, 14.0, maxf(14.0, vp_sz.x - pw - 14.0))
+		var py := clampf(anchor_pos.y - ph_px * 0.45, 58.0, maxf(58.0, vp_sz.y - ph_px - 74.0))
+		insp_panel.position = Vector2(px, py)
 		var locked := bool(iu.get("locked", false))
 		btn_insp_lock.text = "잠금됨" if locked else "잠금 해제"
 		_style_btn(btn_insp_lock, Color("#f7d6d0") if locked else COL_CREAM)

@@ -507,14 +507,10 @@ func _on_prize_collected(sp: Dictionary) -> void:
 		pu["hp"] = pu["max_hp"]
 		pu["dps"] = int(round(float(pu["dps"]) * 1.15))
 		coins += 25
-		if bench.size() < 9:
-			bench.append(pu)
-			inspected_uid = int(pu["uid"])
-		else:
-			coins += 40
+		_deploy_or_bench_from_chute(pu, "epic")
 		audio.sfx_merge_3star()
 		_add_trauma(0.55)
-		hud.show_caption("★ 프리즘 잭팟! 2성 [%s] + 특급 인장 + 25G 획득!" % str(pu["name"]))
+		hud.show_caption("★ 프리즘 잭팟! 2성 [%s] 전장 출격 + 특급 인장 + 25G!" % str(pu["name"]))
 		_refresh_hud()
 		return
 	elif sp["kind"] == "tag_hazard":
@@ -527,19 +523,17 @@ func _on_prize_collected(sp: Dictionary) -> void:
 		audio.sfx_chute_melody()
 		hud.show_caption("꽝 획득: %s (전장 영웅에 보강 테이프로 부착 가능)" % GameData.JUNK_TYPES[sp["junk_id"]]["name"])
 	elif sp["kind"] == "unit":
-		_add_to_bench(sp["unit_id"], 1)
+		var nu := _create_unit(str(sp["unit_id"]), 1)
+		_deploy_or_bench_from_chute(nu, str(sp.get("rarity", "common")))
 		audio.sfx_chute_melody()
-		var chute_xz := Vector2(BIN_CX + ClawRig.BIN_W * 0.5 + 0.05, 0.70)
-		battle_board.spawn_chute_unbox_origami_fx(str(sp["unit_id"]), str(sp.get("rarity", "common")), chute_xz)
 		var kind_lbl := "비닐 포장 에픽 박스" if str(sp.get("rarity", "")) == "epic" else ("코팅 레어 박스" if str(sp.get("rarity", "")) == "rare" else "골판지 박스")
-		hud.show_caption("[회수] %s %s 개봉 → 종이접기 변신!" % [GameData.get_unit(sp["unit_id"])["name"], kind_lbl])
+		hud.show_caption("[출격] %s %s 개봉 → 종이접기 변신 배치!" % [str(nu["name"]), kind_lbl])
 	elif sp["kind"] == "capsule":
 		var ch: Dictionary = GameData.UNITS[randi() % GameData.UNITS.size()]
-		_add_to_bench(ch["id"], 1)
+		var cu := _create_unit(str(ch["id"]), 1)
+		_deploy_or_bench_from_chute(cu, str(ch.get("rarity", "rare")))
 		audio.sfx_chute_melody()
-		var chute_xz := Vector2(BIN_CX + ClawRig.BIN_W * 0.5 + 0.05, 0.70)
-		battle_board.spawn_chute_unbox_origami_fx(str(ch["id"]), str(ch.get("rarity", "rare")), chute_xz)
-		hud.show_caption("[캡슐] 가챠 캡슐 개봉 → %s 종이접기 변신!" % ch["name"])
+		hud.show_caption("[캡슐] 가챠 캡슐 개봉 → %s 전장 출격!" % str(cu["name"]))
 	_refresh_hud()
 
 func _get_unlocked_heads() -> Array[String]:
@@ -590,6 +584,35 @@ func _on_grab_finished(collected_any: bool) -> void:
 	if overtime_active or aim_timer <= 0.0:
 		_finish_claw_phase()
 	_refresh_hud()
+
+func _deploy_or_bench_from_chute(u: Dictionary, rarity: String) -> void:
+	var chute_xz := Vector2(BIN_CX + ClawRig.BIN_W * 0.5 + 0.05, 0.70)
+	var max_board := 10 if relics.has("shelf") else 8
+	if battle_board.board_units.size() < max_board:
+		var spot := battle_board.pick_random_open_spot()
+		u["x"] = spot.x; u["z"] = spot.y
+		u["home_x"] = spot.x; u["home_z"] = spot.y
+		u["pop_angle"] = 0.0
+		battle_board.spawn_chute_unbox_origami_fx(str(u["id"]), rarity, chute_xz, spot, func():
+			var cur_max := 10 if relics.has("shelf") else 8
+			if battle_board.board_units.size() < cur_max:
+				battle_board.board_units.append(u)
+				battle_board.resolve_unit_separation(u)
+				battle_board.rebuild_unit_meshes()
+			else:
+				if bench.size() < 9:
+					bench.append(u)
+				else:
+					coins += 8 * int(u.get("star", 1))
+			_refresh_hud())
+	else:
+		battle_board.spawn_chute_unbox_origami_fx(str(u["id"]), rarity, chute_xz)
+		if bench.size() < 9:
+			bench.append(u)
+		else:
+			var refund := 8 * int(u.get("star", 1))
+			coins += refund
+			hud.show_caption("전장·대기석 만석! 자동 환급 +%dG" % refund)
 
 func _add_to_bench(unit_id: String, star: int) -> void:
 	if bench.size() >= 9:
@@ -1214,6 +1237,8 @@ func _unhandled_input(event: InputEvent) -> void:
 						_claw_press_start = event.position
 						_claw_touch_pos = event.position
 						_claw_dragged = false
+					else:
+						_try_raycast_deploy(event.position)
 				elif phase == "deploy" or phase == "battle":
 					_try_raycast_deploy(event.position)
 			else:
@@ -1577,5 +1602,15 @@ func _refresh_hud() -> void:
 		"bench": bench, "junk_bag": junk_bag,
 		"selected_bench_uid": selected_bench_uid, "selected_junk_idx": selected_junk_idx,
 		"syn_counts": _get_synergy_counts(), "upgrades": ups,
-		"inspected_unit": _find_unit_by_uid(inspected_uid), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag, "meta": meta, "claw_head": claw_head_id, "unlocked_heads": _get_unlocked_heads(), "prism_pity": prism_pity
+		"inspected_unit": _find_unit_by_uid(inspected_uid), "insp_screen_pos": _get_inspected_screen_pos(), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag, "meta": meta, "claw_head": claw_head_id, "unlocked_heads": _get_unlocked_heads(), "prism_pity": prism_pity
 	})
+
+func _get_inspected_screen_pos() -> Vector2:
+	var vp_sz := get_viewport().get_visible_rect().size
+	var iu := _find_unit_by_uid(inspected_uid)
+	if iu.is_empty() or camera == null:
+		return Vector2(vp_sz.x * 0.5, vp_sz.y * 0.45)
+	if battle_board.board_units.has(iu):
+		var wp := Vector3(float(iu.get("x", 2.0)), 0.85, float(iu.get("z", 0.0)))
+		return camera.unproject_position(wp)
+	return Vector2(vp_sz.x * 0.5, vp_sz.y - 260.0)

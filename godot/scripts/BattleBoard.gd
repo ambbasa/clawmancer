@@ -573,7 +573,24 @@ func spawn_unfold_sacrifice_fx(from_xz: Vector2, to_xz: Vector2, unit_id: String
 		spawn_unbox_burst_at(to_xz)
 		root.queue_free())
 
-func spawn_chute_unbox_origami_fx(unit_id: String, rarity: String, chute_world_xz: Vector2) -> void:
+func pick_random_open_spot() -> Vector2:
+	var best_pos := Vector2(randf_range(1.1, 4.8), randf_range(-2.2, 2.2))
+	var best_min_d := -1.0
+	for _try in range(18):
+		var cand := Vector2(randf_range(0.95, 5.10), randf_range(-2.35, 2.35))
+		var min_d := 99.0
+		for u: Dictionary in board_units:
+			var d := cand.distance_to(Vector2(float(u.get("x", 0.0)), float(u.get("z", 0.0))))
+			if d < min_d:
+				min_d = d
+		if min_d > best_min_d:
+			best_min_d = min_d
+			best_pos = cand
+		if min_d >= 1.15:
+			break
+	return clamp_arena_pos(best_pos)
+
+func spawn_chute_unbox_origami_fx(unit_id: String, rarity: String, chute_world_xz: Vector2, target_xz: Vector2 = Vector2(-99.0, 0.0), on_land: Callable = Callable()) -> void:
 	var u_def := GameData.get_unit(unit_id)
 	var armor_hex := str((u_def.get("pal", {}) as Dictionary).get("armor", "#c89f72"))
 	var root := Node3D.new()
@@ -642,11 +659,24 @@ func spawn_chute_unbox_origami_fx(unit_id: String, rarity: String, chute_world_x
 	tw.parallel().tween_property(sheet, "scale", Vector3(0.20, 1.0, 0.20), 0.26)
 	tw.parallel().tween_property(hero_hinge, "rotation:x", 0.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(hero_hinge, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	# Step 4 (0.76~1.05s): Hero hops off toward bench/frontline
-	tw.tween_interval(0.14)
-	tw.tween_property(root, "position", Vector3(land_xz.x + 0.35, 0.85, land_xz.y + 1.45), 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(root, "scale", Vector3(0.15, 0.15, 0.15), 0.26)
-	tw.tween_callback(func(): root.queue_free())
+	# Step 4 (0.76~1.12s): Hero hops directly to random open battlefield spot (or bench if full)
+	tw.tween_interval(0.10)
+	if target_xz.x > -50.0:
+		var mid_xz := (land_xz + target_xz) * 0.5
+		tw.tween_property(root, "position", Vector3(mid_xz.x, 1.25, mid_xz.y), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(root, "position", Vector3(target_xz.x, 0.41, target_xz.y), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func():
+			spawn_unbox_burst_at(target_xz)
+			if on_land.is_valid():
+				on_land.call()
+			root.queue_free())
+	else:
+		tw.tween_property(root, "position", Vector3(land_xz.x + 0.35, 0.85, land_xz.y + 1.45), 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(root, "scale", Vector3(0.15, 0.15, 0.15), 0.26)
+		tw.tween_callback(func():
+			if on_land.is_valid():
+				on_land.call()
+			root.queue_free())
 
 func spawn_merge_effect_at(pos_xz: Vector2, star: int, unit_name: String) -> void:
 	var cx := pos_xz.x
@@ -735,6 +765,7 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 	back_sp.position = Vector3(0.0, 0.49, -0.024)
 	back_sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hinge.add_child(back_sp)
+	var sync_sprites: Array[Sprite3D] = [back_sp]
 
 	# Modular 2★ Fold-Merge (덧접기) Origami Attachment Layer
 	if star_tier >= 2 and unit_id != "" and not PixelHeroArt.is_evo2_morph(unit_id):
@@ -788,6 +819,7 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 		layer_sp.position = Vector3(0.0, 0.49, -0.030 - float(li) * 0.008)
 		layer_sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		hinge.add_child(layer_sp)
+		sync_sprites.append(layer_sp)
 
 	# Small origami diamond paper patches representing recent folded sacrifices
 	var p_offsets: Array[Vector3] = [
@@ -827,6 +859,7 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 		ready_ring.position.y = 0.035
 		root.add_child(ready_ring)
 
+	hinge.set_meta("sync_sprites", sync_sprites)
 	root.add_child(hinge)
 	root.scale = Vector3.ONE * (scale_val * (1.0 + clampf(fold_ratio, 0.0, 1.0) * 0.08))
 	return root
@@ -888,7 +921,12 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 			idx = idx % frames.size()
 		if idx != int(ent.get("anim_idx", -1)):
 			ent["anim_idx"] = idx
-			sp.texture = frames[idx]
+			var cur_tex: Texture2D = frames[idx] as Texture2D
+			sp.texture = cur_tex
+			if hinge.has_meta("sync_sprites"):
+				for s_sp: Sprite3D in hinge.get_meta("sync_sprites"):
+					if is_instance_valid(s_sp):
+						s_sp.texture = cur_tex
 
 	var ft := float(ent.get("flash_t", 0.0))
 	if ft > 0.0:
