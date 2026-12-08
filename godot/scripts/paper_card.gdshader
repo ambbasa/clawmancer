@@ -1,13 +1,14 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled;
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform vec4 tint_color : source_color = vec4(1.0);
-uniform vec3 leak_color : source_color = vec3(0.56, 0.31, 0.20);
-uniform float wrap_amount : hint_range(0.0, 0.6) = 0.32;
-uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.45;
-uniform float fibre_strength : hint_range(0.0, 0.25) = 0.08;
-uniform float cut_edge_strength : hint_range(0.0, 1.0) = 0.85;
+uniform vec3 leak_color : source_color = vec3(0.32, 0.28, 0.25);
+uniform float wrap_amount : hint_range(0.0, 0.6) = 0.30;
+uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.38;
+uniform float fibre_strength : hint_range(0.0, 0.25) = 0.015;
+uniform float cut_edge_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float unshaded_clarity : hint_range(0.0, 1.0) = 0.58;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 back_glow : source_color = vec3(0.0);
 
@@ -28,57 +29,47 @@ float vnoise(vec2 p) {
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-float paper_fibre(vec2 uv) {
-	vec2 q = uv * 38.0;
-	float warp = (vnoise(q * 0.22) - 0.5) * 0.85;
-	float f1 = vnoise(q + vec2(warp, -warp));
-	float f2 = vnoise(q * 2.7 + vec2(-warp * 0.6, warp * 0.9));
-	return f1 * 0.65 + f2 * 0.35;
-}
-
 void fragment() {
 	vec4 tex = texture(albedo_tex, UV);
 	if (tex.a < alpha_scissor) {
 		discard;
 	}
 
-	float f0 = paper_fibre(UV);
-	float fx = paper_fibre(UV + vec2(0.008, 0.0));
-	float fy = paper_fibre(UV + vec2(0.0, 0.008));
-
 	vec3 col = tex.rgb * tint_color.rgb;
-	col *= 1.0 + (f0 - 0.5) * fibre_strength;
+	if (fibre_strength > 0.001) {
+		float f0 = vnoise(UV * 18.0);
+		col *= 1.0 + (f0 - 0.5) * fibre_strength;
+	}
 
-	vec2 tex_sz = max(vec2(textureSize(albedo_tex, 0)), vec2(1.0));
-	vec2 px = 1.5 / tex_sz;
-	float a_up = texture(albedo_tex, UV + vec2(0.0, -px.y)).a;
-	float a_dn = texture(albedo_tex, UV + vec2(0.0,  px.y)).a;
-	float a_lt = texture(albedo_tex, UV + vec2(-px.x, 0.0)).a;
-	float a_rt = texture(albedo_tex, UV + vec2( px.x, 0.0)).a;
-	float min_a = min(min(a_up, a_dn), min(a_lt, a_rt));
-
-	if (min_a < alpha_scissor) {
-		col = mix(col, vec3(0.18, 0.12, 0.09), 0.72 * cut_edge_strength);
-	} else if (a_up < alpha_scissor || a_lt < alpha_scissor) {
-		col = clamp(col + vec3(0.12) * cut_edge_strength, 0.0, 1.0);
+	if (cut_edge_strength > 0.01) {
+		vec2 tex_sz = max(vec2(textureSize(albedo_tex, 0)), vec2(1.0));
+		vec2 px = 1.5 / tex_sz;
+		float a_up = texture(albedo_tex, UV + vec2(0.0, -px.y)).a;
+		float a_dn = texture(albedo_tex, UV + vec2(0.0,  px.y)).a;
+		float a_lt = texture(albedo_tex, UV + vec2(-px.x, 0.0)).a;
+		float a_rt = texture(albedo_tex, UV + vec2( px.x, 0.0)).a;
+		float min_a = min(min(a_up, a_dn), min(a_lt, a_rt));
+		if (min_a < alpha_scissor) {
+			col = mix(col, vec3(0.18, 0.12, 0.09), 0.72 * cut_edge_strength);
+		}
 	}
 
 	col = mix(col, vec3(1.0, 0.96, 0.88), flash_amount);
 
-	vec3 n_pert = normalize(NORMAL + (TANGENT * (f0 - fx) + BINORMAL * (f0 - fy)) * (fibre_strength * 2.4));
-	NORMAL = n_pert;
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
-	EMISSION = back_glow * 0.35 + vec3(1.0, 0.94, 0.84) * flash_amount * 0.55;
+	// Preserve crisp hand-painted papercraft colors (matching claw canopy clarity) while still keeping soft directional lighting & shadows
+	EMISSION = col * (unshaded_clarity * 0.62) + back_glow * 0.32 + vec3(1.0, 0.94, 0.84) * flash_amount * 0.55;
 }
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float front = clamp((nl + wrap_amount) / (1.0 + wrap_amount), 0.0, 1.0);
-	float back_wrap = clamp((-nl + 0.15) * 0.35, 0.0, 0.35);
+	float back_wrap = clamp((-nl + 0.18) * 0.38, 0.0, 0.38);
 	float wrap_l = max(front, back_wrap);
 	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
-	DIFFUSE_LIGHT += wrap_l * LIGHT_COLOR * shadowed * ALBEDO / PI;
+	float lit_weight = 1.0 - (unshaded_clarity * 0.52);
+	DIFFUSE_LIGHT += (wrap_l * lit_weight) * LIGHT_COLOR * shadowed * ALBEDO / PI;
 }

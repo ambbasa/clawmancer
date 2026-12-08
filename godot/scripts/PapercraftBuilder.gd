@@ -129,18 +129,6 @@ static func _add_printed_card(parent: Node3D, tex_front: Texture2D, tex_back: Te
 	holder.add_child(mf)
 	out_mats.append(mat_f)
 
-	# Kraft cardstock core layer (gives real die-cut edge thickness)
-	var mc := MeshInstance3D.new()
-	mc.mesh = qm
-	var mat_c := make_card_shader_mat(tex_front, leak, Color("#cdb99c"))
-	mc.material_override = mat_c
-	mc.position = Vector3(0.0, cy, 0.0)
-	if flip_x:
-		mc.scale.x = -1.0
-	mc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	holder.add_child(mc)
-	out_mats.append(mat_c)
-
 	# Back printed face (dedicated back art if provided, else slightly shaded front)
 	var mb := MeshInstance3D.new()
 	mb.mesh = qm
@@ -316,6 +304,7 @@ static func build_hero_card_puppet(family: String, leak: Color) -> Node3D:
 				back_m.position = Vector3(0.0, torso_h * 0.62, -0.12)
 				_add_printed_card(back_m, shd_t, shd_t, 0.46, leak, mats, 0.5, 0.018, false, true)
 
+	root.scale = Vector3.ONE * 1.14
 	root.set_meta("puppet_mats", mats)
 	return root
 
@@ -404,6 +393,7 @@ static func build_enemy_card_puppet(enemy_type: String, is_boss: bool, leak: Col
 			arm_r.position = Vector3(sx, sy, 0.038)
 			_add_printed_card(arm_r, l_tex, l_tex, limb_h, leak, mats, 0.18, 0.018, false, true)
 
+	root.scale = Vector3.ONE * 1.14
 	root.set_meta("puppet_mats", mats)
 	return root
 
