@@ -32,7 +32,7 @@ var collected_this_drop := false
 
 # Mod & upgrade configuration
 var claw_torque := 2.4
-var rubber_friction := 1.35
+var rubber_friction := 0.95
 var speed_mult := 1.0
 var has_laser := false
 var has_vr2_hold := false
@@ -552,7 +552,7 @@ func _build_claw_assembly() -> void:
 
 func set_claw_config(cfg: Dictionary) -> void:
 	claw_torque = float(cfg.get("torque", 2.4))
-	rubber_friction = float(cfg.get("friction", 1.35))
+	rubber_friction = float(cfg.get("friction", 0.95))
 	speed_mult = float(cfg.get("spd_mult", 1.0))
 	has_laser = bool(cfg.get("laser", false))
 	has_vr2_hold = bool(cfg.get("vr2_hold", false))
@@ -1187,7 +1187,7 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 			_descend_elapsed += delta
 			if not _vr2_switched and _descend_elapsed >= 0.20:
 				_vr2_switched = true
-				var vr2_ratio := 0.88 if has_vr2_hold else 0.62
+				var vr2_ratio := 0.86 if has_vr2_hold else 0.48
 				_set_prongs_motor(true, claw_torque * vr2_ratio)
 				vr2_dropped.emit()
 			cable_len = maxf(MIN_CABLE_LEN, cable_len - 2.05 * speed_mult * delta)

@@ -7,6 +7,8 @@ const MAX_VOICES := 8
 var muted := false
 var _player: AudioStreamPlayer
 var _pb: AudioStreamGeneratorPlayback
+var _bgm_player: AudioStreamPlayer
+var _bgm_started := false
 
 var _voices: Array[Dictionary] = []
 var _impact_cd := 0.0
@@ -23,6 +25,26 @@ func _ready() -> void:
 	add_child(_player)
 	_player.play()
 	_pb = _player.get_stream_playback()
+
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.volume_db = -8.5
+	var bgm_path := "res://assets/audio/bgm_workshop.ogg"
+	if ResourceLoader.exists(bgm_path):
+		var st := ResourceLoader.load(bgm_path) as AudioStream
+		if st != null:
+			if st is AudioStreamOggVorbis:
+				(st as AudioStreamOggVorbis).loop = true
+			_bgm_player.stream = st
+	add_child(_bgm_player)
+
+func ensure_bgm_started() -> void:
+	if _bgm_player == null or _bgm_player.stream == null:
+		return
+	if muted:
+		return
+	if not _bgm_player.playing:
+		_bgm_player.play()
+		_bgm_started = true
 
 func set_motor_state(_move_ratio: float, _winch_ratio: float) -> void:
 	pass
@@ -187,6 +209,11 @@ func _osc(wave: String, phase: float) -> float:
 	return sin(phase * TAU)
 
 func _process(delta: float) -> void:
+	if _bgm_player != null and _bgm_player.stream != null:
+		if muted and _bgm_player.playing:
+			_bgm_player.stop()
+		elif not muted and _bgm_started and not _bgm_player.playing:
+			_bgm_player.play()
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 	if _impact_cd > 0.0:
 		_impact_cd = maxf(0.0, _impact_cd - real_dt)

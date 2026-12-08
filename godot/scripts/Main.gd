@@ -204,54 +204,52 @@ func _build_workshop_backdrop() -> void:
 		root.add_child(sp)
 		factory.add_child(root)
 
-	# 1. Back Factory Skyline (framing the Claw Machine & 11.0m x 6.8m Cutting Mat!)
-	spawn_prop.call("warehouse", Vector3(-5.2, 0.0, -5.6), 2.75)
-	spawn_prop.call("bridge", Vector3(-1.4, 0.0, -4.9), 2.25)
-	spawn_prop.call("warehouse", Vector3(2.4, 0.0, -6.1), 2.85)
-	spawn_prop.call("bridge", Vector3(6.2, 0.0, -5.4), 2.30)
-	spawn_prop.call("warehouse", Vector3(10.0, 0.0, -6.0), 2.80)
-	spawn_prop.call("warehouse", Vector3(13.6, 0.0, -5.0), 2.65)
+	# 1. Curated Miniature Papercraft Town-Factory Skyline (14 unique uncropped props, zero monotony!)
+	spawn_prop.call("clocktower", Vector3(-4.9, 0.0, -5.4), 2.95)
+	spawn_prop.call("paper_trees", Vector3(-2.3, 0.0, -4.9), 1.65)
+	spawn_prop.call("windmill", Vector3(0.8, 0.0, -5.6), 2.85)
+	spawn_prop.call("station", Vector3(4.5, 0.0, -5.3), 2.45)
+	spawn_prop.call("paper_train", Vector3(7.4, 0.0, -4.9), 1.95)
+	spawn_prop.call("paper_mill", Vector3(10.8, 0.0, -5.5), 2.80)
 
-	# 2. Midground Factory Machinery & Cargo Clusters outside mat perimeter
-	spawn_prop.call("machine", Vector3(-5.3, 0.0, -1.6), 1.90)
-	spawn_prop.call("crates", Vector3(-5.1, 0.0, 0.7), 1.30)
-	spawn_prop.call("signs", Vector3(-4.8, 0.0, 2.2), 0.98)
+	# 2. West Workshop Yard (beside Claw Machine)
+	spawn_prop.call("paper_trees", Vector3(-5.2, 0.0, -2.0), 1.55)
+	spawn_prop.call("paper_truck", Vector3(-5.0, 0.0, 0.7), 1.45)
+	spawn_prop.call("signs", Vector3(-4.6, 0.0, 2.3), 0.95)
 
-	spawn_prop.call("machine", Vector3(0.4, 0.0, -4.45), 1.75)
-	spawn_prop.call("crates", Vector3(2.6, 0.0, -4.35), 1.25)
-	spawn_prop.call("signs", Vector3(4.8, 0.0, -4.25), 0.95)
-	spawn_prop.call("crates", Vector3(7.1, 0.0, -4.40), 1.30)
-	spawn_prop.call("machine", Vector3(9.4, 0.0, -4.45), 1.80)
+	# 3. North Mat Perimeter (Cozy Craft Street)
+	spawn_prop.call("crates", Vector3(2.5, 0.0, -4.25), 1.15)
+	spawn_prop.call("conveyor", Vector3(5.9, 0.0, -4.25), 1.85)
+	spawn_prop.call("paper_trees", Vector3(9.1, 0.0, -4.20), 1.45)
 
-	# Right perimeter past Enemy Entry Gates (X > 11.6)
-	spawn_prop.call("machine", Vector3(12.2, 0.0, -2.2), 1.75)
-	spawn_prop.call("crates", Vector3(12.0, 0.0, 0.2), 1.35)
-	spawn_prop.call("signs", Vector3(11.9, 0.0, 2.3), 1.00)
-	spawn_prop.call("crates", Vector3(12.6, 0.0, 3.8), 1.30)
+	# 4. East Logistics Yard (past Enemy Entry Gates)
+	spawn_prop.call("conveyor", Vector3(12.2, 0.0, -2.1), 1.95)
+	spawn_prop.call("paper_truck", Vector3(12.0, 0.0, 0.5), 1.55)
+	spawn_prop.call("paper_trees", Vector3(12.1, 0.0, 2.8), 1.60)
 
-	# 3. Foreground Miniature Edge Props (Z > 4.2, framing the tilt-shift macro lens!)
-	spawn_prop.call("crates", Vector3(-3.8, 0.0, 3.2), 1.15)
-	spawn_prop.call("signs", Vector3(-1.2, 0.0, 3.6), 0.90)
-	spawn_prop.call("crates", Vector3(1.8, 0.0, 4.45), 1.20)
-	spawn_prop.call("signs", Vector3(5.2, 0.0, 4.40), 0.95)
-	spawn_prop.call("crates", Vector3(8.6, 0.0, 4.50), 1.20)
+	# 5. Foreground Miniature Edge Accents (framing the macro tilt-shift lens!)
+	spawn_prop.call("paper_trees", Vector3(-3.6, 0.0, 3.4), 1.35)
+	spawn_prop.call("crates", Vector3(-0.8, 0.0, 3.8), 1.10)
+	spawn_prop.call("paper_truck", Vector3(2.4, 0.0, 4.45), 1.35)
+	spawn_prop.call("paper_trees", Vector3(6.2, 0.0, 4.45), 1.40)
+	spawn_prop.call("signs", Vector3(9.4, 0.0, 4.35), 0.95)
 
-	# 4. Industrial Papercraft Streetlamps with focused warm light pools around the large arena!
+	# 6. Warm Papercraft Streetlamps around the Town-Factory Diorama
 	var lamp_spots: Array[Vector3] = [
-		Vector3(-4.5, 0.0, -2.6),
-		Vector3(1.2, 0.0, -4.0),
-		Vector3(5.6, 0.0, -4.0),
-		Vector3(10.4, 0.0, -4.0),
-		Vector3(11.7, 0.0, 1.5),
+		Vector3(-4.3, 0.0, -2.7),
+		Vector3(1.1, 0.0, -4.0),
+		Vector3(5.2, 0.0, -4.0),
+		Vector3(10.2, 0.0, -4.0),
+		Vector3(11.6, 0.0, 1.7),
 	]
 	for lp: Vector3 in lamp_spots:
-		spawn_prop.call("lamp", lp, 2.15)
+		spawn_prop.call("lamp", lp, 2.05)
 		var pl := OmniLight3D.new()
 		pl.light_color = Color("#ffd591")
 		pl.light_energy = 0.72
-		pl.omni_range = 4.6
+		pl.omni_range = 4.8
 		pl.omni_attenuation = 1.65
-		pl.position = lp + Vector3(0.0, 2.1, 0.2)
+		pl.position = lp + Vector3(0.0, 2.0, 0.2)
 		factory.add_child(pl)
 
 func _setup_nodes() -> void:
@@ -432,12 +430,12 @@ func _build_bin_specs() -> Array[Dictionary]:
 	var rare_n := (7 if wave <= 2 else 8) if cores.has("magnet_coil") else (5 if wave <= 2 else 6)
 	for _i in range(rare_n):
 		var u: Dictionary = rares[randi() % rares.size()]
-		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "rare", "mass": 1.08, "friction": 0.44, "is_merge": false, "layer_group": 0})
+		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "rare", "mass": 1.22, "friction": 0.36, "is_merge": false, "layer_group": 0})
 
 	# Epic Boxes: glossy vinyl shrink-wrap (heavy 1.36kg, very slippery 0.25 -> rewards rubber/VR2/L-hook mods!)
 	for _i in range(3):
 		var u: Dictionary = epics[randi() % epics.size()]
-		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "epic", "mass": 1.36, "friction": 0.25, "is_merge": false, "layer_group": 1})
+		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "epic", "mass": 1.58, "friction": 0.20, "is_merge": false, "layer_group": 1})
 
 	# Faceted Origami Paper Gacha Balls
 	var cap_n := 4 if wave <= 2 else 5
@@ -1196,6 +1194,9 @@ func _on_side_view_btn() -> void:
 		audio.sfx_joystick_click()
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey:
+		if audio != null:
+			audio.ensure_bgm_started()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
 		var in_claw := (phase == "claw" or phase == "emergency_claw")
 		if in_claw and not hud.shop_overlay.visible and not hud.evo_overlay.visible and not hud.core_overlay.visible and not hud.end_overlay.visible:

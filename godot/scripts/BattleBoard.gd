@@ -1289,15 +1289,25 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		var tgt: Dictionary = {}
 		u["is_walking"] = false
 		if not nearest_e.is_empty():
-			if nearest_d <= float(u["range"]) + 0.35:
+			var u_range := float(u["range"])
+			var is_ranged := u_range > 2.4
+			if nearest_d <= u_range + 0.30:
 				tgt = nearest_e
-			elif float(u["range"]) <= 2.35:
-				# Grounded papercraft marching stride toward target across the 11m cutting mat!
+				# Smart Kiting: if melee enemy gets too close to a ranged hero, step back smoothly!
+				if is_ranged and nearest_d < 1.35 and float(u["x"]) > 0.45:
+					var away := Vector2(float(u["x"]) - float(nearest_e["x"]), float(u["z"]) - float(nearest_e["z"])).normalized()
+					var kpos := clamp_battle_pos(Vector2(float(u["x"]), float(u["z"])) + away * 1.15 * dt)
+					u["x"] = kpos.x
+					u["z"] = kpos.y
+					u["is_walking"] = true
+					u["walk_phase"] = float(u.get("walk_phase", 0.0)) + dt * 8.2
+			else:
+				# Smart Advance: BOTH melee AND ranged units march toward out-of-range enemies!
 				var dir := Vector2(float(nearest_e["x"]) - float(u["x"]), float(nearest_e["z"]) - float(u["z"])).normalized()
 				if fam == "cavalry" and nearest_d > 2.4:
 					var flank_sign := -1.0 if float(u["z"]) < 0.0 else 1.0
 					dir = (dir + Vector2(0.0, flank_sign * 0.42)).normalized()
-				var walk_spd := 2.25 if fam == "cavalry" else (2.10 if fam == "duelist" else 1.38)
+				var walk_spd := 2.25 if fam == "cavalry" else (2.10 if fam == "duelist" else (1.42 if not is_ranged else 1.32))
 				var step_pos := clamp_battle_pos(Vector2(float(u["x"]), float(u["z"])) + dir * walk_spd * dt)
 				u["x"] = step_pos.x
 				u["z"] = step_pos.y

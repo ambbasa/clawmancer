@@ -145,14 +145,14 @@ func _style_paper(bg: Color, _border: Color = COL_BORDER, _radius: int = 5, pad:
 	if tex != null:
 		var sb := StyleBoxTexture.new()
 		sb.texture = tex
-		sb.texture_margin_left = 22
-		sb.texture_margin_right = 22
-		sb.texture_margin_top = 20
-		sb.texture_margin_bottom = 20
-		sb.content_margin_left = pad + 4
-		sb.content_margin_right = pad + 4
-		sb.content_margin_top = pad + 2
-		sb.content_margin_bottom = pad + 2
+		sb.texture_margin_left = 14
+		sb.texture_margin_right = 14
+		sb.texture_margin_top = 12
+		sb.texture_margin_bottom = 12
+		sb.content_margin_left = pad + 6
+		sb.content_margin_right = pad + 6
+		sb.content_margin_top = pad + 4
+		sb.content_margin_bottom = pad + 4
 		sb.modulate_color = Color.WHITE if (bg == COL_CREAM or bg == COL_CARD or bg == COL_KRAFT) else bg.lerp(Color.WHITE, 0.55)
 		return sb
 	var fb := StyleBoxFlat.new()
@@ -175,14 +175,14 @@ func _pick_btn_tex_name(bg: Color) -> String:
 func _make_btn_sb(tex: Texture2D, tint: Color, pad_v: int = 6) -> StyleBoxTexture:
 	var sb := StyleBoxTexture.new()
 	sb.texture = tex
-	sb.texture_margin_left = 18
-	sb.texture_margin_right = 18
-	sb.texture_margin_top = 14
-	sb.texture_margin_bottom = 14
+	sb.texture_margin_left = 12
+	sb.texture_margin_right = 12
+	sb.texture_margin_top = 8
+	sb.texture_margin_bottom = 8
 	sb.content_margin_left = 10
 	sb.content_margin_right = 10
-	sb.content_margin_top = pad_v
-	sb.content_margin_bottom = pad_v
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
 	sb.modulate_color = tint
 	return sb
 
@@ -222,9 +222,9 @@ func _make_ink_label(txt: String, col: Color = COL_INK, wrap: bool = false) -> L
 func _build_ui() -> void:
 	# 1. Top Papercraft Kraft Ribbon Header Bar (Zero broken emojis, high contrast!)
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", _style_paper(COL_KRAFT, COL_BORDER, 0, 5, 4))
+	top.add_theme_stylebox_override("panel", _style_paper(COL_CREAM, COL_BORDER, 0, 4, 4))
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_bottom = 50
+	top.offset_bottom = 52
 	add_child(top)
 
 	var th := HBoxContainer.new()
@@ -297,6 +297,7 @@ func _build_ui() -> void:
 	add_child(_boss_panel)
 
 	lbl_boss = _make_ink_label("", Color("#8c1d18"))
+	lbl_boss.visible = false
 	lbl_boss.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_panel.add_child(lbl_boss)
 
@@ -367,10 +368,10 @@ func _build_ui() -> void:
 
 	# 5. Right Kraft Clipboard Side Panel (Scrollable so nothing ever overflows!)
 	var side := PanelContainer.new()
-	side.add_theme_stylebox_override("panel", _style_paper(COL_KRAFT, COL_BORDER, 0, 8, 6))
+	side.add_theme_stylebox_override("panel", _style_paper(COL_CREAM, COL_BORDER, 0, 8, 6))
 	side.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 	side.offset_left = -286
-	side.offset_top = 48
+	side.offset_top = 52
 	add_child(side)
 
 	var scroll := ScrollContainer.new()
@@ -766,7 +767,7 @@ func _process(delta: float) -> void:
 		_caption_t -= delta / maxf(Engine.time_scale, 0.0001)
 		if _caption_t <= 0.0:
 			_caption_panel.visible = false
-	_boss_panel.visible = lbl_boss.visible
+	_boss_panel.visible = lbl_boss.visible and lbl_boss.text != ""
 
 func refresh(state: Dictionary) -> void:
 	var wv_n := int(state["wave"])
@@ -824,7 +825,7 @@ func refresh(state: Dictionary) -> void:
 		else:
 			b.text = "빈 칸"
 			b.disabled = true
-			_style_btn(b, COL_KRAFT, COL_INK_MUTED)
+			_style_btn(b, COL_CREAM, COL_INK_MUTED)
 		bench_grid.add_child(b)
 
 	for c in junk_grid.get_children():
@@ -867,7 +868,7 @@ func refresh(state: Dictionary) -> void:
 	var c_names: Array[String] = []
 	for cid: String in state.get("cores", []):
 		var cd := GameData.get_core(cid)
-		c_names.append("%s%s" % [str(cd["icon"]), str(cd["name"])])
+		c_names.append("[%s]" % str(cd["name"]))
 	core_label.text = "코어(%d/5): %s" % [c_names.size(), (" ".join(c_names) if not c_names.is_empty() else "없음")]
 
 	var iu: Dictionary = state.get("inspected_unit", {})
