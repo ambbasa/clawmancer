@@ -2,11 +2,11 @@ shader_type canvas_item;
 
 // Macro Tilt-Shift Lens (16-tap 2-ring circular bokeh) + Matte Paper Photography Grade
 uniform float focus_center : hint_range(0.0, 1.0) = 0.50;
-uniform float focus_band : hint_range(0.05, 0.5) = 0.22;
-uniform float max_blur_px : hint_range(0.0, 16.0) = 8.5;
-uniform float vignette_strength : hint_range(0.0, 0.5) = 0.16;
-uniform vec3 shadow_lift : source_color = vec3(0.95, 0.96, 1.04);
-uniform float grain_strength : hint_range(0.0, 0.08) = 0.022;
+uniform float focus_band : hint_range(0.05, 0.5) = 0.25;
+uniform float max_blur_px : hint_range(0.0, 16.0) = 6.5;
+uniform float vignette_strength : hint_range(0.0, 0.5) = 0.14;
+uniform vec3 shadow_lift : source_color = vec3(0.96, 0.97, 1.03);
+uniform float grain_strength : hint_range(0.0, 0.08) = 0.015;
 
 float screen_hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -43,9 +43,9 @@ void fragment() {
 	vec3 c = col.rgb;
 	float luma = dot(c, vec3(0.299, 0.587, 0.114));
 	c = mix(vec3(luma), c, 1.06);
-	vec3 hi_tint = vec3(1.03, 1.01, 0.97);
+	vec3 hi_tint = vec3(1.01, 1.00, 0.98);
 	c *= mix(shadow_lift, hi_tint, smoothstep(0.18, 0.78, luma));
-	c = clamp((c - 0.5) * 1.05 + 0.5, 0.0, 1.0);
+	c = clamp((c - 0.5) * 1.02 + 0.5, 0.0, 1.0);
 
 	// Soft optical vignette + fine paper grain
 	vec2 vc = uv - vec2(0.5);

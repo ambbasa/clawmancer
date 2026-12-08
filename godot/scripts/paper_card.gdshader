@@ -2,12 +2,13 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform vec4 uv_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform vec4 tint_color : source_color = vec4(1.0);
 uniform vec3 leak_color : source_color = vec3(0.56, 0.31, 0.20);
 uniform float wrap_amount : hint_range(0.0, 0.6) = 0.32;
 uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.45;
-uniform float fibre_strength : hint_range(0.0, 0.25) = 0.08;
-uniform float cut_edge_strength : hint_range(0.0, 1.0) = 0.85;
+uniform float fibre_strength : hint_range(0.0, 0.25) = 0.055;
+uniform float cut_edge_strength : hint_range(0.0, 1.0) = 0.35;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 back_glow : source_color = vec3(0.0);
 
@@ -37,7 +38,8 @@ float paper_fibre(vec2 uv) {
 }
 
 void fragment() {
-	vec4 tex = texture(albedo_tex, UV);
+	vec2 sample_uv = uv_rect.xy + UV * uv_rect.zw;
+	vec4 tex = texture(albedo_tex, sample_uv);
 	if (tex.a < alpha_scissor) {
 		discard;
 	}
@@ -51,10 +53,10 @@ void fragment() {
 
 	vec2 tex_sz = max(vec2(textureSize(albedo_tex, 0)), vec2(1.0));
 	vec2 px = 1.5 / tex_sz;
-	float a_up = texture(albedo_tex, UV + vec2(0.0, -px.y)).a;
-	float a_dn = texture(albedo_tex, UV + vec2(0.0,  px.y)).a;
-	float a_lt = texture(albedo_tex, UV + vec2(-px.x, 0.0)).a;
-	float a_rt = texture(albedo_tex, UV + vec2( px.x, 0.0)).a;
+	float a_up = texture(albedo_tex, clamp(sample_uv + vec2(0.0, -px.y), uv_rect.xy, uv_rect.xy + uv_rect.zw)).a;
+	float a_dn = texture(albedo_tex, clamp(sample_uv + vec2(0.0,  px.y), uv_rect.xy, uv_rect.xy + uv_rect.zw)).a;
+	float a_lt = texture(albedo_tex, clamp(sample_uv + vec2(-px.x, 0.0), uv_rect.xy, uv_rect.xy + uv_rect.zw)).a;
+	float a_rt = texture(albedo_tex, clamp(sample_uv + vec2( px.x, 0.0), uv_rect.xy, uv_rect.xy + uv_rect.zw)).a;
 	float min_a = min(min(a_up, a_dn), min(a_lt, a_rt));
 
 	if (min_a < alpha_scissor) {
@@ -80,5 +82,5 @@ void light() {
 	float back_wrap = clamp((-nl + 0.15) * 0.35, 0.0, 0.35);
 	float wrap_l = max(front, back_wrap);
 	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
-	DIFFUSE_LIGHT += wrap_l * LIGHT_COLOR * shadowed * ALBEDO / PI;
+	DIFFUSE_LIGHT += 0.48 * wrap_l * LIGHT_COLOR * shadowed * ALBEDO / PI;
 }

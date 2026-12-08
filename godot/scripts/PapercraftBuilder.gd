@@ -14,10 +14,25 @@ static func _get_ground_shader() -> Shader:
 		_ground_shader = load("res://scripts/paper_ground.gdshader") as Shader
 	return _ground_shader
 
+static func apply_tex_region(sm: ShaderMaterial, tex: Texture2D) -> void:
+	if sm == null or tex == null:
+		return
+	if tex is AtlasTexture:
+		var at := tex as AtlasTexture
+		if at.atlas != null:
+			var aw := maxf(1.0, float(at.atlas.get_width()))
+			var ah := maxf(1.0, float(at.atlas.get_height()))
+			var r := at.region
+			sm.set_shader_parameter("albedo_tex", at.atlas)
+			sm.set_shader_parameter("uv_rect", Vector4(r.position.x / aw, r.position.y / ah, r.size.x / aw, r.size.y / ah))
+			return
+	sm.set_shader_parameter("albedo_tex", tex)
+	sm.set_shader_parameter("uv_rect", Vector4(0.0, 0.0, 1.0, 1.0))
+
 static func make_card_shader_mat(tex: Texture2D, leak: Color, tint: Color = Color.WHITE) -> ShaderMaterial:
 	var sm := ShaderMaterial.new()
 	sm.shader = _get_card_shader()
-	sm.set_shader_parameter("albedo_tex", tex)
+	apply_tex_region(sm, tex)
 	sm.set_shader_parameter("leak_color", Vector3(leak.r, leak.g, leak.b))
 	sm.set_shader_parameter("tint_color", tint)
 	return sm
@@ -100,126 +115,6 @@ static func build_slotted_cross(tex: Texture2D, height_m: float, leak: Color) ->
 		pivot.add_child(mi)
 	return pivot
 
-static func build_folded_box(size: Vector3, body_hex: String, trim_hex: String, roof_style: String, window_glow: bool, leak: Color) -> Node3D:
-	var root := Node3D.new()
-	var body_tex := PixelHeroArt.get_kraft_cardboard_texture(Color(body_hex))
-	var body_mat := make_ground_shader_mat(body_tex, Vector2(1.5, 1.5), leak)
-
-	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	body.mesh = bm
-	body.material_override = body_mat
-	body.position = Vector3(0.0, size.y * 0.5, 0.0)
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	root.add_child(body)
-
-	var trim_tex := PixelHeroArt.get_washi_paper_texture(Color(trim_hex))
-	var trim_mat := make_ground_shader_mat(trim_tex, Vector2(1.0, 1.0), leak)
-	var rim := MeshInstance3D.new()
-	var rm := BoxMesh.new()
-	rm.size = Vector3(size.x + 0.06, 0.07, size.z + 0.06)
-	rim.mesh = rm
-	rim.material_override = trim_mat
-	rim.position = Vector3(0.0, size.y - 0.02, 0.0)
-	root.add_child(rim)
-
-	if roof_style == "gable":
-		var roof_mat := make_ground_shader_mat(PixelHeroArt.get_kraft_cardboard_texture(Color(trim_hex).darkened(0.28)), Vector2(2.0, 1.0), leak)
-		var slope_w := size.z * 0.58 + 0.12
-		var roof_h := size.y * 0.34
-		var tilt := atan2(roof_h, size.z * 0.5)
-		for side in [-1.0, 1.0]:
-			var flap := MeshInstance3D.new()
-			var fm := BoxMesh.new()
-			fm.size = Vector3(size.x + 0.14, 0.04, slope_w)
-			flap.mesh = fm
-			flap.material_override = roof_mat
-			flap.position = Vector3(0.0, size.y + roof_h * 0.45, side * size.z * 0.25)
-			flap.rotation.x = -side * tilt
-			flap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			root.add_child(flap)
-	elif roof_style == "spire":
-		var spire := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.02
-		cm.bottom_radius = minf(size.x, size.z) * 0.62
-		cm.height = size.y * 0.48
-		cm.radial_segments = 4
-		spire.mesh = cm
-		spire.material_override = trim_mat
-		spire.position = Vector3(0.0, size.y + cm.height * 0.5, 0.0)
-		spire.rotation.y = PI * 0.25
-		spire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		root.add_child(spire)
-
-	if window_glow:
-		var wmat := StandardMaterial3D.new()
-		wmat.albedo_color = Color("#fff0b5")
-		wmat.emission_enabled = true
-		wmat.emission = Color("#ffcf6e")
-		wmat.emission_energy_multiplier = 1.35
-		wmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		for wx in [-size.x * 0.22, size.x * 0.22]:
-			var win := MeshInstance3D.new()
-			var wm := BoxMesh.new()
-			wm.size = Vector3(minf(0.18, size.x * 0.24), minf(0.24, size.y * 0.26), 0.03)
-			win.mesh = wm
-			win.material_override = wmat
-			win.position = Vector3(wx, size.y * 0.56, size.z * 0.5 + 0.01)
-			root.add_child(win)
-
-	return root
-
-static func build_gantry_arch(span_w: float, height_h: float, leak: Color) -> Node3D:
-	var root := Node3D.new()
-	var kraft_mat := make_ground_shader_mat(PixelHeroArt.get_kraft_cardboard_texture(Color("#b6895a")), Vector2(1.5, 1.5), leak)
-	var stripe_mat := make_ground_shader_mat(PixelHeroArt.get_washi_tape_texture(Color("#d95b43"), Color("#f4ead5")), Vector2(4.0, 1.0), leak)
-
-	for side in [-1.0, 1.0]:
-		var leg := MeshInstance3D.new()
-		var lm := BoxMesh.new()
-		lm.size = Vector3(0.18, height_h, 0.20)
-		leg.mesh = lm
-		leg.material_override = kraft_mat
-		leg.position = Vector3(0.0, height_h * 0.5, side * span_w * 0.5)
-		leg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		root.add_child(leg)
-
-		var brace := MeshInstance3D.new()
-		var brm := BoxMesh.new()
-		brm.size = Vector3(0.10, 0.10, 0.52)
-		brace.mesh = brm
-		brace.material_override = kraft_mat
-		brace.position = Vector3(0.0, height_h * 0.78, side * (span_w * 0.5 - 0.16))
-		brace.rotation.x = side * 0.78
-		root.add_child(brace)
-
-	var beam := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.24, 0.24, span_w + 0.42)
-	beam.mesh = bm
-	beam.material_override = stripe_mat
-	beam.position = Vector3(0.0, height_h + 0.08, 0.0)
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	root.add_child(beam)
-
-	var lantern := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.14, 0.16, 0.14)
-	lantern.mesh = pm
-	var lmat := StandardMaterial3D.new()
-	lmat.albedo_color = Color("#fff2bd")
-	lmat.emission_enabled = true
-	lmat.emission = Color("#ffd166")
-	lmat.emission_energy_multiplier = 1.6
-	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	lantern.material_override = lmat
-	lantern.position = Vector3(0.0, height_h - 0.12, 0.0)
-	root.add_child(lantern)
-
-	return root
-
 static func build_paper_flame(scale_val: float = 1.0) -> Node3D:
 	var root := Node3D.new()
 	var specs := [
@@ -250,7 +145,7 @@ static func build_paper_flame(scale_val: float = 1.0) -> Node3D:
 static func build_origami_bird(color_hex: String, leak: Color) -> Node3D:
 	var root := Node3D.new()
 	var tex := PixelHeroArt.get_washi_paper_texture(Color(color_hex))
-	var mat := make_ground_shader_mat(tex, Vector2(1.0, 1.0), leak)
+	var mat := make_ground_shader_mat(tex, Vector2.ONE, leak)
 
 	var body := MeshInstance3D.new()
 	var bm := PrismMesh.new()
@@ -260,7 +155,7 @@ static func build_origami_bird(color_hex: String, leak: Color) -> Node3D:
 	body.rotation.x = PI * 0.5
 	root.add_child(body)
 
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var wing_pivot := Node3D.new()
 		wing_pivot.name = "WingL" if side < 0.0 else "WingR"
 		wing_pivot.position = Vector3(side * 0.04, 0.01, 0.0)

@@ -7,6 +7,7 @@ uniform vec4 tint_color : source_color = vec4(1.0);
 uniform vec3 leak_color : source_color = vec3(0.56, 0.31, 0.20);
 uniform float wrap_amount : hint_range(0.0, 0.6) = 0.28;
 uniform float fibre_strength : hint_range(0.0, 0.25) = 0.06;
+uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(127.1, 311.7));
@@ -32,16 +33,18 @@ void fragment() {
 	float f2 = vnoise(uv * 61.0);
 	float fiber = f1 * 0.65 + f2 * 0.35;
 	tex *= 1.0 + (fiber - 0.5) * fibre_strength;
+	tex = mix(tex, vec3(1.0, 0.96, 0.88), flash_amount);
 
 	ALBEDO = tex;
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
+	EMISSION = vec3(1.0, 0.94, 0.84) * flash_amount * 0.52;
 }
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float front = clamp((nl + wrap_amount) / (1.0 + wrap_amount), 0.0, 1.0);
 	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
-	DIFFUSE_LIGHT += front * LIGHT_COLOR * shadowed * ALBEDO / PI;
+	DIFFUSE_LIGHT += clamp(0.44 * front * LIGHT_COLOR * shadowed * ALBEDO / PI, vec3(0.0), vec3(0.92));
 }
