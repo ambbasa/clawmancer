@@ -677,6 +677,7 @@ func _shop_price(base_cost: int) -> int:
 	return maxi(5, int(round(float(base_cost) * (0.75 if cores.has("discount_coupon") else 1.0))))
 
 func _open_core_selection(open_shop_after: bool) -> void:
+	phase = "core_select"
 	_pending_shop_after_core = open_shop_after
 	var avail: Array[Dictionary] = []
 	for c: Dictionary in GameData.CORES:
@@ -705,6 +706,7 @@ func _on_core_chosen(core_id: String) -> void:
 		_pending_shop_after_core = false
 		_open_shop(true)
 	else:
+		phase = "claw"
 		_refresh_hud()
 
 func _on_item_equip_pressed(item_idx: int) -> void:

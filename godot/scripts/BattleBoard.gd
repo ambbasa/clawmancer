@@ -36,6 +36,7 @@ var spawn_queue: Array[Dictionary] = []
 var spawn_timer := 0.0
 var battle_timer := 0.0
 var sudden_death := false
+var wave_active := false
 var current_wave := 1
 var next_uid := 1
 
@@ -448,7 +449,7 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0) -> Node3D:
 	var sp := Sprite3D.new()
 	sp.name = "Sprite"
 	sp.texture = tex
-	sp.pixel_size = 0.0080
+	sp.pixel_size = 1.08 / maxf(64.0, float(tex.get_height()))
 	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sp.shaded = false
@@ -584,6 +585,7 @@ func start_wave(wave_num: int, syn_counts: Dictionary) -> void:
 	boss = {}
 	projectiles.clear()
 	sudden_death = false
+	wave_active = true
 	drop_preview_ring.visible = false
 	for c in enemies_root.get_children():
 		c.queue_free()
@@ -798,6 +800,8 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 			spawn_damage_popup(pos + Vector3(0, 0.25, 0), "+2🪙", Color("#ffd93d"), false)
 
 func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
+	if not wave_active:
+		return
 	var dt := delta * speed_mult
 	battle_timer = maxf(0.0, battle_timer - dt)
 	if battle_timer <= 0.0 and not sudden_death:
@@ -1118,6 +1122,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			boss["node"].visible = false
 
 	if spawn_queue.is_empty() and enemies.is_empty() and boss_dead:
+		wave_active = false
 		_tell_marker.visible = false
 		return_units_home()
 		wave_cleared.emit(not boss.is_empty())

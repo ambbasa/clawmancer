@@ -278,12 +278,16 @@ static func _apply_papercraft_finish(img: Image, border_col: Color, ink_col: Col
 static func _draw_star_stickers(img: Image, star: int) -> void:
 	if star < 2:
 		return
+	var sc := float(img.get_width()) / 128.0
 	var cx := int(img.get_width() / 2)
-	var sx := cx - star * 8
+	var step := int(18.0 * sc)
+	var sx := cx - int(float(star - 1) * float(step) * 0.5)
+	var cy := 12.0 * sc
 	for i in range(star):
-		_fill_ellipse(img, float(sx + i * 16 + 6), 9.0, 6.5, 6.5, Color("#2a1d36"))
-		_fill_ellipse(img, float(sx + i * 16 + 6), 9.0, 5.0, 5.0, Color("#ffd93d"))
-		_fill_ellipse(img, float(sx + i * 16 + 5), 8.0, 2.0, 2.0, Color.WHITE)
+		var px := float(sx + i * step)
+		_fill_ellipse(img, px, cy, 7.5 * sc, 7.5 * sc, Color("#3a261a"))
+		_fill_ellipse(img, px, cy, 5.8 * sc, 5.8 * sc, Color("#ffd93d"))
+		_fill_ellipse(img, px - 1.5 * sc, cy - 1.5 * sc, 2.2 * sc, 2.2 * sc, Color.WHITE)
 
 static func _is_frame_empty(img: Image) -> bool:
 	var w := img.get_width()
@@ -550,10 +554,13 @@ static func get_unit_anim_frames(unit_id: String, star: int = 1, anim_name: Stri
 	var ink_col := Color("#b8861e") if star >= 3 else Color("#382418")
 
 	var ext_imgs := _try_load_external_anim_images("heroes", unit_id, anim_name)
+	if ext_imgs.is_empty():
+		var fam := str(GameData.get_unit(unit_id).get("family", ""))
+		if fam != "" and fam != unit_id:
+			ext_imgs = _try_load_external_anim_images("heroes", fam, anim_name)
 	if not ext_imgs.is_empty():
 		for raw_img: Image in ext_imgs:
 			var img := raw_img.duplicate() as Image
-			_apply_papercraft_finish(img, border_col, ink_col, 3)
 			_draw_star_stickers(img, star)
 			frames.append(ImageTexture.create_from_image(img))
 	else:
@@ -583,9 +590,7 @@ static func get_enemy_anim_frames(enemy_type: String, is_boss: bool = false, ani
 	var ext_imgs := _try_load_external_anim_images("enemies", eid, anim_name)
 	if not ext_imgs.is_empty():
 		for raw_img: Image in ext_imgs:
-			var img := raw_img.duplicate() as Image
-			_apply_papercraft_finish(img, border_col, ink_col, 3)
-			frames.append(ImageTexture.create_from_image(img))
+			frames.append(ImageTexture.create_from_image(raw_img))
 	else:
 		var count := 2
 		for i in range(count):
