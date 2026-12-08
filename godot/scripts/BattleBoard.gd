@@ -29,6 +29,7 @@ const SCORCH_POOL_SIZE := 16
 var mat_mesh: MeshInstance3D
 var mat_material: StandardMaterial3D
 var drop_preview_ring: MeshInstance3D
+var merge_preview: MeshInstance3D
 var units_root: Node3D
 var enemies_root: Node3D
 var fx_root: Node3D
@@ -204,10 +205,32 @@ func _build_cutting_mat_arena() -> void:
 	drop_preview_ring.visible = false
 	add_child(drop_preview_ring)
 
+	merge_preview = MeshInstance3D.new()
+	var mpm := TorusMesh.new()
+	mpm.inner_radius = 0.42
+	mpm.outer_radius = 0.54
+	merge_preview.mesh = mpm
+	var mp_mat := StandardMaterial3D.new()
+	mp_mat.albedo_color = Color("#ffd93d")
+	mp_mat.emission_enabled = true
+	mp_mat.emission = Color("#ffb703")
+	mp_mat.emission_energy_multiplier = 1.45
+	merge_preview.material_override = mp_mat
+	merge_preview.position.y = 0.295
+	merge_preview.visible = false
+	add_child(merge_preview)
+
 func set_drop_preview(active: bool, world_xz: Vector2 = Vector2.ZERO) -> void:
 	drop_preview_ring.visible = active
 	if active:
 		drop_preview_ring.position = Vector3(clampf(world_xz.x, ARENA_MIN_X, ARENA_MAX_X), 0.28, clampf(world_xz.y, ARENA_MIN_Z, ARENA_MAX_Z))
+
+func set_merge_preview(vis: bool, pos_xz: Vector2 = Vector2.ZERO) -> void:
+	if merge_preview != null:
+		merge_preview.visible = vis
+		if vis:
+			merge_preview.position.x = pos_xz.x
+			merge_preview.position.z = pos_xz.y
 
 func highlight_tiles(active: bool) -> void:
 	if mat_material != null:
@@ -408,10 +431,12 @@ func get_dps_report() -> Array[Dictionary]:
 		out.append(r)
 	return out
 
-func find_unit_near(pos_xz: Vector2, radius: float = 0.56) -> Dictionary:
+func find_unit_near(pos_xz: Vector2, radius: float = 0.56, exclude_uid: int = -1) -> Dictionary:
 	var best: Dictionary = {}
 	var best_d := radius
 	for u: Dictionary in board_units:
+		if exclude_uid != -1 and int(u.get("uid", -1)) == exclude_uid:
+			continue
 		var d := Vector2(float(u["x"]) - pos_xz.x, float(u["z"]) - pos_xz.y).length()
 		if d < best_d:
 			best_d = d
@@ -503,6 +528,125 @@ func spawn_unbox_burst_at(pos_xz: Vector2) -> void:
 	var pos := Vector3(pos_xz.x, 0.36, pos_xz.y)
 	spawn_particle_burst(pos, 12, Color("#ffd93d"), Color("#f6efe2"), 1.2, 2.5, 2.2, 3.6, 0.55)
 	spawn_ring_fx(Vector3(pos.x, 0.30, pos.z), Color(1.0, 0.85, 0.24, 0.85), 0.35, 1.75, 0.32, 0.25)
+
+func spawn_unfold_sacrifice_fx(from_xz: Vector2, to_xz: Vector2, unit_id: String, star: int, paper_hex: String) -> void:
+	var frames := PixelHeroArt.get_unit_anim_frames(unit_id, star, "idle")
+	var root := Node3D.new()
+	root.position = Vector3(from_xz.x, 0.28, from_xz.y)
+	var hinge := Node3D.new()
+	var sp := Sprite3D.new()
+	sp.texture = frames[0]
+	sp.pixel_size = 0.96 / maxf(64.0, float(frames[0].get_height()))
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	sp.shaded = false
+	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sp.position.y = 0.45
+	hinge.add_child(sp)
+	root.add_child(hinge)
+
+	# Flat unfolded origami sheet underneath that expands as the unit flattens!
+	var sheet := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.74, 0.018, 0.74)
+	sheet.mesh = sm
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(paper_hex)
+	smat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color(paper_hex))
+	smat.roughness = 0.82
+	sheet.material_override = smat
+	sheet.scale = Vector3(0.25, 1.0, 0.25)
+	sheet.position.y = 0.015
+	root.add_child(sheet)
+	add_child(root)
+
+	var tw := create_tween()
+	# Phase 1 (0~0.20s): Sacrifice unfolds backward & flattens into a wide flat paper sheet
+	tw.tween_property(hinge, "rotation:x", -PI * 0.5, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(hinge, "scale", Vector3(1.28, 0.22, 1.18), 0.18)
+	tw.parallel().tween_property(sheet, "scale", Vector3(1.18, 1.0, 1.18), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# Phase 2 (0.20~0.44s): Flat sheet glides into target unit and folds inward!
+	tw.tween_property(root, "position", Vector3(to_xz.x, 0.56, to_xz.y), 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(root, "rotation:y", PI * 0.85, 0.24)
+	tw.parallel().tween_property(root, "scale", Vector3(0.08, 0.08, 0.08), 0.24)
+	tw.tween_callback(func():
+		spawn_unbox_burst_at(to_xz)
+		root.queue_free())
+
+func spawn_chute_unbox_origami_fx(unit_id: String, rarity: String, chute_world_xz: Vector2) -> void:
+	var u_def := GameData.get_unit(unit_id)
+	var armor_hex := str((u_def.get("pal", {}) as Dictionary).get("armor", "#c89f72"))
+	var root := Node3D.new()
+	root.position = Vector3(chute_world_xz.x, 0.44, chute_world_xz.y)
+	add_child(root)
+
+	# 1) Rolled-out wrapped unit box
+	var box_node := Node3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.46, 0.46, 0.46)
+	var b_mesh := MeshInstance3D.new()
+	b_mesh.mesh = bm
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_texture = PixelHeroArt.get_box_front_texture(unit_id, false)
+	bmat.roughness = 0.78
+	b_mesh.material_override = bmat
+	box_node.add_child(b_mesh)
+	root.add_child(box_node)
+
+	# 2) Flat origami sheet (hidden until box peels open)
+	var sheet := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.68, 0.02, 0.68)
+	sheet.mesh = sm
+	var smat := StandardMaterial3D.new()
+	smat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color(armor_hex))
+	smat.roughness = 0.80
+	sheet.material_override = smat
+	sheet.visible = false
+	sheet.position.y = -0.14
+	root.add_child(sheet)
+
+	# 3) Living Origami 1★ Hero Standee folding up from the flat sheet!
+	var frames := PixelHeroArt.get_unit_anim_frames(unit_id, 1, "idle")
+	var hero_hinge := Node3D.new()
+	var h_sp := Sprite3D.new()
+	h_sp.texture = frames[0]
+	h_sp.pixel_size = 0.96 / maxf(64.0, float(frames[0].get_height()))
+	h_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	h_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	h_sp.shaded = false
+	h_sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	h_sp.position.y = 0.44
+	hero_hinge.add_child(h_sp)
+	hero_hinge.position.y = -0.14
+	hero_hinge.rotation.x = -PI * 0.5
+	hero_hinge.scale = Vector3(1.2, 0.15, 1.2)
+	hero_hinge.visible = false
+	root.add_child(hero_hinge)
+
+	var land_xz := Vector2(clampf(chute_world_xz.x + 0.95, 0.35, 1.35), chute_world_xz.y)
+	var tw := create_tween()
+	# Step 1 (0~0.30s): Box rolls out of chute onto cutting mat
+	tw.tween_property(root, "position", Vector3(land_xz.x, 0.42, land_xz.y), 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(box_node, "rotation:z", -TAU, 0.30)
+	# Step 2 (0.30~0.48s): Box peels open & disappears -> flat colored origami sheet reveals!
+	tw.tween_callback(func():
+		spawn_unbox_burst_at(land_xz)
+		var rim_c := Color("#b388ff") if rarity == "epic" else (Color("#4cc9f0") if rarity == "rare" else Color("#ffd93d"))
+		spawn_ring_fx(Vector3(land_xz.x, 0.30, land_xz.y), rim_c, 0.2, 1.4, 0.25, 0.38)
+		sheet.visible = true
+		hero_hinge.visible = true)
+	tw.tween_property(box_node, "scale", Vector3(1.55, 0.06, 1.55), 0.16)
+	tw.parallel().tween_callback(func(): box_node.visible = false).set_delay(0.16)
+	# Step 3 (0.48~0.76s): Flat sheet folds upward into crisp Living Origami hero!
+	tw.parallel().tween_property(sheet, "scale", Vector3(0.20, 1.0, 0.20), 0.26)
+	tw.parallel().tween_property(hero_hinge, "rotation:x", 0.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(hero_hinge, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# Step 4 (0.76~1.05s): Hero hops off toward bench/frontline
+	tw.tween_interval(0.14)
+	tw.tween_property(root, "position", Vector3(land_xz.x + 0.35, 0.85, land_xz.y + 1.45), 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(root, "scale", Vector3(0.15, 0.15, 0.15), 0.26)
+	tw.tween_callback(func(): root.queue_free())
 
 func spawn_merge_effect_at(pos_xz: Vector2, star: int, unit_name: String) -> void:
 	var cx := pos_xz.x

@@ -19,6 +19,9 @@ signal shop_next_pressed()
 signal unit_lock_toggled(uid: int)
 signal absorb_mode_toggled()
 signal absorb_all_pressed(target_uid: int)
+signal bench_drag_started(uid: int)
+signal bench_hover_changed(uid: int)
+signal inspector_closed()
 signal evolution_chosen(choice_id: String)
 signal core_chosen(core_id: String)
 signal item_equip_pressed(item_idx: int)
@@ -66,6 +69,13 @@ var lbl_caption: Label
 var lbl_boss: Label
 
 var btn_cam: Button
+var btn_right_toggle: Button
+var right_panel: PanelContainer
+var _right_panel_manual := false
+var bottom_quick_bar: PanelContainer
+var bottom_bench_row: HBoxContainer
+var btn_quick_phase: Button
+var _q_sig := ""
 var btn_feel: Button
 var btn_speed: Button
 var btn_mute: Button
@@ -277,6 +287,14 @@ func _build_ui() -> void:
 	btn_cam.pressed.connect(func(): cam_mode_pressed.emit())
 	th.add_child(btn_cam)
 
+	btn_right_toggle = Button.new(); btn_right_toggle.text = "공방/가방"
+	_style_btn(btn_right_toggle, COL_CARD)
+	btn_right_toggle.pressed.connect(func():
+		_right_panel_manual = not _right_panel_manual
+		if right_panel != null:
+			right_panel.visible = _right_panel_manual or (_insp_uid != -1))
+	th.add_child(btn_right_toggle)
+
 	btn_speed = Button.new(); btn_speed.text = "1x 배속"
 	_style_btn(btn_speed, COL_CARD)
 	btn_speed.pressed.connect(func(): speed_pressed.emit())
@@ -391,8 +409,37 @@ func _build_ui() -> void:
 	btn_side.pressed.connect(func(): side_view_pressed.emit())
 	tcol.add_child(btn_side)
 
-	# 5. Right Kraft Clipboard Side Panel (Scrollable so nothing ever overflows!)
+	# 4B. Compact Bottom-Center Bench & Phase Bar (visible when Right Panel is closed!)
+	bottom_quick_bar = PanelContainer.new()
+	bottom_quick_bar.add_theme_stylebox_override("panel", _style_paper(Color(0.97, 0.94, 0.87, 0.94), COL_BORDER, 8, 8, 5))
+	bottom_quick_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bottom_quick_bar.offset_left = -360
+	bottom_quick_bar.offset_right = 360
+	bottom_quick_bar.offset_top = -62
+	bottom_quick_bar.offset_bottom = -8
+	add_child(bottom_quick_bar)
+	var qh := HBoxContainer.new()
+	qh.add_theme_constant_override("separation", 6)
+	bottom_quick_bar.add_child(qh)
+	bottom_bench_row = HBoxContainer.new()
+	bottom_bench_row.add_theme_constant_override("separation", 4)
+	bottom_bench_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	qh.add_child(bottom_bench_row)
+	btn_quick_phase = Button.new()
+	btn_quick_phase.text = "배치로 ▶"
+	btn_quick_phase.custom_minimum_size = Vector2(126, 38)
+	_style_btn(btn_quick_phase, COL_TEAL, Color.WHITE)
+	btn_quick_phase.pressed.connect(func():
+		if btn_skip_claw != null and claw_box.visible:
+			skip_claw_pressed.emit()
+		elif btn_start_battle != null and deploy_box.visible:
+			start_battle_pressed.emit())
+	qh.add_child(btn_quick_phase)
+
+	# 5. Right Kraft Clipboard Side Panel (Closed by default! Opens on unit click or toggle)
 	var side := PanelContainer.new()
+	right_panel = side
+	side.visible = false
 	side.add_theme_stylebox_override("panel", _style_paper(COL_CREAM, COL_BORDER, 0, 8, 6))
 	side.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 	side.offset_left = -286
@@ -413,7 +460,14 @@ func _build_ui() -> void:
 	var pl := _make_ink_label("오리가미 뽑기 공방", COL_INK)
 	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl_timer = _make_ink_label("28.0s", COL_RED)
-	phase_row.add_child(pl); phase_row.add_child(lbl_timer)
+	var btn_close_right := Button.new(); btn_close_right.text = "닫기"
+	_style_btn(btn_close_right, COL_CREAM)
+	btn_close_right.pressed.connect(func():
+		_right_panel_manual = false
+		if right_panel != null:
+			right_panel.visible = false
+		inspector_closed.emit())
+	phase_row.add_child(pl); phase_row.add_child(lbl_timer); phase_row.add_child(btn_close_right)
 	sv.add_child(phase_row)
 
 	claw_box = VBoxContainer.new()
@@ -882,6 +936,9 @@ func refresh(state: Dictionary) -> void:
 				else:
 					b.text = "%s%s\n%s" % ["[잠금]" if is_lck else "", "★".repeat(int(u["star"])), u["name"]]
 				_style_btn(b, card_bg, COL_INK, card_bd)
+				b.button_down.connect(func(): bench_drag_started.emit(uid))
+				b.mouse_entered.connect(func(): bench_hover_changed.emit(uid))
+				b.mouse_exited.connect(func(): bench_hover_changed.emit(-1))
 				b.pressed.connect(func(): bench_selected.emit(uid))
 			else:
 				b.text = "빈 칸"
@@ -938,13 +995,53 @@ func refresh(state: Dictionary) -> void:
 		c_names.append("[%s]" % str(cd["name"]))
 	core_label.text = "코어(%d/5): %s" % [c_names.size(), (" ".join(c_names) if not c_names.is_empty() else "없음")]
 
+	# Refresh compact bottom-center Bench & Quick-Phase Strip
+	var qsig := "%s|%d|" % [ph, sel_b] + bsig
+	if bottom_quick_bar != null:
+		bottom_quick_bar.visible = (ph != "shop" and ph != "ended")
+		if btn_quick_phase != null:
+			if ph == "claw" or ph == "emergency_claw":
+				btn_quick_phase.visible = true
+				btn_quick_phase.text = "배치로 ▶"
+				_style_btn(btn_quick_phase, COL_TEAL, Color.WHITE)
+			elif ph == "deploy":
+				btn_quick_phase.visible = true
+				btn_quick_phase.text = "방어 시작!"
+				_style_btn(btn_quick_phase, COL_RED, Color.WHITE)
+			else:
+				btn_quick_phase.visible = false
+		if qsig != _q_sig and bottom_bench_row != null:
+			_q_sig = qsig
+			for c in bottom_bench_row.get_children():
+				c.queue_free()
+			if bench.is_empty():
+				bottom_bench_row.add_child(_make_ink_label("대기석 비어있음 (뽑기로 영입 · 드래그로 덧접기!)", COL_INK_MUTED))
+			else:
+				for bi in range(mini(6, bench.size())):
+					var bu: Dictionary = bench[bi]
+					var buid := int(bu["uid"])
+					var qb := Button.new()
+					qb.custom_minimum_size = Vector2(86, 38)
+					qb.text = "%s%s" % ["★".repeat(int(bu["star"])), str(bu["name"]).substr(0, 5)]
+					var qbg := Color("#ffe9a8") if buid == sel_b else COL_CARD
+					_style_btn(qb, qbg, COL_INK, COL_GOLD if buid == sel_b else COL_BORDER)
+					qb.button_down.connect(func(): bench_drag_started.emit(buid))
+					qb.mouse_entered.connect(func(): bench_hover_changed.emit(buid))
+					qb.mouse_exited.connect(func(): bench_hover_changed.emit(-1))
+					qb.pressed.connect(func(): bench_selected.emit(buid))
+					bottom_bench_row.add_child(qb)
+
 	var iu: Dictionary = state.get("inspected_unit", {})
 	if iu.is_empty():
 		insp_panel.visible = false
 		_insp_uid = -1
+		if right_panel != null:
+			right_panel.visible = _right_panel_manual
 	else:
 		insp_panel.visible = true
 		_insp_uid = int(iu["uid"])
+		if right_panel != null:
+			right_panel.visible = true
 		var locked := bool(iu.get("locked", false))
 		btn_insp_lock.text = "잠금됨" if locked else "잠금 해제"
 		_style_btn(btn_insp_lock, Color("#f7d6d0") if locked else COL_CREAM)

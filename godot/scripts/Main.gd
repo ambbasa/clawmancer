@@ -1,6 +1,6 @@
 extends Node3D
 
-const BIN_CX := -2.9
+const BIN_CX := -1.48
 
 var vp_container: SubViewportContainer
 var sub_vp: SubViewport
@@ -64,6 +64,10 @@ var cam_parallax_yaw := 0.0
 var cam_parallax_pitch := 0.0
 var dragging_cam := false
 var dragging_unit_uid := -1
+var _drag_orig_pos := Vector2.ZERO
+var _drag_merge_target_uid := -1
+var bench_drag_uid := -1
+var _bench_hover_uid := -1
 var _claw_press_active := false
 var _claw_press_start := Vector2.ZERO
 var _claw_dragged := false
@@ -216,6 +220,9 @@ func _setup_nodes() -> void:
 	hud.unit_lock_toggled.connect(_on_unit_lock_toggled)
 	hud.absorb_mode_toggled.connect(_on_absorb_mode_toggled)
 	hud.absorb_all_pressed.connect(_on_absorb_all_pressed)
+	hud.bench_drag_started.connect(func(uid: int): bench_drag_uid = uid)
+	hud.bench_hover_changed.connect(func(uid: int): _bench_hover_uid = uid)
+	hud.inspector_closed.connect(func(): inspected_uid = -1; absorb_mode = false; _refresh_hud())
 	hud.evolution_chosen.connect(_on_evolution_chosen)
 	hud.core_chosen.connect(_on_core_chosen)
 	hud.item_equip_pressed.connect(_on_item_equip_pressed)
@@ -522,13 +529,17 @@ func _on_prize_collected(sp: Dictionary) -> void:
 	elif sp["kind"] == "unit":
 		_add_to_bench(sp["unit_id"], 1)
 		audio.sfx_chute_melody()
+		var chute_xz := Vector2(BIN_CX + ClawRig.BIN_W * 0.5 + 0.05, 0.70)
+		battle_board.spawn_chute_unbox_origami_fx(str(sp["unit_id"]), str(sp.get("rarity", "common")), chute_xz)
 		var kind_lbl := "비닐 포장 에픽 박스" if str(sp.get("rarity", "")) == "epic" else ("코팅 레어 박스" if str(sp.get("rarity", "")) == "rare" else "골판지 박스")
-		hud.show_caption("[회수] %s %s 회수!" % [GameData.get_unit(sp["unit_id"])["name"], kind_lbl])
+		hud.show_caption("[회수] %s %s 개봉 → 종이접기 변신!" % [GameData.get_unit(sp["unit_id"])["name"], kind_lbl])
 	elif sp["kind"] == "capsule":
 		var ch: Dictionary = GameData.UNITS[randi() % GameData.UNITS.size()]
 		_add_to_bench(ch["id"], 1)
 		audio.sfx_chute_melody()
-		hud.show_caption("[캡슐] 가챠 캡슐 대박! %s 영입!" % ch["name"])
+		var chute_xz := Vector2(BIN_CX + ClawRig.BIN_W * 0.5 + 0.05, 0.70)
+		battle_board.spawn_chute_unbox_origami_fx(str(ch["id"]), str(ch.get("rarity", "rare")), chute_xz)
+		hud.show_caption("[캡슐] 가챠 캡슐 개봉 → %s 종이접기 변신!" % ch["name"])
 	_refresh_hud()
 
 func _get_unlocked_heads() -> Array[String]:
@@ -962,6 +973,14 @@ func _absorb_sacrifice(target: Dictionary, sac: Dictionary) -> bool:
 		target["max_hp"] = int(target["max_hp"]) + 45
 		target["hp"] = int(target["max_hp"])
 		target["dps"] = int(target["dps"]) + 4
+	var sac_from := Vector2(float(sac.get("x", float(target.get("x", 2.0)) - 0.85)), float(sac.get("z", float(target.get("z", 0.0)) + 0.30)))
+	if not battle_board.board_units.has(sac):
+		sac_from = Vector2(float(target.get("x", 2.0)) - 0.85, float(target.get("z", 0.0)) + 0.30)
+	var sac_to := Vector2(float(target.get("x", 2.0)), float(target.get("z", 0.0)))
+	var sac_fam := str(sac.get("family", "warrior"))
+	var sac_pal_c := str((UnitOps.FAMILY_FOLD_TRAITS.get(sac_fam, {}) as Dictionary).get("color", "#f4b942"))
+	if battle_board.board_units.has(target):
+		battle_board.spawn_unfold_sacrifice_fx(sac_from, sac_to, str(sac["id"]), int(sac.get("star", 1)), sac_pal_c)
 	var base_fold := UnitOps.calc_base_fold_value(target, sac)
 	var real_fold := UnitOps.calc_xp_gain(target, base_fold, cores)
 	var trait_msg := UnitOps.apply_fold_growth(target, sac, real_fold)
@@ -1205,11 +1224,49 @@ func _unhandled_input(event: InputEvent) -> void:
 							audio.sfx_joystick_click()
 				if dragging_unit_uid != -1:
 					var du := _find_unit_by_uid(dragging_unit_uid)
-					if not du.is_empty():
+					if _drag_merge_target_uid != -1 and not du.is_empty():
+						var tgt := _find_unit_by_uid(_drag_merge_target_uid)
+						if not tgt.is_empty() and _absorb_sacrifice(tgt, du):
+							inspected_uid = int(tgt["uid"])
+							battle_board.rebuild_unit_meshes()
+						else:
+							du["x"] = _drag_orig_pos.x; du["z"] = _drag_orig_pos.y
+							du["home_x"] = _drag_orig_pos.x; du["home_z"] = _drag_orig_pos.y
+					elif not du.is_empty():
 						battle_board.resolve_unit_separation(du)
 						audio.sfx_joystick_click()
 					dragging_unit_uid = -1
+					_drag_merge_target_uid = -1
 					battle_board.set_drop_preview(false)
+					battle_board.set_merge_preview(false)
+					_refresh_hud()
+				if bench_drag_uid != -1:
+					var bu := _find_unit_by_uid(bench_drag_uid)
+					var b_uid_cur := bench_drag_uid
+					bench_drag_uid = -1
+					battle_board.set_drop_preview(false)
+					battle_board.set_merge_preview(false)
+					if not bu.is_empty():
+						if _bench_hover_uid != -1 and _bench_hover_uid != b_uid_cur:
+							var btgt := _find_unit_by_uid(_bench_hover_uid)
+							if not btgt.is_empty() and _absorb_sacrifice(btgt, bu):
+								inspected_uid = int(btgt["uid"])
+								selected_bench_uid = -1
+								_refresh_hud()
+						else:
+							var bmhit := _raycast_cutting_mat(event.position)
+							if bool(bmhit["hit"]):
+								var bp := battle_board.clamp_arena_pos(bmhit["pos_xz"])
+								var mtgt := battle_board.find_unit_near(bp, 0.78)
+								if not mtgt.is_empty():
+									if _absorb_sacrifice(mtgt, bu):
+										inspected_uid = int(mtgt["uid"])
+										selected_bench_uid = -1
+										battle_board.rebuild_unit_meshes()
+										_refresh_hud()
+								elif phase == "deploy":
+									selected_bench_uid = b_uid_cur
+									_try_raycast_deploy(event.position)
 	elif event is InputEventMouseMotion:
 		if _claw_press_active:
 			_claw_touch_pos = event.position
@@ -1226,7 +1283,29 @@ func _unhandled_input(event: InputEvent) -> void:
 					var p := battle_board.clamp_arena_pos(mpos["pos_xz"])
 					du["x"] = p.x; du["z"] = p.y
 					du["home_x"] = p.x; du["home_z"] = p.y
+					var mtgt := battle_board.find_unit_near(p, 0.74, dragging_unit_uid)
+					if not mtgt.is_empty() and not bool(du.get("locked", false)):
+						_drag_merge_target_uid = int(mtgt["uid"])
+						battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
+						battle_board.set_drop_preview(false)
+					else:
+						_drag_merge_target_uid = -1
+						battle_board.set_merge_preview(false)
+						battle_board.set_drop_preview(true, p)
+		elif bench_drag_uid != -1:
+			var mpos := _raycast_cutting_mat(event.position)
+			if bool(mpos["hit"]):
+				var p := battle_board.clamp_arena_pos(mpos["pos_xz"])
+				var mtgt := battle_board.find_unit_near(p, 0.78)
+				if not mtgt.is_empty():
+					battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
+					battle_board.set_drop_preview(false)
+				elif phase == "deploy":
+					battle_board.set_merge_preview(false)
 					battle_board.set_drop_preview(true, p)
+			else:
+				battle_board.set_merge_preview(false)
+				battle_board.set_drop_preview(false)
 		elif phase == "deploy" and selected_bench_uid != -1:
 			var mpos := _raycast_cutting_mat(event.position)
 			battle_board.set_drop_preview(bool(mpos["hit"]), mpos["pos_xz"])
@@ -1268,6 +1347,9 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 
 	if not existing.is_empty():
 		inspected_uid = int(existing["uid"])
+	elif selected_bench_uid == -1 and selected_junk_idx == -1:
+		inspected_uid = -1
+		absorb_mode = false
 	if phase != "deploy":
 		_refresh_hud()
 		return
@@ -1324,8 +1406,10 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 
 	if not existing.is_empty():
 		dragging_unit_uid = int(existing["uid"])
-		battle_board.set_drop_preview(true, Vector2(float(existing["x"]), float(existing["z"])))
-		_refresh_hud()
+		_drag_orig_pos = Vector2(float(existing["x"]), float(existing["z"]))
+		_drag_merge_target_uid = -1
+		battle_board.set_drop_preview(true, _drag_orig_pos)
+	_refresh_hud()
 
 func _physics_process(delta: float) -> void:
 	if is_paused:
@@ -1424,14 +1508,14 @@ func _process(delta: float) -> void:
 			cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 		elif in_claw:
 			# Unified Tabletop View biased slightly toward Claw while showing full BattleBoard
-			want_x = 2.65 + battle_pan.x * 0.45; want_y = 0.85; want_z = battle_pan.y * 0.45
-			want_dist = clampf(16.6 + battle_zoom_offset, 10.5, 23.0)
-			cam_yaw = lerpf(cam_yaw, 0.04, clampf(7.0 * delta, 0.0, 1.0))
+			want_x = 2.85 + battle_pan.x * 0.45; want_y = 0.85; want_z = battle_pan.y * 0.45
+			want_dist = clampf(15.6 + battle_zoom_offset, 10.0, 22.0)
+			cam_yaw = lerpf(cam_yaw, 0.03, clampf(7.0 * delta, 0.0, 1.0))
 			cam_pitch = lerpf(cam_pitch, 0.58, clampf(7.0 * delta, 0.0, 1.0))
 		else:
-			# Unified Tabletop View keeping Claw Cabinet (left) + Full 3-Lane Cutting Mat (right) in frame
-			want_x = 3.25 + battle_pan.x * 0.55; want_y = 0.72; want_z = battle_pan.y * 0.55
-			want_dist = clampf(17.2 + battle_zoom_offset, 10.5, 23.0)
+			# Unified Tabletop View keeping attached Claw Cabinet (left) + Full 3-Lane Cutting Mat (right) in frame
+			want_x = 3.35 + battle_pan.x * 0.55; want_y = 0.72; want_z = battle_pan.y * 0.55
+			want_dist = clampf(16.2 + battle_zoom_offset, 10.0, 22.0)
 			cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.5 * delta, 0.0, 1.0))
 			cam_pitch = lerpf(cam_pitch, 0.64, clampf(6.5 * delta, 0.0, 1.0))
 	elif in_claw:

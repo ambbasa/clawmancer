@@ -279,6 +279,34 @@ func _build_cabinet() -> void:
 	_add_static_box(cabinet_visual, Vector3(0.07, 1.02, 0.84), Vector3(0.40, 0.67, 0.68), chute_mat, 1, true, false)
 	_add_static_box(cabinet_visual, Vector3(0.84, 1.02, 0.07), Vector3(0.82, 0.67, 0.28), chute_mat, 1, true, false)
 
+	# Connected Chute Exit Archway & Ramp bridging Claw Cabinet -> Cutting Mat Battlefield!
+	var ramp := MeshInstance3D.new()
+	var rm := BoxMesh.new()
+	rm.size = Vector3(0.76, 0.07, 0.66)
+	ramp.mesh = rm
+	ramp.material_override = wood_mat
+	ramp.position = Vector3(BIN_W * 0.5 + 0.24, 0.31, 0.70)
+	ramp.rotation.z = deg_to_rad(-11.0)
+	cabinet_visual.add_child(ramp)
+
+	for sz_side: float in [-1.0, 1.0]:
+		var rail := MeshInstance3D.new()
+		var rlm := BoxMesh.new()
+		rlm.size = Vector3(0.72, 0.14, 0.05)
+		rail.mesh = rlm
+		rail.material_override = tape_mat
+		rail.position = Vector3(BIN_W * 0.5 + 0.24, 0.39, 0.70 + sz_side * 0.31)
+		rail.rotation.z = deg_to_rad(-11.0)
+		cabinet_visual.add_child(rail)
+
+	var arch := MeshInstance3D.new()
+	var am := BoxMesh.new()
+	am.size = Vector3(0.14, 0.18, 0.72)
+	arch.mesh = am
+	arch.material_override = tape_mat
+	arch.position = Vector3(BIN_W * 0.5 - 0.01, 0.66, 0.70)
+	cabinet_visual.add_child(arch)
+
 	var edge1 := MeshInstance3D.new()
 	var e1m := BoxMesh.new()
 	e1m.size = Vector3(0.08, 0.03, 0.85)
