@@ -24,6 +24,7 @@ const DMG_POOL_SIZE := 28
 const PARTICLE_POOL_SIZE := 56
 const RING_POOL_SIZE := 16
 const VFX_POOL_SIZE := 24
+const SCORCH_POOL_SIZE := 16
 
 var mat_mesh: MeshInstance3D
 var mat_material: StandardMaterial3D
@@ -76,6 +77,7 @@ var _dmg_pool: Array[Dictionary] = []
 var _particle_pool: Array[Dictionary] = []
 var _ring_pool: Array[Dictionary] = []
 var _vfx_pool: Array[Dictionary] = []
+var _scorch_pool: Array[Dictionary] = []
 var _pillars: Array[Dictionary] = []
 
 var _tell_marker: Node3D
@@ -536,6 +538,19 @@ func _init_fx_pools() -> void:
 			"start_scale": 0.5, "end_scale": 1.3, "spin_z": 0.0, "rise": 0.25, "tint": Color.WHITE
 		})
 
+	for _i: int in range(SCORCH_POOL_SIZE):
+		var sc_mi := MeshInstance3D.new()
+		sc_mi.mesh = _shared_ring_mesh
+		var sc_mat := StandardMaterial3D.new()
+		sc_mat.albedo_color = Color(0.16, 0.11, 0.09, 0.50)
+		sc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sc_mi.material_override = sc_mat
+		sc_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sc_mi.visible = false
+		pool_root.add_child(sc_mi)
+		_scorch_pool.append({"node": sc_mi, "mat": sc_mat, "active": false, "life": 0.0, "max_life": 4.2, "color": Color(0.16, 0.11, 0.09, 0.50)})
+
 func _init_tell_marker() -> void:
 	_tell_marker = Node3D.new()
 	_tell_marker.visible = false
@@ -578,6 +593,9 @@ func _reset_pools() -> void:
 	for v in _vfx_pool:
 		v["active"] = false
 		(v["node"] as Sprite3D).visible = false
+	for sc in _scorch_pool:
+		sc["active"] = false
+		(sc["node"] as MeshInstance3D).visible = false
 	for pil in _pillars:
 		if is_instance_valid(pil.get("node")):
 			(pil["node"] as Node3D).queue_free()
@@ -680,6 +698,25 @@ func spawn_paper_vfx(vfx_name: String, pos: Vector3, world_size: float = 0.95, s
 	slot["rise"] = rise
 	slot["tint"] = tint
 
+func spawn_scorch_decal(pos_xz: Vector2, scale_r: float = 1.15, col: Color = Color(0.18, 0.12, 0.09, 0.48)) -> void:
+	var slot: Dictionary = {}
+	for sc: Dictionary in _scorch_pool:
+		if not bool(sc["active"]):
+			slot = sc
+			break
+	if slot.is_empty():
+		slot = _scorch_pool[0]
+	var mi: MeshInstance3D = slot["node"]
+	var mat: StandardMaterial3D = slot["mat"]
+	mi.position = Vector3(pos_xz.x, 0.273, pos_xz.y)
+	mi.scale = Vector3(scale_r, 0.25, scale_r)
+	mat.albedo_color = col
+	mi.visible = true
+	slot["active"] = true
+	slot["life"] = 4.2
+	slot["max_life"] = 4.2
+	slot["color"] = col
+
 func spawn_unbox_burst_at(pos_xz: Vector2) -> void:
 	var pos := Vector3(pos_xz.x, 0.36, pos_xz.y)
 	spawn_particle_burst(pos, 12, Color("#ffd93d"), Color("#f6efe2"), 1.2, 2.5, 2.2, 3.6, 0.55)
@@ -746,6 +783,17 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0) -> Node3D:
 	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	sp.position.y = 0.49
 	hinge.add_child(sp)
+	var back_sp := Sprite3D.new()
+	back_sp.texture = tex
+	back_sp.pixel_size = sp.pixel_size * 1.02
+	back_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	back_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	back_sp.shaded = false
+	back_sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	back_sp.modulate = Color("#c8b294")
+	back_sp.position = Vector3(0.0, 0.49, -0.024)
+	back_sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hinge.add_child(back_sp)
 	root.add_child(hinge)
 	root.scale = Vector3.ONE * scale_val
 	return root
@@ -758,6 +806,8 @@ func _init_anim_fields(ent: Dictionary, idle_frames: Array[Texture2D], atk_frame
 	ent["anim_idx"] = -1
 	ent["flash_t"] = 0.0
 	ent["kb_x"] = 0.0
+	ent["lunge_x"] = 0.0
+	ent["lunge_z"] = 0.0
 	ent["sq_scale"] = Vector3.ONE
 	ent["hop_y"] = 0.0
 	ent["walk_phase"] = randf() * TAU
@@ -769,10 +819,19 @@ func _trigger_attack_anim(ent: Dictionary, lunge_scale: Vector3 = Vector3(1.22, 
 	ent["anim_idx"] = -1
 	ent["sq_scale"] = lunge_scale
 
+func _trigger_attack_lunge(ent: Dictionary, tx: float, tz: float, amt: float = 0.36) -> void:
+	var dir := Vector2(tx - float(ent["x"]), tz - float(ent["z"]))
+	if dir.length() > 0.01:
+		dir = dir.normalized()
+	else:
+		dir = Vector2(1.0, 0.0)
+	ent["lunge_x"] = dir.x * amt
+	ent["lunge_z"] = dir.y * amt
+
 func _trigger_hit_react(ent: Dictionary, kb_dir: float) -> void:
-	ent["flash_t"] = 0.095
-	ent["kb_x"] = clampf(float(ent.get("kb_x", 0.0)) + kb_dir * 0.16, -0.35, 0.35)
-	ent["sq_scale"] = Vector3(0.78, 1.24, 1.0)
+	ent["flash_t"] = 0.115
+	ent["kb_x"] = clampf(float(ent.get("kb_x", 0.0)) + kb_dir * 0.28, -0.48, 0.48)
+	ent["sq_scale"] = Vector3(0.70, 1.32, 1.0)
 
 func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_z: float) -> void:
 	var node: Node3D = ent.get("node")
@@ -846,8 +905,15 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 		if float(ent.get("pop_angle", 0.0)) > -0.05 and float(ent.get("sealed_t", 0.0)) <= 0.0:
 			hinge.rotation.x = lerpf(hinge.rotation.x, 0.0, clampf(11.0 * real_dt, 0.0, 1.0))
 
-	node.position.x = base_x + kbx
-	node.position.z = base_z
+	var lx := float(ent.get("lunge_x", 0.0))
+	var lz := float(ent.get("lunge_z", 0.0))
+	if absf(lx) > 0.002 or absf(lz) > 0.002:
+		lx = lerpf(lx, 0.0, clampf(15.0 * real_dt, 0.0, 1.0))
+		lz = lerpf(lz, 0.0, clampf(15.0 * real_dt, 0.0, 1.0))
+		ent["lunge_x"] = lx
+		ent["lunge_z"] = lz
+	node.position.x = base_x + kbx + lx
+	node.position.z = base_z + lz
 	node.position.y = 0.27 + w_bob
 
 func rebuild_unit_meshes() -> void:
@@ -1092,6 +1158,21 @@ func step_visuals(delta: float) -> void:
 		tc.a = clampf((1.0 - t) * 1.9, 0.0, 1.0)
 		sp.modulate = tc
 
+	for sc: Dictionary in _scorch_pool:
+		if not bool(sc["active"]):
+			continue
+		sc["life"] = float(sc["life"]) - real_dt
+		var smi: MeshInstance3D = sc["node"]
+		if float(sc["life"]) <= 0.0:
+			sc["active"] = false
+			smi.visible = false
+			continue
+		var ratio := clampf(float(sc["life"]) / maxf(0.01, float(sc["max_life"])), 0.0, 1.0)
+		var smat: StandardMaterial3D = sc["mat"]
+		var scol: Color = sc["color"]
+		scol.a *= ratio
+		smat.albedo_color = scol
+
 	for i in range(_pillars.size() - 1, -1, -1):
 		var pil: Dictionary = _pillars[i]
 		pil["life"] = float(pil["life"]) - real_dt
@@ -1327,7 +1408,8 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			u["atk_t"] = 0.85
 			if is_instance_valid(u.get("node")):
 				u["node"].get_node("Hinge").rotation.z = -0.24
-			_trigger_attack_anim(u)
+			_trigger_attack_anim(u, Vector3(1.30, 0.76, 1.0))
+			_trigger_attack_lunge(u, float(tgt["x"]), float(tgt["z"]), 0.36 if float(u["range"]) <= 2.35 else 0.14)
 			var crit_ch := float(u.get("crit_chance", 0.10)) + crit_syn + core_crit_add + (0.08 if int(u["star"]) >= 2 else 0.0)
 			var is_crit := randf() < crit_ch
 			var eff_dps := float(u["dps"]) + float(u.get("wave_bonus_dps", 0))
@@ -1406,7 +1488,8 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		if int(e["hp"]) <= 0:
 			var dpos := Vector3(float(e["x"]), 0.45, float(e["z"]))
 			var ecol := Color(GameData.ENEMY_DEFS.get(e["type"], {}).get("color", "#8d82a3"))
-			spawn_particle_burst(dpos, 10, ecol, Color("#ffd93d"), 1.3, 2.8, 1.8, 3.4, 0.46)
+			spawn_particle_burst(dpos, 16, ecol, Color("#ffd93d"), 1.6, 3.5, 2.0, 4.0, 0.52)
+			spawn_scorch_decal(Vector2(dpos.x, dpos.z), 0.95, Color(0.18, 0.13, 0.11, 0.38))
 			spawn_ring_fx(Vector3(dpos.x, 0.30, dpos.z), Color(1.0, 0.86, 0.32, 0.8), 0.3, 1.4, 0.28, 0.1)
 			feedback_requested.emit("small", dpos, "enemy_die")
 			if is_instance_valid(e.get("node")):
@@ -1432,7 +1515,8 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			e["atk_t"] -= dt * rush
 			if float(e["atk_t"]) <= 0.0:
 				e["atk_t"] = 1.25
-				_trigger_attack_anim(e, Vector3(1.20, 0.84, 1.0))
+				_trigger_attack_anim(e, Vector3(1.28, 0.78, 1.0))
+				_trigger_attack_lunge(e, float(tgt_u["x"]), float(tgt_u["z"]), 0.30)
 				var mdmg := maxi(2, int(round(float(e["dmg"]) * (1.0 - arm_syn) - float(tgt_u["armor"]))))
 				if e["skill"] == "ranged":
 					_spawn_enemy_projectile(float(e["x"]) - 0.22, 0.72, float(e["z"]), float(tgt_u["x"]), float(tgt_u["z"]), mdmg, tgt_u)
@@ -1591,7 +1675,8 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 				if Vector2(float(e["x"]) - float(p["x"]), float(e["z"]) - float(p["z"])).length() < 0.52:
 					var ppos := Vector3(float(p["x"]), 0.45, float(p["z"]))
 					if float(p["aoe"]) > 0.0:
-						spawn_paper_vfx("vfx_explosion", Vector3(ppos.x, 0.72, ppos.z + 0.10), 1.75, 0.42, 1.38, 0.38, 1.4, 0.26)
+						spawn_paper_vfx("vfx_explosion", Vector3(ppos.x, 0.72, ppos.z + 0.10), 1.85, 0.42, 1.42, 0.40, 1.4, 0.26)
+						spawn_scorch_decal(Vector2(ppos.x, ppos.z), 1.65, Color(0.14, 0.09, 0.07, 0.54))
 						spawn_ring_fx(Vector3(ppos.x, 0.32, ppos.z), Color(1.0, 0.52, 0.12, 0.92), 0.35, 3.0, 0.36, 0.15)
 						spawn_particle_burst(ppos, 14, Color("#ff595e"), Color("#ffd93d"), 1.4, 3.2, 1.5, 3.4, 0.45)
 						feedback_requested.emit("medium", ppos, "skill_aoe")

@@ -75,6 +75,11 @@ var reduce_motion := false
 var _hit_stop_id := 0
 var _hit_stop_active := false
 
+# 3D Falling Paper Leaves (3d-falling-leaves skill: instanced coupled tumble & sideways drift)
+var _leaves_mm: MultiMeshInstance3D
+var _leaves_data: Array[Dictionary] = []
+var _leaves_t := 0.0
+
 func _ready() -> void:
 	_setup_world()
 	_setup_nodes()
@@ -159,6 +164,8 @@ func _setup_world() -> void:
 	sub_vp.add_child(table)
 
 	_build_workshop_backdrop()
+	_build_sky_rays()
+	_build_falling_leaves()
 
 	camera = Camera3D.new()
 	camera.fov = 34.0
@@ -251,6 +258,106 @@ func _build_workshop_backdrop() -> void:
 		pl.omni_attenuation = 1.65
 		pl.position = lp + Vector3(0.0, 2.0, 0.2)
 		factory.add_child(pl)
+
+func _build_sky_rays() -> void:
+	# Volumetric crepuscular sun shafts (3d-sky-rays skill) angled from upper-left workshop skylight
+	var sh := load("res://scripts/sun_shaft.gdshader") as Shader
+	if sh == null:
+		return
+	var rays_root := Node3D.new()
+	rays_root.name = "VolumetricSunShafts"
+	sub_vp.add_child(rays_root)
+
+	var ray_specs: Array[Array] = [
+		[Vector3(-3.0, 3.6, -1.6), Vector2(2.6, 8.2), Color(1.0, 0.93, 0.76, 0.13)],
+		[Vector3(1.2, 4.0, -2.0), Vector2(3.4, 9.2), Color(1.0, 0.94, 0.78, 0.11)],
+		[Vector3(5.4, 4.2, -1.8), Vector2(3.8, 9.6), Color(1.0, 0.92, 0.74, 0.12)],
+		[Vector3(9.2, 3.9, -1.5), Vector2(3.0, 8.8), Color(1.0, 0.94, 0.80, 0.10)],
+		[Vector3(3.4, 3.8, 1.4), Vector2(2.8, 8.4), Color(0.95, 0.95, 1.0, 0.08)],
+	]
+	for spec: Array in ray_specs:
+		var mi := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = spec[1]
+		mi.mesh = qm
+		var smat := ShaderMaterial.new()
+		smat.shader = sh
+		smat.set_shader_parameter("ray_color", spec[2])
+		smat.set_shader_parameter("shimmer_speed", randf_range(0.35, 0.65))
+		mi.material_override = smat
+		mi.position = spec[0]
+		mi.rotation = Vector3(deg_to_rad(-16.0), deg_to_rad(18.0), deg_to_rad(-34.0))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rays_root.add_child(mi)
+
+func _build_falling_leaves() -> void:
+	# 48-instance 3D tumbling paper leaves & craft confetti (3d-falling-leaves skill: 1 draw call!)
+	var count := 48
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.instance_count = count
+
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.18, 0.12)
+	mm.mesh = qm
+
+	var lmat := StandardMaterial3D.new()
+	lmat.vertex_color_use_as_albedo = true
+	lmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lmat.roughness = 0.94
+	lmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+	_leaves_mm = MultiMeshInstance3D.new()
+	_leaves_mm.multimesh = mm
+	_leaves_mm.material_override = lmat
+	_leaves_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sub_vp.add_child(_leaves_mm)
+
+	var palette: Array[Color] = [
+		Color("#d96b43"), Color("#e8a848"), Color("#6d9f71"),
+		Color("#f3e7cf"), Color("#c94e4e"), Color("#8fb996")
+	]
+	_leaves_data.clear()
+	for i: int in range(count):
+		var col: Color = palette[i % palette.size()]
+		mm.set_instance_color(i, col)
+		_leaves_data.append({
+			"base_x": randf_range(-5.5, 12.0),
+			"y": randf_range(0.4, 6.2),
+			"base_z": randf_range(-4.5, 4.2),
+			"fall_spd": randf_range(0.32, 0.62),
+			"phase": randf() * TAU,
+			"omega": randf_range(1.6, 3.2),
+			"slip": randf_range(0.45, 0.95),
+			"roll_spd": randf_range(0.9, 2.2),
+			"sc": randf_range(0.75, 1.35),
+		})
+
+func _step_falling_leaves(delta: float) -> void:
+	if _leaves_mm == null or _leaves_data.is_empty():
+		return
+	_leaves_t += delta
+	var mm := _leaves_mm.multimesh
+	var wind_x := sin(_leaves_t * 0.35) * 0.25
+	for i: int in range(_leaves_data.size()):
+		var lf: Dictionary = _leaves_data[i]
+		lf["y"] = float(lf["y"]) - float(lf["fall_spd"]) * delta
+		if float(lf["y"]) < 0.30:
+			lf["y"] = randf_range(5.4, 6.6)
+			lf["base_x"] = randf_range(-5.5, 12.0)
+			lf["base_z"] = randf_range(-4.5, 4.2)
+		var omega := float(lf["omega"])
+		var angle := float(lf["phase"]) + omega * _leaves_t
+		var side_off := -(float(lf["slip"]) / omega) * cos(angle)
+		var pos := Vector3(
+			float(lf["base_x"]) + side_off + wind_x * (6.2 - float(lf["y"])) * 0.18,
+			float(lf["y"]),
+			float(lf["base_z"]) + sin(angle * 0.65) * 0.35
+		)
+		var b := Basis.from_euler(Vector3(angle, _leaves_t * float(lf["roll_spd"]), sin(angle) * 0.85))
+		b = b.scaled(Vector3.ONE * float(lf["sc"]))
+		mm.set_instance_transform(i, Transform3D(b, pos))
 
 func _setup_nodes() -> void:
 	audio = AudioSynth.new()
@@ -1126,7 +1233,7 @@ func _toggle_feel_mode() -> void:
 	reduce_motion = not reduce_motion
 	shake_strength = 0.25 if reduce_motion else 0.85
 	battle_board.reduce_flash = reduce_motion
-	hud.btn_feel.text = "⚡ 연출:약" if reduce_motion else "⚡ 연출:강"
+	hud.btn_feel.text = "연출:약" if reduce_motion else "연출:강"
 	hud.show_caption("접근성 저자극 연출 모드 (쉐이크·플래시 완화)" if reduce_motion else "풀 타격감 연출 모드 활성화!")
 
 func _add_trauma(amount: float) -> void:
@@ -1163,15 +1270,21 @@ func _on_battle_feedback(tier: String, _pos: Vector3, sfx_tag: String) -> void:
 		"skill_knockback": audio.sfx_skill("knockback")
 	match tier:
 		"small":
-			_add_trauma(0.11)
+			_add_trauma(0.18 if sfx_tag == "hit" else 0.24)
+			if sfx_tag == "enemy_die":
+				_trigger_hit_stop(0.032, 0.12)
+				if not reduce_motion:
+					cam_zoom_punch = minf(cam_zoom_punch + 0.22, 0.65)
 		"medium":
-			_add_trauma(0.32)
-			_trigger_hit_stop(0.042, 0.08)
-		"large":
-			_add_trauma(0.72)
+			_add_trauma(0.46)
 			if not reduce_motion:
-				cam_zoom_punch = minf(cam_zoom_punch + 0.55, 0.75)
-			_trigger_hit_stop(0.095, 0.05)
+				cam_zoom_punch = minf(cam_zoom_punch + 0.38, 0.72)
+			_trigger_hit_stop(0.050, 0.07)
+		"large":
+			_add_trauma(0.76)
+			if not reduce_motion:
+				cam_zoom_punch = minf(cam_zoom_punch + 0.60, 0.85)
+			_trigger_hit_stop(0.090, 0.05)
 
 func _toggle_speed() -> void:
 	speed_mult = 2.0 if speed_mult == 1.0 else 1.0
@@ -1179,7 +1292,7 @@ func _toggle_speed() -> void:
 
 func _toggle_mute() -> void:
 	audio.muted = not audio.muted
-	hud.btn_mute.text = "🔇 음소거" if audio.muted else "🔊 소리"
+	hud.btn_mute.text = "음소거" if audio.muted else "소리 ON"
 
 func _on_drop_claw_btn() -> void:
 	var in_claw := (phase == "claw" or phase == "emergency_claw")
@@ -1444,6 +1557,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	battle_board.step_visuals(delta)
+	_step_falling_leaves(delta)
 
 	var vp_size := get_viewport().get_visible_rect().size
 	var mpos := get_viewport().get_mouse_position()
@@ -1487,8 +1601,8 @@ func _process(delta: float) -> void:
 		var sh := cam_trauma * cam_trauma * shake_strength
 		cam_shake_t += real_dt * 32.0
 		shake_off = Vector3(
-			0.24 * sh * (0.6 * sin(cam_shake_t * 1.7) + 0.4 * sin(cam_shake_t * 2.9)),
-			0.18 * sh * (0.6 * sin(cam_shake_t * 2.3) + 0.4 * sin(cam_shake_t * 3.7)),
+			0.34 * sh * (0.6 * sin(cam_shake_t * 1.7) + 0.4 * sin(cam_shake_t * 2.9)),
+			0.26 * sh * (0.6 * sin(cam_shake_t * 2.3) + 0.4 * sin(cam_shake_t * 3.7)),
 			0.0
 		)
 		if not reduce_motion:
