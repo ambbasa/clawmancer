@@ -2,7 +2,6 @@ class_name MetaState
 extends RefCounted
 
 const SAVE_PATH := "user://clawmancer_meta.json"
-const MAX_ENERGY := 10
 
 const RUNE_DEFS: Array[Dictionary] = [
 	{"id": "atk", "name": "황동 칼날 룬", "desc": "모든 영웅 공격력 +8% / Lv", "base_cost": 18, "step_cost": 14},
@@ -22,7 +21,6 @@ const SPECIAL_POOL: Array[Dictionary] = [
 
 var player_lv := 1
 var player_xp := 0
-var energy := MAX_ENERGY
 var paper_dust := 25
 var sugar_stars := 10
 var star_gems := 30
@@ -112,13 +110,13 @@ func buy_glory_shop(offer_id: String) -> Dictionary:
 			star_gems += 20
 			save_state()
 			return {"ok": true, "msg": "별 보석 +20 교환 완료!"}
-		"energy_tea":
-			if sugar_stars < 10:
-				return {"ok": false, "msg": "별사탕이 부족합니다 (10 필요)."}
-			sugar_stars -= 10
-			energy = MAX_ENERGY
+		"essence_pack":
+			if sugar_stars < 15:
+				return {"ok": false, "msg": "별사탕이 부족합니다 (15 필요)."}
+			sugar_stars -= 15
+			paper_essence += 25
 			save_state()
-			return {"ok": true, "msg": "공방 에너지 전체 회복 (%d/%d)!" % [energy, MAX_ENERGY]}
+			return {"ok": true, "msg": "종이 정수 +25 교환 완료!"}
 	return {"ok": false, "msg": "상품 없음"}
 
 func upgrade_rune(rune_id: String) -> Dictionary:
@@ -180,7 +178,8 @@ func award_stage_outcome(wdef: Dictionary, stars: int, active_families: Array[St
 	while player_xp >= xp_for_next_player_lv():
 		player_xp -= xp_for_next_player_lv()
 		player_lv += 1
-		energy = MAX_ENERGY
+		paper_dust += 20
+		star_gems += 5
 		leveled_up = true
 
 	var bond_ups: Array[String] = []
@@ -215,7 +214,7 @@ func award_stage_outcome(wdef: Dictionary, stars: int, active_families: Array[St
 
 func save_state() -> void:
 	var data := {
-		"player_lv": player_lv, "player_xp": player_xp, "energy": energy,
+		"player_lv": player_lv, "player_xp": player_xp,
 		"paper_dust": paper_dust, "sugar_stars": sugar_stars, "star_gems": star_gems,
 		"paper_essence": paper_essence, "fusion_tier": fusion_tier,
 		"runes": runes, "unit_bonds": unit_bonds, "stage_stars": stage_stars,
@@ -240,7 +239,6 @@ func load_state() -> void:
 	var d: Dictionary = parsed
 	player_lv = int(d.get("player_lv", player_lv))
 	player_xp = int(d.get("player_xp", player_xp))
-	energy = clampi(int(d.get("energy", energy)), 0, MAX_ENERGY)
 	paper_dust = int(d.get("paper_dust", paper_dust))
 	sugar_stars = int(d.get("sugar_stars", sugar_stars))
 	star_gems = int(d.get("star_gems", star_gems))

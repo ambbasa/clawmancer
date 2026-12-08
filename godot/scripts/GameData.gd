@@ -180,10 +180,10 @@ const JUNK_TYPES: Dictionary = {
 }
 
 const CLAW_HEADS: Array[Dictionary] = [
-	{"id": "standard", "name": "표준 3발", "desc": "균형 잡힌 토크 · 단일 박스 정밀 인양"},
-	{"id": "wide", "name": "와이드", "desc": "넓은 집게 폭 · 일반 박스 다중 포획 (토크 -12%)"},
-	{"id": "magnet", "name": "자석", "desc": "희귀·에픽·프리즘 자력 부착 (이동 -18%)"},
-	{"id": "vacuum", "name": "진공", "desc": "가벼운 박스·캡슐 흡입 (무거운 박스 불가)"},
+	{"id": "standard", "name": "표준 3발", "unlock_wave": 1, "unlock_lv": 1, "desc": "균형 잡힌 토크 · 단일 박스 정밀 인양"},
+	{"id": "wide", "name": "와이드", "unlock_wave": 1, "unlock_lv": 1, "desc": "넓은 집게 폭 · 일반 박스 다중 포획 (토크 -12%)"},
+	{"id": "magnet", "name": "자석", "unlock_wave": 3, "unlock_lv": 2, "desc": "희귀·에픽·프리즘 자력 부착 (이동 -18% · 검수 태그도 끌림!)"},
+	{"id": "vacuum", "name": "진공", "unlock_wave": 5, "unlock_lv": 3, "desc": "가벼운 박스·캡슐 흡입 (토크 -22% · 꽝 소품도 함께 흡입!)"},
 ]
 
 const CLAW_LEVELS: Array[Dictionary] = [
@@ -325,18 +325,18 @@ static func get_branch_preview(unit_id: String) -> String:
 
 # Master Craft Tools / Cores (12 Rule-Bending Slotbound-style Cores, max 5 slots)
 const CORES: Array[Dictionary] = [
-	{"id": "devour_heart", "name": "포식의 풀통", "icon": "🍯", "desc": "덧접기 시 주력 영웅 HP +45 · DPS +4 영구 증가"},
-	{"id": "lone_crown", "name": "고독한 금관", "icon": "👑", "desc": "전장 아군 3기 이하 시 최종 피해 +75% · 흡혈 +12%"},
-	{"id": "magnet_coil", "name": "자석 자", "icon": "🧲", "desc": "집게 마찰력 +35% · 레어/에픽 경품 비중 증가"},
-	{"id": "golden_gear", "name": "황금 톱니", "icon": "⚙️", "desc": "웨이브 클리어 시 보유 코인 10당 이자 +2🪙 (최대 +10)"},
-	{"id": "prism_resonance", "name": "홀로그램 공명", "icon": "🌈", "desc": "활성 진영 시너지(2단+) 1개당 공속 +14% · 피해 +12%"},
-	{"id": "alchemy_bin", "name": "연금술 공방", "icon": "🧪", "desc": "잡동사니 덧대기 시 45% 확률로 희귀 실링(각인) 추가"},
-	{"id": "double_fold", "name": "이중 접기 도면", "icon": "📐", "desc": "모든 덧접기 XP 획득량 +40% 증가"},
-	{"id": "wax_master", "name": "마스터 왁스 인장", "icon": "🏵️", "desc": "아군 전원 치명타 확률 +15% · 치명타 피해 +35%"},
-	{"id": "paper_fortress", "name": "골판지 요새", "icon": "🛡️", "desc": "전투 시작 시 아군 전원 최대 HP의 25% 보호막 획득"},
-	{"id": "scissor_frenzy", "name": "광란의 재단가위", "icon": "✂️", "desc": "적 처치 시 아군 전원 2.5초간 공격속도 가속"},
-	{"id": "discount_coupon", "name": "공방 단골 쿠폰", "icon": "🎟️", "desc": "상점 모든 상품 25% 할인 · 통 리롤 20→10🪙"},
-	{"id": "safety_net", "name": "쿠션 매트", "icon": "🧸", "desc": "뽑기 실패 시 환급 3→10🪙 · 실패 시 토크 +20% 보정"},
+	{"id": "devour_heart", "name": "포식의 풀통", "icon": "[풀]", "desc": "덧접기 시 주력 영웅 HP +45 · DPS +4 영구 증가"},
+	{"id": "lone_crown", "name": "고독한 금관", "icon": "[관]", "desc": "전장 아군 3기 이하 시 최종 피해 +75% · 흡혈 +12%"},
+	{"id": "magnet_coil", "name": "자석 자", "icon": "[자석]", "desc": "집게 마찰력 +35% · 레어/에픽 경품 비중 증가"},
+	{"id": "golden_gear", "name": "황금 톱니", "icon": "[톱니]", "desc": "웨이브 클리어 시 보유 코인 10당 이자 +2G (최대 +10)"},
+	{"id": "prism_resonance", "name": "홀로그램 공명", "icon": "[빛]", "desc": "활성 진영 시너지(2단+) 1개당 공속 +14% · 피해 +12%"},
+	{"id": "alchemy_bin", "name": "연금술 공방", "icon": "[연금]", "desc": "잡동사니 덧대기 시 45% 확률로 희귀 실링(각인) 추가"},
+	{"id": "double_fold", "name": "이중 접기 도면", "icon": "[도면]", "desc": "모든 덧접기 XP 획득량 +40% 증가"},
+	{"id": "wax_master", "name": "마스터 왁스 인장", "icon": "[인장]", "desc": "아군 전원 치명타 확률 +15% · 치명타 피해 +35%"},
+	{"id": "paper_fortress", "name": "골판지 요새", "icon": "[요새]", "desc": "전투 시작 시 아군 전원 최대 HP의 25% 보호막 획득"},
+	{"id": "scissor_frenzy", "name": "광란의 재단가위", "icon": "[가위]", "desc": "적 처치 시 아군 전원 2.5초간 공격속도 가속"},
+	{"id": "discount_coupon", "name": "공방 단골 쿠폰", "icon": "[쿠폰]", "desc": "상점 모든 상품 25% 할인 · 통 리롤 20→10G"},
+	{"id": "safety_net", "name": "쿠션 매트", "icon": "[매트]", "desc": "뽑기 실패 시 환급 3→10G · 실패 시 토크 +20% 보정"},
 ]
 
 # Unit Equipment Items (10 zero-trap items, 3 slots per unit, auto-returned on Fold-Merge!)

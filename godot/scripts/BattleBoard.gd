@@ -1038,7 +1038,7 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 	spawn_timer = 0.15
 
 	if bool(wdef.get("judgement", false)):
-		caption_requested.emit(str(wdef.get("rule", "⚖️ 심판 웨이브! 파쇄단 정예의 맹공을 버텨내세요!")))
+		caption_requested.emit(str(wdef.get("rule", "[심판] 심판 웨이브! 파쇄단 정예의 맹공을 버텨내세요!")))
 	if bool(wdef["boss"]):
 		var b_id: String = str(wdef.get("boss_id", "red_stamp"))
 		var is_roller := (b_id == "shred_roller")
@@ -1058,9 +1058,9 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 		}
 		_init_anim_fields(boss, b_idle, b_atk)
 		if is_roller:
-			caption_requested.emit("🚨 최종 보스: 「대형 파쇄 롤러」 (레인 광역 강타 주의!)")
+			caption_requested.emit("[보스] 최종 보스: 「대형 파쇄 롤러」 (레인 광역 강타 주의!)")
 		else:
-			caption_requested.emit("🚨 보스 출현: 「붉은 검수 도장」 (후열 최장거리 유닛 저격!)")
+			caption_requested.emit("[보스] 보스 출현: 「붉은 검수 도장」 (후열 최장거리 유닛 저격!)")
 
 func step_visuals(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
@@ -1248,7 +1248,7 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 				if o != target and int(o["hp"]) > 0 and Vector2(float(o["x"]) - float(target["x"]), float(o["z"]) - float(target["z"])).length() <= 1.6:
 					o["hp"] = int(o["hp"]) - bolt_dmg
 					var opos := Vector3(float(o["x"]), 0.50, float(o["z"]))
-					spawn_damage_popup(opos, "⚡%d" % bolt_dmg, Color("#4cc9f0"), false)
+					spawn_damage_popup(opos, "*%d" % bolt_dmg, Color("#4cc9f0"), false)
 					break
 	elif is_skill:
 		feedback_requested.emit("medium", pos, "hit_heavy")
@@ -1264,7 +1264,7 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 			attacker["wave_bonus_dps"] = int(attacker.get("wave_bonus_dps", 0)) + 3
 		if _has_imprint(attacker, "gold_touch") and randf() < 0.35:
 			coins_earned.emit(2)
-			spawn_damage_popup(pos + Vector3(0, 0.25, 0), "+2🪙", Color("#ffd93d"), false)
+			spawn_damage_popup(pos + Vector3(0, 0.25, 0), "+2G", Color("#ffd93d"), false)
 
 func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 	if not wave_active:
@@ -1273,7 +1273,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 	battle_timer = maxf(0.0, battle_timer - dt)
 	if battle_timer <= 0.0 and not sudden_death:
 		sudden_death = true
-		caption_requested.emit("⏰ 서든데스! 파쇄단 가속!")
+		caption_requested.emit("[경고] 서든데스! 파쇄단 가속!")
 
 	if not spawn_queue.is_empty():
 		spawn_timer -= dt
@@ -1596,7 +1596,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 					spawn_damage_popup(bpos, "파쇄 롤러 강타!", Color("#ff4757"), true)
 					feedback_requested.emit("large", bpos, "skill_aoe")
 					if hit_any:
-						caption_requested.emit("⚠️ 대형 파쇄 롤러 레인 강타!")
+						caption_requested.emit("[!] 대형 파쇄 롤러 레인 강타!")
 					boss["skill_t"] = 5.0
 				else:
 					var victim: Dictionary = {}
@@ -1615,7 +1615,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 						spawn_particle_burst(vpos, 14, Color("#ff4757"), Color("#ffd93d"), 1.4, 3.0, 1.8, 3.4, 0.48)
 						spawn_damage_popup(vpos, "후열 불합격 도장!", Color("#ff4757"), true)
 						feedback_requested.emit("large", vpos, "skill_aoe")
-						caption_requested.emit("⚠️ 보스 후열 불합격 도장 봉인!")
+						caption_requested.emit("[!] 보스 후열 불합격 도장 봉인!")
 					boss["skill_t"] = 5.2
 		else:
 			boss["skill_t"] = float(boss["skill_t"]) - dt
@@ -1636,7 +1636,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 					boss["tell_t"] = 0.95
 					_lane_tell_strip.position = Vector3(5.30, 0.275, best_lz)
 					_lane_tell_strip.visible = true
-					spawn_damage_popup(Vector3(5.30, 0.55, best_lz), "⚠️ 레인 파쇄 예고!", Color("#ffd93d"), true)
+					spawn_damage_popup(Vector3(5.30, 0.55, best_lz), "[!] 레인 파쇄 예고!", Color("#ffd93d"), true)
 					feedback_requested.emit("small", Vector3(5.30, 0.4, best_lz), "tell")
 				else:
 					# Slotbound Beholder-style exam: target farthest backline ally (lowest X)!
@@ -1650,7 +1650,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 					var tpos := Vector3(float(chosen["x"]), 0.30, float(chosen["z"]))
 					_tell_marker.position = tpos
 					_tell_marker.visible = true
-					spawn_damage_popup(tpos, "⚠️ 후열 도장 예고!", Color("#ffd93d"), false)
+					spawn_damage_popup(tpos, "[!] 후열 도장 예고!", Color("#ffd93d"), false)
 					feedback_requested.emit("small", tpos, "tell")
 
 	for i in range(projectiles.size() - 1, -1, -1):

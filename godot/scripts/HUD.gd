@@ -124,6 +124,12 @@ var outcome_stars_lbl: Label
 var outcome_body_lbl: Label
 
 var _ui_tex: Dictionary = {}
+var _btn_sb_cache: Dictionary = {}
+var _bench_sig := ""
+var _junk_sig := ""
+var _item_sig := ""
+var show_touch_pad := false
+var btn_pad: Button
 var touch_bar: HBoxContainer
 var joy_pad: Panel
 var joy_knob: Control
@@ -131,6 +137,7 @@ var joy_vec := Vector2.ZERO
 var _joy_touch_idx := -1
 
 func _ready() -> void:
+	show_touch_pad = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
 	_build_ui()
 
 func _get_ui_tex(name: String) -> Texture2D:
@@ -177,6 +184,9 @@ func _pick_btn_tex_name(bg: Color) -> String:
 	return "ui_btn_cream"
 
 func _make_btn_sb(tex: Texture2D, tint: Color, pad_v: int = 6) -> StyleBoxTexture:
+	var key := "%d_%s_%d" % [tex.get_instance_id(), tint.to_html(true), pad_v]
+	if _btn_sb_cache.has(key):
+		return _btn_sb_cache[key] as StyleBoxTexture
 	var sb := StyleBoxTexture.new()
 	sb.texture = tex
 	sb.texture_margin_left = 12
@@ -188,6 +198,7 @@ func _make_btn_sb(tex: Texture2D, tint: Color, pad_v: int = 6) -> StyleBoxTextur
 	sb.content_margin_top = 5
 	sb.content_margin_bottom = 5
 	sb.modulate_color = tint
+	_btn_sb_cache[key] = sb
 	return sb
 
 func _style_btn(btn: Button, bg: Color = COL_CARD, txt_col: Color = COL_INK, border: Color = COL_BORDER) -> void:
@@ -240,7 +251,7 @@ func _build_ui() -> void:
 	lbl_hp = _make_ink_label("HP 3/3", Color("#9c221e")); th.add_child(lbl_hp)
 	lbl_coin = _make_ink_label("45G", Color("#7d4d06")); th.add_child(lbl_coin)
 	lbl_claw = _make_ink_label("집게 Lv.1", COL_INK_MUTED); th.add_child(lbl_claw)
-	lbl_meta = _make_ink_label("장인 Lv.1 | 가루 25 | 에너지 10/10", Color("#3b281c")); th.add_child(lbl_meta)
+	lbl_meta = _make_ink_label("장인 Lv.1 | 가루 25 | 별 30 | 사탕 10", Color("#3b281c")); th.add_child(lbl_meta)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -250,6 +261,11 @@ func _build_ui() -> void:
 	_style_btn(btn_hub, COL_GOLD, COL_INK)
 	btn_hub.pressed.connect(func(): hub_opened.emit())
 	th.add_child(btn_hub)
+
+	btn_pad = Button.new(); btn_pad.text = "패드:ON" if show_touch_pad else "패드:OFF"
+	_style_btn(btn_pad, COL_CARD)
+	btn_pad.pressed.connect(func(): set_touch_pad(not show_touch_pad))
+	th.add_child(btn_pad)
 
 	btn_feel = Button.new(); btn_feel.text = "연출:강"
 	_style_btn(btn_feel, COL_CARD)
@@ -531,7 +547,7 @@ func _build_ui() -> void:
 	btn_absorb_one.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_btn(btn_absorb_one, Color("#f7dfba"))
 	btn_absorb_one.pressed.connect(func(): absorb_mode_toggled.emit())
-	btn_absorb_all = Button.new(); btn_absorb_all.text = "⚡ 1성 일괄"
+	btn_absorb_all = Button.new(); btn_absorb_all.text = "1성 일괄"
 	btn_absorb_all.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_btn(btn_absorb_all, Color("#d4edda"), Color("#1b4d3e"))
 	btn_absorb_all.pressed.connect(func():
@@ -556,14 +572,14 @@ func _build_ui() -> void:
 	var shop_v := VBoxContainer.new()
 	shop_v.add_theme_constant_override("separation", 10)
 	sp.add_child(shop_v)
-	shop_coin_lbl = _make_ink_label("밤의 종이 공방 — 🪙 0", COL_INK)
+	shop_coin_lbl = _make_ink_label("밤의 종이 공방 — 0G", COL_INK)
 	shop_v.add_child(shop_coin_lbl)
 	shop_items_box = VBoxContainer.new()
 	shop_items_box.add_theme_constant_override("separation", 6)
 	shop_v.add_child(shop_items_box)
 	var sfoot := HBoxContainer.new()
 	sfoot.add_theme_constant_override("separation", 8)
-	btn_shop_reroll = Button.new(); btn_shop_reroll.text = "🔄 상점 리롤 (10🪙)"
+	btn_shop_reroll = Button.new(); btn_shop_reroll.text = "상점 리롤 (10G)"
 	btn_shop_reroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_btn(btn_shop_reroll, Color("#d8ecf0"))
 	btn_shop_reroll.pressed.connect(func(): shop_reroll_pressed.emit())
@@ -720,7 +736,7 @@ func _build_ui() -> void:
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 10)
 	cp.add_child(cv)
-	var ctitle := _make_ink_label("🧰 공방 마스터 도구 (코어) 3택1 — 런의 룰을 선택하세요!", COL_TEAL)
+	var ctitle := _make_ink_label("[코어] 공방 마스터 도구 3택1 — 런의 룰을 선택하세요!", COL_TEAL)
 	ctitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cv.add_child(ctitle)
 	core_choices_box = VBoxContainer.new()
@@ -729,13 +745,13 @@ func _build_ui() -> void:
 
 func show_evolution(unit_name: String, target_star: int, choices: Array[Dictionary]) -> void:
 	evo_overlay.visible = true
-	evo_title_lbl.text = "📐 %s → %d성 전개도 선택!" % [unit_name, target_star]
+	evo_title_lbl.text = "[전개도] %s → %d성 선택!" % [unit_name, target_star]
 	for c in evo_choices_box.get_children():
 		c.queue_free()
 	for ch: Dictionary in choices:
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(480, 74)
-		btn.text = "⭐ %s  [%s]\n%s" % [str(ch["name"]), str(ch["tags_str"]), str(ch["desc"])]
+		btn.text = "★ %s  [%s]\n%s" % [str(ch["name"]), str(ch["tags_str"]), str(ch["desc"])]
 		_style_btn(btn, COL_CARD, COL_INK, COL_GOLD)
 		var cid := str(ch["id"])
 		btn.pressed.connect(func(): evolution_chosen.emit(cid))
@@ -805,6 +821,21 @@ func _process(delta: float) -> void:
 			_caption_panel.visible = false
 	_boss_panel.visible = lbl_boss.visible and lbl_boss.text != ""
 
+func set_touch_pad(enabled: bool) -> void:
+	show_touch_pad = enabled
+	if btn_pad != null:
+		btn_pad.text = "패드:ON" if show_touch_pad else "패드:OFF"
+	if touch_bar != null:
+		touch_bar.visible = show_touch_pad and claw_box.visible
+		if not touch_bar.visible:
+			_reset_joy()
+
+func refresh_fast(coins_val: int, shop_hp_val: int) -> void:
+	if lbl_coin != null:
+		lbl_coin.text = "%dG" % coins_val
+	if lbl_hp != null:
+		lbl_hp.text = "공방 HP %d/3" % shop_hp_val
+
 func refresh(state: Dictionary) -> void:
 	var wv_n := int(state["wave"])
 	var wdef: Dictionary = GameData.WAVES[clampi(wv_n - 1, 0, GameData.WAVES.size() - 1)]
@@ -823,8 +854,8 @@ func refresh(state: Dictionary) -> void:
 	var meta_obj: MetaState = state.get("meta") as MetaState
 	if meta_obj != null:
 		_last_meta = meta_obj
-		lbl_meta.text = "장인 Lv.%d | 가루 %d | 별 %d | 에너지 %d/%d" % [meta_obj.player_lv, meta_obj.paper_dust, meta_obj.star_gems, meta_obj.energy, MetaState.MAX_ENERGY]
-	lbl_claw.text = "집게 Lv.%d (토크 %.1f)" % [int(state["claw_lv"]), float(state["torque"])]
+		lbl_meta.text = "장인 Lv.%d | 가루 %d | 별 %d | 사탕 %d" % [meta_obj.player_lv, meta_obj.paper_dust, meta_obj.star_gems, meta_obj.sugar_stars]
+	lbl_claw.text = "집게 Lv.%d" % int(state["claw_lv"])
 	if bool(state.get("overtime", false)):
 		lbl_grabs.text = "오버타임 인양 중!"
 	elif bool(state.get("tilt_locked", false)):
@@ -833,9 +864,22 @@ func refresh(state: Dictionary) -> void:
 		lbl_grabs.text = "스피드 뽑기 진행 중"
 
 	var cur_head: String = str(state.get("claw_head", "standard"))
-	for hid: String in head_btns.keys():
+	var unlocked_heads: Array = state.get("unlocked_heads", ["standard", "wide"])
+	for hd_def: Dictionary in GameData.CLAW_HEADS:
+		var hid: String = str(hd_def["id"])
+		if not head_btns.has(hid):
+			continue
 		var hb: Button = head_btns[hid]
-		_style_btn(hb, COL_GOLD if hid == cur_head else COL_CARD, COL_INK)
+		var is_unl := unlocked_heads.has(hid)
+		hb.disabled = not is_unl
+		if is_unl:
+			hb.text = str(hd_def["name"])
+			hb.tooltip_text = str(hd_def["desc"])
+			_style_btn(hb, COL_GOLD if hid == cur_head else COL_CARD, COL_INK)
+		else:
+			hb.text = "[잠금] %s" % str(hd_def["name"])
+			hb.tooltip_text = "웨이브 %d 또는 장인 Lv.%d 달성 시 해금\n%s" % [int(hd_def.get("unlock_wave", 3)), int(hd_def.get("unlock_lv", 2)), str(hd_def["desc"])]
+			_style_btn(hb, COL_CREAM, COL_INK_MUTED)
 	var ppity := int(state.get("prism_pity", 0))
 	if lbl_prism_pity != null:
 		lbl_prism_pity.text = "프리즘 천장 게이지: %d / 10" % ppity
@@ -845,60 +889,71 @@ func refresh(state: Dictionary) -> void:
 	var is_claw_ph := (ph == "claw" or ph == "emergency_claw")
 	claw_box.visible = is_claw_ph
 	if touch_bar != null:
-		touch_bar.visible = is_claw_ph
-	if not is_claw_ph:
+		touch_bar.visible = is_claw_ph and show_touch_pad
+	if not (is_claw_ph and show_touch_pad):
 		_reset_joy()
 	deploy_box.visible = (ph == "deploy")
 	battle_box.visible = (ph == "battle")
 	btn_shake.disabled = bool(state.get("tilt_locked", false)) or ph == "emergency_claw"
 	btn_reroll.disabled = int(state["coins"]) < (10 if (state.get("cores", []) as Array).has("discount_coupon") else 20) or ph == "emergency_claw"
 
-	for c in bench_grid.get_children():
-		c.queue_free()
 	var bench: Array = state["bench"]
 	var sel_b := int(state["selected_bench_uid"])
-	for i in range(9):
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(82, 38)
-		if i < bench.size():
-			var u: Dictionary = bench[i]
-			b.text = "%s%s\n%s" % ["[잠금]" if bool(u.get("locked", false)) else "", "★".repeat(int(u["star"])), u["name"]]
-			var card_bg := Color("#ffe9a8") if int(u["uid"]) == sel_b else (Color("#e8daf7") if str(u.get("rarity")) == "epic" else (Color("#d7eef5") if str(u.get("rarity")) == "rare" else COL_CARD))
-			_style_btn(b, card_bg, COL_INK, COL_GOLD if int(u["uid"]) == sel_b else COL_BORDER)
-			var uid := int(u["uid"])
-			b.pressed.connect(func(): bench_selected.emit(uid))
-		else:
-			b.text = "빈 칸"
-			b.disabled = true
-			_style_btn(b, COL_CREAM, COL_INK_MUTED)
-		bench_grid.add_child(b)
+	var bsig := "%d|" % sel_b
+	for u: Dictionary in bench:
+		bsig += "%d:%d:%d:%s|" % [int(u["uid"]), int(u["star"]), 1 if bool(u.get("locked", false)) else 0, str(u["name"])]
+	if bsig != _bench_sig:
+		_bench_sig = bsig
+		for c in bench_grid.get_children():
+			c.queue_free()
+		for i in range(9):
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(82, 38)
+			if i < bench.size():
+				var u: Dictionary = bench[i]
+				b.text = "%s%s\n%s" % ["[잠금]" if bool(u.get("locked", false)) else "", "★".repeat(int(u["star"])), u["name"]]
+				var card_bg := Color("#ffe9a8") if int(u["uid"]) == sel_b else (Color("#e8daf7") if str(u.get("rarity")) == "epic" else (Color("#d7eef5") if str(u.get("rarity")) == "rare" else COL_CARD))
+				_style_btn(b, card_bg, COL_INK, COL_GOLD if int(u["uid"]) == sel_b else COL_BORDER)
+				var uid := int(u["uid"])
+				b.pressed.connect(func(): bench_selected.emit(uid))
+			else:
+				b.text = "빈 칸"
+				b.disabled = true
+				_style_btn(b, COL_CREAM, COL_INK_MUTED)
+			bench_grid.add_child(b)
 
-	for c in junk_grid.get_children():
-		c.queue_free()
 	var jbag: Array = state["junk_bag"]
 	var sel_j := int(state["selected_junk_idx"])
-	for i in range(mini(6, jbag.size())):
-		var jd: Dictionary = GameData.JUNK_TYPES[jbag[i]]
-		var jb := Button.new()
-		jb.custom_minimum_size = Vector2(82, 32)
-		jb.text = jd["name"]
-		_style_btn(jb, Color("#c7ece8") if i == sel_j else COL_CARD, COL_INK, COL_TEAL if i == sel_j else COL_BORDER)
-		var idx := i
-		jb.pressed.connect(func(): junk_selected.emit(idx))
-		junk_grid.add_child(jb)
+	var jsig := "%d|" % sel_j + ",".join(jbag.slice(0, 6))
+	if jsig != _junk_sig:
+		_junk_sig = jsig
+		for c in junk_grid.get_children():
+			c.queue_free()
+		for i in range(mini(6, jbag.size())):
+			var jd: Dictionary = GameData.JUNK_TYPES[jbag[i]]
+			var jb := Button.new()
+			jb.custom_minimum_size = Vector2(82, 32)
+			jb.text = jd["name"]
+			_style_btn(jb, Color("#c7ece8") if i == sel_j else COL_CARD, COL_INK, COL_TEAL if i == sel_j else COL_BORDER)
+			var idx := i
+			jb.pressed.connect(func(): junk_selected.emit(idx))
+			junk_grid.add_child(jb)
 
-	for c in item_grid.get_children():
-		c.queue_free()
 	var ibag: Array = state.get("item_bag", [])
-	for i in range(mini(6, ibag.size())):
-		var idf := GameData.get_item(str(ibag[i]))
-		var ib := Button.new()
-		ib.custom_minimum_size = Vector2(124, 30)
-		ib.text = "" + str(idf["name"])
-		_style_btn(ib, Color("#dcebf7"), COL_INK, COL_BLUE)
-		var idx := i
-		ib.pressed.connect(func(): item_equip_pressed.emit(idx))
-		item_grid.add_child(ib)
+	var isig := ",".join(ibag.slice(0, 6))
+	if isig != _item_sig:
+		_item_sig = isig
+		for c in item_grid.get_children():
+			c.queue_free()
+		for i in range(mini(6, ibag.size())):
+			var idf := GameData.get_item(str(ibag[i]))
+			var ib := Button.new()
+			ib.custom_minimum_size = Vector2(124, 30)
+			ib.text = str(idf["name"])
+			_style_btn(ib, Color("#dcebf7"), COL_INK, COL_BLUE)
+			var idx := i
+			ib.pressed.connect(func(): item_equip_pressed.emit(idx))
+			item_grid.add_child(ib)
 
 	var syn: Dictionary = state["syn_counts"]
 	var sparts: Array[String] = []
@@ -955,7 +1010,7 @@ func refresh(state: Dictionary) -> void:
 
 func show_shop(coins: int, offers: Array[Dictionary], reroll_cost: int = 10) -> void:
 	shop_overlay.visible = true
-	shop_coin_lbl.text = "밤의 종이 공방 — 보유 🪙 %d (❄️ 잠금 시 다음 웨이브 유지)" % coins
+	shop_coin_lbl.text = "밤의 종이 공방 — 보유 %dG ([유지] 선택 시 다음 웨이브 유지)" % coins
 	btn_shop_reroll.text = "상점 리롤 (%dG)" % reroll_cost
 	btn_shop_reroll.disabled = coins < reroll_cost
 	for c in shop_items_box.get_children():
@@ -1088,7 +1143,7 @@ func show_workshop_hub(meta: MetaState) -> void:
 			hub_content_box.add_child(row)
 
 		hub_content_box.add_child(_make_ink_label("[영광의 공방 상점] 보유 별사탕: %d" % meta.sugar_stars, COL_INK))
-		for off: Array in [["dust_pack", "종이 가루 +45 (별사탕 15)", 15], ["gem_pack", "별 보석 +20 (별사탕 20)", 20], ["energy_tea", "에너지 전체 회복 (별사탕 10)", 10]]:
+		for off: Array in [["dust_pack", "종이 가루 +45 (별사탕 15)", 15], ["gem_pack", "별 보석 +20 (별사탕 20)", 20], ["essence_pack", "종이 정수 +25 (별사탕 15)", 15]]:
 			var oid: String = str(off[0])
 			var ob := Button.new(); ob.text = str(off[1])
 			ob.disabled = meta.sugar_stars < int(off[2])
@@ -1102,7 +1157,7 @@ func show_stage_outcome(out: Dictionary) -> void:
 	outcome_title_lbl.text = "[%s] %s 클리어!" % [str(out.get("stage_tag", "")), str(out.get("stage_name", ""))]
 	outcome_stars_lbl.text = "★ ".repeat(stars) + "☆ ".repeat(maxi(0, 3 - stars))
 	var lines: Array[String] = [
-		"1. 장인 XP: +%d %s" % [int(out.get("xp", 0)), ("(레벨업 Lv.%d! 에너지 전체 회복!)" % int(out.get("player_lv", 1)) if bool(out.get("leveled_up", false)) else "")],
+		"1. 장인 XP: +%d %s" % [int(out.get("xp", 0)), ("(레벨업 Lv.%d! 가루+20 · 별+5!)" % int(out.get("player_lv", 1)) if bool(out.get("leveled_up", false)) else "")],
 		"2. 출전 영웅 유대 XP: +%d %s" % [int(out.get("bond_xp", 0)), ("(" + ", ".join(out.get("bond_ups", [])) + ")" if not (out.get("bond_ups", []) as Array).is_empty() else "")],
 		"3. 종이 가루: +%d (룬 항아리 강화 재료)" % int(out.get("dust", 0)),
 		"4. 별 보석: +%d %s" % [int(out.get("gems", 0)), ("(최초 3성 보너스 포함!)" if bool(out.get("first_3star", false)) else "")],

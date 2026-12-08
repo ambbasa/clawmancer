@@ -45,6 +45,7 @@ var has_drop_brake := false
 var claw_head_id := "standard"
 var _head_aura: MeshInstance3D
 var _head_aura_mat: StandardMaterial3D
+var _hub_sprite: Sprite3D = null
 
 # Live telemetry for AudioSynth
 var current_move_ratio := 0.0
@@ -405,6 +406,7 @@ func _build_claw_assembly() -> void:
 		hub_sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		hub_sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		hub_sp.position = Vector3(0.0, 0.05, 0.0)
+		_hub_sprite = hub_sp
 		claw_hub.add_child(hub_sp)
 	else:
 		var hub_mi := MeshInstance3D.new()
@@ -586,12 +588,23 @@ func set_claw_config(cfg: Dictionary) -> void:
 		claw_torque *= 0.78
 	for h: HingeJoint3D in hinges:
 		h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(42.0 if claw_head_id == "wide" else 30.0))
+	if _hub_sprite != null:
+		match claw_head_id:
+			"wide": _hub_sprite.modulate = Color("#fde68a")
+			"magnet": _hub_sprite.modulate = Color("#67e8f9")
+			"vacuum": _hub_sprite.modulate = Color("#fbbf24")
+			_: _hub_sprite.modulate = Color.WHITE
 	if _head_aura != null:
-		_head_aura.visible = (claw_head_id == "magnet" or claw_head_id == "vacuum")
-		if claw_head_id == "magnet":
-			_head_aura_mat.albedo_color = Color(0.22, 0.86, 0.88, 0.62)
+		_head_aura.visible = (claw_head_id != "standard")
+		if claw_head_id == "wide":
+			_head_aura_mat.albedo_color = Color(0.95, 0.78, 0.35, 0.32)
+			_head_aura.scale = Vector3(1.25, 1.0, 1.25)
+		elif claw_head_id == "magnet":
+			_head_aura_mat.albedo_color = Color(0.22, 0.86, 0.88, 0.65)
+			_head_aura.scale = Vector3(1.0, 1.0, 1.0)
 		elif claw_head_id == "vacuum":
-			_head_aura_mat.albedo_color = Color(0.98, 0.82, 0.34, 0.62)
+			_head_aura_mat.albedo_color = Color(0.98, 0.82, 0.34, 0.65)
+			_head_aura.scale = Vector3(1.12, 1.0, 1.12)
 
 	if rubber_mat_phys:
 		rubber_mat_phys.friction = rubber_friction
@@ -683,7 +696,7 @@ func populate_bin(specs: Array[Dictionary], is_reroll: bool = false) -> void:
 
 	if is_reroll:
 		_cabinet_rock = 0.75
-		caption_requested.emit("🔄 통 리롤! 새 경품들이 와르르 쏟아집니다!")
+		caption_requested.emit("[리롤] 통 리롤! 새 경품들이 와르르 쏟아집니다!")
 
 func spawn_prize_box(sp: Dictionary, idx: int, high_drop: bool = false) -> void:
 	var shape_type: String = str(sp.get("shape_type", "box"))
@@ -1074,7 +1087,7 @@ func shake_bin() -> void:
 		var up_boost := 4.8 if b.position.y < 0.65 else 2.6
 		b.apply_central_impulse(Vector3(randf_range(-2.6, 2.6), up_boost + randf() * 1.4, randf_range(-2.4, 2.4)) * b.mass)
 		b.apply_torque_impulse(Vector3(randf_range(-0.7, 0.7), randf_range(-0.6, 0.6), randf_range(-0.7, 0.7)) * b.mass)
-	caption_requested.emit("🫨 기계 흔들기! 아래 깔린 경품들이 뒤집혀 올라옵니다!")
+	caption_requested.emit("[흔들기] 기계 흔들기! 아래 깔린 경품들이 뒤집혀 올라옵니다!")
 
 func _on_chute_body_entered(body: Node3D) -> void:
 	if body is RigidBody3D and body.has_meta("spec"):
@@ -1313,14 +1326,15 @@ func _step_claw_head_forces(delta: float) -> void:
 		var dist := diff.length()
 		if claw_head_id == "magnet":
 			var rty: String = str(sp.get("rarity", "common"))
-			var is_mag := (rty == "rare" or rty == "epic" or rty == "legendary" or bool(sp.get("is_prism", false)))
-			if is_mag and dist < 0.56 and dist > 0.03:
+			var is_mag := (rty == "rare" or rty == "epic" or rty == "legendary" or bool(sp.get("is_prism", false)) or str(sp.get("kind", "")) == "tag_hazard")
+			if is_mag and dist < 0.62 and dist > 0.03:
+				b.sleeping = false
+				b.apply_central_force(diff.normalized() * (26.0 * b.mass))
+		elif claw_head_id == "vacuum":
+			var is_light := (b.mass <= 1.05 or str(sp.get("kind", "")) == "junk")
+			if is_light and dist < 0.72 and dist > 0.03:
 				b.sleeping = false
 				b.apply_central_force(diff.normalized() * (24.0 * b.mass))
-		elif claw_head_id == "vacuum":
-			if b.mass <= 1.05 and dist < 0.68 and dist > 0.03:
-				b.sleeping = false
-				b.apply_central_force(diff.normalized() * (22.0 * b.mass))
 
 func spawn_prism_capsule() -> void:
 	var rb := RigidBody3D.new()

@@ -4,6 +4,7 @@ const BIN_CX := -2.9
 
 var vp_container: SubViewportContainer
 var sub_vp: SubViewport
+var _ts_mat: ShaderMaterial = null
 var camera: Camera3D
 var claw_rig: ClawRig
 var battle_board: BattleBoard
@@ -100,9 +101,9 @@ func _setup_world() -> void:
 	vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ts_sh := load("res://scripts/tilt_shift.gdshader") as Shader
 	if ts_sh != null:
-		var ts_mat := ShaderMaterial.new()
-		ts_mat.shader = ts_sh
-		vp_container.material = ts_mat
+		_ts_mat = ShaderMaterial.new()
+		_ts_mat.shader = ts_sh
+		vp_container.material = _ts_mat
 	bg_layer.add_child(vp_container)
 
 	sub_vp = SubViewport.new()
@@ -374,11 +375,12 @@ func _setup_nodes() -> void:
 	claw_rig.vr2_dropped.connect(func(): audio.sfx_vr2_drop())
 	claw_rig.ceiling_thud.connect(func(intensity): audio.sfx_ceiling_thud(intensity); _add_trauma(0.18 * intensity))
 	claw_rig.prize_impacted.connect(func(mk, st): audio.sfx_impact(mk, st))
+	claw_rig.chute_flashed.connect(func(): _add_trauma(0.14); audio.sfx_pop())
 	sub_vp.add_child(claw_rig)
 
 	battle_board = BattleBoard.new()
 	battle_board.shop_damaged.connect(_on_shop_damaged)
-	battle_board.coins_earned.connect(func(a): coins += a; _refresh_hud())
+	battle_board.coins_earned.connect(func(a): coins += a; hud.refresh_fast(coins, shop_hp))
 	battle_board.boss_emergency_claw.connect(_start_emergency_claw)
 	battle_board.wave_cleared.connect(_on_wave_cleared)
 	battle_board.caption_requested.connect(func(m): hud.show_caption(m))
@@ -496,7 +498,7 @@ func _start_new_run() -> void:
 	hud.hide_evolution()
 	absorb_mode = false
 	pending_evo_uid = -1
-	wave = 1; shop_hp = 3; coins = 45; claw_lv = 1
+	wave = 1; shop_hp = 3; coins = 45; claw_lv = 1; claw_head_id = "standard"
 	mods.clear(); relics.clear(); cores.clear(); item_bag.clear(); frozen_offers.clear(); bench.clear(); junk_bag.clear()
 	fail_torque_bonus = 0.0
 	_pending_shop_after_core = false
@@ -597,7 +599,7 @@ func _start_emergency_claw() -> void:
 	claw_rig.reset_claw(false)
 	for i in range(3):
 		claw_rig.spawn_prize_box({"kind": "tag_hazard", "shape_type": "tag_hazard", "mass": 1.0, "friction": 0.45, "layer_group": 1}, i, true)
-	hud.show_caption("⚠️ 보스가 검수 태그 투척! 피해가며 15초 긴급 뽑기!")
+	hud.show_caption("[경고] 보스가 검수 태그 투척! 피해가며 15초 긴급 뽑기!")
 	_refresh_hud()
 
 func _on_prize_collected(sp: Dictionary) -> void:
@@ -625,7 +627,7 @@ func _on_prize_collected(sp: Dictionary) -> void:
 		return
 	elif sp["kind"] == "tag_hazard":
 		audio.sfx_fail()
-		hud.show_caption("⚠️ 검수 태그 획득! 아군 1기 5초 봉인!")
+		hud.show_caption("[경고] 검수 태그 획득! 아군 1기 5초 봉인!")
 		if not battle_board.board_units.is_empty():
 			battle_board.board_units[randi() % battle_board.board_units.size()]["sealed_t"] = 5.0
 	elif sp["kind"] == "junk":
@@ -636,15 +638,30 @@ func _on_prize_collected(sp: Dictionary) -> void:
 		_add_to_bench(sp["unit_id"], 1)
 		audio.sfx_chute_melody()
 		var kind_lbl := "비닐 포장 에픽 박스" if str(sp.get("rarity", "")) == "epic" else ("코팅 레어 박스" if str(sp.get("rarity", "")) == "rare" else "골판지 박스")
-		hud.show_caption("📦 %s %s 회수!" % [GameData.get_unit(sp["unit_id"])["name"], kind_lbl])
+		hud.show_caption("[회수] %s %s 회수!" % [GameData.get_unit(sp["unit_id"])["name"], kind_lbl])
 	elif sp["kind"] == "capsule":
 		var ch: Dictionary = GameData.UNITS[randi() % GameData.UNITS.size()]
 		_add_to_bench(ch["id"], 1)
 		audio.sfx_chute_melody()
-		hud.show_caption("🎁 가챠 캡슐 대박! %s 영입!" % ch["name"])
+		hud.show_caption("[캡슐] 가챠 캡슐 대박! %s 영입!" % ch["name"])
 	_refresh_hud()
 
+func _get_unlocked_heads() -> Array[String]:
+	var res: Array[String] = []
+	var plv := meta.player_lv if meta != null else 1
+	for hd_def: Dictionary in GameData.CLAW_HEADS:
+		if wave >= int(hd_def.get("unlock_wave", 1)) or plv >= int(hd_def.get("unlock_lv", 1)):
+			res.append(str(hd_def["id"]))
+	return res
+
 func _on_claw_head_selected(head_id: String) -> void:
+	if not _get_unlocked_heads().has(head_id):
+		audio.sfx_fail()
+		for hd_def: Dictionary in GameData.CLAW_HEADS:
+			if str(hd_def["id"]) == head_id:
+				hud.show_caption("[잠금] %s 헤드는 웨이브 %d 또는 장인 Lv.%d에 해금됩니다!" % [str(hd_def["name"]), int(hd_def.get("unlock_wave", 3)), int(hd_def.get("unlock_lv", 2))])
+				break
+		return
 	claw_head_id = head_id
 	_sync_claw_stats()
 	audio.sfx_joystick_click()
@@ -669,7 +686,7 @@ func _on_grab_finished(collected_any: bool) -> void:
 			fail_torque_bonus = minf(0.40, fail_torque_bonus + 0.20)
 			_sync_claw_stats()
 		audio.sfx_fail()
-		hud.show_caption("아쉽게 미끄러짐! (+%d🪙)" % refund)
+		hud.show_caption("아쉽게 미끄러짐! (+%dG)" % refund)
 	else:
 		if fail_torque_bonus > 0.0:
 			fail_torque_bonus = 0.0
@@ -692,7 +709,7 @@ func _add_to_bench(unit_id: String, star: int) -> void:
 	if bench.size() >= 9:
 		var refund := 8 * star
 		coins += refund
-		hud.show_caption("대기석 만석! 자동 환급 +%d🪙" % refund)
+		hud.show_caption("대기석 만석! 자동 환급 +%dG" % refund)
 		return
 	var u := _create_unit(unit_id, star)
 	next_uid += 1
@@ -732,7 +749,7 @@ func _check_auto_merge() -> void:
 					var mrow := int(keep.get("row", -1))
 					battle_board.rebuild_unit_meshes()
 					battle_board.spawn_merge_effect(mcol, mrow, ns, str(keep["name"]))
-					hud.show_caption("⭐ %s %d성 금박 팝업 합성!" % [keep["name"], ns])
+					hud.show_caption("★ %s %d성 금박 팝업 합성!" % [keep["name"], ns])
 					merged = true
 					break
 			if merged:
@@ -743,14 +760,14 @@ func _finish_claw_phase() -> void:
 	audio.set_motor_state(0.0, 0.0)
 	if phase == "emergency_claw":
 		phase = "battle"
-		hud.show_caption("⚔️ 보스전 재개!")
+		hud.show_caption("[전투] 보스전 재개!")
 		_refresh_hud()
 		return
 	phase = "deploy"
 	battle_pan = Vector2.ZERO
 	battle_board.preview_wave(wave)
 	audio.sfx_pop()
-	hud.show_caption("📐 11m 대형 커팅매트 배치! 우측 진입 화살표를 보고 진형을 짜세요!")
+	hud.show_caption("[배치] 11m 대형 커팅매트 배치! 우측 진입 화살표를 보고 진형을 짜세요!")
 	_refresh_hud()
 
 func _get_synergy_counts() -> Dictionary:
@@ -778,13 +795,13 @@ func _start_battle_phase() -> void:
 			b_map[fam] = meta.get_bond_mult(fam)
 	m_bon["bond_mults"] = b_map
 	battle_board.start_wave(wave, _get_synergy_counts(), m_bon)
-	hud.show_caption("⚔️ 웨이브 %d 자동전투!" % wave)
+	hud.show_caption("[전투] 웨이브 %d 자동전투!" % wave)
 	_refresh_hud()
 
 func _on_shop_damaged(dmg: int) -> void:
 	if shop_hp - dmg <= 0 and relics.has("warranty") and not warranty_used:
 		warranty_used = true
-		hud.show_caption("📜 보증서 발동! 치명타 무효!")
+		hud.show_caption("[보증] 보증서 발동! 치명타 무효!")
 		return
 	shop_hp = maxi(0, shop_hp - dmg)
 	audio.sfx_fail()
@@ -898,7 +915,7 @@ func _on_core_chosen(core_id: String) -> void:
 	_sync_claw_stats()
 	audio.sfx_merge()
 	var cd := GameData.get_core(core_id)
-	hud.show_caption("🧰 코어 장착: %s %s!" % [str(cd["icon"]), str(cd["name"])])
+	hud.show_caption("[코어] 코어 장착: %s %s!" % [str(cd["icon"]), str(cd["name"])])
 	if _pending_shop_after_core:
 		_pending_shop_after_core = false
 		_open_shop(true)
@@ -934,9 +951,9 @@ func _on_item_equip_pressed(item_idx: int) -> void:
 	audio.sfx_pop()
 	if battle_board.board_units.has(target):
 		var tpos := Vector3(float(target["x"]), 0.55, float(target["z"]))
-		battle_board.spawn_damage_popup(tpos, "🔧 %s!" % str(idf["name"]), Color("#93c5fd"), false)
+		battle_board.spawn_damage_popup(tpos, "[장비] %s!" % str(idf["name"]), Color("#93c5fd"), false)
 		target["sq_scale"] = Vector3(1.22, 0.80, 1.0)
-	hud.show_caption("🔧 %s에게 [%s] 장착!" % [str(target["name"]), str(idf["name"])])
+	hud.show_caption("[장비] %s에게 [%s] 장착!" % [str(target["name"]), str(idf["name"])])
 	_refresh_hud()
 
 func _open_shop(regenerate: bool = true) -> void:
@@ -954,17 +971,17 @@ func _open_shop(regenerate: bool = true) -> void:
 		am.shuffle()
 		if shop_offers.size() < 5 and not am.is_empty() and mods.size() < 5:
 			var m: Dictionary = am[0]
-			shop_offers.append({"type": "mod", "id": m["id"], "title": "🔧 " + m["name"], "desc": m["desc"], "cost": _shop_price(int(m["cost"])), "frozen": false})
+			shop_offers.append({"type": "mod", "id": m["id"], "title": "[개조] " + m["name"], "desc": m["desc"], "cost": _shop_price(int(m["cost"])), "frozen": false})
 		var it_pool := GameData.ITEMS.duplicate()
 		it_pool.shuffle()
 		var it_i := 0
 		while shop_offers.size() < 4 and it_i < it_pool.size():
 			var it: Dictionary = it_pool[it_i]
 			it_i += 1
-			shop_offers.append({"type": "item", "id": it["id"], "title": "🎒 장비: " + it["name"], "desc": it["desc"], "cost": _shop_price(int(it["cost"])), "frozen": false})
+			shop_offers.append({"type": "item", "id": it["id"], "title": "[장비] " + it["name"], "desc": it["desc"], "cost": _shop_price(int(it["cost"])), "frozen": false})
 		if shop_offers.size() < 5:
 			var uo: Dictionary = GameData.UNITS[randi() % GameData.UNITS.size()]
-			shop_offers.append({"type": "unit", "id": uo["id"], "title": "📦 특가 영웅: " + uo["name"], "desc": "즉시 대기석 영입", "cost": _shop_price(18), "frozen": false})
+			shop_offers.append({"type": "unit", "id": uo["id"], "title": "[특가] " + uo["name"], "desc": "즉시 대기석 영입", "cost": _shop_price(18), "frozen": false})
 	hud.show_shop(coins, shop_offers, _shop_price(10))
 	_refresh_hud()
 
@@ -1020,13 +1037,13 @@ func _trigger_shake() -> void:
 		audio.sfx_shake()
 		claw_rig.shake_bin()
 		_add_trauma(0.45)
-		hud.show_caption("⚠️ 틸트 센서 경고! 한 번 더 흔들면 크레인이 잠깁니다!")
+		hud.show_caption("[경고] 틸트 센서 경고! 한 번 더 흔들면 크레인이 잠깁니다!")
 	else:
 		audio.sfx_tilt_alarm()
 		tilt_lock_timer = 3.0
 		claw_rig.shake_bin()
 		_add_trauma(0.75)
-		hud.show_caption("🚨 TILT! 과도한 흔들기로 크레인 3초 잠금!")
+		hud.show_caption("[TILT] 과도한 흔들기로 크레인 3초 잠금!")
 	_refresh_hud()
 
 func _trigger_reroll() -> void:
@@ -1062,7 +1079,7 @@ func _on_absorb_mode_toggled() -> void:
 		selected_bench_uid = -1
 		selected_junk_idx = -1
 		battle_board.highlight_tiles(false)
-		hud.show_caption("🍽️ 흡수 모드! 대기석에서 먹일 제물 유닛을 클릭하세요 (1회 후 자동 해제)")
+		hud.show_caption("[흡수] 흡수 모드! 대기석에서 먹일 제물 유닛을 클릭하세요 (1회 후 자동 해제)")
 	_refresh_hud()
 
 func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
@@ -1100,8 +1117,8 @@ func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
 				target["dps"] = int(round(float(target["dps"]) * 1.12))
 				audio.sfx_merge()
 				if battle_board.board_units.has(target):
-					battle_board.spawn_damage_popup(tpos + Vector3(0, 0.3, 0), "✨ 초월 +%d!" % int(target["overfeed"]), Color("#ffd93d"), true)
-				hud.show_caption("✨ %s 초월 +%d! 전 스탯 +12%%!" % [str(target["name"]), int(target["overfeed"])])
+					battle_board.spawn_damage_popup(tpos + Vector3(0, 0.3, 0), "★ 초월 +%d!" % int(target["overfeed"]), Color("#ffd93d"), true)
+				hud.show_caption("★ %s 초월 +%d! 전 스탯 +12%%!" % [str(target["name"]), int(target["overfeed"])])
 
 func _inherit_imprints(target: Dictionary, sac: Dictionary) -> String:
 	var max_slots := 4 if int(target["star"]) >= 3 else 3
@@ -1127,7 +1144,7 @@ func _absorb_sacrifice(target: Dictionary, sac: Dictionary) -> bool:
 	if target.is_empty() or sac.is_empty() or int(target["uid"]) == int(sac["uid"]):
 		return false
 	if bool(sac.get("locked", false)):
-		hud.show_caption("🔒 잠긴 유닛은 제물로 흡수할 수 없습니다!")
+		hud.show_caption("[잠금] 잠긴 유닛은 제물로 흡수할 수 없습니다!")
 		return false
 	bench.erase(sac)
 	battle_board.board_units.erase(sac)
@@ -1144,7 +1161,7 @@ func _absorb_sacrifice(target: Dictionary, sac: Dictionary) -> bool:
 	var imp_msg := _inherit_imprints(target, sac)
 	_grant_xp_and_check_evo(target, base_xp)
 	var extra := (" · " + imp_msg) if imp_msg != "" else ""
-	hud.show_caption("🍽️ %s이(가) %s 흡수! (+%d XP%s)" % [str(target["name"]), str(sac["name"]), base_xp, extra])
+	hud.show_caption("[흡수] %s이(가) %s 흡수! (+%d XP%s)" % [str(target["name"]), str(sac["name"]), base_xp, extra])
 	return true
 
 func _on_absorb_all_pressed(target_uid: int) -> void:
@@ -1177,7 +1194,7 @@ func _on_absorb_all_pressed(target_uid: int) -> void:
 			last_imp = im
 	_grant_xp_and_check_evo(target, total_xp)
 	var extra := (" · " + last_imp) if last_imp != "" else ""
-	hud.show_caption("⚡ 1성 %d기 일괄 흡수! (+%d XP%s)" % [sacs.size(), total_xp, extra])
+	hud.show_caption("[일괄] 1성 %d기 일괄 흡수! (+%d XP%s)" % [sacs.size(), total_xp, extra])
 	_refresh_hud()
 
 func _open_evolution_modal(target: Dictionary, next_star: int) -> void:
@@ -1242,7 +1259,7 @@ func _on_evolution_chosen(choice_id: String) -> void:
 
 	battle_board.rebuild_unit_meshes()
 	battle_board.spawn_merge_effect_at(Vector2(float(target.get("x", 2.0)), float(target.get("z", 0.0))), int(target["star"]), str(target["name"]))
-	hud.show_caption("⭐ %s %d성 전직 완료!" % [str(target["name"]), int(target["star"])])
+	hud.show_caption("★ %s %d성 전직 완료!" % [str(target["name"]), int(target["star"])])
 	_refresh_hud()
 
 func _on_bench_selected(uid: int) -> void:
@@ -1268,14 +1285,18 @@ func _on_junk_selected(idx: int) -> void:
 
 func _cycle_cam_mode() -> void:
 	cam_mode = "all" if cam_mode == "auto" else "auto"
-	hud.btn_cam.text = "🎥 전체 디오라마" if cam_mode == "all" else "🎥 유리창 포커스"
+	hud.btn_cam.text = "시점:전체" if cam_mode == "all" else "시점:자동"
 
 func _toggle_feel_mode() -> void:
 	reduce_motion = not reduce_motion
 	shake_strength = 0.25 if reduce_motion else 0.85
 	battle_board.reduce_flash = reduce_motion
+	if vp_container != null:
+		vp_container.material = null if reduce_motion else _ts_mat
+	if sub_vp != null:
+		sub_vp.msaa_3d = Viewport.MSAA_DISABLED if reduce_motion else Viewport.MSAA_2X
 	hud.btn_feel.text = "연출:약" if reduce_motion else "연출:강"
-	hud.show_caption("접근성 저자극 연출 모드 (쉐이크·플래시 완화)" if reduce_motion else "풀 타격감 연출 모드 활성화!")
+	hud.show_caption("저자극·고성능 모드 (블러·MSAA·플래시 완화)" if reduce_motion else "풀 타격감 연출 모드 활성화!")
 
 func _add_trauma(amount: float) -> void:
 	cam_trauma = clampf(cam_trauma + amount, 0.0, 1.0)
@@ -1348,6 +1369,8 @@ func _on_side_view_btn() -> void:
 		audio.sfx_joystick_click()
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and hud != null and not hud.show_touch_pad:
+		hud.set_touch_pad(true)
 	if event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey:
 		if audio != null:
 			audio.ensure_bgm_started()
@@ -1488,9 +1511,9 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 			var bonus_imp := GameData.roll_imprint("rare")
 			var im_msg := _inherit_imprints(existing, {"imprints": [bonus_imp]})
 			if im_msg != "":
-				hud.show_caption("🧪 연금술 공방 발동! %s" % im_msg)
+				hud.show_caption("[연금] 연금술 공방 발동! %s" % im_msg)
 		_grant_xp_and_check_evo(existing, 6)
-		hud.show_caption("✂️ 덧대기! %s에게 %s!" % [existing["name"], GameData.JUNK_TYPES[jk]["stat_text"]])
+		hud.show_caption("[덧대기] %s에게 %s!" % [existing["name"], GameData.JUNK_TYPES[jk]["stat_text"]])
 		_refresh_hud()
 		return
 
@@ -1518,7 +1541,7 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 		battle_board.set_drop_preview(false)
 		audio.sfx_pop()
 		battle_board.spawn_unbox_burst_at(Vector2(float(u["x"]), float(u["z"])))
-		hud.show_caption("📦✂️ %s 언박싱! 종이 인형 팝업!" % u["name"])
+		hud.show_caption("[배치] %s 언박싱! 종이 인형 팝업!" % u["name"])
 		battle_board.rebuild_unit_meshes()
 		_refresh_hud()
 		return
@@ -1545,7 +1568,7 @@ func _physics_process(delta: float) -> void:
 					return
 				else:
 					overtime_active = true
-					hud.show_caption("⚡ 시간 종료! 현재 인양 중인 경품까지 완료!")
+					hud.show_caption("[!] 시간 종료! 현재 인양 중인 경품까지 완료!")
 
 		var raw_x := (1.0 if (Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) else 0.0) - (1.0 if (Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) else 0.0)
 		var raw_z := (1.0 if (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) else 0.0) - (1.0 if (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) else 0.0)
@@ -1576,11 +1599,11 @@ func _physics_process(delta: float) -> void:
 		audio.set_motor_state(claw_rig.current_move_ratio, claw_rig.current_winch_ratio)
 		hud.lbl_timer.text = "%.1fs" % aim_timer
 		if overtime_active:
-			hud.lbl_grabs.text = "⚡ 오버타임 인양 중!"
+			hud.lbl_grabs.text = "[!] 오버타임 인양 중!"
 		elif tilt_lock_timer > 0.0:
-			hud.lbl_grabs.text = "🚨 TILT 잠금 %.1fs" % tilt_lock_timer
+			hud.lbl_grabs.text = "[TILT] 잠금 %.1fs" % tilt_lock_timer
 		else:
-			hud.lbl_grabs.text = "⏱️ 무제한 스피드 뽑기"
+			hud.lbl_grabs.text = "무제한 스피드 뽑기"
 	elif phase == "battle":
 		battle_board.step_battle(delta, _get_synergy_counts(), speed_mult)
 		hud.lbl_timer.text = "%ds" % int(battle_board.battle_timer)
@@ -1590,7 +1613,7 @@ func _physics_process(delta: float) -> void:
 			hud.update_dps_meter(battle_board.get_dps_report())
 		if not battle_board.boss.is_empty() and int(battle_board.boss["hp"]) > 0:
 			hud.lbl_boss.visible = true
-			hud.lbl_boss.text = "🚨 %s  HP %d / %d" % [battle_board.boss["name"], int(battle_board.boss["hp"]), int(battle_board.boss["max_hp"])]
+			hud.lbl_boss.text = "[보스] %s  HP %d / %d" % [battle_board.boss["name"], int(battle_board.boss["hp"]), int(battle_board.boss["max_hp"])]
 		else:
 			hud.lbl_boss.visible = false
 	else:
@@ -1666,9 +1689,9 @@ func _process(delta: float) -> void:
 func _refresh_hud() -> void:
 	var ups: Array[String] = []
 	for m in mods:
-		ups.append("🔧" + m)
+		ups.append("[개조]" + m)
 	for r in relics:
-		ups.append("✨" + r)
+		ups.append("[유물]" + r)
 	hud.refresh({
 		"wave": wave, "phase": phase, "shop_hp": shop_hp, "coins": coins,
 		"claw_lv": claw_lv, "torque": _get_claw_torque(),
@@ -1676,5 +1699,5 @@ func _refresh_hud() -> void:
 		"bench": bench, "junk_bag": junk_bag,
 		"selected_bench_uid": selected_bench_uid, "selected_junk_idx": selected_junk_idx,
 		"syn_counts": _get_synergy_counts(), "upgrades": ups,
-		"inspected_unit": _find_unit_by_uid(inspected_uid), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag, "meta": meta, "claw_head": claw_head_id, "prism_pity": prism_pity
+		"inspected_unit": _find_unit_by_uid(inspected_uid), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag, "meta": meta, "claw_head": claw_head_id, "unlocked_heads": _get_unlocked_heads(), "prism_pity": prism_pity
 	})
