@@ -98,7 +98,7 @@ func _setup_world() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#161d36")
+	e.background_color = Color("#2d3554")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#6e84b8")
 	e.ambient_light_energy = 0.42
@@ -133,17 +133,19 @@ func _setup_world() -> void:
 	cab_lamp.position = Vector3(BIN_CX, 3.35, 0.25)
 	sub_vp.add_child(cab_lamp)
 
+	# Endless Printed Navy-Blue Papercraft Factory Floor (xikhar Law 6: ground runs past every frame edge!)
 	var table := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(26, 0.5, 16)
+	var tm := PlaneMesh.new()
+	tm.size = Vector2(46.0, 36.0)
 	table.mesh = tm
 	var tmat := StandardMaterial3D.new()
-	tmat.albedo_texture = PixelHeroArt.get_craft_wood_texture(Color("#7a5a3e"))
+	tmat.albedo_texture = PixelHeroArt.get_factory_floor_texture()
+	tmat.uv1_scale = Vector3(14.0, 11.0, 1.0)
+	tmat.roughness = 0.98
+	tmat.metallic = 0.0
 	tmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	tmat.uv1_triplanar = true
-	tmat.roughness = 0.86
 	table.material_override = tmat
-	table.position = Vector3(0.8, -0.25, 0)
+	table.position = Vector3(0.5, 0.0, 0.0)
 	sub_vp.add_child(table)
 
 	_build_workshop_backdrop()
@@ -153,142 +155,89 @@ func _setup_world() -> void:
 	sub_vp.add_child(camera)
 
 func _build_workshop_backdrop() -> void:
-	var room := Node3D.new()
-	room.name = "PapercraftWorkshopBackdrop"
-	sub_vp.add_child(room)
+	# 100% Pure Papercraft Miniature Factory Diorama (ZERO generic walls, cones, or primitive shapes!)
+	var factory := Node3D.new()
+	factory.name = "PapercraftFactoryDiorama"
+	sub_vp.add_child(factory)
 
-	var make_paper_mat := func(tex: Texture2D, tint: Color = Color.WHITE, emit: Color = Color.BLACK) -> StandardMaterial3D:
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = tex
-		m.albedo_color = tint
-		m.uv1_triplanar = true
-		m.roughness = 0.92
-		m.metallic = 0.0
-		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		if emit != Color.BLACK:
-			m.emission_enabled = true
-			m.emission = emit
-			m.emission_energy_multiplier = 1.25
-		return m
-
-	var add_box := func(sz: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = sz
-		mi.mesh = bm
-		mi.material_override = mat
-		mi.position = pos
-		mi.rotation = rot
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		room.add_child(mi)
-		return mi
-
-	var add_cone := func(rad: float, h: float, segs: int, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-		var mi := MeshInstance3D.new()
+	var spawn_prop := func(prop_name: String, pos: Vector3, height_m: float, rot_y: float = 0.0, billboard: bool = true) -> void:
+		var tex := PixelHeroArt.get_prop_texture(prop_name)
+		if tex == null:
+			return
+		var root := Node3D.new()
+		root.position = pos
+		root.rotation.y = rot_y
+		# Soft contact shadow disc right under the paper cutout
+		var sh := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
-		cm.top_radius = 0.0
-		cm.bottom_radius = rad
-		cm.height = h
-		cm.radial_segments = segs
-		mi.mesh = cm
-		mi.material_override = mat
-		mi.position = pos
-		mi.rotation = rot
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		room.add_child(mi)
-		return mi
+		cm.top_radius = height_m * 0.34
+		cm.bottom_radius = height_m * 0.34
+		cm.height = 0.008
+		sh.mesh = cm
+		var smat := StandardMaterial3D.new()
+		smat.albedo_color = Color(0.08, 0.10, 0.20, 0.42)
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sh.material_override = smat
+		sh.position.y = 0.006
+		root.add_child(sh)
 
-	var wall_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#364160")))
-	var wainscot_mat: Material = make_paper_mat.call(PixelHeroArt.get_kraft_cardboard_texture(Color("#6b4c35")))
-	var wood_mat: Material = make_paper_mat.call(PixelHeroArt.get_craft_wood_texture(Color("#8c5e3c")))
-	var tape_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_tape_texture(Color("#e85d4a"), Color("#f6efe2")))
-	var sky_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#253059")), Color.WHITE, Color("#1a2345"))
-	var moon_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#ffeaa7")), Color.WHITE, Color("#ffd166"))
-	var cloud_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#faf5eb")))
-	var mtn_a: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#5fa89a")))
-	var mtn_b: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#3d7d76")))
-	var shade_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(Color("#e85d4a")))
+		var sp := Sprite3D.new()
+		sp.texture = tex
+		sp.pixel_size = height_m / maxf(64.0, float(tex.get_height()))
+		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		sp.shaded = false
+		sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y if billboard else BaseMaterial3D.BILLBOARD_DISABLED
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		sp.position.y = height_m * 0.48
+		root.add_child(sp)
+		factory.add_child(root)
 
-	# Cozy Washi Wallpaper & Kraft Cardboard Wainscoting Walls
-	add_box.call(Vector3(26.0, 9.0, 0.3), Vector3(0.5, 4.3, -3.7), wall_mat)
-	add_box.call(Vector3(26.0, 1.5, 0.34), Vector3(0.5, 0.75, -3.65), wainscot_mat)
-	add_box.call(Vector3(26.0, 0.14, 0.38), Vector3(0.5, 1.52, -3.63), tape_mat)
-	add_box.call(Vector3(0.3, 9.0, 16.0), Vector3(-7.8, 4.3, 0.0), wall_mat)
-	add_box.call(Vector3(0.3, 9.0, 16.0), Vector3(9.4, 4.3, 0.0), wall_mat)
+	# 1. Back Factory Skyline (Warehouses, Toy Machines, Truss Bridges — softly blurred by tilt-shift!)
+	spawn_prop.call("warehouse", Vector3(-4.8, 0.0, -4.4), 2.55)
+	spawn_prop.call("bridge", Vector3(-1.6, 0.0, -3.5), 2.10)
+	spawn_prop.call("warehouse", Vector3(1.8, 0.0, -4.6), 2.65)
+	spawn_prop.call("bridge", Vector3(4.8, 0.0, -3.6), 2.10)
+	spawn_prop.call("warehouse", Vector3(7.4, 0.0, -4.2), 2.45)
 
-	# Front Counter Washi Tape Edge Trim
-	add_box.call(Vector3(17.5, 0.08, 0.14), Vector3(0.5, 0.02, 2.38), tape_mat)
+	# 2. Midground Factory Machinery & Cargo Clusters framing the Claw Machine & Cutting Mat
+	spawn_prop.call("machine", Vector3(-5.2, 0.0, -1.6), 1.85)
+	spawn_prop.call("crates", Vector3(-5.0, 0.0, 0.6), 1.25)
+	spawn_prop.call("signs", Vector3(-4.7, 0.0, 2.0), 0.95)
 
-	# Pop-up Paper Diorama Night Window (Hanging Paper Moon, Stars & Layered Origami Clouds!)
-	add_box.call(Vector3(2.8, 2.1, 0.08), Vector3(2.3, 2.95, -3.52), sky_mat)
-	add_box.call(Vector3(2.96, 0.14, 0.16), Vector3(2.3, 4.02, -3.48), wood_mat)
-	add_box.call(Vector3(2.96, 0.14, 0.16), Vector3(2.3, 1.88, -3.48), wood_mat)
-	add_box.call(Vector3(0.14, 2.2, 0.16), Vector3(0.86, 2.95, -3.48), wood_mat)
-	add_box.call(Vector3(0.14, 2.2, 0.16), Vector3(3.74, 2.95, -3.48), wood_mat)
-	# Hanging paper moon & clouds on strings
-	add_box.call(Vector3(0.02, 0.55, 0.02), Vector3(2.95, 3.68, -3.44), cloud_mat)
-	add_box.call(Vector3(0.34, 0.34, 0.05), Vector3(2.95, 3.35, -3.44), moon_mat, Vector3(0, 0, 0.45))
-	add_box.call(Vector3(0.65, 0.24, 0.05), Vector3(1.55, 3.28, -3.42), cloud_mat)
-	add_box.call(Vector3(0.45, 0.20, 0.05), Vector3(1.75, 3.40, -3.40), cloud_mat)
-	for sp: Vector2 in [Vector2(1.45, 2.55), Vector2(2.25, 3.55), Vector2(3.35, 2.45)]:
-		add_box.call(Vector3(0.09, 0.09, 0.04), Vector3(sp.x, sp.y, -3.44), moon_mat, Vector3(0, 0, 0.78))
+	spawn_prop.call("machine", Vector3(-0.6, 0.0, -2.55), 1.60)
+	spawn_prop.call("crates", Vector3(0.85, 0.0, -2.35), 1.15)
+	spawn_prop.call("signs", Vector3(2.15, 0.0, -2.25), 0.88)
+	spawn_prop.call("crates", Vector3(3.45, 0.0, -2.40), 1.20)
+	spawn_prop.call("machine", Vector3(4.95, 0.0, -2.35), 1.65)
 
-	# Pop-up Origami Paper Mountains along the back of the Cutting Mat
-	add_cone.call(1.05, 1.35, 4, Vector3(0.95, 0.68, -2.55), mtn_a, Vector3(0, 0.4, 0))
-	add_cone.call(1.25, 1.65, 4, Vector3(2.25, 0.82, -2.75), mtn_b, Vector3(0, 0.7, 0))
-	add_cone.call(0.95, 1.20, 4, Vector3(3.65, 0.60, -2.50), mtn_a, Vector3(0, 0.2, 0))
+	spawn_prop.call("crates", Vector3(6.1, 0.0, -0.8), 1.30)
+	spawn_prop.call("signs", Vector3(5.8, 0.0, 1.35), 0.95)
+	spawn_prop.call("crates", Vector3(6.4, 0.0, 2.4), 1.25)
 
-	# xikhar/papercraft Law 1 & 8: Slotted-Cross 90-degree 3D Paper Trees & Diorama Cluster!
-	var tree_spots: Array[Vector3] = [
-		Vector3(0.25, 0.0, -1.92), Vector3(1.15, 0.0, -2.05), Vector3(2.05, 0.0, -1.95),
-		Vector3(3.10, 0.0, -2.02), Vector3(4.15, 0.0, -1.90), Vector3(5.25, 0.0, -1.55),
-		Vector3(5.40, 0.0, 1.45), Vector3(-0.35, 0.0, 1.98), Vector3(4.55, 0.0, 1.88)
+	# 3. Foreground Miniature Edge Props (sell the tilt-shift macro miniature scale!)
+	spawn_prop.call("crates", Vector3(-3.8, 0.0, 2.75), 1.15)
+	spawn_prop.call("signs", Vector3(-1.3, 0.0, 2.45), 0.85)
+	spawn_prop.call("crates", Vector3(1.4, 0.0, 2.65), 1.10)
+	spawn_prop.call("signs", Vector3(3.9, 0.0, 2.55), 0.90)
+
+	# 4. Industrial Papercraft Streetlamps with focused warm light pools!
+	var lamp_spots: Array[Vector3] = [
+		Vector3(-4.5, 0.0, -2.6),
+		Vector3(-0.2, 0.0, -2.1),
+		Vector3(4.6, 0.0, -2.1),
+		Vector3(5.5, 0.0, 1.8),
 	]
-	for ti in range(tree_spots.size()):
-		var ttex := PixelHeroArt.get_paper_tree_texture(ti % 3)
-		var tnode := Node3D.new()
-		tnode.position = tree_spots[ti]
-		var tsc := randf_range(0.72, 1.15)
-		tnode.scale = Vector3.ONE * tsc
-		tnode.rotation.y = randf() * TAU
-		for rot_y: float in [0.0, PI * 0.5]:
-			var sp := Sprite3D.new()
-			sp.texture = ttex
-			sp.pixel_size = 0.0085
-			sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-			sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-			sp.shaded = true
-			sp.double_sided = true
-			sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			sp.position.y = 0.52
-			sp.rotation.y = rot_y
-			tnode.add_child(sp)
-		room.add_child(tnode)
-
-	# 2-Tier Kraft Cardboard Display Shelves + Origami Pyramids & Paper Box Props
-	var toy_cols: Array[Color] = [Color("#e85d4a"), Color("#2ec4b6"), Color("#f4b942"), Color("#9b7ede"), Color("#ff9f43")]
-	for sy: float in [2.15, 3.15]:
-		add_box.call(Vector3(4.6, 0.12, 0.50), Vector3(-2.3, sy, -3.28), wood_mat)
-		for i in range(5):
-			var tm_mat: Material = make_paper_mat.call(PixelHeroArt.get_washi_paper_texture(toy_cols[(i + int(sy)) % toy_cols.size()]))
-			if i % 2 == 0:
-				add_cone.call(0.22, 0.42, 4, Vector3(-3.8 + float(i) * 0.72, sy + 0.27, -3.24), tm_mat, Vector3(0, randf_range(-0.4, 0.4), 0))
-			else:
-				add_box.call(Vector3(0.30, 0.32, 0.28), Vector3(-3.8 + float(i) * 0.72, sy + 0.22, -3.24), tm_mat, Vector3(0, randf_range(-0.3, 0.3), 0))
-
-	# 2 Origami Paper Lantern Pendant Lamps (warm tungsten workshop light!)
-	for lx: float in [-2.6, 2.1]:
-		add_box.call(Vector3(0.03, 1.8, 0.03), Vector3(lx, 5.2, -0.8), wood_mat)
-		add_cone.call(0.42, 0.34, 6, Vector3(lx, 4.35, -0.8), shade_mat)
-		add_box.call(Vector3(0.18, 0.14, 0.18), Vector3(lx, 4.18, -0.8), moon_mat)
+	for lp: Vector3 in lamp_spots:
+		spawn_prop.call("lamp", lp, 2.05)
 		var pl := OmniLight3D.new()
-		pl.light_color = Color("#ffd394")
-		pl.light_energy = 0.78
-		pl.omni_range = 4.8
-		pl.omni_attenuation = 1.6
-		pl.position = Vector3(lx, 4.05, -0.7)
-		room.add_child(pl)
+		pl.light_color = Color("#ffd591")
+		pl.light_energy = 0.72
+		pl.omni_range = 4.2
+		pl.omni_attenuation = 1.7
+		pl.position = lp + Vector3(0.0, 2.0, 0.2)
+		factory.add_child(pl)
 
 func _setup_nodes() -> void:
 	audio = AudioSynth.new()

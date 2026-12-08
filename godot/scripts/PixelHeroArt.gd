@@ -680,3 +680,54 @@ static func get_paper_tree_texture(variant: int = 0) -> ImageTexture:
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex
+
+static func get_factory_floor_texture() -> ImageTexture:
+	var key := "tex_factory_floor"
+	if _cache.has(key):
+		return _cache[key]
+	var w := 256
+	var h := 256
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var base := Color("#394264")
+	var line_c := Color("#c7cfe2")
+	var dash_c := Color("#8d99ba")
+	var safe_c := Color("#d49653")
+	for y in range(h):
+		for x in range(w):
+			var hv := ((x * 374761393 + y * 668265263) ^ (x * y)) & 255
+			var g := (float(hv) / 255.0 - 0.5) * 0.048
+			var col := Color(clampf(base.r + g, 0.0, 1.0), clampf(base.g + g, 0.0, 1.0), clampf(base.b + g, 0.0, 1.0), 1.0)
+			# Printed paper tile seams
+			if x == 0 or y == 0 or x == 128 or y == 128:
+				col = base.darkened(0.22)
+			# Crisp cream-white factory bay guide lines
+			elif x == 10 or y == 10:
+				col = col.lerp(line_c, 0.55)
+			# Dashed inner traffic lane
+			elif (y == 64 or y == 192) and ((x / 14) % 2 == 0):
+				col = col.lerp(dash_c, 0.65)
+			elif (x == 64 or x == 192) and ((y / 14) % 2 == 0):
+				col = col.lerp(dash_c, 0.45)
+			# Warm orange safety hazard tick near corners
+			elif x >= 14 and x <= 38 and y >= 14 and y <= 18 and ((x / 6) % 2 == 0):
+				col = safe_c
+			img.set_pixel(x, y, col)
+	# Printed octagonal manhole/hatch & directional arrow on paper floor
+	_fill_ellipse(img, 192.0, 192.0, 15.0, 15.0, Color("#29304d"))
+	_fill_ellipse(img, 192.0, 192.0, 11.0, 11.0, Color("#49537a"))
+	_fill_rect(img, 36, 188, 22, 5, line_c)
+	_fill_tri(img, Vector2(68, 190), Vector2(56, 180), Vector2(56, 200), line_c)
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+static func get_prop_texture(prop_name: String) -> Texture2D:
+	var key := "prop_tex_%s" % prop_name
+	if _cache.has(key):
+		return _cache[key]
+	var path := "res://assets/props/%s.png" % prop_name
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = ResourceLoader.load(path) as Texture2D
+	_cache[key] = tex
+	return tex
