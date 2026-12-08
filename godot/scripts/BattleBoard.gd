@@ -783,16 +783,30 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 	var sync_mats: Array[ShaderMaterial] = []
 	var puppet_mats: Array[ShaderMaterial] = []
 
-	var cutout := PapercraftBuilder.build_thick_cutout(tex, 1.12, _current_leak, 0.028)
-	cutout.name = "Cutout"
-	hinge.add_child(cutout)
-	front_mat = cutout.get_meta("front_mat") as ShaderMaterial
-	if cutout.has_meta("sync_mats"):
-		for sm: ShaderMaterial in cutout.get_meta("sync_mats"):
-			sync_mats.append(sm)
-	var _unused_et := enemy_type + ("" if not is_boss else "_b")
-	if _unused_et == "__never__":
-		pass
+	var use_puppet := false
+	if unit_id != "" and not (star_tier >= 2 and PixelHeroArt.is_evo2_morph(unit_id)):
+		var base_fam := str(GameData.get_unit(unit_id).get("family", unit_id))
+		var puppet := PapercraftBuilder.build_hero_card_puppet(base_fam, _current_leak)
+		hinge.add_child(puppet)
+		if puppet.has_meta("puppet_mats"):
+			for pm: ShaderMaterial in puppet.get_meta("puppet_mats"):
+				puppet_mats.append(pm)
+		use_puppet = true
+	elif enemy_type != "" or is_boss:
+		var epuppet := PapercraftBuilder.build_enemy_card_puppet(enemy_type, is_boss, _current_leak)
+		hinge.add_child(epuppet)
+		if epuppet.has_meta("puppet_mats"):
+			for pm: ShaderMaterial in epuppet.get_meta("puppet_mats"):
+				puppet_mats.append(pm)
+		use_puppet = true
+	else:
+		var cutout := PapercraftBuilder.build_thick_cutout(tex, 1.12, _current_leak, 0.028)
+		cutout.name = "Cutout"
+		hinge.add_child(cutout)
+		front_mat = cutout.get_meta("front_mat") as ShaderMaterial
+		if cutout.has_meta("sync_mats"):
+			for sm: ShaderMaterial in cutout.get_meta("sync_mats"):
+				sync_mats.append(sm)
 	hinge.set_meta("puppet_mats", puppet_mats)
 
 	# Modular 2★ Fold-Merge (덧접기) Origami Attachment Layer
@@ -836,7 +850,7 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 			hinge.set_meta("evo3_spin", float(h_info.get("spin", 0.0)))
 
 	# Visual Per-Fold Paper Thickness Layers & Sacrifice Paper Patches (덧접기 누적 시각화!)
-	var stack_layers := clampi(int(floor(fold_ratio * 3.99)), 0, 3) if tex != null else 0
+	var stack_layers := clampi(int(floor(fold_ratio * 3.99)), 0, 3) if (tex != null and not use_puppet) else 0
 	var base_asp := (float(maxi(1, tex.get_width())) / float(maxi(1, tex.get_height()))) if tex != null else 1.0
 	for li in range(stack_layers):
 		var l_mi := MeshInstance3D.new()
@@ -1028,8 +1042,10 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 		front_mat.set_shader_parameter("flash_amount", clampf(ft / 0.13, 0.0, 1.0) * (0.55 if reduce_flash else 1.0))
 		front_mat.set_shader_parameter("tint_color", tint_c)
 	if hinge.has_meta("puppet_mats"):
+		var f_amt := clampf(ft / 0.13, 0.0, 1.0) * (0.55 if reduce_flash else 1.0)
 		for pm: ShaderMaterial in hinge.get_meta("puppet_mats"):
 			if is_instance_valid(pm):
+				pm.set_shader_parameter("flash_amount", f_amt)
 				pm.set_shader_parameter("tint_color", tint_c)
 
 	# Continuous 60fps distance-driven papercraft gait & FlapSpring crease physics (rotation only, zero squash!)

@@ -3,6 +3,7 @@ extends RefCounted
 
 static var _card_shader: Shader = null
 static var _ground_shader: Shader = null
+static var _puppet_tex_cache: Dictionary = {}
 
 static func _get_card_shader() -> Shader:
 	if _card_shader == null:
@@ -23,6 +24,16 @@ static func _unwrap_atlas_tex(tex: Texture2D) -> Texture2D:
 				var sub := full.get_region(Rect2i(at.region.position, at.region.size))
 				return ImageTexture.create_from_image(sub)
 	return tex
+
+static func _load_puppet_tex(path: String) -> Texture2D:
+	if _puppet_tex_cache.has(path):
+		return _puppet_tex_cache[path] as Texture2D
+	if ResourceLoader.exists(path):
+		var t := load(path) as Texture2D
+		if t != null:
+			_puppet_tex_cache[path] = t
+			return t
+	return null
 
 static func make_card_shader_mat(tex: Texture2D, leak: Color, tint: Color = Color.WHITE) -> ShaderMaterial:
 	var sm := ShaderMaterial.new()
@@ -91,8 +102,311 @@ static func build_thick_cutout(tex: Texture2D, height_m: float, leak: Color, thi
 	return pivot
 
 # ============================================================================
-# 1. SOFT-BEVELED 3D ARTICULATED FOLDED ORIGAMI HERO PUPPETS (6 Families)
+# XIKHAR/PAPERCRAFT SECTION-12 ARTICULATED 3D PRINTED-CARDSTOCK PUPPETS
+# Every part is a thick matte die-cut cardstock sheet with T-card profile depth,
+# hip/shoulder pivots, zero clipping, and zero bare untextured 3D primitives.
 # ============================================================================
+static func _add_printed_card(parent: Node3D, tex_front: Texture2D, tex_back: Texture2D, height_m: float, leak: Color, out_mats: Array[ShaderMaterial], pivot_y_ratio: float = 0.5, thickness: float = 0.022, flip_x: bool = false, cast_sh: bool = true) -> Node3D:
+	var holder := Node3D.new()
+	if tex_front == null:
+		parent.add_child(holder)
+		return holder
+	var aspect := float(maxi(1, tex_front.get_width())) / float(maxi(1, tex_front.get_height()))
+	var w_m := height_m * aspect
+	var qm := QuadMesh.new()
+	qm.size = Vector2(w_m, height_m)
+	var cy := height_m * (pivot_y_ratio - 0.5)
+
+	# Front printed face
+	var mf := MeshInstance3D.new()
+	mf.mesh = qm
+	var mat_f := make_card_shader_mat(tex_front, leak, Color.WHITE)
+	mf.material_override = mat_f
+	mf.position = Vector3(0.0, cy, thickness * 0.5)
+	if flip_x:
+		mf.scale.x = -1.0
+	mf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(mf)
+	out_mats.append(mat_f)
+
+	# Kraft cardstock core layer (gives real die-cut edge thickness)
+	var mc := MeshInstance3D.new()
+	mc.mesh = qm
+	var mat_c := make_card_shader_mat(tex_front, leak, Color("#cdb99c"))
+	mc.material_override = mat_c
+	mc.position = Vector3(0.0, cy, 0.0)
+	if flip_x:
+		mc.scale.x = -1.0
+	mc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(mc)
+	out_mats.append(mat_c)
+
+	# Back printed face (dedicated back art if provided, else slightly shaded front)
+	var mb := MeshInstance3D.new()
+	mb.mesh = qm
+	var b_tex := tex_back if tex_back != null else tex_front
+	var mat_b := make_card_shader_mat(b_tex, leak, Color("#efe6d8") if tex_back != null else Color("#d8cab4"))
+	mb.material_override = mat_b
+	mb.position = Vector3(0.0, cy, -thickness * 0.5)
+	mb.rotation.y = PI
+	if flip_x:
+		mb.scale.x = -1.0
+	mb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(mb)
+	out_mats.append(mat_b)
+
+	parent.add_child(holder)
+	return holder
+
+static func _add_t_part(parent: Node3D, tex_front: Texture2D, tex_side: Texture2D, tex_back: Texture2D, height_m: float, leak: Color, out_mats: Array[ShaderMaterial], thickness: float = 0.024) -> void:
+	# Frontal card (front + back printed)
+	_add_printed_card(parent, tex_front, tex_back, height_m, leak, out_mats, 1.0, thickness, false, true)
+	# Profile card standing cleanly behind the frontal card (Section 12 T-construction: never slices face!)
+	if tex_side != null:
+		var side_h := height_m * 0.94
+		var side_node := _add_printed_card(parent, tex_side, tex_side, side_h, leak, out_mats, 1.0, thickness * 0.85, false, false)
+		side_node.rotation.y = PI * 0.5
+		side_node.position = Vector3(0.0, 0.01, -thickness * 0.9 - side_h * 0.16)
+
+static func build_hero_card_puppet(family: String, leak: Color) -> Node3D:
+	var fam := family if family in ["warrior", "archer", "spearman", "mage", "cavalry", "duelist"] else "warrior"
+	var dir := "res://assets/puppets/hero_%s/" % fam
+	var hf := _load_puppet_tex(dir + "head_front.png")
+	var hs := _load_puppet_tex(dir + "head_side.png")
+	var hb := _load_puppet_tex(dir + "head_back.png")
+	var tf := _load_puppet_tex(dir + "torso_front.png")
+	var ts := _load_puppet_tex(dir + "torso_side.png")
+	var tb := _load_puppet_tex(dir + "torso_back.png")
+	var arm_t := _load_puppet_tex(dir + "arm.png")
+	var leg_t := _load_puppet_tex(dir + "leg.png")
+	var wep_t := _load_puppet_tex(dir + "weapon.png")
+	var shd_t := _load_puppet_tex(dir + "shield.png")
+
+	var root := Node3D.new()
+	root.name = "OrigamiPuppet"
+	root.set_meta("family", fam)
+	var mats: Array[ShaderMaterial] = []
+
+	var body := Node3D.new()
+	body.name = "Body"
+	var head := Node3D.new()
+	head.name = "Head"
+	var arm_l := Node3D.new()
+	arm_l.name = "ArmL"
+	var arm_r := Node3D.new()
+	arm_r.name = "ArmR"
+	var leg_l := Node3D.new()
+	leg_l.name = "LegL"
+	var leg_r := Node3D.new()
+	leg_r.name = "LegR"
+	var back_m := Node3D.new()
+	back_m.name = "BackMount"
+
+	root.add_child(leg_l)
+	root.add_child(leg_r)
+	root.add_child(body)
+	body.add_child(head)
+	body.add_child(arm_l)
+	body.add_child(arm_r)
+	body.add_child(back_m)
+
+	if fam == "archer":
+		# Hovering Origami Paper-Plane Aviator: swept wings on ArmL/ArmR, tail on BackMount, dart launcher below
+		body.position = Vector3(0.0, 0.36, 0.0)
+		_add_t_part(body, tf, ts, tb, 0.54, leak, mats, 0.024)
+		head.position = Vector3(0.0, 0.46, 0.032)
+		_add_t_part(head, hf, hs, hb, 0.46, leak, mats, 0.022)
+		arm_l.position = Vector3(-0.24, 0.30, -0.01)
+		var wl := _add_printed_card(arm_l, arm_t, arm_t, 0.38, leak, mats, 0.5, 0.018, true, true)
+		wl.position = Vector3(-0.18, 0.0, 0.0)
+		arm_r.position = Vector3(0.24, 0.30, -0.01)
+		var wr := _add_printed_card(arm_r, arm_t, arm_t, 0.38, leak, mats, 0.5, 0.018, false, true)
+		wr.position = Vector3(0.18, 0.0, 0.0)
+		back_m.position = Vector3(0.0, 0.22, -0.14)
+		var tail := _add_printed_card(back_m, leg_t, leg_t, 0.34, leak, mats, 0.5, 0.018, false, false)
+		tail.rotation.y = PI * 0.5
+		if wep_t != null:
+			var gun := _add_printed_card(body, wep_t, wep_t, 0.24, leak, mats, 0.5, 0.018, false, false)
+			gun.position = Vector3(0.26, 0.16, 0.06)
+	elif fam == "cavalry":
+		# 4-Legged Articulated Origami Horse Cavalry (facing right/forward)
+		body.position = Vector3(0.0, 0.38, 0.0)
+		# Main horse body uses side profile facing front + front/back cross-braces for 3D depth
+		_add_printed_card(body, ts, ts, 0.46, leak, mats, 1.0, 0.032, false, true)
+		if tf != null:
+			var bf := _add_printed_card(body, tf, tb, 0.44, leak, mats, 1.0, 0.020, false, false)
+			bf.rotation.y = PI * 0.5
+			bf.position = Vector3(0.22, 0.0, 0.0)
+		head.position = Vector3(0.26, 0.36, 0.032)
+		_add_printed_card(head, hs, hs, 0.48, leak, mats, 1.0, 0.024, false, true)
+		if hf != null:
+			var hfc := _add_printed_card(head, hf, hb, 0.44, leak, mats, 1.0, 0.018, false, false)
+			hfc.rotation.y = PI * 0.5
+			hfc.position = Vector3(0.08, 0.0, 0.0)
+		# Front legs (ArmL/ArmR) & Hind legs (LegL/LegR)
+		arm_l.position = Vector3(0.20, 0.06, -0.045)
+		_add_printed_card(arm_l, arm_t, arm_t, 0.42, leak, mats, 0.12, 0.018, false, true)
+		arm_r.position = Vector3(0.22, 0.06, 0.045)
+		_add_printed_card(arm_r, arm_t, arm_t, 0.42, leak, mats, 0.12, 0.018, false, true)
+		leg_l.position = Vector3(-0.22, 0.42, -0.045)
+		_add_printed_card(leg_l, leg_t, leg_t, 0.42, leak, mats, 0.12, 0.018, false, true)
+		leg_r.position = Vector3(-0.20, 0.42, 0.045)
+		_add_printed_card(leg_r, leg_t, leg_t, 0.42, leak, mats, 0.12, 0.018, false, true)
+		if wep_t != null:
+			var lance := _add_printed_card(body, wep_t, wep_t, 0.56, leak, mats, 0.5, 0.018, false, true)
+			lance.position = Vector3(0.18, 0.46, 0.055)
+			lance.rotation.z = -0.35
+	else:
+		# Bipedal Articulated Paper-Doll Heroes: warrior, spearman, mage, duelist
+		var hip_y := 0.34
+		var torso_h := 0.46 if fam != "mage" else 0.50
+		var head_h := 0.50 if fam != "warrior" else 0.48
+		var shoulder_x := 0.25 if fam != "mage" else 0.23
+		var shoulder_y := torso_h * 0.80
+
+		# Legs behind torso hem (Section 12 depth layering)
+		leg_l.position = Vector3(-0.11, hip_y, -0.034)
+		_add_printed_card(leg_l, leg_t, leg_t, 0.36, leak, mats, 0.10, 0.018, true, true)
+		leg_r.position = Vector3(0.11, hip_y, -0.034)
+		_add_printed_card(leg_r, leg_t, leg_t, 0.36, leak, mats, 0.10, 0.018, false, true)
+
+		# Torso T-card
+		body.position = Vector3(0.0, hip_y - 0.04, 0.0)
+		_add_t_part(body, tf, ts, tb, torso_h, leak, mats, 0.024)
+
+		# Head T-card cleanly in front of collar
+		head.position = Vector3(0.0, torso_h - 0.04, 0.036)
+		_add_t_part(head, hf, hs, hb, head_h, leak, mats, 0.022)
+
+		# Arms beside torso outline (zero clipping!)
+		arm_l.position = Vector3(-shoulder_x, shoulder_y, 0.034)
+		_add_printed_card(arm_l, arm_t, arm_t, 0.36, leak, mats, 0.12, 0.018, true, true)
+		arm_r.position = Vector3(shoulder_x, shoulder_y, 0.040)
+		_add_printed_card(arm_r, arm_t, arm_t, 0.36, leak, mats, 0.12, 0.018, false, true)
+
+		# Weapon / Shield attachments
+		if wep_t != null:
+			if fam == "warrior":
+				var sw := _add_printed_card(arm_r, wep_t, wep_t, 0.54, leak, mats, 0.72, 0.018, false, true)
+				sw.position = Vector3(0.08, -0.22, 0.026)
+				sw.rotation.z = -0.35
+			elif fam == "spearman":
+				var sp := _add_printed_card(arm_r, wep_t, wep_t, 0.16, leak, mats, 0.5, 0.018, false, true)
+				sp.position = Vector3(0.22, -0.18, 0.030)
+				sp.rotation.z = 0.18
+			elif fam == "mage":
+				var wand := _add_printed_card(arm_r, wep_t, wep_t, 0.50, leak, mats, 0.65, 0.018, false, true)
+				wand.position = Vector3(0.12, -0.16, 0.028)
+				wand.rotation.z = -0.25
+			elif fam == "duelist":
+				var sc := _add_printed_card(arm_r, wep_t, wep_t, 0.48, leak, mats, 0.68, 0.018, false, true)
+				sc.position = Vector3(0.10, -0.22, 0.028)
+				sc.rotation.z = -0.45
+				# Second scissor blade in left hand
+				var sc_l := _add_printed_card(arm_l, wep_t, wep_t, 0.44, leak, mats, 0.68, 0.018, true, true)
+				sc_l.position = Vector3(-0.10, -0.22, 0.028)
+				sc_l.rotation.z = 0.45
+
+		if shd_t != null:
+			if fam == "warrior":
+				var shd := _add_printed_card(arm_l, shd_t, shd_t, 0.44, leak, mats, 0.5, 0.022, false, true)
+				shd.position = Vector3(-0.12, -0.18, 0.034)
+			elif fam == "duelist":
+				# Spinning origami shuriken mounted on BackMount!
+				back_m.position = Vector3(0.0, torso_h * 0.62, -0.12)
+				_add_printed_card(back_m, shd_t, shd_t, 0.46, leak, mats, 0.5, 0.018, false, true)
+
+	root.set_meta("puppet_mats", mats)
+	return root
+
+static func build_enemy_card_puppet(enemy_type: String, is_boss: bool, leak: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "OrigamiPuppet"
+	var et := enemy_type
+	if et == "" or et == "boss":
+		et = "red_stamp" if is_boss else "dust"
+	root.set_meta("family", et)
+	var mats: Array[ShaderMaterial] = []
+
+	var body := Node3D.new()
+	body.name = "Body"
+	var head := Node3D.new()
+	head.name = "Head"
+	var arm_l := Node3D.new()
+	arm_l.name = "ArmL"
+	var arm_r := Node3D.new()
+	arm_r.name = "ArmR"
+	var leg_l := Node3D.new()
+	leg_l.name = "LegL"
+	var leg_r := Node3D.new()
+	leg_r.name = "LegR"
+	var back_m := Node3D.new()
+	back_m.name = "BackMount"
+
+	root.add_child(leg_l)
+	root.add_child(leg_r)
+	root.add_child(body)
+	body.add_child(head)
+	body.add_child(arm_l)
+	body.add_child(arm_r)
+	body.add_child(back_m)
+
+	if et == "shred_roller":
+		# Full 9-part Giant Paper-Shredder Boss Mech!
+		var dir := "res://assets/puppets/boss_shred_roller/"
+		var hf := _load_puppet_tex(dir + "head_front.png")
+		var hs := _load_puppet_tex(dir + "head_side.png")
+		var hb := _load_puppet_tex(dir + "head_back.png")
+		var tf := _load_puppet_tex(dir + "torso_front.png")
+		var ts := _load_puppet_tex(dir + "torso_side.png")
+		var tb := _load_puppet_tex(dir + "torso_back.png")
+		var arm_t := _load_puppet_tex(dir + "arm.png")
+		var leg_t := _load_puppet_tex(dir + "leg.png")
+		var shd_t := _load_puppet_tex(dir + "weapon.png")
+
+		leg_l.position = Vector3(-0.18, 0.40, -0.036)
+		_add_printed_card(leg_l, leg_t, leg_t, 0.42, leak, mats, 0.10, 0.024, true, true)
+		leg_r.position = Vector3(0.18, 0.40, -0.036)
+		_add_printed_card(leg_r, leg_t, leg_t, 0.42, leak, mats, 0.10, 0.024, false, true)
+		body.position = Vector3(0.0, 0.36, 0.0)
+		_add_t_part(body, tf, ts, tb, 0.56, leak, mats, 0.030)
+		head.position = Vector3(0.0, 0.52, 0.042)
+		_add_t_part(head, hf, hs, hb, 0.48, leak, mats, 0.026)
+		arm_l.position = Vector3(-0.34, 0.44, 0.040)
+		_add_printed_card(arm_l, arm_t, arm_t, 0.48, leak, mats, 0.14, 0.022, true, true)
+		if shd_t != null:
+			var shd := _add_printed_card(arm_l, shd_t, shd_t, 0.52, leak, mats, 0.5, 0.024, false, true)
+			shd.position = Vector3(-0.12, -0.20, 0.036)
+		arm_r.position = Vector3(0.34, 0.44, 0.044)
+		_add_printed_card(arm_r, arm_t, arm_t, 0.50, leak, mats, 0.14, 0.022, false, true)
+	else:
+		# 3-part Articulated Stationery Enemies: dust, mold, screw, vac, collector, red_stamp
+		var safe_et := et if et in ["dust", "mold", "screw", "vac", "collector", "red_stamp"] else "dust"
+		var dir := "res://assets/puppets/enemy_%s/" % safe_et
+		var f_tex := _load_puppet_tex(dir + "front.png")
+		var s_tex := _load_puppet_tex(dir + "side.png")
+		var l_tex := _load_puppet_tex(dir + "limb.png")
+
+		var body_h := 0.92 if safe_et == "red_stamp" else (0.78 if safe_et in ["vac", "collector"] else 0.72)
+		body.position = Vector3(0.0, 0.02, 0.0)
+		_add_t_part(body, f_tex, s_tex, f_tex, body_h, leak, mats, 0.026)
+
+		var sx := 0.34 if safe_et in ["vac", "red_stamp"] else 0.27
+		var sy := body_h * 0.56
+		if safe_et == "collector":
+			# Bulldog clip has wire-handle wings on BackMount!
+			back_m.position = Vector3(0.0, body_h * 0.78, -0.09)
+			_add_printed_card(back_m, l_tex, l_tex, 0.54, leak, mats, 0.5, 0.018, false, true)
+		else:
+			var limb_h := 0.48 if safe_et in ["vac", "red_stamp"] else 0.40
+			arm_l.position = Vector3(-sx, sy, 0.034)
+			_add_printed_card(arm_l, l_tex, l_tex, limb_h, leak, mats, 0.18, 0.018, true, true)
+			arm_r.position = Vector3(sx, sy, 0.038)
+			_add_printed_card(arm_r, l_tex, l_tex, limb_h, leak, mats, 0.18, 0.018, false, true)
+
+	root.set_meta("puppet_mats", mats)
+	return root
+
 static func build_paper_flame(scale_val: float = 1.0) -> Node3D:
 	var root := Node3D.new()
 	var specs := [
