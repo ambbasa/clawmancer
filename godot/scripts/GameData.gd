@@ -156,7 +156,7 @@ const RANDOM_STATS: Array[Dictionary] = [
 	{"id": "lifesteal", "label": "흡혈 +%d%%", "min": 6, "max": 14, "rarity": "rare"},
 	{"id": "cdr_pct", "label": "스킬 쿨감 +%d%%", "min": 10, "max": 24, "rarity": "rare"},
 	{"id": "start_shield", "label": "개전 실드 +%d", "min": 80, "max": 180, "rarity": "rare"},
-	{"id": "xp_gain", "label": "덧접기 XP +%d%%", "min": 20, "max": 40, "rarity": "epic"},
+	{"id": "xp_gain", "label": "덧접기 효율 +%d%%", "min": 20, "max": 40, "rarity": "epic"},
 ]
 
 # Wax Seals / Stamps (왁스 실링 — Inherited on Fold-Merge!)
@@ -174,9 +174,9 @@ const IMPRINTS: Array[Dictionary] = [
 ]
 
 const JUNK_TYPES: Dictionary = {
-	"rock": {"id": "rock", "name": "지우개 블록", "mass": 2.1, "friction": 0.65, "stat_text": "HP +55 · XP +6"},
-	"can": {"id": "can", "name": "빈 풀통", "mass": 0.75, "friction": 0.30, "stat_text": "방어 +4 · XP +6"},
-	"rubberduck": {"id": "rubberduck", "name": "종이오리", "mass": 0.85, "friction": 0.85, "stat_text": "공속 +6% · XP +6"},
+	"rock": {"id": "rock", "name": "지우개 블록", "mass": 2.1, "friction": 0.65, "stat_text": "보강 테이프: HP +55"},
+	"can": {"id": "can", "name": "빈 풀통", "mass": 0.75, "friction": 0.30, "stat_text": "보강 테이프: 방어 +4"},
+	"rubberduck": {"id": "rubberduck", "name": "종이오리", "mass": 0.85, "friction": 0.85, "stat_text": "보강 테이프: 공속 +6%"},
 }
 
 const CLAW_HEADS: Array[Dictionary] = [
@@ -331,7 +331,7 @@ const CORES: Array[Dictionary] = [
 	{"id": "golden_gear", "name": "황금 톱니", "icon": "[톱니]", "desc": "웨이브 클리어 시 보유 코인 10당 이자 +2G (최대 +10)"},
 	{"id": "prism_resonance", "name": "홀로그램 공명", "icon": "[빛]", "desc": "활성 진영 시너지(2단+) 1개당 공속 +14% · 피해 +12%"},
 	{"id": "alchemy_bin", "name": "연금술 공방", "icon": "[연금]", "desc": "잡동사니 덧대기 시 45% 확률로 희귀 실링(각인) 추가"},
-	{"id": "double_fold", "name": "이중 접기 도면", "icon": "[도면]", "desc": "모든 덧접기 XP 획득량 +40% 증가"},
+	{"id": "double_fold", "name": "이중 접기 도면", "icon": "[도면]", "desc": "모든 덧접기 효율 +40% 증가"},
 	{"id": "wax_master", "name": "마스터 왁스 인장", "icon": "[인장]", "desc": "아군 전원 치명타 확률 +15% · 치명타 피해 +35%"},
 	{"id": "paper_fortress", "name": "골판지 요새", "icon": "[요새]", "desc": "전투 시작 시 아군 전원 최대 HP의 25% 보호막 획득"},
 	{"id": "scissor_frenzy", "name": "광란의 재단가위", "icon": "[가위]", "desc": "적 처치 시 아군 전원 2.5초간 공격속도 가속"},
@@ -347,7 +347,7 @@ const ITEMS: Array[Dictionary] = [
 	{"id": "red_ink", "name": "붉은 만년필 잉크", "cost": 26, "desc": "흡혈 +12% · DPS +8", "lifesteal": 0.12, "dps": 8},
 	{"id": "brass_compass", "name": "황동 컴퍼스", "cost": 24, "desc": "쿨감 +20% · 치명피해 +40%", "cdr": 0.20, "crit_dmg": 0.40},
 	{"id": "thick_board", "name": "두꺼운 하드보드지", "cost": 24, "desc": "개전실드 +220 · HP +120", "shield": 220, "hp": 120},
-	{"id": "glue_stick", "name": "강력 딱풀", "cost": 20, "desc": "덧접기 XP +35% · HP +100", "xp_gain": 35, "hp": 100},
+	{"id": "glue_stick", "name": "강력 딱풀", "cost": 20, "desc": "덧접기 효율 +35% · HP +100", "xp_gain": 35, "hp": 100},
 	{"id": "origami_star", "name": "별빛 색종이", "cost": 28, "desc": "HP +120 · DPS +12 · 공속 +12%", "hp": 120, "dps": 12, "aspd": 0.12},
 	{"id": "staple_clip", "name": "강철 스테이플", "cost": 22, "desc": "방어 +12 · DPS +10", "armor": 12, "dps": 10},
 	{"id": "lucky_stamp", "name": "행운의 우표", "cost": 26, "desc": "치명 +15% · DPS +8", "crit": 0.15, "dps": 8},

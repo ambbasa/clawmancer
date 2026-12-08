@@ -938,7 +938,7 @@ func refresh(state: Dictionary) -> void:
 		insp_title.text = "%s %s%s [%s]" % ["★".repeat(int(iu["star"])), str(iu["name"]), ovf_str, "/".join(iu["tags"])]
 		var crit_p := int(round(float(iu.get("crit_chance", 0.10)) * 100.0))
 		var ls_p := int(round(float(iu.get("lifesteal", 0.0)) * 100.0))
-		insp_stats.text = "HP %d | DPS %d | 치명 %d%% | 흡혈 %d%% | XP %d/%d" % [int(iu["max_hp"]), int(iu["dps"]), crit_p, ls_p, int(iu.get("xp", 0)), int(iu.get("xp_next", 30))]
+		insp_stats.text = "HP %d | DPS %d | 치명 %d%% | 흡혈 %d%% | 덧접기 %d/%d겹" % [int(iu["max_hp"]), int(iu["dps"]), crit_p, ls_p, int(iu.get("xp", 0)), int(iu.get("xp_next", 10))]
 		var opt_strs: Array[String] = []
 		for rs: Dictionary in iu.get("random_stats", []):
 			opt_strs.append("• " + str(rs["text"]))

@@ -521,7 +521,7 @@ func spawn_merge_effect_at(pos_xz: Vector2, star: int, unit_name: String) -> voi
 		spawn_damage_popup(Vector3(cx, 0.55, cz), "★★ %s 전개도 완성!" % unit_name, Color("#ffe66d"), true)
 		feedback_requested.emit("medium", pos, "merge2")
 
-func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1, unit_id: String = "", tier3_id: String = "") -> Node3D:
+func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1, unit_id: String = "", tier3_id: String = "", fold_ratio: float = 0.0, fold_patches: Array = []) -> Node3D:
 	var root := Node3D.new()
 
 	# Soft ambient contact shadow
@@ -630,8 +630,61 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 			hinge.add_child(h_sp)
 			hinge.set_meta("evo3_spin", float(h_info.get("spin", 0.0)))
 
+	# Visual Per-Fold Paper Thickness Layers & Sacrifice Paper Patches (덧접기 누적 시각화!)
+	var stack_layers := clampi(int(floor(fold_ratio * 3.99)), 0, 3)
+	for li in range(stack_layers):
+		var layer_sp := Sprite3D.new()
+		layer_sp.texture = tex
+		layer_sp.pixel_size = sp.pixel_size * (1.03 + float(li) * 0.015)
+		layer_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		layer_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		layer_sp.shaded = false
+		layer_sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		layer_sp.modulate = Color("#dfd0b8").darkened(float(li) * 0.08)
+		layer_sp.position = Vector3(0.0, 0.49, -0.030 - float(li) * 0.008)
+		layer_sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hinge.add_child(layer_sp)
+
+	# Small origami diamond paper patches representing recent folded sacrifices
+	var p_offsets: Array[Vector3] = [
+		Vector3(-0.24, 0.72, 0.028),
+		Vector3(0.24, 0.70, 0.028),
+		Vector3(-0.22, 0.34, 0.028),
+		Vector3(0.22, 0.34, 0.028),
+	]
+	var p_count := mini(fold_patches.size(), p_offsets.size())
+	for pi in range(p_count):
+		var patch := MeshInstance3D.new()
+		var qm := BoxMesh.new()
+		qm.size = Vector3(0.095, 0.095, 0.012)
+		patch.mesh = qm
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_color = Color(str(fold_patches[pi]))
+		pmat.roughness = 0.72
+		pmat.metallic = 0.25 if star_tier >= 2 else 0.05
+		patch.material_override = pmat
+		patch.position = p_offsets[pi]
+		patch.rotation_degrees = Vector3(0.0, 0.0, 45.0 + float(pi) * 12.0)
+		hinge.add_child(patch)
+
+	# Pre-Evolution Ready Ring (80%+ fold progress -> glowing dashed gold preview!)
+	if fold_ratio >= 0.80 and star_tier < 3:
+		var ready_ring := MeshInstance3D.new()
+		var rtm := TorusMesh.new()
+		rtm.inner_radius = 0.36
+		rtm.outer_radius = 0.42
+		ready_ring.mesh = rtm
+		var rrmat := StandardMaterial3D.new()
+		rrmat.albedo_color = Color("#ffd93d")
+		rrmat.emission_enabled = true
+		rrmat.emission = Color("#ffb703")
+		rrmat.emission_energy_multiplier = 1.15
+		ready_ring.material_override = rrmat
+		ready_ring.position.y = 0.035
+		root.add_child(ready_ring)
+
 	root.add_child(hinge)
-	root.scale = Vector3.ONE * scale_val
+	root.scale = Vector3.ONE * (scale_val * (1.0 + clampf(fold_ratio, 0.0, 1.0) * 0.08))
 	return root
 
 func _init_anim_fields(ent: Dictionary, idle_frames: Array[Texture2D], atk_frames: Array[Texture2D]) -> void:
@@ -770,7 +823,12 @@ func rebuild_unit_meshes() -> void:
 	for u: Dictionary in board_units:
 		var nd: Node3D = u.get("node")
 		var t3_id := str(u.get("tier3_id", ""))
-		var key := "%s_%d_%s" % [str(u["id"]), int(u["star"]), t3_id]
+		var f_xp := int(u.get("xp", 0))
+		var f_need := maxi(1, int(u.get("xp_next", 20 if int(u["star"]) == 2 else 10)))
+		var f_ratio := clampf(float(f_xp) / float(f_need), 0.0, 1.0)
+		var f_patches: Array = u.get("fold_patches", [])
+		var f_stage := int(floor(f_ratio * 4.0))
+		var key := "%s_%d_%s_%d_%d" % [str(u["id"]), int(u["star"]), t3_id, f_stage, f_patches.size()]
 		if is_instance_valid(nd) and str(u.get("_mesh_key", "")) == key:
 			alive_nodes[nd.get_instance_id()] = true
 			continue
@@ -779,7 +837,7 @@ func rebuild_unit_meshes() -> void:
 		var sc := 1.22 if int(u["star"]) == 3 else (1.06 if int(u["star"]) == 2 else 0.90)
 		var idle_f := PixelHeroArt.get_unit_anim_frames(str(u["id"]), int(u["star"]), "idle")
 		var atk_f := PixelHeroArt.get_unit_anim_frames(str(u["id"]), int(u["star"]), "attack")
-		var node := create_standee_node(idle_f[0], sc, int(u["star"]), str(u["id"]), t3_id)
+		var node := create_standee_node(idle_f[0], sc, int(u["star"]), str(u["id"]), t3_id, f_ratio, f_patches)
 		var hx := float(u.get("home_x", u.get("x", 2.0)))
 		var hz := float(u.get("home_z", u.get("z", 0.0)))
 		u["x"] = hx; u["z"] = hz

@@ -610,6 +610,9 @@ func _add_to_bench(unit_id: String, star: int) -> void:
 	bench.append(u)
 
 func _check_auto_merge() -> void:
+	# Unified into Fold-Merge (덧접기 10/20겹) progression; legacy 3-match auto-merge disabled
+	return
+	@warning_ignore("unreachable_code")
 	var merged := true
 	while merged:
 		merged = false
@@ -976,12 +979,12 @@ func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
 	var tpos := Vector3(float(target.get("x", 1.8)), 0.50, float(target.get("z", 0.0)))
 	if battle_board.board_units.has(target):
 		battle_board.spawn_ring_fx(Vector3(tpos.x, 0.32, tpos.z), Color(0.65, 0.92, 1.0, 0.85), 0.3, 1.5, 0.30, 0.4)
-		battle_board.spawn_damage_popup(tpos, "흡수! +%d XP" % gain, Color("#a5f3fc"), false)
+		battle_board.spawn_damage_popup(tpos, "덧접기 +%d겹!" % gain, Color("#ffe66d"), false)
 		target["sq_scale"] = Vector3(1.26, 0.76, 1.0)
 	audio.sfx_pop()
 
 	var star := int(target["star"])
-	var xp_need := int(target.get("xp_next", 30))
+	var xp_need := int(target.get("xp_next", 20 if star == 2 else 10))
 	if int(target["xp"]) >= xp_need:
 		if star == 1:
 			target["xp"] = int(target["xp"]) - xp_need
@@ -1001,6 +1004,7 @@ func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
 				if battle_board.board_units.has(target):
 					battle_board.spawn_damage_popup(tpos + Vector3(0, 0.3, 0), "★ 초월 +%d!" % int(target["overfeed"]), Color("#ffd93d"), true)
 				hud.show_caption("★ %s 초월 +%d! 전 스탯 +12%%!" % [str(target["name"]), int(target["overfeed"])])
+	battle_board.rebuild_unit_meshes()
 
 func _inherit_imprints(target: Dictionary, sac: Dictionary) -> String:
 	return UnitOps.inherit_imprints(target, sac)
@@ -1021,12 +1025,15 @@ func _absorb_sacrifice(target: Dictionary, sac: Dictionary) -> bool:
 		target["max_hp"] = int(target["max_hp"]) + 45
 		target["hp"] = int(target["max_hp"])
 		target["dps"] = int(target["dps"]) + 4
-	var same_fam := str(target.get("family", "")) == str(sac.get("family", ""))
-	var base_xp := 35 if int(sac["star"]) >= 2 else (15 if same_fam else 10)
+	var base_fold := UnitOps.calc_base_fold_value(target, sac)
+	var real_fold := UnitOps.calc_xp_gain(target, base_fold, cores)
+	var trait_msg := UnitOps.apply_fold_growth(target, sac, real_fold)
 	var imp_msg := _inherit_imprints(target, sac)
-	_grant_xp_and_check_evo(target, base_xp)
-	var extra := (" · " + imp_msg) if imp_msg != "" else ""
-	hud.show_caption("[흡수] %s이(가) %s 흡수! (+%d XP%s)" % [str(target["name"]), str(sac["name"]), base_xp, extra])
+	_grant_xp_and_check_evo(target, base_fold)
+	var extra := (" · " + trait_msg) if trait_msg != "" else ""
+	if imp_msg != "":
+		extra += " · " + imp_msg
+	hud.show_caption("[덧접기] %s + %s (+%d겹%s)" % [str(target["name"]), str(sac["name"]), real_fold, extra])
 	return true
 
 func _on_absorb_all_pressed(target_uid: int) -> void:
@@ -1052,14 +1059,16 @@ func _on_absorb_all_pressed(target_uid: int) -> void:
 			target["max_hp"] = int(target["max_hp"]) + 45
 			target["hp"] = int(target["max_hp"])
 			target["dps"] = int(target["dps"]) + 4
-		var same_fam := str(target.get("family", "")) == str(s.get("family", ""))
-		total_xp += 15 if same_fam else 10
+		var bf := UnitOps.calc_base_fold_value(target, s)
+		var rf := UnitOps.calc_xp_gain(target, bf, cores)
+		UnitOps.apply_fold_growth(target, s, rf)
+		total_xp += bf
 		var im := _inherit_imprints(target, s)
 		if im != "":
 			last_imp = im
 	_grant_xp_and_check_evo(target, total_xp)
 	var extra := (" · " + last_imp) if last_imp != "" else ""
-	hud.show_caption("[일괄] 1성 %d기 일괄 흡수! (+%d XP%s)" % [sacs.size(), total_xp, extra])
+	hud.show_caption("[일괄 덧접기] 1성 %d기 합침! (+%d겹%s)" % [sacs.size(), UnitOps.calc_xp_gain(target, total_xp, cores), extra])
 	_refresh_hud()
 
 func _open_evolution_modal(target: Dictionary, next_star: int) -> void:
@@ -1339,8 +1348,11 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 			var im_msg := _inherit_imprints(existing, {"imprints": [bonus_imp]})
 			if im_msg != "":
 				hud.show_caption("[연금] 연금술 공방 발동! %s" % im_msg)
-		_grant_xp_and_check_evo(existing, 6)
-		hud.show_caption("[덧대기] %s에게 %s!" % [existing["name"], GameData.JUNK_TYPES[jk]["stat_text"]])
+		if relics.has("sawdust"):
+			existing["max_hp"] = int(existing["max_hp"]) + 35
+			existing["hp"] = existing["max_hp"]
+			existing["dps"] = int(existing["dps"]) + 3
+		hud.show_caption("[보강] %s에게 %s!" % [existing["name"], GameData.JUNK_TYPES[jk]["stat_text"]])
 		_refresh_hud()
 		return
 

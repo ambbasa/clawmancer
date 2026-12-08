@@ -42,7 +42,7 @@ static func create_unit(uid: int, unit_id: String, star: int = 1) -> Dictionary:
 		"crit_chance": crit_ch, "crit_mult": crit_m, "lifesteal": lifesteal,
 		"cdr": cdr, "start_shield": start_sh,
 		"random_stats": rstats, "imprints": [imp], "items": [],
-		"xp": 0, "xp_next": 80 if star == 2 else 30, "locked": false,
+		"xp": 0, "xp_next": 20 if star == 2 else 10, "fold_total": 0, "same_folds": 0, "fold_patches": [], "locked": false,
 		"col": -1, "row": -1, "x": 2.2, "z": 0.0, "home_x": 2.2, "home_z": 0.0,
 		"atk_t": 0.0, "skill_t": float(d["cd"]) * 0.5,
 		"shield": 0, "taunt_t": 0.0, "sealed_t": 0.0, "buff_t": 0.0,
@@ -124,7 +124,7 @@ static func apply_evolution(target: Dictionary, choice_id: String) -> void:
 		target["tags"] = cd["tags"]
 		target["skill"] = str(cd["skill"])
 		target["star"] = 2
-		target["xp_next"] = 80
+		target["xp_next"] = 20
 		target["max_hp"] = int(round(float(target["max_hp"]) * float(cd.get("hp_mult", 2.2))))
 		target["hp"] = target["max_hp"]
 		target["dps"] = int(round(float(target["dps"]) * float(cd.get("dps_mult", 2.2))))
@@ -134,7 +134,7 @@ static func apply_evolution(target: Dictionary, choice_id: String) -> void:
 		target["tier3_id"] = choice_id
 		target["name"] = str(td["name"])
 		target["star"] = 3
-		target["xp_next"] = 50
+		target["xp_next"] = 10
 		target["max_hp"] = int(round(float(target["max_hp"]) * float(td.get("hp_mult", 2.3))))
 		target["hp"] = target["max_hp"]
 		target["dps"] = int(round(float(target["dps"]) * float(td.get("dps_mult", 2.3))))
@@ -143,3 +143,81 @@ static func apply_evolution(target: Dictionary, choice_id: String) -> void:
 		target["atk_spd"] = float(target.get("atk_spd", 1.0)) + float(td.get("aspd_bonus", 0.0))
 		target["armor"] = int(target.get("armor", 0)) + int(td.get("armor_bonus", 0))
 		target["pop_angle"] = -PI * 0.5
+
+
+const FAMILY_FOLD_TRAITS: Dictionary = {
+	"warrior":  {"color": "#c89f72", "label": "방어+%d HP+%d", "armor": 2, "hp": 25},
+	"archer":   {"color": "#3a9d78", "label": "공속+%d%%",      "aspd": 0.03},
+	"spearman": {"color": "#4a78a8", "label": "치명+%d%%",      "crit": 0.02},
+	"mage":     {"color": "#6b4c9a", "label": "쿨감+%d%%",      "cdr": 0.02},
+	"cavalry":  {"color": "#f4b942", "label": "실드+%d",        "shield": 35},
+	"duelist":  {"color": "#2ec4b6", "label": "치피+%d%% 흡혈+%d%%", "crit_dmg": 0.06, "lifesteal": 0.01},
+}
+
+static func calc_base_fold_value(target: Dictionary, sac: Dictionary) -> int:
+	var same_fam := str(target.get("family", "")) == str(sac.get("family", ""))
+	if int(sac.get("star", 1)) >= 2:
+		return 8 if same_fam else 6
+	return 2 if same_fam else 1
+
+static func apply_fold_growth(target: Dictionary, sac: Dictionary, fold_gain: int) -> String:
+	var same_fam := str(target.get("family", "")) == str(sac.get("family", ""))
+	var sac_fam := str(sac.get("family", "warrior"))
+	# 1) Common per-fold stat growth: +4% HP & +4% DPS per fold gained
+	var mult := 1.0 + 0.04 * float(fold_gain)
+	target["max_hp"] = int(round(float(target["max_hp"]) * mult))
+	target["hp"] = int(target["max_hp"])
+	target["dps"] = maxi(int(target["dps"]) + fold_gain, int(round(float(target["dps"]) * mult)))
+	target["fold_total"] = int(target.get("fold_total", 0)) + fold_gain
+
+	# 2) Record visual paper patch color (keep up to 4 recent sacrifice colors)
+	var patches: Array = target.get("fold_patches", [])
+	var tr: Dictionary = FAMILY_FOLD_TRAITS.get(sac_fam, FAMILY_FOLD_TRAITS["warrior"])
+	patches.append(str(tr.get("color", "#f4b942")))
+	if patches.size() > 4:
+		patches = patches.slice(patches.size() - 4)
+	target["fold_patches"] = patches
+
+	# 3) Family-specific paper trait absorption (1.5x when same family!)
+	var tmult := 1.5 if same_fam else 1.0
+	var trait_msg := ""
+	match sac_fam:
+		"warrior":
+			var a_add := maxi(1, int(round(float(tr["armor"]) * tmult)))
+			var h_add := int(round(float(tr["hp"]) * tmult))
+			target["armor"] = int(target.get("armor", 0)) + a_add
+			target["max_hp"] = int(target["max_hp"]) + h_add
+			target["hp"] = int(target["max_hp"])
+			trait_msg = "방어+%d HP+%d" % [a_add, h_add]
+		"archer":
+			var s_add := float(tr["aspd"]) * tmult
+			target["atk_spd"] = float(target.get("atk_spd", 1.0)) + s_add
+			trait_msg = "공속+%d%%" % int(round(s_add * 100.0))
+		"spearman":
+			var c_add := float(tr["crit"]) * tmult
+			target["crit_chance"] = minf(0.85, float(target.get("crit_chance", 0.10)) + c_add)
+			trait_msg = "치명+%d%%" % int(round(c_add * 100.0))
+		"mage":
+			var cd_add := float(tr["cdr"]) * tmult
+			target["cdr"] = minf(0.55, float(target.get("cdr", 0.0)) + cd_add)
+			trait_msg = "쿨감+%d%%" % int(round(cd_add * 100.0))
+		"cavalry":
+			var sh_add := int(round(float(tr["shield"]) * tmult))
+			target["start_shield"] = int(target.get("start_shield", 0)) + sh_add
+			trait_msg = "실드+%d" % sh_add
+		"duelist":
+			var cdm := float(tr["crit_dmg"]) * tmult
+			var ls := float(tr["lifesteal"]) * tmult
+			target["crit_mult"] = float(target.get("crit_mult", 1.55)) + cdm
+			target["lifesteal"] = minf(0.45, float(target.get("lifesteal", 0.0)) + ls)
+			trait_msg = "치피+%d%% 흡혈+%d%%" % [int(round(cdm * 100.0)), int(round(ls * 100.0))]
+
+	# 4) Same-family resonance milestone every 3 same-family folds
+	if same_fam:
+		var sf := int(target.get("same_folds", 0)) + 1
+		target["same_folds"] = sf
+		if sf % 3 == 0:
+			target["atk_spd"] = float(target.get("atk_spd", 1.0)) + 0.05
+			target["crit_chance"] = minf(0.85, float(target.get("crit_chance", 0.10)) + 0.03)
+			trait_msg += " · 동종공명!"
+	return trait_msg
