@@ -24,6 +24,8 @@ signal core_chosen(core_id: String)
 signal item_equip_pressed(item_idx: int)
 signal shop_freeze_toggled(item_idx: int)
 signal shop_reroll_pressed()
+signal drop_claw_pressed()
+signal side_view_pressed()
 
 const COL_CREAM := Color("#f5ecd9")
 const COL_KRAFT := Color("#e7d7ba")
@@ -94,6 +96,11 @@ var core_choices_box: VBoxContainer
 var _caption_panel: PanelContainer
 var _boss_panel: PanelContainer
 var _caption_t := 0.0
+var touch_bar: HBoxContainer
+var joy_pad: PanelContainer
+var joy_knob: PanelContainer
+var joy_vec := Vector2.ZERO
+var _joy_touch_idx := -1
 
 func _ready() -> void:
 	_build_ui()
@@ -213,8 +220,59 @@ func _build_ui() -> void:
 	hint_p.offset_left = 10
 	hint_p.offset_top = -34
 	add_child(hint_p)
-	var hint := _make_ink_label("마우스 이동·클릭으로 바로 뽑기 (WASD·Space 병행) | 측면뷰: Q/E·우클릭 | 흔들기: R", COL_INK_MUTED)
+	var hint := _make_ink_label("PC: 마우스·WASD·Space | 모바일: 통 드래그 조준·탭 하강 또는 아래 패드 사용", COL_INK_MUTED)
 	hint_p.add_child(hint)
+
+	# 4b. Papercraft Mobile Touch Arcade Controls (Joystick Pad + Big Yellow DROP + Side View)
+	touch_bar = HBoxContainer.new()
+	touch_bar.add_theme_constant_override("separation", 12)
+	touch_bar.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	touch_bar.offset_left = 14
+	touch_bar.offset_top = -152
+	touch_bar.offset_bottom = -42
+	touch_bar.offset_right = 330
+	add_child(touch_bar)
+
+	# Circular Papercraft Analog Joypad (108x108)
+	joy_pad = PanelContainer.new()
+	joy_pad.custom_minimum_size = Vector2(108, 108)
+	joy_pad.add_theme_stylebox_override("panel", _style_paper(Color(0.95, 0.91, 0.82, 0.92), COL_BORDER, 54, 0, 4))
+	joy_pad.mouse_filter = Control.MOUSE_FILTER_STOP
+	joy_pad.gui_input.connect(_on_joy_pad_gui_input)
+	touch_bar.add_child(joy_pad)
+
+	var joy_lbl := _make_ink_label("🕹️\n이동", COL_INK_MUTED)
+	joy_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	joy_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	joy_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joy_pad.add_child(joy_lbl)
+
+	joy_knob = PanelContainer.new()
+	joy_knob.custom_minimum_size = Vector2(40, 40)
+	joy_knob.size = Vector2(40, 40)
+	joy_knob.position = Vector2(34, 34)
+	joy_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joy_knob.add_theme_stylebox_override("panel", _style_paper(COL_RED, COL_BORDER, 20, 0, 2))
+	joy_pad.add_child(joy_knob)
+
+	# Big Yellow Papercraft DROP Button + Side View Button
+	var tcol := VBoxContainer.new()
+	tcol.add_theme_constant_override("separation", 6)
+	touch_bar.add_child(tcol)
+
+	var btn_drop := Button.new()
+	btn_drop.text = "⬇ 집게 내리기"
+	btn_drop.custom_minimum_size = Vector2(150, 56)
+	_style_btn(btn_drop, Color("#f4c95d"), COL_INK, COL_BORDER)
+	btn_drop.pressed.connect(func(): drop_claw_pressed.emit())
+	tcol.add_child(btn_drop)
+
+	var btn_side := Button.new()
+	btn_side.text = "👁️ 정면↔측면"
+	btn_side.custom_minimum_size = Vector2(150, 42)
+	_style_btn(btn_side, Color("#d8ecf0"), COL_INK, COL_TEAL)
+	btn_side.pressed.connect(func(): side_view_pressed.emit())
+	tcol.add_child(btn_side)
 
 	# 5. Right Kraft Clipboard Side Panel (Scrollable so nothing ever overflows!)
 	var side := PanelContainer.new()
@@ -476,6 +534,39 @@ func show_core_choices(choices: Array[Dictionary]) -> void:
 func hide_core_choices() -> void:
 	core_overlay.visible = false
 
+func _update_joy_from_local(local_pos: Vector2) -> void:
+	var center := joy_pad.size * 0.5
+	var delta := local_pos - center
+	var max_r := 36.0
+	if delta.length() > max_r:
+		delta = delta.normalized() * max_r
+	joy_vec = delta / max_r
+	joy_knob.position = center + delta - joy_knob.size * 0.5
+
+func _reset_joy() -> void:
+	joy_vec = Vector2.ZERO
+	_joy_touch_idx = -1
+	if joy_knob != null and joy_pad != null:
+		joy_knob.position = joy_pad.size * 0.5 - joy_knob.size * 0.5
+
+func _on_joy_pad_gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_joy_touch_idx = event.index
+			_update_joy_from_local(event.position)
+		elif event.index == _joy_touch_idx:
+			_reset_joy()
+	elif event is InputEventScreenDrag and event.index == _joy_touch_idx:
+		_update_joy_from_local(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_joy_touch_idx = 99
+			_update_joy_from_local(event.position)
+		else:
+			_reset_joy()
+	elif event is InputEventMouseMotion and _joy_touch_idx == 99:
+		_update_joy_from_local(event.position)
+
 func show_caption(msg: String) -> void:
 	lbl_caption.text = msg
 	_caption_panel.visible = true
@@ -508,7 +599,12 @@ func refresh(state: Dictionary) -> void:
 		lbl_grabs.text = "⏱️ 무제한 스피드 뽑기"
 
 	var ph: String = state["phase"]
-	claw_box.visible = (ph == "claw" or ph == "emergency_claw")
+	var is_claw_ph := (ph == "claw" or ph == "emergency_claw")
+	claw_box.visible = is_claw_ph
+	if touch_bar != null:
+		touch_bar.visible = is_claw_ph
+	if not is_claw_ph:
+		_reset_joy()
 	deploy_box.visible = (ph == "deploy")
 	battle_box.visible = (ph == "battle")
 	btn_shake.disabled = bool(state.get("tilt_locked", false)) or ph == "emergency_claw"

@@ -55,6 +55,10 @@ var cam_parallax_yaw := 0.0
 var cam_parallax_pitch := 0.0
 var dragging_cam := false
 var dragging_unit_uid := -1
+var _claw_press_active := false
+var _claw_press_start := Vector2.ZERO
+var _claw_dragged := false
+var _claw_touch_pos := Vector2.ZERO
 
 # Game-feel state (trauma-based shake, overlap-safe hit-stop, accessibility toggles)
 var cam_trauma := 0.0
@@ -286,6 +290,8 @@ func _setup_nodes() -> void:
 	hud.item_equip_pressed.connect(_on_item_equip_pressed)
 	hud.shop_freeze_toggled.connect(_on_shop_freeze_toggled)
 	hud.shop_reroll_pressed.connect(_on_shop_reroll)
+	hud.drop_claw_pressed.connect(_on_drop_claw_btn)
+	hud.side_view_pressed.connect(_on_side_view_btn)
 	add_child(hud)
 
 func _get_claw_torque() -> float:
@@ -1084,6 +1090,18 @@ func _toggle_mute() -> void:
 	audio.muted = not audio.muted
 	hud.btn_mute.text = "🔇 음소거" if audio.muted else "🔊 소리"
 
+func _on_drop_claw_btn() -> void:
+	var in_claw := (phase == "claw" or phase == "emergency_claw")
+	if in_claw and tilt_lock_timer <= 0.0 and not overtime_active:
+		if claw_rig.request_drop_or_brake():
+			audio.sfx_joystick_click()
+
+func _on_side_view_btn() -> void:
+	var in_claw := (phase == "claw" or phase == "emergency_claw")
+	if in_claw:
+		cam_side_view = not cam_side_view
+		audio.sfx_joystick_click()
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
 		var in_claw := (phase == "claw" or phase == "emergency_claw")
@@ -1123,11 +1141,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				if in_claw:
 					var m_hit := _raycast_claw_bin_plane(event.position)
 					if bool(m_hit["inside"]) and tilt_lock_timer <= 0.0 and not overtime_active:
-						if claw_rig.request_drop_or_brake():
-							audio.sfx_joystick_click()
+						_claw_press_active = true
+						_claw_press_start = event.position
+						_claw_touch_pos = event.position
+						_claw_dragged = false
 				elif phase == "deploy" or phase == "battle":
 					_try_raycast_deploy(event.position)
 			else:
+				if _claw_press_active:
+					_claw_press_active = false
+					if in_claw and not _claw_dragged and tilt_lock_timer <= 0.0 and not overtime_active:
+						if claw_rig.request_drop_or_brake():
+							audio.sfx_joystick_click()
 				if dragging_unit_uid != -1:
 					var du := _find_unit_by_uid(dragging_unit_uid)
 					if not du.is_empty():
@@ -1136,6 +1161,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					dragging_unit_uid = -1
 					battle_board.set_drop_preview(false)
 	elif event is InputEventMouseMotion:
+		if _claw_press_active:
+			_claw_touch_pos = event.position
+			if event.position.distance_to(_claw_press_start) > 16.0:
+				_claw_dragged = true
 		if dragging_cam:
 			cam_yaw = clampf(cam_yaw - event.relative.x * 0.006, -0.85, 0.85)
 			cam_pitch = clampf(cam_pitch + event.relative.y * 0.005, 0.20, 1.20)
@@ -1266,6 +1295,9 @@ func _physics_process(delta: float) -> void:
 
 		var raw_x := (1.0 if (Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) else 0.0) - (1.0 if (Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) else 0.0)
 		var raw_z := (1.0 if (Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) else 0.0) - (1.0 if (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) else 0.0)
+		if hud.joy_vec.length() > 0.08:
+			raw_x = clampf(raw_x + hud.joy_vec.x, -1.0, 1.0)
+			raw_z = clampf(raw_z + hud.joy_vec.y, -1.0, 1.0)
 		var raw_dir := Vector2(raw_x, raw_z)
 		if tilt_lock_timer <= 0.0 and raw_dir != Vector2.ZERO and _was_moving_dir == Vector2.ZERO and claw_rig.claw_state == "idle":
 			audio.sfx_joystick_click()
@@ -1283,7 +1315,8 @@ func _physics_process(delta: float) -> void:
 			move_dir = Vector2(world_v.x, world_v.z).normalized() * minf(1.0, raw_dir.length())
 
 		var fine := mods.has("fine_gear") and Input.is_key_pressed(KEY_SHIFT)
-		var m_aim := _raycast_claw_bin_plane(get_viewport().get_mouse_position())
+		var aim_screen := _claw_touch_pos if _claw_press_active else get_viewport().get_mouse_position()
+		var m_aim := _raycast_claw_bin_plane(aim_screen)
 		var use_mouse := (tilt_lock_timer <= 0.0 and not overtime_active and raw_dir == Vector2.ZERO and bool(m_aim["inside"]))
 		claw_rig.step_claw(delta, move_dir, fine, use_mouse, m_aim["local_xz"])
 		audio.set_motor_state(claw_rig.current_move_ratio, claw_rig.current_winch_ratio)
