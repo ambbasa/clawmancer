@@ -390,14 +390,28 @@ func _build_claw_assembly() -> void:
 	hub_col.shape = hub_sh
 	claw_hub.add_child(hub_col)
 
-	var hub_mi := MeshInstance3D.new()
-	var hub_mesh := CylinderMesh.new()
-	hub_mesh.top_radius = 0.125
-	hub_mesh.bottom_radius = 0.145
-	hub_mesh.height = 0.16
-	hub_mi.mesh = hub_mesh
-	hub_mi.material_override = _make_std_mat(Color("#f4ece1"), 0.35, 0.45)
-	claw_hub.add_child(hub_mi)
+	# Handcrafted Riveted Brass Papercraft Gear Hub Cutout (matches marquee emblem!)
+	var hub_tex := PixelHeroArt.get_claw_asset("claw_hub")
+	if hub_tex != null:
+		var hub_sp := Sprite3D.new()
+		hub_sp.texture = hub_tex
+		hub_sp.pixel_size = 0.44 / maxf(64.0, float(hub_tex.get_height()))
+		hub_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		hub_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		hub_sp.shaded = false
+		hub_sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		hub_sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		hub_sp.position = Vector3(0.0, 0.05, 0.0)
+		claw_hub.add_child(hub_sp)
+	else:
+		var hub_mi := MeshInstance3D.new()
+		var hub_mesh := CylinderMesh.new()
+		hub_mesh.top_radius = 0.125
+		hub_mesh.bottom_radius = 0.145
+		hub_mesh.height = 0.16
+		hub_mi.mesh = hub_mesh
+		hub_mi.material_override = _make_std_mat(Color("#d9a959"), 0.85, 0.0)
+		claw_hub.add_child(hub_mi)
 	cabinet_visual.add_child(claw_hub)
 
 	rubber_mat_phys = PhysicsMaterial.new()
@@ -438,15 +452,7 @@ func _build_claw_assembly() -> void:
 		upper_col.rotation.z = deg_to_rad(38.0)
 		prong.add_child(upper_col)
 
-		var upper_mi := MeshInstance3D.new()
-		var upper_bm := BoxMesh.new()
-		upper_bm.size = upper_sh.size
-		upper_mi.mesh = upper_bm
-		upper_mi.material_override = metal_mat
-		upper_mi.transform = upper_col.transform
-		prong.add_child(upper_mi)
-
-		# 2. Lower inward hook
+		# 2. Lower inward hook (physics collider preserved!)
 		var lower_col := CollisionShape3D.new()
 		var lower_sh := BoxShape3D.new()
 		lower_sh.size = Vector3(0.048, 0.30, 0.052)
@@ -455,15 +461,38 @@ func _build_claw_assembly() -> void:
 		lower_col.rotation.z = deg_to_rad(-28.0)
 		prong.add_child(lower_col)
 
-		var lower_mi := MeshInstance3D.new()
-		var lower_bm := BoxMesh.new()
-		lower_bm.size = lower_sh.size
-		lower_mi.mesh = lower_bm
-		lower_mi.material_override = metal_mat
-		lower_mi.transform = lower_col.transform
-		prong.add_child(lower_mi)
+		# Handcrafted Riveted Brass Papercraft Prong Cutout (double-layered cardboard thickness!)
+		var prong_tex := PixelHeroArt.get_claw_asset("claw_prong")
+		if prong_tex != null:
+			var p_px := 0.66 / maxf(64.0, float(prong_tex.get_height()))
+			for z_off: float in [-0.013, 0.013]:
+				var psp := Sprite3D.new()
+				psp.texture = prong_tex
+				psp.pixel_size = p_px
+				psp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+				psp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+				psp.shaded = false
+				psp.double_sided = true
+				psp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				psp.position = Vector3(0.115, -0.295, z_off)
+				prong.add_child(psp)
+		else:
+			var upper_mi := MeshInstance3D.new()
+			var upper_bm := BoxMesh.new()
+			upper_bm.size = upper_sh.size
+			upper_mi.mesh = upper_bm
+			upper_mi.material_override = metal_mat
+			upper_mi.transform = upper_col.transform
+			prong.add_child(upper_mi)
+			var lower_mi := MeshInstance3D.new()
+			var lower_bm := BoxMesh.new()
+			lower_bm.size = lower_sh.size
+			lower_mi.mesh = lower_bm
+			lower_mi.material_override = metal_mat
+			lower_mi.transform = lower_col.transform
+			prong.add_child(lower_mi)
 
-		# 3. Rubber Thimble Grip Tip
+		# 3. Rubber Thimble Grip Tip (visible only when rubber mod is equipped!)
 		var tip_col := CollisionShape3D.new()
 		var tip_sh := SphereShape3D.new()
 		tip_sh.radius = 0.048
@@ -473,11 +502,11 @@ func _build_claw_assembly() -> void:
 
 		var tip_mi := MeshInstance3D.new()
 		var tip_sm := SphereMesh.new()
-		tip_sm.radius = 0.042
-		tip_sm.height = 0.084
+		tip_sm.radius = 0.036
+		tip_sm.height = 0.072
 		tip_mi.mesh = tip_sm
-		tip_mi.material_override = rubber_tip_mat if has_rubber else stock_tip_mat
-		tip_mi.scale = Vector3.ONE * (1.22 if has_rubber else 1.0)
+		tip_mi.material_override = rubber_tip_mat
+		tip_mi.visible = has_rubber
 		tip_mi.position = tip_col.position
 		prong.add_child(tip_mi)
 		tip_meshes.append(tip_mi)
@@ -537,8 +566,8 @@ func set_claw_config(cfg: Dictionary) -> void:
 	if rubber_mat_phys:
 		rubber_mat_phys.friction = rubber_friction
 	for tm in tip_meshes:
-		tm.material_override = rubber_tip_mat if has_rubber else stock_tip_mat
-		tm.scale = Vector3.ONE * (1.22 if has_rubber else 1.0)
+		tm.material_override = rubber_tip_mat
+		tm.visible = has_rubber
 	for i in range(hook_cols.size()):
 		hook_cols[i].disabled = not has_l_hook
 		hook_meshes[i].visible = has_l_hook

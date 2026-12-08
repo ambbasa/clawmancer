@@ -100,7 +100,7 @@ var lbl_wave_rule: Label
 var dps_panel: PanelContainer
 var dps_list: VBoxContainer
 var touch_bar: HBoxContainer
-var joy_pad: PanelContainer
+var joy_pad: Panel
 var joy_knob: PanelContainer
 var joy_vec := Vector2.ZERO
 var _joy_touch_idx := -1
@@ -237,7 +237,7 @@ func _build_ui() -> void:
 	add_child(touch_bar)
 
 	# Circular Papercraft Analog Joypad (108x108)
-	joy_pad = PanelContainer.new()
+	joy_pad = Panel.new()
 	joy_pad.custom_minimum_size = Vector2(108, 108)
 	joy_pad.add_theme_stylebox_override("panel", _style_paper(Color(0.95, 0.91, 0.82, 0.92), COL_BORDER, 54, 0, 4))
 	joy_pad.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -247,6 +247,7 @@ func _build_ui() -> void:
 	var joy_lbl := _make_ink_label("🕹️\n이동", COL_INK_MUTED)
 	joy_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	joy_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	joy_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	joy_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	joy_pad.add_child(joy_lbl)
 

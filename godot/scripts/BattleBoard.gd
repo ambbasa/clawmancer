@@ -747,6 +747,8 @@ func _init_anim_fields(ent: Dictionary, idle_frames: Array[Texture2D], atk_frame
 	ent["kb_x"] = 0.0
 	ent["sq_scale"] = Vector3.ONE
 	ent["hop_y"] = 0.0
+	ent["walk_phase"] = randf() * TAU
+	ent["is_walking"] = false
 
 func _trigger_attack_anim(ent: Dictionary, lunge_scale: Vector3 = Vector3(1.22, 0.82, 1.0)) -> void:
 	ent["anim_state"] = "attack"
@@ -769,7 +771,7 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 	var state: String = str(ent.get("anim_state", "idle"))
 	var frames: Array = ent.get("attack_frames", []) if state == "attack" else ent.get("idle_frames", [])
 	if not frames.is_empty():
-		var fps := 10.5 if state == "attack" else 4.2
+		var fps := 10.5 if state == "attack" else (6.8 if bool(ent.get("is_walking", false)) else 3.2)
 		ent["anim_t"] = float(ent.get("anim_t", 0.0)) + real_dt * fps
 		var idx := int(floor(float(ent["anim_t"])))
 		if state == "attack" and idx >= frames.size():
@@ -812,9 +814,28 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 		if absf(kbx) < 0.004:
 			kbx = 0.0
 		ent["kb_x"] = kbx
+	# Grounded papercraft miniature walking gait (left-right stride rock + tiny heel-toe bob + hip pivot!)
+	var walking := bool(ent.get("is_walking", false))
+	var w_bob := 0.0
+	if walking:
+		var wp := float(ent.get("walk_phase", 0.0))
+		w_bob = absf(sin(wp)) * 0.026
+		var target_roll := sin(wp) * 0.14
+		var target_yaw := sin(wp) * 0.11
+		var target_pitch := -0.055 + cos(wp * 2.0) * 0.025
+		hinge.rotation.z = lerpf(hinge.rotation.z, target_roll, clampf(16.0 * real_dt, 0.0, 1.0))
+		hinge.rotation.y = lerpf(hinge.rotation.y, target_yaw, clampf(14.0 * real_dt, 0.0, 1.0))
+		if float(ent.get("pop_angle", 0.0)) > -0.05:
+			hinge.rotation.x = lerpf(hinge.rotation.x, target_pitch, clampf(12.0 * real_dt, 0.0, 1.0))
+	else:
+		hinge.rotation.z = lerpf(hinge.rotation.z, 0.0, clampf(11.0 * real_dt, 0.0, 1.0))
+		hinge.rotation.y = lerpf(hinge.rotation.y, 0.0, clampf(11.0 * real_dt, 0.0, 1.0))
+		if float(ent.get("pop_angle", 0.0)) > -0.05 and float(ent.get("sealed_t", 0.0)) <= 0.0:
+			hinge.rotation.x = lerpf(hinge.rotation.x, 0.0, clampf(11.0 * real_dt, 0.0, 1.0))
+
 	node.position.x = base_x + kbx
 	node.position.z = base_z
-	node.position.y = 0.27 + float(ent.get("hop_y", 0.0))
+	node.position.y = 0.27 + w_bob
 
 func rebuild_unit_meshes() -> void:
 	# Keep existing unit nodes if id & star unchanged (prevents Web/WASM freeze on deploy!)
@@ -849,6 +870,7 @@ func rebuild_unit_meshes() -> void:
 
 func return_units_home() -> void:
 	for u: Dictionary in board_units:
+		u["is_walking"] = false
 		u["x"] = float(u.get("home_x", u["x"]))
 		u["z"] = float(u.get("home_z", u["z"]))
 		u["hop_y"] = 0.0
@@ -945,8 +967,8 @@ func step_visuals(delta: float) -> void:
 		if is_instance_valid(node):
 			u["pop_angle"] = lerpf(float(u["pop_angle"]), 0.0, clampf(11.0 * real_dt, 0.0, 1.0))
 			var hinge: Node3D = node.get_node("Hinge")
-			hinge.rotation.x = float(u["pop_angle"])
-			hinge.rotation.z = lerpf(hinge.rotation.z, 0.0, clampf(10.0 * real_dt, 0.0, 1.0))
+			if absf(float(u["pop_angle"])) > 0.02:
+				hinge.rotation.x = float(u["pop_angle"])
 			_update_entity_visual(u, real_dt, float(u["x"]), float(u["z"]))
 
 	for e in enemies:
@@ -1193,26 +1215,22 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 				nearest_e = e
 
 		var tgt: Dictionary = {}
+		u["is_walking"] = false
 		if not nearest_e.is_empty():
 			if nearest_d <= float(u["range"]) + 0.35:
 				tgt = nearest_e
-				u["hop_y"] = lerpf(float(u.get("hop_y", 0.0)), 0.0, clampf(12.0 * dt, 0.0, 1.0))
 			elif float(u["range"]) <= 2.35:
-				# Melee / Flanker papercraft hero hops toward target across the 11m cutting mat!
+				# Grounded papercraft marching stride toward target across the 11m cutting mat!
 				var dir := Vector2(float(nearest_e["x"]) - float(u["x"]), float(nearest_e["z"]) - float(u["z"])).normalized()
 				if fam == "cavalry" and nearest_d > 2.4:
 					var flank_sign := -1.0 if float(u["z"]) < 0.0 else 1.0
 					dir = (dir + Vector2(0.0, flank_sign * 0.42)).normalized()
-				var hop_spd := 2.25 if fam == "cavalry" else (2.10 if fam == "duelist" else 1.38)
-				var step_pos := clamp_battle_pos(Vector2(float(u["x"]), float(u["z"])) + dir * hop_spd * dt)
+				var walk_spd := 2.25 if fam == "cavalry" else (2.10 if fam == "duelist" else 1.38)
+				var step_pos := clamp_battle_pos(Vector2(float(u["x"]), float(u["z"])) + dir * walk_spd * dt)
 				u["x"] = step_pos.x
 				u["z"] = step_pos.y
-				u["hop_phase"] = float(u.get("hop_phase", 0.0)) + dt * (14.0 if is_flanker else 11.0)
-				u["hop_y"] = absf(sin(float(u["hop_phase"]))) * (0.19 if is_flanker else 0.14)
-			else:
-				u["hop_y"] = lerpf(float(u.get("hop_y", 0.0)), 0.0, clampf(12.0 * dt, 0.0, 1.0))
-		else:
-			u["hop_y"] = lerpf(float(u.get("hop_y", 0.0)), 0.0, clampf(12.0 * dt, 0.0, 1.0))
+				u["is_walking"] = true
+				u["walk_phase"] = float(u.get("walk_phase", 0.0)) + dt * (11.5 if is_flanker else 8.8)
 
 		# Check Magnet Clip Pad terrain buff (+25% attack speed)
 		var terrain_aspd := 1.0
@@ -1323,6 +1341,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			if d <= float(e["range"]) + 0.35 and d < min_d:
 				min_d = d
 				tgt_u = u
+		e["is_walking"] = false
 		if not tgt_u.is_empty():
 			e["atk_t"] -= dt * rush
 			if float(e["atk_t"]) <= 0.0:
@@ -1361,9 +1380,8 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 				e["z"] = clampf(float(e["z"]) + dir.y * move_spd * 0.72, ARENA_MIN_Z, ARENA_MAX_Z)
 			else:
 				e["x"] = float(e["x"]) - move_spd
-			e["wobble"] = float(e["wobble"]) + dt * 8.0
-			if is_instance_valid(e.get("node")):
-				e["node"].get_node("Hinge").rotation.z = sin(float(e["wobble"])) * 0.1
+			e["is_walking"] = true
+			e["walk_phase"] = float(e.get("walk_phase", 0.0)) + dt * (7.8 * maxf(0.7, float(e["spd"])))
 			if float(e["x"]) < -0.45:
 				if is_instance_valid(e.get("node")):
 					e["node"].queue_free()
@@ -1380,8 +1398,11 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			boss_emergency_claw.emit()
 			return
 		var stop_x := 7.4 if str(boss.get("boss_id", "")) == "shred_roller" else 7.8
+		boss["is_walking"] = false
 		if float(boss["x"]) > stop_x:
 			boss["x"] = float(boss["x"]) - float(boss["spd"]) * dt
+			boss["is_walking"] = true
+			boss["walk_phase"] = float(boss.get("walk_phase", 0.0)) + dt * 5.2
 
 		var is_roller := str(boss.get("boss_id", "")) == "shred_roller"
 		if float(boss.get("tell_t", 0.0)) > 0.0:
