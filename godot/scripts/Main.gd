@@ -51,6 +51,10 @@ var cam_pitch := 0.24
 var cam_dist := 5.6
 var cam_target_x := BIN_CX
 var cam_target_y := 1.55
+var cam_target_z := 0.0
+var battle_zoom_offset := 0.0
+var battle_pan := Vector2.ZERO
+var _dps_refresh_t := 0.0
 var cam_parallax_yaw := 0.0
 var cam_parallax_pitch := 0.0
 var dragging_cam := false
@@ -140,16 +144,16 @@ func _setup_world() -> void:
 	# Endless Printed Navy-Blue Papercraft Factory Floor (xikhar Law 6: ground runs past every frame edge!)
 	var table := MeshInstance3D.new()
 	var tm := PlaneMesh.new()
-	tm.size = Vector2(46.0, 36.0)
+	tm.size = Vector2(68.0, 52.0)
 	table.mesh = tm
 	var tmat := StandardMaterial3D.new()
 	tmat.albedo_texture = PixelHeroArt.get_factory_floor_texture()
-	tmat.uv1_scale = Vector3(14.0, 11.0, 1.0)
+	tmat.uv1_scale = Vector3(20.0, 15.0, 1.0)
 	tmat.roughness = 0.98
 	tmat.metallic = 0.0
 	tmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	table.material_override = tmat
-	table.position = Vector3(0.5, 0.0, 0.0)
+	table.position = Vector3(3.8, 0.0, 0.0)
 	sub_vp.add_child(table)
 
 	_build_workshop_backdrop()
@@ -198,49 +202,54 @@ func _build_workshop_backdrop() -> void:
 		root.add_child(sp)
 		factory.add_child(root)
 
-	# 1. Back Factory Skyline (Warehouses, Toy Machines, Truss Bridges — softly blurred by tilt-shift!)
-	spawn_prop.call("warehouse", Vector3(-4.8, 0.0, -4.4), 2.55)
-	spawn_prop.call("bridge", Vector3(-1.6, 0.0, -3.5), 2.10)
-	spawn_prop.call("warehouse", Vector3(1.8, 0.0, -4.6), 2.65)
-	spawn_prop.call("bridge", Vector3(4.8, 0.0, -3.6), 2.10)
-	spawn_prop.call("warehouse", Vector3(7.4, 0.0, -4.2), 2.45)
+	# 1. Back Factory Skyline (framing the Claw Machine & 11.0m x 6.8m Cutting Mat!)
+	spawn_prop.call("warehouse", Vector3(-5.2, 0.0, -5.6), 2.75)
+	spawn_prop.call("bridge", Vector3(-1.4, 0.0, -4.9), 2.25)
+	spawn_prop.call("warehouse", Vector3(2.4, 0.0, -6.1), 2.85)
+	spawn_prop.call("bridge", Vector3(6.2, 0.0, -5.4), 2.30)
+	spawn_prop.call("warehouse", Vector3(10.0, 0.0, -6.0), 2.80)
+	spawn_prop.call("warehouse", Vector3(13.6, 0.0, -5.0), 2.65)
 
-	# 2. Midground Factory Machinery & Cargo Clusters framing the Claw Machine & Cutting Mat
-	spawn_prop.call("machine", Vector3(-5.2, 0.0, -1.6), 1.85)
-	spawn_prop.call("crates", Vector3(-5.0, 0.0, 0.6), 1.25)
-	spawn_prop.call("signs", Vector3(-4.7, 0.0, 2.0), 0.95)
+	# 2. Midground Factory Machinery & Cargo Clusters outside mat perimeter
+	spawn_prop.call("machine", Vector3(-5.3, 0.0, -1.6), 1.90)
+	spawn_prop.call("crates", Vector3(-5.1, 0.0, 0.7), 1.30)
+	spawn_prop.call("signs", Vector3(-4.8, 0.0, 2.2), 0.98)
 
-	spawn_prop.call("machine", Vector3(-0.6, 0.0, -2.55), 1.60)
-	spawn_prop.call("crates", Vector3(0.85, 0.0, -2.35), 1.15)
-	spawn_prop.call("signs", Vector3(2.15, 0.0, -2.25), 0.88)
-	spawn_prop.call("crates", Vector3(3.45, 0.0, -2.40), 1.20)
-	spawn_prop.call("machine", Vector3(4.95, 0.0, -2.35), 1.65)
+	spawn_prop.call("machine", Vector3(0.4, 0.0, -4.45), 1.75)
+	spawn_prop.call("crates", Vector3(2.6, 0.0, -4.35), 1.25)
+	spawn_prop.call("signs", Vector3(4.8, 0.0, -4.25), 0.95)
+	spawn_prop.call("crates", Vector3(7.1, 0.0, -4.40), 1.30)
+	spawn_prop.call("machine", Vector3(9.4, 0.0, -4.45), 1.80)
 
-	spawn_prop.call("crates", Vector3(6.1, 0.0, -0.8), 1.30)
-	spawn_prop.call("signs", Vector3(5.8, 0.0, 1.35), 0.95)
-	spawn_prop.call("crates", Vector3(6.4, 0.0, 2.4), 1.25)
+	# Right perimeter past Enemy Entry Gates (X > 11.6)
+	spawn_prop.call("machine", Vector3(12.2, 0.0, -2.2), 1.75)
+	spawn_prop.call("crates", Vector3(12.0, 0.0, 0.2), 1.35)
+	spawn_prop.call("signs", Vector3(11.9, 0.0, 2.3), 1.00)
+	spawn_prop.call("crates", Vector3(12.6, 0.0, 3.8), 1.30)
 
-	# 3. Foreground Miniature Edge Props (sell the tilt-shift macro miniature scale!)
-	spawn_prop.call("crates", Vector3(-3.8, 0.0, 2.75), 1.15)
-	spawn_prop.call("signs", Vector3(-1.3, 0.0, 2.45), 0.85)
-	spawn_prop.call("crates", Vector3(1.4, 0.0, 2.65), 1.10)
-	spawn_prop.call("signs", Vector3(3.9, 0.0, 2.55), 0.90)
+	# 3. Foreground Miniature Edge Props (Z > 4.2, framing the tilt-shift macro lens!)
+	spawn_prop.call("crates", Vector3(-3.8, 0.0, 3.2), 1.15)
+	spawn_prop.call("signs", Vector3(-1.2, 0.0, 3.6), 0.90)
+	spawn_prop.call("crates", Vector3(1.8, 0.0, 4.45), 1.20)
+	spawn_prop.call("signs", Vector3(5.2, 0.0, 4.40), 0.95)
+	spawn_prop.call("crates", Vector3(8.6, 0.0, 4.50), 1.20)
 
-	# 4. Industrial Papercraft Streetlamps with focused warm light pools!
+	# 4. Industrial Papercraft Streetlamps with focused warm light pools around the large arena!
 	var lamp_spots: Array[Vector3] = [
 		Vector3(-4.5, 0.0, -2.6),
-		Vector3(-0.2, 0.0, -2.1),
-		Vector3(4.6, 0.0, -2.1),
-		Vector3(5.5, 0.0, 1.8),
+		Vector3(1.2, 0.0, -4.0),
+		Vector3(5.6, 0.0, -4.0),
+		Vector3(10.4, 0.0, -4.0),
+		Vector3(11.7, 0.0, 1.5),
 	]
 	for lp: Vector3 in lamp_spots:
-		spawn_prop.call("lamp", lp, 2.05)
+		spawn_prop.call("lamp", lp, 2.15)
 		var pl := OmniLight3D.new()
 		pl.light_color = Color("#ffd591")
 		pl.light_energy = 0.72
-		pl.omni_range = 4.2
-		pl.omni_attenuation = 1.7
-		pl.position = lp + Vector3(0.0, 2.0, 0.2)
+		pl.omni_range = 4.6
+		pl.omni_attenuation = 1.65
+		pl.position = lp + Vector3(0.0, 2.1, 0.2)
 		factory.add_child(pl)
 
 func _setup_nodes() -> void:
@@ -390,7 +399,8 @@ func _start_new_run() -> void:
 	var starter := _create_unit("warrior", 1)
 	inspected_uid = int(starter["uid"])
 	next_uid += 1
-	starter["x"] = 2.6; starter["z"] = 0.0; starter["home_x"] = 2.6; starter["home_z"] = 0.0
+	starter["x"] = 3.2; starter["z"] = 0.0; starter["home_x"] = 3.2; starter["home_z"] = 0.0
+	battle_zoom_offset = 0.0; battle_pan = Vector2.ZERO
 	battle_board.board_units.append(starter)
 	battle_board.rebuild_unit_meshes()
 	_start_claw_phase()
@@ -579,7 +589,10 @@ func _finish_claw_phase() -> void:
 		_refresh_hud()
 		return
 	phase = "deploy"
-	hud.show_caption("배치 페이즈 — 대기석 영웅 클릭 후 3×5 진열대 칸을 클릭하세요!")
+	battle_pan = Vector2.ZERO
+	battle_board.preview_wave(wave)
+	audio.sfx_pop()
+	hud.show_caption("📐 11m 대형 커팅매트 배치! 우측 진입 화살표를 보고 진형을 짜세요!")
 	_refresh_hud()
 
 func _get_synergy_counts() -> Dictionary:
@@ -616,17 +629,21 @@ func _on_shop_damaged(dmg: int) -> void:
 		phase = "gameover"
 		hud.show_end(false, wave)
 
-func _on_wave_cleared(is_final_boss: bool) -> void:
-	if is_final_boss:
+func _on_wave_cleared(is_boss_wave: bool) -> void:
+	hud.update_dps_meter(battle_board.get_dps_report())
+	if wave >= GameData.WAVES.size():
 		phase = "victory"
 		hud.show_end(true, wave)
 		return
 	var interest := mini(10, int(coins / 10) * 2) if cores.has("golden_gear") else 0
-	coins += 25 + 5 * wave + interest
+	var boss_bonus := 35 if is_boss_wave else 0
+	coins += 25 + 5 * wave + interest + boss_bonus
 	audio.sfx_coin()
-	if interest > 0:
+	if is_boss_wave:
+		hud.show_caption("🏆 중간 보스 격파! 보상 +%d🪙!" % boss_bonus)
+	elif interest > 0:
 		hud.show_caption("⚙️ 황금 톱니 이자 +%d🪙!" % interest)
-	if (wave == 2 or wave == 4) and cores.size() < 5:
+	if (wave == 2 or wave == 4 or wave == 5 or wave == 7) and cores.size() < 5:
 		_open_core_selection(true)
 	else:
 		_open_shop(true)
@@ -1127,9 +1144,15 @@ func _unhandled_input(event: InputEvent) -> void:
 					audio.sfx_joystick_click()
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			cam_dist = clampf(cam_dist - 0.45, 4.4, 13.0)
+			if in_claw:
+				cam_dist = clampf(cam_dist - 0.45, 4.4, 13.0)
+			else:
+				battle_zoom_offset = clampf(battle_zoom_offset - 0.85, -5.5, 4.5)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			cam_dist = clampf(cam_dist + 0.45, 4.4, 13.0)
+			if in_claw:
+				cam_dist = clampf(cam_dist + 0.45, 4.4, 13.0)
+			else:
+				battle_zoom_offset = clampf(battle_zoom_offset + 0.85, -5.5, 4.5)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			if in_claw and event.pressed:
 				cam_side_view = not cam_side_view
@@ -1166,8 +1189,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.position.distance_to(_claw_press_start) > 16.0:
 				_claw_dragged = true
 		if dragging_cam:
-			cam_yaw = clampf(cam_yaw - event.relative.x * 0.006, -0.85, 0.85)
-			cam_pitch = clampf(cam_pitch + event.relative.y * 0.005, 0.20, 1.20)
+			battle_pan.x = clampf(battle_pan.x - event.relative.x * 0.015, -3.5, 3.8)
+			battle_pan.y = clampf(battle_pan.y - event.relative.y * 0.015, -2.4, 2.4)
 		elif dragging_unit_uid != -1 and phase == "deploy":
 			var mpos := _raycast_cutting_mat(event.position)
 			if bool(mpos["hit"]):
@@ -1330,6 +1353,10 @@ func _physics_process(delta: float) -> void:
 	elif phase == "battle":
 		battle_board.step_battle(delta, _get_synergy_counts(), speed_mult)
 		hud.lbl_timer.text = "%ds" % int(battle_board.battle_timer)
+		_dps_refresh_t -= delta
+		if _dps_refresh_t <= 0.0:
+			_dps_refresh_t = 0.25
+			hud.update_dps_meter(battle_board.get_dps_report())
 		if not battle_board.boss.is_empty() and int(battle_board.boss["hp"]) > 0:
 			hud.lbl_boss.visible = true
 			hud.lbl_boss.text = "🚨 %s  HP %d / %d" % [battle_board.boss["name"], int(battle_board.boss["hp"]), int(battle_board.boss["max_hp"])]
@@ -1349,28 +1376,30 @@ func _process(delta: float) -> void:
 	cam_parallax_pitch = lerpf(cam_parallax_pitch, ny * deg_to_rad(4.0), clampf(8.0 * delta, 0.0, 1.0))
 
 	var in_claw := (phase == "claw" or phase == "emergency_claw")
-	var want_x := 0.2
-	var want_y := 1.0
-	var want_dist := 10.6
+	var want_x := 3.2
+	var want_y := 0.85
+	var want_z := 0.0
+	var want_dist := 16.5
 	if cam_mode == "all":
-		want_x = 0.2; want_y = 1.05; want_dist = 13.5
+		want_x = 3.2; want_y = 0.85; want_z = 0.0; want_dist = 20.5
 		cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
-		cam_pitch = lerpf(cam_pitch, 0.62, clampf(6.0 * delta, 0.0, 1.0))
+		cam_pitch = lerpf(cam_pitch, 0.72, clampf(6.0 * delta, 0.0, 1.0))
 	elif in_claw:
-		want_x = BIN_CX; want_y = 1.42; want_dist = 7.45
+		want_x = BIN_CX; want_y = 1.42; want_z = 0.0; want_dist = 7.45
 		var target_yaw := -PI * 0.5 if cam_side_view else 0.28
 		var target_pitch := 0.26 if cam_side_view else 0.44
 		cam_yaw = lerpf(cam_yaw, target_yaw, clampf(14.0 * delta, 0.0, 1.0))
 		cam_pitch = lerpf(cam_pitch, target_pitch, clampf(12.0 * delta, 0.0, 1.0))
 	else:
-		want_x = 1.95; want_y = 0.85; want_dist = 9.8
-		if not dragging_cam:
-			cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.68, clampf(6.0 * delta, 0.0, 1.0))
+		want_x = 5.25 + battle_pan.x; want_y = 0.55; want_z = battle_pan.y
+		want_dist = clampf(16.2 + battle_zoom_offset, 9.0, 22.0)
+		cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
+		cam_pitch = lerpf(cam_pitch, 0.78, clampf(6.0 * delta, 0.0, 1.0))
 
 	cam_target_x = lerpf(cam_target_x, want_x, clampf(7.5 * delta, 0.0, 1.0))
 	cam_target_y = lerpf(cam_target_y, want_y, clampf(7.5 * delta, 0.0, 1.0))
-	if cam_mode == "auto":
+	cam_target_z = lerpf(cam_target_z, want_z, clampf(7.5 * delta, 0.0, 1.0))
+	if cam_mode == "auto" or not in_claw:
 		cam_dist = lerpf(cam_dist, want_dist, clampf(7.0 * delta, 0.0, 1.0))
 
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
@@ -1396,9 +1425,9 @@ func _process(delta: float) -> void:
 	camera.position = Vector3(
 		cam_target_x + sin(eff_yaw) * cos(eff_pitch) * eff_dist,
 		cam_target_y + sin(eff_pitch) * eff_dist,
-		cos(eff_yaw) * cos(eff_pitch) * eff_dist
+		cam_target_z + cos(eff_yaw) * cos(eff_pitch) * eff_dist
 	) + shake_off
-	camera.look_at(Vector3(cam_target_x, cam_target_y, 0.0) + shake_off * 0.35)
+	camera.look_at(Vector3(cam_target_x, cam_target_y, cam_target_z) + shake_off * 0.35)
 	if shake_roll != 0.0:
 		camera.rotate_object_local(Vector3.FORWARD, shake_roll)
 

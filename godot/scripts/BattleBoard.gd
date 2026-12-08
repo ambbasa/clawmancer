@@ -8,12 +8,17 @@ signal wave_cleared(is_final_boss: bool)
 signal caption_requested(msg: String)
 signal feedback_requested(tier: String, pos: Vector3, sfx_tag: String)
 
-# Free-form Cutting Mat Arena bounds (Slotbound-style free placement!)
-const ARENA_MIN_X := -0.05
-const ARENA_MAX_X := 4.35
-const ARENA_MIN_Z := -1.30
-const ARENA_MAX_Z := 1.30
-const UNIT_SEP_DIST := 0.58
+# Expanded 11.0m x 6.8m Tactical Cutting Mat Arena (Free-form 3-lane placement!)
+const MAT_MIN_X := -0.20
+const MAT_MAX_X := 10.80
+const MAT_MIN_Z := -3.40
+const MAT_MAX_Z := 3.40
+const ARENA_MIN_X := 0.15
+const ARENA_MAX_X := 5.65
+const ARENA_MIN_Z := -3.05
+const ARENA_MAX_Z := 3.05
+const UNIT_SEP_DIST := 0.62
+const LANE_ZS: Array[float] = [-2.05, 0.0, 2.05]
 
 const DMG_POOL_SIZE := 28
 const PARTICLE_POOL_SIZE := 56
@@ -26,6 +31,19 @@ var units_root: Node3D
 var enemies_root: Node3D
 var fx_root: Node3D
 var pool_root: Node3D
+var terrain_root: Node3D
+var telegraph_root: Node3D
+
+var terrain_features: Array[Dictionary] = []
+var _telegraph_arrows: Array[Node3D] = []
+var _telegraph_t := 0.0
+var _wave_spd_mult := 1.0
+var _shared_proj_mesh: SphereMesh
+var _proj_mat_normal: StandardMaterial3D
+var _proj_mat_pierce: StandardMaterial3D
+var _proj_mat_aoe: StandardMaterial3D
+var _proj_mat_enemy: StandardMaterial3D
+var _lane_tell_strip: MeshInstance3D
 
 var board_units: Array[Dictionary] = []
 var enemies: Array[Dictionary] = []
@@ -64,6 +82,10 @@ func _ready() -> void:
 	enemies_root = Node3D.new()
 	fx_root = Node3D.new()
 	pool_root = Node3D.new()
+	terrain_root = Node3D.new()
+	telegraph_root = Node3D.new()
+	add_child(terrain_root)
+	add_child(telegraph_root)
 	add_child(units_root)
 	add_child(enemies_root)
 	add_child(fx_root)
@@ -72,36 +94,37 @@ func _ready() -> void:
 	_init_tell_marker()
 
 func _build_cutting_mat_arena() -> void:
-	# Warm Craft Table Base
+	# Warm Craft Table Base under 11.0m x 6.8m Cutting Mat
 	var base := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(5.8, 0.22, 3.4)
+	bm.size = Vector3(11.8, 0.22, 7.4)
 	base.mesh = bm
 	var bmat := StandardMaterial3D.new()
 	bmat.albedo_texture = PixelHeroArt.get_kraft_cardboard_texture(Color("#a87b4f"))
 	bmat.uv1_triplanar = true
 	bmat.roughness = 0.92
 	base.material_override = bmat
-	base.position = Vector3(2.35, 0.11, 0.0)
+	base.position = Vector3(5.30, 0.11, 0.0)
 	add_child(base)
 
-	# Green Papercraft Cutting Mat (Free-form clickable surface on Layer 8!)
+	# Giant Green Papercraft Cutting Mat (11.0m x 6.8m)
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 8
 	sb.collision_mask = 0
-	sb.position = Vector3(2.22, 0.24, 0.0)
+	sb.position = Vector3(5.30, 0.24, 0.0)
 	var cs := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
-	sh.size = Vector3(4.95, 0.06, 2.95)
+	sh.size = Vector3(11.0, 0.06, 6.8)
 	cs.shape = sh
 	sb.add_child(cs)
 
 	mat_mesh = MeshInstance3D.new()
 	var mm := BoxMesh.new()
-	mm.size = Vector3(4.95, 0.04, 2.95)
+	mm.size = Vector3(11.0, 0.04, 6.8)
 	mat_mesh.mesh = mm
 	mat_material = StandardMaterial3D.new()
 	mat_material.albedo_texture = PixelHeroArt.get_cutting_mat_texture()
+	mat_material.uv1_scale = Vector3(2.2, 2.2, 1.0)
 	mat_material.albedo_color = Color(0.86, 0.92, 0.88, 1.0)
 	mat_material.roughness = 0.98
 	mat_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
@@ -109,57 +132,100 @@ func _build_cutting_mat_arena() -> void:
 	sb.add_child(mat_mesh)
 	add_child(sb)
 
-	# Subtle 1cm Craft Cutting Mat Grid Lines (visual ruler aesthetic only, free placement!)
+	# Crisp Cutting Mat Ruler Grid Lines (1m spacing across 11.0m x 6.8m)
 	var line_mat := StandardMaterial3D.new()
-	line_mat.albedo_color = Color(0.76, 0.96, 0.88, 0.34)
+	line_mat.albedo_color = Color(0.76, 0.96, 0.88, 0.30)
 	line_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
-	for ix in range(-4, 5):
-		var lx := 2.22 + float(ix) * 0.55
+	for ix: int in range(-5, 6):
+		var lx := 5.30 + float(ix) * 1.0
 		var lm := MeshInstance3D.new()
 		var lbm := BoxMesh.new()
-		lbm.size = Vector3(0.015, 0.006, 2.82)
+		lbm.size = Vector3(0.018, 0.006, 6.6)
 		lm.mesh = lbm
 		lm.material_override = line_mat
 		lm.position = Vector3(lx, 0.264, 0.0)
 		lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(lm)
 
-	for iz in range(-2, 3):
-		var lz := float(iz) * 0.65
+	for iz: int in range(-3, 4):
+		var lz := float(iz) * 1.02
 		var lm := MeshInstance3D.new()
 		var lbm := BoxMesh.new()
-		lbm.size = Vector3(4.82, 0.006, 0.015)
+		lbm.size = Vector3(10.8, 0.006, 0.018)
 		lm.mesh = lbm
 		lm.material_override = line_mat
-		lm.position = Vector3(2.22, 0.264, lz)
+		lm.position = Vector3(5.30, 0.264, lz)
 		lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(lm)
 
-	# Defense Glass Barrier beside the claw machine (left edge of cutting mat)
+	# Dashed Cream Deployment Zone Boundary Tape at X = 5.82 (Ally Deploy | Center Skirmish)
+	var tape_mat := StandardMaterial3D.new()
+	tape_mat.albedo_color = Color(0.98, 0.93, 0.72, 0.75)
+	tape_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tape_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for dz_i: int in range(-6, 7):
+		var dash := MeshInstance3D.new()
+		var dm := BoxMesh.new()
+		dm.size = Vector3(0.06, 0.008, 0.34)
+		dash.mesh = dm
+		dash.material_override = tape_mat
+		dash.position = Vector3(5.82, 0.266, float(dz_i) * 0.50)
+		dash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(dash)
+
+	# Left Workshop Defense Barrier (spans full 6.8m mat edge)
 	var barrier := MeshInstance3D.new()
 	var bar_m := BoxMesh.new()
-	bar_m.size = Vector3(0.10, 0.55, 3.1)
+	bar_m.size = Vector3(0.14, 0.58, 6.8)
 	barrier.mesh = bar_m
 	var bar_mat := StandardMaterial3D.new()
-	bar_mat.albedo_color = Color(0.35, 0.85, 0.78, 0.62)
+	bar_mat.albedo_color = Color(0.32, 0.82, 0.76, 0.55)
 	bar_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	bar_mat.emission_enabled = true
 	bar_mat.emission = Color("#185452")
 	barrier.material_override = bar_mat
-	barrier.position = Vector3(-0.45, 0.35, 0.0)
+	barrier.position = Vector3(-0.35, 0.36, 0.0)
 	add_child(barrier)
+
+	# Right Enemy Gate Posts (3-Lane Papercraft Entry Markers at X = 10.68)
+	var post_mat := StandardMaterial3D.new()
+	post_mat.albedo_texture = PixelHeroArt.get_kraft_cardboard_texture(Color("#9e3a32"))
+	post_mat.roughness = 0.94
+	for pz: float in [-3.1, -1.05, 1.05, 3.1]:
+		var post := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.22, 0.72, 0.22)
+		post.mesh = pm
+		post.material_override = post_mat
+		post.position = Vector3(10.68, 0.58, pz)
+		add_child(post)
+
+	# Boss Wave 10 Lane-Sweep Warning Strip (hidden until tell_t active)
+	_lane_tell_strip = MeshInstance3D.new()
+	var lsm := BoxMesh.new()
+	lsm.size = Vector3(10.6, 0.014, 2.2)
+	_lane_tell_strip.mesh = lsm
+	var ls_mat := StandardMaterial3D.new()
+	ls_mat.albedo_color = Color(0.98, 0.22, 0.24, 0.42)
+	ls_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ls_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_lane_tell_strip.material_override = ls_mat
+	_lane_tell_strip.position = Vector3(5.30, 0.275, 0.0)
+	_lane_tell_strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lane_tell_strip.visible = false
+	add_child(_lane_tell_strip)
 
 	# Free-drag drop preview ring
 	drop_preview_ring = MeshInstance3D.new()
 	var prm := CylinderMesh.new()
-	prm.top_radius = 0.38
-	prm.bottom_radius = 0.38
+	prm.top_radius = 0.42
+	prm.bottom_radius = 0.42
 	prm.height = 0.025
 	drop_preview_ring.mesh = prm
 	var pmat := StandardMaterial3D.new()
-	pmat.albedo_color = Color(1.0, 0.88, 0.32, 0.68)
+	pmat.albedo_color = Color(1.0, 0.88, 0.32, 0.72)
 	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	drop_preview_ring.material_override = pmat
@@ -178,6 +244,198 @@ func highlight_tiles(active: bool) -> void:
 
 func clamp_arena_pos(pos: Vector2) -> Vector2:
 	return Vector2(clampf(pos.x, ARENA_MIN_X, ARENA_MAX_X), clampf(pos.y, ARENA_MIN_Z, ARENA_MAX_Z))
+
+func clamp_battle_pos(pos: Vector2) -> Vector2:
+	return Vector2(clampf(pos.x, 0.15, 9.85), clampf(pos.y, ARENA_MIN_Z, ARENA_MAX_Z))
+
+func preview_wave(wave_num: int) -> void:
+	for c in telegraph_root.get_children():
+		c.queue_free()
+	_telegraph_arrows.clear()
+	_setup_wave_terrain(wave_num)
+
+	var wdef: Dictionary = GameData.WAVES[clampi(wave_num - 1, 0, GameData.WAVES.size() - 1)]
+	var lanes: Array = wdef.get("lanes", [1])
+	var lane_names: Array[String] = ["상단", "중앙", "하단"]
+	var types: Array = wdef["types"]
+	var tnames: Array[String] = []
+	for t_id in types:
+		var ed: Dictionary = GameData.ENEMY_DEFS.get(str(t_id), {})
+		tnames.append(str(ed.get("name", t_id)).substr(0, 4))
+	var summary := "·".join(tnames.slice(0, 3))
+
+	var arr_mat := StandardMaterial3D.new()
+	arr_mat.albedo_color = Color(0.95, 0.28, 0.25, 0.88) if bool(wdef.get("judgement", false)) or bool(wdef.get("boss", false)) else Color(0.98, 0.62, 0.22, 0.86)
+	arr_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	arr_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	for lane_idx in lanes:
+		var li: int = clampi(int(lane_idx), 0, 2)
+		var lz: float = LANE_ZS[li]
+		var marker := Node3D.new()
+		marker.position = Vector3(9.85, 0.29, lz)
+		# Paper chevron arrow pointing left (-X)
+		var shaft := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.85, 0.02, 0.24)
+		shaft.mesh = sm
+		shaft.material_override = arr_mat
+		shaft.position = Vector3(0.18, 0.0, 0.0)
+		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		marker.add_child(shaft)
+
+		var head := MeshInstance3D.new()
+		var hm := PrismMesh.new()
+		hm.size = Vector3(0.62, 0.56, 0.03)
+		head.mesh = hm
+		head.material_override = arr_mat
+		head.rotation = Vector3(PI * 0.5, 0.0, PI * 0.5)
+		head.position = Vector3(-0.38, 0.0, 0.0)
+		head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		marker.add_child(head)
+
+		var lbl := Label3D.new()
+		lbl.text = "◀ %s 진입\n%s" % [lane_names[li], summary]
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		lbl.shaded = false
+		lbl.font_size = 26
+		lbl.outline_size = 7
+		lbl.outline_modulate = Color("#241913")
+		lbl.modulate = Color("#fff6dc")
+		lbl.pixel_size = 0.009
+		if _pixel_font != null:
+			lbl.font = _pixel_font
+		lbl.position = Vector3(0.0, 0.58, 0.0)
+		marker.add_child(lbl)
+
+		telegraph_root.add_child(marker)
+		_telegraph_arrows.append(marker)
+
+func _setup_wave_terrain(wave_num: int) -> void:
+	for c in terrain_root.get_children():
+		c.queue_free()
+	terrain_features.clear()
+
+	# Deterministic wave-varied papercraft tactical terrain on center skirmish mat
+	var layouts: Array[Array] = [
+		[
+			{"kind": "glue", "x": 6.4, "z": 0.0, "r": 1.15},
+			{"kind": "magnet", "x": 4.2, "z": -1.35, "r": 1.10},
+		],
+		[
+			{"kind": "barricade", "x": 6.1, "z": -1.95, "hx": 0.28, "hz": 0.72},
+			{"kind": "glue", "x": 6.6, "z": 1.95, "r": 1.18},
+			{"kind": "magnet", "x": 3.9, "z": 0.0, "r": 1.10},
+		],
+		[
+			{"kind": "barricade", "x": 6.3, "z": 0.0, "hx": 0.28, "hz": 0.85},
+			{"kind": "glue", "x": 7.0, "z": -2.0, "r": 1.12},
+			{"kind": "magnet", "x": 4.5, "z": 1.75, "r": 1.10},
+		],
+	]
+	var chosen: Array = layouts[(wave_num - 1) % layouts.size()]
+	for f_raw in chosen:
+		var feat: Dictionary = (f_raw as Dictionary).duplicate()
+		var kind: String = str(feat["kind"])
+		var fx: float = float(feat["x"])
+		var fz: float = float(feat["z"])
+		var root := Node3D.new()
+		root.position = Vector3(fx, 0.268, fz)
+
+		if kind == "glue":
+			var r: float = float(feat["r"])
+			var disc := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = r; cm.bottom_radius = r * 1.04; cm.height = 0.014; cm.radial_segments = 24
+			disc.mesh = cm
+			var gmat := StandardMaterial3D.new()
+			gmat.albedo_color = Color(0.95, 0.76, 0.24, 0.56)
+			gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			gmat.roughness = 0.45
+			disc.material_override = gmat
+			disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(disc)
+
+			var lbl := Label3D.new()
+			lbl.text = "딱풀 -42%"
+			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			lbl.shaded = false; lbl.font_size = 20; lbl.outline_size = 5
+			lbl.outline_modulate = Color("#241913"); lbl.modulate = Color("#fff3b0")
+			lbl.pixel_size = 0.008
+			if _pixel_font != null: lbl.font = _pixel_font
+			lbl.position = Vector3(0.0, 0.26, 0.0)
+			root.add_child(lbl)
+		elif kind == "magnet":
+			var r: float = float(feat["r"])
+			var disc := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = r; cm.bottom_radius = r; cm.height = 0.014; cm.radial_segments = 24
+			disc.mesh = cm
+			var mmat := StandardMaterial3D.new()
+			mmat.albedo_color = Color(0.24, 0.76, 0.82, 0.48)
+			mmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			disc.material_override = mmat
+			disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(disc)
+
+			var lbl := Label3D.new()
+			lbl.text = "자석 공속+25%"
+			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			lbl.shaded = false; lbl.font_size = 20; lbl.outline_size = 5
+			lbl.outline_modulate = Color("#13262e"); lbl.modulate = Color("#caf0f8")
+			lbl.pixel_size = 0.008
+			if _pixel_font != null: lbl.font = _pixel_font
+			lbl.position = Vector3(0.0, 0.26, 0.0)
+			root.add_child(lbl)
+		elif kind == "barricade":
+			var hx: float = float(feat["hx"])
+			var hz: float = float(feat["hz"])
+			var wall := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(hx * 2.0, 0.54, hz * 2.0)
+			wall.mesh = bm
+			var wmat := StandardMaterial3D.new()
+			wmat.albedo_texture = PixelHeroArt.get_kraft_cardboard_texture(Color("#c4935e"))
+			wmat.roughness = 0.95
+			wall.material_override = wmat
+			wall.position = Vector3(0.0, 0.27, 0.0)
+			root.add_child(wall)
+
+			var lbl := Label3D.new()
+			lbl.text = "바리케이드"
+			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			lbl.shaded = false; lbl.font_size = 20; lbl.outline_size = 5
+			lbl.outline_modulate = Color("#241913"); lbl.modulate = Color("#f6efe2")
+			lbl.pixel_size = 0.008
+			if _pixel_font != null: lbl.font = _pixel_font
+			lbl.position = Vector3(0.0, 0.72, 0.0)
+			root.add_child(lbl)
+
+		terrain_root.add_child(root)
+		terrain_features.append(feat)
+
+func get_dps_report() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var total_dmg := 0
+	for u: Dictionary in board_units:
+		var d: int = int(u.get("wave_dmg", 0))
+		total_dmg += d
+		rows.append({
+			"uid": int(u["uid"]),
+			"name": str(u["name"]),
+			"star": int(u.get("star", 1)),
+			"dmg": d,
+			"tank": int(u.get("wave_tank", 0)),
+		})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["dmg"]) > int(b["dmg"]))
+	var out: Array[Dictionary] = []
+	for i: int in range(mini(5, rows.size())):
+		var r: Dictionary = rows[i]
+		r["pct"] = (float(r["dmg"]) / float(maxi(1, total_dmg))) if total_dmg > 0 else 0.0
+		out.append(r)
+	return out
 
 func find_unit_near(pos_xz: Vector2, radius: float = 0.56) -> Dictionary:
 	var best: Dictionary = {}
@@ -218,6 +476,24 @@ func _init_fx_pools() -> void:
 	_shared_pillar_mesh.bottom_radius = 0.62
 	_shared_pillar_mesh.height = 4.2
 	_shared_pillar_mesh.radial_segments = 16
+
+	_shared_proj_mesh = SphereMesh.new()
+	_shared_proj_mesh.radius = 0.12
+	_shared_proj_mesh.height = 0.24
+	_shared_proj_mesh.radial_segments = 10
+	_shared_proj_mesh.rings = 6
+	_proj_mat_normal = StandardMaterial3D.new()
+	_proj_mat_normal.albedo_color = Color("#ffe66d")
+	_proj_mat_normal.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_proj_mat_pierce = StandardMaterial3D.new()
+	_proj_mat_pierce.albedo_color = Color("#4ecdc4")
+	_proj_mat_pierce.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_proj_mat_aoe = StandardMaterial3D.new()
+	_proj_mat_aoe.albedo_color = Color("#ff595e")
+	_proj_mat_aoe.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_proj_mat_enemy = StandardMaterial3D.new()
+	_proj_mat_enemy.albedo_color = Color("#ff4757")
+	_proj_mat_enemy.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 	for _i in range(DMG_POOL_SIZE):
 		var lbl := Label3D.new()
@@ -594,7 +870,11 @@ func start_wave(wave_num: int, syn_counts: Dictionary) -> void:
 	_reset_pools()
 
 	var wdef: Dictionary = GameData.WAVES[clampi(wave_num - 1, 0, GameData.WAVES.size() - 1)]
+	_wave_spd_mult = float(wdef.get("spd_mult", 1.0))
 	battle_timer = float(wdef["time"])
+	_lane_tell_strip.visible = false
+	if terrain_features.is_empty():
+		_setup_wave_terrain(wave_num)
 	var hp_mult := 1.46 if syn_counts.get("철벽", 0) >= 4 else (1.30 if syn_counts.get("철벽", 0) >= 3 else (1.16 if syn_counts.get("철벽", 0) >= 2 else 1.0))
 	var light_shield := 120 if syn_counts.get("성광", 0) >= 4 else 0
 
@@ -610,6 +890,8 @@ func start_wave(wave_num: int, syn_counts: Dictionary) -> void:
 			init_sh += int(round(float(mhp) * 0.25))
 		u["shield"] = init_sh
 		u["wave_bonus_dps"] = 0
+		u["wave_dmg"] = 0
+		u["wave_tank"] = 0
 		u["taunt_t"] = 0.0
 		u["sealed_t"] = 0.0
 		u["buff_t"] = 5.0 if syn_counts.get("성광", 0) >= 4 else 0.0
@@ -624,26 +906,36 @@ func start_wave(wave_num: int, syn_counts: Dictionary) -> void:
 
 	spawn_queue.clear()
 	var types: Array = wdef["types"]
-	for i in range(int(wdef["count"])):
-		spawn_queue.append({"type": types[i % types.size()], "delay": 0.5 if i == 0 else 1.15})
-	spawn_timer = 0.4
+	var lanes: Array = wdef.get("lanes", [1])
+	for i: int in range(int(wdef["count"])):
+		var li: int = clampi(int(lanes[i % lanes.size()]), 0, 2)
+		spawn_queue.append({"type": types[i % types.size()], "lane": li, "delay": 0.45 if i == 0 else 1.05})
+	spawn_timer = 0.35
 
 	if bool(wdef.get("judgement", false)):
-		caption_requested.emit("⚖️ 심판 웨이브! 파쇄단 정예의 맹공을 버텨내세요!")
+		caption_requested.emit(str(wdef.get("rule", "⚖️ 심판 웨이브! 파쇄단 정예의 맹공을 버텨내세요!")))
 	if bool(wdef["boss"]):
+		var b_id: String = str(wdef.get("boss_id", "red_stamp"))
+		var is_roller := (b_id == "shred_roller")
 		var b_idle := PixelHeroArt.get_enemy_anim_frames("boss", true, "idle")
 		var b_atk := PixelHeroArt.get_enemy_anim_frames("boss", true, "attack")
-		var bnode := create_standee_node(b_idle[0], 1.55)
-		bnode.position = Vector3(4.9, 0.27, 0.0)
+		var bnode := create_standee_node(b_idle[0], 1.95 if is_roller else 1.70)
+		bnode.position = Vector3(9.85, 0.27, 0.0)
 		enemies_root.add_child(bnode)
+		var b_hp := 5400 if is_roller else 2600
 		boss = {
-			"name": "붉은 검수 도장", "max_hp": 2400, "hp": 2400,
-			"x": 4.9, "z": 0.0, "spd": 0.25,
-			"ec_done": false, "skill_t": 4.5, "tell_t": 0.0, "tell_uid": -1,
+			"boss_id": b_id,
+			"name": "대형 파쇄 롤러" if is_roller else "붉은 검수 도장",
+			"max_hp": b_hp, "hp": b_hp,
+			"x": 9.85, "z": 0.0, "spd": 0.48 if is_roller else 0.42,
+			"ec_done": false, "skill_t": 4.2, "tell_t": 0.0, "tell_uid": -1, "tell_lane_z": 0.0,
 			"node": bnode
 		}
 		_init_anim_fields(boss, b_idle, b_atk)
-		caption_requested.emit("🚨 보스 출현: 「붉은 검수 도장」 (HP 60% 시 통 간섭!)")
+		if is_roller:
+			caption_requested.emit("🚨 최종 보스: 「대형 파쇄 롤러」 (레인 광역 강타 주의!)")
+		else:
+			caption_requested.emit("🚨 보스 출현: 「붉은 검수 도장」 (후열 최장거리 유닛 저격!)")
 
 func step_visuals(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
@@ -736,6 +1028,14 @@ func step_visuals(delta: float) -> void:
 		var pmat: StandardMaterial3D = pil["mat"]
 		pmat.albedo_color = Color(1.0, 0.90, 0.32, ratio * 0.65)
 
+	if not _telegraph_arrows.is_empty():
+		_telegraph_t += real_dt
+		var bob := sin(_telegraph_t * 4.5) * 0.18
+		for m: Node3D in _telegraph_arrows:
+			if is_instance_valid(m):
+				m.visible = not wave_active
+				m.position.x = 9.85 + bob
+
 	if _tell_marker.visible:
 		_tell_t += real_dt
 		_tell_marker.rotation.y += real_dt * 3.8
@@ -763,10 +1063,12 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 			var heal := maxi(1, int(round(float(final_dmg) * ls)))
 			attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + heal)
 		if _has_imprint(attacker, "heavy_blow") and target != boss and randf() < 0.20:
-			target["x"] = minf(5.0, float(target["x"]) + 0.45)
+			target["x"] = minf(10.2, float(target["x"]) + 0.55)
 
 	var was_alive := int(target["hp"]) > 0
 	target["hp"] = int(target["hp"]) - final_dmg
+	if not attacker.is_empty():
+		attacker["wave_dmg"] = int(attacker.get("wave_dmg", 0)) + final_dmg
 	var pos := Vector3(float(target["x"]), 0.48, float(target["z"]))
 	_trigger_hit_react(target, 1.0)
 	var col := Color("#ffd93d") if is_crit else (Color("#ff9f43") if is_skill else Color.WHITE)
@@ -814,17 +1116,18 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			var nxt: Dictionary = spawn_queue.pop_front()
 			var ed: Dictionary = GameData.ENEMY_DEFS[nxt["type"]]
 			var wdef: Dictionary = GameData.WAVES[clampi(current_wave - 1, 0, GameData.WAVES.size() - 1)]
-			var ez := randf_range(-1.05, 1.05)
+			var lane_i: int = clampi(int(nxt.get("lane", 1)), 0, 2)
+			var ez := clampf(LANE_ZS[lane_i] + randf_range(-0.48, 0.48), ARENA_MIN_Z, ARENA_MAX_Z)
 			var e_idle := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "idle")
 			var e_atk := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "attack")
-			var enode := create_standee_node(e_idle[0], 0.85)
-			enode.position = Vector3(5.1, 0.27, ez)
+			var enode := create_standee_node(e_idle[0], 0.92)
+			enode.position = Vector3(10.25, 0.27, ez)
 			enemies_root.add_child(enode)
 			var ehp := int(round(float(wdef["hp"]) * float(ed["hp_mult"])))
 			var enemy_dict := {
 				"type": nxt["type"], "max_hp": ehp, "hp": ehp,
-				"spd": float(ed["spd"]), "dmg": int(ed["dmg"]), "range": float(ed["range"]),
-				"skill": ed["skill"], "x": 5.1, "z": ez,
+				"spd": float(ed["spd"]) * _wave_spd_mult, "dmg": int(ed["dmg"]), "range": float(ed["range"]),
+				"skill": ed["skill"], "x": 10.25, "z": ez,
 				"atk_t": 0.6, "wobble": randf() * TAU, "node": enode
 			}
 			_init_anim_fields(enemy_dict, e_idle, e_atk)
@@ -871,14 +1174,21 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		if float(u["buff_t"]) > 0.0:
 			u["buff_t"] -= dt
 
-		# Find nearest target anywhere on the free-form cutting mat
+		# Role-distinct target selection: Cavalry/Duelist prioritize ranged/backline enemies!
+		var fam: String = str(u.get("family", ""))
+		var is_flanker := (fam == "cavalry" or fam == "duelist")
 		var nearest_e: Dictionary = {}
+		var best_score := 999.0
 		var nearest_d := 999.0
 		for e in targets:
 			if int(e["hp"]) <= 0:
 				continue
 			var d := Vector2(float(e["x"]) - float(u["x"]), float(e["z"]) - float(u["z"])).length()
-			if d < nearest_d:
+			var score := d
+			if is_flanker and (str(e.get("skill", "")) == "ranged" or e == boss) and d < 7.2:
+				score -= 2.4
+			if score < best_score:
+				best_score = score
 				nearest_d = d
 				nearest_e = e
 
@@ -887,20 +1197,32 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			if nearest_d <= float(u["range"]) + 0.35:
 				tgt = nearest_e
 				u["hop_y"] = lerpf(float(u.get("hop_y", 0.0)), 0.0, clampf(12.0 * dt, 0.0, 1.0))
-			elif float(u["range"]) <= 2.1:
-				# Melee papercraft hero hops toward nearest enemy!
+			elif float(u["range"]) <= 2.35:
+				# Melee / Flanker papercraft hero hops toward target across the 11m cutting mat!
 				var dir := Vector2(float(nearest_e["x"]) - float(u["x"]), float(nearest_e["z"]) - float(u["z"])).normalized()
-				var step_pos := clamp_arena_pos(Vector2(float(u["x"]), float(u["z"])) + dir * 1.15 * dt)
+				if fam == "cavalry" and nearest_d > 2.4:
+					var flank_sign := -1.0 if float(u["z"]) < 0.0 else 1.0
+					dir = (dir + Vector2(0.0, flank_sign * 0.42)).normalized()
+				var hop_spd := 2.25 if fam == "cavalry" else (2.10 if fam == "duelist" else 1.38)
+				var step_pos := clamp_battle_pos(Vector2(float(u["x"]), float(u["z"])) + dir * hop_spd * dt)
 				u["x"] = step_pos.x
 				u["z"] = step_pos.y
-				u["hop_phase"] = float(u.get("hop_phase", 0.0)) + dt * 11.0
-				u["hop_y"] = absf(sin(float(u["hop_phase"]))) * 0.14
+				u["hop_phase"] = float(u.get("hop_phase", 0.0)) + dt * (14.0 if is_flanker else 11.0)
+				u["hop_y"] = absf(sin(float(u["hop_phase"]))) * (0.19 if is_flanker else 0.14)
 			else:
 				u["hop_y"] = lerpf(float(u.get("hop_y", 0.0)), 0.0, clampf(12.0 * dt, 0.0, 1.0))
 		else:
 			u["hop_y"] = lerpf(float(u.get("hop_y", 0.0)), 0.0, clampf(12.0 * dt, 0.0, 1.0))
 
-		u["atk_t"] -= dt * float(u["atk_spd"]) * atk_syn * (1.25 if float(u["buff_t"]) > 0.0 else 1.0)
+		# Check Magnet Clip Pad terrain buff (+25% attack speed)
+		var terrain_aspd := 1.0
+		for tf: Dictionary in terrain_features:
+			if str(tf["kind"]) == "magnet":
+				if Vector2(float(u["x"]) - float(tf["x"]), float(u["z"]) - float(tf["z"])).length() <= float(tf["r"]) + 0.25:
+					terrain_aspd = 1.25
+					break
+
+		u["atk_t"] -= dt * float(u["atk_spd"]) * atk_syn * terrain_aspd * (1.25 if float(u["buff_t"]) > 0.0 else 1.0)
 		if not tgt.is_empty() and float(u["atk_t"]) <= 0.0:
 			u["atk_t"] = 0.85
 			if is_instance_valid(u.get("node")):
@@ -919,7 +1241,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 				var uz := float(u["z"])
 				if u["skill"] == "pierce":
 					spawn_particle_burst(Vector3(ux + 0.15, 0.72, uz), 4, Color("#ffe66d"), Color.WHITE, 0.8, 1.8, 0.4, 1.2, 0.18)
-				_spawn_projectile(ux, 0.75, uz, float(tgt["x"]), float(tgt["z"]), dmg, 1 if u["skill"] == "pierce" else 0, 1.1 if u["skill"] == "aoe" else 0.0, is_crit, u)
+				_spawn_projectile(ux, 0.75, uz, float(tgt["x"]), float(tgt["z"]), dmg, 1 if u["skill"] == "pierce" else 0, 1.55 if u["skill"] == "aoe" else 0.0, is_crit, u)
 
 		u["skill_t"] -= dt
 		if float(u["skill_t"]) <= 0.0:
@@ -970,7 +1292,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 						var kdmg := int(round(float(u["dps"]) * 1.65))
 						_apply_damage_to_enemy(tgt, kdmg, true, true, u, targets)
 						if tgt != boss:
-							tgt["x"] = minf(5.0, float(tgt["x"]) + 0.95)
+							tgt["x"] = minf(10.2, float(tgt["x"]) + 1.15)
 						spawn_particle_burst(Vector3(float(tgt["x"]), 0.55, float(tgt["z"])), 10, Color("#4ecdc4"), Color.WHITE, 1.4, 3.0, 1.2, 2.8, 0.36)
 						feedback_requested.emit("medium", Vector3(float(tgt["x"]), 0.5, float(tgt["z"])), "skill_knockback")
 
@@ -995,7 +1317,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		var chase_d := 999.0
 		for u in alive:
 			var d := Vector2(float(u["x"]) - float(e["x"]), float(u["z"]) - float(e["z"])).length()
-			if d < chase_d or (float(u["taunt_t"]) > 0.0 and d < chase_d + 1.8):
+			if d < chase_d or (float(u["taunt_t"]) > 0.0 and d < 3.2):
 				chase_d = d
 				chase_u = u
 			if d <= float(e["range"]) + 0.35 and d < min_d:
@@ -1007,18 +1329,36 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 				e["atk_t"] = 1.25
 				_trigger_attack_anim(e, Vector3(1.20, 0.84, 1.0))
 				var mdmg := maxi(2, int(round(float(e["dmg"]) * (1.0 - arm_syn) - float(tgt_u["armor"]))))
-				_damage_unit(tgt_u, mdmg)
-				if _has_imprint(tgt_u, "thorns"):
-					_apply_damage_to_enemy(e, maxi(2, int(round(float(mdmg) * 0.25))), false, false, tgt_u, targets)
-				if e["skill"] == "grab":
-					tgt_u["sealed_t"] = 2.0
-					spawn_damage_popup(Vector3(float(tgt_u["x"]), 0.55, float(tgt_u["z"])), "클립 포획!", Color("#ff6b6b"), false)
+				if e["skill"] == "ranged":
+					_spawn_enemy_projectile(float(e["x"]) - 0.22, 0.72, float(e["z"]), float(tgt_u["x"]), float(tgt_u["z"]), mdmg, tgt_u)
+				else:
+					_damage_unit(tgt_u, mdmg)
+					if _has_imprint(tgt_u, "thorns"):
+						_apply_damage_to_enemy(e, maxi(2, int(round(float(mdmg) * 0.25))), false, false, tgt_u, targets)
+					if e["skill"] == "grab":
+						tgt_u["sealed_t"] = 2.0
+						spawn_damage_popup(Vector3(float(tgt_u["x"]), 0.55, float(tgt_u["z"])), "클립 포획!", Color("#ff6b6b"), false)
 		else:
-			var move_spd := float(e["spd"]) * rush * frost_slow * dt
-			if not chase_u.is_empty() and chase_d < 2.2:
+			var glue_slow := 1.0
+			var steer_z := 0.0
+			for tf: Dictionary in terrain_features:
+				var tfk: String = str(tf["kind"])
+				if tfk == "glue":
+					if Vector2(float(e["x"]) - float(tf["x"]), float(e["z"]) - float(tf["z"])).length() <= float(tf["r"]):
+						glue_slow = 0.58
+				elif tfk == "barricade":
+					var dx_b: float = float(e["x"]) - float(tf["x"])
+					var dz_b: float = float(e["z"]) - float(tf["z"])
+					if dx_b > -0.15 and dx_b < float(tf["hx"]) + 0.95 and absf(dz_b) < float(tf["hz"]) + 0.35:
+						steer_z = (-1.0 if dz_b < 0.0 else 1.0) * 1.45
+			var move_spd := float(e["spd"]) * rush * frost_slow * glue_slow * dt
+			if absf(steer_z) > 0.1:
+				e["x"] = float(e["x"]) - move_spd * 0.28
+				e["z"] = clampf(float(e["z"]) + steer_z * move_spd, ARENA_MIN_Z, ARENA_MAX_Z)
+			elif not chase_u.is_empty() and chase_d < 3.0:
 				var dir := Vector2(float(chase_u["x"]) - float(e["x"]), float(chase_u["z"]) - float(e["z"])).normalized()
 				e["x"] = float(e["x"]) + dir.x * move_spd
-				e["z"] = clampf(float(e["z"]) + dir.y * move_spd * 0.65, ARENA_MIN_Z, ARENA_MAX_Z)
+				e["z"] = clampf(float(e["z"]) + dir.y * move_spd * 0.72, ARENA_MIN_Z, ARENA_MAX_Z)
 			else:
 				e["x"] = float(e["x"]) - move_spd
 			e["wobble"] = float(e["wobble"]) + dt * 8.0
@@ -1035,48 +1375,91 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		if float(boss["hp"]) / float(boss["max_hp"]) <= 0.60 and not bool(boss["ec_done"]):
 			boss["ec_done"] = true
 			_tell_marker.visible = false
+			_lane_tell_strip.visible = false
 			boss["tell_t"] = 0.0
 			boss_emergency_claw.emit()
 			return
-		if float(boss["x"]) > 4.2:
+		var stop_x := 7.4 if str(boss.get("boss_id", "")) == "shred_roller" else 7.8
+		if float(boss["x"]) > stop_x:
 			boss["x"] = float(boss["x"]) - float(boss["spd"]) * dt
 
+		var is_roller := str(boss.get("boss_id", "")) == "shred_roller"
 		if float(boss.get("tell_t", 0.0)) > 0.0:
 			boss["tell_t"] = float(boss["tell_t"]) - dt
 			boss["sq_scale"] = Vector3(1.16, 0.88, 1.0)
 			if float(boss["tell_t"]) <= 0.0:
 				_tell_marker.visible = false
-				var victim: Dictionary = {}
-				var target_uid := int(boss.get("tell_uid", -1))
-				for u in alive:
-					if int(u["uid"]) == target_uid:
-						victim = u
-						break
-				if victim.is_empty() and not alive.is_empty():
-					victim = alive[randi() % alive.size()]
-				if not victim.is_empty():
-					_trigger_attack_anim(boss, Vector3(1.30, 0.74, 1.0))
-					victim["sealed_t"] = 4.0
-					_damage_unit(victim, 35)
-					var vpos := Vector3(float(victim["x"]), 0.42, float(victim["z"]))
-					spawn_ring_fx(vpos, Color(0.95, 0.22, 0.28, 0.95), 0.35, 2.2, 0.42, 0.1)
-					spawn_particle_burst(vpos, 14, Color("#ff4757"), Color("#ffd93d"), 1.4, 3.0, 1.8, 3.4, 0.48)
-					spawn_damage_popup(vpos, "불합격 도장!", Color("#ff4757"), true)
-					feedback_requested.emit("large", vpos, "skill_aoe")
-					caption_requested.emit("⚠️ 보스 불합격 도장 봉인!")
-				boss["skill_t"] = 5.5
+				_lane_tell_strip.visible = false
+				_trigger_attack_anim(boss, Vector3(1.32, 0.72, 1.0))
+				if is_roller:
+					var lz: float = float(boss.get("tell_lane_z", 0.0))
+					var hit_any := false
+					for u: Dictionary in alive:
+						if absf(float(u["z"]) - lz) <= 1.25:
+							_damage_unit(u, 65)
+							hit_any = true
+					var bpos := Vector3(4.5, 0.45, lz)
+					spawn_ring_fx(bpos, Color(0.95, 0.22, 0.28, 0.95), 0.6, 3.4, 0.45, 0.1)
+					spawn_particle_burst(bpos, 20, Color("#ff4757"), Color("#ffd93d"), 1.6, 3.6, 1.8, 3.6, 0.52)
+					spawn_damage_popup(bpos, "파쇄 롤러 강타!", Color("#ff4757"), true)
+					feedback_requested.emit("large", bpos, "skill_aoe")
+					if hit_any:
+						caption_requested.emit("⚠️ 대형 파쇄 롤러 레인 강타!")
+					boss["skill_t"] = 5.0
+				else:
+					var victim: Dictionary = {}
+					var target_uid := int(boss.get("tell_uid", -1))
+					for u in alive:
+						if int(u["uid"]) == target_uid:
+							victim = u
+							break
+					if victim.is_empty() and not alive.is_empty():
+						victim = alive[0]
+					if not victim.is_empty():
+						victim["sealed_t"] = 3.5
+						_damage_unit(victim, 40)
+						var vpos := Vector3(float(victim["x"]), 0.42, float(victim["z"]))
+						spawn_ring_fx(vpos, Color(0.95, 0.22, 0.28, 0.95), 0.35, 2.2, 0.42, 0.1)
+						spawn_particle_burst(vpos, 14, Color("#ff4757"), Color("#ffd93d"), 1.4, 3.0, 1.8, 3.4, 0.48)
+						spawn_damage_popup(vpos, "후열 불합격 도장!", Color("#ff4757"), true)
+						feedback_requested.emit("large", vpos, "skill_aoe")
+						caption_requested.emit("⚠️ 보스 후열 불합격 도장 봉인!")
+					boss["skill_t"] = 5.2
 		else:
 			boss["skill_t"] = float(boss["skill_t"]) - dt
 			if float(boss["skill_t"]) <= 0.0 and not alive.is_empty():
-				var chosen: Dictionary = alive[randi() % alive.size()]
-				boss["tell_uid"] = int(chosen["uid"])
-				boss["tell_t"] = 0.70
-				_tell_t = 0.0
-				var tpos := Vector3(float(chosen["x"]), 0.30, float(chosen["z"]))
-				_tell_marker.position = tpos
-				_tell_marker.visible = true
-				spawn_damage_popup(tpos, "⚠️ 도장 예고!", Color("#ffd93d"), false)
-				feedback_requested.emit("small", tpos, "tell")
+				if is_roller:
+					# Pick lane with most allies for a clear spatial exam
+					var best_lz := 0.0
+					var best_cnt := -1
+					for lz: float in LANE_ZS:
+						var cnt := 0
+						for u: Dictionary in alive:
+							if absf(float(u["z"]) - lz) <= 1.25:
+								cnt += 1
+						if cnt > best_cnt:
+							best_cnt = cnt
+							best_lz = lz
+					boss["tell_lane_z"] = best_lz
+					boss["tell_t"] = 0.95
+					_lane_tell_strip.position = Vector3(5.30, 0.275, best_lz)
+					_lane_tell_strip.visible = true
+					spawn_damage_popup(Vector3(5.30, 0.55, best_lz), "⚠️ 레인 파쇄 예고!", Color("#ffd93d"), true)
+					feedback_requested.emit("small", Vector3(5.30, 0.4, best_lz), "tell")
+				else:
+					# Slotbound Beholder-style exam: target farthest backline ally (lowest X)!
+					var chosen: Dictionary = alive[0]
+					for u: Dictionary in alive:
+						if float(u["x"]) < float(chosen["x"]):
+							chosen = u
+					boss["tell_uid"] = int(chosen["uid"])
+					boss["tell_t"] = 0.85
+					_tell_t = 0.0
+					var tpos := Vector3(float(chosen["x"]), 0.30, float(chosen["z"]))
+					_tell_marker.position = tpos
+					_tell_marker.visible = true
+					spawn_damage_popup(tpos, "⚠️ 후열 도장 예고!", Color("#ffd93d"), false)
+					feedback_requested.emit("small", tpos, "tell")
 
 	for i in range(projectiles.size() - 1, -1, -1):
 		var p: Dictionary = projectiles[i]
@@ -1084,27 +1467,36 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		p["z"] = float(p["z"]) + float(p["vz"]) * dt
 		if is_instance_valid(p.get("mesh")):
 			p["mesh"].position = Vector3(float(p["x"]), float(p["y"]), float(p["z"]))
-		var rm := float(p["x"]) > 6.0 or float(p["x"]) < -1.0
-		for e in targets:
-			if int(e["hp"]) <= 0:
-				continue
-			if Vector2(float(e["x"]) - float(p["x"]), float(e["z"]) - float(p["z"])).length() < 0.48:
-				var ppos := Vector3(float(p["x"]), 0.45, float(p["z"]))
-				if float(p["aoe"]) > 0.0:
-					spawn_ring_fx(Vector3(ppos.x, 0.32, ppos.z), Color(1.0, 0.52, 0.12, 0.92), 0.35, 2.6, 0.36, 0.15)
-					spawn_particle_burst(ppos, 14, Color("#ff595e"), Color("#ffd93d"), 1.4, 3.2, 1.5, 3.4, 0.45)
-					feedback_requested.emit("medium", ppos, "skill_aoe")
-					for o in targets:
-						if int(o["hp"]) > 0 and Vector2(float(o["x"]) - float(p["x"]), float(o["z"]) - float(p["z"])).length() <= float(p["aoe"]):
-							_apply_damage_to_enemy(o, int(p["dmg"]), bool(p.get("crit", false)), true, p.get("attacker", {}), targets)
+		var rm := float(p["x"]) > 12.0 or float(p["x"]) < -1.0 or absf(float(p["z"])) > 4.2
+		if bool(p.get("is_enemy", false)):
+			for u: Dictionary in alive:
+				if int(u["hp"]) <= 0:
+					continue
+				if Vector2(float(u["x"]) - float(p["x"]), float(u["z"]) - float(p["z"])).length() < 0.45:
+					_damage_unit(u, int(p["dmg"]))
 					rm = true
-				else:
-					_apply_damage_to_enemy(e, int(p["dmg"]), bool(p.get("crit", false)), false, p.get("attacker", {}), targets)
-					if int(p["pierce"]) > 0:
-						p["pierce"] = int(p["pierce"]) - 1
-					else:
+					break
+		else:
+			for e in targets:
+				if int(e["hp"]) <= 0:
+					continue
+				if Vector2(float(e["x"]) - float(p["x"]), float(e["z"]) - float(p["z"])).length() < 0.52:
+					var ppos := Vector3(float(p["x"]), 0.45, float(p["z"]))
+					if float(p["aoe"]) > 0.0:
+						spawn_ring_fx(Vector3(ppos.x, 0.32, ppos.z), Color(1.0, 0.52, 0.12, 0.92), 0.35, 3.0, 0.36, 0.15)
+						spawn_particle_burst(ppos, 14, Color("#ff595e"), Color("#ffd93d"), 1.4, 3.2, 1.5, 3.4, 0.45)
+						feedback_requested.emit("medium", ppos, "skill_aoe")
+						for o in targets:
+							if int(o["hp"]) > 0 and Vector2(float(o["x"]) - float(p["x"]), float(o["z"]) - float(p["z"])).length() <= float(p["aoe"]):
+								_apply_damage_to_enemy(o, int(p["dmg"]), bool(p.get("crit", false)), true, p.get("attacker", {}), targets)
 						rm = true
-				break
+					else:
+						_apply_damage_to_enemy(e, int(p["dmg"]), bool(p.get("crit", false)), false, p.get("attacker", {}), targets)
+						if int(p["pierce"]) > 0:
+							p["pierce"] = int(p["pierce"]) - 1
+						else:
+							rm = true
+					break
 		if rm:
 			if is_instance_valid(p.get("mesh")):
 				p["mesh"].queue_free()
@@ -1124,29 +1516,40 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 	if spawn_queue.is_empty() and enemies.is_empty() and boss_dead:
 		wave_active = false
 		_tell_marker.visible = false
+		_lane_tell_strip.visible = false
 		return_units_home()
 		wave_cleared.emit(not boss.is_empty())
 
 func _spawn_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: int, pierce: int, aoe: float, is_crit: bool = false, attacker: Dictionary = {}) -> void:
 	var ang := atan2(tz - z, tx - x)
 	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.13 if aoe > 0.0 else 0.10
-	sm.height = sm.radius * 2.0
-	mi.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#ff595e") if aoe > 0.0 else (Color("#4ecdc4") if pierce > 0 else Color("#ffe66d"))
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mi.material_override = mat
+	mi.mesh = _shared_proj_mesh
+	mi.scale = Vector3.ONE * (1.25 if aoe > 0.0 else 0.95)
+	mi.material_override = _proj_mat_aoe if aoe > 0.0 else (_proj_mat_pierce if pierce > 0 else _proj_mat_normal)
 	mi.position = Vector3(x, y, z)
 	fx_root.add_child(mi)
 	projectiles.append({
-		"x": x, "y": y, "z": z,
-		"vx": cos(ang) * 6.8, "vz": sin(ang) * 6.8,
+		"x": x, "y": y, "z": z, "is_enemy": false,
+		"vx": cos(ang) * 8.6, "vz": sin(ang) * 8.6,
 		"dmg": dmg, "pierce": pierce, "aoe": aoe, "crit": is_crit, "attacker": attacker, "mesh": mi
 	})
 
+func _spawn_enemy_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: int, _tgt: Dictionary) -> void:
+	var ang := atan2(tz - z, tx - x)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _shared_proj_mesh
+	mi.scale = Vector3.ONE * 0.85
+	mi.material_override = _proj_mat_enemy
+	mi.position = Vector3(x, y, z)
+	fx_root.add_child(mi)
+	projectiles.append({
+		"x": x, "y": y, "z": z, "is_enemy": true,
+		"vx": cos(ang) * 6.4, "vz": sin(ang) * 6.4,
+		"dmg": dmg, "pierce": 0, "aoe": 0.0, "crit": false, "attacker": {}, "mesh": mi
+	})
+
 func _damage_unit(u: Dictionary, dmg: int) -> void:
+	u["wave_tank"] = int(u.get("wave_tank", 0)) + dmg
 	var rem := dmg
 	var pos := Vector3(float(u["x"]), 0.46, float(u["z"]))
 	if int(u["shield"]) > 0:

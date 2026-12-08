@@ -96,6 +96,9 @@ var core_choices_box: VBoxContainer
 var _caption_panel: PanelContainer
 var _boss_panel: PanelContainer
 var _caption_t := 0.0
+var lbl_wave_rule: Label
+var dps_panel: PanelContainer
+var dps_list: VBoxContainer
 var touch_bar: HBoxContainer
 var joy_pad: PanelContainer
 var joy_knob: PanelContainer
@@ -220,7 +223,7 @@ func _build_ui() -> void:
 	hint_p.offset_left = 10
 	hint_p.offset_top = -34
 	add_child(hint_p)
-	var hint := _make_ink_label("PC: 마우스·WASD·Space | 모바일: 통 드래그 조준·탭 하강 또는 아래 패드 사용", COL_INK_MUTED)
+	var hint := _make_ink_label("PC: 마우스·WASD·Space·휠 줌 | 모바일: 통 드래그 조준·패드 이동", COL_INK_MUTED)
 	hint_p.add_child(hint)
 
 	# 4b. Papercraft Mobile Touch Arcade Controls (Joystick Pad + Big Yellow DROP + Side View)
@@ -323,7 +326,9 @@ func _build_ui() -> void:
 
 	deploy_box = VBoxContainer.new(); deploy_box.visible = false
 	deploy_box.add_theme_constant_override("separation", 5)
-	var dl := _make_ink_label("대기석 영웅 클릭 → 초록 커팅매트 위 자유 배치!\n배치된 영웅은 마우스 드래그로 자유롭게 이동!", COL_INK_MUTED, true)
+	lbl_wave_rule = _make_ink_label("📍 다음 웨이브 예고", Color("#8c2d19"), true)
+	deploy_box.add_child(lbl_wave_rule)
+	var dl := _make_ink_label("대기석 클릭 → 넓은 커팅매트 자유 배치!\n배치된 영웅은 드래그로 전열·후열·측면 이동!", COL_INK_MUTED, true)
 	deploy_box.add_child(dl)
 	btn_start_battle = Button.new(); btn_start_battle.text = "⚔️ 파쇄단 방어 시작!"
 	_style_btn(btn_start_battle, COL_RED, Color.WHITE)
@@ -332,8 +337,20 @@ func _build_ui() -> void:
 	sv.add_child(deploy_box)
 
 	battle_box = VBoxContainer.new(); battle_box.visible = false
-	var bl := _make_ink_label("종이 영웅들이 파쇄단으로부터 공방을 수호 중!", COL_TEAL, true)
+	battle_box.add_theme_constant_override("separation", 5)
+	var bl := _make_ink_label("종이 영웅들이 대형 커팅매트에서 방어 중!", COL_TEAL, true)
 	battle_box.add_child(bl)
+
+	dps_panel = PanelContainer.new()
+	dps_panel.add_theme_stylebox_override("panel", _style_paper(COL_CARD, COL_BORDER, 6, 7, 2))
+	battle_box.add_child(dps_panel)
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 3)
+	dps_panel.add_child(dv)
+	dv.add_child(_make_ink_label("📊 실시간 피해량 (DPS TOP 5)", COL_INK))
+	dps_list = VBoxContainer.new()
+	dps_list.add_theme_constant_override("separation", 3)
+	dv.add_child(dps_list)
 	sv.add_child(battle_box)
 
 	sv.add_child(_make_ink_label("📦 대기석 (최대 9)", COL_INK))
@@ -580,7 +597,11 @@ func _process(delta: float) -> void:
 	_boss_panel.visible = lbl_boss.visible
 
 func refresh(state: Dictionary) -> void:
-	lbl_wave.text = "웨이브 %d / 5" % int(state["wave"])
+	var wv_n := int(state["wave"])
+	lbl_wave.text = "웨이브 %d / %d" % [wv_n, GameData.WAVES.size()]
+	if lbl_wave_rule != null:
+		var wdef: Dictionary = GameData.WAVES[clampi(wv_n - 1, 0, GameData.WAVES.size() - 1)]
+		lbl_wave_rule.text = "📍 " + str(wdef.get("rule", "파쇄단 진입"))
 	var pnames := {
 		"claw": "✂️ 종이 공방 뽑기", "emergency_claw": "🚨 긴급 뽑기!",
 		"deploy": "📐 커팅매트 배치", "battle": "⚔️ 파쇄단 방어",
@@ -743,3 +764,32 @@ func show_end(won: bool, wave: int) -> void:
 	end_overlay.visible = true
 	end_title_lbl.text = "🏆 오리가미 공방을 지켜냈습니다!" if won else "💀 파쇄단이 공방을 철거했습니다..."
 	end_desc_lbl.text = "3D 물리 집게 & 페이퍼크래프트 영웅들과 파쇄단을 막아냈습니다!" if won else ("웨이브 %d에서 패배했습니다." % wave)
+
+func update_dps_meter(rows: Array[Dictionary]) -> void:
+	if dps_list == null:
+		return
+	for c in dps_list.get_children():
+		c.queue_free()
+	if rows.is_empty():
+		dps_list.add_child(_make_ink_label("교전 대기 중...", COL_INK_MUTED))
+		return
+	for i: int in range(rows.size()):
+		var r: Dictionary = rows[i]
+		var pct := float(r.get("pct", 0.0))
+		var row_box := VBoxContainer.new()
+		row_box.add_theme_constant_override("separation", 1)
+		var txt := "%d. %s%s  %d (%.0f%%)" % [i + 1, "★".repeat(int(r["star"])), str(r["name"]), int(r["dmg"]), pct * 100.0]
+		row_box.add_child(_make_ink_label(txt, COL_INK if i == 0 else COL_INK_MUTED))
+		var bar := ProgressBar.new()
+		bar.max_value = 100.0
+		bar.value = clampf(pct * 100.0, 2.0, 100.0)
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(0, 7)
+		var bg := StyleBoxFlat.new(); bg.bg_color = Color("#e3d5bc"); bg.set_corner_radius_all(3)
+		var fg := StyleBoxFlat.new()
+		fg.bg_color = COL_RED if i == 0 else (COL_GOLD if i == 1 else COL_TEAL)
+		fg.set_corner_radius_all(3)
+		bar.add_theme_stylebox_override("background", bg)
+		bar.add_theme_stylebox_override("fill", fg)
+		row_box.add_child(bar)
+		dps_list.add_child(row_box)

@@ -5,42 +5,42 @@ extends RefCounted
 const UNITS: Array[Dictionary] = [
 	{
 		"id": "warrior", "name": "박스 기사", "family": "warrior", "rarity": "common",
-		"tags": ["철벽", "성광"], "hp": 540, "dps": 12, "range": 1.35, "cd": 5.5, "skill": "taunt", "mass": 0.95,
+		"tags": ["철벽", "성광"], "hp": 540, "dps": 12, "range": 1.25, "cd": 5.2, "skill": "taunt", "mass": 0.95,
 		"art_base": "box_knight",
 		"pal": {"armor": "#c89f72", "trim": "#e85d4a", "skin": "#f6efe2", "hair": "#5c3d2e", "cape": "#d94e4e"},
 		"branches_2": ["paladin", "berserker"]
 	},
 	{
 		"id": "archer", "name": "비행기 사수", "family": "archer", "rarity": "common",
-		"tags": ["질풍"], "hp": 290, "dps": 18, "range": 4.40, "cd": 2.4, "skill": "triple", "mass": 0.88,
+		"tags": ["질풍"], "hp": 290, "dps": 18, "range": 6.60, "cd": 2.3, "skill": "triple", "mass": 0.88,
 		"art_base": "glider_archer",
 		"pal": {"armor": "#3a9d78", "trim": "#f4b942", "skin": "#f6efe2", "hair": "#2b6cb0", "cape": "#2d7d5e"},
 		"branches_2": ["marksman", "trapper"]
 	},
 	{
 		"id": "spearman", "name": "연필 창병", "family": "spearman", "rarity": "common",
-		"tags": ["철벽", "질풍"], "hp": 450, "dps": 14, "range": 1.75, "cd": 4.5, "skill": "reflect", "mass": 0.98,
+		"tags": ["철벽", "질풍"], "hp": 450, "dps": 14, "range": 2.20, "cd": 4.2, "skill": "reflect", "mass": 0.98,
 		"art_base": "pencil_lancer",
 		"pal": {"armor": "#4a78a8", "trim": "#ffd166", "skin": "#f6efe2", "hair": "#2b3a67", "cape": "#2d527c"},
 		"branches_2": ["dragoon", "sentinel"]
 	},
 	{
 		"id": "mage", "name": "잉크 마법사", "family": "mage", "rarity": "rare",
-		"tags": ["화염", "비전"], "hp": 300, "dps": 21, "range": 3.75, "cd": 3.0, "skill": "aoe", "mass": 1.12,
+		"tags": ["화염", "비전"], "hp": 300, "dps": 21, "range": 5.45, "cd": 2.9, "skill": "aoe", "mass": 1.12,
 		"art_base": "ink_mage",
 		"pal": {"armor": "#6b4c9a", "trim": "#ff9f43", "skin": "#f6efe2", "hair": "#e85d4a", "cape": "#493170"},
 		"branches_2": ["pyromancer", "necromancer"]
 	},
 	{
 		"id": "cavalry", "name": "종이말 기병", "family": "cavalry", "rarity": "rare",
-		"tags": ["성광", "기계"], "hp": 490, "dps": 15, "range": 1.60, "cd": 4.8, "skill": "shield", "mass": 1.18,
+		"tags": ["성광", "기계"], "hp": 490, "dps": 15, "range": 1.50, "cd": 4.5, "skill": "shield", "mass": 1.18,
 		"art_base": "origami_rider",
 		"pal": {"armor": "#f4b942", "trim": "#fff3b0", "skin": "#f6efe2", "hair": "#b87b35", "cape": "#2b6cb0"},
 		"branches_2": ["lancer_knight", "clockwork"]
 	},
 	{
 		"id": "duelist", "name": "가위 결투가", "family": "duelist", "rarity": "epic",
-		"tags": ["암흑", "질풍"], "hp": 330, "dps": 22, "range": 1.45, "cd": 3.4, "skill": "knockback", "mass": 1.24,
+		"tags": ["암흑", "질풍"], "hp": 330, "dps": 22, "range": 1.40, "cd": 3.2, "skill": "knockback", "mass": 1.24,
 		"art_base": "scissor_duelist",
 		"pal": {"armor": "#2f3548", "trim": "#2ec4b6", "skin": "#f6efe2", "hair": "#1c2030", "cape": "#1f7a7a"},
 		"branches_2": ["assassin", "blademaster"]
@@ -208,20 +208,25 @@ const RELICS: Array[Dictionary] = [
 ]
 
 const WAVES: Array[Dictionary] = [
-	{"wave": 1, "count": 6, "hp": 48, "time": 28.0, "types": ["dust"], "boss": false, "judgement": false},
-	{"wave": 2, "count": 8, "hp": 66, "time": 31.0, "types": ["dust", "mold"], "boss": false, "judgement": false},
-	{"wave": 3, "count": 10, "hp": 88, "time": 34.0, "types": ["dust", "mold", "screw"], "boss": false, "judgement": false},
-	{"wave": 4, "count": 12, "hp": 118, "time": 37.0, "types": ["dust", "mold", "screw", "vac"], "boss": false, "judgement": true},
-	{"wave": 5, "count": 8, "hp": 145, "time": 55.0, "types": ["dust", "screw", "collector"], "boss": true, "judgement": false},
+	{"wave": 1, "count": 7, "hp": 52, "time": 34.0, "types": ["dust"], "lanes": [1], "boss": false, "judgement": false, "rule": "중앙 정면 정찰대 진입"},
+	{"wave": 2, "count": 9, "hp": 70, "time": 36.0, "types": ["dust", "mold"], "lanes": [0, 2], "boss": false, "judgement": false, "rule": "상·하단 양측면 동시 행군"},
+	{"wave": 3, "count": 12, "hp": 92, "time": 38.0, "types": ["dust", "mold", "screw"], "lanes": [0, 1, 2], "boss": false, "judgement": true, "rule": "⚖️ 심판: 파쇄단 이속 +25% 강행군", "spd_mult": 1.25},
+	{"wave": 4, "count": 13, "hp": 118, "time": 40.0, "types": ["dust", "mold", "screw", "vac"], "lanes": [0, 2], "boss": false, "judgement": false, "rule": "중갑 문진 + 원거리 스테이플러 협공"},
+	{"wave": 5, "count": 10, "hp": 145, "time": 58.0, "types": ["dust", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "red_stamp", "judgement": false, "rule": "🚨 보스: 붉은 검수 도장 (후열 저격)"},
+	{"wave": 6, "count": 15, "hp": 175, "time": 42.0, "types": ["mold", "screw", "vac"], "lanes": [0, 1, 2], "boss": false, "judgement": false, "rule": "3레인 전면 압박 웨이브"},
+	{"wave": 7, "count": 18, "hp": 205, "time": 44.0, "types": ["dust", "screw", "collector"], "lanes": [0, 2], "boss": false, "judgement": true, "rule": "⚖️ 심판: 상·하단 기습 & 적 공속 +25%", "spd_mult": 1.20},
+	{"wave": 8, "count": 16, "hp": 245, "time": 45.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "judgement": false, "rule": "파쇄단 정예 혼합 부대"},
+	{"wave": 9, "count": 20, "hp": 290, "time": 48.0, "types": ["dust", "mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "judgement": true, "rule": "⚖️ 최종 심판: 전 레인 총공세", "spd_mult": 1.18},
+	{"wave": 10, "count": 14, "hp": 340, "time": 68.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "shred_roller", "judgement": false, "rule": "🚨 최종 보스: 대형 파쇄 롤러 (레인 강타)"},
 ]
 
 # Shredder Corp (파쇄단) Enemies
 const ENEMY_DEFS: Dictionary = {
-	"dust": {"name": "지우개 찌꺼기", "hp_mult": 1.0, "spd": 0.78, "dmg": 10, "range": 0.65, "color": "#d8d2e1", "skill": "none"},
-	"mold": {"name": "박스테이프 병정", "hp_mult": 2.3, "spd": 0.45, "dmg": 14, "range": 0.65, "color": "#b07d4f", "skill": "tank"},
-	"screw": {"name": "스테이플러 궁수", "hp_mult": 1.1, "spd": 0.60, "dmg": 12, "range": 2.6, "color": "#d64550", "skill": "ranged"},
-	"vac": {"name": "쇠 문진 기사", "hp_mult": 2.5, "spd": 0.55, "dmg": 18, "range": 0.80, "color": "#4a5568", "skill": "knockback"},
-	"collector": {"name": "불독클립 수거원", "hp_mult": 1.6, "spd": 0.72, "dmg": 15, "range": 0.75, "color": "#2d3748", "skill": "grab"},
+	"dust": {"name": "지우개 찌꺼기", "hp_mult": 1.0, "spd": 1.18, "dmg": 10, "range": 0.78, "color": "#d8d2e1", "skill": "none"},
+	"mold": {"name": "박스테이프 병정", "hp_mult": 2.35, "spd": 0.72, "dmg": 14, "range": 0.82, "color": "#b07d4f", "skill": "tank"},
+	"screw": {"name": "스테이플러 궁수", "hp_mult": 1.12, "spd": 0.88, "dmg": 13, "range": 4.20, "color": "#d64550", "skill": "ranged"},
+	"vac": {"name": "쇠 문진 기사", "hp_mult": 2.6, "spd": 0.84, "dmg": 19, "range": 0.90, "color": "#4a5568", "skill": "knockback"},
+	"collector": {"name": "불독클립 수거원", "hp_mult": 1.65, "spd": 1.06, "dmg": 16, "range": 0.85, "color": "#2d3748", "skill": "grab"},
 }
 
 const TIER3_DEFS: Dictionary = {
