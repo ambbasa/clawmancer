@@ -272,7 +272,7 @@ func _build_ui() -> void:
 	btn_feel.pressed.connect(func(): feel_mode_pressed.emit())
 	th.add_child(btn_feel)
 
-	btn_cam = Button.new(); btn_cam.text = "시점:자동"
+	btn_cam = Button.new(); btn_cam.text = "시점:한눈에"
 	_style_btn(btn_cam, COL_CARD)
 	btn_cam.pressed.connect(func(): cam_mode_pressed.emit())
 	th.add_child(btn_cam)

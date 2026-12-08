@@ -49,13 +49,13 @@ var shop_offers: Array[Dictionary] = []
 var next_uid := 1
 
 # Camera state (Front 0° <-> Left -90° snap + subtle mouse parallax)
-var cam_mode := "auto" # auto, all
+var cam_mode := "all" # all (한눈에), auto (집중)
 var cam_side_view := false
-var cam_yaw := 0.0
-var cam_pitch := 0.24
-var cam_dist := 5.6
-var cam_target_x := BIN_CX
-var cam_target_y := 1.55
+var cam_yaw := 0.04
+var cam_pitch := 0.58
+var cam_dist := 16.8
+var cam_target_x := 2.85
+var cam_target_y := 0.82
 var cam_target_z := 0.0
 var battle_zoom_offset := 0.0
 var battle_pan := Vector2.ZERO
@@ -1115,7 +1115,7 @@ func _on_junk_selected(idx: int) -> void:
 
 func _cycle_cam_mode() -> void:
 	cam_mode = "all" if cam_mode == "auto" else "auto"
-	hud.btn_cam.text = "시점:전체" if cam_mode == "all" else "시점:자동"
+	hud.btn_cam.text = "시점:한눈에" if cam_mode == "all" else "시점:집중"
 
 func _toggle_feel_mode() -> void:
 	_apply_feel_mode(not reduce_motion, true)
@@ -1470,18 +1470,33 @@ func _process(delta: float) -> void:
 	var mpos := get_viewport().get_mouse_position()
 	var nx := clampf((mpos.x / maxf(1.0, vp_size.x)) * 2.0 - 1.0, -1.0, 1.0)
 	var ny := clampf((mpos.y / maxf(1.0, vp_size.y)) * 2.0 - 1.0, -1.0, 1.0)
-	cam_parallax_yaw = lerpf(cam_parallax_yaw, -nx * deg_to_rad(10.0), clampf(8.0 * delta, 0.0, 1.0))
-	cam_parallax_pitch = lerpf(cam_parallax_pitch, ny * deg_to_rad(4.0), clampf(8.0 * delta, 0.0, 1.0))
+	var p_yaw_deg := 4.0 if cam_mode == "all" else 9.0
+	var p_pitch_deg := 1.8 if cam_mode == "all" else 3.8
+	cam_parallax_yaw = lerpf(cam_parallax_yaw, -nx * deg_to_rad(p_yaw_deg), clampf(8.0 * delta, 0.0, 1.0))
+	cam_parallax_pitch = lerpf(cam_parallax_pitch, ny * deg_to_rad(p_pitch_deg), clampf(8.0 * delta, 0.0, 1.0))
 
 	var in_claw := (phase == "claw" or phase == "emergency_claw")
-	var want_x := 3.2
-	var want_y := 0.85
+	var want_x := 3.05
+	var want_y := 0.78
 	var want_z := 0.0
-	var want_dist := 16.5
+	var want_dist := 16.8
 	if cam_mode == "all":
-		want_x = 3.2; want_y = 0.85; want_z = 0.0; want_dist = 20.5
-		cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
-		cam_pitch = lerpf(cam_pitch, 0.72, clampf(6.0 * delta, 0.0, 1.0))
+		if in_claw and cam_side_view:
+			want_x = BIN_CX; want_y = 1.38; want_z = 0.0; want_dist = 7.6
+			cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
+		elif in_claw:
+			# Unified Tabletop View biased slightly toward Claw while showing full BattleBoard
+			want_x = 2.65 + battle_pan.x * 0.45; want_y = 0.85; want_z = battle_pan.y * 0.45
+			want_dist = clampf(16.6 + battle_zoom_offset, 10.5, 23.0)
+			cam_yaw = lerpf(cam_yaw, 0.04, clampf(7.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.58, clampf(7.0 * delta, 0.0, 1.0))
+		else:
+			# Unified Tabletop View keeping Claw Cabinet (left) + Full 3-Lane Cutting Mat (right) in frame
+			want_x = 3.25 + battle_pan.x * 0.55; want_y = 0.72; want_z = battle_pan.y * 0.55
+			want_dist = clampf(17.2 + battle_zoom_offset, 10.5, 23.0)
+			cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.5 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.64, clampf(6.5 * delta, 0.0, 1.0))
 	elif in_claw:
 		want_x = BIN_CX; want_y = 1.42; want_z = 0.0; want_dist = 7.45
 		var target_yaw := -PI * 0.5 if cam_side_view else 0.28
@@ -1497,8 +1512,7 @@ func _process(delta: float) -> void:
 	cam_target_x = lerpf(cam_target_x, want_x, clampf(7.5 * delta, 0.0, 1.0))
 	cam_target_y = lerpf(cam_target_y, want_y, clampf(7.5 * delta, 0.0, 1.0))
 	cam_target_z = lerpf(cam_target_z, want_z, clampf(7.5 * delta, 0.0, 1.0))
-	if cam_mode == "auto" or not in_claw:
-		cam_dist = lerpf(cam_dist, want_dist, clampf(7.0 * delta, 0.0, 1.0))
+	cam_dist = lerpf(cam_dist, want_dist, clampf(7.5 * delta, 0.0, 1.0))
 
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 	var shake_off := Vector3.ZERO
