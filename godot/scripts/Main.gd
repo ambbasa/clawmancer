@@ -457,16 +457,6 @@ func _build_bin_specs() -> Array[Dictionary]:
 
 	return specs
 
-func _count_1star(unit_id: String) -> int:
-	var n := 0
-	for u in battle_board.board_units:
-		if u["id"] == unit_id and int(u["star"]) == 1:
-			n += 1
-	for u in bench:
-		if u["id"] == unit_id and int(u["star"]) == 1:
-			n += 1
-	return n
-
 func _start_claw_phase(save_now: bool = true) -> void:
 	phase = "claw"
 	if relics.has("piggy") and wave > 1:
@@ -528,7 +518,7 @@ func _on_prize_collected(sp: Dictionary) -> void:
 	elif sp["kind"] == "junk":
 		junk_bag.append(sp["junk_id"])
 		audio.sfx_chute_melody()
-		hud.show_caption("꽝 획득: %s (진열대 영웅에 흡수 가능)" % GameData.JUNK_TYPES[sp["junk_id"]]["name"])
+		hud.show_caption("꽝 획득: %s (전장 영웅에 보강 테이프로 부착 가능)" % GameData.JUNK_TYPES[sp["junk_id"]]["name"])
 	elif sp["kind"] == "unit":
 		_add_to_bench(sp["unit_id"], 1)
 		audio.sfx_chute_melody()
@@ -590,16 +580,6 @@ func _on_grab_finished(collected_any: bool) -> void:
 		_finish_claw_phase()
 	_refresh_hud()
 
-func _can_auto_merge_with(unit_id: String, star: int) -> bool:
-	var matches := 0
-	for u in battle_board.board_units:
-		if u["id"] == unit_id and int(u["star"]) == star:
-			matches += 1
-	for u in bench:
-		if u["id"] == unit_id and int(u["star"]) == star:
-			matches += 1
-	return matches >= 2
-
 func _add_to_bench(unit_id: String, star: int) -> void:
 	if bench.size() >= 9:
 		var refund := 8 * star
@@ -608,49 +588,6 @@ func _add_to_bench(unit_id: String, star: int) -> void:
 		return
 	var u := _create_unit(unit_id, star)
 	bench.append(u)
-
-func _check_auto_merge() -> void:
-	# Unified into Fold-Merge (덧접기 10/20겹) progression; legacy 3-match auto-merge disabled
-	return
-	@warning_ignore("unreachable_code")
-	var merged := true
-	while merged:
-		merged = false
-		var all_u: Array[Dictionary] = []
-		all_u.append_array(battle_board.board_units)
-		all_u.append_array(bench)
-		for st in [1, 2]:
-			var groups: Dictionary = {}
-			for u in all_u:
-				if int(u["star"]) != st:
-					continue
-				if not groups.has(u["id"]):
-					groups[u["id"]] = []
-				groups[u["id"]].append(u)
-			for uid_key in groups.keys():
-				var lst: Array = groups[uid_key]
-				if lst.size() >= 3:
-					var keep: Dictionary = lst[0]
-					for sac in [lst[1], lst[2]]:
-						battle_board.board_units.erase(sac)
-						bench.erase(sac)
-					var ns: int = int(st) + 1
-					var def := GameData.get_unit(uid_key)
-					var m := 5.0 if ns == 3 else 2.2
-					keep["star"] = ns
-					keep["max_hp"] = int(round(float(def["hp"]) * m))
-					keep["hp"] = keep["max_hp"]
-					keep["dps"] = int(round(float(def["dps"]) * m))
-					keep["pop_angle"] = -PI * 0.5
-					var mcol := int(keep.get("col", -1))
-					var mrow := int(keep.get("row", -1))
-					battle_board.rebuild_unit_meshes()
-					battle_board.spawn_merge_effect(mcol, mrow, ns, str(keep["name"]))
-					hud.show_caption("★ %s %d성 금박 팝업 합성!" % [keep["name"], ns])
-					merged = true
-					break
-			if merged:
-				break
 
 func _finish_claw_phase() -> void:
 	overtime_active = false
@@ -970,7 +907,7 @@ func _on_absorb_mode_toggled() -> void:
 		selected_bench_uid = -1
 		selected_junk_idx = -1
 		battle_board.highlight_tiles(false)
-		hud.show_caption("[흡수] 흡수 모드! 대기석에서 먹일 제물 유닛을 클릭하세요 (1회 후 자동 해제)")
+		hud.show_caption("[덧접기] 덧접기 모드! 대기석에서 합칠 제물 유닛을 클릭하세요 (1회 후 자동 해제)")
 	_refresh_hud()
 
 func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
@@ -1013,7 +950,7 @@ func _absorb_sacrifice(target: Dictionary, sac: Dictionary) -> bool:
 	if target.is_empty() or sac.is_empty() or int(target["uid"]) == int(sac["uid"]):
 		return false
 	if bool(sac.get("locked", false)):
-		hud.show_caption("[잠금] 잠긴 유닛은 제물로 흡수할 수 없습니다!")
+		hud.show_caption("[잠금] 잠긴 유닛은 제물로 덧접기할 수 없습니다!")
 		return false
 	bench.erase(sac)
 	battle_board.board_units.erase(sac)
@@ -1046,7 +983,7 @@ func _on_absorb_all_pressed(target_uid: int) -> void:
 		if int(u["uid"]) != target_uid and int(u["star"]) == 1 and not bool(u.get("locked", false)):
 			sacs.append(u)
 	if sacs.is_empty():
-		hud.show_caption("대기석에 흡수할 잠금 해제된 1성 유닛이 없습니다.")
+		hud.show_caption("대기석에 덧접기할 잠금 해제된 1성 유닛이 없습니다.")
 		return
 	var total_xp := 0
 	var last_imp := ""

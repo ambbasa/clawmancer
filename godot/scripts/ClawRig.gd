@@ -1100,14 +1100,6 @@ func _on_chute_body_entered(body: Node3D) -> void:
 		chute_flashed.emit()
 		prize_collected.emit(spec)
 
-func _any_claw_contact() -> bool:
-	if claw_hub and claw_hub.get_contact_count() > 0:
-		return true
-	for p in prongs:
-		if is_instance_valid(p) and p.get_contact_count() > 0:
-			return true
-	return false
-
 func _apply_cable_pendulum(delta: float) -> float:
 	if not claw_hub:
 		return cable_len

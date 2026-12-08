@@ -7,12 +7,10 @@ extends RefCounted
 
 static var _cache: Dictionary = {}
 static var _anim_cache: Dictionary = {}
-static var _external_img_cache: Dictionary = {}
 
 static func clear_cache() -> void:
 	_cache.clear()
 	_anim_cache.clear()
-	_external_img_cache.clear()
 
 # ============================================================================
 # 1. PROCEDURAL 3D PAPERCRAFT WORLD TEXTURES (Cached once at startup)
@@ -106,29 +104,6 @@ static func get_cutting_mat_texture() -> Texture2D:
 				if x >= w - 26 and x <= w - 24 and ((y / 8) % 2 == 0):
 					col = Color("#ff6b6b")
 			img.set_pixel(x, y, col)
-	var tex := ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
-
-static func get_craft_wood_texture(tint: Color = Color("#b58458")) -> ImageTexture:
-	var key := "tex_wood_%s" % tint.to_html(false)
-	if _cache.has(key):
-		return _cache[key]
-	var w := 128
-	var h := 128
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	for y in range(h):
-		for x in range(w):
-			var streak := sin(float(y) * 0.35 + sin(float(x) * 0.06) * 2.4) * 0.045
-			var hv := ((x * 374761393 + y * 668265263)) & 255
-			var n := (float(hv) / 255.0 - 0.5) * 0.035
-			var d := streak + n
-			img.set_pixel(x, y, Color(
-				clampf(tint.r + d, 0.0, 1.0),
-				clampf(tint.g + d * 0.88, 0.0, 1.0),
-				clampf(tint.b + d * 0.72, 0.0, 1.0),
-				1.0
-			))
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex
@@ -294,50 +269,6 @@ static func _draw_star_stickers(img: Image, star: int) -> void:
 		_fill_ellipse(img, px, cy, 7.5 * sc, 7.5 * sc, Color("#3a261a"))
 		_fill_ellipse(img, px, cy, 5.8 * sc, 5.8 * sc, Color("#ffd93d"))
 		_fill_ellipse(img, px - 1.5 * sc, cy - 1.5 * sc, 2.2 * sc, 2.2 * sc, Color.WHITE)
-
-static func _is_frame_empty(img: Image) -> bool:
-	var w := img.get_width()
-	var h := img.get_height()
-	for y in range(0, h, 4):
-		for x in range(0, w, 4):
-			if img.get_pixel(x, y).a > 0.08:
-				return false
-	return true
-
-static func _load_external_image(path: String) -> Image:
-	if _external_img_cache.has(path):
-		return _external_img_cache[path]
-	var img: Image = null
-	if ResourceLoader.exists(path):
-		var res := ResourceLoader.load(path)
-		if res is Texture2D:
-			var raw := (res as Texture2D).get_image()
-			if raw != null and not raw.is_empty():
-				img = raw.duplicate() as Image
-				if img.get_format() != Image.FORMAT_RGBA8:
-					img.convert(Image.FORMAT_RGBA8)
-		elif res is Image:
-			img = (res as Image).duplicate() as Image
-			if img.get_format() != Image.FORMAT_RGBA8:
-				img.convert(Image.FORMAT_RGBA8)
-	_external_img_cache[path] = img
-	return img
-
-static func _slice_row_frames(sheet: Image, row: int, frame_w: int, frame_h: int) -> Array[Image]:
-	var frames: Array[Image] = []
-	if sheet == null or frame_w <= 0 or frame_h <= 0:
-		return frames
-	var cols := maxi(1, int(sheet.get_width() / frame_w))
-	var y0 := row * frame_h
-	if y0 + frame_h > sheet.get_height():
-		return frames
-	for c in range(cols):
-		var sub := Image.create(frame_w, frame_h, false, Image.FORMAT_RGBA8)
-		sub.fill(Color(0, 0, 0, 0))
-		sub.blit_rect(sheet, Rect2i(c * frame_w, y0, frame_w, frame_h), Vector2i.ZERO)
-		if not _is_frame_empty(sub):
-			frames.append(sub)
-	return frames
 
 static func _slice_atlas_row(tex: Texture2D, row: int, frame_w: int, frame_h: int) -> Array[Texture2D]:
 	var frames: Array[Texture2D] = []
@@ -782,38 +713,6 @@ static func get_special_box_texture(kind: String, bg_hex: String, accent_hex: St
 	_fill_rect(img, 12, 56, 104, 16, Color(accent_hex))
 	_fill_rect(img, 44, 44, 40, 40, Color("#fff7e8"))
 	_stroke_rect(img, 44, 44, 40, 40, 4, Color("#23192d"))
-	var tex := ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
-
-static func get_enemy_texture(enemy_type: String, is_boss: bool = false) -> ImageTexture:
-	var frames := get_enemy_anim_frames(enemy_type, is_boss, "idle")
-	return frames[0] as ImageTexture
-
-static func get_paper_tree_texture(variant: int = 0) -> ImageTexture:
-	var key := "paper_tree_%d" % variant
-	if _cache.has(key):
-		return _cache[key]
-	var img := Image.create(96, 128, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var trunk_c := Color("#6b4a33")
-	var leaf_a := Color("#3d6b47") if variant == 0 else (Color("#5a7d44") if variant == 1 else Color("#9e5a38"))
-	var leaf_b := leaf_a.lightened(0.18)
-	var accent := Color("#e06c4e") if variant == 2 else Color("#d4a84f")
-	# Trunk
-	_fill_rect(img, 42, 86, 12, 36, trunk_c)
-	_fill_rect(img, 42, 86, 5, 36, trunk_c.lightened(0.16))
-	# Layered tiered conifer/foliage triangles (hand-cut paper collage!)
-	_fill_tri(img, Vector2(48, 44), Vector2(14, 92), Vector2(82, 92), leaf_a)
-	_fill_tri(img, Vector2(48, 44), Vector2(14, 92), Vector2(48, 92), leaf_b)
-	_fill_tri(img, Vector2(48, 24), Vector2(20, 68), Vector2(76, 68), leaf_a.darkened(0.08))
-	_fill_tri(img, Vector2(48, 24), Vector2(20, 68), Vector2(48, 68), leaf_b)
-	_fill_tri(img, Vector2(48, 8), Vector2(28, 44), Vector2(68, 44), leaf_a)
-	_fill_tri(img, Vector2(48, 8), Vector2(28, 44), Vector2(48, 44), leaf_b)
-	# Contrasting paper berry/leaf ornaments (xikhar Law 4!)
-	for pt: Vector2 in [Vector2(36, 78), Vector2(60, 74), Vector2(42, 54), Vector2(56, 50), Vector2(46, 32)]:
-		_fill_ellipse(img, pt.x, pt.y, 4.0, 4.0, accent)
-	_apply_papercraft_finish(img, Color("#f2e6cf"), Color("#2c1d14"), 2)
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex

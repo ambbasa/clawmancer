@@ -134,9 +134,6 @@ func _spawn_voice(wave: String, freq: float, end_freq: float, env: float, decay:
 		"decay": decay
 	})
 
-func play_tone(freq: float, decay_rate: float = 10.0) -> void:
-	_spawn_voice("sine", freq, freq, 0.22, decay_rate)
-
 func sfx_pop() -> void:
 	_spawn_voice("sine", 540.0, 760.0, 0.20, 14.0)
 
