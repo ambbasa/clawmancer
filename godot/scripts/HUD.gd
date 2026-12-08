@@ -851,7 +851,11 @@ func refresh(state: Dictionary) -> void:
 
 	var bench: Array = state["bench"]
 	var sel_b := int(state["selected_bench_uid"])
-	var bsig := "%d|" % sel_b
+	var abs_on_b := bool(state.get("absorb_mode", false))
+	var insp_u_b: Dictionary = state.get("inspected_unit", {})
+	var insp_uid_b := int(insp_u_b.get("uid", -1))
+	var insp_fam_b := str(insp_u_b.get("family", ""))
+	var bsig := "%d|%d|%d|%s|" % [sel_b, 1 if abs_on_b else 0, insp_uid_b, insp_fam_b]
 	for u: Dictionary in bench:
 		bsig += "%d:%d:%d:%s|" % [int(u["uid"]), int(u["star"]), 1 if bool(u.get("locked", false)) else 0, str(u["name"])]
 	if bsig != _bench_sig:
@@ -860,13 +864,24 @@ func refresh(state: Dictionary) -> void:
 			c.queue_free()
 		for i in range(9):
 			var b := Button.new()
-			b.custom_minimum_size = Vector2(82, 38)
+			b.custom_minimum_size = Vector2(82, 42)
 			if i < bench.size():
 				var u: Dictionary = bench[i]
-				b.text = "%s%s\n%s" % ["[잠금]" if bool(u.get("locked", false)) else "", "★".repeat(int(u["star"])), u["name"]]
-				var card_bg := Color("#ffe9a8") if int(u["uid"]) == sel_b else (Color("#e8daf7") if str(u.get("rarity")) == "epic" else (Color("#d7eef5") if str(u.get("rarity")) == "rare" else COL_CARD))
-				_style_btn(b, card_bg, COL_INK, COL_GOLD if int(u["uid"]) == sel_b else COL_BORDER)
 				var uid := int(u["uid"])
+				var is_lck := bool(u.get("locked", false))
+				var card_bg := Color("#ffe9a8") if uid == sel_b else (Color("#e8daf7") if str(u.get("rarity")) == "epic" else (Color("#d7eef5") if str(u.get("rarity")) == "rare" else COL_CARD))
+				var card_bd := COL_GOLD if uid == sel_b else COL_BORDER
+				if abs_on_b and insp_uid_b != -1 and uid != insp_uid_b and not is_lck:
+					var same_f := str(u.get("family", "")) == insp_fam_b
+					var fv := UnitOps.calc_base_fold_value(insp_u_b, u)
+					var tag_txt := ("동종+%d겹" % fv) if same_f else ("+%d겹" % fv)
+					b.text = "%s %s\n%s" % ["★".repeat(int(u["star"])), tag_txt, u["name"]]
+					if same_f:
+						card_bg = Color("#ffe39e")
+						card_bd = COL_GOLD
+				else:
+					b.text = "%s%s\n%s" % ["[잠금]" if is_lck else "", "★".repeat(int(u["star"])), u["name"]]
+				_style_btn(b, card_bg, COL_INK, card_bd)
 				b.pressed.connect(func(): bench_selected.emit(uid))
 			else:
 				b.text = "빈 칸"
@@ -937,8 +952,14 @@ func refresh(state: Dictionary) -> void:
 		var ovf_str := " (+%d초월)" % ovf if ovf > 0 else ""
 		insp_title.text = "%s %s%s [%s]" % ["★".repeat(int(iu["star"])), str(iu["name"]), ovf_str, "/".join(iu["tags"])]
 		var crit_p := int(round(float(iu.get("crit_chance", 0.10)) * 100.0))
+		var crit_d := int(round(float(iu.get("crit_mult", 1.55)) * 100.0))
 		var ls_p := int(round(float(iu.get("lifesteal", 0.0)) * 100.0))
-		insp_stats.text = "HP %d | DPS %d | 치명 %d%% | 흡혈 %d%% | 덧접기 %d/%d겹" % [int(iu["max_hp"]), int(iu["dps"]), crit_p, ls_p, int(iu.get("xp", 0)), int(iu.get("xp_next", 10))]
+		var aspd_v := float(iu.get("atk_spd", 1.0))
+		var arm_v := int(iu.get("armor", 0))
+		var cdr_p := int(round(float(iu.get("cdr", 0.0)) * 100.0))
+		var sh_v := int(iu.get("start_shield", 0))
+		var sf_mod := int(iu.get("same_folds", 0)) % 3
+		insp_stats.text = "HP %d | DPS %d | 공속 %.2f | 방어 %d | 실드 %d\n치명 %d%%(%d%%) | 흡혈 %d%% | 쿨감 %d%% | 덧접기 %d/%d겹 (공명 %d/3)" % [int(iu["max_hp"]), int(iu["dps"]), aspd_v, arm_v, sh_v, crit_p, crit_d, ls_p, cdr_p, int(iu.get("xp", 0)), int(iu.get("xp_next", 10)), sf_mod]
 		var opt_strs: Array[String] = []
 		for rs: Dictionary in iu.get("random_stats", []):
 			opt_strs.append("• " + str(rs["text"]))
