@@ -74,8 +74,8 @@ func _build_workshop_backdrop() -> void:
 	add_child(village)
 
 	# 1. Neutral Cream Flagstone Sidewalks framing the cobblestone street (zero yellow cast!)
-	var sidewalk_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#e6dfd2")), Vector2(14.0, 2.0), _current_leak)
-	var curb_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_kraft_cardboard_texture(Color("#c4b9a8")), Vector2(16.0, 1.0), _current_leak)
+	var sidewalk_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_village_cobblestone_texture(), Vector2(14.0, 1.4), _current_leak, Color("#d8cfc0"))
+	var curb_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_kraft_cardboard_texture(Color("#b6a996")), Vector2(16.0, 1.0), _current_leak)
 	for side_z: float in [-4.55, 4.55]:
 		var sw := MeshInstance3D.new()
 		var swm := BoxMesh.new()

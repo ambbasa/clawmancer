@@ -280,6 +280,12 @@ static func _slice_atlas_row(tex: Texture2D, row: int, frame_w: int, frame_h: in
 	var y0 := row * frame_h
 	if y0 + frame_h > th:
 		return frames
+	var full_img := tex.get_image()
+	if full_img != null and not full_img.is_empty():
+		for c in range(cols):
+			var sub := full_img.get_region(Rect2i(c * frame_w, y0, frame_w, frame_h))
+			frames.append(ImageTexture.create_from_image(sub))
+		return frames
 	for c in range(cols):
 		var at := AtlasTexture.new()
 		at.atlas = tex
@@ -776,37 +782,6 @@ static func get_village_cobblestone_texture() -> Texture2D:
 				clampf(c.b + tooth * 0.90, 0.0, 1.0),
 				1.0
 			))
-	var tex := ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
-
-static func get_origami_face_texture(paper_col: Color = Color("#f6efe2"), fierce: bool = true) -> ImageTexture:
-	var key := "tex_ori_face_%s_%d" % [paper_col.to_html(false), 1 if fierce else 0]
-	if _cache.has(key):
-		return _cache[key]
-	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
-	img.fill(paper_col)
-	# Subtle vertical origami center fold crease + warm paper border
-	for y in range(64):
-		for x in range(64):
-			var hv := ((x * 1597334677 + y * 3812015801)) & 255
-			var g := (float(hv) / 255.0 - 0.5) * 0.04
-			var c := paper_col
-			if x == 31 or x == 32:
-				c = c.darkened(0.08)
-			elif x < 3 or x >= 61 or y < 3 or y >= 61:
-				c = Color("#3a281c")
-			img.set_pixel(x, y, Color(clampf(c.r + g, 0.0, 1.0), clampf(c.g + g, 0.0, 1.0), clampf(c.b + g, 0.0, 1.0), 1.0))
-	var ink := Color("#231814")
-	_fill_ellipse(img, 21.0, 33.0, 4.2, 5.2, ink)
-	_fill_ellipse(img, 43.0, 33.0, 4.2, 5.2, ink)
-	_fill_ellipse(img, 19.8, 31.2, 1.5, 1.8, Color.WHITE)
-	_fill_ellipse(img, 41.8, 31.2, 1.5, 1.8, Color.WHITE)
-	if fierce:
-		_fill_tri(img, Vector2(14, 24), Vector2(27, 29), Vector2(26, 25), ink)
-		_fill_tri(img, Vector2(50, 24), Vector2(37, 29), Vector2(38, 25), ink)
-	_fill_ellipse(img, 14.0, 40.0, 3.6, 2.2, Color("#e89a94"))
-	_fill_ellipse(img, 50.0, 40.0, 3.6, 2.2, Color("#e89a94"))
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex

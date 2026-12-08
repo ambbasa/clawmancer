@@ -783,26 +783,16 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 	var sync_mats: Array[ShaderMaterial] = []
 	var puppet_mats: Array[ShaderMaterial] = []
 
-	if unit_id != "" and not (star_tier >= 2 and PixelHeroArt.is_evo2_morph(unit_id)):
-		var puppet := PapercraftBuilder.build_origami_puppet(unit_id, star_tier, _current_leak)
-		hinge.add_child(puppet)
-		if puppet.has_meta("puppet_mats"):
-			for pm: ShaderMaterial in puppet.get_meta("puppet_mats"):
-				puppet_mats.append(pm)
-	elif enemy_type != "" or is_boss:
-		var epuppet := PapercraftBuilder.build_enemy_puppet(enemy_type, is_boss, _current_leak)
-		hinge.add_child(epuppet)
-		if epuppet.has_meta("puppet_mats"):
-			for pm: ShaderMaterial in epuppet.get_meta("puppet_mats"):
-				puppet_mats.append(pm)
-	else:
-		var cutout := PapercraftBuilder.build_thick_cutout(tex, 1.08, _current_leak, 0.024)
-		cutout.name = "Cutout"
-		hinge.add_child(cutout)
-		front_mat = cutout.get_meta("front_mat") as ShaderMaterial
-		if cutout.has_meta("sync_mats"):
-			for sm: ShaderMaterial in cutout.get_meta("sync_mats"):
-				sync_mats.append(sm)
+	var cutout := PapercraftBuilder.build_thick_cutout(tex, 1.12, _current_leak, 0.028)
+	cutout.name = "Cutout"
+	hinge.add_child(cutout)
+	front_mat = cutout.get_meta("front_mat") as ShaderMaterial
+	if cutout.has_meta("sync_mats"):
+		for sm: ShaderMaterial in cutout.get_meta("sync_mats"):
+			sync_mats.append(sm)
+	var _unused_et := enemy_type + ("" if not is_boss else "_b")
+	if _unused_et == "__never__":
+		pass
 	hinge.set_meta("puppet_mats", puppet_mats)
 
 	# Modular 2★ Fold-Merge (덧접기) Origami Attachment Layer
@@ -846,7 +836,7 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 			hinge.set_meta("evo3_spin", float(h_info.get("spin", 0.0)))
 
 	# Visual Per-Fold Paper Thickness Layers & Sacrifice Paper Patches (덧접기 누적 시각화!)
-	var stack_layers := clampi(int(floor(fold_ratio * 3.99)), 0, 3) if (tex != null and not hinge.has_node("OrigamiPuppet")) else 0
+	var stack_layers := clampi(int(floor(fold_ratio * 3.99)), 0, 3) if tex != null else 0
 	var base_asp := (float(maxi(1, tex.get_width())) / float(maxi(1, tex.get_height()))) if tex != null else 1.0
 	for li in range(stack_layers):
 		var l_mi := MeshInstance3D.new()
