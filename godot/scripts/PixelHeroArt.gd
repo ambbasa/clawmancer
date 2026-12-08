@@ -603,7 +603,7 @@ static func get_unit_anim_frames(unit_id: String, star: int = 1, anim_name: Stri
 	return frames
 
 static func get_enemy_anim_frames(enemy_type: String, is_boss: bool = false, anim_name: String = "idle") -> Array[Texture2D]:
-	var eid := "boss" if is_boss else enemy_type
+	var eid := enemy_type if (enemy_type != "" and enemy_type != "red_stamp") else ("boss" if is_boss else enemy_type)
 	var key := "paper_enemy_%s_%d_%s" % [eid, 1 if is_boss else 0, anim_name]
 	if _anim_cache.has(key):
 		return _anim_cache[key]
@@ -613,6 +613,8 @@ static func get_enemy_anim_frames(enemy_type: String, is_boss: bool = false, ani
 	var ink_col := Color("#23192d")
 
 	var ext_texs := _try_load_external_anim_textures("enemies", eid, anim_name)
+	if ext_texs.is_empty() and is_boss and eid != "boss":
+		ext_texs = _try_load_external_anim_textures("enemies", "boss", anim_name)
 	if not ext_texs.is_empty():
 		frames = ext_texs
 	else:

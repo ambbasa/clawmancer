@@ -10,7 +10,12 @@ var sfx_volume := 0.85
 var _player: AudioStreamPlayer
 var _pb: AudioStreamGeneratorPlayback
 var _bgm_player: AudioStreamPlayer
+var _bgm_boss_player: AudioStreamPlayer
 var _bgm_started := false
+var _boss_bgm_active := false
+var _sfx_players: Array[AudioStreamPlayer] = []
+var _sfx_samples: Dictionary = {}
+var _sfx_rr := 0
 
 var _voices: Array[Dictionary] = []
 var _impact_cd := 0.0
@@ -39,12 +44,57 @@ func _ready() -> void:
 			_bgm_player.stream = st
 	add_child(_bgm_player)
 
+	_bgm_boss_player = AudioStreamPlayer.new()
+	var boss_bgm_path := "res://assets/audio/bgm_boss.ogg"
+	if ResourceLoader.exists(boss_bgm_path):
+		var bst := ResourceLoader.load(boss_bgm_path) as AudioStream
+		if bst != null:
+			if bst is AudioStreamOggVorbis:
+				(bst as AudioStreamOggVorbis).loop = true
+			_bgm_boss_player.stream = bst
+	add_child(_bgm_boss_player)
+
+	for _i in range(4):
+		var sp := AudioStreamPlayer.new()
+		add_child(sp)
+		_sfx_players.append(sp)
+	for sfx_key in ["clamp", "paper_hit", "crit_slash", "jackpot"]:
+		var spath := "res://assets/audio/sfx_%s.wav" % sfx_key
+		if ResourceLoader.exists(spath):
+			var sst := ResourceLoader.load(spath) as AudioStream
+			if sst != null:
+				_sfx_samples[sfx_key] = sst
+	_apply_bgm_volume()
+
 func _apply_bgm_volume() -> void:
-	if _bgm_player == null:
-		return
 	var lin := clampf(bgm_volume, 0.0, 1.0) * 0.42
-	_bgm_player.volume_db = -80.0 if (muted or lin <= 0.001) else linear_to_db(lin)
-	_bgm_player.stream_paused = muted
+	var db := -80.0 if (muted or lin <= 0.001) else linear_to_db(lin)
+	if _bgm_player != null:
+		_bgm_player.volume_db = db
+		_bgm_player.stream_paused = muted or _boss_bgm_active
+	if _bgm_boss_player != null:
+		_bgm_boss_player.volume_db = db
+		_bgm_boss_player.stream_paused = muted or (not _boss_bgm_active)
+
+func set_boss_bgm(active: bool) -> void:
+	if _boss_bgm_active == active:
+		return
+	_boss_bgm_active = active
+	if _boss_bgm_active and _bgm_boss_player != null and _bgm_boss_player.stream != null:
+		if not _bgm_boss_player.playing and not muted:
+			_bgm_boss_player.play()
+	_apply_bgm_volume()
+
+func _play_sample(key: String, pitch_min: float = 0.96, pitch_max: float = 1.05, gain_db: float = -4.0) -> bool:
+	if muted or sfx_volume <= 0.001 or not _sfx_samples.has(key) or _sfx_players.is_empty():
+		return false
+	var p: AudioStreamPlayer = _sfx_players[_sfx_rr % _sfx_players.size()]
+	_sfx_rr += 1
+	p.stream = _sfx_samples[key]
+	p.pitch_scale = randf_range(pitch_min, pitch_max)
+	p.volume_db = linear_to_db(maxf(0.001, sfx_volume)) + gain_db
+	p.play()
+	return true
 
 func set_muted(v: bool) -> void:
 	muted = v
@@ -108,6 +158,7 @@ func sfx_merge() -> void:
 func sfx_merge_3star() -> void:
 	if muted:
 		return
+	_play_sample("jackpot", 0.99, 1.02, -3.5)
 	_spawn_voice("sine", 261.63, 523.25, 0.22, 4.5)
 	_melody_queue = [
 		{"delay": 0.00, "freq": 523.25},
@@ -123,6 +174,8 @@ func sfx_hit(heavy: bool = false) -> void:
 	if muted or _hit_cd > 0.0:
 		return
 	_hit_cd = 0.045
+	if _play_sample("paper_hit", 0.86 if heavy else 0.98, 0.96 if heavy else 1.12, -5.0 if heavy else -8.5):
+		return
 	if heavy:
 		_spawn_voice("sine", 210.0, 82.0, 0.22, 16.0)
 		_spawn_voice("triangle", 620.0, 280.0, 0.14, 22.0)
@@ -132,6 +185,8 @@ func sfx_hit(heavy: bool = false) -> void:
 
 func sfx_crit() -> void:
 	if muted:
+		return
+	if _play_sample("crit_slash", 0.96, 1.06, -4.5):
 		return
 	_spawn_voice("triangle", 880.0, 1320.0, 0.18, 15.0)
 	_spawn_voice("sine", 240.0, 95.0, 0.22, 14.0)
@@ -175,6 +230,8 @@ func sfx_joystick_click() -> void:
 	_spawn_voice("sine", 780.0, 620.0, 0.08, 36.0)
 
 func sfx_solenoid_clamp() -> void:
+	if _play_sample("clamp", 0.96, 1.05, -4.5):
+		return
 	_spawn_voice("sine", 420.0, 640.0, 0.17, 18.0)
 	_spawn_voice("triangle", 840.0, 960.0, 0.07, 22.0)
 

@@ -689,6 +689,7 @@ func _start_battle_phase() -> void:
 			b_map[fam] = meta.get_bond_mult(fam)
 	m_bon["bond_mults"] = b_map
 	battle_board.start_wave(wave, _get_synergy_counts(), m_bon)
+	audio.set_boss_bgm(bool(GameData.get_wave(wave).get("boss", false)))
 	hud.show_caption("[전투] 웨이브 %d 자동전투!" % wave)
 	_refresh_hud()
 
@@ -702,10 +703,12 @@ func _on_shop_damaged(dmg: int) -> void:
 	_refresh_hud()
 	if shop_hp <= 0:
 		phase = "gameover"
+		audio.set_boss_bgm(false)
 		RunState.clear_saved_run()
 		hud.show_end(false, wave)
 
 func _on_wave_cleared(is_boss_wave: bool) -> void:
+	audio.set_boss_bgm(false)
 	hud.update_dps_meter(battle_board.get_dps_report())
 	var wdef: Dictionary = GameData.WAVES[clampi(wave - 1, 0, GameData.WAVES.size() - 1)]
 	var alive_n := 0

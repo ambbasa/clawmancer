@@ -521,14 +521,14 @@ func spawn_merge_effect_at(pos_xz: Vector2, star: int, unit_name: String) -> voi
 		spawn_damage_popup(Vector3(cx, 0.55, cz), "★★ %s 전개도 완성!" % unit_name, Color("#ffe66d"), true)
 		feedback_requested.emit("medium", pos, "merge2")
 
-func create_standee_node(tex: Texture2D, scale_val: float = 1.0) -> Node3D:
+func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1) -> Node3D:
 	var root := Node3D.new()
 
 	# Soft ambient contact shadow
 	var sh := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 0.30
-	cm.bottom_radius = 0.30
+	cm.top_radius = 0.32 if star_tier >= 3 else 0.30
+	cm.bottom_radius = 0.32 if star_tier >= 3 else 0.30
 	cm.height = 0.008
 	sh.mesh = cm
 	var smat := StandardMaterial3D.new()
@@ -538,6 +538,32 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0) -> Node3D:
 	sh.material_override = smat
 	sh.position.y = 0.008
 	root.add_child(sh)
+
+	# 2-Star Silver / 3-Star Gold Foil Base Ring for unmistakable board readability
+	if star_tier >= 2:
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.27
+		tm.outer_radius = 0.34 if star_tier >= 3 else 0.32
+		ring.mesh = tm
+		var rmat := StandardMaterial3D.new()
+		if star_tier >= 3:
+			rmat.albedo_color = Color("#ffd93d")
+			rmat.emission_enabled = true
+			rmat.emission = Color("#ffb703")
+			rmat.emission_energy_multiplier = 0.95
+			rmat.metallic = 0.72
+			rmat.roughness = 0.22
+		else:
+			rmat.albedo_color = Color("#72efdd")
+			rmat.emission_enabled = true
+			rmat.emission = Color("#38b2ac")
+			rmat.emission_energy_multiplier = 0.55
+			rmat.metallic = 0.45
+			rmat.roughness = 0.32
+		ring.material_override = rmat
+		ring.position.y = 0.025
+		root.add_child(ring)
 
 
 	# Crisp Smooth 128x128 Die-Cut Papercraft Character (NO pixelation!)
@@ -698,10 +724,10 @@ func rebuild_unit_meshes() -> void:
 			continue
 		if is_instance_valid(nd):
 			nd.queue_free()
-		var sc := 1.18 if int(u["star"]) == 3 else (1.02 if int(u["star"]) == 2 else 0.88)
+		var sc := 1.22 if int(u["star"]) == 3 else (1.06 if int(u["star"]) == 2 else 0.90)
 		var idle_f := PixelHeroArt.get_unit_anim_frames(u["id"], int(u["star"]), "idle")
 		var atk_f := PixelHeroArt.get_unit_anim_frames(u["id"], int(u["star"]), "attack")
-		var node := create_standee_node(idle_f[0], sc)
+		var node := create_standee_node(idle_f[0], sc, int(u["star"]))
 		var hx := float(u.get("home_x", u.get("x", 2.0)))
 		var hz := float(u.get("home_z", u.get("z", 0.0)))
 		u["x"] = hx; u["z"] = hz
@@ -813,8 +839,8 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 	if bool(wdef["boss"]):
 		var b_id: String = str(wdef.get("boss_id", "red_stamp"))
 		var is_roller := (b_id == "shred_roller")
-		var b_idle := PixelHeroArt.get_enemy_anim_frames("boss", true, "idle")
-		var b_atk := PixelHeroArt.get_enemy_anim_frames("boss", true, "attack")
+		var b_idle := PixelHeroArt.get_enemy_anim_frames(b_id, true, "idle")
+		var b_atk := PixelHeroArt.get_enemy_anim_frames(b_id, true, "attack")
 		var bnode := create_standee_node(b_idle[0], 1.95 if is_roller else 1.70)
 		bnode.position = Vector3(9.85, 0.27, 0.0)
 		enemies_root.add_child(bnode)
