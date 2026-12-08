@@ -169,7 +169,7 @@ func _setup_world() -> void:
 	var tm := PlaneMesh.new()
 	tm.size = Vector2(68.0, 52.0)
 	table.mesh = tm
-	_table_mat = PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_factory_floor_texture(), Vector2(10.0, 8.0), Color("#8f5034"))
+	_table_mat = PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_village_cobblestone_texture(), Vector2(18.0, 14.0), Color("#8f5034"))
 	table.material_override = _table_mat
 	table.position = Vector3(3.8, 0.0, 0.0)
 	sub_vp.add_child(table)

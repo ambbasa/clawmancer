@@ -717,60 +717,147 @@ static func get_special_box_texture(kind: String, bg_hex: String, accent_hex: St
 	_cache[key] = tex
 	return tex
 
-static func get_factory_floor_texture() -> Texture2D:
-	var key := "tex_factory_floor"
+
+static func get_village_cobblestone_texture() -> ImageTexture:
+	var key := "tex_village_cobble_v2"
 	if _cache.has(key):
 		return _cache[key]
-	var ext_path := "res://assets/env/factory_floor.png"
-	if ResourceLoader.exists(ext_path):
-		var ext_tex := ResourceLoader.load(ext_path) as Texture2D
-		if ext_tex != null:
-			_cache[key] = ext_tex
-			return ext_tex
 	var w := 256
 	var h := 256
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var base := Color("#394264")
-	var line_c := Color("#c7cfe2")
-	var dash_c := Color("#8d99ba")
-	var safe_c := Color("#d49653")
+	var mortar := Color("#8d8070")
+	var stones: Array[Color] = [
+		Color("#d6ccb9"), Color("#cbc0ac"), Color("#c2b6a2"),
+		Color("#ddd4c3"), Color("#bfb39f"), Color("#d0c4b0"),
+	]
+	var row_h := 16
+	var col_w := 24
 	for y in range(h):
+		var row := int(y / row_h)
+		var ly := y % row_h
+		var x_off := 12 if (row % 2 == 1) else 0
 		for x in range(w):
+			var sx := (x + x_off) % w
+			var col := int(sx / col_w)
+			var lx := sx % col_w
 			var hv := ((x * 374761393 + y * 668265263) ^ (x * y)) & 255
-			var g := (float(hv) / 255.0 - 0.5) * 0.048
-			var col := Color(clampf(base.r + g, 0.0, 1.0), clampf(base.g + g, 0.0, 1.0), clampf(base.b + g, 0.0, 1.0), 1.0)
-			# Printed paper tile seams
-			if x == 0 or y == 0 or x == 128 or y == 128:
-				col = base.darkened(0.22)
-			# Crisp cream-white factory bay guide lines
-			elif x == 10 or y == 10:
-				col = col.lerp(line_c, 0.55)
-			# Dashed inner traffic lane
-			elif (y == 64 or y == 192) and ((x / 14) % 2 == 0):
-				col = col.lerp(dash_c, 0.65)
-			elif (x == 64 or x == 192) and ((y / 14) % 2 == 0):
-				col = col.lerp(dash_c, 0.45)
-			# Warm orange safety hazard tick near corners
-			elif x >= 14 and x <= 38 and y >= 14 and y <= 18 and ((x / 6) % 2 == 0):
-				col = safe_c
-			img.set_pixel(x, y, col)
-	# Printed octagonal manhole/hatch & directional arrow on paper floor
-	_fill_ellipse(img, 192.0, 192.0, 15.0, 15.0, Color("#29304d"))
-	_fill_ellipse(img, 192.0, 192.0, 11.0, 11.0, Color("#49537a"))
-	_fill_rect(img, 36, 188, 22, 5, line_c)
-	_fill_tri(img, Vector2(68, 190), Vector2(56, 180), Vector2(56, 200), line_c)
+			var tooth := (float(hv) / 255.0 - 0.5) * 0.042
+			var is_mortar := (ly <= 1 or lx <= 1)
+			var c: Color
+			if is_mortar:
+				c = mortar
+			else:
+				var sid := ((row * 37 + col * 17) ^ (row * col)) % stones.size()
+				c = stones[absi(sid)]
+				if ly == 2 or lx == 2:
+					c = c.lightened(0.08)
+				elif ly == row_h - 1 or lx == col_w - 1:
+					c = c.darkened(0.10)
+			img.set_pixel(x, y, Color(
+				clampf(c.r + tooth, 0.0, 1.0),
+				clampf(c.g + tooth * 0.96, 0.0, 1.0),
+				clampf(c.b + tooth * 0.90, 0.0, 1.0),
+				1.0
+			))
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex
 
-static func get_prop_texture(prop_name: String) -> Texture2D:
-	var key := "prop_tex_%s" % prop_name
+static func get_brick_wall_texture(tint: Color = Color("#c87c5d")) -> ImageTexture:
+	var key := "tex_brick_%s" % tint.to_html(false)
 	if _cache.has(key):
 		return _cache[key]
-	var path := "res://assets/props/%s.png" % prop_name
-	var tex: Texture2D = null
-	if ResourceLoader.exists(path):
-		tex = ResourceLoader.load(path) as Texture2D
+	var w := 128
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var mortar := tint.lightened(0.24)
+	for y in range(h):
+		var row := int(y / 12)
+		var ly := y % 12
+		var off := 12 if (row % 2 == 1) else 0
+		for x in range(w):
+			var sx := (x + off) % w
+			var col := int(sx / 24)
+			var lx := sx % 24
+			var hv := ((x * 1597334677 + y * 3812015801) ^ (x * y)) & 255
+			var grain := (float(hv) / 255.0 - 0.5) * 0.055
+			var c: Color
+			if ly == 0 or lx == 0:
+				c = mortar
+			else:
+				var shade := float(((row * 19 + col * 31) & 15) - 7) * 0.011
+				c = Color(
+					clampf(tint.r + shade, 0.0, 1.0),
+					clampf(tint.g + shade * 0.92, 0.0, 1.0),
+					clampf(tint.b + shade * 0.85, 0.0, 1.0),
+					1.0
+				)
+			img.set_pixel(x, y, Color(
+				clampf(c.r + grain, 0.0, 1.0),
+				clampf(c.g + grain * 0.95, 0.0, 1.0),
+				clampf(c.b + grain * 0.90, 0.0, 1.0),
+				1.0
+			))
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+static func get_roof_shingle_texture(tint: Color = Color("#586170")) -> ImageTexture:
+	var key := "tex_roof_%s" % tint.to_html(false)
+	if _cache.has(key):
+		return _cache[key]
+	var w := 128
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var ink := tint.darkened(0.32)
+	for y in range(h):
+		var row := int(y / 14)
+		var ly := y % 14
+		var off := 8 if (row % 2 == 1) else 0
+		for x in range(w):
+			var sx := (x + off) % w
+			var lx := sx % 16
+			var hv := ((x * 374761393 + y * 668265263)) & 255
+			var grain := (float(hv) / 255.0 - 0.5) * 0.045
+			var c := ink if (ly == 0 or lx == 0) else (tint.lightened(0.08) if ly == 1 else tint)
+			img.set_pixel(x, y, Color(
+				clampf(c.r + grain, 0.0, 1.0),
+				clampf(c.g + grain, 0.0, 1.0),
+				clampf(c.b + grain, 0.0, 1.0),
+				1.0
+			))
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+static func get_origami_face_texture(paper_col: Color = Color("#f6efe2"), fierce: bool = true) -> ImageTexture:
+	var key := "tex_ori_face_%s_%d" % [paper_col.to_html(false), 1 if fierce else 0]
+	if _cache.has(key):
+		return _cache[key]
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	img.fill(paper_col)
+	# Subtle vertical origami center fold crease + warm paper border
+	for y in range(64):
+		for x in range(64):
+			var hv := ((x * 1597334677 + y * 3812015801)) & 255
+			var g := (float(hv) / 255.0 - 0.5) * 0.04
+			var c := paper_col
+			if x == 31 or x == 32:
+				c = c.darkened(0.08)
+			elif x < 3 or x >= 61 or y < 3 or y >= 61:
+				c = Color("#3a281c")
+			img.set_pixel(x, y, Color(clampf(c.r + g, 0.0, 1.0), clampf(c.g + g, 0.0, 1.0), clampf(c.b + g, 0.0, 1.0), 1.0))
+	var ink := Color("#231814")
+	_fill_ellipse(img, 21.0, 33.0, 4.2, 5.2, ink)
+	_fill_ellipse(img, 43.0, 33.0, 4.2, 5.2, ink)
+	_fill_ellipse(img, 19.8, 31.2, 1.5, 1.8, Color.WHITE)
+	_fill_ellipse(img, 41.8, 31.2, 1.5, 1.8, Color.WHITE)
+	if fierce:
+		_fill_tri(img, Vector2(14, 24), Vector2(27, 29), Vector2(26, 25), ink)
+		_fill_tri(img, Vector2(50, 24), Vector2(37, 29), Vector2(38, 25), ink)
+	_fill_ellipse(img, 14.0, 40.0, 3.6, 2.2, Color("#e89a94"))
+	_fill_ellipse(img, 50.0, 40.0, 3.6, 2.2, Color("#e89a94"))
+	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex
 

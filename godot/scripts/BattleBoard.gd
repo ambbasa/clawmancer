@@ -776,46 +776,28 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 		root.add_child(ring)
 
 
-	# Crisp Thick Shaded Papercraft Character + Articulated Weapon Pivot
+	# True 3D Articulated Folded Origami Puppet (for heroes) or Thick Shaded Cutout (for enemies)
 	var hinge := Node3D.new()
 	hinge.name = "Hinge"
-	var cutout := PapercraftBuilder.build_thick_cutout(tex, 1.08, _current_leak, 0.024)
-	cutout.name = "Cutout"
-	hinge.add_child(cutout)
-
-	var front_mat: ShaderMaterial = cutout.get_meta("front_mat") as ShaderMaterial
+	var front_mat: ShaderMaterial = null
 	var sync_mats: Array[ShaderMaterial] = []
-	if cutout.has_meta("sync_mats"):
-		for sm: ShaderMaterial in cutout.get_meta("sync_mats"):
-			sync_mats.append(sm)
+	var puppet_mats: Array[ShaderMaterial] = []
 
-	# Articulated Paper-Doll Weapon / Crest Pivot (swings independently on attack/skill!)
-	var w_pivot := Node3D.new()
-	w_pivot.name = "WeaponPivot"
-	w_pivot.position = Vector3(0.24, 0.44, 0.032)
-	var w_col := Color("#d8dde6")
-	var w_size := Vector3(0.08, 0.46, 0.016)
-	if unit_id == "mage":
-		w_col = Color("#8f6bd9")
-		w_size = Vector3(0.07, 0.52, 0.016)
-	elif unit_id == "archer":
-		w_col = Color("#b57d4a")
-		w_size = Vector3(0.11, 0.42, 0.016)
-	elif unit_id == "spearman" or unit_id == "cavalry":
-		w_col = Color("#e2b959")
-		w_size = Vector3(0.07, 0.58, 0.016)
-	elif unit_id == "":
-		w_col = Color("#c85a48")
-		w_size = Vector3(0.09, 0.36, 0.016)
-	var w_mesh := MeshInstance3D.new()
-	var wm := BoxMesh.new()
-	wm.size = w_size
-	w_mesh.mesh = wm
-	w_mesh.material_override = PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(w_col), Vector2.ONE, _current_leak)
-	w_mesh.position = Vector3(0.0, w_size.y * 0.42, 0.0)
-	w_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	w_pivot.add_child(w_mesh)
-	hinge.add_child(w_pivot)
+	if unit_id != "" and not (star_tier >= 2 and PixelHeroArt.is_evo2_morph(unit_id)):
+		var puppet := PapercraftBuilder.build_origami_puppet(unit_id, star_tier, _current_leak)
+		hinge.add_child(puppet)
+		if puppet.has_meta("puppet_mats"):
+			for pm: ShaderMaterial in puppet.get_meta("puppet_mats"):
+				puppet_mats.append(pm)
+	else:
+		var cutout := PapercraftBuilder.build_thick_cutout(tex, 1.08, _current_leak, 0.024)
+		cutout.name = "Cutout"
+		hinge.add_child(cutout)
+		front_mat = cutout.get_meta("front_mat") as ShaderMaterial
+		if cutout.has_meta("sync_mats"):
+			for sm: ShaderMaterial in cutout.get_meta("sync_mats"):
+				sync_mats.append(sm)
+	hinge.set_meta("puppet_mats", puppet_mats)
 
 	# Modular 2★ Fold-Merge (덧접기) Origami Attachment Layer
 	if star_tier >= 2 and unit_id != "" and not PixelHeroArt.is_evo2_morph(unit_id):
@@ -1002,7 +984,7 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 	if not is_instance_valid(node):
 		return
 	var hinge: Node3D = node.get_node("Hinge")
-	var front_mat: ShaderMaterial = hinge.get_meta("front_mat") as ShaderMaterial
+	var front_mat: ShaderMaterial = (hinge.get_meta("front_mat") as ShaderMaterial) if hinge.has_meta("front_mat") else null
 
 	var state: String = str(ent.get("anim_state", "idle"))
 	var idle_frames: Array = ent.get("idle_frames", [])
@@ -1028,7 +1010,7 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 				want_tex = idle_frames[0] as Texture2D
 	elif not idle_frames.is_empty():
 		want_tex = idle_frames[0] as Texture2D
-	if want_tex != null and hinge.get_meta("cur_tex") != want_tex:
+	if want_tex != null and (not hinge.has_meta("cur_tex") or hinge.get_meta("cur_tex") != want_tex):
 		hinge.set_meta("cur_tex", want_tex)
 		if hinge.has_meta("sync_mats"):
 			for sm: ShaderMaterial in hinge.get_meta("sync_mats"):
@@ -1039,14 +1021,20 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 	if ft > 0.0:
 		ft = maxf(0.0, ft - real_dt)
 		ent["flash_t"] = ft
+	var tint_c := Color.WHITE
+	if ft > 0.0:
+		tint_c = Color(1.45, 0.92, 0.88, 1.0) if reduce_flash else Color(1.85, 1.68, 1.55, 1.0)
+	elif float(ent.get("buff_t", 0.0)) > 0.0:
+		tint_c = Color(1.08, 1.05, 0.88, 1.0)
+	elif float(ent.get("sealed_t", 0.0)) > 0.0:
+		tint_c = Color(0.62, 0.58, 0.72, 1.0)
 	if is_instance_valid(front_mat):
 		front_mat.set_shader_parameter("flash_amount", clampf(ft / 0.13, 0.0, 1.0) * (0.55 if reduce_flash else 1.0))
-		if float(ent.get("buff_t", 0.0)) > 0.0:
-			front_mat.set_shader_parameter("tint_color", Color(1.08, 1.05, 0.88, 1.0))
-		elif float(ent.get("sealed_t", 0.0)) > 0.0:
-			front_mat.set_shader_parameter("tint_color", Color(0.62, 0.58, 0.72, 1.0))
-		else:
-			front_mat.set_shader_parameter("tint_color", Color.WHITE)
+		front_mat.set_shader_parameter("tint_color", tint_c)
+	if hinge.has_meta("puppet_mats"):
+		for pm: ShaderMaterial in hinge.get_meta("puppet_mats"):
+			if is_instance_valid(pm):
+				pm.set_shader_parameter("tint_color", tint_c)
 
 	# Continuous 60fps distance-driven papercraft gait & FlapSpring crease physics (rotation only, zero squash!)
 	var bt := float(ent.get("breath_t", 0.0)) + real_dt * 2.0
@@ -1128,9 +1116,64 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 	hinge.scale = Vector3.ONE
 	w_bob += skill_y + cheer_y
 
-	if hinge.has_node("WeaponPivot"):
-		var wpiv: Node3D = hinge.get_node("WeaponPivot")
-		wpiv.rotation.z = lerpf(wpiv.rotation.z, atk_swing, clampf(22.0 * real_dt, 0.0, 1.0))
+	# 60FPS Smooth True 3D Articulated Limb Animation for Living Origami Puppets!
+	if hinge.has_node("OrigamiPuppet"):
+		var pup: Node3D = hinge.get_node("OrigamiPuppet")
+		var p_fam := str(pup.get_meta("family", "warrior"))
+		var p_body: Node3D = pup.get_node("Body")
+		var p_head: Node3D = p_body.get_node("Head")
+		var p_arml: Node3D = p_body.get_node("ArmL")
+		var p_armr: Node3D = p_body.get_node("ArmR")
+		var p_legl: Node3D = pup.get_node("LegL")
+		var p_legr: Node3D = pup.get_node("LegR")
+		var p_back: Node3D = p_body.get_node("BackMount")
+		var dt_k := clampf(18.0 * real_dt, 0.0, 1.0)
+
+		if p_fam == "archer":
+			# Origami Paper Airplane banks & flexes wings smoothly!
+			var flap := (sin(wp * 2.0) * 0.24) if walking else (sin(bt * 1.4) * 0.10)
+			if state == "attack":
+				flap = -0.35 if atk_swing > 0.0 else 0.28
+			p_arml.rotation.z = lerpf(p_arml.rotation.z, flap, dt_k)
+			p_armr.rotation.z = lerpf(p_armr.rotation.z, -flap, dt_k)
+			p_body.rotation.x = lerpf(p_body.rotation.x, -0.14 if walking else sin(bt) * 0.06, dt_k)
+		else:
+			# Articulated Legs (Walk / 4-Leg Horse Gallop / Idle)
+			var leg_amp := 0.62 if walking else 0.0
+			var leg_l_t := sin(wp) * leg_amp
+			var leg_r_t := -sin(wp) * leg_amp
+			p_legl.rotation.x = lerpf(p_legl.rotation.x, leg_l_t, dt_k)
+			p_legr.rotation.x = lerpf(p_legr.rotation.x, leg_r_t, dt_k)
+
+			# Articulated Arms (Idle sway / Counter-walk / 3-Phase Slash / Skill Raise / Hit Fling)
+			var arm_l_x := -leg_l_t * 0.72 + sin(bt) * 0.08
+			var arm_r_x := -leg_r_t * 0.72 - sin(bt) * 0.08
+			var body_yaw := 0.0
+			if p_fam == "cavalry":
+				# Front horse legs gallop opposite to hind legs!
+				arm_l_x = -leg_l_t * 0.95
+				arm_r_x = -leg_r_t * 0.95
+				if state == "attack":
+					arm_l_x = -0.85
+					arm_r_x = -0.75
+			elif sk_t > 0.0:
+				arm_l_x = -2.1
+				arm_r_x = -2.1
+			elif state == "attack":
+				arm_r_x = -atk_swing * 1.18
+				arm_l_x = 0.45 if atk_swing < 0.0 else -0.35
+				body_yaw = -atk_swing * 0.34
+			elif hpitch > 0.08:
+				arm_l_x = -0.85
+				arm_r_x = -0.85
+
+			p_arml.rotation.x = lerpf(p_arml.rotation.x, arm_l_x, dt_k)
+			p_armr.rotation.x = lerpf(p_armr.rotation.x, arm_r_x, dt_k)
+			p_body.rotation.y = lerpf(p_body.rotation.y, body_yaw, dt_k)
+			p_head.rotation.y = lerpf(p_head.rotation.y, sin(bt * 0.75) * 0.14, clampf(8.0 * real_dt, 0.0, 1.0))
+			p_head.rotation.x = lerpf(p_head.rotation.x, -hpitch * 0.55, dt_k)
+			if p_fam == "duelist":
+				p_back.rotation.z += real_dt * (12.0 if (state == "attack" or sk_t > 0.0) else 1.4)
 
 	var lx := float(ent.get("lunge_x", 0.0))
 	var lz := float(ent.get("lunge_z", 0.0))
