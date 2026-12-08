@@ -39,6 +39,11 @@ var terrain_features: Array[Dictionary] = []
 var _telegraph_arrows: Array[Node3D] = []
 var _telegraph_t := 0.0
 var _wave_spd_mult := 1.0
+var _wave_dmg_mult := 1.0
+var _meta_dps_mult := 1.0
+var _meta_aspd_mult := 1.0
+var current_subphase := 1
+var breaches_this_wave := 0
 var _shared_proj_mesh: SphereMesh
 var _proj_mat_normal: StandardMaterial3D
 var _proj_mat_pierce: StandardMaterial3D
@@ -885,7 +890,7 @@ func return_units_home() -> void:
 		if is_instance_valid(u.get("node")):
 			u["node"].visible = true
 
-func start_wave(wave_num: int, syn_counts: Dictionary) -> void:
+func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary = {}) -> void:
 	current_wave = wave_num
 	enemies.clear()
 	boss = {}
@@ -901,6 +906,13 @@ func start_wave(wave_num: int, syn_counts: Dictionary) -> void:
 
 	var wdef: Dictionary = GameData.WAVES[clampi(wave_num - 1, 0, GameData.WAVES.size() - 1)]
 	_wave_spd_mult = float(wdef.get("spd_mult", 1.0))
+	_wave_dmg_mult = float(wdef.get("dmg_mult", 1.0))
+	_meta_dps_mult = float(meta_bonuses.get("dps_mult", 1.0))
+	_meta_aspd_mult = float(meta_bonuses.get("aspd_mult", 1.0))
+	var meta_hp_mult := float(meta_bonuses.get("hp_mult", 1.0))
+	var bond_map: Dictionary = meta_bonuses.get("bond_mults", {})
+	current_subphase = 1
+	breaches_this_wave = 0
 	battle_timer = float(wdef["time"])
 	_lane_tell_strip.visible = false
 	if terrain_features.is_empty():
@@ -911,7 +923,9 @@ func start_wave(wave_num: int, syn_counts: Dictionary) -> void:
 	for u: Dictionary in board_units:
 		u["x"] = float(u.get("home_x", u["x"]))
 		u["z"] = float(u.get("home_z", u["z"]))
-		var mhp := int(round(float(u["max_hp"]) * hp_mult))
+		var b_mult := float(bond_map.get(str(u.get("family", "")), 1.0))
+		u["_bond_mult"] = b_mult
+		var mhp := int(round(float(u["max_hp"]) * hp_mult * meta_hp_mult * b_mult))
 		u["hp"] = mhp
 		var init_sh := int(u.get("start_shield", 0)) + light_shield
 		if _has_imprint(u, "aegis_start"):
@@ -937,10 +951,25 @@ func start_wave(wave_num: int, syn_counts: Dictionary) -> void:
 	spawn_queue.clear()
 	var types: Array = wdef["types"]
 	var lanes: Array = wdef.get("lanes", [1])
-	for i: int in range(int(wdef["count"])):
+	var total_cnt: int = int(wdef["count"])
+	var p1_end: int = int(total_cnt * 0.34)
+	var p2_end: int = int(total_cnt * 0.72)
+	for i: int in range(total_cnt):
 		var li: int = clampi(int(lanes[i % lanes.size()]), 0, 2)
-		spawn_queue.append({"type": types[i % types.size()], "lane": li, "delay": 0.45 if i == 0 else 1.05})
-	spawn_timer = 0.35
+		var sp_phase := 1 if i < p1_end else (2 if i < p2_end else 3)
+		var is_vanguard := (i < 2)
+		var dly := 0.15 if is_vanguard else (2.4 if i == p1_end or i == p2_end else (2.15 if sp_phase == 1 else (1.85 if sp_phase == 2 else 1.55)))
+		spawn_queue.append({
+			"type": types[i % types.size()], "lane": li, "delay": dly,
+			"subphase": sp_phase, "vanguard": is_vanguard, "elite": false
+		})
+	# Phase 3 Climax Mini-Boss Captain on non-boss stages!
+	if bool(wdef.get("mini_boss", false)):
+		spawn_queue.append({
+			"type": types[types.size() - 1], "lane": 1, "delay": 1.2,
+			"subphase": 3, "vanguard": false, "elite": true
+		})
+	spawn_timer = 0.15
 
 	if bool(wdef.get("judgement", false)):
 		caption_requested.emit(str(wdef.get("rule", "⚖️ 심판 웨이브! 파쇄단 정예의 맹공을 버텨내세요!")))
@@ -952,7 +981,7 @@ func start_wave(wave_num: int, syn_counts: Dictionary) -> void:
 		var bnode := create_standee_node(b_idle[0], 1.95 if is_roller else 1.70)
 		bnode.position = Vector3(9.85, 0.27, 0.0)
 		enemies_root.add_child(bnode)
-		var b_hp := 5400 if is_roller else 2600
+		var b_hp := 11500 if is_roller else 3800
 		boss = {
 			"boss_id": b_id,
 			"name": "대형 파쇄 롤러" if is_roller else "붉은 검수 도장",
@@ -1171,18 +1200,28 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			var nxt: Dictionary = spawn_queue.pop_front()
 			var ed: Dictionary = GameData.ENEMY_DEFS[nxt["type"]]
 			var wdef: Dictionary = GameData.WAVES[clampi(current_wave - 1, 0, GameData.WAVES.size() - 1)]
+			var sp_ph: int = int(nxt.get("subphase", 1))
+			if sp_ph != current_subphase:
+				current_subphase = sp_ph
+				if sp_ph == 2:
+					caption_requested.emit("[Phase 2/3] 파쇄단 본대 압박 시작!")
+				elif sp_ph == 3:
+					caption_requested.emit("[Phase 3/3] 최종 결전! 정예 대장 출현!")
+			var is_elite := bool(nxt.get("elite", false))
 			var lane_i: int = clampi(int(nxt.get("lane", 1)), 0, 2)
 			var ez := clampf(LANE_ZS[lane_i] + randf_range(-0.48, 0.48), ARENA_MIN_Z, ARENA_MAX_Z)
+			var spawn_x := 7.6 if bool(nxt.get("vanguard", false)) else 10.05
 			var e_idle := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "idle")
 			var e_atk := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "attack")
-			var enode := create_standee_node(e_idle[0], 0.92)
-			enode.position = Vector3(10.25, 0.27, ez)
+			var enode := create_standee_node(e_idle[0], 1.42 if is_elite else 0.92)
+			enode.position = Vector3(spawn_x, 0.27, ez)
 			enemies_root.add_child(enode)
-			var ehp := int(round(float(wdef["hp"]) * float(ed["hp_mult"])))
+			var ehp := int(round(float(wdef["hp"]) * float(ed["hp_mult"]) * (4.2 if is_elite else 1.0)))
+			var edmg := int(round(float(ed["dmg"]) * _wave_dmg_mult * (1.45 if is_elite else 1.0)))
 			var enemy_dict := {
-				"type": nxt["type"], "max_hp": ehp, "hp": ehp,
-				"spd": float(ed["spd"]) * _wave_spd_mult, "dmg": int(ed["dmg"]), "range": float(ed["range"]),
-				"skill": ed["skill"], "x": 10.25, "z": ez,
+				"type": nxt["type"], "max_hp": ehp, "hp": ehp, "elite": is_elite,
+				"spd": float(ed["spd"]) * _wave_spd_mult * (0.88 if is_elite else 1.0), "dmg": edmg, "range": float(ed["range"]),
+				"skill": ed["skill"], "x": spawn_x, "z": ez,
 				"atk_t": 0.6, "wobble": randf() * TAU, "node": enode
 			}
 			_init_anim_fields(enemy_dict, e_idle, e_atk)
@@ -1273,7 +1312,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 					terrain_aspd = 1.25
 					break
 
-		u["atk_t"] -= dt * float(u["atk_spd"]) * atk_syn * terrain_aspd * (1.25 if float(u["buff_t"]) > 0.0 else 1.0)
+		u["atk_t"] -= dt * float(u["atk_spd"]) * atk_syn * terrain_aspd * _meta_aspd_mult * (1.25 if float(u["buff_t"]) > 0.0 else 1.0)
 		if not tgt.is_empty() and float(u["atk_t"]) <= 0.0:
 			u["atk_t"] = 0.85
 			if is_instance_valid(u.get("node")):
@@ -1282,7 +1321,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			var crit_ch := float(u.get("crit_chance", 0.10)) + crit_syn + core_crit_add + (0.08 if int(u["star"]) >= 2 else 0.0)
 			var is_crit := randf() < crit_ch
 			var eff_dps := float(u["dps"]) + float(u.get("wave_bonus_dps", 0))
-			var base_dmg := eff_dps * mag_syn * core_dmg_mult
+			var base_dmg := eff_dps * mag_syn * core_dmg_mult * _meta_dps_mult * float(u.get("_bond_mult", 1.0))
 			var crit_m := float(u.get("crit_mult", 1.55)) + core_crit_dmg_add
 			var dmg := int(round(base_dmg * (crit_m if is_crit else 1.0)))
 			if float(u["range"]) <= 2.35:
@@ -1424,6 +1463,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 					e["node"].queue_free()
 				enemies.remove_at(i)
 				feedback_requested.emit("large", Vector3(-0.45, 0.5, 0.0), "shop_hit")
+				breaches_this_wave += 1
 				shop_damaged.emit(1)
 
 	if not boss.is_empty() and int(boss["hp"]) > 0:

@@ -26,6 +26,13 @@ signal shop_freeze_toggled(item_idx: int)
 signal shop_reroll_pressed()
 signal drop_claw_pressed()
 signal side_view_pressed()
+signal hub_opened()
+signal hub_rune_upgrade(rune_id: String)
+signal hub_gacha_pull()
+signal hub_essence_fuse()
+signal hub_quest_claim(quest_id: String)
+signal hub_glory_buy(offer_id: String)
+signal outcome_continue_pressed()
 
 const COL_CREAM := Color("#f5ecd9")
 const COL_KRAFT := Color("#e7d7ba")
@@ -99,39 +106,110 @@ var _caption_t := 0.0
 var lbl_wave_rule: Label
 var dps_panel: PanelContainer
 var dps_list: VBoxContainer
+var lbl_meta: Label
+var btn_hub: Button
+var hub_overlay: ColorRect
+var hub_header_lbl: Label
+var hub_content_box: VBoxContainer
+var _hub_tab := "runes"
+var _last_meta: MetaState = null
+
+var outcome_overlay: ColorRect
+var outcome_title_lbl: Label
+var outcome_stars_lbl: Label
+var outcome_body_lbl: Label
+
+var _ui_tex: Dictionary = {}
 var touch_bar: HBoxContainer
 var joy_pad: Panel
-var joy_knob: PanelContainer
+var joy_knob: Control
 var joy_vec := Vector2.ZERO
 var _joy_touch_idx := -1
 
 func _ready() -> void:
 	_build_ui()
 
-func _style_paper(bg: Color, border: Color = COL_BORDER, radius: int = 5, pad: int = 8, shadow: int = 4) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(radius)
-	sb.set_content_margin_all(pad)
-	sb.shadow_color = COL_SHADOW
-	sb.shadow_size = shadow
-	sb.shadow_offset = Vector2(2, 3)
+func _get_ui_tex(name: String) -> Texture2D:
+	if _ui_tex.has(name):
+		return _ui_tex[name]
+	var path := "res://assets/ui/%s.png" % name
+	var t: Texture2D = null
+	if ResourceLoader.exists(path):
+		t = ResourceLoader.load(path) as Texture2D
+	_ui_tex[name] = t
+	return t
+
+func _style_paper(bg: Color, _border: Color = COL_BORDER, _radius: int = 5, pad: int = 10, _shadow: int = 4) -> StyleBox:
+	var is_kraft := (bg == COL_KRAFT or bg.r < 0.92 and bg.g < 0.87)
+	var tex := _get_ui_tex("ui_panel_kraft" if is_kraft else "ui_panel_cream")
+	if tex != null:
+		var sb := StyleBoxTexture.new()
+		sb.texture = tex
+		sb.texture_margin_left = 22
+		sb.texture_margin_right = 22
+		sb.texture_margin_top = 20
+		sb.texture_margin_bottom = 20
+		sb.content_margin_left = pad + 4
+		sb.content_margin_right = pad + 4
+		sb.content_margin_top = pad + 2
+		sb.content_margin_bottom = pad + 2
+		sb.modulate_color = Color.WHITE if (bg == COL_CREAM or bg == COL_CARD or bg == COL_KRAFT) else bg.lerp(Color.WHITE, 0.55)
+		return sb
+	var fb := StyleBoxFlat.new()
+	fb.bg_color = bg
+	fb.border_color = COL_BORDER
+	fb.set_border_width_all(2)
+	fb.set_corner_radius_all(5)
+	fb.set_content_margin_all(pad)
+	return fb
+
+func _pick_btn_tex_name(bg: Color) -> String:
+	if bg == COL_RED or (bg.r > 0.78 and bg.g < 0.50 and bg.b < 0.50):
+		return "ui_btn_red"
+	if bg == COL_TEAL or (bg.g > 0.45 and bg.b > 0.45 and bg.r < 0.45):
+		return "ui_btn_teal"
+	if bg == COL_GOLD or (bg.r > 0.85 and bg.g > 0.65 and bg.b < 0.55):
+		return "ui_btn_gold"
+	return "ui_btn_cream"
+
+func _make_btn_sb(tex: Texture2D, tint: Color, pad_v: int = 6) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.texture_margin_left = 18
+	sb.texture_margin_right = 18
+	sb.texture_margin_top = 14
+	sb.texture_margin_bottom = 14
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	sb.modulate_color = tint
 	return sb
 
 func _style_btn(btn: Button, bg: Color = COL_CARD, txt_col: Color = COL_INK, border: Color = COL_BORDER) -> void:
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.add_theme_color_override("font_color", txt_col)
-	btn.add_theme_color_override("font_hover_color", txt_col)
-	btn.add_theme_color_override("font_pressed_color", txt_col)
-	btn.add_theme_color_override("font_disabled_color", Color(txt_col.r, txt_col.g, txt_col.b, 0.42))
-	btn.add_theme_stylebox_override("normal", _style_paper(bg, border, 4, 5, 2))
-	btn.add_theme_stylebox_override("hover", _style_paper(bg.lightened(0.08), border, 4, 5, 3))
-	var pressed_sb := _style_paper(bg.darkened(0.10), border, 4, 5, 1)
-	pressed_sb.shadow_offset = Vector2(1, 1)
-	btn.add_theme_stylebox_override("pressed", pressed_sb)
-	btn.add_theme_stylebox_override("disabled", _style_paper(bg.darkened(0.08), Color(border.r, border.g, border.b, 0.4), 4, 5, 0))
+	var tname := _pick_btn_tex_name(bg)
+	var is_dark_btn := (tname == "ui_btn_red" or tname == "ui_btn_teal")
+	var final_txt := Color("#fffaf0") if is_dark_btn else txt_col
+	btn.add_theme_color_override("font_color", final_txt)
+	btn.add_theme_color_override("font_hover_color", final_txt)
+	btn.add_theme_color_override("font_pressed_color", final_txt)
+	btn.add_theme_color_override("font_disabled_color", Color(final_txt.r, final_txt.g, final_txt.b, 0.45))
+	if is_dark_btn:
+		btn.add_theme_color_override("font_outline_color", Color(0.12, 0.07, 0.04, 0.85))
+		btn.add_theme_constant_override("outline_size", 3)
+	var tex := _get_ui_tex(tname)
+	if tex != null:
+		var base_tint := Color.WHITE if (tname != "ui_btn_cream" or bg == COL_CARD or bg == COL_CREAM) else bg.lerp(Color.WHITE, 0.45)
+		btn.add_theme_stylebox_override("normal", _make_btn_sb(tex, base_tint, 6))
+		btn.add_theme_stylebox_override("hover", _make_btn_sb(tex, base_tint.lightened(0.08), 6))
+		btn.add_theme_stylebox_override("pressed", _make_btn_sb(tex, base_tint.darkened(0.12), 7))
+		btn.add_theme_stylebox_override("disabled", _make_btn_sb(tex, Color(0.68, 0.65, 0.60, 0.72), 6))
+	else:
+		btn.add_theme_stylebox_override("normal", _style_paper(bg, border, 4, 6, 2))
+		btn.add_theme_stylebox_override("hover", _style_paper(bg.lightened(0.08), border, 4, 6, 3))
+		btn.add_theme_stylebox_override("pressed", _style_paper(bg.darkened(0.10), border, 4, 6, 1))
+		btn.add_theme_stylebox_override("disabled", _style_paper(bg.darkened(0.08), border, 4, 6, 0))
 
 func _make_ink_label(txt: String, col: Color = COL_INK, wrap: bool = false) -> Label:
 	var l := Label.new()
@@ -142,49 +220,55 @@ func _make_ink_label(txt: String, col: Color = COL_INK, wrap: bool = false) -> L
 	return l
 
 func _build_ui() -> void:
-	# 1. Top Paper Ribbon Header Bar
+	# 1. Top Papercraft Kraft Ribbon Header Bar (Zero broken emojis, high contrast!)
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", _style_paper(COL_CREAM, COL_BORDER, 0, 7, 5))
+	top.add_theme_stylebox_override("panel", _style_paper(COL_KRAFT, COL_BORDER, 0, 5, 4))
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_bottom = 46
+	top.offset_bottom = 50
 	add_child(top)
 
 	var th := HBoxContainer.new()
-	th.add_theme_constant_override("separation", 12)
+	th.add_theme_constant_override("separation", 10)
 	top.add_child(th)
 
-	lbl_wave = _make_ink_label("웨이브 1 / 5", COL_INK); th.add_child(lbl_wave)
-	lbl_phase = _make_ink_label("✂️ 종이 공방 뽑기", COL_TEAL); th.add_child(lbl_phase)
-	lbl_hp = _make_ink_label("공방 ❤️❤️❤️", COL_RED); th.add_child(lbl_hp)
-	lbl_coin = _make_ink_label("🪙 45", Color("#9a650c")); th.add_child(lbl_coin)
+	lbl_wave = _make_ink_label("[1-1] 공방 정문", COL_INK); th.add_child(lbl_wave)
+	lbl_phase = _make_ink_label("뽑기", Color("#175e57")); th.add_child(lbl_phase)
+	lbl_hp = _make_ink_label("HP 3/3", Color("#9c221e")); th.add_child(lbl_hp)
+	lbl_coin = _make_ink_label("45G", Color("#7d4d06")); th.add_child(lbl_coin)
 	lbl_claw = _make_ink_label("집게 Lv.1", COL_INK_MUTED); th.add_child(lbl_claw)
+	lbl_meta = _make_ink_label("장인 Lv.1 | 가루 25 | 에너지 10/10", Color("#3b281c")); th.add_child(lbl_meta)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(spacer)
 
-	btn_feel = Button.new(); btn_feel.text = "⚡ 연출:강"
+	btn_hub = Button.new(); btn_hub.text = "공방 성장"
+	_style_btn(btn_hub, COL_GOLD, COL_INK)
+	btn_hub.pressed.connect(func(): hub_opened.emit())
+	th.add_child(btn_hub)
+
+	btn_feel = Button.new(); btn_feel.text = "연출:강"
 	_style_btn(btn_feel, COL_CARD)
 	btn_feel.pressed.connect(func(): feel_mode_pressed.emit())
 	th.add_child(btn_feel)
 
-	btn_cam = Button.new(); btn_cam.text = "🎥 유리창 포커스"
+	btn_cam = Button.new(); btn_cam.text = "시점:자동"
 	_style_btn(btn_cam, COL_CARD)
 	btn_cam.pressed.connect(func(): cam_mode_pressed.emit())
 	th.add_child(btn_cam)
 
-	btn_speed = Button.new(); btn_speed.text = "1× 배속"
+	btn_speed = Button.new(); btn_speed.text = "1x 배속"
 	_style_btn(btn_speed, COL_CARD)
 	btn_speed.pressed.connect(func(): speed_pressed.emit())
 	th.add_child(btn_speed)
 
-	btn_mute = Button.new(); btn_mute.text = "🔊 소리"
+	btn_mute = Button.new(); btn_mute.text = "소리 ON"
 	_style_btn(btn_mute, COL_CARD)
 	btn_mute.pressed.connect(func(): mute_pressed.emit())
 	th.add_child(btn_mute)
 
-	var btn_rst := Button.new(); btn_rst.text = "↻ 새 런"
-	_style_btn(btn_rst, Color("#f2d0cb"), Color("#6b1d1a"))
+	var btn_rst := Button.new(); btn_rst.text = "새 런"
+	_style_btn(btn_rst, COL_RED, Color.WHITE)
 	btn_rst.pressed.connect(func(): restart_pressed.emit())
 	th.add_child(btn_rst)
 
@@ -226,55 +310,58 @@ func _build_ui() -> void:
 	var hint := _make_ink_label("PC: 마우스·WASD·Space·휠 줌 | 모바일: 통 드래그 조준·패드 이동", COL_INK_MUTED)
 	hint_p.add_child(hint)
 
-	# 4b. Papercraft Mobile Touch Arcade Controls (Joystick Pad + Big Yellow DROP + Side View)
+	# 4b. Handcrafted Papercraft Mobile Arcade Controls (Textured Joypad + Big Gold DROP + Teal Side View)
 	touch_bar = HBoxContainer.new()
 	touch_bar.add_theme_constant_override("separation", 12)
 	touch_bar.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	touch_bar.offset_left = 14
-	touch_bar.offset_top = -152
-	touch_bar.offset_bottom = -42
-	touch_bar.offset_right = 330
+	touch_bar.offset_top = -156
+	touch_bar.offset_bottom = -40
+	touch_bar.offset_right = 340
 	add_child(touch_bar)
 
-	# Circular Papercraft Analog Joypad (108x108)
 	joy_pad = Panel.new()
-	joy_pad.custom_minimum_size = Vector2(108, 108)
-	joy_pad.add_theme_stylebox_override("panel", _style_paper(Color(0.95, 0.91, 0.82, 0.92), COL_BORDER, 54, 0, 4))
+	joy_pad.custom_minimum_size = Vector2(114, 114)
+	var empty_sb := StyleBoxEmpty.new()
+	joy_pad.add_theme_stylebox_override("panel", empty_sb)
 	joy_pad.mouse_filter = Control.MOUSE_FILTER_STOP
 	joy_pad.gui_input.connect(_on_joy_pad_gui_input)
 	touch_bar.add_child(joy_pad)
 
-	var joy_lbl := _make_ink_label("🕹️\n이동", COL_INK_MUTED)
-	joy_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	joy_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	joy_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-	joy_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	joy_pad.add_child(joy_lbl)
+	var joy_bg := TextureRect.new()
+	joy_bg.texture = _get_ui_tex("ui_joy_base")
+	joy_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	joy_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	joy_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	joy_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joy_pad.add_child(joy_bg)
 
-	joy_knob = PanelContainer.new()
-	joy_knob.custom_minimum_size = Vector2(40, 40)
-	joy_knob.size = Vector2(40, 40)
-	joy_knob.position = Vector2(34, 34)
-	joy_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	joy_knob.add_theme_stylebox_override("panel", _style_paper(COL_RED, COL_BORDER, 20, 0, 2))
-	joy_pad.add_child(joy_knob)
+	var knob_tr := TextureRect.new()
+	knob_tr.texture = _get_ui_tex("ui_joy_knob")
+	knob_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	knob_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	knob_tr.custom_minimum_size = Vector2(46, 46)
+	knob_tr.size = Vector2(46, 46)
+	knob_tr.position = Vector2(34, 34)
+	knob_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joy_pad.add_child(knob_tr)
+	joy_knob = knob_tr
 
-	# Big Yellow Papercraft DROP Button + Side View Button
 	var tcol := VBoxContainer.new()
-	tcol.add_theme_constant_override("separation", 6)
+	tcol.add_theme_constant_override("separation", 8)
 	touch_bar.add_child(tcol)
 
 	var btn_drop := Button.new()
-	btn_drop.text = "⬇ 집게 내리기"
-	btn_drop.custom_minimum_size = Vector2(150, 56)
-	_style_btn(btn_drop, Color("#f4c95d"), COL_INK, COL_BORDER)
+	btn_drop.text = "▼ 집게 내리기"
+	btn_drop.custom_minimum_size = Vector2(156, 58)
+	_style_btn(btn_drop, COL_GOLD, COL_INK)
 	btn_drop.pressed.connect(func(): drop_claw_pressed.emit())
 	tcol.add_child(btn_drop)
 
 	var btn_side := Button.new()
-	btn_side.text = "👁️ 정면↔측면"
-	btn_side.custom_minimum_size = Vector2(150, 42)
-	_style_btn(btn_side, Color("#d8ecf0"), COL_INK, COL_TEAL)
+	btn_side.text = "◀ 정면 / 측면"
+	btn_side.custom_minimum_size = Vector2(156, 44)
+	_style_btn(btn_side, COL_TEAL, Color.WHITE)
 	btn_side.pressed.connect(func(): side_view_pressed.emit())
 	tcol.add_child(btn_side)
 
@@ -297,7 +384,7 @@ func _build_ui() -> void:
 	scroll.add_child(sv)
 
 	var phase_row := HBoxContainer.new()
-	var pl := _make_ink_label("✂️ 오리가미 뽑기 공방", COL_INK)
+	var pl := _make_ink_label("오리가미 뽑기 공방", COL_INK)
 	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl_timer = _make_ink_label("28.0s", COL_RED)
 	phase_row.add_child(pl); phase_row.add_child(lbl_timer)
@@ -305,21 +392,21 @@ func _build_ui() -> void:
 
 	claw_box = VBoxContainer.new()
 	claw_box.add_theme_constant_override("separation", 5)
-	lbl_grabs = _make_ink_label("⏱️ 무제한 스피드 뽑기", COL_INK_MUTED)
+	lbl_grabs = _make_ink_label("스피드 뽑기 진행 중", COL_INK_MUTED)
 	claw_box.add_child(lbl_grabs)
 	var crow := HBoxContainer.new()
 	crow.add_theme_constant_override("separation", 6)
-	btn_shake = Button.new(); btn_shake.text = "🫨 흔들기(R)"
+	btn_shake = Button.new(); btn_shake.text = "흔들기(R)"
 	btn_shake.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_btn(btn_shake, Color("#f7dfba"))
 	btn_shake.pressed.connect(func(): shake_pressed.emit())
-	btn_reroll = Button.new(); btn_reroll.text = "🔄 리롤(20🪙)"
+	btn_reroll = Button.new(); btn_reroll.text = "리롤(20G)"
 	btn_reroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_btn(btn_reroll, Color("#d8ecf0"))
 	btn_reroll.pressed.connect(func(): reroll_pressed.emit())
 	crow.add_child(btn_shake); crow.add_child(btn_reroll)
 	claw_box.add_child(crow)
-	btn_skip_claw = Button.new(); btn_skip_claw.text = "📐 커팅매트 배치로 →"
+	btn_skip_claw = Button.new(); btn_skip_claw.text = "커팅매트 배치로 ▶"
 	_style_btn(btn_skip_claw, COL_TEAL, Color.WHITE)
 	btn_skip_claw.pressed.connect(func(): skip_claw_pressed.emit())
 	claw_box.add_child(btn_skip_claw)
@@ -327,11 +414,11 @@ func _build_ui() -> void:
 
 	deploy_box = VBoxContainer.new(); deploy_box.visible = false
 	deploy_box.add_theme_constant_override("separation", 5)
-	lbl_wave_rule = _make_ink_label("📍 다음 웨이브 예고", Color("#8c2d19"), true)
+	lbl_wave_rule = _make_ink_label("다음 스테이지 예고", Color("#8c2d19"), true)
 	deploy_box.add_child(lbl_wave_rule)
 	var dl := _make_ink_label("대기석 클릭 → 넓은 커팅매트 자유 배치!\n배치된 영웅은 드래그로 전열·후열·측면 이동!", COL_INK_MUTED, true)
 	deploy_box.add_child(dl)
-	btn_start_battle = Button.new(); btn_start_battle.text = "⚔️ 파쇄단 방어 시작!"
+	btn_start_battle = Button.new(); btn_start_battle.text = "파쇄단 방어 시작!"
 	_style_btn(btn_start_battle, COL_RED, Color.WHITE)
 	btn_start_battle.pressed.connect(func(): start_battle_pressed.emit())
 	deploy_box.add_child(btn_start_battle)
@@ -348,24 +435,24 @@ func _build_ui() -> void:
 	var dv := VBoxContainer.new()
 	dv.add_theme_constant_override("separation", 3)
 	dps_panel.add_child(dv)
-	dv.add_child(_make_ink_label("📊 실시간 피해량 (DPS TOP 5)", COL_INK))
+	dv.add_child(_make_ink_label("실시간 피해량 (DPS TOP 5)", COL_INK))
 	dps_list = VBoxContainer.new()
 	dps_list.add_theme_constant_override("separation", 3)
 	dv.add_child(dps_list)
 	sv.add_child(battle_box)
 
-	sv.add_child(_make_ink_label("📦 대기석 (최대 9)", COL_INK))
+	sv.add_child(_make_ink_label("대기석 (최대 9)", COL_INK))
 	bench_grid = GridContainer.new(); bench_grid.columns = 3
 	bench_grid.add_theme_constant_override("h_separation", 4)
 	bench_grid.add_theme_constant_override("v_separation", 4)
 	sv.add_child(bench_grid)
 
-	sv.add_child(_make_ink_label("📎 잡동사니 (클릭→영웅 덧대기)", COL_INK))
+	sv.add_child(_make_ink_label("잡동사니 (클릭→덧대기)", COL_INK))
 	junk_grid = GridContainer.new(); junk_grid.columns = 3
 	junk_grid.add_theme_constant_override("h_separation", 4)
 	sv.add_child(junk_grid)
 
-	sv.add_child(_make_ink_label("🎒 장비 주머니 (영웅 선택 후 장착)", COL_INK))
+	sv.add_child(_make_ink_label("장비 주머니 (영웅 선택 후 장착)", COL_INK))
 	item_grid = GridContainer.new(); item_grid.columns = 2
 	item_grid.add_theme_constant_override("h_separation", 4)
 	sv.add_child(item_grid)
@@ -388,7 +475,7 @@ func _build_ui() -> void:
 	var ih := HBoxContainer.new()
 	insp_title = _make_ink_label("", Color("#8c2d19"))
 	insp_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_insp_lock = Button.new(); btn_insp_lock.text = "🔓 해제"
+	btn_insp_lock = Button.new(); btn_insp_lock.text = "잠금 해제"
 	_style_btn(btn_insp_lock, COL_CREAM)
 	btn_insp_lock.pressed.connect(func():
 		if _insp_uid != -1:
@@ -403,7 +490,7 @@ func _build_ui() -> void:
 	iv.add_child(insp_stats); iv.add_child(insp_opts); iv.add_child(insp_imprint); iv.add_child(insp_items); iv.add_child(insp_branch)
 	var arow := HBoxContainer.new()
 	arow.add_theme_constant_override("separation", 5)
-	btn_absorb_one = Button.new(); btn_absorb_one.text = "✂️ 덧접기"
+	btn_absorb_one = Button.new(); btn_absorb_one.text = "덧접기"
 	btn_absorb_one.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_btn(btn_absorb_one, Color("#f7dfba"))
 	btn_absorb_one.pressed.connect(func(): absorb_mode_toggled.emit())
@@ -432,7 +519,7 @@ func _build_ui() -> void:
 	var shop_v := VBoxContainer.new()
 	shop_v.add_theme_constant_override("separation", 10)
 	sp.add_child(shop_v)
-	shop_coin_lbl = _make_ink_label("🔧 밤의 종이 공방 — 🪙 0", COL_INK)
+	shop_coin_lbl = _make_ink_label("밤의 종이 공방 — 🪙 0", COL_INK)
 	shop_v.add_child(shop_coin_lbl)
 	shop_items_box = VBoxContainer.new()
 	shop_items_box.add_theme_constant_override("separation", 6)
@@ -462,6 +549,90 @@ func _build_ui() -> void:
 	ep.set_anchors_preset(Control.PRESET_CENTER)
 	ep.offset_left = -230; ep.offset_right = 230; ep.offset_top = -125; ep.offset_bottom = 125
 	end_overlay.add_child(ep)
+
+	# 10. Papercraft Workshop Growth Hub Modal (14055.png 4-Track Outcomes: Runes, Bonds, Special Gacha/Fusion, Quests/Shop!)
+	hub_overlay = ColorRect.new()
+	hub_overlay.color = Color(0.10, 0.08, 0.06, 0.72)
+	hub_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hub_overlay.visible = false
+	add_child(hub_overlay)
+
+	var hp_panel := PanelContainer.new()
+	hp_panel.add_theme_stylebox_override("panel", _style_paper(COL_CREAM, COL_BORDER, 8, 16, 8))
+	hp_panel.set_anchors_preset(Control.PRESET_CENTER)
+	hp_panel.offset_left = -330; hp_panel.offset_right = 330
+	hp_panel.offset_top = -240; hp_panel.offset_bottom = 240
+	hub_overlay.add_child(hp_panel)
+
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 8)
+	hp_panel.add_child(hv)
+
+	var htop := HBoxContainer.new()
+	hub_header_lbl = _make_ink_label("공방 성장 허브", COL_INK)
+	hub_header_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var btn_hclose := Button.new(); btn_hclose.text = "닫기"
+	_style_btn(btn_hclose, COL_RED, Color.WHITE)
+	btn_hclose.pressed.connect(func(): hub_overlay.visible = false)
+	htop.add_child(hub_header_lbl); htop.add_child(btn_hclose)
+	hv.add_child(htop)
+
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	for td: Array in [["runes", "룬 항아리"], ["bonds", "영웅 유대"], ["gacha", "스페셜 상자"], ["quests", "퀘스트·상점"]]:
+		var tb := Button.new(); tb.text = str(td[1])
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_btn(tb, COL_TEAL, Color.WHITE)
+		var t_id: String = str(td[0])
+		tb.pressed.connect(func(): _hub_tab = t_id; if _last_meta != null: show_workshop_hub(_last_meta))
+		tabs.add_child(tb)
+	hv.add_child(tabs)
+
+	var hscroll := ScrollContainer.new()
+	hscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hv.add_child(hscroll)
+	hub_content_box = VBoxContainer.new()
+	hub_content_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hub_content_box.add_theme_constant_override("separation", 6)
+	hscroll.add_child(hub_content_box)
+
+	# 11. Post-Stage 3-Star + 4-Track Outcome Modal
+	outcome_overlay = ColorRect.new()
+	outcome_overlay.color = Color(0.10, 0.08, 0.06, 0.72)
+	outcome_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	outcome_overlay.visible = false
+	add_child(outcome_overlay)
+
+	var op := PanelContainer.new()
+	op.add_theme_stylebox_override("panel", _style_paper(COL_CREAM, COL_BORDER, 8, 18, 8))
+	op.set_anchors_preset(Control.PRESET_CENTER)
+	op.offset_left = -260; op.offset_right = 260
+	op.offset_top = -175; op.offset_bottom = 175
+	outcome_overlay.add_child(op)
+
+	var ov := VBoxContainer.new()
+	ov.add_theme_constant_override("separation", 10)
+	op.add_child(ov)
+	outcome_title_lbl = _make_ink_label("스테이지 클리어!", COL_INK)
+	outcome_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	outcome_stars_lbl = _make_ink_label("★ ★ ★", COL_GOLD)
+	outcome_stars_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	outcome_body_lbl = _make_ink_label("", COL_INK_MUTED, true)
+	outcome_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ov.add_child(outcome_title_lbl); ov.add_child(outcome_stars_lbl); ov.add_child(outcome_body_lbl)
+
+	var obtn_row := HBoxContainer.new()
+	obtn_row.add_theme_constant_override("separation", 8)
+	var ob_hub := Button.new(); ob_hub.text = "공방 성장 (룬/퀘스트)"
+	ob_hub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(ob_hub, COL_GOLD, COL_INK)
+	ob_hub.pressed.connect(func(): hub_opened.emit())
+	var ob_next := Button.new(); ob_next.text = "다음으로 ▶"
+	ob_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(ob_next, COL_TEAL, Color.WHITE)
+	ob_next.pressed.connect(func(): outcome_overlay.visible = false; outcome_continue_pressed.emit())
+	obtn_row.add_child(ob_hub); obtn_row.add_child(ob_next)
+	ov.add_child(obtn_row)
 
 	var ev := VBoxContainer.new()
 	ev.add_theme_constant_override("separation", 12)
@@ -599,26 +770,30 @@ func _process(delta: float) -> void:
 
 func refresh(state: Dictionary) -> void:
 	var wv_n := int(state["wave"])
-	lbl_wave.text = "웨이브 %d / %d" % [wv_n, GameData.WAVES.size()]
+	var wdef: Dictionary = GameData.WAVES[clampi(wv_n - 1, 0, GameData.WAVES.size() - 1)]
+	lbl_wave.text = "[%s] %s" % [str(wdef.get("stage_tag", "%d" % wv_n)), str(wdef.get("name", ""))]
 	if lbl_wave_rule != null:
-		var wdef: Dictionary = GameData.WAVES[clampi(wv_n - 1, 0, GameData.WAVES.size() - 1)]
-		lbl_wave_rule.text = "📍 " + str(wdef.get("rule", "파쇄단 진입"))
+		lbl_wave_rule.text = str(wdef.get("rule", "파쇄단 진입"))
 	var pnames := {
-		"claw": "✂️ 종이 공방 뽑기", "emergency_claw": "🚨 긴급 뽑기!",
-		"deploy": "📐 커팅매트 배치", "battle": "⚔️ 파쇄단 방어",
-		"shop": "🔧 밤의 공방", "core_select": "🧰 코어 선택"
+		"claw": "공방 뽑기", "emergency_claw": "긴급 뽑기!",
+		"deploy": "전술 배치", "battle": "전투 방어",
+		"shop": "밤의 공방", "core_select": "코어 선택", "outcome": "스테이지 결산"
 	}
 	lbl_phase.text = pnames.get(state["phase"], state["phase"])
 	var hp := int(state["shop_hp"])
-	lbl_hp.text = "공방 " + "❤️".repeat(hp) + "🖤".repeat(maxi(0, 3 - hp))
-	lbl_coin.text = "🪙 %d" % int(state["coins"])
+	lbl_hp.text = "공방 HP %d/3" % hp
+	lbl_coin.text = "%dG" % int(state["coins"])
+	var meta_obj: MetaState = state.get("meta") as MetaState
+	if meta_obj != null:
+		_last_meta = meta_obj
+		lbl_meta.text = "장인 Lv.%d | 가루 %d | 별 %d | 에너지 %d/%d" % [meta_obj.player_lv, meta_obj.paper_dust, meta_obj.star_gems, meta_obj.energy, MetaState.MAX_ENERGY]
 	lbl_claw.text = "집게 Lv.%d (토크 %.1f)" % [int(state["claw_lv"]), float(state["torque"])]
 	if bool(state.get("overtime", false)):
-		lbl_grabs.text = "⚡ 오버타임 인양 중!"
+		lbl_grabs.text = "오버타임 인양 중!"
 	elif bool(state.get("tilt_locked", false)):
-		lbl_grabs.text = "🚨 TILT 잠금 중!"
+		lbl_grabs.text = "TILT 잠금 중!"
 	else:
-		lbl_grabs.text = "⏱️ 무제한 스피드 뽑기"
+		lbl_grabs.text = "스피드 뽑기 진행 중"
 
 	var ph: String = state["phase"]
 	var is_claw_ph := (ph == "claw" or ph == "emergency_claw")
@@ -641,7 +816,7 @@ func refresh(state: Dictionary) -> void:
 		b.custom_minimum_size = Vector2(82, 38)
 		if i < bench.size():
 			var u: Dictionary = bench[i]
-			b.text = "%s%s\n%s" % ["🔒" if bool(u.get("locked", false)) else "", "★".repeat(int(u["star"])), u["name"]]
+			b.text = "%s%s\n%s" % ["[잠금]" if bool(u.get("locked", false)) else "", "★".repeat(int(u["star"])), u["name"]]
 			var card_bg := Color("#ffe9a8") if int(u["uid"]) == sel_b else (Color("#e8daf7") if str(u.get("rarity")) == "epic" else (Color("#d7eef5") if str(u.get("rarity")) == "rare" else COL_CARD))
 			_style_btn(b, card_bg, COL_INK, COL_GOLD if int(u["uid"]) == sel_b else COL_BORDER)
 			var uid := int(u["uid"])
@@ -673,7 +848,7 @@ func refresh(state: Dictionary) -> void:
 		var idf := GameData.get_item(str(ibag[i]))
 		var ib := Button.new()
 		ib.custom_minimum_size = Vector2(124, 30)
-		ib.text = "🔧 " + str(idf["name"])
+		ib.text = "" + str(idf["name"])
 		_style_btn(ib, Color("#dcebf7"), COL_INK, COL_BLUE)
 		var idx := i
 		ib.pressed.connect(func(): item_equip_pressed.emit(idx))
@@ -703,7 +878,7 @@ func refresh(state: Dictionary) -> void:
 		insp_panel.visible = true
 		_insp_uid = int(iu["uid"])
 		var locked := bool(iu.get("locked", false))
-		btn_insp_lock.text = "🔒 잠금" if locked else "🔓 해제"
+		btn_insp_lock.text = "잠금됨" if locked else "잠금 해제"
 		_style_btn(btn_insp_lock, Color("#f7d6d0") if locked else COL_CREAM)
 		var ovf := int(iu.get("overfeed", 0))
 		var ovf_str := " (+%d초월)" % ovf if ovf > 0 else ""
@@ -726,7 +901,7 @@ func refresh(state: Dictionary) -> void:
 		insp_items.text = "장비(%d/3): %s" % [eq_names.size(), (", ".join(eq_names) if not eq_names.is_empty() else "없음")]
 		insp_branch.text = GameData.get_branch_preview(str(iu["id"]))
 		var abs_on := bool(state.get("absorb_mode", false))
-		btn_absorb_one.text = "✂️ 대기석 클릭!(취소)" if abs_on else "✂️ 덧접기"
+		btn_absorb_one.text = "대기석 클릭(취소)" if abs_on else "덧접기"
 		_style_btn(btn_absorb_one, Color("#f4c2c2") if abs_on else Color("#f7dfba"))
 		var can_abs := (ph == "deploy" or ph == "claw")
 		btn_absorb_one.disabled = not can_abs
@@ -734,8 +909,8 @@ func refresh(state: Dictionary) -> void:
 
 func show_shop(coins: int, offers: Array[Dictionary], reroll_cost: int = 10) -> void:
 	shop_overlay.visible = true
-	shop_coin_lbl.text = "🔧 밤의 종이 공방 — 보유 🪙 %d (❄️ 잠금 시 다음 웨이브 유지)" % coins
-	btn_shop_reroll.text = "🔄 상점 리롤 (%d🪙)" % reroll_cost
+	shop_coin_lbl.text = "밤의 종이 공방 — 보유 🪙 %d (❄️ 잠금 시 다음 웨이브 유지)" % coins
+	btn_shop_reroll.text = "상점 리롤 (%dG)" % reroll_cost
 	btn_shop_reroll.disabled = coins < reroll_cost
 	for c in shop_items_box.get_children():
 		c.queue_free()
@@ -745,14 +920,14 @@ func show_shop(coins: int, offers: Array[Dictionary], reroll_cost: int = 10) -> 
 		row.add_theme_constant_override("separation", 6)
 		var btn := Button.new()
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.text = "%s (%d🪙) — %s" % [o["title"], int(o["cost"]), o["desc"]]
+		btn.text = "%s (%dG) — %s" % [o["title"], int(o["cost"]), o["desc"]]
 		btn.disabled = coins < int(o["cost"])
 		_style_btn(btn, COL_CARD)
 		var idx := i
 		btn.pressed.connect(func(): shop_buy_pressed.emit(idx))
 		var fbtn := Button.new()
 		var is_frz := bool(o.get("frozen", false))
-		fbtn.text = "❄️잠금됨" if is_frz else "❄️잠금"
+		fbtn.text = "유지됨" if is_frz else "유지"
 		_style_btn(fbtn, Color("#cbe9f7") if is_frz else COL_KRAFT, COL_INK, COL_BLUE if is_frz else COL_BORDER)
 		fbtn.pressed.connect(func(): shop_freeze_toggled.emit(idx))
 		row.add_child(btn); row.add_child(fbtn)
@@ -763,7 +938,7 @@ func hide_shop() -> void:
 
 func show_end(won: bool, wave: int) -> void:
 	end_overlay.visible = true
-	end_title_lbl.text = "🏆 오리가미 공방을 지켜냈습니다!" if won else "💀 파쇄단이 공방을 철거했습니다..."
+	end_title_lbl.text = "★ 오리가미 공방을 지켜냈습니다! ★" if won else "파쇄단이 공방을 돌파했습니다..."
 	end_desc_lbl.text = "3D 물리 집게 & 페이퍼크래프트 영웅들과 파쇄단을 막아냈습니다!" if won else ("웨이브 %d에서 패배했습니다." % wave)
 
 func update_dps_meter(rows: Array[Dictionary]) -> void:
@@ -794,3 +969,98 @@ func update_dps_meter(rows: Array[Dictionary]) -> void:
 		bar.add_theme_stylebox_override("fill", fg)
 		row_box.add_child(bar)
 		dps_list.add_child(row_box)
+
+func show_workshop_hub(meta: MetaState) -> void:
+	_last_meta = meta
+	hub_overlay.visible = true
+	hub_header_lbl.text = "공방 성장 | 장인 Lv.%d (%d/%d XP) | 가루 %d | 별사탕 %d | 별보석 %d | 정수 %d" % [
+		meta.player_lv, meta.player_xp, meta.xp_for_next_player_lv(),
+		meta.paper_dust, meta.sugar_stars, meta.star_gems, meta.paper_essence
+	]
+	for c in hub_content_box.get_children():
+		c.queue_free()
+
+	if _hub_tab == "runes":
+		hub_content_box.add_child(_make_ink_label("[공방 룬 항아리] 종이 가루로 모든 영웅의 영구 전투력을 강화하세요.", COL_INK_MUTED, true))
+		for rd: Dictionary in MetaState.RUNE_DEFS:
+			var rid: String = str(rd["id"])
+			var lv: int = int(meta.runes.get(rid, 0))
+			var cost: int = meta.rune_cost(rid)
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			var info := _make_ink_label("%s (Lv.%d) — %s" % [str(rd["name"]), lv, str(rd["desc"])], COL_INK, true)
+			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var ub := Button.new()
+			ub.text = "강화 (가루 %d)" % cost
+			ub.disabled = meta.paper_dust < cost
+			_style_btn(ub, COL_GOLD, COL_INK)
+			ub.pressed.connect(func(): hub_rune_upgrade.emit(rid))
+			row.add_child(info); row.add_child(ub)
+			hub_content_box.add_child(row)
+	elif _hub_tab == "bonds":
+		hub_content_box.add_child(_make_ink_label("[영웅 유대감] 전투에 출전한 영웅 계열의 친밀도가 오르며 영구 HP/공격력 +5%%/Lv가 적용됩니다.", COL_INK_MUTED, true))
+		var fam_names := {"warrior": "박스 기사", "archer": "비행기 사수", "spearman": "연필 창병", "mage": "잉크 마법사", "cavalry": "종이말 기병", "duelist": "가위 결투가"}
+		for fam: String in ["warrior", "archer", "spearman", "mage", "cavalry", "duelist"]:
+			var b: Dictionary = meta.unit_bonds.get(fam, {"lv": 1, "xp": 0})
+			var blv := int(b.get("lv", 1))
+			var bxp := int(b.get("xp", 0))
+			var nxt := meta.xp_for_next_bond_lv(blv)
+			var bonus_pct := (blv - 1) * 5
+			hub_content_box.add_child(_make_ink_label("%s — 유대 Lv.%d (%d/%d XP) | 영구 HP·공격 +%d%%" % [fam_names[fam], blv, bxp, nxt, bonus_pct], COL_INK))
+	elif _hub_tab == "gacha":
+		hub_content_box.add_child(_make_ink_label("[스페셜 뽑기 상자] 별 보석 15개로 영웅 도면을 뽑으세요. 중복 시 종이 정수 +15로 자동 변환됩니다!", COL_INK_MUTED, true))
+		var pb := Button.new()
+		pb.text = "스페셜 상자 뽑기 (별 보석 15) — 보유 %d" % meta.star_gems
+		pb.disabled = meta.star_gems < 15
+		_style_btn(pb, COL_GOLD, COL_INK)
+		pb.pressed.connect(func(): hub_gacha_pull.emit())
+		hub_content_box.add_child(pb)
+
+		var fb := Button.new()
+		fb.text = "종이 정수 합성 (정수 30 → 전 영웅 +6%%, 현재 +%d단계)" % meta.fusion_tier
+		fb.disabled = meta.paper_essence < 30
+		_style_btn(fb, COL_TEAL, Color.WHITE)
+		fb.pressed.connect(func(): hub_essence_fuse.emit())
+		hub_content_box.add_child(fb)
+
+		hub_content_box.add_child(_make_ink_label("수집된 스페셜 도면: %d / %d종" % [meta.unlocked_blueprints.size(), MetaState.SPECIAL_POOL.size()], COL_INK))
+	else:
+		hub_content_box.add_child(_make_ink_label("[일일 퀘스트] 목표를 완료해 별사탕을 모으세요.", COL_INK_MUTED))
+		for q: Dictionary in meta.daily_quests:
+			var qid: String = str(q["id"])
+			var row := HBoxContainer.new()
+			var ql := _make_ink_label("%s (%d/%d) — 별사탕 +%d" % [str(q["title"]), int(q["cur"]), int(q["goal"]), int(q["reward"])], COL_INK, true)
+			ql.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var cb := Button.new()
+			var done := int(q["cur"]) >= int(q["goal"])
+			var clm := bool(q.get("claimed", false))
+			cb.text = "완료됨" if clm else ("수령" if done else "진행 중")
+			cb.disabled = clm or not done
+			_style_btn(cb, COL_GOLD if (done and not clm) else COL_CARD, COL_INK)
+			cb.pressed.connect(func(): hub_quest_claim.emit(qid))
+			row.add_child(ql); row.add_child(cb)
+			hub_content_box.add_child(row)
+
+		hub_content_box.add_child(_make_ink_label("[영광의 공방 상점] 보유 별사탕: %d" % meta.sugar_stars, COL_INK))
+		for off: Array in [["dust_pack", "종이 가루 +45 (별사탕 15)", 15], ["gem_pack", "별 보석 +20 (별사탕 20)", 20], ["energy_tea", "에너지 전체 회복 (별사탕 10)", 10]]:
+			var oid: String = str(off[0])
+			var ob := Button.new(); ob.text = str(off[1])
+			ob.disabled = meta.sugar_stars < int(off[2])
+			_style_btn(ob, COL_TEAL, Color.WHITE)
+			ob.pressed.connect(func(): hub_glory_buy.emit(oid))
+			hub_content_box.add_child(ob)
+
+func show_stage_outcome(out: Dictionary) -> void:
+	outcome_overlay.visible = true
+	var stars := int(out.get("stars", 1))
+	outcome_title_lbl.text = "[%s] %s 클리어!" % [str(out.get("stage_tag", "")), str(out.get("stage_name", ""))]
+	outcome_stars_lbl.text = "★ ".repeat(stars) + "☆ ".repeat(maxi(0, 3 - stars))
+	var lines: Array[String] = [
+		"1. 장인 XP: +%d %s" % [int(out.get("xp", 0)), ("(레벨업 Lv.%d! 에너지 전체 회복!)" % int(out.get("player_lv", 1)) if bool(out.get("leveled_up", false)) else "")],
+		"2. 출전 영웅 유대 XP: +%d %s" % [int(out.get("bond_xp", 0)), ("(" + ", ".join(out.get("bond_ups", [])) + ")" if not (out.get("bond_ups", []) as Array).is_empty() else "")],
+		"3. 종이 가루: +%d (룬 항아리 강화 재료)" % int(out.get("dust", 0)),
+		"4. 별 보석: +%d %s" % [int(out.get("gems", 0)), ("(최초 3성 보너스 포함!)" if bool(out.get("first_3star", false)) else "")],
+		"런 코인 획득: +%dG" % int(out.get("coins_gain", 0)),
+	]
+	outcome_body_lbl.text = "
+".join(lines)

@@ -9,6 +9,8 @@ var claw_rig: ClawRig
 var battle_board: BattleBoard
 var audio: AudioSynth
 var hud: HUD
+var meta: MetaState
+var _pending_after_outcome_core := false
 
 var phase := "claw"
 var wave := 1
@@ -299,8 +301,16 @@ func _setup_nodes() -> void:
 	hud.item_equip_pressed.connect(_on_item_equip_pressed)
 	hud.shop_freeze_toggled.connect(_on_shop_freeze_toggled)
 	hud.shop_reroll_pressed.connect(_on_shop_reroll)
+	meta = MetaState.new()
 	hud.drop_claw_pressed.connect(_on_drop_claw_btn)
 	hud.side_view_pressed.connect(_on_side_view_btn)
+	hud.hub_opened.connect(func(): hud.show_workshop_hub(meta))
+	hud.hub_rune_upgrade.connect(_on_hub_rune_upgrade)
+	hud.hub_gacha_pull.connect(_on_hub_gacha_pull)
+	hud.hub_essence_fuse.connect(_on_hub_essence_fuse)
+	hud.hub_quest_claim.connect(_on_hub_quest_claim)
+	hud.hub_glory_buy.connect(_on_hub_glory_buy)
+	hud.outcome_continue_pressed.connect(_on_outcome_continue)
 	add_child(hud)
 
 func _get_claw_torque() -> float:
@@ -482,6 +492,8 @@ func _start_emergency_claw() -> void:
 	_refresh_hud()
 
 func _on_prize_collected(sp: Dictionary) -> void:
+	if meta != null:
+		meta.record_quest_progress("grab_6", 1)
 	if sp["kind"] == "tag_hazard":
 		audio.sfx_fail()
 		hud.show_caption("⚠️ 검수 태그 획득! 아군 1기 5초 봉인!")
@@ -613,7 +625,13 @@ func _start_battle_phase() -> void:
 	phase = "battle"
 	selected_bench_uid = -1; selected_junk_idx = -1; dragging_unit_uid = -1; battle_board.set_drop_preview(false)
 	battle_board.highlight_tiles(false)
-	battle_board.start_wave(wave, _get_synergy_counts())
+	var m_bon := meta.get_rune_bonuses() if meta != null else {"dps_mult": 1.0, "hp_mult": 1.0, "aspd_mult": 1.0, "reward_mult": 1.0}
+	var b_map: Dictionary = {}
+	if meta != null:
+		for fam: String in ["warrior", "archer", "spearman", "mage", "cavalry", "duelist"]:
+			b_map[fam] = meta.get_bond_mult(fam)
+	m_bon["bond_mults"] = b_map
+	battle_board.start_wave(wave, _get_synergy_counts(), m_bon)
 	hud.show_caption("⚔️ 웨이브 %d 자동전투!" % wave)
 	_refresh_hud()
 
@@ -631,22 +649,80 @@ func _on_shop_damaged(dmg: int) -> void:
 
 func _on_wave_cleared(is_boss_wave: bool) -> void:
 	hud.update_dps_meter(battle_board.get_dps_report())
+	var wdef: Dictionary = GameData.WAVES[clampi(wave - 1, 0, GameData.WAVES.size() - 1)]
+	var alive_n := 0
+	var fams: Array[String] = []
+	for u: Dictionary in battle_board.board_units:
+		fams.append(str(u.get("family", "warrior")))
+		if int(u["hp"]) > 0:
+			alive_n += 1
+	var stars := 1
+	if battle_board.breaches_this_wave == 0:
+		stars += 1
+	if battle_board.board_units.size() > 0 and alive_n * 2 >= battle_board.board_units.size():
+		stars += 1
+
+	var interest := mini(10, int(coins / 10) * 2) if cores.has("golden_gear") else 0
+	var r_mult := float(meta.get_rune_bonuses()["reward_mult"]) if meta != null else 1.0
+	var base_c := int(round(float(wdef.get("coins", 30 + 5 * wave)) * r_mult))
+	var coins_gain := base_c + interest + (35 if is_boss_wave else 0)
+	coins += coins_gain
+	audio.sfx_coin()
+
+	var out: Dictionary = meta.award_stage_outcome(wdef, stars, fams) if meta != null else {"stage_tag": str(wdef.get("stage_tag", "")), "stage_name": str(wdef.get("name", "")), "stars": stars}
+	out["coins_gain"] = coins_gain
+
 	if wave >= GameData.WAVES.size():
 		phase = "victory"
 		hud.show_end(true, wave)
+		_refresh_hud()
 		return
-	var interest := mini(10, int(coins / 10) * 2) if cores.has("golden_gear") else 0
-	var boss_bonus := 35 if is_boss_wave else 0
-	coins += 25 + 5 * wave + interest + boss_bonus
-	audio.sfx_coin()
-	if is_boss_wave:
-		hud.show_caption("🏆 중간 보스 격파! 보상 +%d🪙!" % boss_bonus)
-	elif interest > 0:
-		hud.show_caption("⚙️ 황금 톱니 이자 +%d🪙!" % interest)
-	if (wave == 2 or wave == 4 or wave == 5 or wave == 7) and cores.size() < 5:
+
+	phase = "outcome"
+	_pending_after_outcome_core = (wave == 2 or wave == 4 or wave == 5 or wave == 7) and cores.size() < 5
+	hud.show_stage_outcome(out)
+	_refresh_hud()
+
+func _on_outcome_continue() -> void:
+	if _pending_after_outcome_core:
 		_open_core_selection(true)
 	else:
 		_open_shop(true)
+
+func _on_hub_rune_upgrade(rune_id: String) -> void:
+	var res := meta.upgrade_rune(rune_id)
+	hud.show_caption(str(res["msg"]))
+	if bool(res["ok"]): audio.sfx_coin()
+	hud.show_workshop_hub(meta)
+	_refresh_hud()
+
+func _on_hub_gacha_pull() -> void:
+	var res := meta.pull_special_box()
+	hud.show_caption(str(res["msg"]))
+	if bool(res["ok"]): audio.sfx_pop()
+	hud.show_workshop_hub(meta)
+	_refresh_hud()
+
+func _on_hub_essence_fuse() -> void:
+	var res := meta.fuse_essence()
+	hud.show_caption(str(res["msg"]))
+	if bool(res["ok"]): audio.sfx_coin()
+	hud.show_workshop_hub(meta)
+	_refresh_hud()
+
+func _on_hub_quest_claim(q_id: String) -> void:
+	var res := meta.claim_quest(q_id)
+	hud.show_caption(str(res["msg"]))
+	if bool(res["ok"]): audio.sfx_coin()
+	hud.show_workshop_hub(meta)
+	_refresh_hud()
+
+func _on_hub_glory_buy(offer_id: String) -> void:
+	var res := meta.buy_glory_shop(offer_id)
+	hud.show_caption(str(res["msg"]))
+	if bool(res["ok"]): audio.sfx_coin()
+	hud.show_workshop_hub(meta)
+	_refresh_hud()
 
 func _shop_price(base_cost: int) -> int:
 	return maxi(5, int(round(float(base_cost) * (0.75 if cores.has("discount_coupon") else 1.0))))
@@ -1444,5 +1520,5 @@ func _refresh_hud() -> void:
 		"bench": bench, "junk_bag": junk_bag,
 		"selected_bench_uid": selected_bench_uid, "selected_junk_idx": selected_junk_idx,
 		"syn_counts": _get_synergy_counts(), "upgrades": ups,
-		"inspected_unit": _find_unit_by_uid(inspected_uid), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag
+		"inspected_unit": _find_unit_by_uid(inspected_uid), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag, "meta": meta
 	})

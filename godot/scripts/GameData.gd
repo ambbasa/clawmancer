@@ -208,16 +208,16 @@ const RELICS: Array[Dictionary] = [
 ]
 
 const WAVES: Array[Dictionary] = [
-	{"wave": 1, "count": 7, "hp": 52, "time": 34.0, "types": ["dust"], "lanes": [1], "boss": false, "judgement": false, "rule": "중앙 정면 정찰대 진입"},
-	{"wave": 2, "count": 9, "hp": 70, "time": 36.0, "types": ["dust", "mold"], "lanes": [0, 2], "boss": false, "judgement": false, "rule": "상·하단 양측면 동시 행군"},
-	{"wave": 3, "count": 12, "hp": 92, "time": 38.0, "types": ["dust", "mold", "screw"], "lanes": [0, 1, 2], "boss": false, "judgement": true, "rule": "⚖️ 심판: 파쇄단 이속 +25% 강행군", "spd_mult": 1.25},
-	{"wave": 4, "count": 13, "hp": 118, "time": 40.0, "types": ["dust", "mold", "screw", "vac"], "lanes": [0, 2], "boss": false, "judgement": false, "rule": "중갑 문진 + 원거리 스테이플러 협공"},
-	{"wave": 5, "count": 10, "hp": 145, "time": 58.0, "types": ["dust", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "red_stamp", "judgement": false, "rule": "🚨 보스: 붉은 검수 도장 (후열 저격)"},
-	{"wave": 6, "count": 15, "hp": 175, "time": 42.0, "types": ["mold", "screw", "vac"], "lanes": [0, 1, 2], "boss": false, "judgement": false, "rule": "3레인 전면 압박 웨이브"},
-	{"wave": 7, "count": 18, "hp": 205, "time": 44.0, "types": ["dust", "screw", "collector"], "lanes": [0, 2], "boss": false, "judgement": true, "rule": "⚖️ 심판: 상·하단 기습 & 적 공속 +25%", "spd_mult": 1.20},
-	{"wave": 8, "count": 16, "hp": 245, "time": 45.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "judgement": false, "rule": "파쇄단 정예 혼합 부대"},
-	{"wave": 9, "count": 20, "hp": 290, "time": 48.0, "types": ["dust", "mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "judgement": true, "rule": "⚖️ 최종 심판: 전 레인 총공세", "spd_mult": 1.18},
-	{"wave": 10, "count": 14, "hp": 340, "time": 68.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "shred_roller", "judgement": false, "rule": "🚨 최종 보스: 대형 파쇄 롤러 (레인 강타)"},
+	{"wave": 1, "stage_tag": "1-1", "name": "공방 정문 정찰", "count": 18, "hp": 92, "dmg_mult": 1.00, "spd_mult": 1.05, "time": 115.0, "types": ["dust", "mold"], "lanes": [1], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-1] 3페이즈 정찰전 · 마지막 정예 병정 출현", "coins": 30, "dust": 18, "xp": 25, "bond_xp": 20},
+	{"wave": 2, "stage_tag": "1-2", "name": "양측면 포위 행군", "count": 22, "hp": 122, "dmg_mult": 1.12, "spd_mult": 1.08, "time": 120.0, "types": ["dust", "mold", "screw"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-2] 상·하단 양면 포위 + 원거리 스테이플러", "coins": 35, "dust": 24, "xp": 32, "bond_xp": 26},
+	{"wave": 3, "stage_tag": "1-3", "name": "심판: 고속 돌격", "count": 28, "hp": 145, "dmg_mult": 1.25, "spd_mult": 1.25, "time": 125.0, "types": ["dust", "screw", "mold"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[1-3 심판] 파쇄단 이속 +25% 3레인 강행군", "coins": 45, "dust": 34, "xp": 42, "bond_xp": 34},
+	{"wave": 4, "stage_tag": "1-4", "name": "문진·스테이플 협공", "count": 26, "hp": 205, "dmg_mult": 1.38, "spd_mult": 1.10, "time": 130.0, "types": ["mold", "vac", "screw"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-4] 중갑 문진 전열 + 후열 스테이플러 협공", "coins": 48, "dust": 40, "xp": 50, "bond_xp": 40},
+	{"wave": 5, "stage_tag": "1-5", "name": "보스: 붉은 검수 도장", "count": 24, "hp": 230, "dmg_mult": 1.50, "spd_mult": 1.08, "time": 155.0, "types": ["dust", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "red_stamp", "mini_boss": false, "judgement": false, "rule": "[1-5 챕터 보스] 붉은 검수 도장 (후열 저격)", "coins": 80, "dust": 65, "xp": 80, "bond_xp": 65},
+	{"wave": 6, "stage_tag": "2-1", "name": "3레인 전면 압박", "count": 30, "hp": 285, "dmg_mult": 1.65, "spd_mult": 1.12, "time": 135.0, "types": ["mold", "screw", "vac"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[2-1] 3레인 전면 물량 압박", "coins": 58, "dust": 52, "xp": 65, "bond_xp": 52},
+	{"wave": 7, "stage_tag": "2-2", "name": "심판: 양면 기습", "count": 34, "hp": 325, "dmg_mult": 1.80, "spd_mult": 1.22, "time": 140.0, "types": ["dust", "screw", "collector"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[2-2 심판] 상·하단 기습 & 봉인 수거원", "coins": 68, "dust": 64, "xp": 78, "bond_xp": 62},
+	{"wave": 8, "stage_tag": "2-3", "name": "정예 파쇄 혼성대", "count": 32, "hp": 430, "dmg_mult": 1.98, "spd_mult": 1.14, "time": 145.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[2-3] 파쇄단 정예 4종 혼합 편대", "coins": 72, "dust": 72, "xp": 90, "bond_xp": 72},
+	{"wave": 9, "stage_tag": "2-4", "name": "최종 심판: 총공세", "count": 38, "hp": 500, "dmg_mult": 2.15, "spd_mult": 1.20, "time": 150.0, "types": ["dust", "mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[2-4 최종 심판] 전 레인 파쇄단 총공세", "coins": 85, "dust": 88, "xp": 108, "bond_xp": 86},
+	{"wave": 10, "stage_tag": "2-5", "name": "최종 보스: 대형 파쇄 롤러", "count": 30, "hp": 550, "dmg_mult": 2.35, "spd_mult": 1.12, "time": 170.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "shred_roller", "mini_boss": false, "judgement": false, "rule": "[2-5 최종 보스] 대형 파쇄 롤러 (레인 강타)", "coins": 140, "dust": 130, "xp": 160, "bond_xp": 130},
 ]
 
 # Shredder Corp (파쇄단) Enemies
