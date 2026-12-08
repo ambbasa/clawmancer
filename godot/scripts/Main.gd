@@ -57,7 +57,7 @@ var cam_mode := "all" # all (한눈에), auto (집중)
 var cam_side_view := false
 var cam_yaw := 0.04
 var cam_pitch := 0.58
-var cam_dist := 19.6
+var cam_dist := 21.0
 var cam_target_x := 2.85
 var cam_target_y := 0.82
 var cam_target_z := 0.0
@@ -124,52 +124,52 @@ func _setup_world() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#242c44")
+	e.background_color = Color("#1b243b")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#7888b4")
-	e.ambient_light_energy = 0.34
+	e.ambient_light_color = Color("#5d72a6")
+	e.ambient_light_energy = 0.38
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.fog_enabled = false
 	env.environment = e
 	_env = e
 	sub_vp.add_child(env)
 
-	# xikhar/papercraft Law 3: One crisp side-angled key (52 deg side, 48 deg up)
+	# xikhar/papercraft Law 3: Raking low-side warm key for crisp dramatic shadows across blueprint floor
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#fff0d8")
-	key_light.light_energy = 0.92
+	key_light.light_color = Color("#ffe8cc")
+	key_light.light_energy = 0.95
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 2.5
-	key_light.shadow_blur = 2.2
-	key_light.directional_shadow_max_distance = 38.0
+	key_light.shadow_blur = 2.4
+	key_light.directional_shadow_max_distance = 36.0
 	_key_light = key_light
 	sub_vp.add_child(key_light)
-	key_light.look_at_from_position(Vector3(-6.5, 9.5, 6.0), Vector3.ZERO)
+	key_light.look_at_from_position(Vector3(-7.5, 8.2, 5.5), Vector3.ZERO)
 
-	# Subtle frontal fill (~1/3 of key) so camera-facing paper cards never turn grey
+	# Subtle cool-indigo frontal fill (~1/3 of key)
 	var fill_light := DirectionalLight3D.new()
-	fill_light.light_color = Color("#b8c8e6")
-	fill_light.light_energy = 0.28
+	fill_light.light_color = Color("#9eb6e6")
+	fill_light.light_energy = 0.42
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
 	fill_light.look_at_from_position(Vector3(3.0, 4.0, 9.0), Vector3.ZERO)
 
-	# Focused warm lamp pool inside the claw cabinet (narrow range, zero yellow washout!)
+	# Focused warm lamp pool inside the claw cabinet
 	var cab_lamp := OmniLight3D.new()
 	cab_lamp.light_color = Color("#ffd89e")
-	cab_lamp.light_energy = 0.78
+	cab_lamp.light_energy = 0.72
 	cab_lamp.omni_range = 4.6
 	cab_lamp.omni_attenuation = 1.5
 	cab_lamp.position = Vector3(BIN_CX, 3.35, 0.25)
 	sub_vp.add_child(cab_lamp)
 
-	# Endless Studio Slate-Indigo Papercraft Factory Floor (xikhar Law 6: ground runs past every frame edge!)
+	# Endless AI-Illustrated Deep Navy-Indigo Blueprint Tabletop Floor (xikhar Law 6)
 	var table := MeshInstance3D.new()
 	var tm := PlaneMesh.new()
 	tm.size = Vector2(68.0, 52.0)
 	table.mesh = tm
-	_table_mat = PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_factory_floor_texture(), Vector2(10.0, 8.0), Color("#56628e"))
+	_table_mat = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("workshop_floor_tile.png"), Vector2(16.0, 12.0), Color("#384a88"))
 	table.material_override = _table_mat
 	table.position = Vector3(3.8, 0.0, 0.0)
 	sub_vp.add_child(table)
@@ -178,7 +178,7 @@ func _setup_world() -> void:
 	sub_vp.add_child(diorama)
 
 	camera = Camera3D.new()
-	camera.fov = 28.0
+	camera.fov = 26.0
 	sub_vp.add_child(camera)
 
 func _setup_nodes() -> void:
@@ -1553,33 +1553,31 @@ func _process(delta: float) -> void:
 	var want_x := 3.05
 	var want_y := 0.78
 	var want_z := 0.0
-	var want_dist := 19.6
+	var want_dist := 21.0
 	if cam_mode == "all":
 		if in_claw and cam_side_view:
-			want_x = BIN_CX; want_y = 1.38; want_z = 0.0; want_dist = 9.2
+			want_x = BIN_CX; want_y = 1.38; want_z = 0.0; want_dist = 9.8
 			cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
 			cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 		elif in_claw:
-			# Unified Tabletop View biased slightly toward Claw while showing full BattleBoard
 			want_x = 2.85 + battle_pan.x * 0.45; want_y = 0.85; want_z = battle_pan.y * 0.45
-			want_dist = clampf(19.0 + battle_zoom_offset, 12.2, 26.8)
+			want_dist = clampf(20.4 + battle_zoom_offset, 13.0, 28.0)
 			cam_yaw = lerpf(cam_yaw, 0.03, clampf(7.0 * delta, 0.0, 1.0))
 			cam_pitch = lerpf(cam_pitch, 0.58, clampf(7.0 * delta, 0.0, 1.0))
 		else:
-			# Unified Tabletop View keeping attached Claw Cabinet (left) + Full 3-Lane Cutting Mat (right) in frame
 			want_x = 3.35 + battle_pan.x * 0.55; want_y = 0.72; want_z = battle_pan.y * 0.55
-			want_dist = clampf(19.8 + battle_zoom_offset, 12.2, 26.8)
+			want_dist = clampf(21.2 + battle_zoom_offset, 13.0, 28.0)
 			cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.5 * delta, 0.0, 1.0))
 			cam_pitch = lerpf(cam_pitch, 0.64, clampf(6.5 * delta, 0.0, 1.0))
 	elif in_claw:
-		want_x = BIN_CX; want_y = 1.42; want_z = 0.0; want_dist = 9.0
+		want_x = BIN_CX; want_y = 1.42; want_z = 0.0; want_dist = 9.6
 		var target_yaw := -PI * 0.5 if cam_side_view else 0.28
 		var target_pitch := 0.26 if cam_side_view else 0.44
 		cam_yaw = lerpf(cam_yaw, target_yaw, clampf(14.0 * delta, 0.0, 1.0))
 		cam_pitch = lerpf(cam_pitch, target_pitch, clampf(12.0 * delta, 0.0, 1.0))
 	else:
 		want_x = 5.25 + battle_pan.x; want_y = 0.55; want_z = battle_pan.y
-		want_dist = clampf(19.8 + battle_zoom_offset, 11.0, 26.8)
+		want_dist = clampf(21.2 + battle_zoom_offset, 12.0, 28.0)
 		cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
 		cam_pitch = lerpf(cam_pitch, 0.78, clampf(6.0 * delta, 0.0, 1.0))
 

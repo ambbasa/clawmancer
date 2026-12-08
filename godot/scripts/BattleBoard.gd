@@ -28,7 +28,7 @@ const SCORCH_POOL_SIZE := 16
 
 var mat_mesh: MeshInstance3D
 var mat_material: ShaderMaterial
-var _current_leak: Color = Color("#56628e")
+var _current_leak: Color = Color("#223064")
 var _arena_paper_mats: Array[ShaderMaterial] = []
 var _gate_flames: Array[Node3D] = []
 var _active_collapses: Array[Dictionary] = []
@@ -98,16 +98,14 @@ func _ready() -> void:
 	_init_tell_marker()
 
 func _build_cutting_mat_arena() -> void:
-	# Warm Craft Table Base under 11.0m x 6.8m Studio Watercolor Battle Mat
+	# Warm Craft Table Base under 11.0m x 6.8m Blueprint Arena Mat
 	var base := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(11.8, 0.22, 7.4)
-	base.mesh = bm
-	base.material_override = PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_kraft_cardboard_texture(Color("#a87b4f")), Vector2(4.0, 3.0), _current_leak)
+	base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.6, 0.22, 7.3))
+	base.material_override = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("card_cargo_crate.png"), Vector2(8.0, 5.0), _current_leak)
 	base.position = Vector3(5.30, 0.11, 0.0)
 	add_child(base)
 
-	# Studio Hand-Painted Papercraft Cutting Mat (PlaneMesh maps battle_mat.png cleanly!)
+	# Deep Slate-Indigo Blueprint Arena Mat (AI-illustrated space-station.jpg craft!)
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 8
 	sb.collision_mask = 0
@@ -122,7 +120,7 @@ func _build_cutting_mat_arena() -> void:
 	var mm := PlaneMesh.new()
 	mm.size = Vector2(11.0, 6.8)
 	mat_mesh.mesh = mm
-	mat_material = PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_cutting_mat_texture(), Vector2.ONE, _current_leak, Color(0.98, 0.98, 0.96, 1.0))
+	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.98, 0.98, 1.0, 1.0))
 	mat_mesh.material_override = mat_material
 	mat_mesh.position.y = 0.024
 	sb.add_child(mat_mesh)
@@ -157,21 +155,14 @@ func _build_cutting_mat_arena() -> void:
 	barrier.position = Vector3(-0.35, 0.36, 0.0)
 	add_child(barrier)
 
-	# Right Enemy Gate Posts (3-Lane Kraft Cardboard Entry Markers at X = 10.68)
-	var post_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_kraft_cardboard_texture(Color("#9e4a3d")), Vector2(1.0, 1.5), _current_leak)
-	for pz: float in [-3.1, -1.05, 1.05, 3.1]:
-		var post := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(0.22, 0.78, 0.22)
-		post.mesh = pm
-		post.material_override = post_mat
-		post.position = Vector3(10.68, 0.62, pz)
-		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		add_child(post)
+	# Right Open-Frame Lattice-Truss Gantry Gate (at X = 10.68)
+	var gate := PapercraftStructures.build_gantry_crane(6.4, 1.75, _current_leak)
+	gate.position = Vector3(10.68, 0.26, 0.0)
+	add_child(gate)
 	_gate_flames.clear()
 	for fz: float in [-2.6, 2.6]:
 		var fl := PapercraftBuilder.build_paper_flame(0.75)
-		fl.position = Vector3(10.68, 1.05, fz)
+		fl.position = Vector3(10.68, 2.15, fz)
 		fl.visible = false
 		add_child(fl)
 		_gate_flames.append(fl)
@@ -414,10 +405,10 @@ func _setup_wave_terrain(wave_num: int) -> void:
 			lbl.position = Vector3(0.0, 0.26, 0.0)
 			root.add_child(lbl)
 		elif kind == "barricade":
-			var crates_tex := PixelHeroArt.get_prop_texture("crates")
-			if crates_tex != null:
-				var crate_cutout := PapercraftBuilder.build_thick_cutout(crates_tex, 0.92, _current_leak, 0.026)
-				root.add_child(crate_cutout)
+			var hx: float = float(feat["hx"])
+			var hz: float = float(feat["hz"])
+			var bar := PapercraftStructures.build_uv_crate(Vector3(hx * 2.0, 0.56, hz * 2.0), "card_container_orange.png", _current_leak)
+			root.add_child(bar)
 
 			var lbl := Label3D.new()
 			lbl.text = "바리케이드"
@@ -718,150 +709,7 @@ func spawn_merge_effect_at(pos_xz: Vector2, star: int, unit_name: String) -> voi
 		feedback_requested.emit("medium", pos, "merge2")
 
 func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1, unit_id: String = "", tier3_id: String = "", fold_ratio: float = 0.0, fold_patches: Array = []) -> Node3D:
-	var root := Node3D.new()
-
-	# Soft ambient contact shadow
-	var sh := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.32 if star_tier >= 3 else 0.30
-	cm.bottom_radius = 0.32 if star_tier >= 3 else 0.30
-	cm.height = 0.008
-	sh.mesh = cm
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.06, 0.08, 0.12, 0.42)
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sh.material_override = smat
-	sh.position.y = 0.008
-	root.add_child(sh)
-
-	# 2-Star Silver / 3-Star Gold Foil Base Ring
-	if star_tier >= 2:
-		var ring := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.27
-		tm.outer_radius = 0.34 if star_tier >= 3 else 0.32
-		ring.mesh = tm
-		var rmat := StandardMaterial3D.new()
-		rmat.albedo_color = Color("#ffd93d") if star_tier >= 3 else Color("#72efdd")
-		rmat.emission_enabled = true
-		rmat.emission = Color("#ffb703") if star_tier >= 3 else Color("#38b2ac")
-		rmat.emission_energy_multiplier = 0.70 if star_tier >= 3 else 0.45
-		rmat.roughness = 0.38
-		ring.material_override = rmat
-		ring.position.y = 0.025
-		root.add_child(ring)
-
-	# Studio Hand-Drawn Living Origami Character (3-layer cardstock + single-frame uv_rect!)
-	var hinge := Node3D.new()
-	hinge.name = "Hinge"
-	var cutout := PapercraftBuilder.build_thick_cutout(tex, 1.12, _current_leak, 0.024)
-	cutout.name = "Cutout"
-	hinge.add_child(cutout)
-
-	var front_mat: ShaderMaterial = cutout.get_meta("front_mat") as ShaderMaterial
-	var sync_mats: Array[ShaderMaterial] = []
-	if cutout.has_meta("sync_mats"):
-		for sm: ShaderMaterial in cutout.get_meta("sync_mats"):
-			sync_mats.append(sm)
-
-	# Modular 2-Star Fold-Merge Attachment Layer
-	if star_tier >= 2 and unit_id != "" and not PixelHeroArt.is_evo2_morph(unit_id):
-		var e2_tex := PixelHeroArt.get_evo2_part_texture(unit_id)
-		var e2_cfg := PixelHeroArt.get_evo2_layer_config(unit_id)
-		if e2_tex != null and not e2_cfg.is_empty():
-			var e2_mi := MeshInstance3D.new()
-			e2_mi.name = "Evo2Part"
-			var e2_sc := float(e2_cfg.get("sc", 0.85))
-			var e2_h := 1.12 * e2_sc
-			var e2_asp := float(maxi(1, e2_tex.get_width())) / float(maxi(1, e2_tex.get_height()))
-			var e2_qm := QuadMesh.new()
-			e2_qm.size = Vector2(e2_h * e2_asp, e2_h)
-			e2_mi.mesh = e2_qm
-			e2_mi.material_override = PapercraftBuilder.make_card_shader_mat(e2_tex, _current_leak)
-			e2_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			e2_mi.position = Vector3(float(e2_cfg.get("ox", 0.0)), float(e2_cfg.get("oy", 0.52)), float(e2_cfg.get("z", -0.028)))
-			hinge.add_child(e2_mi)
-			hinge.set_meta("evo2_spin", float(e2_cfg.get("spin", 0.0)))
-
-	# Modular 3-Star Master Foil Fold-Merge Back-Halo Layer
-	if star_tier >= 3:
-		var h_info := PixelHeroArt.get_evo3_halo_info(tier3_id, unit_id)
-		var h_tex: Texture2D = h_info.get("tex") as Texture2D
-		if h_tex != null:
-			var h_mi := MeshInstance3D.new()
-			h_mi.name = "Evo3Halo"
-			var h_sc := float(h_info.get("sc", 1.30))
-			var h_h := 1.12 * h_sc
-			var h_asp := float(maxi(1, h_tex.get_width())) / float(maxi(1, h_tex.get_height()))
-			var h_qm := QuadMesh.new()
-			h_qm.size = Vector2(h_h * h_asp, h_h)
-			h_mi.mesh = h_qm
-			var h_mat := PapercraftBuilder.make_card_shader_mat(h_tex, _current_leak)
-			h_mat.set_shader_parameter("back_glow", Vector3(0.95, 0.80, 0.34))
-			h_mi.material_override = h_mat
-			h_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			h_mi.position = Vector3(0.0, float(h_info.get("oy", 0.56)), -0.048)
-			hinge.add_child(h_mi)
-			hinge.set_meta("evo3_spin", float(h_info.get("spin", 0.0)))
-
-	# Visual Per-Fold Paper Thickness Layers & Sacrifice Diamond Patches
-	var stack_layers := clampi(int(floor(fold_ratio * 3.99)), 0, 3)
-	var base_asp := float(maxi(1, tex.get_width())) / float(maxi(1, tex.get_height()))
-	for li in range(stack_layers):
-		var l_mi := MeshInstance3D.new()
-		var l_h := 1.12 * (1.03 + float(li) * 0.015)
-		var l_qm := QuadMesh.new()
-		l_qm.size = Vector2(l_h * base_asp, l_h)
-		l_mi.mesh = l_qm
-		var l_mat := PapercraftBuilder.make_card_shader_mat(tex, _current_leak, Color("#dfd0b8").darkened(float(li) * 0.08))
-		l_mi.material_override = l_mat
-		l_mi.position = Vector3(0.0, l_h * 0.5, -0.032 - float(li) * 0.009)
-		l_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		hinge.add_child(l_mi)
-		sync_mats.append(l_mat)
-
-	var p_offsets: Array[Vector3] = [
-		Vector3(-0.24, 0.72, 0.028),
-		Vector3(0.24, 0.70, 0.028),
-		Vector3(-0.22, 0.34, 0.028),
-		Vector3(0.22, 0.34, 0.028),
-	]
-	var p_count := mini(fold_patches.size(), p_offsets.size())
-	for pi in range(p_count):
-		var patch := MeshInstance3D.new()
-		var qm := BoxMesh.new()
-		qm.size = Vector3(0.095, 0.095, 0.012)
-		patch.mesh = qm
-		patch.material_override = PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(Color(str(fold_patches[pi]))), Vector2.ONE, _current_leak)
-		patch.position = p_offsets[pi]
-		patch.rotation_degrees = Vector3(0.0, 0.0, 45.0 + float(pi) * 12.0)
-		hinge.add_child(patch)
-
-	if fold_ratio >= 0.80 and star_tier < 3:
-		var ready_ring := MeshInstance3D.new()
-		var rtm := TorusMesh.new()
-		rtm.inner_radius = 0.36
-		rtm.outer_radius = 0.42
-		ready_ring.mesh = rtm
-		var rrmat := StandardMaterial3D.new()
-		rrmat.albedo_color = Color("#ffd93d")
-		rrmat.emission_enabled = true
-		rrmat.emission = Color("#ffb703")
-		rrmat.emission_energy_multiplier = 0.95
-		ready_ring.material_override = rrmat
-		ready_ring.position.y = 0.035
-		root.add_child(ready_ring)
-
-	var all_cutout_mats: Array[ShaderMaterial] = []
-	PapercraftBuilder.collect_paper_mats(hinge, all_cutout_mats)
-	hinge.set_meta("front_mat", front_mat)
-	hinge.set_meta("sync_mats", sync_mats)
-	hinge.set_meta("cutout_mats", all_cutout_mats)
-	hinge.set_meta("cur_tex", tex)
-	root.add_child(hinge)
-	root.scale = Vector3.ONE * (scale_val * (1.0 + clampf(fold_ratio, 0.0, 1.0) * 0.08))
-	return root
+	return PapercraftActor.build_actor(tex, scale_val, star_tier, unit_id, tier3_id, _current_leak, fold_ratio, fold_patches)
 
 func _init_anim_fields(ent: Dictionary, idle_frames: Array[Texture2D], atk_frames: Array[Texture2D]) -> void:
 	ent["idle_frames"] = idle_frames
@@ -948,125 +796,12 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 	if not is_instance_valid(node):
 		return
 	var hinge: Node3D = node.get_node("Hinge")
-	var front_mat: ShaderMaterial = hinge.get_meta("front_mat") as ShaderMaterial
-
-	var state: String = str(ent.get("anim_state", "idle"))
-	var idle_frames: Array = ent.get("idle_frames", [])
-	var atk_frames: Array = ent.get("attack_frames", [])
-	var want_tex: Texture2D = null
-	var atk_pitch := 0.0
-	if state == "attack" and not atk_frames.is_empty():
-		ent["anim_t"] = float(ent.get("anim_t", 0.0)) + real_dt
-		var at := float(ent["anim_t"])
-		if at < 0.095:
-			want_tex = atk_frames[0] as Texture2D
-			atk_pitch = 0.18
-		elif at < 0.28:
-			want_tex = atk_frames[mini(1, atk_frames.size() - 1)] as Texture2D
-			atk_pitch = -0.22
-		else:
-			ent["anim_state"] = "idle"
-			ent["anim_t"] = 0.0
-			if not idle_frames.is_empty():
-				want_tex = idle_frames[0] as Texture2D
-	elif not idle_frames.is_empty():
-		want_tex = idle_frames[0] as Texture2D
-	if want_tex != null and hinge.get_meta("cur_tex") != want_tex:
-		hinge.set_meta("cur_tex", want_tex)
-		if hinge.has_meta("sync_mats"):
-			for sm: ShaderMaterial in hinge.get_meta("sync_mats"):
-				PapercraftBuilder.apply_tex_region(sm, want_tex)
-
-	var ft := float(ent.get("flash_t", 0.0))
-	if ft > 0.0:
-		ft = maxf(0.0, ft - real_dt)
-		ent["flash_t"] = ft
-	if is_instance_valid(front_mat):
-		front_mat.set_shader_parameter("flash_amount", clampf(ft / 0.13, 0.0, 1.0) * (0.55 if reduce_flash else 1.0))
-		if float(ent.get("buff_t", 0.0)) > 0.0:
-			front_mat.set_shader_parameter("tint_color", Color(1.08, 1.05, 0.88, 1.0))
-		elif float(ent.get("sealed_t", 0.0)) > 0.0:
-			front_mat.set_shader_parameter("tint_color", Color(0.62, 0.58, 0.72, 1.0))
-		else:
-			front_mat.set_shader_parameter("tint_color", Color.WHITE)
-
-	var bt := float(ent.get("breath_t", 0.0)) + real_dt * 2.0
-	ent["breath_t"] = bt
-	var fam_s := str(ent.get("family", ""))
-	var is_hover := (fam_s == "archer" or fam_s == "mage")
-
-	var px := float(ent.get("prev_x", base_x))
-	var pz := float(ent.get("prev_z", base_z))
-	var moved := Vector2(base_x - px, base_z - pz).length()
-	ent["prev_x"] = base_x
-	ent["prev_z"] = base_z
-	var wp := float(ent.get("walk_phase", 0.0))
-	if moved > 0.0005:
-		wp += moved / 0.56 * PI
-		ent["walk_phase"] = wp
-
 	var kbx := float(ent.get("kb_x", 0.0))
 	if absf(kbx) > 0.001:
 		kbx = lerpf(kbx, 0.0, clampf(14.0 * real_dt, 0.0, 1.0))
 		if absf(kbx) < 0.004:
 			kbx = 0.0
 		ent["kb_x"] = kbx
-
-	var hpitch := float(ent.get("hit_pitch", 0.0))
-	if absf(hpitch) > 0.002:
-		hpitch = lerpf(hpitch, 0.0, clampf(13.0 * real_dt, 0.0, 1.0))
-		ent["hit_pitch"] = hpitch
-
-	var skill_y := 0.0
-	var skill_yaw := 0.0
-	var sk_t := float(ent.get("skill_anim_t", 0.0))
-	if sk_t > 0.0:
-		sk_t = maxf(0.0, sk_t - real_dt)
-		ent["skill_anim_t"] = sk_t
-		var prog := 1.0 - (sk_t / 0.44)
-		skill_y = sin(prog * PI) * 0.36
-		skill_yaw = prog * TAU
-
-	var cheer_y := 0.0
-	var cheer_yaw := 0.0
-	var ch_t := float(ent.get("cheer_t", 0.0))
-	if ch_t > 0.0:
-		ch_t = maxf(0.0, ch_t - real_dt)
-		ent["cheer_t"] = ch_t
-		var cp := 1.0 - (ch_t / 0.55)
-		cheer_y = absf(sin(cp * PI * 2.0)) * 0.24
-		cheer_yaw = cp * TAU
-
-	var f: PaperMotion.FlapSpring = ent.get("flap")
-	var flap_fold := 0.0
-	var flap_twist := 0.0
-	if f != null:
-		f.step_dt(real_dt)
-		flap_fold = f.get_fold_angle(-PI * 0.48)
-		flap_twist = f.get_twist_angle(0.08)
-
-	var walking := bool(ent.get("is_walking", false))
-	var lean_res := PaperMotion.step_lean_spring(float(ent.get("lean", 0.0)), float(ent.get("lean_vel", 0.0)), -0.075 if walking else 0.0, real_dt)
-	ent["lean"] = lean_res.x
-	ent["lean_vel"] = lean_res.y
-
-	var w_bob := (0.045 + sin(bt * 1.15) * 0.022) if is_hover else 0.0
-	var breath_fold := sin(bt) * 0.016 + sin(bt * 0.63) * 0.010
-	if walking:
-		w_bob += absf(sin(wp)) * 0.048
-		hinge.rotation.z = lerpf(hinge.rotation.z, sin(wp) * 0.055, clampf(18.0 * real_dt, 0.0, 1.0))
-		var target_yaw := sin(wp) * 0.065 + skill_yaw + cheer_yaw + flap_twist
-		hinge.rotation.y = target_yaw if (sk_t > 0.0 or ch_t > 0.0) else lerpf(hinge.rotation.y, target_yaw, clampf(16.0 * real_dt, 0.0, 1.0))
-		hinge.rotation.x = flap_fold + lean_res.x + hpitch + atk_pitch
-	else:
-		var sealed := float(ent.get("sealed_t", 0.0)) > 0.0
-		var sway_z := (sin(bt * 11.0) * 0.07) if sealed else (sin(bt * 0.7) * 0.022)
-		hinge.rotation.z = lerpf(hinge.rotation.z, sway_z, clampf(14.0 * real_dt, 0.0, 1.0))
-		hinge.rotation.y = (skill_yaw + cheer_yaw + flap_twist) if (sk_t > 0.0 or ch_t > 0.0) else lerpf(hinge.rotation.y, flap_twist, clampf(12.0 * real_dt, 0.0, 1.0))
-		hinge.rotation.x = flap_fold + lean_res.x + hpitch + atk_pitch + breath_fold
-	hinge.scale = Vector3.ONE
-	w_bob += skill_y + cheer_y
-
 	var lx := float(ent.get("lunge_x", 0.0))
 	var lz := float(ent.get("lunge_z", 0.0))
 	if absf(lx) > 0.002 or absf(lz) > 0.002:
@@ -1074,18 +809,7 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 		lz = lerpf(lz, 0.0, clampf(15.0 * real_dt, 0.0, 1.0))
 		ent["lunge_x"] = lx
 		ent["lunge_z"] = lz
-	if hinge.has_node("Evo2Part"):
-		var e2_node: Node3D = hinge.get_node("Evo2Part")
-		var e2_spin := float(hinge.get_meta("evo2_spin", 0.0))
-		if e2_spin != 0.0:
-			e2_node.rotation.z -= e2_spin * real_dt
-	if hinge.has_node("Evo3Halo"):
-		var h_node: Node3D = hinge.get_node("Evo3Halo")
-		var h_spin := float(hinge.get_meta("evo3_spin", 0.0))
-		if h_spin != 0.0:
-			h_node.rotation.z -= h_spin * real_dt
-		var h_pulse := 1.0 + sin(float(ent.get("anim_t", 0.0)) * 0.9) * 0.045
-		h_node.scale = Vector3.ONE * h_pulse
+	var w_bob := PapercraftActor.step_actor_anim(hinge, ent, real_dt, base_x, base_z, reduce_flash)
 	node.position = Vector3(base_x + kbx + lx, 0.27 + w_bob, base_z + lz)
 
 func rebuild_unit_meshes() -> void:
@@ -1222,7 +946,7 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 		var is_roller := (b_id == "shred_roller")
 		var b_idle := PixelHeroArt.get_enemy_anim_frames(b_id, true, "idle")
 		var b_atk := PixelHeroArt.get_enemy_anim_frames(b_id, true, "attack")
-		var bnode := create_standee_node(b_idle[0], 1.95 if is_roller else 1.70)
+		var bnode := create_standee_node(b_idle[0], 1.75 if is_roller else 1.55, 1, "boss:" + b_id)
 		bnode.position = Vector3(9.85, 0.27, 0.0)
 		enemies_root.add_child(bnode)
 		var b_hp := 11500 if is_roller else 3800
@@ -1448,7 +1172,7 @@ func _step_spawn_queue(dt: float) -> void:
 	var spawn_x := 7.6 if bool(nxt.get("vanguard", false)) else 10.05
 	var e_idle := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "idle")
 	var e_atk := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "attack")
-	var enode := create_standee_node(e_idle[0], 1.42 if is_elite else 0.92)
+	var enode := create_standee_node(e_idle[0], 1.32 if is_elite else 0.90, 1, "enemy:" + str(nxt["type"]))
 	enode.position = Vector3(spawn_x, 0.27, ez)
 	enemies_root.add_child(enode)
 	var ehp := int(round(float(wdef["hp"]) * float(ed["hp_mult"]) * (4.2 if is_elite else 1.0)))

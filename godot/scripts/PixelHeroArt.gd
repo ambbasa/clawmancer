@@ -65,49 +65,6 @@ static func get_washi_paper_texture(tint: Color = Color("#f4ede0")) -> ImageText
 	_cache[key] = tex
 	return tex
 
-static func get_cutting_mat_texture() -> Texture2D:
-	var key := "tex_cutting_mat"
-	if _cache.has(key):
-		return _cache[key]
-	var ext_path := "res://assets/env/battle_mat.png"
-	if ResourceLoader.exists(ext_path):
-		var ext_tex := ResourceLoader.load(ext_path) as Texture2D
-		if ext_tex != null:
-			_cache[key] = ext_tex
-			return ext_tex
-	var w := 256
-	var h := 160
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var base_g := Color("#1f7358")
-	for y in range(h):
-		for x in range(w):
-			var hv := ((x * 374761393 + y * 668265263) ^ (x * y)) & 255
-			var g := (float(hv) / 255.0 - 0.5) * 0.035
-			var col := Color(base_g.r + g, base_g.g + g, base_g.b + g, 1.0)
-			# Outer cream ruler frame
-			var border := x < 8 or x >= w - 8 or y < 8 or y >= h - 8
-			if border:
-				col = base_g.darkened(0.18)
-			elif x == 8 or x == w - 9 or y == 8 or y == h - 9:
-				col = Color("#d8f3dc")
-			else:
-				# 1cm fine grid (16px) & 5cm bold grid (64px)
-				var major_x := (x - 8) % 48 == 0
-				var major_y := (y - 8) % 48 == 0
-				var minor_x := (x - 8) % 16 == 0
-				var minor_y := (y - 8) % 16 == 0
-				if major_x or major_y:
-					col = col.lerp(Color("#e9fff2"), 0.55)
-				elif minor_x or minor_y:
-					col = col.lerp(Color("#b7e4c7"), 0.25)
-				# Red scissor cut-line on right enemy entry edge!
-				if x >= w - 26 and x <= w - 24 and ((y / 8) % 2 == 0):
-					col = Color("#ff6b6b")
-			img.set_pixel(x, y, col)
-	var tex := ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
-
 static func get_washi_tape_texture(col_a: Color = Color("#e85d4a"), col_b: Color = Color("#f6efe2")) -> ImageTexture:
 	var key := "tex_tape_%s_%s" % [col_a.to_html(false), col_b.to_html(false)]
 	if _cache.has(key):
@@ -556,11 +513,6 @@ static func is_evo2_morph(unit_id: String) -> bool:
 	var cfg: Dictionary = EVO2_LAYER_CONFIG[unit_id]
 	return str(cfg.get("mode", "")) == "morph"
 
-static func get_evo2_layer_config(unit_id: String) -> Dictionary:
-	if EVO2_LAYER_CONFIG.has(unit_id):
-		return EVO2_LAYER_CONFIG[unit_id]
-	return {}
-
 static func get_evo2_part_texture(unit_id: String) -> Texture2D:
 	if unit_id == "":
 		return null
@@ -573,39 +525,6 @@ static func get_evo2_part_texture(unit_id: String) -> Texture2D:
 		tex = ResourceLoader.load(path) as Texture2D
 	_cache[key] = tex
 	return tex
-
-static func get_evo3_halo_info(tier3_id: String, unit_id: String = "") -> Dictionary:
-	var cfg: Dictionary = {}
-	if tier3_id != "" and EVO3_HALO_MAP.has(tier3_id):
-		cfg = EVO3_HALO_MAP[tier3_id]
-	else:
-		# Fallback by 2★ branch or family so every 3★ unit gets an iconic foil halo
-		match unit_id:
-			"paladin": cfg = {"halo": "foil_seraph", "spin": 0.0, "sc": 1.30, "oy": 0.56}
-			"berserker", "dragoon": cfg = {"halo": "foil_crimson", "spin": 0.0, "sc": 1.30, "oy": 0.58}
-			"marksman", "trapper", "sentinel": cfg = {"halo": "foil_frost", "spin": 0.0, "sc": 1.30, "oy": 0.56}
-			"pyromancer": cfg = {"halo": "foil_solar", "spin": 0.42, "sc": 1.30, "oy": 0.56}
-			"necromancer", "assassin": cfg = {"halo": "foil_ink", "spin": 0.0, "sc": 1.30, "oy": 0.56}
-			"lancer_knight": cfg = {"halo": "foil_pegasus", "spin": 0.0, "sc": 1.32, "oy": 0.58}
-			"clockwork": cfg = {"halo": "foil_clockwork", "spin": 0.55, "sc": 1.30, "oy": 0.56}
-			"blademaster": cfg = {"halo": "foil_sword_array", "spin": 0.0, "sc": 1.34, "oy": 0.58}
-			_: cfg = {"halo": "foil_solar", "spin": 0.40, "sc": 1.28, "oy": 0.56}
-	var hid: String = str(cfg.get("halo", "foil_solar"))
-	var key := "evo3_halo_%s" % hid
-	var tex: Texture2D = null
-	if _cache.has(key):
-		tex = _cache[key] as Texture2D
-	else:
-		var path := "res://assets/heroes/evo3_%s.png" % hid
-		if ResourceLoader.exists(path):
-			tex = ResourceLoader.load(path) as Texture2D
-		_cache[key] = tex
-	return {
-		"tex": tex,
-		"spin": float(cfg.get("spin", 0.0)),
-		"sc": float(cfg.get("sc", 1.30)),
-		"oy": float(cfg.get("oy", 0.56)),
-	}
 
 static func get_unit_anim_frames(unit_id: String, star: int = 1, anim_name: String = "idle") -> Array[Texture2D]:
 	var key := "paper_hero_%s_%d_%s" % [unit_id, star, anim_name]
@@ -713,52 +632,6 @@ static func get_special_box_texture(kind: String, bg_hex: String, accent_hex: St
 	_fill_rect(img, 12, 56, 104, 16, Color(accent_hex))
 	_fill_rect(img, 44, 44, 40, 40, Color("#fff7e8"))
 	_stroke_rect(img, 44, 44, 40, 40, 4, Color("#23192d"))
-	var tex := ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
-
-static func get_factory_floor_texture() -> Texture2D:
-	var key := "tex_factory_floor"
-	if _cache.has(key):
-		return _cache[key]
-	var ext_path := "res://assets/env/factory_floor.png"
-	if ResourceLoader.exists(ext_path):
-		var ext_tex := ResourceLoader.load(ext_path) as Texture2D
-		if ext_tex != null:
-			_cache[key] = ext_tex
-			return ext_tex
-	var w := 256
-	var h := 256
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var base := Color("#394264")
-	var line_c := Color("#c7cfe2")
-	var dash_c := Color("#8d99ba")
-	var safe_c := Color("#d49653")
-	for y in range(h):
-		for x in range(w):
-			var hv := ((x * 374761393 + y * 668265263) ^ (x * y)) & 255
-			var g := (float(hv) / 255.0 - 0.5) * 0.048
-			var col := Color(clampf(base.r + g, 0.0, 1.0), clampf(base.g + g, 0.0, 1.0), clampf(base.b + g, 0.0, 1.0), 1.0)
-			# Printed paper tile seams
-			if x == 0 or y == 0 or x == 128 or y == 128:
-				col = base.darkened(0.22)
-			# Crisp cream-white factory bay guide lines
-			elif x == 10 or y == 10:
-				col = col.lerp(line_c, 0.55)
-			# Dashed inner traffic lane
-			elif (y == 64 or y == 192) and ((x / 14) % 2 == 0):
-				col = col.lerp(dash_c, 0.65)
-			elif (x == 64 or x == 192) and ((y / 14) % 2 == 0):
-				col = col.lerp(dash_c, 0.45)
-			# Warm orange safety hazard tick near corners
-			elif x >= 14 and x <= 38 and y >= 14 and y <= 18 and ((x / 6) % 2 == 0):
-				col = safe_c
-			img.set_pixel(x, y, col)
-	# Printed octagonal manhole/hatch & directional arrow on paper floor
-	_fill_ellipse(img, 192.0, 192.0, 15.0, 15.0, Color("#29304d"))
-	_fill_ellipse(img, 192.0, 192.0, 11.0, 11.0, Color("#49537a"))
-	_fill_rect(img, 36, 188, 22, 5, line_c)
-	_fill_tri(img, Vector2(68, 190), Vector2(56, 180), Vector2(56, 200), line_c)
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex

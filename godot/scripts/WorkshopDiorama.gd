@@ -12,7 +12,7 @@ var _popup_flaps: Array[Dictionary] = []
 var _smoke_puffs: Array[Dictionary] = []
 var _birds: Array[Dictionary] = []
 
-var _current_leak: Color = Color("#56628e")
+var _current_leak: Color = Color("#223064")
 var _world_t := 0.0
 
 func _ready() -> void:
@@ -44,108 +44,127 @@ func trigger_popup_choreography() -> void:
 		nd.rotation.x = f.get_fold_angle(-PI * 0.48)
 
 func apply_mood(preset: Dictionary) -> void:
-	var leak: Color = preset.get("leak", Color("#56628e"))
+	var leak: Color = preset.get("leak", Color("#223064"))
 	_current_leak = leak
 	var leak_v := Vector3(leak.r, leak.g, leak.b)
 	for sm in _paper_mats:
 		if is_instance_valid(sm):
 			sm.set_shader_parameter("leak_color", leak_v)
-	var l_energy := float(preset.get("lamp_energy", 0.78))
+	var l_energy := float(preset.get("lamp_energy", 1.25))
 	for pl in _lamps:
 		if is_instance_valid(pl):
 			pl.light_energy = l_energy
-
-func _spawn_studio_prop(parent: Node3D, prop_name: String, pos: Vector3, height_m: float, rot_y: float = 0.0, is_cross: bool = false, sway_amp: float = 0.0) -> Node3D:
-	var tex := PixelHeroArt.get_prop_texture(prop_name)
-	if tex == null:
-		return null
-	var root := Node3D.new()
-	root.position = pos
-	root.rotation.y = rot_y
-
-	var sh := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = height_m * 0.34
-	cm.bottom_radius = height_m * 0.34
-	cm.height = 0.008
-	sh.mesh = cm
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.08, 0.10, 0.20, 0.40)
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sh.material_override = smat
-	sh.position.y = 0.006
-	root.add_child(sh)
-
-	var piece := PapercraftBuilder.build_slotted_cross(tex, height_m, _current_leak) if is_cross else PapercraftBuilder.build_thick_cutout(tex, height_m, _current_leak, 0.026)
-	root.add_child(piece)
-	parent.add_child(root)
-	_register_flap(root, height_m, sway_amp)
-	return root
 
 func _build_workshop_backdrop() -> void:
 	var factory := Node3D.new()
 	factory.name = "PapercraftFactoryDiorama"
 	add_child(factory)
 
-	# 1. Back Skyline: All 14 studio hand-painted papercraft props as thick shaded standees
-	_spawn_studio_prop(factory, "clocktower", Vector3(-4.9, 0.0, -5.4), 3.15, 0.12)
-	_spawn_studio_prop(factory, "paper_trees", Vector3(-2.3, 0.0, -4.9), 1.65, 0.25, true, 0.016)
-	_spawn_studio_prop(factory, "windmill", Vector3(0.8, 0.0, -5.6), 2.95, 0.06)
-	_spawn_studio_prop(factory, "station", Vector3(4.5, 0.0, -5.3), 2.55, -0.05)
-	_spawn_studio_prop(factory, "paper_train", Vector3(7.6, 0.0, -4.9), 1.95, -0.08)
-	var mill_root := _spawn_studio_prop(factory, "paper_mill", Vector3(11.0, 0.0, -5.5), 2.85, -0.14)
-	if mill_root != null:
-		var mill_flame := PapercraftBuilder.build_paper_flame(0.60)
-		mill_flame.position = Vector3(-0.55, 0.06, 0.18)
-		mill_root.add_child(mill_flame)
-		_flames.append(mill_flame)
+	# 1. Octagonal Barrel Workshop Habs (space-station.jpg signature!)
+	var hab_left := PapercraftStructures.build_octagonal_hab(3.4, 1.05, _current_leak)
+	hab_left.position = Vector3(-5.5, 0.0, -3.9)
+	hab_left.rotation.y = 0.28
+	factory.add_child(hab_left)
+	_register_flap(hab_left, 2.2, 0.0)
 
-	# 2. Left Yard & Approach Framing (workshop warehouse, machines, trucks, trees, signs)
-	_spawn_studio_prop(factory, "warehouse", Vector3(-5.6, 0.0, -3.5), 2.25, 0.22)
-	_spawn_studio_prop(factory, "paper_trees", Vector3(-5.2, 0.0, -1.8), 1.55, 0.45, true, 0.016)
-	_spawn_studio_prop(factory, "machine", Vector3(-5.4, 0.0, -0.2), 1.65, 0.18)
-	_spawn_studio_prop(factory, "paper_truck", Vector3(-5.0, 0.0, 1.3), 1.45, 0.14)
-	_spawn_studio_prop(factory, "signs", Vector3(-4.6, 0.0, 2.7), 1.00, 0.16)
+	var hab_back := PapercraftStructures.build_octagonal_hab(3.8, 1.10, _current_leak)
+	hab_back.position = Vector3(1.6, 0.0, -5.6)
+	hab_back.rotation.y = -0.06
+	factory.add_child(hab_back)
+	_register_flap(hab_back, 2.3, 0.0)
 
-	# 3. Mid-Back Storytelling Row (crates, conveyor, bridge, trees)
-	_spawn_studio_prop(factory, "crates", Vector3(2.4, 0.0, -4.20), 1.15, 0.10)
-	_spawn_studio_prop(factory, "bridge", Vector3(4.1, 0.0, -4.15), 1.35, 0.04)
-	_spawn_studio_prop(factory, "conveyor", Vector3(6.2, 0.0, -4.25), 1.85, -0.06)
-	_spawn_studio_prop(factory, "paper_trees", Vector3(9.1, 0.0, -4.20), 1.50, 0.18, true, 0.016)
+	# 2. Elevated X-Braced Trestle Walkway Bridge spanning behind battle mat
+	var walkway := PapercraftStructures.build_trestle_walkway(8.6, 1.55, _current_leak)
+	walkway.position = Vector3(6.8, 0.0, -4.75)
+	factory.add_child(walkway)
+	_register_flap(walkway, 1.8, 0.0)
 
-	# 4. Right Convoy & Industrial Approach
-	_spawn_studio_prop(factory, "conveyor", Vector3(12.2, 0.0, -2.2), 1.95, -0.20)
-	_spawn_studio_prop(factory, "machine", Vector3(12.4, 0.0, -0.5), 1.75, -0.18)
-	_spawn_studio_prop(factory, "paper_truck", Vector3(12.0, 0.0, 1.1), 1.55, -0.14)
-	_spawn_studio_prop(factory, "paper_trees", Vector3(12.1, 0.0, 2.8), 1.60, 0.70, true, 0.016)
+	# 3. Twin 3D Folded Paper Silos (right-back)
+	for si in range(2):
+		var silo := PapercraftStructures.build_paper_silo(0.72, 2.45 - float(si) * 0.25, _current_leak)
+		silo.position = Vector3(11.3 + float(si) * 1.55, 0.0, -4.6 + float(si) * 0.65)
+		factory.add_child(silo)
+		_register_flap(silo, 2.6, 0.0)
+	var silo_flame := PapercraftBuilder.build_paper_flame(0.55)
+	silo_flame.position = Vector3(11.3, 0.05, -3.75)
+	factory.add_child(silo_flame)
+	_flames.append(silo_flame)
 
-	# 5. Foreground Macro Edge Props (softly defocused by tilt-shift blur)
-	_spawn_studio_prop(factory, "paper_trees", Vector3(-3.6, 0.0, 3.6), 1.38, 0.35, true, 0.016)
-	_spawn_studio_prop(factory, "crates", Vector3(-0.8, 0.0, 4.05), 1.12, 0.15)
-	_spawn_studio_prop(factory, "paper_truck", Vector3(2.5, 0.0, 4.55), 1.38, -0.08)
-	_spawn_studio_prop(factory, "crates", Vector3(4.4, 0.0, 4.65), 1.05, 0.12)
-	_spawn_studio_prop(factory, "paper_trees", Vector3(6.3, 0.0, 4.50), 1.42, 0.85, true, 0.016)
-	_spawn_studio_prop(factory, "signs", Vector3(9.4, 0.0, 4.38), 0.98, -0.18)
+	# 4. Open-Frame Lattice-Truss Gantry Crane framing right enemy approach
+	var gantry := PapercraftStructures.build_gantry_crane(3.4, 2.45, _current_leak)
+	gantry.position = Vector3(11.75, 0.0, 0.35)
+	factory.add_child(gantry)
+	_register_flap(gantry, 2.5, 0.0)
 
-	# 6. Hand-Painted Paper Streetlamps + Warm OmniLight3D Pools
-	var lamp_spots: Array[Vector3] = [
-		Vector3(-4.3, 0.0, -2.7),
-		Vector3(1.1, 0.0, -4.0),
-		Vector3(5.2, 0.0, -4.0),
-		Vector3(10.2, 0.0, -4.0),
-		Vector3(11.6, 0.0, 1.8),
+	# 5. Parked 3D Paper Rover (left-front yard)
+	var rover := PapercraftStructures.build_paper_rover(_current_leak)
+	rover.position = Vector3(-4.5, 0.0, 2.15)
+	rover.rotation.y = 0.42
+	factory.add_child(rover)
+	_register_flap(rover, 0.85, 0.0)
+
+	# 6. UV-Perfect Stacked Crates & Teal/Orange Cargo Containers
+	var cargo_specs := [
+		[Vector3(-4.9, 0.0, -0.55), Vector3(0.78, 0.58, 1.25), "card_container_teal.png", 0.14],
+		[Vector3(-4.6, 0.0, 0.72), Vector3(0.52, 0.52, 0.52), "card_cargo_crate.png", -0.22],
+		[Vector3(-4.6, 0.52, 0.72), Vector3(0.42, 0.42, 0.42), "card_cargo_crate.png", 0.16],
+		[Vector3(4.2, 0.0, -4.05), Vector3(1.15, 0.62, 0.64), "card_container_teal.png", 0.04],
+		[Vector3(5.6, 0.0, -4.00), Vector3(0.54, 0.54, 0.54), "card_cargo_crate.png", 0.18],
+		[Vector3(8.6, 0.0, -4.05), Vector3(1.10, 0.60, 0.64), "card_container_orange.png", -0.05],
+		[Vector3(11.9, 0.0, 2.55), Vector3(0.82, 0.62, 1.32), "card_container_orange.png", -0.14],
+		# Foreground macro edge pieces overlapping bottom tilt-shift blur band
+		[Vector3(-1.2, 0.0, 4.20), Vector3(0.66, 0.52, 0.66), "card_cargo_crate.png", 0.24],
+		[Vector3(2.2, 0.0, 4.60), Vector3(1.25, 0.60, 0.68), "card_container_teal.png", -0.06],
+		[Vector3(4.0, 0.0, 4.75), Vector3(0.50, 0.46, 0.50), "card_cargo_crate.png", 0.36],
+		[Vector3(8.4, 0.0, 4.45), Vector3(0.92, 0.56, 0.66), "card_container_orange.png", -0.16],
 	]
-	for lp: Vector3 in lamp_spots:
-		_spawn_studio_prop(factory, "lamp", lp, 2.05, 0.08)
-		var pl := OmniLight3D.new()
-		pl.light_color = Color("#ffd591")
-		pl.light_energy = 0.78
-		pl.omni_range = 4.8
-		pl.omni_attenuation = 1.65
-		pl.position = lp + Vector3(0.0, 2.0, 0.2)
-		factory.add_child(pl)
-		_lamps.append(pl)
+	for cs in cargo_specs:
+		var bx := PapercraftStructures.build_uv_crate(cs[1], str(cs[2]), _current_leak)
+		bx.position = cs[0]
+		bx.rotation.y = float(cs[3])
+		factory.add_child(bx)
+		_register_flap(bx, (cs[1] as Vector3).y, 0.0)
+
+	# Foreground corner hab edge (space-station.jpg miniature scale cue!)
+	var fg_hab := PapercraftStructures.build_octagonal_hab(2.4, 0.88, _current_leak)
+	fg_hab.position = Vector3(-5.2, 0.0, 4.85)
+	fg_hab.rotation.y = 0.55
+	factory.add_child(fg_hab)
+	_register_flap(fg_hab, 1.8, 0.0)
+
+	# 7. Slotted 90-degree Paper Foliage with Folded L-Tabs
+	var tree_tex := PixelHeroArt.get_prop_texture("paper_trees")
+	if tree_tex != null:
+		var tree_spots := [
+			[Vector3(-3.3, 0.0, -4.6), 1.45, 0.25],
+			[Vector3(-5.1, 0.0, -2.0), 1.38, 0.50],
+			[Vector3(9.8, 0.0, -4.15), 1.42, 0.15],
+			[Vector3(12.2, 0.0, -1.6), 1.36, 0.62],
+			[Vector3(-3.4, 0.0, 3.85), 1.30, 0.35],
+			[Vector3(6.2, 0.0, 4.45), 1.38, 0.80],
+		]
+		for ts in tree_spots:
+			var tr := PapercraftStructures.build_slotted_foliage(tree_tex, float(ts[1]), _current_leak)
+			tr.position = ts[0]
+			tr.rotation.y = float(ts[2])
+			factory.add_child(tr)
+			_register_flap(tr, float(ts[1]), 0.015)
+
+	# 8. Glowing L-Arm Folded Cardboard Streetlamps (space-station.jpg!)
+	var lamp_spots := [
+		[Vector3(-4.1, 0.0, -2.6), 0.15],
+		[Vector3(0.4, 0.0, -4.0), 0.0],
+		[Vector3(5.2, 0.0, -3.95), -0.10],
+		[Vector3(10.1, 0.0, -3.95), -0.25],
+		[Vector3(11.3, 0.0, 1.75), -2.5],
+		[Vector3(0.8, 0.0, 4.25), 0.3],
+	]
+	for ls in lamp_spots:
+		var lmp := PapercraftStructures.build_streetlamp(1.92, _current_leak, _lamps)
+		lmp.position = ls[0]
+		lmp.rotation.y = float(ls[1])
+		factory.add_child(lmp)
+		_register_flap(lmp, 1.95, 0.0)
 
 	PapercraftBuilder.collect_paper_mats(factory, _paper_mats)
 
@@ -158,10 +177,9 @@ func _build_sky_rays() -> void:
 	add_child(rays_root)
 
 	var ray_specs: Array[Array] = [
-		[Vector3(-3.0, 3.6, -1.6), Vector2(2.6, 8.2), Color(1.0, 0.93, 0.76, 0.11)],
-		[Vector3(1.2, 4.0, -2.0), Vector2(3.4, 9.2), Color(1.0, 0.94, 0.78, 0.09)],
-		[Vector3(5.4, 4.2, -1.8), Vector2(3.8, 9.6), Color(1.0, 0.92, 0.74, 0.10)],
-		[Vector3(9.2, 3.9, -1.5), Vector2(3.0, 8.8), Color(1.0, 0.94, 0.80, 0.08)],
+		[Vector3(-3.0, 3.6, -1.6), Vector2(2.6, 8.2), Color(1.0, 0.93, 0.76, 0.08)],
+		[Vector3(1.2, 4.0, -2.0), Vector2(3.4, 9.2), Color(1.0, 0.94, 0.78, 0.07)],
+		[Vector3(5.4, 4.2, -1.8), Vector2(3.8, 9.6), Color(1.0, 0.92, 0.74, 0.08)],
 	]
 	for spec: Array in ray_specs:
 		var mi := MeshInstance3D.new()
@@ -179,14 +197,14 @@ func _build_sky_rays() -> void:
 		rays_root.add_child(mi)
 
 func _build_falling_leaves() -> void:
-	var count := 48
+	var count := 42
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.instance_count = count
 
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.18, 0.12)
+	qm.size = Vector2(0.16, 0.11)
 	mm.mesh = qm
 
 	var lmat := StandardMaterial3D.new()
@@ -202,8 +220,7 @@ func _build_falling_leaves() -> void:
 	add_child(_leaves_mm)
 
 	var palette: Array[Color] = [
-		Color("#d96b43"), Color("#e8a848"), Color("#6d9f71"),
-		Color("#f3e7cf"), Color("#c94e4e"), Color("#8fb996")
+		Color("#d96b43"), Color("#e8a848"), Color("#f3e7cf"), Color("#6d9f71")
 	]
 	_leaves_data.clear()
 	for i: int in range(count):
@@ -221,14 +238,12 @@ func _build_falling_leaves() -> void:
 		})
 
 func _build_smoke_puffs() -> void:
-	var origins := [Vector3(11.35, 2.75, -5.50), Vector3(7.15, 1.35, -4.90)]
+	var origins := [Vector3(11.3, 3.15, -4.6), Vector3(12.85, 2.90, -3.95)]
 	var smoke_tex := PixelHeroArt.get_washi_paper_texture(Color("#e8e4ec"))
 	for oi in range(origins.size()):
 		for pi in range(5):
 			var puff := MeshInstance3D.new()
-			var sm := BoxMesh.new()
-			sm.size = Vector3(0.28, 0.24, 0.04)
-			puff.mesh = sm
+			puff.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.28, 0.24, 0.04))
 			var mat := StandardMaterial3D.new()
 			mat.albedo_texture = smoke_tex
 			mat.albedo_color = Color(0.92, 0.90, 0.94, 0.72)
@@ -269,7 +284,7 @@ func _process(delta: float) -> void:
 		var fl: Node3D = _flames[fi]
 		if is_instance_valid(fl):
 			var wob := 1.0 + sin(_world_t * 11.0 + float(fi) * 1.7) * 0.12
-			fl.scale = Vector3(0.60, 0.60 * wob, 0.60)
+			fl.scale = Vector3(0.55, 0.55 * wob, 0.55)
 			fl.rotation.z = sin(_world_t * 8.3 + float(fi)) * 0.09
 
 	for pf in _popup_flaps:

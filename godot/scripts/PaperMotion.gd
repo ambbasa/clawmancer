@@ -3,13 +3,13 @@ extends RefCounted
 
 const MOOD_PRESETS: Dictionary = {
 	"golden_hour": {
-		"key": Color("#fff0d8"),
-		"fill": Color("#b8c8e6"),
-		"leak": Color("#56628e"),
-		"bg": Color("#242c44"),
-		"ambient": Color("#7888b4"),
-		"lamp_energy": 0.78,
-		"shadow_lift": Vector3(0.96, 0.97, 1.03),
+		"key": Color("#ffe8cc"),
+		"fill": Color("#9eb6e6"),
+		"leak": Color("#384a88"),
+		"bg": Color("#1b243b"),
+		"ambient": Color("#5d72a6"),
+		"lamp_energy": 1.35,
+		"shadow_lift": Vector3(0.96, 0.97, 1.04),
 	},
 	"dusk": {
 		"key": Color("#ffdcc0"),

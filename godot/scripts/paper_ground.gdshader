@@ -46,5 +46,5 @@ void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float front = clamp((nl + wrap_amount) / (1.0 + wrap_amount), 0.0, 1.0);
 	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
-	DIFFUSE_LIGHT += clamp(0.44 * front * LIGHT_COLOR * shadowed * ALBEDO / PI, vec3(0.0), vec3(0.92));
+	DIFFUSE_LIGHT += clamp(0.78 * front * LIGHT_COLOR * shadowed * ALBEDO / PI, vec3(0.0), vec3(0.95));
 }

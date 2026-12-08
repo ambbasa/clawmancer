@@ -2,8 +2,8 @@ shader_type canvas_item;
 
 // Macro Tilt-Shift Lens (16-tap 2-ring circular bokeh) + Matte Paper Photography Grade
 uniform float focus_center : hint_range(0.0, 1.0) = 0.50;
-uniform float focus_band : hint_range(0.05, 0.5) = 0.25;
-uniform float max_blur_px : hint_range(0.0, 16.0) = 6.5;
+uniform float focus_band : hint_range(0.05, 0.5) = 0.22;
+uniform float max_blur_px : hint_range(0.0, 16.0) = 9.0;
 uniform float vignette_strength : hint_range(0.0, 0.5) = 0.14;
 uniform vec3 shadow_lift : source_color = vec3(0.96, 0.97, 1.03);
 uniform float grain_strength : hint_range(0.0, 0.08) = 0.015;
