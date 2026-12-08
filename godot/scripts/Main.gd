@@ -148,7 +148,7 @@ func _setup_world() -> void:
 	table.mesh = tm
 	var tmat := StandardMaterial3D.new()
 	tmat.albedo_texture = PixelHeroArt.get_factory_floor_texture()
-	tmat.uv1_scale = Vector3(20.0, 15.0, 1.0)
+	tmat.uv1_scale = Vector3(10.0, 8.0, 1.0)
 	tmat.roughness = 0.98
 	tmat.metallic = 0.0
 	tmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED

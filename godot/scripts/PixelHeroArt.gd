@@ -67,10 +67,16 @@ static func get_washi_paper_texture(tint: Color = Color("#f4ede0")) -> ImageText
 	_cache[key] = tex
 	return tex
 
-static func get_cutting_mat_texture() -> ImageTexture:
+static func get_cutting_mat_texture() -> Texture2D:
 	var key := "tex_cutting_mat"
 	if _cache.has(key):
 		return _cache[key]
+	var ext_path := "res://assets/env/battle_mat.png"
+	if ResourceLoader.exists(ext_path):
+		var ext_tex := ResourceLoader.load(ext_path) as Texture2D
+		if ext_tex != null:
+			_cache[key] = ext_tex
+			return ext_tex
 	var w := 256
 	var h := 160
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
@@ -681,10 +687,16 @@ static func get_paper_tree_texture(variant: int = 0) -> ImageTexture:
 	_cache[key] = tex
 	return tex
 
-static func get_factory_floor_texture() -> ImageTexture:
+static func get_factory_floor_texture() -> Texture2D:
 	var key := "tex_factory_floor"
 	if _cache.has(key):
 		return _cache[key]
+	var ext_path := "res://assets/env/factory_floor.png"
+	if ResourceLoader.exists(ext_path):
+		var ext_tex := ResourceLoader.load(ext_path) as Texture2D
+		if ext_tex != null:
+			_cache[key] = ext_tex
+			return ext_tex
 	var w := 256
 	var h := 256
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
@@ -764,5 +776,16 @@ static func get_vinyl_wrap_texture() -> ImageTexture:
 				alpha = maxf(alpha, 0.38)
 			img.set_pixel(x, y, Color(0.92, 0.98, 1.0, clampf(alpha, 0.0, 0.65)))
 	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+static func get_vfx_asset(asset_name: String) -> Texture2D:
+	var key := "vfx_asset_%s" % asset_name
+	if _cache.has(key):
+		return _cache[key]
+	var path := "res://assets/vfx/%s.png" % asset_name
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = ResourceLoader.load(path) as Texture2D
 	_cache[key] = tex
 	return tex

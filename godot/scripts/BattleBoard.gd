@@ -23,6 +23,7 @@ const LANE_ZS: Array[float] = [-2.05, 0.0, 2.05]
 const DMG_POOL_SIZE := 28
 const PARTICLE_POOL_SIZE := 56
 const RING_POOL_SIZE := 16
+const VFX_POOL_SIZE := 24
 
 var mat_mesh: MeshInstance3D
 var mat_material: StandardMaterial3D
@@ -69,6 +70,7 @@ var _shared_pillar_mesh: CylinderMesh
 var _dmg_pool: Array[Dictionary] = []
 var _particle_pool: Array[Dictionary] = []
 var _ring_pool: Array[Dictionary] = []
+var _vfx_pool: Array[Dictionary] = []
 var _pillars: Array[Dictionary] = []
 
 var _tell_marker: Node3D
@@ -124,41 +126,13 @@ func _build_cutting_mat_arena() -> void:
 	mat_mesh.mesh = mm
 	mat_material = StandardMaterial3D.new()
 	mat_material.albedo_texture = PixelHeroArt.get_cutting_mat_texture()
-	mat_material.uv1_scale = Vector3(2.2, 2.2, 1.0)
-	mat_material.albedo_color = Color(0.86, 0.92, 0.88, 1.0)
+	mat_material.uv1_scale = Vector3(1.0, 1.0, 1.0)
+	mat_material.albedo_color = Color(0.97, 0.97, 0.95, 1.0)
 	mat_material.roughness = 0.98
 	mat_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mat_mesh.material_override = mat_material
 	sb.add_child(mat_mesh)
 	add_child(sb)
-
-	# Crisp Cutting Mat Ruler Grid Lines (1m spacing across 11.0m x 6.8m)
-	var line_mat := StandardMaterial3D.new()
-	line_mat.albedo_color = Color(0.76, 0.96, 0.88, 0.30)
-	line_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-	for ix: int in range(-5, 6):
-		var lx := 5.30 + float(ix) * 1.0
-		var lm := MeshInstance3D.new()
-		var lbm := BoxMesh.new()
-		lbm.size = Vector3(0.018, 0.006, 6.6)
-		lm.mesh = lbm
-		lm.material_override = line_mat
-		lm.position = Vector3(lx, 0.264, 0.0)
-		lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(lm)
-
-	for iz: int in range(-3, 4):
-		var lz := float(iz) * 1.02
-		var lm := MeshInstance3D.new()
-		var lbm := BoxMesh.new()
-		lbm.size = Vector3(10.8, 0.006, 0.018)
-		lm.mesh = lbm
-		lm.material_override = line_mat
-		lm.position = Vector3(5.30, 0.264, lz)
-		lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(lm)
 
 	# Dashed Cream Deployment Zone Boundary Tape at X = 5.82 (Ally Deploy | Center Skirmish)
 	var tape_mat := StandardMaterial3D.new()
@@ -240,7 +214,7 @@ func set_drop_preview(active: bool, world_xz: Vector2 = Vector2.ZERO) -> void:
 
 func highlight_tiles(active: bool) -> void:
 	if mat_material != null:
-		mat_material.albedo_color = Color(1.05, 1.12, 1.04, 1.0) if active else Color(0.86, 0.92, 0.88, 1.0)
+		mat_material.albedo_color = Color(1.08, 1.10, 1.04, 1.0) if active else Color(0.97, 0.97, 0.95, 1.0)
 
 func clamp_arena_pos(pos: Vector2) -> Vector2:
 	return Vector2(clampf(pos.x, ARENA_MIN_X, ARENA_MAX_X), clampf(pos.y, ARENA_MIN_Z, ARENA_MAX_Z))
@@ -543,6 +517,20 @@ func _init_fx_pools() -> void:
 			"start_scale": 0.4, "end_scale": 2.2, "color": Color.WHITE, "rise": 0.0
 		})
 
+	for _i: int in range(VFX_POOL_SIZE):
+		var vsp := Sprite3D.new()
+		vsp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		vsp.shaded = false
+		vsp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		vsp.no_depth_test = false
+		vsp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		vsp.visible = false
+		pool_root.add_child(vsp)
+		_vfx_pool.append({
+			"node": vsp, "active": false, "life": 0.0, "max_life": 0.30,
+			"start_scale": 0.5, "end_scale": 1.3, "spin_z": 0.0, "rise": 0.25, "tint": Color.WHITE
+		})
+
 func _init_tell_marker() -> void:
 	_tell_marker = Node3D.new()
 	_tell_marker.visible = false
@@ -582,6 +570,9 @@ func _reset_pools() -> void:
 	for r in _ring_pool:
 		r["active"] = false
 		(r["node"] as MeshInstance3D).visible = false
+	for v in _vfx_pool:
+		v["active"] = false
+		(v["node"] as Sprite3D).visible = false
 	for pil in _pillars:
 		if is_instance_valid(pil.get("node")):
 			(pil["node"] as Node3D).queue_free()
@@ -656,6 +647,34 @@ func spawn_ring_fx(pos: Vector3, col: Color, start_sc: float = 0.4, end_sc: floa
 		r["rise"] = rise_speed
 		return
 
+func spawn_paper_vfx(vfx_name: String, pos: Vector3, world_size: float = 0.95, start_sc: float = 0.45, end_sc: float = 1.25, duration: float = 0.28, spin_z: float = 0.0, rise: float = 0.22, tint: Color = Color.WHITE) -> void:
+	var tex := PixelHeroArt.get_vfx_asset(vfx_name)
+	if tex == null:
+		return
+	var slot: Dictionary = {}
+	for v: Dictionary in _vfx_pool:
+		if not bool(v["active"]):
+			slot = v
+			break
+	if slot.is_empty():
+		slot = _vfx_pool[0]
+	var sp: Sprite3D = slot["node"]
+	sp.texture = tex
+	sp.pixel_size = world_size / maxf(64.0, float(tex.get_height()))
+	sp.position = pos
+	sp.rotation = Vector3(0.0, 0.0, randf_range(-0.35, 0.35))
+	sp.scale = Vector3.ONE * start_sc
+	sp.modulate = tint
+	sp.visible = true
+	slot["active"] = true
+	slot["life"] = duration
+	slot["max_life"] = duration
+	slot["start_scale"] = start_sc
+	slot["end_scale"] = end_sc
+	slot["spin_z"] = spin_z
+	slot["rise"] = rise
+	slot["tint"] = tint
+
 func spawn_unbox_burst_at(pos_xz: Vector2) -> void:
 	var pos := Vector3(pos_xz.x, 0.36, pos_xz.y)
 	spawn_particle_burst(pos, 12, Color("#ffd93d"), Color("#f6efe2"), 1.2, 2.5, 2.2, 3.6, 0.55)
@@ -707,17 +726,6 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0) -> Node3D:
 	sh.position.y = 0.008
 	root.add_child(sh)
 
-	# Folded Cream Cardstock Standee Base (100% Papercraft tactile stand!)
-	var pstand := MeshInstance3D.new()
-	var pbm := BoxMesh.new()
-	pbm.size = Vector3(0.42, 0.035, 0.16)
-	pstand.mesh = pbm
-	var psmat := StandardMaterial3D.new()
-	psmat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#f8f1e2"))
-	psmat.roughness = 0.94
-	pstand.material_override = psmat
-	pstand.position.y = 0.022
-	root.add_child(pstand)
 
 	# Crisp Smooth 128x128 Die-Cut Papercraft Character (NO pixelation!)
 	var hinge := Node3D.new()
@@ -1036,6 +1044,25 @@ func step_visuals(delta: float) -> void:
 		col.a = (1.0 - t) * 0.85
 		mat.albedo_color = col
 
+	for v: Dictionary in _vfx_pool:
+		if not bool(v["active"]):
+			continue
+		v["life"] = float(v["life"]) - real_dt
+		var sp: Sprite3D = v["node"]
+		if float(v["life"]) <= 0.0:
+			v["active"] = false
+			sp.visible = false
+			continue
+		var t := 1.0 - clampf(float(v["life"]) / maxf(0.01, float(v["max_life"])), 0.0, 1.0)
+		var ease_t := 1.0 - pow(1.0 - t, 3.0)
+		var sc := lerpf(float(v["start_scale"]), float(v["end_scale"]), ease_t)
+		sp.scale = Vector3.ONE * sc
+		sp.position.y += float(v["rise"]) * real_dt
+		sp.rotation.z += float(v["spin_z"]) * real_dt
+		var tc: Color = v["tint"]
+		tc.a = clampf((1.0 - t) * 1.9, 0.0, 1.0)
+		sp.modulate = tc
+
 	for i in range(_pillars.size() - 1, -1, -1):
 		var pil: Dictionary = _pillars[i]
 		pil["life"] = float(pil["life"]) - real_dt
@@ -1097,6 +1124,12 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 	var txt := "%d!" % final_dmg if is_crit else "%d" % final_dmg
 	spawn_damage_popup(pos, txt, col, is_crit or is_skill)
 	spawn_particle_burst(pos, 7 if (is_crit or is_skill) else 4, col, Color("#fff5d6"), 1.0, 2.3, 1.2, 2.5, 0.34)
+	if is_crit:
+		spawn_paper_vfx("vfx_impact", pos + Vector3(0.0, 0.16, 0.08), 1.15, 0.45, 1.30, 0.30, 2.2, 0.25)
+	elif is_skill:
+		spawn_paper_vfx("vfx_impact", pos + Vector3(0.0, 0.12, 0.08), 0.92, 0.42, 1.12, 0.26, 1.5, 0.18)
+	else:
+		spawn_paper_vfx("vfx_impact", pos + Vector3(0.0, 0.08, 0.06), 0.65, 0.40, 0.95, 0.20, 0.8, 0.12)
 	if is_crit:
 		feedback_requested.emit("medium", pos, "crit")
 		if not attacker.is_empty() and _has_imprint(attacker, "chain_bolt") and not all_targets.is_empty():
@@ -1252,7 +1285,9 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 			var base_dmg := eff_dps * mag_syn * core_dmg_mult
 			var crit_m := float(u.get("crit_mult", 1.55)) + core_crit_dmg_add
 			var dmg := int(round(base_dmg * (crit_m if is_crit else 1.0)))
-			if float(u["range"]) <= 1.85:
+			if float(u["range"]) <= 2.35:
+				var slash_pos := Vector3((float(u["x"]) + float(tgt["x"])) * 0.5, 0.68, (float(u["z"]) + float(tgt["z"])) * 0.5 + 0.08)
+				spawn_paper_vfx("vfx_slash", slash_pos, 1.05 if is_crit else 0.85, 0.55, 1.22, 0.22, -4.5, 0.08)
 				_apply_damage_to_enemy(tgt, dmg, is_crit, false, u, targets)
 			else:
 				var ux := float(u["x"]) + 0.22
@@ -1272,6 +1307,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 					u["shield"] = int(u["shield"]) + sh_amt
 					u["sq_scale"] = Vector3(1.18, 0.86, 1.0)
 					spawn_ring_fx(upos, Color(0.30, 0.80, 0.95, 0.90), 0.35, 1.75, 0.38, 0.6)
+					spawn_paper_vfx("vfx_aura", upos + Vector3(0.0, 0.35, 0.08), 1.35, 0.45, 1.25, 0.42, 1.8, 0.28)
 					spawn_damage_popup(upos, "+%d 실드" % sh_amt, Color("#4cc9f0"), false)
 					feedback_requested.emit("small", upos, "skill_shield")
 				"taunt":
@@ -1285,6 +1321,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 						a["buff_t"] = 3.5
 						var apos := Vector3(float(a["x"]), 0.32, float(a["z"]))
 						spawn_ring_fx(apos, Color(1.0, 0.90, 0.42, 0.85), 0.3, 1.35, 0.35, 0.9)
+					spawn_paper_vfx("vfx_aura", upos + Vector3(0.0, 0.35, 0.08), 1.45, 0.50, 1.35, 0.45, 2.2, 0.30, Color("#fff3b0"))
 					spawn_damage_popup(upos, "가속!", Color("#ffe66d"), false)
 					feedback_requested.emit("small", upos, "skill_buff")
 				"reflect":
@@ -1504,6 +1541,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 				if Vector2(float(e["x"]) - float(p["x"]), float(e["z"]) - float(p["z"])).length() < 0.52:
 					var ppos := Vector3(float(p["x"]), 0.45, float(p["z"]))
 					if float(p["aoe"]) > 0.0:
+						spawn_paper_vfx("vfx_explosion", Vector3(ppos.x, 0.72, ppos.z + 0.10), 1.75, 0.42, 1.38, 0.38, 1.4, 0.26)
 						spawn_ring_fx(Vector3(ppos.x, 0.32, ppos.z), Color(1.0, 0.52, 0.12, 0.92), 0.35, 3.0, 0.36, 0.15)
 						spawn_particle_burst(ppos, 14, Color("#ff595e"), Color("#ffd93d"), 1.4, 3.2, 1.5, 3.4, 0.45)
 						feedback_requested.emit("medium", ppos, "skill_aoe")
@@ -1543,30 +1581,63 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 
 func _spawn_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: int, pierce: int, aoe: float, is_crit: bool = false, attacker: Dictionary = {}) -> void:
 	var ang := atan2(tz - z, tx - x)
-	var mi := MeshInstance3D.new()
-	mi.mesh = _shared_proj_mesh
-	mi.scale = Vector3.ONE * (1.25 if aoe > 0.0 else 0.95)
-	mi.material_override = _proj_mat_aoe if aoe > 0.0 else (_proj_mat_pierce if pierce > 0 else _proj_mat_normal)
-	mi.position = Vector3(x, y, z)
-	fx_root.add_child(mi)
+	var p_key := "proj_fireball" if aoe > 0.0 else ("proj_pierce_dart" if pierce > 0 else "proj_paper_plane")
+	var p_tex := PixelHeroArt.get_vfx_asset(p_key)
+	var p_node: Node3D
+	if p_tex != null:
+		var sp := Sprite3D.new()
+		sp.texture = p_tex
+		var h_m := 0.58 if aoe > 0.0 else (0.46 if pierce > 0 else 0.52)
+		sp.pixel_size = h_m / maxf(64.0, float(p_tex.get_height()))
+		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		sp.shaded = false
+		sp.double_sided = true
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		sp.rotation = Vector3(-0.38, -ang, 0.0)
+		p_node = sp
+	else:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _shared_proj_mesh
+		mi.scale = Vector3.ONE * (1.25 if aoe > 0.0 else 0.95)
+		mi.material_override = _proj_mat_aoe if aoe > 0.0 else (_proj_mat_pierce if pierce > 0 else _proj_mat_normal)
+		p_node = mi
+	p_node.position = Vector3(x, y, z)
+	fx_root.add_child(p_node)
+	var spd := 7.6 if aoe > 0.0 else (10.5 if pierce > 0 else 8.8)
 	projectiles.append({
 		"x": x, "y": y, "z": z, "is_enemy": false,
-		"vx": cos(ang) * 8.6, "vz": sin(ang) * 8.6,
-		"dmg": dmg, "pierce": pierce, "aoe": aoe, "crit": is_crit, "attacker": attacker, "mesh": mi
+		"vx": cos(ang) * spd, "vz": sin(ang) * spd,
+		"dmg": dmg, "pierce": pierce, "aoe": aoe, "crit": is_crit, "attacker": attacker, "mesh": p_node
 	})
 
 func _spawn_enemy_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: int, _tgt: Dictionary) -> void:
 	var ang := atan2(tz - z, tx - x)
-	var mi := MeshInstance3D.new()
-	mi.mesh = _shared_proj_mesh
-	mi.scale = Vector3.ONE * 0.85
-	mi.material_override = _proj_mat_enemy
-	mi.position = Vector3(x, y, z)
-	fx_root.add_child(mi)
+	var p_tex := PixelHeroArt.get_vfx_asset("proj_staple")
+	var p_node: Node3D
+	if p_tex != null:
+		var sp := Sprite3D.new()
+		sp.texture = p_tex
+		sp.pixel_size = 0.36 / maxf(64.0, float(p_tex.get_height()))
+		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		sp.shaded = false
+		sp.double_sided = true
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sp.rotation = Vector3(-0.38, PI - ang, 0.0)
+		p_node = sp
+	else:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _shared_proj_mesh
+		mi.scale = Vector3.ONE * 0.85
+		mi.material_override = _proj_mat_enemy
+		p_node = mi
+	p_node.position = Vector3(x, y, z)
+	fx_root.add_child(p_node)
 	projectiles.append({
 		"x": x, "y": y, "z": z, "is_enemy": true,
-		"vx": cos(ang) * 6.4, "vz": sin(ang) * 6.4,
-		"dmg": dmg, "pierce": 0, "aoe": 0.0, "crit": false, "attacker": {}, "mesh": mi
+		"vx": cos(ang) * 6.8, "vz": sin(ang) * 6.8,
+		"dmg": dmg, "pierce": 0, "aoe": 0.0, "crit": false, "attacker": {}, "mesh": p_node
 	})
 
 func _damage_unit(u: Dictionary, dmg: int) -> void:
