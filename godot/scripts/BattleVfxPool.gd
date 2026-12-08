@@ -1,0 +1,378 @@
+class_name BattleVfxPool
+extends Node3D
+
+const DMG_POOL_SIZE := 32
+const PARTICLE_POOL_SIZE := 64
+const RING_POOL_SIZE := 14
+const VFX_POOL_SIZE := 24
+const SCORCH_POOL_SIZE := 18
+
+var _pixel_font: Font
+var _shared_particle_mesh: BoxMesh
+var shared_ring_mesh: CylinderMesh
+var _shared_pillar_mesh: CylinderMesh
+
+var _dmg_pool: Array[Dictionary] = []
+var _particle_pool: Array[Dictionary] = []
+var _ring_pool: Array[Dictionary] = []
+var _vfx_pool: Array[Dictionary] = []
+var _scorch_pool: Array[Dictionary] = []
+var _pillars: Array[Dictionary] = []
+
+func _ready() -> void:
+	_pixel_font = load("res://fonts/Galmuri11.ttf") as Font
+	_init_pools()
+
+func _init_pools() -> void:
+	_shared_particle_mesh = BoxMesh.new()
+	_shared_particle_mesh.size = Vector3(0.085, 0.085, 0.025)
+
+	shared_ring_mesh = CylinderMesh.new()
+	shared_ring_mesh.top_radius = 0.42
+	shared_ring_mesh.bottom_radius = 0.42
+	shared_ring_mesh.height = 0.03
+	shared_ring_mesh.radial_segments = 16
+
+	_shared_pillar_mesh = CylinderMesh.new()
+	_shared_pillar_mesh.top_radius = 0.50
+	_shared_pillar_mesh.bottom_radius = 0.62
+	_shared_pillar_mesh.height = 4.2
+	_shared_pillar_mesh.radial_segments = 16
+
+	for _i in range(DMG_POOL_SIZE):
+		var lbl := Label3D.new()
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		lbl.shaded = false
+		lbl.font_size = 34
+		lbl.outline_size = 8
+		lbl.outline_modulate = Color("#120d1d")
+		lbl.pixel_size = 0.009
+		if _pixel_font != null:
+			lbl.font = _pixel_font
+		lbl.visible = false
+		add_child(lbl)
+		_dmg_pool.append({
+			"node": lbl, "active": false, "life": 0.0, "max_life": 0.75,
+			"vel": Vector3.ZERO, "base_scale": 1.0, "color": Color.WHITE
+		})
+
+	for _i in range(PARTICLE_POOL_SIZE):
+		var mi := MeshInstance3D.new()
+		mi.mesh = _shared_particle_mesh
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		_particle_pool.append({
+			"node": mi, "mat": mat, "active": false, "life": 0.0, "max_life": 0.5,
+			"vel": Vector3.ZERO, "grav": 8.5, "spin": Vector3.ZERO, "color": Color.WHITE
+		})
+
+	for _i in range(RING_POOL_SIZE):
+		var ri := MeshInstance3D.new()
+		ri.mesh = shared_ring_mesh
+		var rmat := StandardMaterial3D.new()
+		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ri.material_override = rmat
+		ri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ri.visible = false
+		add_child(ri)
+		_ring_pool.append({
+			"node": ri, "mat": rmat, "active": false, "life": 0.0, "max_life": 0.35,
+			"start_scale": 0.4, "end_scale": 2.2, "color": Color.WHITE, "rise": 0.0
+		})
+
+	for _i: int in range(VFX_POOL_SIZE):
+		var vsp := Sprite3D.new()
+		vsp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		vsp.shaded = false
+		vsp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		vsp.no_depth_test = false
+		vsp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		vsp.visible = false
+		add_child(vsp)
+		_vfx_pool.append({
+			"node": vsp, "active": false, "life": 0.0, "max_life": 0.30,
+			"start_scale": 0.5, "end_scale": 1.3, "spin_z": 0.0, "rise": 0.25, "tint": Color.WHITE
+		})
+
+	for _i: int in range(SCORCH_POOL_SIZE):
+		var sc_mi := MeshInstance3D.new()
+		sc_mi.mesh = shared_ring_mesh
+		var sc_mat := StandardMaterial3D.new()
+		sc_mat.albedo_color = Color(0.16, 0.11, 0.09, 0.50)
+		sc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sc_mi.material_override = sc_mat
+		sc_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sc_mi.visible = false
+		add_child(sc_mi)
+		_scorch_pool.append({"node": sc_mi, "mat": sc_mat, "active": false, "life": 0.0, "max_life": 4.2, "color": Color(0.16, 0.11, 0.09, 0.50)})
+
+func reset() -> void:
+	for d in _dmg_pool:
+		d["active"] = false
+		(d["node"] as Label3D).visible = false
+	for p in _particle_pool:
+		p["active"] = false
+		(p["node"] as MeshInstance3D).visible = false
+	for r in _ring_pool:
+		r["active"] = false
+		(r["node"] as MeshInstance3D).visible = false
+	for v in _vfx_pool:
+		v["active"] = false
+		(v["node"] as Sprite3D).visible = false
+	for sc in _scorch_pool:
+		sc["active"] = false
+		(sc["node"] as MeshInstance3D).visible = false
+	for pil in _pillars:
+		if is_instance_valid(pil.get("node")):
+			(pil["node"] as Node3D).queue_free()
+	_pillars.clear()
+
+func spawn_damage_popup(pos: Vector3, text: String, col: Color, is_big: bool = false) -> void:
+	if _dmg_pool.is_empty():
+		return
+	var slot: Dictionary = {}
+	for d in _dmg_pool:
+		if not bool(d["active"]):
+			slot = d
+			break
+	if slot.is_empty():
+		slot = _dmg_pool[0]
+	var lbl: Label3D = slot["node"]
+	lbl.text = text
+	lbl.modulate = col
+	lbl.font_size = 46 if is_big else 32
+	lbl.position = pos + Vector3(randf_range(-0.22, 0.22), 0.72, randf_range(-0.14, 0.14))
+	var base_sc := 1.25 if is_big else 0.95
+	lbl.scale = Vector3.ONE * (base_sc * 1.45)
+	lbl.visible = true
+	slot["active"] = true
+	slot["max_life"] = 0.95 if is_big else 0.68
+	slot["life"] = slot["max_life"]
+	slot["vel"] = Vector3(randf_range(-0.45, 0.45), 2.15 if is_big else 1.75, randf_range(-0.25, 0.25))
+	slot["base_scale"] = base_sc
+	slot["color"] = col
+
+func spawn_particle_burst(pos: Vector3, count: int, col_a: Color, col_b: Color, speed_min: float = 1.3, speed_max: float = 2.8, up_min: float = 1.6, up_max: float = 3.4, life_sec: float = 0.48) -> void:
+	var spawned := 0
+	for p in _particle_pool:
+		if bool(p["active"]):
+			continue
+		var mi: MeshInstance3D = p["node"]
+		var mat: StandardMaterial3D = p["mat"]
+		var c := col_a if (spawned % 2 == 0) else col_b
+		mat.albedo_color = c
+		mi.position = pos
+		mi.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+		mi.scale = Vector3.ONE * randf_range(0.75, 1.35)
+		mi.visible = true
+		var ang := (float(spawned) / maxf(1.0, float(count))) * TAU + randf_range(-0.35, 0.35)
+		var spd := randf_range(speed_min, speed_max)
+		p["active"] = true
+		p["max_life"] = life_sec * randf_range(0.82, 1.18)
+		p["life"] = p["max_life"]
+		p["vel"] = Vector3(cos(ang) * spd, randf_range(up_min, up_max), sin(ang) * spd)
+		p["grav"] = 8.8
+		p["spin"] = Vector3(randf_range(-9.0, 9.0), randf_range(-9.0, 9.0), randf_range(-9.0, 9.0))
+		p["color"] = c
+		spawned += 1
+		if spawned >= count:
+			break
+
+func spawn_ring_fx(pos: Vector3, col: Color, start_sc: float = 0.4, end_sc: float = 2.1, duration: float = 0.34, rise_speed: float = 0.0) -> void:
+	for r in _ring_pool:
+		if bool(r["active"]):
+			continue
+		var ri: MeshInstance3D = r["node"]
+		var mat: StandardMaterial3D = r["mat"]
+		mat.albedo_color = col
+		ri.position = pos
+		ri.scale = Vector3(start_sc, 1.0, start_sc)
+		ri.visible = true
+		r["active"] = true
+		r["max_life"] = duration
+		r["life"] = duration
+		r["start_scale"] = start_sc
+		r["end_scale"] = end_sc
+		r["color"] = col
+		r["rise"] = rise_speed
+		return
+
+func spawn_paper_vfx(vfx_name: String, pos: Vector3, world_size: float = 0.95, start_sc: float = 0.45, end_sc: float = 1.25, duration: float = 0.28, spin_z: float = 0.0, rise: float = 0.22, tint: Color = Color.WHITE) -> void:
+	if _vfx_pool.is_empty():
+		return
+	var tex := PixelHeroArt.get_vfx_asset(vfx_name)
+	if tex == null:
+		return
+	var slot: Dictionary = {}
+	for v: Dictionary in _vfx_pool:
+		if not bool(v["active"]):
+			slot = v
+			break
+	if slot.is_empty():
+		slot = _vfx_pool[0]
+	var sp: Sprite3D = slot["node"]
+	sp.texture = tex
+	sp.pixel_size = world_size / maxf(64.0, float(tex.get_height()))
+	sp.position = pos
+	sp.rotation = Vector3(0.0, 0.0, randf_range(-0.35, 0.35))
+	sp.scale = Vector3.ONE * start_sc
+	sp.modulate = tint
+	sp.visible = true
+	slot["active"] = true
+	slot["life"] = duration
+	slot["max_life"] = duration
+	slot["start_scale"] = start_sc
+	slot["end_scale"] = end_sc
+	slot["spin_z"] = spin_z
+	slot["rise"] = rise
+	slot["tint"] = tint
+
+func spawn_scorch_decal(pos_xz: Vector2, scale_r: float = 1.15, col: Color = Color(0.18, 0.12, 0.09, 0.48)) -> void:
+	if _scorch_pool.is_empty():
+		return
+	var slot: Dictionary = {}
+	for sc: Dictionary in _scorch_pool:
+		if not bool(sc["active"]):
+			slot = sc
+			break
+	if slot.is_empty():
+		slot = _scorch_pool[0]
+	var mi: MeshInstance3D = slot["node"]
+	var mat: StandardMaterial3D = slot["mat"]
+	mi.position = Vector3(pos_xz.x, 0.273, pos_xz.y)
+	mi.scale = Vector3(scale_r, 0.25, scale_r)
+	mat.albedo_color = col
+	mi.visible = true
+	slot["active"] = true
+	slot["life"] = 4.2
+	slot["max_life"] = 4.2
+	slot["color"] = col
+
+func spawn_pillar(cx: float, cz: float) -> void:
+	var pil := MeshInstance3D.new()
+	pil.mesh = _shared_pillar_mesh
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(1.0, 0.88, 0.28, 0.62)
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pil.material_override = pmat
+	pil.position = Vector3(cx, 2.3, cz)
+	pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(pil)
+	_pillars.append({"node": pil, "mat": pmat, "life": 0.72, "max_life": 0.72})
+
+func step(real_dt: float) -> void:
+	for d in _dmg_pool:
+		if not bool(d["active"]):
+			continue
+		d["life"] = float(d["life"]) - real_dt
+		var lbl: Label3D = d["node"]
+		if float(d["life"]) <= 0.0:
+			d["active"] = false
+			lbl.visible = false
+			continue
+		var vel: Vector3 = d["vel"]
+		vel.y -= 3.8 * real_dt
+		d["vel"] = vel
+		lbl.position += vel * real_dt
+		var t := 1.0 - (float(d["life"]) / maxf(0.01, float(d["max_life"])))
+		var base_sc := float(d["base_scale"])
+		lbl.scale = Vector3.ONE * lerpf(base_sc * 1.4, base_sc, clampf(t * 4.5, 0.0, 1.0))
+		var col: Color = d["color"]
+		col.a = clampf((1.0 - t) * 2.2, 0.0, 1.0)
+		lbl.modulate = col
+
+	for p in _particle_pool:
+		if not bool(p["active"]):
+			continue
+		p["life"] = float(p["life"]) - real_dt
+		var mi: MeshInstance3D = p["node"]
+		if float(p["life"]) <= 0.0:
+			p["active"] = false
+			mi.visible = false
+			continue
+		var vel: Vector3 = p["vel"]
+		vel.y -= float(p["grav"]) * real_dt
+		p["vel"] = vel
+		mi.position += vel * real_dt
+		mi.rotation += (p["spin"] as Vector3) * real_dt
+		var ratio := clampf(float(p["life"]) / maxf(0.01, float(p["max_life"])), 0.0, 1.0)
+		var mat: StandardMaterial3D = p["mat"]
+		var col: Color = p["color"]
+		col.a = ratio
+		mat.albedo_color = col
+
+	for r in _ring_pool:
+		if not bool(r["active"]):
+			continue
+		r["life"] = float(r["life"]) - real_dt
+		var ri: MeshInstance3D = r["node"]
+		if float(r["life"]) <= 0.0:
+			r["active"] = false
+			ri.visible = false
+			continue
+		var t := 1.0 - clampf(float(r["life"]) / maxf(0.01, float(r["max_life"])), 0.0, 1.0)
+		var ease_t := 1.0 - pow(1.0 - t, 3.0)
+		var sc := lerpf(float(r["start_scale"]), float(r["end_scale"]), ease_t)
+		ri.scale = Vector3(sc, 1.0, sc)
+		ri.position.y += float(r["rise"]) * real_dt
+		var mat: StandardMaterial3D = r["mat"]
+		var col: Color = r["color"]
+		col.a = (1.0 - t) * 0.85
+		mat.albedo_color = col
+
+	for v: Dictionary in _vfx_pool:
+		if not bool(v["active"]):
+			continue
+		v["life"] = float(v["life"]) - real_dt
+		var sp: Sprite3D = v["node"]
+		if float(v["life"]) <= 0.0:
+			v["active"] = false
+			sp.visible = false
+			continue
+		var t := 1.0 - clampf(float(v["life"]) / maxf(0.01, float(v["max_life"])), 0.0, 1.0)
+		var ease_t := 1.0 - pow(1.0 - t, 3.0)
+		var sc := lerpf(float(v["start_scale"]), float(v["end_scale"]), ease_t)
+		sp.scale = Vector3.ONE * sc
+		sp.position.y += float(v["rise"]) * real_dt
+		sp.rotation.z += float(v["spin_z"]) * real_dt
+		var tc: Color = v["tint"]
+		tc.a = clampf((1.0 - t) * 1.9, 0.0, 1.0)
+		sp.modulate = tc
+
+	for sc: Dictionary in _scorch_pool:
+		if not bool(sc["active"]):
+			continue
+		sc["life"] = float(sc["life"]) - real_dt
+		var smi: MeshInstance3D = sc["node"]
+		if float(sc["life"]) <= 0.0:
+			sc["active"] = false
+			smi.visible = false
+			continue
+		var ratio := clampf(float(sc["life"]) / maxf(0.01, float(sc["max_life"])), 0.0, 1.0)
+		var smat: StandardMaterial3D = sc["mat"]
+		var scol: Color = sc["color"]
+		scol.a *= ratio
+		smat.albedo_color = scol
+
+	for i in range(_pillars.size() - 1, -1, -1):
+		var pil: Dictionary = _pillars[i]
+		pil["life"] = float(pil["life"]) - real_dt
+		var node: MeshInstance3D = pil["node"]
+		if float(pil["life"]) <= 0.0 or not is_instance_valid(node):
+			if is_instance_valid(node):
+				node.queue_free()
+			_pillars.remove_at(i)
+			continue
+		var ratio := clampf(float(pil["life"]) / maxf(0.01, float(pil["max_life"])), 0.0, 1.0)
+		node.scale = Vector3(0.4 + ratio * 0.9, 1.0, 0.4 + ratio * 0.9)
+		var pmat: StandardMaterial3D = pil["mat"]
+		pmat.albedo_color = Color(1.0, 0.90, 0.32, ratio * 0.65)

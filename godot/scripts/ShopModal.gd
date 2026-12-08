@@ -1,0 +1,72 @@
+class_name ShopModal
+extends ColorRect
+
+signal buy_pressed(idx: int)
+signal freeze_toggled(idx: int)
+signal reroll_pressed()
+signal next_pressed()
+
+var _hud: HUD
+var _coin_lbl: Label
+var _items_box: VBoxContainer
+var _btn_reroll: Button
+
+func setup(hud_ref: HUD) -> void:
+	_hud = hud_ref
+	color = Color(0.08, 0.06, 0.05, 0.72)
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	visible = false
+
+	var sp := PanelContainer.new()
+	sp.add_theme_stylebox_override("panel", _hud._style_paper(HUD.COL_CREAM, HUD.COL_GOLD, 8, 14, 8))
+	sp.set_anchors_preset(Control.PRESET_CENTER)
+	sp.offset_left = -300; sp.offset_right = 300; sp.offset_top = -235; sp.offset_bottom = 235
+	add_child(sp)
+
+	var shop_v := VBoxContainer.new()
+	shop_v.add_theme_constant_override("separation", 10)
+	sp.add_child(shop_v)
+	_coin_lbl = _hud._make_ink_label("밤의 종이 공방 — 0G", HUD.COL_INK)
+	shop_v.add_child(_coin_lbl)
+	_items_box = VBoxContainer.new()
+	_items_box.add_theme_constant_override("separation", 6)
+	shop_v.add_child(_items_box)
+
+	var sfoot := HBoxContainer.new()
+	sfoot.add_theme_constant_override("separation", 8)
+	_btn_reroll = Button.new(); _btn_reroll.text = "상점 리롤 (10G)"
+	_btn_reroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hud._style_btn(_btn_reroll, Color("#d8ecf0"))
+	_btn_reroll.pressed.connect(func(): reroll_pressed.emit())
+	var btn_next := Button.new(); btn_next.text = "다음 웨이브로 →"
+	btn_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hud._style_btn(btn_next, HUD.COL_TEAL, Color.WHITE)
+	btn_next.pressed.connect(func(): next_pressed.emit())
+	sfoot.add_child(_btn_reroll); sfoot.add_child(btn_next)
+	shop_v.add_child(sfoot)
+
+func show_offers(coins: int, offers: Array[Dictionary], reroll_cost: int = 10) -> void:
+	visible = true
+	_coin_lbl.text = "밤의 종이 공방 — 보유 %dG ([유지] 선택 시 다음 웨이브 유지)" % coins
+	_btn_reroll.text = "상점 리롤 (%dG)" % reroll_cost
+	_btn_reroll.disabled = coins < reroll_cost
+	for c in _items_box.get_children():
+		c.queue_free()
+	for i in range(offers.size()):
+		var o: Dictionary = offers[i]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var btn := Button.new()
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.text = "%s (%dG) — %s" % [o["title"], int(o["cost"]), o["desc"]]
+		btn.disabled = coins < int(o["cost"])
+		_hud._style_btn(btn, HUD.COL_CARD)
+		var idx := i
+		btn.pressed.connect(func(): buy_pressed.emit(idx))
+		var fbtn := Button.new()
+		var is_frz := bool(o.get("frozen", false))
+		fbtn.text = "유지됨" if is_frz else "유지"
+		_hud._style_btn(fbtn, Color("#cbe9f7") if is_frz else HUD.COL_KRAFT, HUD.COL_INK, HUD.COL_BLUE if is_frz else HUD.COL_BORDER)
+		fbtn.pressed.connect(func(): freeze_toggled.emit(idx))
+		row.add_child(btn); row.add_child(fbtn)
+		_items_box.add_child(row)

@@ -79,9 +79,7 @@ var _hit_stop_id := 0
 var _hit_stop_active := false
 
 # 3D Falling Paper Leaves (3d-falling-leaves skill: instanced coupled tumble & sideways drift)
-var _leaves_mm: MultiMeshInstance3D
-var _leaves_data: Array[Dictionary] = []
-var _leaves_t := 0.0
+var diorama: WorkshopDiorama
 
 func _ready() -> void:
 	_setup_world()
@@ -166,201 +164,12 @@ func _setup_world() -> void:
 	table.position = Vector3(3.8, 0.0, 0.0)
 	sub_vp.add_child(table)
 
-	_build_workshop_backdrop()
-	_build_sky_rays()
-	_build_falling_leaves()
+	diorama = WorkshopDiorama.new()
+	sub_vp.add_child(diorama)
 
 	camera = Camera3D.new()
 	camera.fov = 34.0
 	sub_vp.add_child(camera)
-
-func _build_workshop_backdrop() -> void:
-	# 100% Pure Papercraft Miniature Factory Diorama (ZERO generic walls, cones, or primitive shapes!)
-	var factory := Node3D.new()
-	factory.name = "PapercraftFactoryDiorama"
-	sub_vp.add_child(factory)
-
-	var spawn_prop := func(prop_name: String, pos: Vector3, height_m: float, rot_y: float = 0.0, billboard: bool = true) -> void:
-		var tex := PixelHeroArt.get_prop_texture(prop_name)
-		if tex == null:
-			return
-		var root := Node3D.new()
-		root.position = pos
-		root.rotation.y = rot_y
-		# Soft contact shadow disc right under the paper cutout
-		var sh := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = height_m * 0.34
-		cm.bottom_radius = height_m * 0.34
-		cm.height = 0.008
-		sh.mesh = cm
-		var smat := StandardMaterial3D.new()
-		smat.albedo_color = Color(0.08, 0.10, 0.20, 0.42)
-		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		sh.material_override = smat
-		sh.position.y = 0.006
-		root.add_child(sh)
-
-		var sp := Sprite3D.new()
-		sp.texture = tex
-		sp.pixel_size = height_m / maxf(64.0, float(tex.get_height()))
-		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		sp.shaded = false
-		sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y if billboard else BaseMaterial3D.BILLBOARD_DISABLED
-		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		sp.position.y = height_m * 0.48
-		root.add_child(sp)
-		factory.add_child(root)
-
-	# 1. Curated Miniature Papercraft Town-Factory Skyline (14 unique uncropped props, zero monotony!)
-	spawn_prop.call("clocktower", Vector3(-4.9, 0.0, -5.4), 2.95)
-	spawn_prop.call("paper_trees", Vector3(-2.3, 0.0, -4.9), 1.65)
-	spawn_prop.call("windmill", Vector3(0.8, 0.0, -5.6), 2.85)
-	spawn_prop.call("station", Vector3(4.5, 0.0, -5.3), 2.45)
-	spawn_prop.call("paper_train", Vector3(7.4, 0.0, -4.9), 1.95)
-	spawn_prop.call("paper_mill", Vector3(10.8, 0.0, -5.5), 2.80)
-
-	# 2. West Workshop Yard (beside Claw Machine)
-	spawn_prop.call("paper_trees", Vector3(-5.2, 0.0, -2.0), 1.55)
-	spawn_prop.call("paper_truck", Vector3(-5.0, 0.0, 0.7), 1.45)
-	spawn_prop.call("signs", Vector3(-4.6, 0.0, 2.3), 0.95)
-
-	# 3. North Mat Perimeter (Cozy Craft Street)
-	spawn_prop.call("crates", Vector3(2.5, 0.0, -4.25), 1.15)
-	spawn_prop.call("conveyor", Vector3(5.9, 0.0, -4.25), 1.85)
-	spawn_prop.call("paper_trees", Vector3(9.1, 0.0, -4.20), 1.45)
-
-	# 4. East Logistics Yard (past Enemy Entry Gates)
-	spawn_prop.call("conveyor", Vector3(12.2, 0.0, -2.1), 1.95)
-	spawn_prop.call("paper_truck", Vector3(12.0, 0.0, 0.5), 1.55)
-	spawn_prop.call("paper_trees", Vector3(12.1, 0.0, 2.8), 1.60)
-
-	# 5. Foreground Miniature Edge Accents (framing the macro tilt-shift lens!)
-	spawn_prop.call("paper_trees", Vector3(-3.6, 0.0, 3.4), 1.35)
-	spawn_prop.call("crates", Vector3(-0.8, 0.0, 3.8), 1.10)
-	spawn_prop.call("paper_truck", Vector3(2.4, 0.0, 4.45), 1.35)
-	spawn_prop.call("paper_trees", Vector3(6.2, 0.0, 4.45), 1.40)
-	spawn_prop.call("signs", Vector3(9.4, 0.0, 4.35), 0.95)
-
-	# 6. Warm Papercraft Streetlamps around the Town-Factory Diorama
-	var lamp_spots: Array[Vector3] = [
-		Vector3(-4.3, 0.0, -2.7),
-		Vector3(1.1, 0.0, -4.0),
-		Vector3(5.2, 0.0, -4.0),
-		Vector3(10.2, 0.0, -4.0),
-		Vector3(11.6, 0.0, 1.7),
-	]
-	for lp: Vector3 in lamp_spots:
-		spawn_prop.call("lamp", lp, 2.05)
-		var pl := OmniLight3D.new()
-		pl.light_color = Color("#ffd591")
-		pl.light_energy = 0.72
-		pl.omni_range = 4.8
-		pl.omni_attenuation = 1.65
-		pl.position = lp + Vector3(0.0, 2.0, 0.2)
-		factory.add_child(pl)
-
-func _build_sky_rays() -> void:
-	# Volumetric crepuscular sun shafts (3d-sky-rays skill) angled from upper-left workshop skylight
-	var sh := load("res://scripts/sun_shaft.gdshader") as Shader
-	if sh == null:
-		return
-	var rays_root := Node3D.new()
-	rays_root.name = "VolumetricSunShafts"
-	sub_vp.add_child(rays_root)
-
-	var ray_specs: Array[Array] = [
-		[Vector3(-3.0, 3.6, -1.6), Vector2(2.6, 8.2), Color(1.0, 0.93, 0.76, 0.13)],
-		[Vector3(1.2, 4.0, -2.0), Vector2(3.4, 9.2), Color(1.0, 0.94, 0.78, 0.11)],
-		[Vector3(5.4, 4.2, -1.8), Vector2(3.8, 9.6), Color(1.0, 0.92, 0.74, 0.12)],
-		[Vector3(9.2, 3.9, -1.5), Vector2(3.0, 8.8), Color(1.0, 0.94, 0.80, 0.10)],
-		[Vector3(3.4, 3.8, 1.4), Vector2(2.8, 8.4), Color(0.95, 0.95, 1.0, 0.08)],
-	]
-	for spec: Array in ray_specs:
-		var mi := MeshInstance3D.new()
-		var qm := QuadMesh.new()
-		qm.size = spec[1]
-		mi.mesh = qm
-		var smat := ShaderMaterial.new()
-		smat.shader = sh
-		smat.set_shader_parameter("ray_color", spec[2])
-		smat.set_shader_parameter("shimmer_speed", randf_range(0.35, 0.65))
-		mi.material_override = smat
-		mi.position = spec[0]
-		mi.rotation = Vector3(deg_to_rad(-16.0), deg_to_rad(18.0), deg_to_rad(-34.0))
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		rays_root.add_child(mi)
-
-func _build_falling_leaves() -> void:
-	# 48-instance 3D tumbling paper leaves & craft confetti (3d-falling-leaves skill: 1 draw call!)
-	var count := 48
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.instance_count = count
-
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.18, 0.12)
-	mm.mesh = qm
-
-	var lmat := StandardMaterial3D.new()
-	lmat.vertex_color_use_as_albedo = true
-	lmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	lmat.roughness = 0.94
-	lmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-
-	_leaves_mm = MultiMeshInstance3D.new()
-	_leaves_mm.multimesh = mm
-	_leaves_mm.material_override = lmat
-	_leaves_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sub_vp.add_child(_leaves_mm)
-
-	var palette: Array[Color] = [
-		Color("#d96b43"), Color("#e8a848"), Color("#6d9f71"),
-		Color("#f3e7cf"), Color("#c94e4e"), Color("#8fb996")
-	]
-	_leaves_data.clear()
-	for i: int in range(count):
-		var col: Color = palette[i % palette.size()]
-		mm.set_instance_color(i, col)
-		_leaves_data.append({
-			"base_x": randf_range(-5.5, 12.0),
-			"y": randf_range(0.4, 6.2),
-			"base_z": randf_range(-4.5, 4.2),
-			"fall_spd": randf_range(0.32, 0.62),
-			"phase": randf() * TAU,
-			"omega": randf_range(1.6, 3.2),
-			"slip": randf_range(0.45, 0.95),
-			"roll_spd": randf_range(0.9, 2.2),
-			"sc": randf_range(0.75, 1.35),
-		})
-
-func _step_falling_leaves(delta: float) -> void:
-	if _leaves_mm == null or _leaves_data.is_empty():
-		return
-	_leaves_t += delta
-	var mm := _leaves_mm.multimesh
-	var wind_x := sin(_leaves_t * 0.35) * 0.25
-	for i: int in range(_leaves_data.size()):
-		var lf: Dictionary = _leaves_data[i]
-		lf["y"] = float(lf["y"]) - float(lf["fall_spd"]) * delta
-		if float(lf["y"]) < 0.30:
-			lf["y"] = randf_range(5.4, 6.6)
-			lf["base_x"] = randf_range(-5.5, 12.0)
-			lf["base_z"] = randf_range(-4.5, 4.2)
-		var omega := float(lf["omega"])
-		var angle := float(lf["phase"]) + omega * _leaves_t
-		var side_off := -(float(lf["slip"]) / omega) * cos(angle)
-		var pos := Vector3(
-			float(lf["base_x"]) + side_off + wind_x * (6.2 - float(lf["y"])) * 0.18,
-			float(lf["y"]),
-			float(lf["base_z"]) + sin(angle * 0.65) * 0.35
-		)
-		var b := Basis.from_euler(Vector3(angle, _leaves_t * float(lf["roll_spd"]), sin(angle) * 0.85))
-		b = b.scaled(Vector3.ONE * float(lf["sc"]))
-		mm.set_instance_transform(i, Transform3D(b, pos))
 
 func _setup_nodes() -> void:
 	audio = AudioSynth.new()
@@ -445,52 +254,7 @@ func _sync_claw_stats() -> void:
 	})
 
 func _create_unit(unit_id: String, star: int = 1) -> Dictionary:
-	var d := GameData.get_unit(unit_id)
-	var rarity := str(d.get("rarity", "common"))
-	var rstats := GameData.roll_random_stats(rarity)
-	var imp := GameData.roll_imprint(rarity)
-	var mult := 5.0 if star == 3 else (2.2 if star == 2 else 1.0)
-	var hp_f := float(d["hp"]) * mult
-	var dps_f := float(d["dps"]) * mult
-	var armor := 0
-	var atk_spd := 1.0
-	var crit_ch := 0.10
-	var crit_m := 1.55
-	var lifesteal := 0.0
-	var cdr := 0.0
-	var start_sh := 0
-	for rs: Dictionary in rstats:
-		var v := float(rs["val"])
-		match str(rs["id"]):
-			"atk_pct": dps_f *= (1.0 + v * 0.01)
-			"aspd_pct": atk_spd += v * 0.01
-			"hp_pct": hp_f *= (1.0 + v * 0.01)
-			"armor_flat": armor += int(v)
-			"crit_pct": crit_ch += v * 0.01
-			"crit_dmg": crit_m += v * 0.01
-			"lifesteal": lifesteal += v * 0.01
-			"cdr_pct": cdr = minf(0.45, cdr + v * 0.01)
-			"start_shield": start_sh += int(v)
-	if str(imp["id"]) == "prism_aura":
-		hp_f *= 1.15
-		dps_f *= 1.15
-		atk_spd *= 1.15
-	var hp := int(round(hp_f))
-	return {
-		"uid": next_uid, "id": d["id"], "family": str(d.get("family", d["id"])),
-		"name": d["name"], "star": star, "rarity": rarity,
-		"max_hp": hp, "hp": hp, "dps": int(round(dps_f)),
-		"range": float(d["range"]), "cd": float(d["cd"]), "skill": d["skill"],
-		"tags": d["tags"], "armor": armor, "atk_spd": atk_spd,
-		"crit_chance": crit_ch, "crit_mult": crit_m, "lifesteal": lifesteal,
-		"cdr": cdr, "start_shield": start_sh,
-		"random_stats": rstats, "imprints": [imp], "items": [],
-		"xp": 0, "xp_next": 80 if star == 2 else 30, "locked": false,
-		"col": -1, "row": -1, "x": 2.2, "z": 0.0, "home_x": 2.2, "home_z": 0.0,
-		"atk_t": 0.0, "skill_t": float(d["cd"]) * 0.5,
-		"shield": 0, "taunt_t": 0.0, "sealed_t": 0.0, "buff_t": 0.0,
-		"pop_angle": -PI * 0.5, "node": null
-	}
+	return UnitOps.create_unit(next_uid, unit_id, star)
 
 func _start_new_run() -> void:
 	hud.end_overlay.visible = false
@@ -935,19 +699,7 @@ func _on_item_equip_pressed(item_idx: int) -> void:
 		hud.show_caption("이 영웅의 장비 슬롯(3/3)이 가득 찼습니다!")
 		return
 	var iid: String = item_bag.pop_at(item_idx)
-	eqs.append(iid)
-	target["items"] = eqs
-	var idf := GameData.get_item(iid)
-	target["max_hp"] = int(target["max_hp"]) + int(idf.get("hp", 0))
-	target["hp"] = int(target["max_hp"])
-	target["dps"] = int(target["dps"]) + int(idf.get("dps", 0))
-	target["armor"] = int(target.get("armor", 0)) + int(idf.get("armor", 0))
-	target["atk_spd"] = float(target.get("atk_spd", 1.0)) + float(idf.get("aspd", 0.0))
-	target["crit_chance"] = float(target.get("crit_chance", 0.10)) + float(idf.get("crit", 0.0))
-	target["crit_mult"] = float(target.get("crit_mult", 1.55)) + float(idf.get("crit_dmg", 0.0))
-	target["lifesteal"] = float(target.get("lifesteal", 0.0)) + float(idf.get("lifesteal", 0.0))
-	target["cdr"] = minf(0.55, float(target.get("cdr", 0.0)) + float(idf.get("cdr", 0.0)))
-	target["start_shield"] = int(target.get("start_shield", 0)) + int(idf.get("shield", 0))
+	var idf := UnitOps.apply_item_stats(target, iid)
 	audio.sfx_pop()
 	if battle_board.board_units.has(target):
 		var tpos := Vector3(float(target["x"]), 0.55, float(target["z"]))
@@ -1083,13 +835,7 @@ func _on_absorb_mode_toggled() -> void:
 	_refresh_hud()
 
 func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
-	var xp_bonus := 1.40 if cores.has("double_fold") else 1.0
-	for rs: Dictionary in target.get("random_stats", []):
-		if str(rs["id"]) == "xp_gain":
-			xp_bonus += float(rs["val"]) * 0.01
-	for iid: String in target.get("items", []):
-		xp_bonus += float(GameData.get_item(iid).get("xp_gain", 0)) * 0.01
-	var gain := maxi(1, int(round(float(raw_xp) * xp_bonus)))
+	var gain := UnitOps.calc_xp_gain(target, raw_xp, cores)
 	target["xp"] = int(target.get("xp", 0)) + gain
 	var tpos := Vector3(float(target.get("x", 1.8)), 0.50, float(target.get("z", 0.0)))
 	if battle_board.board_units.has(target):
@@ -1121,24 +867,7 @@ func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
 				hud.show_caption("★ %s 초월 +%d! 전 스탯 +12%%!" % [str(target["name"]), int(target["overfeed"])])
 
 func _inherit_imprints(target: Dictionary, sac: Dictionary) -> String:
-	var max_slots := 4 if int(target["star"]) >= 3 else 3
-	var t_imps: Array = target.get("imprints", [])
-	var msg := ""
-	for s_imp: Dictionary in sac.get("imprints", []):
-		var sid := str(s_imp["id"])
-		var merged_imp := false
-		for ti: Dictionary in t_imps:
-			if str(ti["id"]) == sid:
-				if int(ti.get("lv", 1)) < 3:
-					ti["lv"] = int(ti.get("lv", 1)) + 1
-					msg = "각인 강화 [%s Lv.%d]" % [str(ti["name"]), int(ti["lv"])]
-				merged_imp = true
-				break
-		if not merged_imp and t_imps.size() < max_slots:
-			t_imps.append(s_imp.duplicate())
-			msg = "각인 계승 [%s]" % str(s_imp["name"])
-	target["imprints"] = t_imps
-	return msg
+	return UnitOps.inherit_imprints(target, sac)
 
 func _absorb_sacrifice(target: Dictionary, sac: Dictionary) -> bool:
 	if target.is_empty() or sac.is_empty() or int(target["uid"]) == int(sac["uid"]):
@@ -1199,26 +928,7 @@ func _on_absorb_all_pressed(target_uid: int) -> void:
 
 func _open_evolution_modal(target: Dictionary, next_star: int) -> void:
 	pending_evo_uid = int(target["uid"])
-	var d := GameData.get_unit(str(target["id"]))
-	var choices: Array[Dictionary] = []
-	if next_star == 2:
-		var b2: Array = d.get("branches_2", [])
-		for cid: String in b2:
-			var cd := GameData.get_unit(cid)
-			choices.append({
-				"id": cid, "name": str(cd["name"]),
-				"tags_str": "/".join(cd["tags"]),
-				"desc": "%s (HP×%.1f · DPS×%.1f)" % [str(cd["desc"]), float(cd["hp_mult"]), float(cd["dps_mult"])]
-			})
-	else:
-		var b3: Array = d.get("branches_3", [])
-		for t3_id: String in b3:
-			var td := GameData.get_tier3_def(t3_id)
-			choices.append({
-				"id": t3_id, "name": str(td["name"]),
-				"tags_str": "/".join(target["tags"]),
-				"desc": "%s (HP×%.1f · DPS×%.1f)" % [str(td["desc"]), float(td["hp_mult"]), float(td["dps_mult"])]
-			})
+	var choices := UnitOps.build_evo_choices(target, next_star)
 	if choices.is_empty():
 		pending_evo_uid = -1
 		return
@@ -1230,32 +940,7 @@ func _on_evolution_chosen(choice_id: String) -> void:
 	pending_evo_uid = -1
 	if target.is_empty():
 		return
-	var cur_star := int(target["star"])
-	if cur_star == 1:
-		var cd := GameData.get_unit(choice_id)
-		target["id"] = choice_id
-		target["name"] = str(cd["name"])
-		target["tags"] = cd["tags"]
-		target["skill"] = str(cd["skill"])
-		target["star"] = 2
-		target["xp_next"] = 80
-		target["max_hp"] = int(round(float(target["max_hp"]) * float(cd.get("hp_mult", 2.2))))
-		target["hp"] = target["max_hp"]
-		target["dps"] = int(round(float(target["dps"]) * float(cd.get("dps_mult", 2.2))))
-		target["pop_angle"] = -PI * 0.5
-	else:
-		var td := GameData.get_tier3_def(choice_id)
-		target["name"] = str(td["name"])
-		target["star"] = 3
-		target["xp_next"] = 50
-		target["max_hp"] = int(round(float(target["max_hp"]) * float(td.get("hp_mult", 2.3))))
-		target["hp"] = target["max_hp"]
-		target["dps"] = int(round(float(target["dps"]) * float(td.get("dps_mult", 2.3))))
-		target["crit_chance"] = float(target.get("crit_chance", 0.10)) + float(td.get("crit_bonus", 0.0))
-		target["lifesteal"] = float(target.get("lifesteal", 0.0)) + float(td.get("ls_bonus", 0.0))
-		target["atk_spd"] = float(target.get("atk_spd", 1.0)) + float(td.get("aspd_bonus", 0.0))
-		target["armor"] = int(target.get("armor", 0)) + int(td.get("armor_bonus", 0))
-		target["pop_angle"] = -PI * 0.5
+	UnitOps.apply_evolution(target, choice_id)
 
 	battle_board.rebuild_unit_meshes()
 	battle_board.spawn_merge_effect_at(Vector2(float(target.get("x", 2.0)), float(target.get("z", 0.0))), int(target["star"]), str(target["name"]))
@@ -1621,7 +1306,8 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	battle_board.step_visuals(delta)
-	_step_falling_leaves(delta)
+	if diorama != null:
+		diorama.step_leaves(delta)
 
 	var vp_size := get_viewport().get_visible_rect().size
 	var mpos := get_viewport().get_mouse_position()

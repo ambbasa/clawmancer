@@ -339,35 +339,57 @@ static func _slice_row_frames(sheet: Image, row: int, frame_w: int, frame_h: int
 			frames.append(sub)
 	return frames
 
-static func _try_load_external_anim_images(folder: String, entity_id: String, anim_name: String) -> Array[Image]:
+static func _slice_atlas_row(tex: Texture2D, row: int, frame_w: int, frame_h: int) -> Array[Texture2D]:
+	var frames: Array[Texture2D] = []
+	if tex == null or frame_w <= 0 or frame_h <= 0:
+		return frames
+	var tw := int(tex.get_width())
+	var th := int(tex.get_height())
+	var cols := maxi(1, int(tw / frame_w))
+	var y0 := row * frame_h
+	if y0 + frame_h > th:
+		return frames
+	for c in range(cols):
+		var at := AtlasTexture.new()
+		at.atlas = tex
+		at.region = Rect2(c * frame_w, y0, frame_w, frame_h)
+		at.filter_clip = true
+		frames.append(at)
+	return frames
+
+static func _try_load_external_anim_textures(folder: String, entity_id: String, anim_name: String) -> Array[Texture2D]:
 	var base := "res://assets/%s/%s" % [folder, entity_id]
-	var sheet := _load_external_image(base + "_sheet.png")
-	if sheet != null:
-		var rows := 2 if (sheet.get_height() >= 128 and sheet.get_height() % 2 == 0 and sheet.get_width() >= int(sheet.get_height() / 2)) else 1
-		var fh := int(sheet.get_height() / rows)
-		var fw := fh
-		var target_row := 1 if (anim_name == "attack" and rows >= 2) else 0
-		var sliced := _slice_row_frames(sheet, target_row, fw, fh)
-		if not sliced.is_empty():
-			return sliced
-		if target_row == 1:
-			return _slice_row_frames(sheet, 0, fw, fh)
+	var sheet_path := base + "_sheet.png"
+	if ResourceLoader.exists(sheet_path):
+		var sheet_tex := ResourceLoader.load(sheet_path) as Texture2D
+		if sheet_tex != null:
+			var sh := int(sheet_tex.get_height())
+			var sw := int(sheet_tex.get_width())
+			var rows := 2 if (sh >= 128 and sh % 2 == 0 and sw >= int(sh / 2)) else 1
+			var fh := int(sh / rows)
+			var fw := fh
+			var target_row := 1 if (anim_name == "attack" and rows >= 2) else 0
+			var sliced := _slice_atlas_row(sheet_tex, target_row, fw, fh)
+			if not sliced.is_empty():
+				return sliced
+			if target_row == 1:
+				return _slice_atlas_row(sheet_tex, 0, fw, fh)
 
-	var strip := _load_external_image("%s_%s.png" % [base, anim_name])
-	if strip != null:
-		var fh := strip.get_height()
-		var fw := fh if strip.get_width() >= fh else strip.get_width()
-		var sliced := _slice_row_frames(strip, 0, fw, fh)
-		if not sliced.is_empty():
-			return sliced
+	var strip_path := "%s_%s.png" % [base, anim_name]
+	if ResourceLoader.exists(strip_path):
+		var strip_tex := ResourceLoader.load(strip_path) as Texture2D
+		if strip_tex != null:
+			var fh := int(strip_tex.get_height())
+			var fw := fh if int(strip_tex.get_width()) >= fh else int(strip_tex.get_width())
+			return _slice_atlas_row(strip_tex, 0, fw, fh)
 
-	var single := _load_external_image(base + ".png")
-	if single != null:
-		var fh := single.get_height()
-		var fw := fh if single.get_width() >= fh * 2 else single.get_width()
-		var sliced := _slice_row_frames(single, 0, fw, fh)
-		if not sliced.is_empty():
-			return sliced
+	var single_path := base + ".png"
+	if ResourceLoader.exists(single_path):
+		var single_tex := ResourceLoader.load(single_path) as Texture2D
+		if single_tex != null:
+			var fh := int(single_tex.get_height())
+			var fw := fh if int(single_tex.get_width()) >= fh * 2 else int(single_tex.get_width())
+			return _slice_atlas_row(single_tex, 0, fw, fh)
 	return []
 
 static func _draw_papercraft_hero(img: Image, u: Dictionary, anim_name: String = "idle", frame_idx: int = 0) -> void:
@@ -559,16 +581,13 @@ static func get_unit_anim_frames(unit_id: String, star: int = 1, anim_name: Stri
 	var border_col := Color("#ffe999") if star >= 3 else Color("#f6ecd9")
 	var ink_col := Color("#b8861e") if star >= 3 else Color("#382418")
 
-	var ext_imgs := _try_load_external_anim_images("heroes", unit_id, anim_name)
-	if ext_imgs.is_empty():
+	var ext_texs := _try_load_external_anim_textures("heroes", unit_id, anim_name)
+	if ext_texs.is_empty():
 		var fam := str(GameData.get_unit(unit_id).get("family", ""))
 		if fam != "" and fam != unit_id:
-			ext_imgs = _try_load_external_anim_images("heroes", fam, anim_name)
-	if not ext_imgs.is_empty():
-		for raw_img: Image in ext_imgs:
-			var img := raw_img.duplicate() as Image
-			_draw_star_stickers(img, star)
-			frames.append(ImageTexture.create_from_image(img))
+			ext_texs = _try_load_external_anim_textures("heroes", fam, anim_name)
+	if not ext_texs.is_empty():
+		frames = ext_texs
 	else:
 		var u := GameData.get_unit(unit_id)
 		var count := 2
@@ -593,10 +612,9 @@ static func get_enemy_anim_frames(enemy_type: String, is_boss: bool = false, ani
 	var border_col := Color("#ffd93d") if is_boss else Color("#f4ede0")
 	var ink_col := Color("#23192d")
 
-	var ext_imgs := _try_load_external_anim_images("enemies", eid, anim_name)
-	if not ext_imgs.is_empty():
-		for raw_img: Image in ext_imgs:
-			frames.append(ImageTexture.create_from_image(raw_img))
+	var ext_texs := _try_load_external_anim_textures("enemies", eid, anim_name)
+	if not ext_texs.is_empty():
+		frames = ext_texs
 	else:
 		var count := 2
 		for i in range(count):
@@ -609,9 +627,9 @@ static func get_enemy_anim_frames(enemy_type: String, is_boss: bool = false, ani
 	_anim_cache[key] = frames
 	return frames
 
-static func get_standee_texture(unit_id: String, star: int = 1) -> ImageTexture:
+static func get_standee_texture(unit_id: String, star: int = 1) -> Texture2D:
 	var frames := get_unit_anim_frames(unit_id, star, "idle")
-	return frames[0] as ImageTexture
+	return frames[0]
 
 static func get_box_front_texture(unit_id: String, is_merge: bool = false) -> ImageTexture:
 	var key := "paper_box_%s_%d" % [unit_id, 1 if is_merge else 0]
