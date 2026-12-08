@@ -179,6 +179,13 @@ const JUNK_TYPES: Dictionary = {
 	"rubberduck": {"id": "rubberduck", "name": "종이오리", "mass": 0.85, "friction": 0.85, "stat_text": "공속 +6% · XP +6"},
 }
 
+const CLAW_HEADS: Array[Dictionary] = [
+	{"id": "standard", "name": "표준 3발", "desc": "균형 잡힌 토크 · 단일 박스 정밀 인양"},
+	{"id": "wide", "name": "와이드", "desc": "넓은 집게 폭 · 일반 박스 다중 포획 (토크 -12%)"},
+	{"id": "magnet", "name": "자석", "desc": "희귀·에픽·프리즘 자력 부착 (이동 -18%)"},
+	{"id": "vacuum", "name": "진공", "desc": "가벼운 박스·캡슐 흡입 (무거운 박스 불가)"},
+]
+
 const CLAW_LEVELS: Array[Dictionary] = [
 	{"lv": 1, "torque": 2.15, "kg": 1.05, "cost": 0},
 	{"lv": 2, "torque": 2.75, "kg": 1.35, "cost": 35},

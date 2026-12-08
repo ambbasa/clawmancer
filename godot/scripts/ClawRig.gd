@@ -42,6 +42,9 @@ var has_stopper := false
 var has_damper := false
 var has_swivel := false
 var has_drop_brake := false
+var claw_head_id := "standard"
+var _head_aura: MeshInstance3D
+var _head_aura_mat: StandardMaterial3D
 
 # Live telemetry for AudioSynth
 var current_move_ratio := 0.0
@@ -412,6 +415,18 @@ func _build_claw_assembly() -> void:
 		hub_mi.mesh = hub_mesh
 		hub_mi.material_override = _make_std_mat(Color("#d9a959"), 0.85, 0.0)
 		claw_hub.add_child(hub_mi)
+	_head_aura = MeshInstance3D.new()
+	var am := TorusMesh.new()
+	am.inner_radius = 0.22; am.outer_radius = 0.30; am.rings = 16; am.ring_segments = 8
+	_head_aura.mesh = am
+	_head_aura_mat = StandardMaterial3D.new()
+	_head_aura_mat.albedo_color = Color(0.25, 0.88, 0.85, 0.55)
+	_head_aura_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_head_aura_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_head_aura.material_override = _head_aura_mat
+	_head_aura.position = Vector3(0.0, -0.32, 0.0)
+	_head_aura.visible = false
+	claw_hub.add_child(_head_aura)
 	cabinet_visual.add_child(claw_hub)
 
 	rubber_mat_phys = PhysicsMaterial.new()
@@ -562,6 +577,21 @@ func set_claw_config(cfg: Dictionary) -> void:
 	has_damper = bool(cfg.get("damper", false))
 	has_swivel = bool(cfg.get("swivel", false))
 	has_drop_brake = bool(cfg.get("drop_brake", false))
+	claw_head_id = str(cfg.get("head_id", "standard"))
+	if claw_head_id == "wide":
+		claw_torque *= 0.88
+	elif claw_head_id == "magnet":
+		speed_mult *= 0.82
+	elif claw_head_id == "vacuum":
+		claw_torque *= 0.78
+	for h: HingeJoint3D in hinges:
+		h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(42.0 if claw_head_id == "wide" else 30.0))
+	if _head_aura != null:
+		_head_aura.visible = (claw_head_id == "magnet" or claw_head_id == "vacuum")
+		if claw_head_id == "magnet":
+			_head_aura_mat.albedo_color = Color(0.22, 0.86, 0.88, 0.62)
+		elif claw_head_id == "vacuum":
+			_head_aura_mat.albedo_color = Color(0.98, 0.82, 0.34, 0.62)
 
 	if rubber_mat_phys:
 		rubber_mat_phys.friction = rubber_friction
@@ -1141,6 +1171,7 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 		chute_led_mat.emission = Color("#51cf66") if _chute_led_timer > 0.0 else Color("#103c38")
 
 	_step_prize_effects(delta)
+	_step_claw_head_forces(delta)
 
 	var move_ratio := 0.0
 	var winch_ratio := 0.0
@@ -1264,3 +1295,80 @@ func _sync_cable_and_laser_visuals() -> void:
 			laser_beam.global_position = Vector3(from.x, hit_y + beam_len * 0.5, from.z)
 			laser_beam.scale.y = beam_len
 			laser_dot.global_position = Vector3(from.x, hit_y + 0.02, from.z)
+
+func _step_claw_head_forces(delta: float) -> void:
+	if claw_hub == null or (claw_head_id != "magnet" and claw_head_id != "vacuum"):
+		return
+	var active_pull := (claw_state == "closing" or claw_state == "ascending" or claw_state == "to_chute")
+	if _head_aura != null and _head_aura.visible:
+		_head_aura.rotation.y += delta * (6.5 if active_pull else 1.8)
+	if not active_pull:
+		return
+	var anchor := claw_hub.global_position + Vector3(0.0, -0.38, 0.0)
+	for b: RigidBody3D in prize_boxes:
+		if not is_instance_valid(b) or not b.has_meta("spec"):
+			continue
+		var sp: Dictionary = b.get_meta("spec")
+		var diff := anchor - b.global_position
+		var dist := diff.length()
+		if claw_head_id == "magnet":
+			var rty: String = str(sp.get("rarity", "common"))
+			var is_mag := (rty == "rare" or rty == "epic" or rty == "legendary" or bool(sp.get("is_prism", false)))
+			if is_mag and dist < 0.56 and dist > 0.03:
+				b.sleeping = false
+				b.apply_central_force(diff.normalized() * (24.0 * b.mass))
+		elif claw_head_id == "vacuum":
+			if b.mass <= 1.05 and dist < 0.68 and dist > 0.03:
+				b.sleeping = false
+				b.apply_central_force(diff.normalized() * (22.0 * b.mass))
+
+func spawn_prism_capsule() -> void:
+	var rb := RigidBody3D.new()
+	rb.mass = 0.88
+	rb.continuous_cd = true
+	rb.linear_damp = 0.22
+	rb.angular_damp = 0.45
+	rb.collision_layer = 2
+	rb.collision_mask = 1 | 2 | 4
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.72
+	pm.bounce = 0.25
+	rb.physics_material_override = pm
+	rb.position = Vector3(randf_range(-0.45, 0.25), 2.45, randf_range(-0.35, 0.35))
+	var spec := {"kind": "prism", "shape_type": "capsule", "rarity": "legendary", "is_prism": true, "mass": 0.88, "friction": 0.72}
+	rb.set_meta("spec", spec)
+	rb.set_meta("mat_kind", "capsule")
+
+	var col := CollisionShape3D.new()
+	var sh := SphereShape3D.new()
+	sh.radius = 0.24
+	col.shape = sh
+	rb.add_child(col)
+
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.24; sm.height = 0.48; sm.radial_segments = 12; sm.rings = 8
+	mi.mesh = sm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#f0abfc")
+	mat.emission_enabled = true
+	mat.emission = Color("#d946ef")
+	mat.emission_energy_multiplier = 1.45
+	mat.roughness = 0.25
+	mi.material_override = mat
+	rb.add_child(mi)
+
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.22; tm.outer_radius = 0.27; tm.rings = 14; tm.ring_segments = 6
+	ring.mesh = tm
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color("#fde047")
+	rmat.emission_enabled = true
+	rmat.emission = Color("#facc15")
+	rmat.emission_energy_multiplier = 1.2
+	ring.material_override = rmat
+	rb.add_child(ring)
+
+	boxes_root.add_child(rb)
+	prize_boxes.append(rb)

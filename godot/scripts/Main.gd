@@ -17,6 +17,8 @@ var wave := 1
 var shop_hp := 3
 var coins := 45
 var claw_lv := 1
+var claw_head_id := "standard"
+var prism_pity := 0
 var mods: Array[String] = []
 var relics: Array[String] = []
 var cores: Array[String] = []
@@ -416,6 +418,7 @@ func _setup_nodes() -> void:
 	hud.hub_quest_claim.connect(_on_hub_quest_claim)
 	hud.hub_glory_buy.connect(_on_hub_glory_buy)
 	hud.outcome_continue_pressed.connect(_on_outcome_continue)
+	hud.claw_head_selected.connect(_on_claw_head_selected)
 	add_child(hud)
 
 func _get_claw_torque() -> float:
@@ -436,6 +439,7 @@ func _sync_claw_stats() -> void:
 		"damper": mods.has("damper"),
 		"swivel": mods.has("swivel"),
 		"drop_brake": mods.has("drop_brake"),
+		"head_id": claw_head_id,
 	})
 
 func _create_unit(unit_id: String, star: int = 1) -> Dictionary:
@@ -599,7 +603,27 @@ func _start_emergency_claw() -> void:
 func _on_prize_collected(sp: Dictionary) -> void:
 	if meta != null:
 		meta.record_quest_progress("grab_6", 1)
-	if sp["kind"] == "tag_hazard":
+	if sp["kind"] == "prism":
+		var prism_pool: Array[String] = ["mage", "cavalry", "duelist", "archer"]
+		var ek: String = prism_pool[randi() % prism_pool.size()]
+		var pu := _create_unit(ek, 2)
+		var p_imp := {"id": "prism_aura", "name": "홀로그램 특급 인장", "desc": "모든 스탯 +15%", "lv": 1, "color": "#e879f9"}
+		(pu["imprints"] as Array).append(p_imp)
+		pu["max_hp"] = int(round(float(pu["max_hp"]) * 1.15))
+		pu["hp"] = pu["max_hp"]
+		pu["dps"] = int(round(float(pu["dps"]) * 1.15))
+		coins += 25
+		if bench.size() < 9:
+			bench.append(pu)
+			inspected_uid = int(pu["uid"])
+		else:
+			coins += 40
+		audio.sfx_merge_3star()
+		_add_trauma(0.55)
+		hud.show_caption("★ 프리즘 잭팟! 2성 [%s] + 특급 인장 + 25G 획득!" % str(pu["name"]))
+		_refresh_hud()
+		return
+	elif sp["kind"] == "tag_hazard":
 		audio.sfx_fail()
 		hud.show_caption("⚠️ 검수 태그 획득! 아군 1기 5초 봉인!")
 		if not battle_board.board_units.is_empty():
@@ -620,7 +644,24 @@ func _on_prize_collected(sp: Dictionary) -> void:
 		hud.show_caption("🎁 가챠 캡슐 대박! %s 영입!" % ch["name"])
 	_refresh_hud()
 
+func _on_claw_head_selected(head_id: String) -> void:
+	claw_head_id = head_id
+	_sync_claw_stats()
+	audio.sfx_joystick_click()
+	for hd_def: Dictionary in GameData.CLAW_HEADS:
+		if str(hd_def["id"]) == head_id:
+			hud.show_caption("집게 헤드 변경: [%s] — %s" % [str(hd_def["name"]), str(hd_def["desc"])])
+			break
+	_refresh_hud()
+
 func _on_grab_finished(collected_any: bool) -> void:
+	prism_pity += 1
+	if prism_pity >= 10 or randf() < 0.06:
+		prism_pity = 0
+		claw_rig.spawn_prism_capsule()
+		audio.sfx_merge_3star()
+		_add_trauma(0.45)
+		hud.show_caption("★ 프리즘 피버! 홀로그램 프리즘 캡슐이 통에 투하되었습니다!")
 	if not collected_any:
 		var refund := 10 if cores.has("safety_net") else 3
 		coins += refund
@@ -1635,5 +1676,5 @@ func _refresh_hud() -> void:
 		"bench": bench, "junk_bag": junk_bag,
 		"selected_bench_uid": selected_bench_uid, "selected_junk_idx": selected_junk_idx,
 		"syn_counts": _get_synergy_counts(), "upgrades": ups,
-		"inspected_unit": _find_unit_by_uid(inspected_uid), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag, "meta": meta
+		"inspected_unit": _find_unit_by_uid(inspected_uid), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag, "meta": meta, "claw_head": claw_head_id, "prism_pity": prism_pity
 	})

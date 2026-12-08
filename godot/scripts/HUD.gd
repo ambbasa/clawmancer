@@ -33,6 +33,7 @@ signal hub_essence_fuse()
 signal hub_quest_claim(quest_id: String)
 signal hub_glory_buy(offer_id: String)
 signal outcome_continue_pressed()
+signal claw_head_selected(head_id: String)
 
 const COL_CREAM := Color("#f5ecd9")
 const COL_KRAFT := Color("#e7d7ba")
@@ -53,6 +54,9 @@ var lbl_coin: Label
 var lbl_claw: Label
 var lbl_timer: Label
 var lbl_grabs: Label
+var lbl_prism_pity: Label
+var prism_pity_bar: ProgressBar
+var head_btns: Dictionary = {}
 var lbl_caption: Label
 var lbl_boss: Label
 
@@ -411,6 +415,38 @@ func _build_ui() -> void:
 	_style_btn(btn_skip_claw, COL_TEAL, Color.WHITE)
 	btn_skip_claw.pressed.connect(func(): skip_claw_pressed.emit())
 	claw_box.add_child(btn_skip_claw)
+
+	# 4-Way Swappable Claw Head Selector (Dungeon Clawler-inspired!)
+	claw_box.add_child(_make_ink_label("집게 헤드 교체 (실시간 물리 전환)", COL_INK))
+	var hgrid := GridContainer.new()
+	hgrid.columns = 2
+	hgrid.add_theme_constant_override("h_separation", 4)
+	hgrid.add_theme_constant_override("v_separation", 4)
+	for hd_def: Dictionary in GameData.CLAW_HEADS:
+		var hid: String = str(hd_def["id"])
+		var hb := Button.new()
+		hb.text = str(hd_def["name"])
+		hb.tooltip_text = str(hd_def["desc"])
+		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_btn(hb, COL_GOLD if hid == "standard" else COL_CARD, COL_INK)
+		hb.pressed.connect(func(): claw_head_selected.emit(hid))
+		hgrid.add_child(hb)
+		head_btns[hid] = hb
+	claw_box.add_child(hgrid)
+
+	# 10-Slot Hologram Prism Pity Gauge (Phase 4 Jackpot!)
+	lbl_prism_pity = _make_ink_label("프리즘 천장 게이지: 0 / 10", Color("#86198f"))
+	claw_box.add_child(lbl_prism_pity)
+	prism_pity_bar = ProgressBar.new()
+	prism_pity_bar.max_value = 10.0
+	prism_pity_bar.value = 0.0
+	prism_pity_bar.show_percentage = false
+	prism_pity_bar.custom_minimum_size = Vector2(0, 10)
+	var pbg := StyleBoxFlat.new(); pbg.bg_color = Color("#e3d5bc"); pbg.set_corner_radius_all(4)
+	var pfg := StyleBoxFlat.new(); pfg.bg_color = Color("#d946ef"); pfg.set_corner_radius_all(4)
+	prism_pity_bar.add_theme_stylebox_override("background", pbg)
+	prism_pity_bar.add_theme_stylebox_override("fill", pfg)
+	claw_box.add_child(prism_pity_bar)
 	sv.add_child(claw_box)
 
 	deploy_box = VBoxContainer.new(); deploy_box.visible = false
@@ -796,6 +832,15 @@ func refresh(state: Dictionary) -> void:
 	else:
 		lbl_grabs.text = "스피드 뽑기 진행 중"
 
+	var cur_head: String = str(state.get("claw_head", "standard"))
+	for hid: String in head_btns.keys():
+		var hb: Button = head_btns[hid]
+		_style_btn(hb, COL_GOLD if hid == cur_head else COL_CARD, COL_INK)
+	var ppity := int(state.get("prism_pity", 0))
+	if lbl_prism_pity != null:
+		lbl_prism_pity.text = "프리즘 천장 게이지: %d / 10" % ppity
+	if prism_pity_bar != null:
+		prism_pity_bar.value = float(ppity)
 	var ph: String = state["phase"]
 	var is_claw_ph := (ph == "claw" or ph == "emergency_claw")
 	claw_box.visible = is_claw_ph
