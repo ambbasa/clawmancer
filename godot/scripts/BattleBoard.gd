@@ -878,6 +878,10 @@ func _init_anim_fields(ent: Dictionary, idle_frames: Array[Texture2D], atk_frame
 	ent["hop_y"] = 0.0
 	ent["walk_phase"] = randf() * TAU
 	ent["is_walking"] = false
+	ent["breath_t"] = randf() * TAU
+	ent["hit_pitch"] = 0.0
+	ent["skill_anim_t"] = 0.0
+	ent["cheer_t"] = 0.0
 
 func _trigger_attack_anim(ent: Dictionary, lunge_scale: Vector3 = Vector3(1.22, 0.82, 1.0)) -> void:
 	ent["anim_state"] = "attack"
@@ -894,10 +898,49 @@ func _trigger_attack_lunge(ent: Dictionary, tx: float, tz: float, amt: float = 0
 	ent["lunge_x"] = dir.x * amt
 	ent["lunge_z"] = dir.y * amt
 
+func _trigger_skill_anim(ent: Dictionary) -> void:
+	ent["skill_anim_t"] = 0.44
+	ent["anim_state"] = "attack"
+	ent["anim_t"] = 0.0
+	ent["anim_idx"] = -1
+	ent["flash_t"] = 0.18
+	ent["sq_scale"] = Vector3(0.82, 1.30, 1.0)
+
 func _trigger_hit_react(ent: Dictionary, kb_dir: float) -> void:
-	ent["flash_t"] = 0.115
-	ent["kb_x"] = clampf(float(ent.get("kb_x", 0.0)) + kb_dir * 0.28, -0.48, 0.48)
+	ent["flash_t"] = 0.13
+	ent["kb_x"] = clampf(float(ent.get("kb_x", 0.0)) + kb_dir * 0.30, -0.52, 0.52)
+	ent["hit_pitch"] = 0.48
 	ent["sq_scale"] = Vector3(0.70, 1.32, 1.0)
+
+func spawn_death_collapse_fx(pos_xz: Vector2, tex: Texture2D, scale_val: float = 0.95) -> void:
+	if tex == null:
+		return
+	var root := Node3D.new()
+	root.position = Vector3(pos_xz.x, 0.28, pos_xz.y)
+	var hinge := Node3D.new()
+	var sp := Sprite3D.new()
+	sp.texture = tex
+	sp.pixel_size = 1.08 / maxf(64.0, float(tex.get_height()))
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	sp.shaded = false
+	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sp.position.y = 0.49
+	hinge.add_child(sp)
+	root.add_child(hinge)
+	root.scale = Vector3.ONE * scale_val
+	add_child(root)
+
+	var tw := create_tween()
+	# Pop up slightly, fold flat backward onto cutting mat like a fallen paper cutout, fade out
+	tw.tween_property(root, "position:y", 0.46, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(hinge, "rotation:x", -PI * 0.5, 0.30).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(sp, "modulate", Color(0.58, 0.54, 0.50, 0.92), 0.28)
+	tw.tween_property(root, "position:y", 0.27, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_interval(0.14)
+	tw.tween_property(root, "scale", Vector3(scale_val * 1.15, 0.04, scale_val * 1.15), 0.16)
+	tw.parallel().tween_property(sp, "modulate", Color(0.55, 0.50, 0.45, 0.0), 0.16)
+	tw.tween_callback(func(): root.queue_free())
 
 func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_z: float) -> void:
 	var node: Node3D = ent.get("node")
@@ -907,26 +950,33 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 	var sp: Sprite3D = hinge.get_node("Sprite")
 
 	var state: String = str(ent.get("anim_state", "idle"))
-	var frames: Array = ent.get("attack_frames", []) if state == "attack" else ent.get("idle_frames", [])
-	if not frames.is_empty():
-		var fps := 10.5 if state == "attack" else (6.8 if bool(ent.get("is_walking", false)) else 3.2)
-		ent["anim_t"] = float(ent.get("anim_t", 0.0)) + real_dt * fps
-		var idx := int(floor(float(ent["anim_t"])))
-		if state == "attack" and idx >= frames.size():
+	var idle_frames: Array = ent.get("idle_frames", [])
+	var atk_frames: Array = ent.get("attack_frames", [])
+	var want_tex: Texture2D = null
+	var atk_pitch := 0.0
+	if state == "attack" and not atk_frames.is_empty():
+		ent["anim_t"] = float(ent.get("anim_t", 0.0)) + real_dt
+		var at := float(ent["anim_t"])
+		if at < 0.095:
+			want_tex = atk_frames[0] as Texture2D
+			atk_pitch = 0.22
+		elif at < 0.28:
+			want_tex = atk_frames[mini(1, atk_frames.size() - 1)] as Texture2D
+			atk_pitch = -0.26
+		else:
 			ent["anim_state"] = "idle"
 			ent["anim_t"] = 0.0
-			frames = ent.get("idle_frames", frames)
-			idx = 0
-		else:
-			idx = idx % frames.size()
-		if idx != int(ent.get("anim_idx", -1)):
-			ent["anim_idx"] = idx
-			var cur_tex: Texture2D = frames[idx] as Texture2D
-			sp.texture = cur_tex
-			if hinge.has_meta("sync_sprites"):
-				for s_sp: Sprite3D in hinge.get_meta("sync_sprites"):
-					if is_instance_valid(s_sp):
-						s_sp.texture = cur_tex
+			if not idle_frames.is_empty():
+				want_tex = idle_frames[0] as Texture2D
+	elif not idle_frames.is_empty():
+		# Keep crisp base pose during idle/walk -> 60fps continuous procedural origami physics (zero 2-frame snapping!)
+		want_tex = idle_frames[0] as Texture2D
+	if want_tex != null and sp.texture != want_tex:
+		sp.texture = want_tex
+		if hinge.has_meta("sync_sprites"):
+			for s_sp: Sprite3D in hinge.get_meta("sync_sprites"):
+				if is_instance_valid(s_sp):
+					s_sp.texture = want_tex
 
 	var ft := float(ent.get("flash_t", 0.0))
 	if ft > 0.0:
@@ -943,13 +993,20 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 	else:
 		sp.modulate = Color.WHITE
 
+	# Continuous 60fps origami breathing & floating hover
+	var bt := float(ent.get("breath_t", 0.0)) + real_dt * 3.2
+	ent["breath_t"] = bt
+	var fam_s := str(ent.get("family", ""))
+	var is_hover := (fam_s == "archer" or fam_s == "mage")
+	var breath_y := 1.0 + sin(bt) * 0.042
+	var breath_x := 1.0 - sin(bt) * 0.024
+
 	var sq: Vector3 = ent.get("sq_scale", Vector3.ONE)
 	if sq != Vector3.ONE:
-		sq = sq.lerp(Vector3.ONE, clampf(16.0 * real_dt, 0.0, 1.0))
-		if sq.distance_to(Vector3.ONE) < 0.008:
+		sq = sq.lerp(Vector3.ONE, clampf(15.0 * real_dt, 0.0, 1.0))
+		if sq.distance_to(Vector3.ONE) < 0.006:
 			sq = Vector3.ONE
 		ent["sq_scale"] = sq
-	hinge.scale = sq
 
 	var kbx := float(ent.get("kb_x", 0.0))
 	if absf(kbx) > 0.001:
@@ -957,24 +1014,58 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 		if absf(kbx) < 0.004:
 			kbx = 0.0
 		ent["kb_x"] = kbx
-	# Grounded papercraft miniature walking gait (left-right stride rock + tiny heel-toe bob + hip pivot!)
+
+	var hpitch := float(ent.get("hit_pitch", 0.0))
+	if absf(hpitch) > 0.002:
+		hpitch = lerpf(hpitch, 0.0, clampf(13.0 * real_dt, 0.0, 1.0))
+		ent["hit_pitch"] = hpitch
+
+	# Skill Cast 360-degree origami leap-twirl & Victory Cheer hop
+	var skill_y := 0.0
+	var skill_yaw := 0.0
+	var sk_t := float(ent.get("skill_anim_t", 0.0))
+	if sk_t > 0.0:
+		sk_t = maxf(0.0, sk_t - real_dt)
+		ent["skill_anim_t"] = sk_t
+		var prog := 1.0 - (sk_t / 0.44)
+		skill_y = sin(prog * PI) * 0.36
+		skill_yaw = prog * TAU
+
+	var cheer_y := 0.0
+	var cheer_yaw := 0.0
+	var ch_t := float(ent.get("cheer_t", 0.0))
+	if ch_t > 0.0:
+		ch_t = maxf(0.0, ch_t - real_dt)
+		ent["cheer_t"] = ch_t
+		var cp := 1.0 - (ch_t / 0.55)
+		cheer_y = absf(sin(cp * PI * 2.0)) * 0.24
+		cheer_yaw = cp * TAU
+
+	# Smooth 60fps miniature hop-walk gait + idle sway + sealed shiver
 	var walking := bool(ent.get("is_walking", false))
-	var w_bob := 0.0
+	var w_bob := (0.06 + sin(bt * 1.15) * 0.032) if is_hover else 0.0
+	var walk_sq := Vector3.ONE
 	if walking:
 		var wp := float(ent.get("walk_phase", 0.0))
-		w_bob = absf(sin(wp)) * 0.026
-		var target_roll := sin(wp) * 0.14
-		var target_yaw := sin(wp) * 0.11
-		var target_pitch := -0.055 + cos(wp * 2.0) * 0.025
-		hinge.rotation.z = lerpf(hinge.rotation.z, target_roll, clampf(16.0 * real_dt, 0.0, 1.0))
-		hinge.rotation.y = lerpf(hinge.rotation.y, target_yaw, clampf(14.0 * real_dt, 0.0, 1.0))
+		var s_abs := absf(sin(wp))
+		w_bob += pow(s_abs, 0.78) * 0.115
+		walk_sq = Vector3(1.0 - (s_abs - 0.5) * 0.10, 1.0 + (s_abs - 0.5) * 0.14, 1.0)
+		var target_roll := sin(wp) * 0.18
+		var target_yaw := sin(wp) * 0.13 + skill_yaw + cheer_yaw
+		var target_pitch := -0.14 + cos(wp * 2.0) * 0.04 + hpitch + atk_pitch
+		hinge.rotation.z = lerpf(hinge.rotation.z, target_roll, clampf(18.0 * real_dt, 0.0, 1.0))
+		hinge.rotation.y = target_yaw if (sk_t > 0.0 or ch_t > 0.0) else lerpf(hinge.rotation.y, target_yaw, clampf(16.0 * real_dt, 0.0, 1.0))
 		if float(ent.get("pop_angle", 0.0)) > -0.05:
-			hinge.rotation.x = lerpf(hinge.rotation.x, target_pitch, clampf(12.0 * real_dt, 0.0, 1.0))
+			hinge.rotation.x = lerpf(hinge.rotation.x, target_pitch, clampf(16.0 * real_dt, 0.0, 1.0))
 	else:
-		hinge.rotation.z = lerpf(hinge.rotation.z, 0.0, clampf(11.0 * real_dt, 0.0, 1.0))
-		hinge.rotation.y = lerpf(hinge.rotation.y, 0.0, clampf(11.0 * real_dt, 0.0, 1.0))
-		if float(ent.get("pop_angle", 0.0)) > -0.05 and float(ent.get("sealed_t", 0.0)) <= 0.0:
-			hinge.rotation.x = lerpf(hinge.rotation.x, 0.0, clampf(11.0 * real_dt, 0.0, 1.0))
+		var sealed := float(ent.get("sealed_t", 0.0)) > 0.0
+		var sway_z := (sin(bt * 11.0) * 0.08) if sealed else (sin(bt * 0.7) * 0.035)
+		hinge.rotation.z = lerpf(hinge.rotation.z, sway_z, clampf(14.0 * real_dt, 0.0, 1.0))
+		hinge.rotation.y = (skill_yaw + cheer_yaw) if (sk_t > 0.0 or ch_t > 0.0) else lerpf(hinge.rotation.y, 0.0, clampf(12.0 * real_dt, 0.0, 1.0))
+		if float(ent.get("pop_angle", 0.0)) > -0.05 and not sealed:
+			hinge.rotation.x = lerpf(hinge.rotation.x, hpitch + atk_pitch, clampf(15.0 * real_dt, 0.0, 1.0))
+	hinge.scale = Vector3(sq.x * breath_x * walk_sq.x, sq.y * breath_y * walk_sq.y, sq.z)
+	w_bob += skill_y + cheer_y
 
 	var lx := float(ent.get("lunge_x", 0.0))
 	var lz := float(ent.get("lunge_z", 0.0))
@@ -1296,6 +1387,9 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		_tell_marker.visible = false
 		_lane_tell_strip.visible = false
 		return_units_home()
+		for vu: Dictionary in board_units:
+			if int(vu["hp"]) > 0:
+				vu["cheer_t"] = 0.55
 		wave_cleared.emit(not boss.is_empty())
 
 func _compute_synergy_mods(syn: Dictionary) -> Dictionary:
@@ -1456,6 +1550,7 @@ func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary
 			var cdr_m := (0.75 if syn.get("성광", 0) >= 3 else (0.86 if syn.get("성광", 0) >= 2 else 1.0)) * (1.0 - float(u.get("cdr", 0.0))) * (0.82 if _has_imprint(u, "swift_cast") else 1.0)
 			u["skill_t"] = maxf(0.9, float(u["cd"]) * cdr_m)
 			var upos := Vector3(float(u["x"]), 0.34, float(u["z"]))
+			_trigger_skill_anim(u)
 			match u["skill"]:
 				"shield":
 					var sh_amt := 90 * int(u["star"])
@@ -1520,6 +1615,9 @@ func _step_enemies(dt: float, alive: Array[Dictionary], targets: Array[Dictionar
 			spawn_ring_fx(Vector3(dpos.x, 0.30, dpos.z), Color(1.0, 0.86, 0.32, 0.8), 0.3, 1.4, 0.28, 0.1)
 			feedback_requested.emit("small", dpos, "enemy_die")
 			if is_instance_valid(e.get("node")):
+				var ef: Array = e.get("idle_frames", [])
+				if not ef.is_empty():
+					spawn_death_collapse_fx(Vector2(float(e["x"]), float(e["z"])), ef[0] as Texture2D, float(e["node"].scale.x))
 				e["node"].queue_free()
 			enemies.remove_at(i)
 			coins_earned.emit(2)
@@ -1802,5 +1900,8 @@ func _damage_unit(u: Dictionary, dmg: int) -> void:
 		spawn_damage_popup(pos, "-%d" % rem, Color("#ff6b6b"), rem >= 30)
 		feedback_requested.emit("small", pos, "hit")
 	if int(u["hp"]) <= 0 and is_instance_valid(u.get("node")):
+		var h_frames: Array = u.get("idle_frames", [])
+		if not h_frames.is_empty():
+			spawn_death_collapse_fx(Vector2(float(u["x"]), float(u["z"])), h_frames[0] as Texture2D, float(u["node"].scale.x))
 		spawn_particle_burst(pos, 10, Color("#f6efe2"), Color("#ff6b6b"), 1.0, 2.2, 1.4, 2.8, 0.45)
 		u["node"].visible = false
