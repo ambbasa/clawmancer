@@ -402,25 +402,28 @@ func _build_bin_specs() -> Array[Dictionary]:
 		var jd: Dictionary = GameData.JUNK_TYPES[jk]
 		specs.append({"kind": "junk", "shape_type": "junk", "junk_id": jk, "mass": jd["mass"], "friction": jd["friction"], "layer_group": 0})
 
+	# Rare Boxes: semi-coated paper wrap (heavier 1.08kg, moderately slippery 0.44)
 	var rare_n := (7 if wave <= 2 else 8) if cores.has("magnet_coil") else (5 if wave <= 2 else 6)
 	for _i in range(rare_n):
 		var u: Dictionary = rares[randi() % rares.size()]
-		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "rare", "mass": 0.95, "friction": 0.48, "is_merge": false, "layer_group": 0})
+		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "rare", "mass": 1.08, "friction": 0.44, "is_merge": false, "layer_group": 0})
 
+	# Epic Boxes: glossy vinyl shrink-wrap (heavy 1.36kg, very slippery 0.25 -> rewards rubber/VR2/L-hook mods!)
 	for _i in range(3):
 		var u: Dictionary = epics[randi() % epics.size()]
-		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "epic", "mass": 1.05, "friction": 0.46, "is_merge": false, "layer_group": 1})
+		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "epic", "mass": 1.36, "friction": 0.25, "is_merge": false, "layer_group": 1})
 
+	# Faceted Origami Paper Gacha Balls
 	var cap_n := 4 if wave <= 2 else 5
 	for i in range(cap_n):
 		var rty := "legendary" if (i == 0 and wave >= 4) else ("epic" if i == 0 else "rare")
-		specs.append({"kind": "capsule", "shape_type": "capsule", "rarity": rty, "mass": 1.15 if rty == "legendary" else 0.95, "friction": 0.26, "layer_group": 1})
+		specs.append({"kind": "capsule", "shape_type": "capsule", "rarity": rty, "mass": 1.20 if rty == "legendary" else 0.96, "friction": 0.26, "layer_group": 1})
 
-	# Middle & Upper Layers (layer_group = 1..2): 14-16 Plushies (packed arcade claw bin!)
-	var plush_n := 14 if wave <= 2 else 16
-	for pi in range(plush_n):
+	# Common Boxes: raw kraft cardboard (light 0.78kg, high matte friction 0.76 -> easy & satisfying to grab!)
+	var common_n := 14 if wave <= 2 else 16
+	for pi in range(common_n):
 		var u: Dictionary = commons[randi() % commons.size()]
-		specs.append({"kind": "unit", "shape_type": "plush", "unit_id": u["id"], "rarity": "common", "mass": 0.78, "friction": 0.82, "is_merge": false, "layer_group": 1 if pi < 7 else 2})
+		specs.append({"kind": "unit", "shape_type": "box", "unit_id": u["id"], "rarity": "common", "mass": 0.78, "friction": 0.76, "is_merge": false, "layer_group": 1 if pi < 7 else 2})
 
 	return specs
 
@@ -475,7 +478,7 @@ func _on_prize_collected(sp: Dictionary) -> void:
 	elif sp["kind"] == "unit":
 		_add_to_bench(sp["unit_id"], 1)
 		audio.sfx_chute_melody()
-		var kind_lbl := "봉제인형" if sp.get("shape_type") == "plush" else "피규어 박스"
+		var kind_lbl := "비닐 포장 에픽 박스" if str(sp.get("rarity", "")) == "epic" else ("코팅 레어 박스" if str(sp.get("rarity", "")) == "rare" else "골판지 박스")
 		hud.show_caption("📦 %s %s 회수!" % [GameData.get_unit(sp["unit_id"])["name"], kind_lbl])
 	elif sp["kind"] == "capsule":
 		var ch: Dictionary = GameData.UNITS[randi() % GameData.UNITS.size()]

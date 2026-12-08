@@ -731,3 +731,38 @@ static func get_prop_texture(prop_name: String) -> Texture2D:
 		tex = ResourceLoader.load(path) as Texture2D
 	_cache[key] = tex
 	return tex
+
+static func get_claw_asset(asset_name: String) -> Texture2D:
+	var key := "claw_asset_%s" % asset_name
+	if _cache.has(key):
+		return _cache[key]
+	var path := "res://assets/claw/%s.png" % asset_name
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = ResourceLoader.load(path) as Texture2D
+	_cache[key] = tex
+	return tex
+
+static func get_vinyl_wrap_texture() -> ImageTexture:
+	var key := "tex_vinyl_wrap"
+	if _cache.has(key):
+		return _cache[key]
+	var w := 128
+	var h := 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		for x in range(w):
+			# Diagonal glossy cellophane shrink-wrap reflection streaks + crease lines!
+			var d1 := absf(float((x + y) % 64) - 24.0)
+			var d2 := absf(float((x + y) % 64) - 34.0)
+			var alpha := 0.14
+			if d1 < 5.0:
+				alpha = 0.46 * (1.0 - d1 / 5.0) + 0.14
+			elif d2 < 2.2:
+				alpha = 0.34 * (1.0 - d2 / 2.2) + 0.14
+			if x < 3 or x >= w - 3 or y < 3 or y >= h - 3:
+				alpha = maxf(alpha, 0.38)
+			img.set_pixel(x, y, Color(0.92, 0.98, 1.0, clampf(alpha, 0.0, 0.65)))
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex

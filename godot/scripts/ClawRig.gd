@@ -117,8 +117,9 @@ func _build_cabinet() -> void:
 	cabinet_visual = Node3D.new()
 	add_child(cabinet_visual)
 
-	var wood_mat := _make_std_mat(Color.WHITE, 0.90)
-	wood_mat.albedo_texture = PixelHeroArt.get_kraft_cardboard_texture(Color("#c49664"))
+	var frame_tex := PixelHeroArt.get_claw_asset("cabinet_frame")
+	var wood_mat := _make_std_mat(Color.WHITE, 0.94)
+	wood_mat.albedo_texture = frame_tex if frame_tex != null else PixelHeroArt.get_kraft_cardboard_texture(Color("#c49664"))
 	wood_mat.uv1_triplanar = true
 	var floor_mat := _make_std_mat(Color.WHITE, 0.94)
 	floor_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#efe5d0"))
@@ -201,6 +202,31 @@ func _build_cabinet() -> void:
 	ftape.material_override = tape_mat
 	ftape.position = Vector3(0.0, BIN_H - 0.02, BIN_D * 0.5)
 	cabinet_visual.add_child(ftape)
+
+	# Handcrafted Papercraft Top Marquee Awning Header (cabinet_marquee.png)
+	var mq_tex := PixelHeroArt.get_claw_asset("cabinet_marquee")
+	if mq_tex != null:
+		var mq_sp := Sprite3D.new()
+		mq_sp.texture = mq_tex
+		mq_sp.pixel_size = (BIN_W + 0.24) / maxf(128.0, float(mq_tex.get_width()))
+		mq_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		mq_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		mq_sp.shaded = false
+		mq_sp.position = Vector3(0.0, BIN_H + 0.36, BIN_D * 0.5 + 0.05)
+		cabinet_visual.add_child(mq_sp)
+
+	# Handcrafted Papercraft Front Arcade Console Skirt (cabinet_console.png)
+	var con_tex := PixelHeroArt.get_claw_asset("cabinet_console")
+	if con_tex != null:
+		var con_sp := Sprite3D.new()
+		con_sp.texture = con_tex
+		con_sp.pixel_size = (BIN_W + 0.14) / maxf(128.0, float(con_tex.get_width()))
+		con_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		con_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		con_sp.shaded = false
+		con_sp.position = Vector3(0.0, -0.45, BIN_D * 0.5 + 0.12)
+		con_sp.rotation.x = deg_to_rad(-18.0)
+		cabinet_visual.add_child(con_sp)
 
 	# Ceiling LED Strips & Overhead Shadow SpotLight (depth perception clue!)
 	for sz in [-1.0, 1.0]:
@@ -379,7 +405,7 @@ func _build_claw_assembly() -> void:
 	rubber_mat_phys.rough = true
 	rubber_mat_phys.bounce = 0.03
 
-	var metal_mat := _make_std_mat(Color("#e8dfd2"), 0.30, 0.58)
+	var metal_mat := _make_std_mat(Color("#e0b25c"), 0.45, 0.35)
 	stock_tip_mat = _make_std_mat(Color("#9aa3b2"), 0.32, 0.65)
 	rubber_tip_mat = _make_std_mat(Color("#ff595e"), 0.90, 0.0)
 	var hook_vis_mat := _make_std_mat(Color("#ffd166"), 0.25, 0.75)
@@ -790,11 +816,14 @@ func _build_plush_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 		vis_root.add_child(tmi)
 
 func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
-	var size := Vector3(0.36, 0.44, 0.22)
+	var rarity := str(sp.get("rarity", "common"))
+	var size := Vector3(0.35, 0.42, 0.22)
 	if sp["kind"] == "tag_hazard":
 		size = Vector3(0.34, 0.34, 0.24)
-	elif str(sp.get("rarity", "rare")) == "epic":
-		size = Vector3(0.40, 0.48, 0.24)
+	elif rarity == "epic":
+		size = Vector3(0.41, 0.49, 0.25)
+	elif rarity == "rare":
+		size = Vector3(0.38, 0.45, 0.23)
 
 	# Eccentric Center of Mass so off-center grips tilt realistically!
 	rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
@@ -812,18 +841,20 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	mi.mesh = bm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
+	var kraft_tex := PixelHeroArt.get_claw_asset("box_side_kraft")
 	var body_mat := StandardMaterial3D.new()
-	body_mat.roughness = 0.76
+	body_mat.roughness = 0.94
 	body_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	body_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	if kraft_tex != null:
+		body_mat.albedo_texture = kraft_tex
 
 	var front_tex: Texture2D
 	if sp["kind"] == "tag_hazard":
-		body_mat.albedo_color = Color("#c92a2a")
+		body_mat.albedo_color = Color("#d94e4e")
 		front_tex = PixelHeroArt.get_special_box_texture("hazard", "#c92a2a", "#ffd93d")
 	else:
-		var ud := GameData.get_unit(str(sp["unit_id"]))
-		body_mat.albedo_color = Color(ud["pal"]["cape"])
+		body_mat.albedo_color = Color("#e3d6f5") if rarity == "epic" else (Color("#d2ecf5") if rarity == "rare" else Color.WHITE)
 		front_tex = PixelHeroArt.get_box_front_texture(str(sp["unit_id"]), bool(sp.get("is_merge", false)))
 
 	mi.material_override = body_mat
@@ -831,7 +862,7 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 
 	var win_mat := StandardMaterial3D.new()
 	win_mat.albedo_texture = front_tex
-	win_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	win_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	win_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var qm := QuadMesh.new()
 	qm.size = Vector2(size.x * 0.88, size.y * 0.88)
@@ -851,42 +882,55 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	back_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rb.add_child(back_quad)
 
+	# Slippery Glossy Vinyl Shrink-Wrap Layer on Rare & Epic Boxes!
+	if sp["kind"] != "tag_hazard" and (rarity == "epic" or rarity == "rare"):
+		var wrap := MeshInstance3D.new()
+		var wbm := BoxMesh.new()
+		wbm.size = size + Vector3(0.014, 0.014, 0.014)
+		wrap.mesh = wbm
+		var wmat := StandardMaterial3D.new()
+		wmat.albedo_texture = PixelHeroArt.get_vinyl_wrap_texture()
+		wmat.albedo_color = Color(0.95, 0.90, 1.0, 0.85) if rarity == "epic" else Color(0.88, 0.98, 1.0, 0.48)
+		wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		wmat.roughness = 0.08 if rarity == "epic" else 0.22
+		wmat.metallic = 0.05
+		wmat.clearcoat_enabled = true
+		wmat.clearcoat = 0.90 if rarity == "epic" else 0.45
+		wrap.material_override = wmat
+		wrap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rb.add_child(wrap)
+
 func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
-	var r := 0.20
+	var r := 0.21
 	var col := CollisionShape3D.new()
 	var sh := SphereShape3D.new()
 	sh.radius = r
 	col.shape = sh
 	rb.add_child(col)
 
-	var top_mat := _make_std_mat(Color("#e8f6ff"), 0.25, 0.05, 0.72)
-	var bot_col := Color("#f59f00") if sp.get("rarity") == "legendary" else Color("#7b4bb7")
-	var bot_mat := _make_std_mat(bot_col, 0.35, 0.1)
-	var ring_mat := _make_std_mat(Color("#ffd93d"), 0.3, 0.2)
-
+	# Low-poly faceted origami gacha ball with handcrafted papercraft texture
+	var cap_tex := PixelHeroArt.get_claw_asset("capsule_card")
+	var top_mat := _make_std_mat(Color("#ffe6a8") if sp.get("rarity") == "legendary" else Color("#d9f2ee"), 0.88, 0.0)
+	if cap_tex != null:
+		top_mat.albedo_texture = cap_tex
 	var top_mi := MeshInstance3D.new()
 	var top_sm := SphereMesh.new()
 	top_sm.radius = r
 	top_sm.height = r * 2.0
+	top_sm.radial_segments = 10
+	top_sm.rings = 6
 	top_mi.mesh = top_sm
 	top_mi.material_override = top_mat
 	top_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	rb.add_child(top_mi)
 
-	var bot_mi := MeshInstance3D.new()
-	var bot_cm := CylinderMesh.new()
-	bot_cm.top_radius = r * 0.99
-	bot_cm.bottom_radius = r * 0.72
-	bot_cm.height = r * 0.92
-	bot_mi.mesh = bot_cm
-	bot_mi.material_override = bot_mat
-	bot_mi.position = Vector3(0, -r * 0.44, 0)
-	rb.add_child(bot_mi)
-
+	var ring_mat := _make_std_mat(Color("#f4b942"), 0.72, 0.1)
 	var ring_mi := MeshInstance3D.new()
 	var rm := TorusMesh.new()
-	rm.inner_radius = r * 0.92
-	rm.outer_radius = r * 1.03
+	rm.inner_radius = r * 0.90
+	rm.outer_radius = r * 1.04
+	rm.rings = 10
+	rm.ring_segments = 6
 	ring_mi.mesh = rm
 	ring_mi.material_override = ring_mat
 	rb.add_child(ring_mi)
@@ -910,47 +954,22 @@ func _build_junk_prize(rb: RigidBody3D, junk_id: String) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		rb.add_child(mi)
 	elif junk_id == "rubberduck":
-		var body_col := CollisionShape3D.new()
-		var body_sh := SphereShape3D.new()
-		body_sh.radius = 0.16
-		body_col.shape = body_sh
-		rb.add_child(body_col)
-
-		var duck_mat := _make_std_mat(Color("#ffd43b"), 0.65, 0.0)
-		var beak_mat := _make_std_mat(Color("#ff6b2b"), 0.55, 0.0)
-
-		var body_mi := MeshInstance3D.new()
-		var body_sm := SphereMesh.new()
-		body_sm.radius = 0.16
-		body_sm.height = 0.28
-		body_mi.mesh = body_sm
-		body_mi.material_override = duck_mat
-		body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		rb.add_child(body_mi)
-
-		var head_col := CollisionShape3D.new()
-		var head_sh := SphereShape3D.new()
-		head_sh.radius = 0.105
-		head_col.shape = head_sh
-		head_col.position = Vector3(0.0, 0.17, 0.08)
-		rb.add_child(head_col)
-
-		var head_mi := MeshInstance3D.new()
-		var head_sm := SphereMesh.new()
-		head_sm.radius = 0.105
-		head_sm.height = 0.21
-		head_mi.mesh = head_sm
-		head_mi.material_override = duck_mat
-		head_mi.position = head_col.position
-		rb.add_child(head_mi)
-
-		var beak_mi := MeshInstance3D.new()
-		var beak_bm := BoxMesh.new()
-		beak_bm.size = Vector3(0.08, 0.04, 0.09)
-		beak_mi.mesh = beak_bm
-		beak_mi.material_override = beak_mat
-		beak_mi.position = Vector3(0.0, 0.16, 0.19)
-		rb.add_child(beak_mi)
+		var col := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = Vector3(0.30, 0.30, 0.22)
+		col.shape = sh
+		rb.add_child(col)
+		var dtex := PixelHeroArt.get_claw_asset("duck_card")
+		var dmat := _make_std_mat(Color.WHITE, 0.92, 0.0)
+		if dtex != null:
+			dmat.albedo_texture = dtex
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = sh.size
+		mi.mesh = bm
+		mi.material_override = dmat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		rb.add_child(mi)
 	else: # rock
 		var rock_mat := _make_std_mat(Color("#5c5566"), 0.92, 0.05)
 		for rot in [Vector3.ZERO, Vector3(0.55, 0.72, 0.45)]:
