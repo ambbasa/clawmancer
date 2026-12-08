@@ -521,7 +521,7 @@ func spawn_merge_effect_at(pos_xz: Vector2, star: int, unit_name: String) -> voi
 		spawn_damage_popup(Vector3(cx, 0.55, cz), "★★ %s 전개도 완성!" % unit_name, Color("#ffe66d"), true)
 		feedback_requested.emit("medium", pos, "merge2")
 
-func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1) -> Node3D:
+func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1, unit_id: String = "", tier3_id: String = "") -> Node3D:
 	var root := Node3D.new()
 
 	# Soft ambient contact shadow
@@ -591,6 +591,45 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 	back_sp.position = Vector3(0.0, 0.49, -0.024)
 	back_sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hinge.add_child(back_sp)
+
+	# Modular 2★ Fold-Merge (덧접기) Origami Attachment Layer
+	if star_tier >= 2 and unit_id != "" and not PixelHeroArt.is_evo2_morph(unit_id):
+		var e2_tex := PixelHeroArt.get_evo2_part_texture(unit_id)
+		var e2_cfg := PixelHeroArt.get_evo2_layer_config(unit_id)
+		if e2_tex != null and not e2_cfg.is_empty():
+			var e2_sp := Sprite3D.new()
+			e2_sp.name = "Evo2Part"
+			e2_sp.texture = e2_tex
+			var e2_sc := float(e2_cfg.get("sc", 0.85))
+			e2_sp.pixel_size = (1.08 * e2_sc) / maxf(64.0, float(e2_tex.get_height()))
+			e2_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			e2_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+			e2_sp.shaded = false
+			e2_sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+			e2_sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			e2_sp.position = Vector3(float(e2_cfg.get("ox", 0.0)), float(e2_cfg.get("oy", 0.52)), float(e2_cfg.get("z", -0.018)))
+			hinge.add_child(e2_sp)
+			hinge.set_meta("evo2_spin", float(e2_cfg.get("spin", 0.0)))
+
+	# Modular 3★ Master Foil Fold-Merge Back-Halo Layer
+	if star_tier >= 3:
+		var h_info := PixelHeroArt.get_evo3_halo_info(tier3_id, unit_id)
+		var h_tex: Texture2D = h_info.get("tex") as Texture2D
+		if h_tex != null:
+			var h_sp := Sprite3D.new()
+			h_sp.name = "Evo3Halo"
+			h_sp.texture = h_tex
+			var h_sc := float(h_info.get("sc", 1.30))
+			h_sp.pixel_size = (1.08 * h_sc) / maxf(64.0, float(h_tex.get_height()))
+			h_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			h_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+			h_sp.shaded = false
+			h_sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+			h_sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			h_sp.position = Vector3(0.0, float(h_info.get("oy", 0.56)), -0.044)
+			hinge.add_child(h_sp)
+			hinge.set_meta("evo3_spin", float(h_info.get("spin", 0.0)))
+
 	root.add_child(hinge)
 	root.scale = Vector3.ONE * scale_val
 	return root
@@ -709,6 +748,18 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 		lz = lerpf(lz, 0.0, clampf(15.0 * real_dt, 0.0, 1.0))
 		ent["lunge_x"] = lx
 		ent["lunge_z"] = lz
+	if hinge.has_node("Evo2Part"):
+		var e2_node: Sprite3D = hinge.get_node("Evo2Part") as Sprite3D
+		var e2_spin := float(hinge.get_meta("evo2_spin", 0.0))
+		if e2_spin != 0.0:
+			e2_node.rotation.z -= e2_spin * real_dt
+	if hinge.has_node("Evo3Halo"):
+		var h_node: Sprite3D = hinge.get_node("Evo3Halo") as Sprite3D
+		var h_spin := float(hinge.get_meta("evo3_spin", 0.0))
+		if h_spin != 0.0:
+			h_node.rotation.z -= h_spin * real_dt
+		var h_pulse := 1.0 + sin(float(ent.get("anim_t", 0.0)) * 0.9) * 0.045
+		h_node.scale = Vector3.ONE * h_pulse
 	node.position.x = base_x + kbx + lx
 	node.position.z = base_z + lz
 	node.position.y = 0.27 + w_bob
@@ -718,16 +769,17 @@ func rebuild_unit_meshes() -> void:
 	var alive_nodes: Dictionary = {}
 	for u: Dictionary in board_units:
 		var nd: Node3D = u.get("node")
-		var key := "%s_%d" % [str(u["id"]), int(u["star"])]
+		var t3_id := str(u.get("tier3_id", ""))
+		var key := "%s_%d_%s" % [str(u["id"]), int(u["star"]), t3_id]
 		if is_instance_valid(nd) and str(u.get("_mesh_key", "")) == key:
 			alive_nodes[nd.get_instance_id()] = true
 			continue
 		if is_instance_valid(nd):
 			nd.queue_free()
 		var sc := 1.22 if int(u["star"]) == 3 else (1.06 if int(u["star"]) == 2 else 0.90)
-		var idle_f := PixelHeroArt.get_unit_anim_frames(u["id"], int(u["star"]), "idle")
-		var atk_f := PixelHeroArt.get_unit_anim_frames(u["id"], int(u["star"]), "attack")
-		var node := create_standee_node(idle_f[0], sc, int(u["star"]))
+		var idle_f := PixelHeroArt.get_unit_anim_frames(str(u["id"]), int(u["star"]), "idle")
+		var atk_f := PixelHeroArt.get_unit_anim_frames(str(u["id"]), int(u["star"]), "attack")
+		var node := create_standee_node(idle_f[0], sc, int(u["star"]), str(u["id"]), t3_id)
 		var hx := float(u.get("home_x", u.get("x", 2.0)))
 		var hz := float(u.get("home_z", u.get("z", 0.0)))
 		u["x"] = hx; u["z"] = hz

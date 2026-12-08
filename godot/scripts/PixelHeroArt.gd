@@ -572,6 +572,110 @@ static func _draw_papercraft_enemy(img: Image, enemy_type: String, is_boss: bool
 		"collector":
 			_fill_tri(img, Vector2(64 + lunge, 14 + bob), Vector2(44 + lunge, 44 + bob), Vector2(84 + lunge, 44 + bob), Color("#cbd5e1"))
 
+
+# ============================================================================
+# 2B. LIVING ORIGAMI FOLD-MERGE (덧접기) 2★/3★ MODULAR LAYER DEFINITIONS
+# ============================================================================
+
+const EVO2_LAYER_CONFIG: Dictionary = {
+	"paladin":       {"mode": "attach", "ox": 0.16,  "oy": 0.48, "z": 0.022,  "sc": 0.64, "spin": 0.0},
+	"berserker":     {"mode": "attach", "ox": 0.02,  "oy": 0.72, "z": 0.020,  "sc": 0.68, "spin": 0.0},
+	"marksman":      {"mode": "morph",  "ox": 0.0,   "oy": 0.50, "z": 0.0,    "sc": 1.00, "spin": 0.0},
+	"trapper":       {"mode": "morph",  "ox": 0.0,   "oy": 0.52, "z": 0.0,    "sc": 1.02, "spin": 0.0},
+	"dragoon":       {"mode": "attach", "ox": -0.08, "oy": 0.68, "z": -0.018, "sc": 0.86, "spin": 0.0},
+	"sentinel":      {"mode": "attach", "ox": 0.0,   "oy": 0.50, "z": -0.018, "sc": 1.04, "spin": 0.0},
+	"pyromancer":    {"mode": "attach", "ox": 0.0,   "oy": 0.68, "z": -0.018, "sc": 0.84, "spin": 0.0},
+	"necromancer":   {"mode": "attach", "ox": 0.0,   "oy": 0.64, "z": -0.018, "sc": 0.88, "spin": 0.0},
+	"lancer_knight": {"mode": "morph",  "ox": 0.0,   "oy": 0.50, "z": 0.0,    "sc": 1.04, "spin": 0.0},
+	"clockwork":     {"mode": "morph",  "ox": 0.0,   "oy": 0.48, "z": 0.0,    "sc": 1.04, "spin": 0.0},
+	"assassin":      {"mode": "attach", "ox": -0.14, "oy": 0.54, "z": -0.018, "sc": 0.86, "spin": 0.0},
+	"blademaster":   {"mode": "attach", "ox": -0.02, "oy": 0.54, "z": -0.018, "sc": 0.96, "spin": 1.75},
+}
+
+const EVO3_HALO_MAP: Dictionary = {
+	"seraph_guard":    {"halo": "foil_seraph",      "spin": 0.0,  "sc": 1.32, "oy": 0.56},
+	"veil_judge":      {"halo": "foil_seraph",      "spin": 0.0,  "sc": 1.28, "oy": 0.56},
+	"blood_warlord":   {"halo": "foil_crimson",     "spin": 0.0,  "sc": 1.30, "oy": 0.58},
+	"doom_reaver":     {"halo": "foil_crimson",     "spin": 0.0,  "sc": 1.32, "oy": 0.58},
+	"sniper_lord":     {"halo": "foil_frost",       "spin": 0.0,  "sc": 1.26, "oy": 0.54},
+	"star_archer":     {"halo": "foil_solar",       "spin": 0.45, "sc": 1.24, "oy": 0.54},
+	"frost_ranger":    {"halo": "foil_frost",       "spin": 0.0,  "sc": 1.30, "oy": 0.54},
+	"tempest_hunter":  {"halo": "foil_clockwork",   "spin": 0.65, "sc": 1.26, "oy": 0.54},
+	"sky_dragoon":     {"halo": "foil_pegasus",     "spin": 0.0,  "sc": 1.34, "oy": 0.58},
+	"inferno_lancer":  {"halo": "foil_crimson",     "spin": 0.0,  "sc": 1.30, "oy": 0.58},
+	"glacier_warden":  {"halo": "foil_frost",       "spin": 0.0,  "sc": 1.32, "oy": 0.56},
+	"iron_bastion":    {"halo": "foil_clockwork",   "spin": 0.35, "sc": 1.30, "oy": 0.56},
+	"solar_archmage":  {"halo": "foil_solar",       "spin": 0.40, "sc": 1.32, "oy": 0.56},
+	"meteor_sage":     {"halo": "foil_solar",       "spin": 0.55, "sc": 1.28, "oy": 0.56},
+	"necro_lord":      {"halo": "foil_ink",         "spin": 0.0,  "sc": 1.32, "oy": 0.56},
+	"lich_king":       {"halo": "foil_ink",         "spin": 0.0,  "sc": 1.34, "oy": 0.56},
+	"sun_cavalier":    {"halo": "foil_pegasus",     "spin": 0.0,  "sc": 1.34, "oy": 0.58},
+	"dawn_breaker":    {"halo": "foil_pegasus",     "spin": 0.0,  "sc": 1.30, "oy": 0.58},
+	"iron_chariot":    {"halo": "foil_clockwork",   "spin": 0.42, "sc": 1.30, "oy": 0.56},
+	"chrono_knight":   {"halo": "foil_clockwork",   "spin": 0.72, "sc": 1.32, "oy": 0.56},
+	"phantom_blade":   {"halo": "foil_ink",         "spin": 0.0,  "sc": 1.28, "oy": 0.56},
+	"night_reaper":    {"halo": "foil_ink",         "spin": 0.0,  "sc": 1.30, "oy": 0.56},
+	"shadowless_sage": {"halo": "foil_clockwork",   "spin": 0.85, "sc": 1.28, "oy": 0.56},
+	"celestial_blade": {"halo": "foil_sword_array", "spin": 0.0,  "sc": 1.34, "oy": 0.58},
+}
+
+static func is_evo2_morph(unit_id: String) -> bool:
+	if not EVO2_LAYER_CONFIG.has(unit_id):
+		return false
+	var cfg: Dictionary = EVO2_LAYER_CONFIG[unit_id]
+	return str(cfg.get("mode", "")) == "morph"
+
+static func get_evo2_layer_config(unit_id: String) -> Dictionary:
+	if EVO2_LAYER_CONFIG.has(unit_id):
+		return EVO2_LAYER_CONFIG[unit_id]
+	return {}
+
+static func get_evo2_part_texture(unit_id: String) -> Texture2D:
+	if unit_id == "":
+		return null
+	var key := "evo2_part_%s" % unit_id
+	if _cache.has(key):
+		return _cache[key] as Texture2D
+	var path := "res://assets/heroes/evo2_%s.png" % unit_id
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = ResourceLoader.load(path) as Texture2D
+	_cache[key] = tex
+	return tex
+
+static func get_evo3_halo_info(tier3_id: String, unit_id: String = "") -> Dictionary:
+	var cfg: Dictionary = {}
+	if tier3_id != "" and EVO3_HALO_MAP.has(tier3_id):
+		cfg = EVO3_HALO_MAP[tier3_id]
+	else:
+		# Fallback by 2★ branch or family so every 3★ unit gets an iconic foil halo
+		match unit_id:
+			"paladin": cfg = {"halo": "foil_seraph", "spin": 0.0, "sc": 1.30, "oy": 0.56}
+			"berserker", "dragoon": cfg = {"halo": "foil_crimson", "spin": 0.0, "sc": 1.30, "oy": 0.58}
+			"marksman", "trapper", "sentinel": cfg = {"halo": "foil_frost", "spin": 0.0, "sc": 1.30, "oy": 0.56}
+			"pyromancer": cfg = {"halo": "foil_solar", "spin": 0.42, "sc": 1.30, "oy": 0.56}
+			"necromancer", "assassin": cfg = {"halo": "foil_ink", "spin": 0.0, "sc": 1.30, "oy": 0.56}
+			"lancer_knight": cfg = {"halo": "foil_pegasus", "spin": 0.0, "sc": 1.32, "oy": 0.58}
+			"clockwork": cfg = {"halo": "foil_clockwork", "spin": 0.55, "sc": 1.30, "oy": 0.56}
+			"blademaster": cfg = {"halo": "foil_sword_array", "spin": 0.0, "sc": 1.34, "oy": 0.58}
+			_: cfg = {"halo": "foil_solar", "spin": 0.40, "sc": 1.28, "oy": 0.56}
+	var hid: String = str(cfg.get("halo", "foil_solar"))
+	var key := "evo3_halo_%s" % hid
+	var tex: Texture2D = null
+	if _cache.has(key):
+		tex = _cache[key] as Texture2D
+	else:
+		var path := "res://assets/heroes/evo3_%s.png" % hid
+		if ResourceLoader.exists(path):
+			tex = ResourceLoader.load(path) as Texture2D
+		_cache[key] = tex
+	return {
+		"tex": tex,
+		"spin": float(cfg.get("spin", 0.0)),
+		"sc": float(cfg.get("sc", 1.30)),
+		"oy": float(cfg.get("oy", 0.56)),
+	}
+
 static func get_unit_anim_frames(unit_id: String, star: int = 1, anim_name: String = "idle") -> Array[Texture2D]:
 	var key := "paper_hero_%s_%d_%s" % [unit_id, star, anim_name]
 	if _anim_cache.has(key):
@@ -580,6 +684,13 @@ static func get_unit_anim_frames(unit_id: String, star: int = 1, anim_name: Stri
 	var frames: Array[Texture2D] = []
 	var border_col := Color("#ffe999") if star >= 3 else Color("#f6ecd9")
 	var ink_col := Color("#b8861e") if star >= 3 else Color("#382418")
+
+	if star >= 2 and is_evo2_morph(unit_id):
+		var morph_tex := get_evo2_part_texture(unit_id)
+		if morph_tex != null:
+			frames = [morph_tex]
+			_anim_cache[key] = frames
+			return frames
 
 	var ext_texs := _try_load_external_anim_textures("heroes", unit_id, anim_name)
 	if ext_texs.is_empty():

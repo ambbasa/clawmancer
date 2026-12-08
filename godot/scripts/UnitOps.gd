@@ -131,6 +131,7 @@ static func apply_evolution(target: Dictionary, choice_id: String) -> void:
 		target["pop_angle"] = -PI * 0.5
 	else:
 		var td := GameData.get_tier3_def(choice_id)
+		target["tier3_id"] = choice_id
 		target["name"] = str(td["name"])
 		target["star"] = 3
 		target["xp_next"] = 50
