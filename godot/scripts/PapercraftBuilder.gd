@@ -256,7 +256,7 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 		_add_t_part(body, tf, ts, tb, 0.48, leak, mats, 0.024)
 		head.position = Vector3(0.0, 0.37, 0.032)
 		_add_t_part(head, hf, hs, hb, 0.42, leak, mats, 0.022)
-		if key in ["archer", "sniper_lord"]:
+		if key in ["archer", "marksman", "sniper_lord"]:
 			# arm.png is a complete symmetrical double-wing pair
 			arm_l.position = Vector3(0.0, 0.24, -0.02)
 			_add_printed_card(arm_l, arm_t, arm_t, 0.42, leak, mats, 0.5, 0.018, false, true)
