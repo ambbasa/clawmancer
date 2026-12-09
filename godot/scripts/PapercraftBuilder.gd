@@ -106,13 +106,13 @@ static func build_thick_cutout(tex: Texture2D, height_m: float, leak: Color, thi
 # Every part is a thick matte die-cut cardstock sheet with T-card profile depth,
 # hip/shoulder pivots, zero clipping, and zero bare untextured 3D primitives.
 # ============================================================================
-static func _add_printed_card(parent: Node3D, tex_front: Texture2D, tex_back: Texture2D, height_m: float, leak: Color, out_mats: Array[ShaderMaterial], pivot_y_ratio: float = 0.5, thickness: float = 0.022, flip_x: bool = false, cast_sh: bool = true) -> Node3D:
+static func _add_printed_card(parent: Node3D, tex_front: Texture2D, tex_back: Texture2D, height_m: float, leak: Color, out_mats: Array[ShaderMaterial], pivot_y_ratio: float = 0.5, thickness: float = 0.022, flip_x: bool = false, cast_sh: bool = true, width_scale: float = 1.0) -> Node3D:
 	var holder := Node3D.new()
 	if tex_front == null:
 		parent.add_child(holder)
 		return holder
 	var aspect := float(maxi(1, tex_front.get_width())) / float(maxi(1, tex_front.get_height()))
-	var w_m := height_m * aspect
+	var w_m := height_m * aspect * width_scale
 	var qm := QuadMesh.new()
 	qm.size = Vector2(w_m, height_m)
 	var cy := height_m * (pivot_y_ratio - 0.5)
@@ -304,17 +304,18 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 		var torso_w := torso_h * torso_aspect
 		var head_h := 0.46 if visual_tier >= 3 else (0.48 if fam != "warrior" else 0.46)
 		var sh_mult := 0.44 if key in ["blood_warlord", "celestial_blade", "dragoon", "paladin", "necro_lord", "frost_ranger"] else 0.50
-		var shoulder_x := clampf(torso_w * sh_mult, 0.160, 0.235)
+		var shoulder_x := clampf(torso_w * sh_mult, 0.180, 0.235)
 		var leg_x := clampf(torso_w * 0.22, 0.075, 0.115)
 		var shoulder_y := torso_h * 0.80
 		var arm_h := 0.38 if key in ["trapper", "frost_ranger", "tempest_hunter"] else 0.34
 		var neck_drop := 0.085 if key in ["tempest_hunter", "night_reaper", "blademaster", "shadowless_sage", "duelist"] else 0.055
+		var leg_w_scale := (0.34 / leg_h) if is_mage_fam else 1.0
 
-		# Legs snugly tucked behind torso hem (mages = half-length legs)
+		# Legs snugly tucked behind torso hem (mages = half-length legs, full original thickness)
 		leg_l.position = Vector3(-leg_x, hip_y, -0.032)
-		_add_printed_card(leg_l, leg_t, leg_t, leg_h, leak, mats, 0.10, 0.018, true, true)
+		_add_printed_card(leg_l, leg_t, leg_t, leg_h, leak, mats, 0.10, 0.018, true, true, leg_w_scale)
 		leg_r.position = Vector3(leg_x, hip_y, -0.032)
-		_add_printed_card(leg_r, leg_t, leg_t, leg_h, leak, mats, 0.10, 0.018, false, true)
+		_add_printed_card(leg_r, leg_t, leg_t, leg_h, leak, mats, 0.10, 0.018, false, true, leg_w_scale)
 
 		# Torso T-card
 		body.position = Vector3(0.0, hip_y - 0.05, 0.0)
