@@ -138,7 +138,7 @@ static func _build_hero_origami(hinge: Node3D, unit_id: String, tier3_id: String
 	hinge.add_child(model_root)
 
 	var is_cavalry := (family == "cavalry")
-	var is_faceted := (star_tier >= 2)
+	var is_faceted := true
 	var y_off := 0.16 if is_cavalry else 0.0
 
 	# Legs
@@ -192,15 +192,13 @@ static func _build_hero_origami(hinge: Node3D, unit_id: String, tier3_id: String
 	var torso := Node3D.new()
 	torso.name = "Torso"
 	torso.position = Vector3(0.0, 0.44 + y_off, 0.0)
-	if is_faceted:
+	if star_tier >= 2:
 		torso.add_child(_make_mesh_node(PapercraftStructures.make_faceted_armor_torso_mesh(0.40, 0.34, 0.28, true), torso_tex, leak))
 		var cape := _make_mesh_node(PapercraftStructures.make_origami_cape_mesh(0.32, 0.46, 0.42), torso_tex, leak, Color("#e8dfd2"))
 		cape.position = Vector3(0.0, 0.14, -0.14)
 		torso.add_child(cape)
-	elif family == "mage":
-		torso.add_child(_make_tapered_box(Vector2(0.42, 0.30), Vector2(0.32, 0.24), 0.34, torso_tex, leak))
 	else:
-		torso.add_child(_make_net_box(Vector3(0.36, 0.31, 0.25), torso_tex, leak))
+		torso.add_child(_make_mesh_node(PapercraftStructures.make_faceted_armor_torso_mesh(0.36, 0.31, 0.25, false), torso_tex, leak))
 	var pack := _make_net_box(Vector3(0.24, 0.24, 0.12), kraft_tex, leak)
 	pack.position = Vector3(0.0, 0.02, -0.17)
 	torso.add_child(pack)
