@@ -118,7 +118,7 @@ def _draw_face_eyes(d: ImageDraw.ImageDraw, eye_style: str, skin_rgb: tuple[int,
     d.line([14, 34, 114, 34], fill=(*trim_rgb, 255), width=4)
 
 
-def make_hero_nets(uid: str, pal: dict[str, str], eye_style: str, motif: str) -> None:
+def make_hero_nets(uid: str, pal: dict[str, str], eye_style: str, motif: str, is_tier3: bool = False) -> None:
     armor = _hex(pal["armor"])
     trim = _hex(pal["trim"])
     skin = _hex(pal["skin"])
@@ -126,7 +126,7 @@ def make_hero_nets(uid: str, pal: dict[str, str], eye_style: str, motif: str) ->
     cape = _hex(pal["cape"])
 
     # 1. HEAD NET
-    h_cells = [_make_card_cell(armor) for _ in range(6)]
+    h_cells = [_make_card_cell(armor, 0.14 if is_tier3 else 0.08) for _ in range(6)]
     d0 = ImageDraw.Draw(h_cells[0])
     _draw_face_eyes(d0, eye_style, skin, trim, hair)
     if motif in ("box", "paladin", "berserker"):
@@ -137,6 +137,11 @@ def make_hero_nets(uid: str, pal: dict[str, str], eye_style: str, motif: str) ->
     if motif == "ninja":
         d0.rectangle([18, 72, 110, 112], fill=(*cape, 255), outline=INK, width=3)
         d0.line([24, 78, 104, 78], fill=(*trim, 255), width=3)
+    if is_tier3:
+        # Gold-foil / wood-puzzle corner filigree & brow jewel
+        d0.polygon([(64, 10), (74, 20), (64, 30), (54, 20)], fill=GOLD, outline=INK, width=2)
+        for cx, cy in [(14, 14), (114, 14), (14, 114), (114, 114)]:
+            d0.rectangle([cx - 5, cy - 5, cx + 5, cy + 5], fill=GOLD, outline=INK, width=2)
 
     for si in (1, 3):  # Right & Left sides
         ds = ImageDraw.Draw(h_cells[si])
@@ -144,6 +149,8 @@ def make_hero_nets(uid: str, pal: dict[str, str], eye_style: str, motif: str) ->
         ds.rounded_rectangle([42, 52, 86, 92], radius=8, fill=(*trim, 255), outline=INK, width=3)
         ds.ellipse([54, 62, 74, 82], fill=(*armor, 255), outline=INK, width=2)
         ds.line([16, 106, 112, 106], fill=INK, width=3)
+        if is_tier3:
+            ds.polygon([(64, 46), (76, 58), (64, 70), (52, 58)], fill=GOLD, outline=INK, width=2)
 
     db = ImageDraw.Draw(h_cells[2])  # Back
     db.rectangle([12, 12, 116, 92], fill=(*hair, 255), outline=INK, width=3)
@@ -153,34 +160,45 @@ def make_hero_nets(uid: str, pal: dict[str, str], eye_style: str, motif: str) ->
     dt.line([64, 8, 64, 120], fill=INK, width=3)
     dt.line([8, 64, 120, 64], fill=INK, width=3)
     _draw_tape_strip(dt, 24, 52, 104, 76)
+    if is_tier3:
+        dt.polygon([(64, 22), (106, 64), (64, 106), (22, 64)], outline=GOLD, width=4)
 
     _paste_cells(h_cells).save(NETS_DIR / f"{uid}_head.png")
 
     # 2. TORSO NET
-    t_cells = [_make_card_cell(armor) for _ in range(6)]
+    t_cells = [_make_card_cell(armor, 0.14 if is_tier3 else 0.08) for _ in range(6)]
     tf = ImageDraw.Draw(t_cells[0])
     tf.polygon([(34, 8), (94, 8), (64, 42)], fill=(*trim, 255), outline=INK)
     tf.rectangle([10, 82, 118, 102], fill=(56, 42, 34, 255), outline=INK, width=3)
     tf.rectangle([50, 78, 78, 106], fill=GOLD, outline=INK, width=3)
     tf.line([20, 14, 64, 76], fill=INK, width=3)
     tf.line([108, 14, 64, 76], fill=INK, width=3)
+    if is_tier3:
+        tf.polygon([(64, 34), (92, 58), (64, 78), (36, 58)], fill=GOLD, outline=INK, width=3)
+        tf.ellipse([54, 48, 74, 66], fill=(*trim, 255), outline=INK, width=2)
     for si in (1, 3):
         ds = ImageDraw.Draw(t_cells[si])
         ds.rectangle([10, 82, 118, 102], fill=(56, 42, 34, 255), outline=INK, width=3)
         ds.line([64, 12, 64, 80], fill=INK, width=3)
+        if is_tier3:
+            ds.rectangle([20, 22, 108, 36], fill=GOLD, outline=INK, width=2)
     tb = ImageDraw.Draw(t_cells[2])
     tb.rectangle([16, 14, 112, 114], fill=(*cape, 255), outline=INK, width=3)
     tb.line([36, 14, 36, 114], fill=INK, width=2)
     tb.line([92, 14, 92, 114], fill=INK, width=2)
+    if is_tier3:
+        tb.polygon([(64, 24), (98, 64), (64, 104), (30, 64)], fill=GOLD, outline=INK, width=3)
     _paste_cells(t_cells).save(NETS_DIR / f"{uid}_torso.png")
 
     # 3. LIMB NET
-    l_cells = [_make_card_cell(armor) for _ in range(6)]
+    l_cells = [_make_card_cell(armor, 0.12 if is_tier3 else 0.08) for _ in range(6)]
     for i in range(4):
         dl = ImageDraw.Draw(l_cells[i])
         dl.rectangle([8, 12, 120, 32], fill=(*trim, 255), outline=INK, width=3)
         dl.line([14, 64, 114, 64], fill=INK, width=3)
         dl.rectangle([8, 90, 120, 120], fill=(48, 38, 34, 255), outline=INK, width=3)
+        if is_tier3:
+            dl.rectangle([26, 46, 102, 58], fill=GOLD, outline=INK, width=2)
     _paste_cells(l_cells).save(NETS_DIR / f"{uid}_limb.png")
 
 
@@ -372,6 +390,27 @@ def build_qa_sheet() -> None:
     qa.save(QA_OUT)
 
 
+def build_42_tree_qa(all_ids: list[str]) -> None:
+    cols = 7
+    rows = 6
+    pad = 10
+    tw = CELL * 2
+    qa = Image.new("RGBA", (cols * (tw + pad) + pad, rows * (CELL + pad) + pad), (42, 34, 28, 255))
+    d = ImageDraw.Draw(qa)
+    for idx, uid in enumerate(all_ids[:42]):
+        p = NETS_DIR / f"{uid}_head.png"
+        if not p.exists():
+            continue
+        im = Image.open(p).convert("RGBA").crop((0, 0, tw, CELL))
+        cx = pad + (idx % cols) * (tw + pad)
+        cy = pad + (idx // cols) * (CELL + pad)
+        qa.paste(im, (cx, cy))
+        d.text((cx + 4, cy + 4), uid, fill=(255, 240, 190, 255))
+    tree_out = QA_OUT.parent / "origami_42_tree_qa.png"
+    tree_out.parent.mkdir(parents=True, exist_ok=True)
+    qa.save(tree_out)
+
+
 def main() -> None:
     NETS_DIR.mkdir(parents=True, exist_ok=True)
     heroes = [
@@ -394,11 +433,54 @@ def main() -> None:
         ("assassin", {"armor": "#363846", "trim": "#5ca69e", "skin": "#f4ead6", "hair": "#282834", "cape": "#386e6a"}, "fierce", "ninja"),
         ("blademaster", {"armor": "#d4dcd8", "trim": "#5c98b4", "skin": "#f4ead6", "hair": "#364250", "cape": "#467a94"}, "fierce", "ninja"),
     ]
+    tier3_heroes = [
+        # Warrior 3*
+        ("seraph_guard", {"armor": "#e2bc62", "trim": "#f7ebd0", "skin": "#f4ead6", "hair": "#c99f58", "cape": "#4c7496"}, "heroic", "paladin"),
+        ("veil_judge", {"armor": "#d9b458", "trim": "#e8d6a8", "skin": "#f4ead6", "hair": "#8a6838", "cape": "#a8483c"}, "visor", "paladin"),
+        ("blood_warlord", {"armor": "#9e3636", "trim": "#e2b24c", "skin": "#f4ead6", "hair": "#4a1e1e", "cape": "#782424"}, "fierce", "berserker"),
+        ("doom_reaver", {"armor": "#483438", "trim": "#c94c42", "skin": "#eadfd2", "hair": "#2c1e22", "cape": "#642628"}, "visor", "berserker"),
+        # Archer 3*
+        ("sniper_lord", {"armor": "#425878", "trim": "#e2b24c", "skin": "#f4ead6", "hair": "#2e3c54", "cape": "#b84c3e"}, "visor", "goggles"),
+        ("star_archer", {"armor": "#5c8c78", "trim": "#f0c85a", "skin": "#f4ead6", "hair": "#3d5e7a", "cape": "#446e5a"}, "happy", "goggles"),
+        ("frost_ranger", {"armor": "#78a4b2", "trim": "#eef4f4", "skin": "#f4ead6", "hair": "#486e82", "cape": "#527c8c"}, "heroic", "hood"),
+        ("tempest_hunter", {"armor": "#487c76", "trim": "#d9a441", "skin": "#f4ead6", "hair": "#38605c", "cape": "#325c58"}, "fierce", "hood"),
+        # Spearman 3*
+        ("sky_dragoon", {"armor": "#c99e52", "trim": "#c95842", "skin": "#f4ead6", "hair": "#5c3c2a", "cape": "#9e3c34"}, "fierce", "kabuto"),
+        ("inferno_lancer", {"armor": "#a63e34", "trim": "#e8a446", "skin": "#f4ead6", "hair": "#4e221e", "cape": "#c44e38"}, "fierce", "kabuto"),
+        ("glacier_warden", {"armor": "#5c829e", "trim": "#dcebf0", "skin": "#f4ead6", "hair": "#3a546a", "cape": "#42627a"}, "visor", "kabuto"),
+        ("iron_bastion", {"armor": "#66707a", "trim": "#d9a441", "skin": "#f4ead6", "hair": "#40464e", "cape": "#4a525c"}, "visor", "kabuto"),
+        # Mage 3*
+        ("solar_archmage", {"armor": "#c9623e", "trim": "#f2c45a", "skin": "#f4ead6", "hair": "#d98842", "cape": "#9c442c"}, "mystic", "mage"),
+        ("meteor_sage", {"armor": "#785488", "trim": "#e29e4c", "skin": "#f4ead6", "hair": "#b8644c", "cape": "#563c64"}, "mystic", "mage"),
+        ("necro_lord", {"armor": "#3c2e4e", "trim": "#9e7cb8", "skin": "#ede4dc", "hair": "#563a72", "cape": "#2c203a"}, "mystic", "mage"),
+        ("lich_king", {"armor": "#2e3446", "trim": "#d9b254", "skin": "#e8e2d8", "hair": "#464e66", "cape": "#3c2e54"}, "visor", "mage"),
+        # Cavalry 3*
+        ("sun_cavalier", {"armor": "#e2b858", "trim": "#f6ead0", "skin": "#f4ead6", "hair": "#b28246", "cape": "#c46242"}, "heroic", "knight"),
+        ("dawn_breaker", {"armor": "#d48452", "trim": "#f2ca68", "skin": "#f4ead6", "hair": "#8c4a2e", "cape": "#b45238"}, "fierce", "knight"),
+        ("iron_chariot", {"armor": "#76726a", "trim": "#d9a441", "skin": "#f4ead6", "hair": "#4a4640", "cape": "#56524a"}, "visor", "knight"),
+        ("chrono_knight", {"armor": "#58687e", "trim": "#e8c058", "skin": "#f4ead6", "hair": "#3c485c", "cape": "#465870"}, "visor", "knight"),
+        # Duelist 3*
+        ("phantom_blade", {"armor": "#404656", "trim": "#72b4ac", "skin": "#f4ead6", "hair": "#2c303c", "cape": "#346460"}, "fierce", "ninja"),
+        ("night_reaper", {"armor": "#2e2c38", "trim": "#c9584e", "skin": "#ece2d8", "hair": "#1e1c24", "cape": "#48242c"}, "visor", "ninja"),
+        ("shadowless_sage", {"armor": "#dce2dc", "trim": "#56969e", "skin": "#f4ead6", "hair": "#36444c", "cape": "#46767e"}, "heroic", "ninja"),
+        ("celestial_blade", {"armor": "#e4c268", "trim": "#f7edd4", "skin": "#f4ead6", "hair": "#9e783c", "cape": "#4c7496"}, "fierce", "ninja"),
+    ]
     for uid, pal, eye, motif in heroes:
-        make_hero_nets(uid, pal, eye, motif)
+        make_hero_nets(uid, pal, eye, motif, False)
+    for uid, pal, eye, motif in tier3_heroes:
+        make_hero_nets(uid, pal, eye, motif, True)
     make_enemy_nets()
     make_prop_nets()
     build_qa_sheet()
+    tree_order = [
+        "warrior", "paladin", "berserker", "seraph_guard", "veil_judge", "blood_warlord", "doom_reaver",
+        "archer", "marksman", "trapper", "sniper_lord", "star_archer", "frost_ranger", "tempest_hunter",
+        "spearman", "dragoon", "sentinel", "sky_dragoon", "inferno_lancer", "glacier_warden", "iron_bastion",
+        "mage", "pyromancer", "necromancer", "solar_archmage", "meteor_sage", "necro_lord", "lich_king",
+        "cavalry", "lancer_knight", "clockwork", "sun_cavalier", "dawn_breaker", "iron_chariot", "chrono_knight",
+        "duelist", "assassin", "blademaster", "phantom_blade", "night_reaper", "shadowless_sage", "celestial_blade",
+    ]
+    build_42_tree_qa(tree_order)
     print(f"GENERATED_NETS count={len(list(NETS_DIR.glob('*.png')))} qa={QA_OUT}")
 
 

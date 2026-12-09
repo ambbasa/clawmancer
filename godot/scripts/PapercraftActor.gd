@@ -28,10 +28,14 @@ static func _make_wedge(size: Vector3, tex: Texture2D, leak: Color, tint: Color 
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
-static func _net_or_fallback(unit_id: String, part: String, family: String) -> Texture2D:
+static func _net_or_fallback(unit_id: String, part: String, family: String, base_unit_id: String = "") -> Texture2D:
 	var p1 := "res://assets/pc_v2/nets/%s_%s.png" % [unit_id, part]
 	if ResourceLoader.exists(p1):
 		return PapercraftStructures.get_net_tex("%s_%s.png" % [unit_id, part])
+	if base_unit_id != "" and base_unit_id != unit_id:
+		var p2 := "res://assets/pc_v2/nets/%s_%s.png" % [base_unit_id, part]
+		if ResourceLoader.exists(p2):
+			return PapercraftStructures.get_net_tex("%s_%s.png" % [base_unit_id, part])
 	return PapercraftStructures.get_net_tex("%s_%s.png" % [family, part])
 
 static func build_actor(_tex: Texture2D, scale_val: float, star_tier: int, unit_id: String, _tier3_id: String, leak: Color, fold_ratio: float, fold_patches: Array) -> Node3D:
@@ -74,7 +78,7 @@ static func build_actor(_tex: Texture2D, scale_val: float, star_tier: int, unit_
 	if unit_id.begins_with("enemy:") or unit_id.begins_with("boss:"):
 		_build_enemy_origami(hinge, unit_id, leak)
 	else:
-		_build_hero_origami(hinge, unit_id if unit_id != "" else "warrior", star_tier, leak, fold_ratio, fold_patches)
+		_build_hero_origami(hinge, unit_id if unit_id != "" else "warrior", _tier3_id, star_tier, leak, fold_ratio, fold_patches)
 
 	var all_mats: Array[ShaderMaterial] = []
 	PapercraftBuilder.collect_paper_mats(hinge, all_mats)
@@ -83,14 +87,15 @@ static func build_actor(_tex: Texture2D, scale_val: float, star_tier: int, unit_
 	root.scale = Vector3.ONE * (scale_val * 1.15 * (1.0 + clampf(fold_ratio, 0.0, 1.0) * 0.08))
 	return root
 
-static func _build_hero_origami(hinge: Node3D, unit_id: String, star_tier: int, leak: Color, fold_ratio: float, fold_patches: Array) -> void:
+static func _build_hero_origami(hinge: Node3D, unit_id: String, tier3_id: String, star_tier: int, leak: Color, fold_ratio: float, fold_patches: Array) -> void:
 	var u_def := GameData.get_unit(unit_id)
 	var family := str(u_def.get("family", unit_id))
 	if family == "":
 		family = "warrior"
-	var head_tex := _net_or_fallback(unit_id, "head", family)
-	var torso_tex := _net_or_fallback(unit_id, "torso", family)
-	var limb_tex := _net_or_fallback(unit_id, "limb", family)
+	var visual_id := tier3_id if (star_tier >= 3 and tier3_id != "") else unit_id
+	var head_tex := _net_or_fallback(visual_id, "head", family, unit_id)
+	var torso_tex := _net_or_fallback(visual_id, "torso", family, unit_id)
+	var limb_tex := _net_or_fallback(visual_id, "limb", family, unit_id)
 	var kraft_tex := PapercraftStructures.get_net_tex("prop_kraft_tape.png")
 	var gold_tex := PapercraftStructures.get_net_tex("prop_gold_foil.png")
 	var ruler_tex := PapercraftStructures.get_net_tex("prop_ruler.png")
@@ -125,6 +130,7 @@ static func _build_hero_origami(hinge: Node3D, unit_id: String, star_tier: int, 
 	model_root.add_child(leg_r)
 
 	# Cavalry 3D Folded Origami Horse or Clockwork Tank Mount
+	var mount_node: Node3D = null
 	if is_cavalry:
 		var mount := Node3D.new()
 		mount.position = Vector3(0.0, 0.22, 0.04)
@@ -150,6 +156,7 @@ static func _build_hero_origami(hinge: Node3D, unit_id: String, star_tier: int, 
 			htail.rotation.x = 0.45
 			mount.add_child(htail)
 		model_root.add_child(mount)
+		mount_node = mount
 
 	# Torso + 3D Folded Backpack
 	var torso := Node3D.new()
@@ -360,6 +367,9 @@ static func _build_hero_origami(hinge: Node3D, unit_id: String, star_tier: int, 
 	arm_r.add_child(weap)
 	model_root.add_child(arm_r)
 
+	if star_tier >= 3 and tier3_id != "":
+		_apply_tier3_3d_parts(tier3_id, head, torso, arm_l, arm_r, mount_node, leak)
+
 	hinge.set_meta("is_volumetric", true)
 	hinge.set_meta("base_yaw", 0.52)
 	hinge.set_meta("model_root", model_root)
@@ -369,6 +379,129 @@ static func _build_hero_origami(hinge: Node3D, unit_id: String, star_tier: int, 
 	hinge.set_meta("arm_r", arm_r)
 	hinge.set_meta("torso", torso)
 	hinge.set_meta("head", head)
+
+static func _apply_tier3_3d_parts(tier3_id: String, head: Node3D, torso: Node3D, arm_l: Node3D, arm_r: Node3D, mount_node: Node3D, leak: Color) -> void:
+	var gold_tex := PapercraftStructures.get_net_tex("prop_gold_foil.png")
+	var blade_tex := PapercraftStructures.get_net_tex("prop_blade_silver.png")
+	var kraft_tex := PapercraftStructures.get_net_tex("prop_kraft_tape.png")
+	var crim_tex := PixelHeroArt.get_washi_paper_texture(Color("#a83c36"))
+	var ice_tex := PixelHeroArt.get_washi_paper_texture(Color("#9ec8d0"))
+
+	match tier3_id:
+		"seraph_guard", "veil_judge":
+			var halo := _make_net_box(Vector3(0.32, 0.05, 0.32), gold_tex, leak)
+			halo.position = Vector3(0.0, 0.56, -0.04)
+			halo.rotation.z = 0.14 if tier3_id == "veil_judge" else 0.0
+			head.add_child(halo)
+			var big_sh := _make_net_box(Vector3(0.08, 0.44, 0.34), gold_tex, leak)
+			big_sh.position = Vector3(-0.10, -0.10, 0.14)
+			arm_l.add_child(big_sh)
+		"blood_warlord", "doom_reaver":
+			var h_tex := crim_tex if tier3_id == "blood_warlord" else blade_tex
+			for side: float in [-1.0, 1.0]:
+				var horn := _make_wedge(Vector3(0.12, 0.34, 0.14), h_tex, leak)
+				horn.position = Vector3(side * 0.25, 0.46, 0.04)
+				horn.rotation.z = side * -0.58
+				head.add_child(horn)
+				var spk := _make_wedge(Vector3(0.16, 0.22, 0.18), h_tex, leak)
+				spk.position = Vector3(side * 0.28, 0.18, 0.0)
+				spk.rotation.z = side * -0.45
+				torso.add_child(spk)
+			if tier3_id == "doom_reaver":
+				var scythe := _make_wedge(Vector3(0.05, 0.28, 0.42), blade_tex, leak)
+				scythe.position = Vector3(0.04, 0.30, 0.26)
+				scythe.rotation.x = 0.65
+				arm_r.add_child(scythe)
+		"sniper_lord", "star_archer":
+			for side: float in [-1.0, 1.0]:
+				var dwing := _make_wedge(Vector3(0.14, 0.46, 0.26), gold_tex if tier3_id == "star_archer" else blade_tex, leak)
+				dwing.position = Vector3(side * 0.24, 0.12, -0.26)
+				dwing.rotation.z = side * 0.65
+				dwing.rotation.x = -0.35
+				torso.add_child(dwing)
+		"frost_ranger", "tempest_hunter":
+			var wtex := ice_tex if tier3_id == "frost_ranger" else kraft_tex
+			for side: float in [-1.0, 1.0]:
+				var cw := _make_wedge(Vector3(0.12, 0.36, 0.22), wtex, leak)
+				cw.position = Vector3(side * 0.24, 0.16, -0.18)
+				cw.rotation.z = side * -0.55
+				torso.add_child(cw)
+		"sky_dragoon", "inferno_lancer":
+			var dtex := gold_tex if tier3_id == "sky_dragoon" else crim_tex
+			for side: float in [-1.0, 1.0]:
+				var plume := _make_wedge(Vector3(0.12, 0.32, 0.22), dtex, leak)
+				plume.position = Vector3(side * 0.20, 0.46, 0.04)
+				plume.rotation.z = side * -0.48
+				head.add_child(plume)
+		"glacier_warden", "iron_bastion":
+			var btex := ice_tex if tier3_id == "glacier_warden" else blade_tex
+			for bx: float in [-0.14, 0.0, 0.14]:
+				var merlon := _make_net_box(Vector3(0.10, 0.14, 0.12), btex, leak)
+				merlon.position = Vector3(bx, 0.48, 0.10)
+				head.add_child(merlon)
+			var fort_sh := _make_net_box(Vector3(0.08, 0.42, 0.36), btex, leak)
+			fort_sh.position = Vector3(-0.08, -0.10, 0.14)
+			arm_l.add_child(fort_sh)
+		"solar_archmage", "meteor_sage":
+			var orbit := Node3D.new()
+			orbit.name = "SpinProp"
+			orbit.position = Vector3(0.0, 0.28, -0.18)
+			for oi in range(4):
+				var ang := float(oi) * PI * 0.5
+				var sun := _make_net_box(Vector3(0.12, 0.12, 0.12), gold_tex if tier3_id == "solar_archmage" else crim_tex, leak)
+				sun.position = Vector3(cos(ang) * 0.34, sin(ang) * 0.34, 0.0)
+				sun.rotation = Vector3(0.5, 0.7, 0.3)
+				orbit.add_child(sun)
+			torso.add_child(orbit)
+		"necro_lord", "lich_king":
+			for side: float in [-1.0, 1.0]:
+				var spike := _make_wedge(Vector3(0.08, 0.26, 0.08), gold_tex, leak)
+				spike.position = Vector3(side * 0.14, 0.52, 0.04)
+				head.add_child(spike)
+				var grim := _make_net_box(Vector3(0.12, 0.16, 0.08), kraft_tex, leak)
+				grim.position = Vector3(side * 0.30, 0.22, -0.10)
+				grim.rotation.y = side * 0.45
+				torso.add_child(grim)
+		"sun_cavalier", "dawn_breaker":
+			if mount_node != null:
+				for side: float in [-1.0, 1.0]:
+					var pw := _make_wedge(Vector3(0.10, 0.38, 0.24), gold_tex, leak)
+					pw.position = Vector3(side * 0.22, 0.14, 0.0)
+					pw.rotation.z = side * -0.78
+					mount_node.add_child(pw)
+		"iron_chariot", "chrono_knight":
+			if mount_node != null:
+				for side: float in [-1.0, 1.0]:
+					var tread := _make_net_box(Vector3(0.12, 0.18, 0.66), blade_tex, leak)
+					tread.position = Vector3(side * 0.28, -0.06, 0.0)
+					mount_node.add_child(tread)
+			if tier3_id == "chrono_knight":
+				var gear := Node3D.new()
+				gear.name = "SpinProp"
+				gear.position = Vector3(0.0, 0.14, -0.30)
+				for gi in range(3):
+					var spoke := _make_net_box(Vector3(0.52, 0.10, 0.04), gold_tex, leak)
+					spoke.rotation.z = float(gi) * (PI / 3.0)
+					gear.add_child(spoke)
+				torso.add_child(gear)
+		"phantom_blade", "night_reaper":
+			for side: float in [-1.0, 1.0]:
+				var tail := _make_wedge(Vector3(0.10, 0.10, 0.46), crim_tex if tier3_id == "night_reaper" else blade_tex, leak)
+				tail.position = Vector3(side * 0.14, 0.08, -0.32)
+				tail.rotation.y = side * -0.25
+				head.add_child(tail)
+		"shadowless_sage", "celestial_blade":
+			var halo_sw := Node3D.new()
+			halo_sw.name = "SpinProp"
+			halo_sw.position = Vector3(0.0, 0.16, -0.28)
+			var btex := gold_tex if tier3_id == "celestial_blade" else blade_tex
+			for si in range(6):
+				var ang := float(si) * (TAU / 6.0)
+				var b := _make_wedge(Vector3(0.07, 0.28, 0.03), btex, leak)
+				b.position = Vector3(cos(ang) * 0.24, sin(ang) * 0.24, 0.0)
+				b.rotation.z = ang - PI * 0.5
+				halo_sw.add_child(b)
+			torso.add_child(halo_sw)
 
 static func _build_enemy_origami(hinge: Node3D, unit_id: String, leak: Color) -> void:
 	var key := unit_id.replace("enemy:", "").replace("boss:", "")
