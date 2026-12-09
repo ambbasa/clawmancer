@@ -1,4 +1,5 @@
 class_name PapercraftBuilder
+extends RefCounted
 
 const USER_POSE_DELTAS: Dictionary = {
 	"warrior": {"arm_l": {"x": 83, "y": 141, "dx": 1, "dy": -4}, "arm_r": {"x": 174, "y": 141, "dx": -1, "dy": -4}, "head": {"x": 128, "y": 76, "dx": 0, "dy": -4}, "weapon": {"x": 47, "y": 146, "dx": -146, "dy": -17, "rot": 39}, "shield": {"x": 196, "y": 162, "dx": 130, "dy": -5, "rot": -11}},
@@ -42,7 +43,6 @@ const USER_POSE_DELTAS: Dictionary = {
 	"solar_archmage": {"leg_l": {"x": 113, "y": 207, "dx": 6, "dy": -1}, "leg_r": {"x": 144, "y": 207, "dx": -6, "dy": -1}, "arm_l": {"x": 90, "y": 160, "dx": 8, "dy": 6}, "arm_r": {"x": 167, "y": 160, "dx": -8, "dy": 6}, "head": {"x": 128, "y": 81, "dx": 0, "dy": -7}, "weapon": {"x": 122, "y": 156, "dx": -63, "dy": -1, "rot": -40}},
 	"pyromancer": {"leg_l": {"x": 107, "y": 210, "dx": 3, "dy": 2}, "leg_r": {"x": 150, "y": 210, "dx": -3, "dy": 2}, "arm_l": {"x": 83, "y": 158, "dx": 10, "dy": 4}, "arm_r": {"x": 175, "y": 158, "dx": -8, "dy": 4}, "head": {"x": 128, "y": 84, "dx": 0, "dy": -4}, "weapon": {"x": 43, "y": 153, "dx": -158, "dy": -3, "rot": 35}},
 }
-extends RefCounted
 
 static var _card_shader: Shader = null
 static var _ground_shader: Shader = null
@@ -409,59 +409,61 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 	# Apply user hand-tuned 2D-board pose overrides (40 units) into 3D puppet coordinates
 	if USER_POSE_DELTAS.has(key):
 		var ov: Dictionary = USER_POSE_DELTAS[key]
-		const PX_TO_M := 0.0058
+		var px_to_m := 0.0058
 		if ov.has("torso"):
 			var td: Dictionary = ov["torso"]
-			body.position += Vector3(float(td["dx"]) * PX_TO_M, -float(td["dy"]) * PX_TO_M, 0.0)
+			body.position += Vector3(float(td["dx"]) * px_to_m, -float(td["dy"]) * px_to_m, 0.0)
 		if ov.has("head"):
 			var hd: Dictionary = ov["head"]
-			head.position += Vector3(float(hd["dx"]) * PX_TO_M, -float(hd["dy"]) * PX_TO_M, 0.0)
+			head.position += Vector3(float(hd["dx"]) * px_to_m, -float(hd["dy"]) * px_to_m, 0.0)
 		if ov.has("leg_l"):
 			var ld: Dictionary = ov["leg_l"]
-			leg_l.position += Vector3(float(ld["dx"]) * PX_TO_M, -float(ld["dy"]) * PX_TO_M, 0.0)
+			leg_l.position += Vector3(float(ld["dx"]) * px_to_m, -float(ld["dy"]) * px_to_m, 0.0)
 		if ov.has("leg_r"):
 			var rd: Dictionary = ov["leg_r"]
-			leg_r.position += Vector3(float(rd["dx"]) * PX_TO_M, -float(rd["dy"]) * PX_TO_M, 0.0)
+			leg_r.position += Vector3(float(rd["dx"]) * px_to_m, -float(rd["dy"]) * px_to_m, 0.0)
 		if ov.has("leg") and is_jet_rig:
 			var jd: Dictionary = ov["leg"]
-			back_m.position += Vector3(float(jd["dx"]) * PX_TO_M, -float(jd["dy"]) * PX_TO_M, 0.0)
+			back_m.position += Vector3(float(jd["dx"]) * px_to_m, -float(jd["dy"]) * px_to_m, 0.0)
 		if ov.has("arm_l"):
 			var al: Dictionary = ov["arm_l"]
-			arm_l.position += Vector3(float(al["dx"]) * PX_TO_M, -float(al["dy"]) * PX_TO_M, 0.0)
+			arm_l.position += Vector3(float(al["dx"]) * px_to_m, -float(al["dy"]) * px_to_m, 0.0)
 			if al.has("rot"):
 				arm_l.rotation.z = deg_to_rad(float(al["rot"]))
 		if ov.has("arm_r"):
 			var ar: Dictionary = ov["arm_r"]
-			arm_r.position += Vector3(float(ar["dx"]) * PX_TO_M, -float(ar["dy"]) * PX_TO_M, 0.0)
+			arm_r.position += Vector3(float(ar["dx"]) * px_to_m, -float(ar["dy"]) * px_to_m, 0.0)
 			if ar.has("rot"):
 				arm_r.rotation.z = deg_to_rad(float(ar["rot"]))
 		if ov.has("weapon") and key != "celestial_blade":
 			var wd: Dictionary = ov["weapon"]
-			var wx_m := (float(wd["x"]) - 128.0) * PX_TO_M
-			var wy_m := (148.0 - float(wd["y"])) * PX_TO_M
+			var wx_m := (float(wd["x"]) - 128.0) * px_to_m
+			var wy_m := (148.0 - float(wd["y"])) * px_to_m
 			for ch in arm_r.get_children():
-				if ch.position.z > 0.02 and not is_jet_rig and not is_horse_rig and not is_tank_rig:
+				if ch is Node3D and ch.position.z > 0.02 and not is_jet_rig and not is_horse_rig and not is_tank_rig:
+					var ch3 := ch as Node3D
 					var target_arm := arm_l if float(wd["x"]) < 128.0 else arm_r
 					if target_arm != arm_r:
-						arm_r.remove_child(ch)
-						target_arm.add_child(ch)
-					ch.position = Vector3(wx_m - target_arm.position.x, wy_m - target_arm.position.y + 0.16, 0.036)
+						arm_r.remove_child(ch3)
+						target_arm.add_child(ch3)
+					ch3.position = Vector3(wx_m - target_arm.position.x, wy_m - target_arm.position.y + 0.16, 0.036)
 					if wd.has("rot"):
-						ch.rotation.z = deg_to_rad(float(wd["rot"]))
+						ch3.rotation.z = deg_to_rad(float(wd["rot"]))
 					break
 		if ov.has("shield") and not is_jet_rig and not is_horse_rig and not is_tank_rig:
 			var sd: Dictionary = ov["shield"]
-			var sx_m := (float(sd["x"]) - 128.0) * PX_TO_M
-			var sy_m := (148.0 - float(sd["y"])) * PX_TO_M
+			var sx_m := (float(sd["x"]) - 128.0) * px_to_m
+			var sy_m := (148.0 - float(sd["y"])) * px_to_m
 			for ch in arm_l.get_children():
-				if ch.position.z > 0.03:
+				if ch is Node3D and ch.position.z > 0.03:
+					var ch3 := ch as Node3D
 					var target_s_arm := arm_r if float(sd["x"]) >= 128.0 else arm_l
 					if target_s_arm != arm_l:
-						arm_l.remove_child(ch)
-						target_s_arm.add_child(ch)
-					ch.position = Vector3(sx_m - target_s_arm.position.x, sy_m - target_s_arm.position.y + 0.16, 0.038)
+						arm_l.remove_child(ch3)
+						target_s_arm.add_child(ch3)
+					ch3.position = Vector3(sx_m - target_s_arm.position.x, sy_m - target_s_arm.position.y + 0.16, 0.038)
 					if sd.has("rot"):
-						ch.rotation.z = deg_to_rad(float(sd["rot"]))
+						ch3.rotation.z = deg_to_rad(float(sd["rot"]))
 					break
 
 	var tier_sc := 1.12 if visual_tier == 1 else (1.18 if visual_tier == 2 else 1.24)
