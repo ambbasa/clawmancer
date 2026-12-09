@@ -14,11 +14,11 @@ QA_OUT = Path(
 CELL = 128
 W = CELL * 3
 H = CELL * 2
-INK = (36, 28, 24, 255)
-CREAM = (244, 236, 220, 255)
-TAPE = (229, 207, 165, 255)
-GOLD = (244, 201, 93, 255)
-SILVER = (196, 206, 218, 255)
+INK = (61, 36, 21, 255)
+CREAM = (244, 234, 214, 255)
+TAPE = (224, 198, 152, 255)
+GOLD = (226, 178, 76, 255)
+SILVER = (188, 194, 198, 255)
 
 _GRAIN_TILE: Image.Image | None = None
 
@@ -49,16 +49,16 @@ def _make_card_cell(base_rgb: tuple[int, int, int], edge_dark: float = 0.08) -> 
     return blended.convert("RGBA")
 
 
-def _finish_cell(cell: Image.Image, border: int = 4) -> Image.Image:
+def _finish_cell(cell: Image.Image, border: int = 3) -> Image.Image:
     d = ImageDraw.Draw(cell)
-    # Warm worn crease highlight just inside the ink line
-    d.rectangle([border, border, CELL - 1 - border, CELL - 1 - border], outline=(244, 236, 220, 130), width=2)
-    # Hand-inked dark charcoal border
+    # Lit-side warm cream paper lip on top & left edges only (Papertrails rule)
+    d.line([border, border, CELL - 1 - border, border], fill=(251, 243, 226, 175), width=2)
+    d.line([border, border, border, CELL - 1 - border], fill=(251, 243, 226, 175), width=2)
+    # Soft shadow lip on bottom & right edges
+    d.line([border, CELL - 1 - border, CELL - 1 - border, CELL - 1 - border], fill=(61, 36, 21, 75), width=2)
+    d.line([CELL - 1 - border, border, CELL - 1 - border, CELL - 1 - border], fill=(61, 36, 21, 75), width=2)
+    # Hand-inked dark umber border
     d.rectangle([0, 0, CELL - 1, CELL - 1], outline=INK, width=border)
-    # Subtle corner fold-tab dots
-    for cx, cy in [(border + 5, border + 5), (CELL - border - 6, border + 5),
-                   (border + 5, CELL - border - 6), (CELL - border - 6, CELL - border - 6)]:
-        d.ellipse([cx - 2, cy - 2, cx + 2, cy + 2], fill=(36, 28, 24, 95))
     return cell
 
 
@@ -375,24 +375,24 @@ def build_qa_sheet() -> None:
 def main() -> None:
     NETS_DIR.mkdir(parents=True, exist_ok=True)
     heroes = [
-        ("warrior", {"armor": "#c89f72", "trim": "#e85d4a", "skin": "#f6efe2", "hair": "#5c3d2e", "cape": "#d94e4e"}, "heroic", "box"),
-        ("archer", {"armor": "#3a9d78", "trim": "#f4b942", "skin": "#f6efe2", "hair": "#2b6cb0", "cape": "#2d7d5e"}, "happy", "goggles"),
-        ("spearman", {"armor": "#4a78a8", "trim": "#ffd166", "skin": "#f6efe2", "hair": "#2b3a67", "cape": "#2d527c"}, "heroic", "kabuto"),
-        ("mage", {"armor": "#6b4c9a", "trim": "#ff9f43", "skin": "#f6efe2", "hair": "#e85d4a", "cape": "#493170"}, "mystic", "mage"),
-        ("cavalry", {"armor": "#f4b942", "trim": "#fff3b0", "skin": "#f6efe2", "hair": "#b87b35", "cape": "#2b6cb0"}, "heroic", "knight"),
-        ("duelist", {"armor": "#2f3548", "trim": "#2ec4b6", "skin": "#f6efe2", "hair": "#1c2030", "cape": "#1f7a7a"}, "fierce", "ninja"),
-        ("paladin", {"armor": "#f4c95d", "trim": "#fff3b0", "skin": "#f6efe2", "hair": "#c89f72", "cape": "#2b6cb0"}, "heroic", "paladin"),
-        ("berserker", {"armor": "#7f2336", "trim": "#ff595e", "skin": "#f6efe2", "hair": "#3a151c", "cape": "#b52328"}, "fierce", "berserker"),
-        ("marksman", {"armor": "#3b4f78", "trim": "#ffd166", "skin": "#f6efe2", "hair": "#2b3a67", "cape": "#d62828"}, "visor", "goggles"),
-        ("trapper", {"armor": "#2c6e73", "trim": "#90e0ef", "skin": "#f6efe2", "hair": "#4895ef", "cape": "#1d4e56"}, "happy", "hood"),
-        ("dragoon", {"armor": "#9b2226", "trim": "#ffd166", "skin": "#f6efe2", "hair": "#2b2d42", "cape": "#ae2012"}, "fierce", "kabuto"),
-        ("sentinel", {"armor": "#4a6fa5", "trim": "#caf0f8", "skin": "#f6efe2", "hair": "#1b263b", "cape": "#274c77"}, "visor", "kabuto"),
-        ("pyromancer", {"armor": "#8c2323", "trim": "#ff9f1c", "skin": "#f6efe2", "hair": "#ff595e", "cape": "#b52b2b"}, "mystic", "mage"),
-        ("necromancer", {"armor": "#2e1a47", "trim": "#b388ff", "skin": "#efe7f7", "hair": "#5a189a", "cape": "#1a0d2e"}, "mystic", "mage"),
-        ("lancer_knight", {"armor": "#e9c46a", "trim": "#ff6b6b", "skin": "#f6efe2", "hair": "#d4a373", "cape": "#e76f51"}, "heroic", "knight"),
-        ("clockwork", {"armor": "#5c677d", "trim": "#ffd166", "skin": "#f6efe2", "hair": "#33415c", "cape": "#33415c"}, "visor", "knight"),
-        ("assassin", {"armor": "#1e1b2e", "trim": "#4ecdc4", "skin": "#f6efe2", "hair": "#0f0d1a", "cape": "#115e59"}, "fierce", "ninja"),
-        ("blademaster", {"armor": "#dce6f2", "trim": "#38bdf8", "skin": "#f6efe2", "hair": "#1e293b", "cape": "#0284c7"}, "fierce", "ninja"),
+        ("warrior", {"armor": "#c9a272", "trim": "#c95b42", "skin": "#f4ead6", "hair": "#5e3d2a", "cape": "#b9563c"}, "heroic", "box"),
+        ("archer", {"armor": "#588b68", "trim": "#d9a441", "skin": "#f4ead6", "hair": "#466882", "cape": "#467054"}, "happy", "goggles"),
+        ("spearman", {"armor": "#587898", "trim": "#e2b254", "skin": "#f4ead6", "hair": "#3e4e68", "cape": "#44607a"}, "heroic", "kabuto"),
+        ("mage", {"armor": "#725888", "trim": "#d99248", "skin": "#f4ead6", "hair": "#c46246", "cape": "#58426c"}, "mystic", "mage"),
+        ("cavalry", {"armor": "#d9a441", "trim": "#f3e3b4", "skin": "#f4ead6", "hair": "#9c6c38", "cape": "#4c7496"}, "heroic", "knight"),
+        ("duelist", {"armor": "#444a5c", "trim": "#569c96", "skin": "#f4ead6", "hair": "#343846", "cape": "#3c7c76"}, "fierce", "ninja"),
+        ("paladin", {"armor": "#dcb254", "trim": "#f4e6be", "skin": "#f4ead6", "hair": "#b48a5c", "cape": "#4e7496"}, "heroic", "paladin"),
+        ("berserker", {"armor": "#8a383e", "trim": "#d4644e", "skin": "#f4ead6", "hair": "#4e2426", "cape": "#a6443c"}, "fierce", "berserker"),
+        ("marksman", {"armor": "#4c627e", "trim": "#e0b052", "skin": "#f4ead6", "hair": "#3b4c68", "cape": "#b64c3e"}, "visor", "goggles"),
+        ("trapper", {"armor": "#4a7c78", "trim": "#9ec8c4", "skin": "#f4ead6", "hair": "#547c96", "cape": "#386460"}, "happy", "hood"),
+        ("dragoon", {"armor": "#9a3c38", "trim": "#e0b052", "skin": "#f4ead6", "hair": "#423c48", "cape": "#a84438"}, "fierce", "kabuto"),
+        ("sentinel", {"armor": "#567496", "trim": "#d4e6e8", "skin": "#f4ead6", "hair": "#324054", "cape": "#425c7a"}, "visor", "kabuto"),
+        ("pyromancer", {"armor": "#923c36", "trim": "#df9642", "skin": "#f4ead6", "hair": "#c85e46", "cape": "#a8463a"}, "mystic", "mage"),
+        ("necromancer", {"armor": "#4e3c62", "trim": "#a888c4", "skin": "#eee6dc", "hair": "#664284", "cape": "#3b2c4e"}, "mystic", "mage"),
+        ("lancer_knight", {"armor": "#d8b262", "trim": "#cc6652", "skin": "#f4ead6", "hair": "#b28858", "cape": "#c4684a"}, "heroic", "knight"),
+        ("clockwork", {"armor": "#667080", "trim": "#dfb256", "skin": "#f4ead6", "hair": "#465062", "cape": "#485466"}, "visor", "knight"),
+        ("assassin", {"armor": "#363846", "trim": "#5ca69e", "skin": "#f4ead6", "hair": "#282834", "cape": "#386e6a"}, "fierce", "ninja"),
+        ("blademaster", {"armor": "#d4dcd8", "trim": "#5c98b4", "skin": "#f4ead6", "hair": "#364250", "cape": "#467a94"}, "fierce", "ninja"),
     ]
     for uid, pal, eye, motif in heroes:
         make_hero_nets(uid, pal, eye, motif)

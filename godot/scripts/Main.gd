@@ -117,59 +117,60 @@ func _setup_world() -> void:
 	sub_vp = SubViewport.new()
 	sub_vp.own_world_3d = true
 	sub_vp.handle_input_locally = false
-	sub_vp.msaa_3d = Viewport.MSAA_2X
+	sub_vp.msaa_3d = Viewport.MSAA_4X
 	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	vp_container.add_child(sub_vp)
 
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#1b243b")
+	e.background_color = Color("#a8885c")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#5d72a6")
-	e.ambient_light_energy = 0.38
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.ambient_light_color = Color("#e8d6b8")
+	e.ambient_light_energy = 0.34
+	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	e.fog_enabled = false
 	env.environment = e
 	_env = e
 	sub_vp.add_child(env)
 
-	# xikhar/papercraft Law 3: Raking low-side warm key for crisp dramatic shadows across blueprint floor
+	# Papertrails Law 3: Warm sunlit side key throwing soft amber shadows across matte cardstock
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#ffe8cc")
-	key_light.light_energy = 0.95
+	key_light.light_color = Color("#ffd29c")
+	key_light.light_energy = 1.85
 	key_light.shadow_enabled = true
-	key_light.light_angular_distance = 2.5
-	key_light.shadow_blur = 2.4
-	key_light.directional_shadow_max_distance = 36.0
+	key_light.light_angular_distance = 3.2
+	key_light.shadow_blur = 2.8
+	key_light.directional_shadow_max_distance = 30.0
+	key_light.directional_shadow_blend_splits = true
 	_key_light = key_light
 	sub_vp.add_child(key_light)
-	key_light.look_at_from_position(Vector3(-7.5, 8.2, 5.5), Vector3.ZERO)
+	key_light.look_at_from_position(Vector3(-7.5, 9.5, 6.2), Vector3(3.5, 0.0, 0.0))
 
-	# Subtle cool-indigo frontal fill (~1/3 of key)
+	# Warm frontal fill (~1/3 of key) keeping camera-facing cardstock bright
 	var fill_light := DirectionalLight3D.new()
-	fill_light.light_color = Color("#9eb6e6")
-	fill_light.light_energy = 0.42
+	fill_light.light_color = Color("#f3cfa6")
+	fill_light.light_energy = 0.50
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
-	fill_light.look_at_from_position(Vector3(3.0, 4.0, 9.0), Vector3.ZERO)
+	fill_light.look_at_from_position(Vector3(3.5, 5.0, 10.0), Vector3(3.5, 0.0, 0.0))
 
-	# Focused warm lamp pool inside the claw cabinet
+	# Soft warm lamp pool inside the claw cabinet
 	var cab_lamp := OmniLight3D.new()
 	cab_lamp.light_color = Color("#ffd89e")
-	cab_lamp.light_energy = 0.72
+	cab_lamp.light_energy = 0.55
 	cab_lamp.omni_range = 4.6
 	cab_lamp.omni_attenuation = 1.5
 	cab_lamp.position = Vector3(BIN_CX, 3.35, 0.25)
 	sub_vp.add_child(cab_lamp)
 
-	# Endless AI-Illustrated Deep Navy-Indigo Blueprint Tabletop Floor (xikhar Law 6)
+	# Endless sunlit sage-parchment storybook page floor (Papertrails Law 6)
 	var table := MeshInstance3D.new()
 	var tm := PlaneMesh.new()
-	tm.size = Vector2(68.0, 52.0)
+	tm.size = Vector2(84.0, 64.0)
 	table.mesh = tm
-	_table_mat = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("workshop_floor_tile.png"), Vector2(16.0, 12.0), Color("#384a88"))
+	_table_mat = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("workshop_floor_tile.png"), Vector2(18.0, 14.0), Color("#a0602c"))
 	table.material_override = _table_mat
 	table.position = Vector3(3.8, 0.0, 0.0)
 	sub_vp.add_child(table)
@@ -1538,7 +1539,7 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	battle_board.step_visuals(delta)
 	if diorama != null:
-		diorama.step_leaves(delta)
+		pass
 
 	var vp_size := get_viewport().get_visible_rect().size
 	var mpos := get_viewport().get_mouse_position()

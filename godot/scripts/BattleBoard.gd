@@ -28,9 +28,8 @@ const SCORCH_POOL_SIZE := 16
 
 var mat_mesh: MeshInstance3D
 var mat_material: ShaderMaterial
-var _current_leak: Color = Color("#223064")
+var _current_leak: Color = Color("#a0602c")
 var _arena_paper_mats: Array[ShaderMaterial] = []
-var _gate_flames: Array[Node3D] = []
 var _active_collapses: Array[Dictionary] = []
 var drop_preview_ring: MeshInstance3D
 var merge_preview: MeshInstance3D
@@ -98,10 +97,10 @@ func _ready() -> void:
 	_init_tell_marker()
 
 func _build_cutting_mat_arena() -> void:
-	# Warm Craft Table Base under 11.0m x 6.8m Blueprint Arena Mat
+	# Warm Kraft Cardstock Base under 11.0m x 6.8m Storybook Arena Mat
 	var base := MeshInstance3D.new()
-	base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.6, 0.22, 7.3))
-	base.material_override = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("card_cargo_crate.png"), Vector2(8.0, 5.0), _current_leak)
+	base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.4, 0.22, 7.1))
+	base.material_override = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("card_timber_bridge.png"), Vector2(8.0, 5.0), _current_leak)
 	base.position = Vector3(5.30, 0.11, 0.0)
 	add_child(base)
 
@@ -141,31 +140,17 @@ func _build_cutting_mat_arena() -> void:
 		dash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(dash)
 
-	# Left Workshop Defense Barrier (spans full 6.8m mat edge)
-	var barrier := MeshInstance3D.new()
-	var bar_m := BoxMesh.new()
-	bar_m.size = Vector3(0.14, 0.58, 6.8)
-	barrier.mesh = bar_m
-	var bar_mat := StandardMaterial3D.new()
-	bar_mat.albedo_color = Color(0.32, 0.82, 0.76, 0.55)
-	bar_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bar_mat.emission_enabled = true
-	bar_mat.emission = Color("#185452")
-	barrier.material_override = bar_mat
-	barrier.position = Vector3(-0.35, 0.36, 0.0)
-	add_child(barrier)
+	# Left Workshop Cardstock Picket Fence Defense Line
+	for fz: float in [-2.25, -0.75, 0.75, 2.25]:
+		var fence := PapercraftStructures.build_paper_cutout_prop("fence_picket.png", 1.35, 0.62, _current_leak, 1.5)
+		fence.position = Vector3(-0.32, 0.26, fz)
+		fence.rotation.y = PI * 0.5
+		add_child(fence)
 
-	# Right Open-Frame Lattice-Truss Gantry Gate (at X = 10.68)
+	# Right Open-Frame Timber-Cardstock Workshop Archway (at X = 10.68)
 	var gate := PapercraftStructures.build_gantry_crane(6.4, 1.75, _current_leak)
 	gate.position = Vector3(10.68, 0.26, 0.0)
 	add_child(gate)
-	_gate_flames.clear()
-	for fz: float in [-2.6, 2.6]:
-		var fl := PapercraftBuilder.build_paper_flame(0.75)
-		fl.position = Vector3(10.68, 2.15, fz)
-		fl.visible = false
-		add_child(fl)
-		_gate_flames.append(fl)
 	PapercraftBuilder.collect_paper_mats(self, _arena_paper_mats)
 
 	# Boss Wave 10 Lane-Sweep Warning Strip (hidden until tell_t active)
@@ -191,8 +176,9 @@ func _build_cutting_mat_arena() -> void:
 	prm.height = 0.025
 	drop_preview_ring.mesh = prm
 	var pmat := StandardMaterial3D.new()
-	pmat.albedo_color = Color(1.0, 0.88, 0.32, 0.72)
-	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.albedo_color = Color(0.95, 0.86, 0.58, 0.65)
+	pmat.roughness = 1.0
+	pmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	drop_preview_ring.material_override = pmat
 	drop_preview_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -202,13 +188,12 @@ func _build_cutting_mat_arena() -> void:
 	merge_preview = MeshInstance3D.new()
 	var mpm := TorusMesh.new()
 	mpm.inner_radius = 0.42
-	mpm.outer_radius = 0.54
+	mpm.outer_radius = 0.52
 	merge_preview.mesh = mpm
 	var mp_mat := StandardMaterial3D.new()
-	mp_mat.albedo_color = Color("#ffd93d")
-	mp_mat.emission_enabled = true
-	mp_mat.emission = Color("#ffb703")
-	mp_mat.emission_energy_multiplier = 1.45
+	mp_mat.albedo_color = Color("#d9a441")
+	mp_mat.roughness = 0.95
+	mp_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	merge_preview.material_override = mp_mat
 	merge_preview.position.y = 0.295
 	merge_preview.visible = false
@@ -251,9 +236,6 @@ func apply_mood(preset: Dictionary) -> void:
 			for cm: ShaderMaterial in h.get_meta("cutout_mats"):
 				if is_instance_valid(cm):
 					cm.set_shader_parameter("leak_color", leak_v)
-	for fl in _gate_flames:
-		if is_instance_valid(fl):
-			fl.visible = (current_wave >= 7)
 
 func clamp_arena_pos(pos: Vector2) -> Vector2:
 	return Vector2(clampf(pos.x, ARENA_MIN_X, ARENA_MAX_X), clampf(pos.y, ARENA_MIN_Z, ARENA_MAX_Z))
@@ -359,50 +341,42 @@ func _setup_wave_terrain(wave_num: int) -> void:
 		if kind == "glue":
 			var r: float = float(feat["r"])
 			var disc := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = r; cm.bottom_radius = r * 1.03; cm.height = 0.012; cm.radial_segments = 24
-			disc.mesh = cm
-			var gmat := StandardMaterial3D.new()
-			gmat.albedo_color = Color(0.92, 0.72, 0.26, 0.44)
-			gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			gmat.roughness = 0.95
-			gmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-			disc.material_override = gmat
+			var pm := PlaneMesh.new()
+			pm.size = Vector2(r * 2.0, r * 2.0)
+			disc.mesh = pm
+			disc.material_override = PapercraftBuilder.make_card_shader_mat(PapercraftStructures.get_prop_tex("terrain_glue_pad.png"), _current_leak, Color.WHITE)
+			disc.position.y = 0.008
 			disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(disc)
 
 			var lbl := Label3D.new()
 			lbl.text = "딱풀 -42%"
 			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			lbl.shaded = false; lbl.font_size = 20; lbl.outline_size = 5
-			lbl.outline_modulate = Color("#241913"); lbl.modulate = Color("#fff3b0")
+			lbl.shaded = false; lbl.font_size = 18; lbl.outline_size = 5
+			lbl.outline_modulate = Color("#f5ebd4"); lbl.modulate = Color("#3d2415")
 			lbl.pixel_size = 0.008
 			if _pixel_font != null: lbl.font = _pixel_font
-			lbl.position = Vector3(0.0, 0.26, 0.0)
+			lbl.position = Vector3(0.0, 0.24, 0.0)
 			root.add_child(lbl)
 		elif kind == "magnet":
 			var r: float = float(feat["r"])
 			var disc := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = r; cm.bottom_radius = r; cm.height = 0.012; cm.radial_segments = 24
-			disc.mesh = cm
-			var mmat := StandardMaterial3D.new()
-			mmat.albedo_color = Color(0.26, 0.70, 0.78, 0.40)
-			mmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mmat.roughness = 0.95
-			mmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-			disc.material_override = mmat
+			var pm := PlaneMesh.new()
+			pm.size = Vector2(r * 2.0, r * 2.0)
+			disc.mesh = pm
+			disc.material_override = PapercraftBuilder.make_card_shader_mat(PapercraftStructures.get_prop_tex("terrain_magnet_pad.png"), _current_leak, Color.WHITE)
+			disc.position.y = 0.008
 			disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(disc)
 
 			var lbl := Label3D.new()
 			lbl.text = "자석 공속+25%"
 			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			lbl.shaded = false; lbl.font_size = 20; lbl.outline_size = 5
-			lbl.outline_modulate = Color("#13262e"); lbl.modulate = Color("#caf0f8")
+			lbl.shaded = false; lbl.font_size = 18; lbl.outline_size = 5
+			lbl.outline_modulate = Color("#f5ebd4"); lbl.modulate = Color("#3d2415")
 			lbl.pixel_size = 0.008
 			if _pixel_font != null: lbl.font = _pixel_font
-			lbl.position = Vector3(0.0, 0.26, 0.0)
+			lbl.position = Vector3(0.0, 0.24, 0.0)
 			root.add_child(lbl)
 		elif kind == "barricade":
 			var hx: float = float(feat["hx"])
@@ -472,22 +446,26 @@ func resolve_unit_separation(moved_u: Dictionary) -> void:
 
 func _init_fx_pools() -> void:
 	_shared_proj_mesh = SphereMesh.new()
-	_shared_proj_mesh.radius = 0.12
-	_shared_proj_mesh.height = 0.24
-	_shared_proj_mesh.radial_segments = 10
-	_shared_proj_mesh.rings = 6
+	_shared_proj_mesh.radius = 0.10
+	_shared_proj_mesh.height = 0.20
+	_shared_proj_mesh.radial_segments = 8
+	_shared_proj_mesh.rings = 4
 	_proj_mat_normal = StandardMaterial3D.new()
-	_proj_mat_normal.albedo_color = Color("#ffe66d")
-	_proj_mat_normal.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_proj_mat_normal.albedo_color = Color("#d9a441")
+	_proj_mat_normal.roughness = 1.0
+	_proj_mat_normal.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	_proj_mat_pierce = StandardMaterial3D.new()
-	_proj_mat_pierce.albedo_color = Color("#4ecdc4")
-	_proj_mat_pierce.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_proj_mat_pierce.albedo_color = Color("#5c928f")
+	_proj_mat_pierce.roughness = 1.0
+	_proj_mat_pierce.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	_proj_mat_aoe = StandardMaterial3D.new()
-	_proj_mat_aoe.albedo_color = Color("#ff595e")
-	_proj_mat_aoe.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_proj_mat_aoe.albedo_color = Color("#c4623e")
+	_proj_mat_aoe.roughness = 1.0
+	_proj_mat_aoe.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	_proj_mat_enemy = StandardMaterial3D.new()
-	_proj_mat_enemy.albedo_color = Color("#ff4757")
-	_proj_mat_enemy.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_proj_mat_enemy.albedo_color = Color("#8a383e")
+	_proj_mat_enemy.roughness = 1.0
+	_proj_mat_enemy.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 
 func _init_tell_marker() -> void:
 	_tell_marker = Node3D.new()

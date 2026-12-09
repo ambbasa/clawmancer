@@ -2,41 +2,41 @@ class_name PaperMotion
 extends RefCounted
 
 const MOOD_PRESETS: Dictionary = {
+	"day": {
+		"key": Color("#ffd29c"),
+		"fill": Color("#f3cfa6"),
+		"leak": Color("#a0602c"),
+		"bg": Color("#a8885c"),
+		"ambient": Color("#e8d6b8"),
+		"lamp_energy": 0.85,
+		"shadow_lift": Vector3(0.227, 0.125, 0.047),
+	},
 	"golden_hour": {
-		"key": Color("#ffe8cc"),
-		"fill": Color("#9eb6e6"),
-		"leak": Color("#384a88"),
-		"bg": Color("#1b243b"),
-		"ambient": Color("#5d72a6"),
-		"lamp_energy": 1.35,
-		"shadow_lift": Vector3(0.96, 0.97, 1.04),
+		"key": Color("#ffc890"),
+		"fill": Color("#c8c4d8"),
+		"leak": Color("#8f5034"),
+		"bg": Color("#a88058"),
+		"ambient": Color("#dfc8b0"),
+		"lamp_energy": 1.15,
+		"shadow_lift": Vector3(0.22, 0.12, 0.06),
 	},
 	"dusk": {
-		"key": Color("#ffdcc0"),
-		"fill": Color("#9aa0d4"),
-		"leak": Color("#544682"),
-		"bg": Color("#201e38"),
-		"ambient": Color("#6c689e"),
-		"lamp_energy": 1.05,
-		"shadow_lift": Vector3(0.96, 0.95, 1.05),
-	},
-	"night": {
-		"key": Color("#d2e0ff"),
-		"fill": Color("#849cd6"),
-		"leak": Color("#2d3e86"),
-		"bg": Color("#171f38"),
-		"ambient": Color("#5a6ea4"),
-		"lamp_energy": 1.35,
-		"shadow_lift": Vector3(0.92, 0.96, 1.08),
+		"key": Color("#ffb38a"),
+		"fill": Color("#847ab8"),
+		"leak": Color("#6a4a8a"),
+		"bg": Color("#5a4870"),
+		"ambient": Color("#9c8ec0"),
+		"lamp_energy": 1.45,
+		"shadow_lift": Vector3(0.12, 0.12, 0.28),
 	},
 	"forge_boss": {
-		"key": Color("#ffd0b0"),
-		"fill": Color("#8a70a0"),
-		"leak": Color("#5c3048"),
-		"bg": Color("#22162a"),
-		"ambient": Color("#765674"),
-		"lamp_energy": 1.45,
-		"shadow_lift": Vector3(1.03, 0.93, 0.97),
+		"key": Color("#ffc298"),
+		"fill": Color("#9a7aa8"),
+		"leak": Color("#6e3c4c"),
+		"bg": Color("#4a3448"),
+		"ambient": Color("#b08898"),
+		"lamp_energy": 1.55,
+		"shadow_lift": Vector3(0.22, 0.10, 0.12),
 	},
 }
 
@@ -44,10 +44,10 @@ static func get_mood_for_wave(wave_num: int) -> Dictionary:
 	if wave_num >= 10:
 		return MOOD_PRESETS["forge_boss"]
 	if wave_num >= 7:
-		return MOOD_PRESETS["night"]
-	if wave_num >= 4:
 		return MOOD_PRESETS["dusk"]
-	return MOOD_PRESETS["golden_hour"]
+	if wave_num >= 4:
+		return MOOD_PRESETS["golden_hour"]
+	return MOOD_PRESETS["day"]
 
 static func step_lean_spring(val: float, vel: float, target: float, dt: float) -> Vector2:
 	# Sub-stepped 3.4 Hz under-damped spring (damping ratio 0.75) for settling standee lean

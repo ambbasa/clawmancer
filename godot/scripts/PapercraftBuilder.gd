@@ -115,33 +115,6 @@ static func build_slotted_cross(tex: Texture2D, height_m: float, leak: Color) ->
 		pivot.add_child(mi)
 	return pivot
 
-static func build_paper_flame(scale_val: float = 1.0) -> Node3D:
-	var root := Node3D.new()
-	var specs := [
-		[Color("#e8532a"), Vector3(0.28, 0.46, 0.02), 0.0],
-		[Color("#ff9f2e"), Vector3(0.20, 0.36, 0.02), 0.7],
-		[Color("#fff1b8"), Vector3(0.12, 0.24, 0.02), 1.4],
-	]
-	for i in range(specs.size()):
-		var sp: Array = specs[i]
-		var pm := PrismMesh.new()
-		pm.size = sp[1]
-		var mi := MeshInstance3D.new()
-		mi.mesh = pm
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = sp[0]
-		mat.emission_enabled = true
-		mat.emission = sp[0]
-		mat.emission_energy_multiplier = 1.15 + float(i) * 0.25
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mi.material_override = mat
-		mi.position = Vector3(0.0, (sp[1] as Vector3).y * 0.45, float(i) * 0.014)
-		mi.rotation.y = float(sp[2])
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(mi)
-	root.scale = Vector3.ONE * scale_val
-	return root
-
 static func build_origami_bird(color_hex: String, leak: Color) -> Node3D:
 	var root := Node3D.new()
 	var tex := PixelHeroArt.get_washi_paper_texture(Color(color_hex))

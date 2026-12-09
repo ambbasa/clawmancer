@@ -37,52 +37,36 @@ static func _net_or_fallback(unit_id: String, part: String, family: String) -> T
 static func build_actor(_tex: Texture2D, scale_val: float, star_tier: int, unit_id: String, _tier3_id: String, leak: Color, fold_ratio: float, fold_patches: Array) -> Node3D:
 	var root := Node3D.new()
 
-	# Soft dark-indigo contact shadow disc
-	var sh := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.34 if star_tier >= 3 else 0.30
-	cm.bottom_radius = cm.top_radius
-	cm.height = 0.008
-	sh.mesh = cm
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.05, 0.07, 0.14, 0.45)
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sh.material_override = smat
+	# Soft warm-umber contact shadow on the paper page
+	var sh := PapercraftStructures.make_soft_contact_shadow(0.42 if star_tier >= 3 else 0.36)
 	sh.position.y = 0.008
 	root.add_child(sh)
 
-	# 2-Star Teal / 3-Star Gold Foil Base Plinth Ring
+	# 2-Star Teal / 3-Star Gold Foil Matte Cardstock Base Rosette (zero neon emission)
 	if star_tier >= 2:
-		var ring := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.28
-		tm.outer_radius = 0.36 if star_tier >= 3 else 0.33
-		ring.mesh = tm
-		var rmat := StandardMaterial3D.new()
-		rmat.albedo_color = Color("#ffd93d") if star_tier >= 3 else Color("#72efdd")
-		rmat.emission_enabled = true
-		rmat.emission = Color("#ffb703") if star_tier >= 3 else Color("#38b2ac")
-		rmat.emission_energy_multiplier = 0.65 if star_tier >= 3 else 0.40
-		rmat.roughness = 0.40
-		ring.material_override = rmat
-		ring.position.y = 0.022
-		root.add_child(ring)
+		var base_tab := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.34 if star_tier >= 3 else 0.30
+		bm.bottom_radius = bm.top_radius + 0.02
+		bm.height = 0.014
+		bm.radial_segments = 8
+		base_tab.mesh = bm
+		var tab_tex := PapercraftStructures.get_net_tex("prop_gold_foil.png") if star_tier >= 3 else PixelHeroArt.get_washi_paper_texture(Color("#5c928f"))
+		base_tab.material_override = PapercraftBuilder.make_ground_shader_mat(tab_tex, Vector2.ONE, leak)
+		base_tab.position.y = 0.012
+		root.add_child(base_tab)
 
 	if fold_ratio >= 0.80 and star_tier < 3:
-		var ready_ring := MeshInstance3D.new()
-		var rtm := TorusMesh.new()
-		rtm.inner_radius = 0.37
-		rtm.outer_radius = 0.43
-		ready_ring.mesh = rtm
-		var rrmat := StandardMaterial3D.new()
-		rrmat.albedo_color = Color("#ffd93d")
-		rrmat.emission_enabled = true
-		rrmat.emission = Color("#ffb703")
-		rrmat.emission_energy_multiplier = 0.85
-		ready_ring.material_override = rrmat
-		ready_ring.position.y = 0.032
-		root.add_child(ready_ring)
+		var ready_tab := MeshInstance3D.new()
+		var rbm := CylinderMesh.new()
+		rbm.top_radius = 0.37
+		rbm.bottom_radius = 0.39
+		rbm.height = 0.010
+		rbm.radial_segments = 12
+		ready_tab.mesh = rbm
+		ready_tab.material_override = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_net_tex("prop_gold_foil.png"), Vector2.ONE, leak)
+		ready_tab.position.y = 0.009
+		root.add_child(ready_tab)
 
 	var hinge := Node3D.new()
 	hinge.name = "Hinge"

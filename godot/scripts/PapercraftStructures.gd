@@ -15,6 +15,34 @@ static func get_pc_tex(file_name: String) -> Texture2D:
 	_pc_tex_cache[file_name] = tex
 	return tex
 
+static func get_prop_tex(file_name: String) -> Texture2D:
+	var key := "props/" + file_name
+	if _pc_tex_cache.has(key):
+		return _pc_tex_cache[key] as Texture2D
+	var path := "res://assets/pc_v2/props/%s" % file_name
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = ResourceLoader.load(path) as Texture2D
+	if tex == null:
+		tex = PixelHeroArt.get_kraft_cardboard_texture(Color("#c9a574"))
+	_pc_tex_cache[key] = tex
+	return tex
+
+static func make_soft_contact_shadow(radius: float) -> MeshInstance3D:
+	var sh := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(radius * 2.0, radius * 2.0)
+	sh.mesh = pm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = get_prop_tex("soft_contact_shadow.png")
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	sh.material_override = mat
+	sh.position.y = 0.006
+	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return sh
+
 static func get_net_tex(file_name: String) -> Texture2D:
 	var key := "nets/" + file_name
 	if _pc_tex_cache.has(key):
@@ -118,32 +146,6 @@ static func make_uv_box_mesh(size: Vector3) -> ArrayMesh:
 	_add_quad(st, Vector3(-hx, -hy, -hz), Vector3(hx, -hy, -hz), Vector3(hx, -hy, hz), Vector3(-hx, -hy, hz), Vector3(0, -1, 0))
 	return st.commit()
 
-static func make_octagonal_prism_mesh(radius: float, length: float, sides: int = 8, horizontal: bool = true) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hl := length * 0.5
-	for i in range(sides):
-		var a0 := (float(i) / float(sides)) * TAU + PI / float(sides)
-		var a1 := (float(i + 1) / float(sides)) * TAU + PI / float(sides)
-		var ca0 := cos(a0) * radius
-		var sa0 := sin(a0) * radius
-		var ca1 := cos(a1) * radius
-		var sa1 := sin(a1) * radius
-		var am := (a0 + a1) * 0.5
-		if horizontal:
-			var p0 := Vector3(-hl, sa0, ca0)
-			var p1 := Vector3(hl, sa0, ca0)
-			var p2 := Vector3(hl, sa1, ca1)
-			var p3 := Vector3(-hl, sa1, ca1)
-			_add_quad(st, p0, p1, p2, p3, Vector3(0.0, sin(am), cos(am)))
-		else:
-			var p0 := Vector3(ca0, 0.0, sa0)
-			var p1 := Vector3(ca1, 0.0, sa1)
-			var p2 := Vector3(ca1, length, sa1)
-			var p3 := Vector3(ca0, length, sa0)
-			_add_quad(st, p1, p0, p3, p2, Vector3(cos(am), 0.0, sin(am)))
-	return st.commit()
-
 static func build_uv_crate(size: Vector3, tex_name: String, leak: Color) -> Node3D:
 	var root := Node3D.new()
 	var mi := MeshInstance3D.new()
@@ -154,106 +156,16 @@ static func build_uv_crate(size: Vector3, tex_name: String, leak: Color) -> Node
 	root.add_child(mi)
 	return root
 
-static func build_octagonal_hab(length: float, radius: float, leak: Color) -> Node3D:
-	var root := Node3D.new()
-	var wall_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_hab_wall.png"), Vector2.ONE, leak)
-	var teal_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_container_teal.png"), Vector2.ONE, leak)
-	var kraft_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_cargo_crate.png"), Vector2.ONE, leak)
-	var orange_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_container_orange.png"), Vector2.ONE, leak)
-
-	var barrel := MeshInstance3D.new()
-	barrel.mesh = make_octagonal_prism_mesh(radius, length, 8, true)
-	barrel.material_override = wall_mat
-	barrel.position.y = radius * 0.92
-	barrel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	root.add_child(barrel)
-
-	# End-cap octagons
-	for side: float in [-1.0, 1.0]:
-		var cap := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = radius * 0.96
-		cm.bottom_radius = radius * 0.96
-		cm.height = 0.08
-		cm.radial_segments = 8
-		cap.mesh = cm
-		cap.material_override = teal_mat
-		cap.rotation = Vector3(0.0, 0.0, PI * 0.5)
-		cap.position = Vector3(side * length * 0.5, radius * 0.92, 0.0)
-		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		root.add_child(cap)
-
-	# Hooded front airlock door + boarding ramp
-	var hood := MeshInstance3D.new()
-	hood.mesh = make_uv_box_mesh(Vector3(0.85, 0.95, 0.45))
-	hood.material_override = teal_mat
-	hood.position = Vector3(0.0, 0.48, radius * 0.92)
-	hood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	root.add_child(hood)
-
-	var ramp := MeshInstance3D.new()
-	ramp.mesh = make_uv_box_mesh(Vector3(0.68, 0.06, 0.65))
-	ramp.material_override = kraft_mat
-	ramp.position = Vector3(0.0, 0.14, radius * 0.92 + 0.45)
-	ramp.rotation.x = 0.42
-	ramp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	root.add_child(ramp)
-
-	# Roof solar-fin mast
-	var mast := MeshInstance3D.new()
-	mast.mesh = make_uv_box_mesh(Vector3(0.14, 0.55, 0.14))
-	mast.material_override = kraft_mat
-	mast.position = Vector3(-length * 0.18, radius * 1.85 + 0.18, 0.0)
-	root.add_child(mast)
-	var fin := MeshInstance3D.new()
-	fin.mesh = make_uv_box_mesh(Vector3(0.95, 0.36, 0.04))
-	fin.material_override = orange_mat
-	fin.position = Vector3(-length * 0.18, radius * 1.85 + 0.42, 0.0)
-	fin.rotation.z = 0.25
-	fin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	root.add_child(fin)
-	return root
-
-static func build_paper_silo(radius: float, height: float, leak: Color) -> Node3D:
-	var root := Node3D.new()
-	var wall_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_hab_wall.png"), Vector2.ONE, leak)
-	var orange_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_container_orange.png"), Vector2.ONE, leak)
-	var teal_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_container_teal.png"), Vector2.ONE, leak)
-
-	var body := MeshInstance3D.new()
-	body.mesh = make_octagonal_prism_mesh(radius, height, 10, false)
-	body.material_override = wall_mat
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	root.add_child(body)
-
-	var band := MeshInstance3D.new()
-	band.mesh = make_octagonal_prism_mesh(radius * 1.03, height * 0.20, 10, false)
-	band.material_override = orange_mat
-	band.position.y = height * 0.52
-	root.add_child(band)
-
-	var cone := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.08
-	cm.bottom_radius = radius * 1.06
-	cm.height = radius * 0.85
-	cm.radial_segments = 10
-	cone.mesh = cm
-	cone.material_override = teal_mat
-	cone.position.y = height + cm.height * 0.5
-	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	root.add_child(cone)
-	return root
-
 static func build_trestle_walkway(length: float, height: float, leak: Color) -> Node3D:
 	var root := Node3D.new()
+	var plank_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_timber_bridge.png"), Vector2(4.0, 1.0), leak)
 	var kraft_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_cargo_crate.png"), Vector2.ONE, leak)
 	var orange_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_container_orange.png"), Vector2.ONE, leak)
 	var deck_w := 0.72
 
 	var deck := MeshInstance3D.new()
 	deck.mesh = make_uv_box_mesh(Vector3(length, 0.09, deck_w))
-	deck.material_override = kraft_mat
+	deck.material_override = plank_mat
 	deck.position.y = height
 	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	root.add_child(deck)
@@ -331,87 +243,139 @@ static func build_gantry_crane(span_w: float, height: float, leak: Color) -> Nod
 	root.add_child(lantern)
 	return root
 
-static func build_paper_rover(leak: Color) -> Node3D:
+static func build_paper_cottage(w: float, d: float, h: float, leak: Color, out_lamps: Array[OmniLight3D]) -> Node3D:
 	var root := Node3D.new()
-	var wall_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_hab_wall.png"), Vector2.ONE, leak)
-	var teal_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_container_teal.png"), Vector2.ONE, leak)
+	var wall_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_cottage_wall.png"), Vector2(1.0, 1.0), leak)
+	var roof_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_cottage_roof.png"), Vector2(2.0, 1.0), leak)
 	var kraft_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_cargo_crate.png"), Vector2.ONE, leak)
 
 	var body := MeshInstance3D.new()
-	body.mesh = make_uv_box_mesh(Vector3(0.76, 0.34, 0.52))
+	body.mesh = make_uv_box_mesh(Vector3(w, h, d))
 	body.material_override = wall_mat
-	body.position.y = 0.28
+	body.position.y = h * 0.5
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	root.add_child(body)
 
-	var cap := MeshInstance3D.new()
-	cap.mesh = make_uv_box_mesh(Vector3(0.46, 0.18, 0.44))
-	cap.material_override = teal_mat
-	cap.position = Vector3(-0.08, 0.52, 0.0)
-	cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	root.add_child(cap)
+	var roof_h := h * 0.68
+	var roof := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	pm.size = Vector3(d + 0.34, roof_h, w + 0.32)
+	roof.mesh = pm
+	roof.material_override = roof_mat
+	roof.position.y = h + roof_h * 0.5 - 0.02
+	roof.rotation.y = PI * 0.5
+	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	root.add_child(roof)
 
-	for wx: float in [-0.24, 0.24]:
-		for wz: float in [-0.28, 0.28]:
-			var wh := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.13
-			cm.bottom_radius = 0.13
-			cm.height = 0.06
-			cm.radial_segments = 12
-			wh.mesh = cm
-			wh.material_override = kraft_mat
-			wh.rotation.x = PI * 0.5
-			wh.position = Vector3(wx, 0.13, wz)
-			wh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			root.add_child(wh)
+	var chim := MeshInstance3D.new()
+	chim.mesh = make_uv_box_mesh(Vector3(0.28, roof_h * 0.85, 0.28))
+	chim.material_override = kraft_mat
+	chim.position = Vector3(w * 0.26, h + roof_h * 0.55, -d * 0.14)
+	chim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	root.add_child(chim)
+
+	var win_mat := StandardMaterial3D.new()
+	win_mat.albedo_color = Color("#ffc45a")
+	win_mat.emission_enabled = true
+	win_mat.emission = Color("#ffb347")
+	win_mat.emission_energy_multiplier = 0.85
+	win_mat.roughness = 0.9
+	win_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	for wx: float in [-w * 0.24, w * 0.24]:
+		var pane := MeshInstance3D.new()
+		pane.mesh = make_uv_box_mesh(Vector3(w * 0.20, h * 0.26, 0.04))
+		pane.material_override = win_mat
+		pane.position = Vector3(wx, h * 0.52, d * 0.5 + 0.01)
+		root.add_child(pane)
+
+	var pl := OmniLight3D.new()
+	pl.light_color = Color("#ffc468")
+	pl.light_energy = 0.85
+	pl.omni_range = 3.4
+	pl.omni_attenuation = 1.6
+	pl.position = Vector3(0.0, h * 0.45, d * 0.5 + 0.45)
+	root.add_child(pl)
+	out_lamps.append(pl)
+
+	root.add_child(make_soft_contact_shadow(maxf(w, d) * 0.72))
 	return root
 
-static func build_streetlamp(height: float, leak: Color, out_lamps: Array[OmniLight3D]) -> Node3D:
+static func build_crossed_tree(tex_name: String, height_m: float, leak: Color) -> Node3D:
+	var tex := get_prop_tex(tex_name)
+	var root := PapercraftBuilder.build_slotted_cross(tex, height_m, leak)
+	root.rotation.y = deg_to_rad(24.0)
+	root.add_child(make_soft_contact_shadow(height_m * 0.34))
+	return root
+
+static func build_paper_cutout_prop(tex_name: String, width_m: float, height_m: float, leak: Color, lean_deg: float = 2.0) -> Node3D:
 	var root := Node3D.new()
-	var kraft_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_cargo_crate.png"), Vector2.ONE, leak)
+	var tex := get_prop_tex(tex_name)
+	var qm := QuadMesh.new()
+	qm.size = Vector2(width_m, height_m)
+	var mi := MeshInstance3D.new()
+	mi.mesh = qm
+	mi.material_override = PapercraftBuilder.make_card_shader_mat(tex, leak, Color.WHITE)
+	mi.position.y = height_m * 0.5
+	mi.rotation.x = deg_to_rad(lean_deg)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	root.add_child(mi)
+	root.add_child(make_soft_contact_shadow(maxf(width_m, height_m) * 0.42))
+	return root
+
+static func build_nested_hills(scale_val: float, leak: Color) -> Node3D:
+	var root := Node3D.new()
+	var specs := [
+		["hill_sail_back.png", 3.6, 1.95, -0.34],
+		["hill_sail_mid.png", 3.1, 1.50, -0.17],
+		["hill_sail_front.png", 2.5, 1.05, 0.0],
+	]
+	for sp in specs:
+		var qm := QuadMesh.new()
+		qm.size = Vector2(float(sp[1]) * scale_val, float(sp[2]) * scale_val)
+		var mi := MeshInstance3D.new()
+		mi.mesh = qm
+		mi.material_override = PapercraftBuilder.make_card_shader_mat(get_prop_tex(str(sp[0])), leak, Color.WHITE)
+		mi.position = Vector3(0.0, float(sp[2]) * scale_val * 0.48, float(sp[3]) * scale_val)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root.add_child(mi)
+	return root
+
+static func build_paper_lantern_post(height: float, leak: Color, out_lamps: Array[OmniLight3D]) -> Node3D:
+	var root := Node3D.new()
+	var kraft_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_timber_bridge.png"), Vector2.ONE, leak)
 	var post := MeshInstance3D.new()
-	post.mesh = make_uv_box_mesh(Vector3(0.08, height, 0.08))
+	post.mesh = make_uv_box_mesh(Vector3(0.09, height, 0.09))
 	post.material_override = kraft_mat
 	post.position.y = height * 0.5
 	post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	root.add_child(post)
 
 	var arm := MeshInstance3D.new()
-	arm.mesh = make_uv_box_mesh(Vector3(0.42, 0.07, 0.08))
+	arm.mesh = make_uv_box_mesh(Vector3(0.42, 0.08, 0.08))
 	arm.material_override = kraft_mat
-	arm.position = Vector3(0.18, height, 0.0)
+	arm.position = Vector3(0.18, height - 0.04, 0.0)
 	root.add_child(arm)
 
-	var hood := MeshInstance3D.new()
-	hood.mesh = make_uv_box_mesh(Vector3(0.20, 0.09, 0.16))
 	var lmat := StandardMaterial3D.new()
-	lmat.albedo_color = Color("#ffcf6e")
+	lmat.albedo_color = Color("#ffc45a")
 	lmat.emission_enabled = true
-	lmat.emission = Color("#ff9e2c")
-	lmat.emission_energy_multiplier = 1.85
-	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hood.material_override = lmat
-	hood.position = Vector3(0.32, height - 0.06, 0.0)
-	root.add_child(hood)
+	lmat.emission = Color("#ffb347")
+	lmat.emission_energy_multiplier = 0.95
+	lmat.roughness = 0.92
+	lmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var lantern := MeshInstance3D.new()
+	lantern.mesh = make_uv_box_mesh(Vector3(0.18, 0.22, 0.18))
+	lantern.material_override = lmat
+	lantern.position = Vector3(0.32, height - 0.20, 0.0)
+	root.add_child(lantern)
 
 	var pl := OmniLight3D.new()
-	pl.light_color = Color("#ffbd66")
-	pl.light_energy = 1.25
-	pl.omni_range = 5.2
-	pl.omni_attenuation = 1.55
-	pl.position = Vector3(0.32, height - 0.15, 0.15)
+	pl.light_color = Color("#ffc468")
+	pl.light_energy = 0.85
+	pl.omni_range = 3.2
+	pl.omni_attenuation = 1.6
+	pl.position = Vector3(0.32, height - 0.25, 0.15)
 	root.add_child(pl)
 	out_lamps.append(pl)
-	return root
-
-static func build_slotted_foliage(tex: Texture2D, height_m: float, leak: Color) -> Node3D:
-	var root := PapercraftBuilder.build_slotted_cross(tex, height_m, leak)
-	var tab_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#e8dec8")), Vector2.ONE, leak)
-	for side: float in [-1.0, 1.0]:
-		var tab := MeshInstance3D.new()
-		tab.mesh = make_uv_box_mesh(Vector3(0.16, 0.02, 0.12))
-		tab.material_override = tab_mat
-		tab.position = Vector3(side * 0.10, 0.012, 0.06)
-		root.add_child(tab)
+	root.add_child(make_soft_contact_shadow(0.28))
 	return root

@@ -80,7 +80,7 @@ func _ready() -> void:
 	_build_cabinet()
 	_build_claw_assembly()
 
-func _make_std_mat(col: Color, rough: float = 0.75, metal: float = 0.05, alpha: float = 1.0, emit: Color = Color.BLACK) -> StandardMaterial3D:
+func _make_std_mat(col: Color, rough: float = 1.0, metal: float = 0.0, alpha: float = 1.0, emit: Color = Color.BLACK) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
 	m.roughness = rough
@@ -1384,11 +1384,12 @@ func spawn_prism_capsule() -> void:
 	sm.radius = 0.24; sm.height = 0.48; sm.radial_segments = 12; sm.rings = 8
 	mi.mesh = sm
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#f0abfc")
+	mat.albedo_color = Color("#c4623e")
 	mat.emission_enabled = true
-	mat.emission = Color("#d946ef")
-	mat.emission_energy_multiplier = 1.45
-	mat.roughness = 0.25
+	mat.emission = Color("#c4623e")
+	mat.emission_energy_multiplier = 0.35
+	mat.roughness = 0.95
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mi.material_override = mat
 	rb.add_child(mi)
 
@@ -1397,10 +1398,12 @@ func spawn_prism_capsule() -> void:
 	tm.inner_radius = 0.22; tm.outer_radius = 0.27; tm.rings = 14; tm.ring_segments = 6
 	ring.mesh = tm
 	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color("#fde047")
+	rmat.albedo_color = Color("#d9a441")
 	rmat.emission_enabled = true
-	rmat.emission = Color("#facc15")
-	rmat.emission_energy_multiplier = 1.2
+	rmat.emission = Color("#d9a441")
+	rmat.emission_energy_multiplier = 0.30
+	rmat.roughness = 0.95
+	rmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	ring.material_override = rmat
 	rb.add_child(ring)
 

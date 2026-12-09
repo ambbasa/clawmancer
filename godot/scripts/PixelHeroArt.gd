@@ -636,17 +636,6 @@ static func get_special_box_texture(kind: String, bg_hex: String, accent_hex: St
 	_cache[key] = tex
 	return tex
 
-static func get_prop_texture(prop_name: String) -> Texture2D:
-	var key := "prop_tex_%s" % prop_name
-	if _cache.has(key):
-		return _cache[key]
-	var path := "res://assets/props/%s.png" % prop_name
-	var tex: Texture2D = null
-	if ResourceLoader.exists(path):
-		tex = ResourceLoader.load(path) as Texture2D
-	_cache[key] = tex
-	return tex
-
 static func get_claw_asset(asset_name: String) -> Texture2D:
 	var key := "claw_asset_%s" % asset_name
 	if _cache.has(key):
