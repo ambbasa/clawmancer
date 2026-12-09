@@ -296,28 +296,32 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 			lance.rotation.z = -0.14 if key == "sun_cavalier" else -0.95
 	else:
 		# Bipedal Articulated Paper-Doll & 3D Wooden-Puzzle Heroes (dynamic texture-width socket locking!)
-		var hip_y := 0.32
-		var torso_h := 0.46 if fam != "mage" else 0.49
+		var is_mage_fam := fam == "mage"
+		var hip_y := 0.18 if is_mage_fam else 0.32
+		var leg_h := 0.18 if is_mage_fam else 0.34
+		var torso_h := 0.51 if is_mage_fam else 0.46
 		var torso_aspect := float(maxi(1, tf.get_width())) / float(maxi(1, tf.get_height())) if tf != null else 0.80
 		var torso_w := torso_h * torso_aspect
 		var head_h := 0.46 if visual_tier >= 3 else (0.48 if fam != "warrior" else 0.46)
-		var shoulder_x := clampf(torso_w * 0.39, 0.125, 0.195)
+		var sh_mult := 0.44 if key in ["blood_warlord", "celestial_blade", "dragoon", "paladin", "necro_lord", "frost_ranger"] else 0.50
+		var shoulder_x := clampf(torso_w * sh_mult, 0.160, 0.235)
 		var leg_x := clampf(torso_w * 0.22, 0.075, 0.115)
-		var shoulder_y := torso_h * 0.78
+		var shoulder_y := torso_h * 0.80
 		var arm_h := 0.38 if key in ["trapper", "frost_ranger", "tempest_hunter"] else 0.34
+		var neck_drop := 0.085 if key in ["tempest_hunter", "night_reaper", "blademaster", "shadowless_sage", "duelist"] else 0.055
 
-		# Legs snugly tucked behind torso hem
+		# Legs snugly tucked behind torso hem (mages = half-length legs)
 		leg_l.position = Vector3(-leg_x, hip_y, -0.032)
-		_add_printed_card(leg_l, leg_t, leg_t, 0.34, leak, mats, 0.10, 0.018, true, true)
+		_add_printed_card(leg_l, leg_t, leg_t, leg_h, leak, mats, 0.10, 0.018, true, true)
 		leg_r.position = Vector3(leg_x, hip_y, -0.032)
-		_add_printed_card(leg_r, leg_t, leg_t, 0.34, leak, mats, 0.10, 0.018, false, true)
+		_add_printed_card(leg_r, leg_t, leg_t, leg_h, leak, mats, 0.10, 0.018, false, true)
 
 		# Torso T-card
 		body.position = Vector3(0.0, hip_y - 0.05, 0.0)
 		_add_t_part(body, tf, ts, tb, torso_h, leak, mats, 0.024)
 
-		# Head T-card seated snugly onto collar
-		head.position = Vector3(0.0, torso_h - 0.11, 0.034)
+		# Head T-card seated naturally at neckline (zero buried neck!)
+		head.position = Vector3(0.0, torso_h - neck_drop, 0.034)
 		_add_t_part(head, hf, hs, hb, head_h, leak, mats, 0.022)
 
 		# arm.png is Character's LEFT arm (shoulder TOP-LEFT, Viewer's RIGHT):
