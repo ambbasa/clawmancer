@@ -356,7 +356,7 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 				sw.rotation.z = -0.18
 
 		if shd_t != null:
-			if fam == "warrior":
+			if fam == "warrior" or key in ["iron_bastion", "tempest_hunter"]:
 				var shd := _add_printed_card(arm_l, shd_t, shd_t, 0.42, leak, mats, 0.5, 0.022, false, true)
 				shd.position = Vector3(-0.08, -0.20, 0.034)
 			elif fam == "duelist":
