@@ -217,8 +217,8 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 	body.add_child(arm_r)
 	body.add_child(back_m)
 
-	var is_tank_rig := key in ["clockwork", "iron_chariot"]
-	var is_horse_rig := key in ["cavalry", "lancer_knight", "sun_cavalier", "dawn_breaker", "chrono_knight"]
+	var is_tank_rig := key in ["clockwork", "iron_chariot", "chrono_knight"]
+	var is_horse_rig := key in ["cavalry", "lancer_knight", "sun_cavalier", "dawn_breaker"]
 	var is_jet_rig := key in ["archer", "marksman", "sniper_lord"]
 
 	if is_tank_rig:
@@ -242,8 +242,9 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 			tur_f.rotation.y = PI * 0.5
 			tur_f.position = Vector3(0.10, 0.0, 0.0)
 
-		arm_r.position = Vector3(0.24, 0.44, 0.03)
-		_add_printed_card(arm_r, arm_t, arm_t, 0.22, leak, mats, 0.5, 0.020, false, true)
+		if key != "clockwork":
+			arm_r.position = Vector3(0.24, 0.44, 0.03)
+			_add_printed_card(arm_r, arm_t, arm_t, 0.22, leak, mats, 0.5, 0.020, false, true)
 
 		if wep_t != null:
 			back_m.position = Vector3(-0.24, 0.38, -0.02)
@@ -275,7 +276,7 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 			var bf := _add_printed_card(body, tf, tb, 0.44, leak, mats, 1.0, 0.020, false, false)
 			bf.rotation.y = PI * 0.5
 			bf.position = Vector3(0.22, 0.0, 0.0)
-		head.position = Vector3(0.26, 0.36, 0.032)
+		head.position = Vector3(0.16, 0.27, 0.032)
 		_add_printed_card(head, hs, hs, 0.48, leak, mats, 1.0, 0.024, false, true)
 		if hf != null:
 			var hfc := _add_printed_card(head, hf, hb, 0.44, leak, mats, 1.0, 0.018, false, false)

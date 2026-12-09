@@ -256,7 +256,7 @@ const TIER3_DEFS: Dictionary = {
 	"sun_cavalier": {"name": "금박 태양 기수", "desc": "황금 화지 돌진 방벽 + 균형 극대화", "hp_mult": 2.45, "dps_mult": 2.35},
 	"dawn_breaker": {"name": "여명 오리가미 기수", "desc": "여명 화염 일격 + 치명타 +14%", "hp_mult": 2.20, "dps_mult": 2.55, "crit_bonus": 0.14},
 	"iron_chariot": {"name": "골판지 강철 전차", "desc": "방어력 +16 + 강철 돌진", "hp_mult": 2.55, "dps_mult": 2.20, "armor_bonus": 16},
-	"chrono_knight": {"name": "태엽 시공 기수", "desc": "태엽 시공간 가속 + 공속 +30%", "hp_mult": 2.25, "dps_mult": 2.45, "aspd_bonus": 0.30},
+	"chrono_knight": {"name": "태엽 시공 전차", "desc": "태엽 시공간 가속 + 공속 +30%", "hp_mult": 2.25, "dps_mult": 2.45, "aspd_bonus": 0.30},
 	"phantom_blade": {"name": "은빛 커터칼 검객", "desc": "그림자 급소 + 치명타 +20%", "hp_mult": 2.05, "dps_mult": 2.75, "crit_bonus": 0.20},
 	"night_reaper": {"name": "밤의 재단 사신", "desc": "흡혈 +14% + 암흑 처형", "hp_mult": 2.15, "dps_mult": 2.65, "ls_bonus": 0.14},
 	"shadowless_sage": {"name": "무영 바람개비 검제", "desc": "무영 초고속 연격 + 공속 +35%", "hp_mult": 2.15, "dps_mult": 2.60, "aspd_bonus": 0.35},
