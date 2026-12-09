@@ -111,18 +111,23 @@ def _get_9_parts(h: dict, props: dict[str, Image.Image]) -> list[Image.Image]:
     head_im = Image.open(NETS_DIR / f"{uid}_head.png").convert("RGBA")
     torso_im = Image.open(NETS_DIR / f"{uid}_torso.png").convert("RGBA")
     limb_im = Image.open(NETS_DIR / f"{uid}_limb.png").convert("RGBA")
-    wprop_key = {
-        "warrior": "prop_ruler",
-        "archer": "prop_newspaper",
-        "spearman": "prop_pencil",
-        "mage": "prop_gold_foil",
-        "cavalry": "prop_origami_horse",
-        "duelist": "prop_blade_silver",
-    }.get(family, "prop_ruler")
+    equip_path = NETS_DIR / f"{uid}_equip.png"
+    if equip_path.exists():
+        equip_cell = _net_cell(Image.open(equip_path).convert("RGBA"), 0, 0)
+    else:
+        wprop_key = {
+            "warrior": "prop_ruler",
+            "archer": "prop_newspaper",
+            "spearman": "prop_pencil",
+            "mage": "prop_gold_foil",
+            "cavalry": "prop_origami_horse",
+            "duelist": "prop_blade_silver",
+        }.get(family, "prop_ruler")
+        equip_cell = _net_cell(props[wprop_key], 0, 0)
     return [
         _net_cell(head_im, 0, 0), _net_cell(head_im, 1, 0), _net_cell(head_im, 2, 0),
         _net_cell(torso_im, 0, 0), _net_cell(torso_im, 1, 0), _net_cell(torso_im, 2, 0),
-        _net_cell(limb_im, 0, 0), _net_cell(limb_im, 1, 0), _net_cell(props[wprop_key], 0, 0),
+        _net_cell(limb_im, 0, 0), _net_cell(limb_im, 1, 0), equip_cell,
     ]
 
 

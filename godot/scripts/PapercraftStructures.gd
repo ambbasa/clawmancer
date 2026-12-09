@@ -400,19 +400,46 @@ static func _add_faceted_quad(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vec
 static func _build_ring_stack_mesh(rings: Array[Array], sides: int = 8) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for ri in range(rings.size() - 1):
+	var ring_count := maxi(1, rings.size() - 1)
+	var front_segs: Array[int] = []
+	var back_segs: Array[int] = []
+	var side_segs: Array[int] = []
+	for si in range(sides):
+		var ang := (float(si) + 0.5) / float(sides) * TAU
+		if sin(ang) >= 0.25:
+			front_segs.append(si)
+		elif sin(ang) <= -0.35:
+			back_segs.append(si)
+		else:
+			side_segs.append(si)
+	for ri in range(ring_count):
 		var r0: Array = rings[ri]
 		var r1: Array = rings[ri + 1]
+		var t_bot := float(ri) / float(ring_count)
+		var t_top := float(ri + 1) / float(ring_count)
 		for si in range(sides):
 			var ns := (si + 1) % sides
 			var p0: Vector3 = r0[si]
 			var p1: Vector3 = r0[ns]
 			var p2: Vector3 = r1[ns]
 			var p3: Vector3 = r1[si]
-			# Front-facing arcs map to cell(0,0), sides to cell(1,0), back to cell(2,0)
-			var ang := (float(si) + 0.5) / float(sides) * TAU
-			var cell_col := 0 if absf(cos(ang)) >= 0.45 and sin(ang) >= -0.35 else (2 if sin(ang) < -0.35 else 1)
-			_add_faceted_quad(st, p0, p1, p2, p3, _net_cell_rect(cell_col, 0))
+			var col := 1
+			var bucket := side_segs
+			if front_segs.has(si):
+				col = 0
+				bucket = front_segs
+			elif back_segs.has(si):
+				col = 2
+				bucket = back_segs
+			var idx := maxi(0, bucket.find(si))
+			var bcount := maxi(1, bucket.size())
+			var cell_r := _net_cell_rect(col, 0)
+			var u0 := lerpf(cell_r.position.x, cell_r.end.x, float(idx) / float(bcount))
+			var u1 := lerpf(cell_r.position.x, cell_r.end.x, float(idx + 1) / float(bcount))
+			var v_bot := lerpf(cell_r.end.y, cell_r.position.y, t_bot)
+			var v_top := lerpf(cell_r.end.y, cell_r.position.y, t_top)
+			_add_faceted_tri(st, p0, p2, p1, Vector2(u0, v_bot), Vector2(u1, v_top), Vector2(u1, v_bot))
+			_add_faceted_tri(st, p0, p3, p2, Vector2(u0, v_bot), Vector2(u0, v_top), Vector2(u1, v_top))
 	# Bottom & top caps
 	var bot: Array = rings[0]
 	var top: Array = rings[rings.size() - 1]
@@ -556,3 +583,175 @@ static func make_origami_tank_mesh() -> ArrayMesh:
 		_ellipse_ring(0.16, 0.20, 0.26, -0.02, 8, 0.02),
 	]
 	return _build_ring_stack_mesh(rings, 8)
+
+static func _add_faceted_box(st: SurfaceTool, center: Vector3, size: Vector3, uv_r: Rect2) -> void:
+	var hx := size.x * 0.5
+	var hy := size.y * 0.5
+	var hz := size.z * 0.5
+	var p000 := center + Vector3(-hx, -hy, -hz)
+	var p100 := center + Vector3(hx, -hy, -hz)
+	var p110 := center + Vector3(hx, hy, -hz)
+	var p010 := center + Vector3(-hx, hy, -hz)
+	var p001 := center + Vector3(-hx, -hy, hz)
+	var p101 := center + Vector3(hx, -hy, hz)
+	var p111 := center + Vector3(hx, hy, hz)
+	var p011 := center + Vector3(-hx, hy, hz)
+	_add_faceted_quad(st, p001, p101, p111, p011, uv_r)
+	_add_faceted_quad(st, p100, p000, p010, p110, uv_r)
+	_add_faceted_quad(st, p000, p001, p011, p010, uv_r)
+	_add_faceted_quad(st, p101, p100, p110, p111, uv_r)
+	_add_faceted_quad(st, p011, p111, p110, p010, uv_r)
+	_add_faceted_quad(st, p000, p100, p101, p001, uv_r)
+
+static func _add_diamond_blade(st: SurfaceTool, base_y: float, tip_y: float, half_w: float, half_t: float, z_curve: float, uv_r: Rect2) -> void:
+	var tip := Vector3(0.0, tip_y, z_curve)
+	var bl := Vector3(-half_w, base_y, 0.0)
+	var br := Vector3(half_w, base_y, 0.0)
+	var bf := Vector3(0.0, base_y, half_t)
+	var bb := Vector3(0.0, base_y, -half_t)
+	var u0 := uv_r.position.x
+	var v0 := uv_r.position.y
+	var u1 := uv_r.end.x
+	var v1 := uv_r.end.y
+	var uc := (u0 + u1) * 0.5
+	_add_faceted_tri(st, bl, bf, tip, Vector2(u0, v1), Vector2(uc, v1), Vector2(uc, v0))
+	_add_faceted_tri(st, bf, br, tip, Vector2(uc, v1), Vector2(u1, v1), Vector2(uc, v0))
+	_add_faceted_tri(st, br, bb, tip, Vector2(u1, v1), Vector2(uc, v1), Vector2(uc, v0))
+	_add_faceted_tri(st, bb, bl, tip, Vector2(uc, v1), Vector2(u0, v1), Vector2(uc, v0))
+
+static func make_origami_sword_mesh(blade_len: float, blade_w: float, style: String = "standard") -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var uv_blade := _net_cell_rect(0, 0)
+	var uv_hilt := _net_cell_rect(0, 1)
+	var uv_foil := _net_cell_rect(1, 1)
+	_add_faceted_box(st, Vector3(0.0, -0.05, 0.0), Vector3(0.04, 0.14, 0.04), uv_hilt)
+	var guard_w := blade_w * 2.1 if style != "katana" else blade_w * 1.4
+	_add_faceted_box(st, Vector3(0.0, 0.03, 0.0), Vector3(guard_w, 0.04, 0.06), uv_foil)
+	if style == "scythe":
+		_add_faceted_box(st, Vector3(0.0, blade_len * 0.45, 0.0), Vector3(0.04, blade_len, 0.04), uv_hilt)
+		_add_diamond_blade(st, blade_len * 0.85, blade_len * 1.10, blade_w * 1.4, 0.025, 0.34, uv_blade)
+	elif style == "great":
+		_add_diamond_blade(st, 0.05, blade_len * 1.18, blade_w * 0.85, 0.036, 0.0, uv_blade)
+	elif style == "katana":
+		_add_diamond_blade(st, 0.05, blade_len * 1.05, blade_w * 0.45, 0.022, 0.06, uv_blade)
+	elif style == "twin":
+		_add_diamond_blade(st, 0.04, blade_len * 0.82, blade_w * 0.48, 0.022, 0.03, uv_blade)
+	else:
+		_add_diamond_blade(st, 0.05, blade_len, blade_w * 0.62, 0.028, 0.0, uv_blade)
+	return st.commit()
+
+static func make_origami_shield_mesh(w: float, h: float, style: String = "kite") -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var uv_sh := _net_cell_rect(1, 0)
+	var uv_back := _net_cell_rect(2, 1)
+	var hw := w * 0.5
+	var hh := h * 0.5
+	var ridge := 0.045
+	var bot_w := hw * 0.72 if style == "tower" else (hw * 0.12 if style == "kite" else hw * 0.45)
+	var tl := Vector3(-hw, hh, 0.0)
+	var tc := Vector3(0.0, hh * 1.08, ridge)
+	var tr := Vector3(hw, hh, 0.0)
+	var ml := Vector3(-hw * 0.96, 0.0, 0.01)
+	var mc := Vector3(0.0, 0.0, ridge * 1.35)
+	var mr := Vector3(hw * 0.96, 0.0, 0.01)
+	var bl := Vector3(-bot_w, -hh, 0.0)
+	var bc := Vector3(0.0, -hh * 1.06, ridge * 0.6)
+	var br := Vector3(bot_w, -hh, 0.0)
+	_add_faceted_quad(st, ml, mc, tc, tl, uv_sh)
+	_add_faceted_quad(st, mc, mr, tr, tc, uv_sh)
+	_add_faceted_quad(st, bl, bc, mc, ml, uv_sh)
+	_add_faceted_quad(st, bc, br, mr, mc, uv_sh)
+	_add_faceted_quad(st, mc, ml, tl, tc, uv_back)
+	_add_faceted_quad(st, mr, mc, tc, tr, uv_back)
+	_add_faceted_quad(st, bc, bl, ml, mc, uv_back)
+	_add_faceted_quad(st, br, bc, mc, mr, uv_back)
+	return st.commit()
+
+static func make_origami_bow_mesh(height: float, depth: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var uv_wood := _net_cell_rect(0, 1)
+	var uv_foil := _net_cell_rect(1, 1)
+	var uv_str := _net_cell_rect(0, 0)
+	var hh := height * 0.5
+	_add_faceted_box(st, Vector3(0.0, 0.0, 0.04), Vector3(0.04, height * 0.28, 0.05), uv_foil)
+	_add_faceted_box(st, Vector3(0.0, hh * 0.42, -depth * 0.15), Vector3(0.032, height * 0.34, 0.04), uv_wood)
+	_add_faceted_box(st, Vector3(0.0, -hh * 0.42, -depth * 0.15), Vector3(0.032, height * 0.34, 0.04), uv_wood)
+	_add_faceted_box(st, Vector3(0.0, hh * 0.78, -depth * 0.48), Vector3(0.026, height * 0.24, 0.03), uv_foil)
+	_add_faceted_box(st, Vector3(0.0, -hh * 0.78, -depth * 0.48), Vector3(0.026, height * 0.24, 0.03), uv_foil)
+	# Bowstring + notched origami arrow
+	_add_faceted_box(st, Vector3(0.0, 0.0, -depth * 0.54), Vector3(0.012, height * 0.88, 0.012), uv_str)
+	_add_faceted_box(st, Vector3(0.02, 0.0, 0.06), Vector3(0.02, 0.02, height * 0.75), uv_str)
+	return st.commit()
+
+static func make_origami_spear_mesh(shaft_len: float, head_len: float, halberd: bool = false) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var uv_blade := _net_cell_rect(0, 0)
+	var uv_shaft := _net_cell_rect(0, 1)
+	var uv_foil := _net_cell_rect(1, 1)
+	_add_faceted_box(st, Vector3(0.0, shaft_len * 0.32, 0.0), Vector3(0.04, shaft_len, 0.04), uv_shaft)
+	_add_faceted_box(st, Vector3(0.0, shaft_len * 0.82, 0.0), Vector3(0.07, 0.06, 0.07), uv_foil)
+	_add_diamond_blade(st, shaft_len * 0.84, shaft_len * 0.84 + head_len, 0.065, 0.03, 0.0, uv_blade)
+	if halberd:
+		_add_faceted_box(st, Vector3(0.08, shaft_len * 0.78, 0.0), Vector3(0.14, 0.16, 0.025), uv_blade)
+	return st.commit()
+
+static func make_origami_staff_mesh(shaft_len: float, style: String = "crystal") -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var uv_shaft := _net_cell_rect(0, 1)
+	var uv_foil := _net_cell_rect(1, 1)
+	var uv_gem := _net_cell_rect(0, 0)
+	_add_faceted_box(st, Vector3(0.0, shaft_len * 0.34, 0.0), Vector3(0.045, shaft_len, 0.045), uv_shaft)
+	var top_y := shaft_len * 0.86
+	_add_faceted_box(st, Vector3(0.0, top_y, 0.0), Vector3(0.12, 0.05, 0.12), uv_foil)
+	if style == "sun":
+		_add_diamond_blade(st, top_y + 0.02, top_y + 0.22, 0.09, 0.06, 0.0, uv_foil)
+		_add_faceted_box(st, Vector3(0.0, top_y + 0.09, 0.0), Vector3(0.22, 0.04, 0.04), uv_foil)
+	elif style == "skull":
+		_add_faceted_box(st, Vector3(0.0, top_y + 0.09, 0.0), Vector3(0.13, 0.14, 0.13), uv_gem)
+		_add_diamond_blade(st, top_y + 0.08, top_y + 0.22, 0.04, 0.03, 0.0, uv_foil)
+	else:
+		_add_diamond_blade(st, top_y + 0.02, top_y + 0.20, 0.08, 0.08, 0.0, uv_gem)
+	return st.commit()
+
+static func make_origami_crown_mesh(radius: float, height: float, points: int = 5) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var uv_r := _net_cell_rect(1, 1)
+	for pi in range(points):
+		var a0 := float(pi) / float(points) * TAU
+		var a1 := float(pi + 1) / float(points) * TAU
+		var am := (a0 + a1) * 0.5
+		var b0 := Vector3(cos(a0) * radius, 0.0, sin(a0) * radius)
+		var b1 := Vector3(cos(a1) * radius, 0.0, sin(a1) * radius)
+		var tip := Vector3(cos(am) * radius * 1.12, height, sin(am) * radius * 1.12)
+		_add_faceted_tri(st, b0, tip, b1, uv_r.position, Vector2(uv_r.get_center().x, uv_r.position.y), uv_r.end)
+		_add_faceted_tri(st, b1, tip, b0, uv_r.end, Vector2(uv_r.get_center().x, uv_r.position.y), uv_r.position)
+	return st.commit()
+
+static func make_origami_halo_mesh(radius: float, spikes: int = 8) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var uv_r := _net_cell_rect(1, 1)
+	for si in range(spikes):
+		var a0 := float(si) / float(spikes) * TAU
+		var a1 := float(si + 0.5) / float(spikes) * TAU
+		var am := (a0 + a1) * 0.5
+		var p0 := Vector3(cos(a0) * radius * 0.68, sin(a0) * radius * 0.68, 0.0)
+		var p1 := Vector3(cos(a1) * radius * 0.68, sin(a1) * radius * 0.68, 0.0)
+		var tip := Vector3(cos(am) * radius * 1.18, sin(am) * radius * 1.18, 0.02)
+		_add_faceted_tri(st, p0, p1, tip, uv_r.position, uv_r.end, Vector2(uv_r.get_center().x, uv_r.position.y))
+		_add_faceted_tri(st, p1, p0, tip, uv_r.end, uv_r.position, Vector2(uv_r.get_center().x, uv_r.position.y))
+	return st.commit()
+
+static func make_origami_pauldron_mesh(w: float, h: float, d: float) -> ArrayMesh:
+	var rings: Array[Array] = [
+		_ellipse_ring(-h * 0.45, w * 0.65, d * 0.58, 0.0, 6, 0.03),
+		_ellipse_ring(0.0, w * 0.58, d * 0.52, 0.0, 6, 0.02),
+		_ellipse_ring(h * 0.48, w * 0.28, d * 0.30, 0.0, 6, 0.0),
+	]
+	return _build_ring_stack_mesh(rings, 6)
