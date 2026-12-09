@@ -128,8 +128,8 @@ func _build_cabinet() -> void:
 	var floor_mat := _make_std_mat(Color.WHITE, 0.94)
 	floor_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#efe5d0"))
 	floor_mat.uv1_triplanar = true
-	var glass_mat := _make_std_mat(Color("#cdeeff"), 0.08, 0.15, 0.10)
-	var glass_sheen_mat := _make_std_mat(Color("#e8f7ff"), 0.08, 0.1, 0.065)
+	var glass_mat := _make_std_mat(Color("#cdeeff"), 0.08, 0.10, 0.04)
+	var glass_sheen_mat := _make_std_mat(Color("#e8f7ff"), 0.08, 0.1, 0.025)
 	var chute_mat := _make_std_mat(Color("#1f6e73"), 0.35, 0.05, 0.56)
 	var chute_edge_mat := _make_std_mat(Color("#56cfe1"), 0.25, 0.1, 0.85, Color("#1a6b75"))
 	var led_mat := _make_std_mat(Color("#fff4cc"), 0.2, 0.0, 1.0, Color("#ffe39f"))
@@ -244,7 +244,7 @@ func _build_cabinet() -> void:
 
 	var top_spot := SpotLight3D.new()
 	top_spot.light_color = Color("#fff3d6")
-	top_spot.light_energy = 3.2
+	top_spot.light_energy = 0.65
 	top_spot.spot_range = 6.2
 	top_spot.spot_angle = 52.0
 	top_spot.shadow_enabled = true
@@ -917,13 +917,13 @@ func _build_plush_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 
 func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	var rarity := str(sp.get("rarity", "common"))
-	var size := Vector3(0.35, 0.42, 0.22)
+	var size := Vector3(0.45, 0.52, 0.28)
 	if sp["kind"] == "tag_hazard":
-		size = Vector3(0.34, 0.34, 0.24)
+		size = Vector3(0.43, 0.43, 0.28)
 	elif rarity == "epic":
-		size = Vector3(0.41, 0.49, 0.25)
+		size = Vector3(0.51, 0.60, 0.32)
 	elif rarity == "rare":
-		size = Vector3(0.38, 0.45, 0.23)
+		size = Vector3(0.48, 0.56, 0.30)
 
 	# Eccentric Center of Mass so off-center grips tilt realistically!
 	rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
@@ -964,6 +964,7 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	win_mat.albedo_texture = front_tex
 	win_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	win_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	win_mat.albedo_color = Color(0.86, 0.84, 0.80)
 	var qm := QuadMesh.new()
 	qm.size = Vector2(size.x * 0.88, size.y * 0.88)
 
@@ -1001,7 +1002,7 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 		rb.add_child(wrap)
 
 func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
-	var r := 0.21
+	var r := 0.26
 	var col := CollisionShape3D.new()
 	var sh := SphereShape3D.new()
 	sh.radius = r

@@ -659,18 +659,12 @@ func spawn_chute_unbox_origami_fx(unit_id: String, rarity: String, chute_world_x
 	sheet.position.y = -0.14
 	root.add_child(sheet)
 
-	# 3) Living Origami 1★ Hero Standee folding up from the flat sheet!
-	var frames := PixelHeroArt.get_unit_anim_frames(unit_id, 1, "idle")
+	# 3) Real 3D Papercraft 1★ Hero Puppet folding up from the flat sheet (zero legacy sprite flash!)
 	var hero_hinge := Node3D.new()
-	var h_sp := Sprite3D.new()
-	h_sp.texture = frames[0]
-	h_sp.pixel_size = 0.96 / maxf(64.0, float(frames[0].get_height()))
-	h_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	h_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	h_sp.shaded = false
-	h_sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	h_sp.position.y = 0.44
-	hero_hinge.add_child(h_sp)
+	var unbox_fam := str(u_def.get("family", unit_id))
+	var unbox_puppet := PapercraftBuilder.build_hero_card_puppet(unbox_fam, _current_leak, unit_id, 1, "")
+	unbox_puppet.position.y = 0.02
+	hero_hinge.add_child(unbox_puppet)
 	hero_hinge.position.y = -0.14
 	hero_hinge.rotation.x = -PI * 0.5
 	hero_hinge.scale = Vector3(1.2, 0.15, 1.2)

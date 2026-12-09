@@ -1,47 +1,49 @@
 class_name PapercraftBuilder
 extends RefCounted
 
-const USER_POSE_DELTAS: Dictionary = {
-	"warrior": {"arm_l": {"x": 83, "y": 141, "dx": 1, "dy": -4}, "arm_r": {"x": 174, "y": 141, "dx": -1, "dy": -4}, "head": {"x": 128, "y": 76, "dx": 0, "dy": -4}, "weapon": {"x": 47, "y": 146, "dx": -146, "dy": -17, "rot": 39}, "shield": {"x": 196, "y": 162, "dx": 130, "dy": -5, "rot": -11}},
-	"paladin": {"arm_l": {"x": 95, "y": 145, "dx": 6, "dy": 0, "rot": -30}, "arm_r": {"x": 161, "y": 145, "dx": -6, "dy": 0, "rot": 30}, "weapon": {"x": 110, "y": 146, "dx": -63, "dy": -17, "rot": -36}, "shield": {"x": 163, "y": 172, "dx": 77, "dy": 5}},
-	"seraph_guard": {"leg_l": {"x": 114, "y": 199, "dx": 4, "dy": -4}, "leg_r": {"x": 143, "y": 199, "dx": -4, "dy": -4}, "arm_l": {"x": 90, "y": 148, "dx": 3, "dy": 3, "rot": -15}, "arm_r": {"x": 166, "y": 148, "dx": -3, "dy": 3, "rot": 15}, "head": {"x": 128, "y": 76, "dx": 0, "dy": -4}, "weapon": {"x": 91, "y": 166, "dx": -95, "dy": 2, "rot": 9}},
-	"veil_judge": {"arm_l": {"x": 89, "y": 145, "dx": 2, "dy": 0, "rot": -15}, "arm_r": {"x": 168, "y": 145, "dx": -2, "dy": 0, "rot": 15}, "head": {"x": 128, "y": 77, "dx": 0, "dy": -5}, "weapon": {"x": 117, "y": 144, "dx": -64, "dy": -4, "rot": -40}},
-	"berserker": {"arm_l": {"x": 97, "y": 147, "dx": 5, "dy": 2, "rot": -30}, "arm_r": {"x": 159, "y": 147, "dx": -5, "dy": 2, "rot": 30}, "weapon": {"x": 129, "y": 161, "dx": -45, "dy": 13, "rot": -70}},
-	"blood_warlord": {"arm_l": {"x": 84, "y": 150, "dx": 5, "dy": 5}, "arm_r": {"x": 172, "y": 150, "dx": -5, "dy": 5}, "weapon": {"x": 121, "y": 154, "dx": -66, "dy": 6, "rot": -55}},
-	"doom_reaver": {"arm_l": {"x": 94, "y": 145, "dx": 6, "dy": 0}, "arm_r": {"x": 162, "y": 145, "dx": -6, "dy": 0}, "weapon": {"x": 120, "y": 150, "dx": -60, "dy": -2, "rot": -40}},
-	"archer": {"leg": {"x": 128, "y": 199, "dx": 0, "dy": 27}, "arm_r": {"x": 187, "y": 165, "dx": -2, "dy": 16}, "arm_l": {"x": 70, "y": 165, "dx": 4, "dy": 16}, "torso": {"x": 128, "y": 158, "dx": 0, "dy": 10}, "head": {"x": 128, "y": 98, "dx": 0, "dy": 5}, "weapon": {"x": 180, "y": 160, "dx": 26, "dy": -14}},
-	"marksman": {"leg": {"x": 128, "y": 181, "dx": 0, "dy": 9}, "weapon": {"x": 175, "y": 121, "dx": 21, "dy": -53}},
-	"sniper_lord": {"leg": {"x": 128, "y": 179, "dx": 0, "dy": 7}, "arm_r": {"x": 180, "y": 149, "dx": -8, "dy": 0}, "arm_l": {"x": 76, "y": 149, "dx": 8, "dy": 0}, "weapon": {"x": 172, "y": 126, "dx": 18, "dy": -48}},
-	"star_archer": {"leg": {"x": 128, "y": 196, "dx": 0, "dy": 24}, "arm_r": {"x": 183, "y": 165, "dx": -18, "dy": 16}, "arm_l": {"x": 73, "y": 165, "dx": 18, "dy": 16}, "torso": {"x": 128, "y": 152, "dx": 0, "dy": 4}, "weapon": {"x": 168, "y": 139, "dx": 14, "dy": -35}},
-	"trapper": {"arm_l": {"x": 70, "y": 154, "dx": -1, "dy": 6}, "arm_r": {"x": 189, "y": 154, "dx": 3, "dy": 6}, "weapon": {"x": 49, "y": 174, "dx": -151, "dy": 3, "rot": 9}},
-	"frost_ranger": {"leg_l": {"x": 114, "y": 202, "dx": 6, "dy": -1}, "leg_r": {"x": 143, "y": 202, "dx": -6, "dy": -1}, "arm_l": {"x": 93, "y": 157, "dx": 13, "dy": 9}, "arm_r": {"x": 164, "y": 157, "dx": -11, "dy": 9}, "weapon": {"x": 86, "y": 141, "dx": -102, "dy": -31, "rot": 69}},
-	"tempest_hunter": {"arm_l": {"x": 95, "y": 159, "dx": 8, "dy": 11}, "arm_r": {"x": 161, "y": 159, "dx": -8, "dy": 11}, "head": {"x": 128, "y": 89, "dx": 0, "dy": 2}, "weapon": {"x": 162, "y": 172, "dx": -11, "dy": 1, "rot": 174}, "shield": {"x": 181, "y": 177, "dx": 97, "dy": 5, "rot": -105}},
-	"spearman": {"arm_l": {"x": 80, "y": 147, "dx": -1, "dy": 2}, "arm_r": {"x": 176, "y": 147, "dx": 1, "dy": 2}, "head": {"x": 128, "y": 74, "dx": 0, "dy": -6}, "weapon": {"x": 60, "y": 146, "dx": -134, "dy": -2, "rot": 50}},
-	"dragoon": {"arm_l": {"x": 94, "y": 148, "dx": 8, "dy": 3, "rot": -15}, "arm_r": {"x": 162, "y": 148, "dx": -8, "dy": 3, "rot": 15}, "weapon": {"x": 124, "y": 148, "dx": -52, "dy": 1, "rot": -40}},
-	"sky_dragoon": {"arm_l": {"x": 92, "y": 146, "dx": 6, "dy": 1}, "arm_r": {"x": 164, "y": 146, "dx": -6, "dy": 1}, "weapon": {"x": 127, "y": 156, "dx": -49, "dy": 9, "rot": -55}},
-	"inferno_lancer": {"arm_l": {"x": 97, "y": 143, "dx": 0, "dy": -2}, "arm_r": {"x": 159, "y": 143, "dx": 0, "dy": -2}, "weapon": {"x": 127, "y": 134, "dx": -38, "dy": -14, "rot": -40}},
-	"sentinel": {"arm_l": {"x": 86, "y": 145, "dx": -9, "dy": 0, "rot": -45}, "arm_r": {"x": 170, "y": 145, "dx": 9, "dy": 0, "rot": 45}, "head": {"x": 128, "y": 94, "dx": 0, "dy": 14}, "weapon": {"x": 117, "y": 166, "dx": -52, "dy": 19, "rot": -85}},
-	"glacier_warden": {"arm_l": {"x": 92, "y": 150, "dx": 8, "dy": 5}, "arm_r": {"x": 164, "y": 150, "dx": -8, "dy": 5}, "weapon": {"x": 129, "y": 148, "dx": -54, "dy": 0, "rot": -40}},
-	"iron_bastion": {"arm_l": {"x": 88, "y": 148, "dx": 2, "dy": 3, "rot": -15}, "arm_r": {"x": 168, "y": 148, "dx": -2, "dy": 3, "rot": 15}, "weapon": {"x": 151, "y": 151, "dx": -22, "dy": -12, "rot": 39}, "shield": {"x": 91, "y": 175, "dx": 8, "dy": 8}},
-	"mage": {"arm_l": {"x": 87, "y": 160, "dx": 16, "dy": 6}, "arm_r": {"x": 168, "y": 160, "dx": -16, "dy": 6}, "weapon": {"x": 212, "y": 155, "dx": 12, "dy": -1, "rot": -40}},
-	"necromancer": {"arm_l": {"x": 98, "y": 163, "dx": -1, "dy": 9, "rot": -30}, "arm_r": {"x": 157, "y": 163, "dx": 1, "dy": 9, "rot": 30}, "head": {"x": 128, "y": 91, "dx": 0, "dy": 7}, "weapon": {"x": 123, "y": 160, "dx": -38, "dy": 4, "rot": -40}},
-	"necro_lord": {"leg_l": {"x": 115, "y": 208, "dx": 9, "dy": 0}, "leg_r": {"x": 142, "y": 208, "dx": -9, "dy": 0}, "arm_l": {"x": 88, "y": 167, "dx": 11, "dy": 13, "rot": -15}, "arm_r": {"x": 168, "y": 167, "dx": -11, "dy": 13, "rot": 15}, "weapon": {"x": 136, "y": 180, "dx": -56, "dy": 19, "rot": 110}},
-	"lich_king": {"leg_l": {"x": 113, "y": 208, "dx": 7, "dy": 0}, "leg_r": {"x": 145, "y": 208, "dx": -5, "dy": 0}, "arm_l": {"x": 90, "y": 156, "dx": 7, "dy": 2}, "arm_r": {"x": 166, "y": 156, "dx": -7, "dy": 2}, "head": {"x": 128, "y": 88, "dx": 0, "dy": -2}, "weapon": {"x": 118, "y": 158, "dx": -62, "dy": 2, "rot": -40}},
-	"cavalry": {"head": {"x": 177, "y": 119, "dx": 1, "dy": 9}, "weapon": {"x": 196, "y": 165, "dx": 60, "dy": 53, "rot": -73}},
-	"lancer_knight": {"torso": {"x": 117, "y": 172, "dx": 3, "dy": 24}, "head": {"x": 170, "y": 128, "dx": -10, "dy": 29}, "weapon": {"x": 191, "y": 178, "dx": 55, "dy": 66, "rot": -73}},
-	"sun_cavalier": {"head": {"x": 174, "y": 108, "dx": -15, "dy": -5}, "weapon": {"x": 190, "y": 155, "dx": 56, "dy": 41, "rot": -36}},
-	"dawn_breaker": {"head": {"x": 168, "y": 105, "dx": -15, "dy": -4}, "weapon": {"x": 195, "y": 161, "dx": 59, "dy": 49, "rot": -73}},
-	"clockwork": {"torso": {"x": 121, "y": 175, "dx": 1, "dy": 4}, "head": {"x": 138, "y": 124, "dx": 14, "dy": -9}},
-	"duelist": {"arm_l": {"x": 90, "y": 150, "dx": 6, "dy": 5}, "arm_r": {"x": 166, "y": 150, "dx": -6, "dy": 5}, "head": {"x": 128, "y": 77, "dx": 0, "dy": -7}, "weapon": {"x": 56, "y": 154, "dx": -134, "dy": 6, "rot": -130}},
-	"assassin": {"arm_l": {"x": 91, "y": 150, "dx": -2, "dy": 5, "rot": -30}, "arm_r": {"x": 165, "y": 150, "dx": 2, "dy": 5, "rot": 30}, "head": {"x": 128, "y": 88, "dx": 0, "dy": 8}, "weapon": {"x": 102, "y": 146, "dx": -70, "dy": -6}},
-	"phantom_blade": {"arm_l": {"x": 90, "y": 149, "dx": -1, "dy": 4, "rot": -15}, "arm_r": {"x": 166, "y": 149, "dx": 1, "dy": 4, "rot": 15}, "weapon": {"x": 97, "y": 151, "dx": -80, "dy": -1}},
-	"night_reaper": {"torso": {"x": 128, "y": 144, "dx": 0, "dy": -4}, "arm_l": {"x": 90, "y": 147, "dx": 3, "dy": 2, "rot": -15}, "arm_r": {"x": 166, "y": 147, "dx": -3, "dy": 2, "rot": 15}, "weapon": {"x": 99, "y": 160, "dx": -83, "dy": 8, "rot": 35}},
-	"blademaster": {"arm_l": {"x": 100, "y": 164, "dx": -2, "dy": 19, "rot": -30}, "arm_r": {"x": 156, "y": 164, "dx": 2, "dy": 19, "rot": 30}, "head": {"x": 128, "y": 103, "dx": 0, "dy": 19}, "weapon": {"x": 120, "y": 165, "dx": -40, "dy": 18, "rot": -40}},
-	"shadowless_sage": {"arm_l": {"x": 93, "y": 144, "dx": 1, "dy": -1, "rot": -15}, "arm_r": {"x": 163, "y": 144, "dx": -1, "dy": -1, "rot": 15}, "weapon": {"x": 120, "y": 142, "dx": -51, "dy": -5, "rot": -40}},
-	"celestial_blade": {"leg_l": {"x": 113, "y": 197, "dx": 0, "dy": -6}, "leg_r": {"x": 144, "y": 197, "dx": 0, "dy": -6}, "arm_l": {"x": 92, "y": 147, "dx": 17, "dy": 2}, "arm_r": {"x": 164, "y": 147, "dx": -17, "dy": 2}, "head": {"x": 128, "y": 84, "dx": 0, "dy": 4}},
-	"meteor_sage": {"leg_l": {"x": 112, "y": 205, "dx": 5, "dy": -3}, "leg_r": {"x": 145, "y": 205, "dx": -5, "dy": -3}, "arm_l": {"x": 90, "y": 153, "dx": 8, "dy": -1}, "arm_r": {"x": 166, "y": 153, "dx": -8, "dy": -1}, "head": {"x": 128, "y": 85, "dx": 0, "dy": -5}, "weapon": {"x": 121, "y": 149, "dx": -62, "dy": -8, "rot": -40}},
-	"solar_archmage": {"leg_l": {"x": 113, "y": 207, "dx": 6, "dy": -1}, "leg_r": {"x": 144, "y": 207, "dx": -6, "dy": -1}, "arm_l": {"x": 90, "y": 160, "dx": 8, "dy": 6}, "arm_r": {"x": 167, "y": 160, "dx": -8, "dy": 6}, "head": {"x": 128, "y": 81, "dx": 0, "dy": -7}, "weapon": {"x": 122, "y": 156, "dx": -63, "dy": -1, "rot": -40}},
-	"pyromancer": {"leg_l": {"x": 107, "y": 210, "dx": 3, "dy": 2}, "leg_r": {"x": 150, "y": 210, "dx": -3, "dy": 2}, "arm_l": {"x": 83, "y": 158, "dx": 10, "dy": 4}, "arm_r": {"x": 175, "y": 158, "dx": -8, "dy": 4}, "head": {"x": 128, "y": 84, "dx": 0, "dy": -4}, "weapon": {"x": 43, "y": 153, "dx": -158, "dy": -3, "rot": 35}},
+const HERO_2D_LAYOUTS: Dictionary = {
+	"warrior": [{"id": "leg_l", "col": 7, "cx": 108.1, "cy": 203.0, "w": 33, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 148.9, "cy": 203.0, "w": 33, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 65, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 83.0, "cy": 141.0, "w": 49, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 174.0, "cy": 141.0, "w": 49, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 76.0, "w": 68, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 47.0, "cy": 146.0, "w": 27, "h": 76, "flip": false, "rot": 39.0}, {"id": "shield", "col": 9, "cx": 196.0, "cy": 162.0, "w": 48, "h": 66, "flip": false, "rot": -11.0}],
+	"paladin": [{"id": "leg_l", "col": 7, "cx": 110.1, "cy": 203.0, "w": 32, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 146.9, "cy": 203.0, "w": 32, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 80, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 95.0, "cy": 145.0, "w": 41, "h": 62, "flip": true, "rot": -30.0}, {"id": "arm_r", "col": 6, "cx": 161.0, "cy": 145.0, "w": 41, "h": 62, "flip": false, "rot": 30.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 80.0, "w": 89, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 110.0, "cy": 146.0, "w": 26, "h": 76, "flip": false, "rot": -36.0}, {"id": "shield", "col": 9, "cx": 163.0, "cy": 172.0, "w": 48, "h": 66, "flip": false, "rot": 4.0}],
+	"seraph_guard": [{"id": "leg_l", "col": 7, "cx": 114.0, "cy": 199.0, "w": 23, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 143.0, "cy": 199.0, "w": 23, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 73, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 90.0, "cy": 148.0, "w": 30, "h": 62, "flip": true, "rot": -15.0}, {"id": "arm_r", "col": 6, "cx": 166.0, "cy": 148.0, "w": 30, "h": 62, "flip": false, "rot": 15.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 76.0, "w": 89, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 91.0, "cy": 166.0, "w": 81, "h": 76, "flip": false, "rot": 9.0}],
+	"veil_judge": [{"id": "leg_l", "col": 7, "cx": 110.7, "cy": 203.0, "w": 24, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 146.3, "cy": 203.0, "w": 24, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 69, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 89.0, "cy": 145.0, "w": 30, "h": 62, "flip": true, "rot": -15.0}, {"id": "arm_r", "col": 6, "cx": 168.0, "cy": 145.0, "w": 30, "h": 62, "flip": false, "rot": 15.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 77.0, "w": 86, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 117.0, "cy": 144.0, "w": 71, "h": 92, "flip": false, "rot": -40.0}],
+	"berserker": [{"id": "leg_l", "col": 7, "cx": 111.8, "cy": 203.0, "w": 33, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 145.2, "cy": 203.0, "w": 33, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 68, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 97.0, "cy": 147.0, "w": 40, "h": 62, "flip": true, "rot": -30.0}, {"id": "arm_r", "col": 6, "cx": 159.0, "cy": 147.0, "w": 40, "h": 62, "flip": false, "rot": 30.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 80.0, "w": 76, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 129.0, "cy": 161.0, "w": 62, "h": 92, "flip": false, "rot": -70.0}],
+	"blood_warlord": [{"id": "leg_l", "col": 7, "cx": 108.1, "cy": 203.0, "w": 42, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 148.9, "cy": 203.0, "w": 42, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 91, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 84.0, "cy": 150.0, "w": 31, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 172.0, "cy": 150.0, "w": 31, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 80.0, "w": 84, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 121.0, "cy": 154.0, "w": 66, "h": 92, "flip": false, "rot": -55.0}],
+	"doom_reaver": [{"id": "leg_l", "col": 7, "cx": 108.2, "cy": 203.0, "w": 26, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 148.8, "cy": 203.0, "w": 26, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 71, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 94.0, "cy": 145.0, "w": 33, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 162.0, "cy": 145.0, "w": 33, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 82.0, "w": 78, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 120.0, "cy": 150.0, "w": 85, "h": 74, "flip": false, "rot": -40.0}],
+	"archer": [{"id": "leg", "col": 7, "cx": 128.0, "cy": 199.0, "w": 63, "h": 52, "flip": false, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 187.0, "cy": 165.0, "w": 74, "h": 72, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 70.0, "cy": 165.0, "w": 74, "h": 72, "flip": true, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 158.0, "w": 87, "h": 76, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 98.0, "w": 78, "h": 72, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 180.0, "cy": 160.0, "w": 80, "h": 58, "flip": false, "rot": 0.0}],
+	"marksman": [{"id": "leg", "col": 7, "cx": 128.0, "cy": 181.0, "w": 76, "h": 52, "flip": false, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 191.0, "cy": 148.6, "w": 73, "h": 72, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 65.0, "cy": 148.6, "w": 73, "h": 72, "flip": true, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 91, "h": 76, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 89.0, "w": 72, "h": 72, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 175.0, "cy": 121.0, "w": 80, "h": 30, "flip": false, "rot": 0.0}],
+	"sniper_lord": [{"id": "leg", "col": 7, "cx": 128.0, "cy": 179.0, "w": 83, "h": 52, "flip": false, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 180.0, "cy": 149.0, "w": 77, "h": 72, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 76.0, "cy": 149.0, "w": 77, "h": 72, "flip": true, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 81, "h": 76, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 89.0, "w": 68, "h": 72, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 172.0, "cy": 126.0, "w": 80, "h": 30, "flip": false, "rot": 0.0}],
+	"star_archer": [{"id": "leg", "col": 7, "cx": 128.0, "cy": 196.0, "w": 63, "h": 52, "flip": false, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 183.0, "cy": 165.0, "w": 73, "h": 72, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 73.0, "cy": 165.0, "w": 73, "h": 72, "flip": true, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 152.0, "w": 111, "h": 76, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 96.0, "w": 77, "h": 72, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 168.0, "cy": 139.0, "w": 80, "h": 45, "flip": false, "rot": 0.0}],
+	"trapper": [{"id": "leg_l", "col": 7, "cx": 108.7, "cy": 203.0, "w": 30, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 148.3, "cy": 203.0, "w": 30, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 68, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 70.0, "cy": 154.0, "w": 66, "h": 70, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 189.0, "cy": 154.0, "w": 66, "h": 70, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 80.0, "w": 64, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 49.0, "cy": 174.0, "w": 27, "h": 82, "flip": false, "rot": 9.0}],
+	"frost_ranger": [{"id": "leg_l", "col": 7, "cx": 114.0, "cy": 202.0, "w": 23, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 143.0, "cy": 202.0, "w": 23, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 81, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 93.0, "cy": 157.0, "w": 35, "h": 70, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 164.0, "cy": 157.0, "w": 35, "h": 70, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 80.0, "w": 84, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 86.0, "cy": 141.0, "w": 86, "h": 82, "flip": false, "rot": 69.0}],
+	"tempest_hunter": [{"id": "leg_l", "col": 7, "cx": 110.8, "cy": 203.0, "w": 32, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 146.2, "cy": 203.0, "w": 32, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 66, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 95.0, "cy": 159.0, "w": 34, "h": 70, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 161.0, "cy": 159.0, "w": 34, "h": 70, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 89.0, "w": 71, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 162.0, "cy": 172.0, "w": 25, "h": 82, "flip": false, "rot": 174.0}, {"id": "shield", "col": 9, "cx": 181.0, "cy": 177.0, "w": 10, "h": 68, "flip": false, "rot": -105.0}],
+	"spearman": [{"id": "leg_l", "col": 7, "cx": 108.4, "cy": 203.0, "w": 30, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 148.6, "cy": 203.0, "w": 30, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 66, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 80.0, "cy": 147.0, "w": 47, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 176.0, "cy": 147.0, "w": 47, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 74.0, "w": 76, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 60.0, "cy": 146.0, "w": 38, "h": 92, "flip": false, "rot": 50.0}],
+	"dragoon": [{"id": "leg_l", "col": 7, "cx": 110.3, "cy": 203.0, "w": 30, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 146.7, "cy": 203.0, "w": 30, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 84, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 94.0, "cy": 148.0, "w": 39, "h": 62, "flip": true, "rot": -15.0}, {"id": "arm_r", "col": 6, "cx": 162.0, "cy": 148.0, "w": 39, "h": 62, "flip": false, "rot": 15.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 80.0, "w": 77, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 124.0, "cy": 148.0, "w": 23, "h": 92, "flip": false, "rot": -40.0}],
+	"sky_dragoon": [{"id": "leg_l", "col": 7, "cx": 109.6, "cy": 203.0, "w": 28, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 147.4, "cy": 203.0, "w": 28, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 69, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 92.0, "cy": 146.0, "w": 31, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 164.0, "cy": 146.0, "w": 31, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 80.0, "w": 93, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 127.0, "cy": 156.0, "w": 29, "h": 92, "flip": false, "rot": -55.0}],
+	"inferno_lancer": [{"id": "leg_l", "col": 7, "cx": 106.9, "cy": 203.0, "w": 31, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 150.1, "cy": 203.0, "w": 31, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 72, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 97.0, "cy": 143.0, "w": 37, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 159.0, "cy": 143.0, "w": 37, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 80.0, "w": 60, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 127.0, "cy": 134.0, "w": 50, "h": 92, "flip": false, "rot": -40.0}],
+	"sentinel": [{"id": "leg_l", "col": 7, "cx": 109.6, "cy": 203.0, "w": 32, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 147.4, "cy": 203.0, "w": 32, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 59, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 86.0, "cy": 145.0, "w": 36, "h": 62, "flip": true, "rot": -45.0}, {"id": "arm_r", "col": 6, "cx": 170.0, "cy": 145.0, "w": 36, "h": 62, "flip": false, "rot": 45.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 94.0, "w": 61, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 117.0, "cy": 166.0, "w": 29, "h": 92, "flip": false, "rot": -85.0}],
+	"glacier_warden": [{"id": "leg_l", "col": 7, "cx": 108.7, "cy": 203.0, "w": 26, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 148.3, "cy": 203.0, "w": 26, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 75, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 92.0, "cy": 150.0, "w": 30, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 164.0, "cy": 150.0, "w": 30, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 82.0, "w": 90, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 129.0, "cy": 148.0, "w": 66, "h": 92, "flip": false, "rot": -40.0}],
+	"iron_bastion": [{"id": "leg_l", "col": 7, "cx": 109.5, "cy": 203.0, "w": 26, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 147.5, "cy": 203.0, "w": 26, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 74, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 88.0, "cy": 148.0, "w": 30, "h": 62, "flip": true, "rot": -15.0}, {"id": "arm_r", "col": 6, "cx": 168.0, "cy": 148.0, "w": 30, "h": 62, "flip": false, "rot": 15.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 82.0, "w": 78, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 151.0, "cy": 151.0, "w": 15, "h": 76, "flip": false, "rot": 39.0}, {"id": "shield", "col": 9, "cx": 91.0, "cy": 175.0, "w": 58, "h": 66, "flip": false, "rot": 4.0}],
+	"mage": [{"id": "leg_l", "col": 7, "cx": 105.9, "cy": 208.0, "w": 37, "h": 34, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 151.1, "cy": 208.0, "w": 37, "h": 34, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 160.0, "w": 91, "h": 86, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 87.0, "cy": 160.0, "w": 56, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 168.0, "cy": 160.0, "w": 56, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 88.0, "w": 81, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 212.0, "cy": 155.0, "w": 36, "h": 92, "flip": false, "rot": -40.0}],
+	"pyromancer": [{"id": "leg_l", "col": 7, "cx": 107.0, "cy": 210.0, "w": 43, "h": 34, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 150.0, "cy": 210.0, "w": 43, "h": 34, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 160.0, "w": 72, "h": 86, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 83.0, "cy": 158.0, "w": 54, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 175.0, "cy": 158.0, "w": 54, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 84.0, "w": 90, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 43.0, "cy": 153.0, "w": 31, "h": 92, "flip": false, "rot": 35.0}],
+	"solar_archmage": [{"id": "leg_l", "col": 7, "cx": 113.0, "cy": 207.0, "w": 24, "h": 34, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 144.0, "cy": 207.0, "w": 24, "h": 34, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 160.0, "w": 85, "h": 86, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 90.0, "cy": 160.0, "w": 30, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 167.0, "cy": 160.0, "w": 30, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 81.0, "w": 100, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 122.0, "cy": 156.0, "w": 39, "h": 92, "flip": false, "rot": -40.0}],
+	"meteor_sage": [{"id": "leg_l", "col": 7, "cx": 112.0, "cy": 205.0, "w": 25, "h": 34, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 145.0, "cy": 205.0, "w": 25, "h": 34, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 160.0, "w": 81, "h": 86, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 90.0, "cy": 153.0, "w": 29, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 166.0, "cy": 153.0, "w": 29, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 85.0, "w": 96, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 121.0, "cy": 149.0, "w": 40, "h": 92, "flip": false, "rot": -40.0}],
+	"necromancer": [{"id": "leg_l", "col": 7, "cx": 106.2, "cy": 208.0, "w": 41, "h": 34, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 150.8, "cy": 208.0, "w": 41, "h": 34, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 160.0, "w": 69, "h": 86, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 98.0, "cy": 163.0, "w": 45, "h": 62, "flip": true, "rot": -30.0}, {"id": "arm_r", "col": 6, "cx": 157.0, "cy": 163.0, "w": 45, "h": 62, "flip": false, "rot": 30.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 91.0, "w": 79, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 123.0, "cy": 160.0, "w": 17, "h": 92, "flip": false, "rot": -40.0}],
+	"necro_lord": [{"id": "leg_l", "col": 7, "cx": 115.0, "cy": 208.0, "w": 26, "h": 34, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 142.0, "cy": 208.0, "w": 26, "h": 34, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 160.0, "w": 93, "h": 86, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 88.0, "cy": 167.0, "w": 31, "h": 62, "flip": true, "rot": -15.0}, {"id": "arm_r", "col": 6, "cx": 168.0, "cy": 167.0, "w": 31, "h": 62, "flip": false, "rot": 15.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 90.0, "w": 74, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 136.0, "cy": 180.0, "w": 78, "h": 74, "flip": false, "rot": 110.0}],
+	"lich_king": [{"id": "leg_l", "col": 7, "cx": 113.0, "cy": 208.0, "w": 26, "h": 34, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 145.0, "cy": 208.0, "w": 26, "h": 34, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 160.0, "w": 87, "h": 86, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 90.0, "cy": 156.0, "w": 31, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 166.0, "cy": 156.0, "w": 31, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 88.0, "w": 82, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 118.0, "cy": 158.0, "w": 28, "h": 92, "flip": false, "rot": -40.0}],
+	"cavalry": [{"id": "leg_far", "col": 7, "cx": 74.3, "cy": 192.0, "w": 25, "h": 70, "flip": false, "rot": 0.0}, {"id": "arm_far", "col": 6, "cx": 134.7, "cy": 198.0, "w": 26, "h": 70, "flip": false, "rot": 0.0}, {"id": "torso", "col": 4, "cx": 114.0, "cy": 148.0, "w": 116, "h": 68, "flip": false, "rot": 0.0}, {"id": "leg_near", "col": 7, "cx": 86.3, "cy": 198.0, "w": 25, "h": 70, "flip": false, "rot": 0.0}, {"id": "arm_near", "col": 6, "cx": 146.7, "cy": 204.0, "w": 26, "h": 70, "flip": false, "rot": 0.0}, {"id": "head", "col": 1, "cx": 177.0, "cy": 119.0, "w": 82, "h": 78, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 196.0, "cy": 165.0, "w": 28, "h": 88, "flip": false, "rot": -73.0}],
+	"lancer_knight": [{"id": "leg_far", "col": 7, "cx": 74.8, "cy": 204.5, "w": 26, "h": 70, "flip": false, "rot": 0.0}, {"id": "arm_far", "col": 6, "cx": 134.2, "cy": 204.5, "w": 22, "h": 70, "flip": false, "rot": 0.0}, {"id": "torso", "col": 4, "cx": 117.0, "cy": 172.0, "w": 116, "h": 81, "flip": false, "rot": 0.0}, {"id": "leg_near", "col": 7, "cx": 86.8, "cy": 210.5, "w": 26, "h": 70, "flip": false, "rot": 0.0}, {"id": "arm_near", "col": 6, "cx": 146.2, "cy": 210.5, "w": 22, "h": 70, "flip": false, "rot": 0.0}, {"id": "head", "col": 1, "cx": 170.0, "cy": 128.0, "w": 77, "h": 78, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 191.0, "cy": 178.0, "w": 25, "h": 88, "flip": false, "rot": -73.0}],
+	"sun_cavalier": [{"id": "leg_far", "col": 7, "cx": 73.3, "cy": 186.5, "w": 34, "h": 70, "flip": false, "rot": 0.0}, {"id": "arm_far", "col": 6, "cx": 130.7, "cy": 190.5, "w": 39, "h": 70, "flip": false, "rot": 0.0}, {"id": "torso", "col": 4, "cx": 114.0, "cy": 148.0, "w": 116, "h": 53, "flip": false, "rot": 0.0}, {"id": "leg_near", "col": 7, "cx": 85.3, "cy": 192.5, "w": 34, "h": 70, "flip": false, "rot": 0.0}, {"id": "arm_near", "col": 6, "cx": 142.7, "cy": 196.5, "w": 39, "h": 70, "flip": false, "rot": 0.0}, {"id": "head", "col": 1, "cx": 174.0, "cy": 108.0, "w": 85, "h": 78, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 190.0, "cy": 155.0, "w": 87, "h": 88, "flip": false, "rot": -36.0}],
+	"dawn_breaker": [{"id": "leg_far", "col": 7, "cx": 74.8, "cy": 198.0, "w": 26, "h": 70, "flip": false, "rot": 0.0}, {"id": "arm_far", "col": 6, "cx": 134.7, "cy": 199.0, "w": 20, "h": 70, "flip": false, "rot": 0.0}, {"id": "torso", "col": 4, "cx": 114.0, "cy": 148.0, "w": 116, "h": 70, "flip": false, "rot": 0.0}, {"id": "leg_near", "col": 7, "cx": 86.8, "cy": 204.0, "w": 26, "h": 70, "flip": false, "rot": 0.0}, {"id": "arm_near", "col": 6, "cx": 146.7, "cy": 205.0, "w": 20, "h": 70, "flip": false, "rot": 0.0}, {"id": "head", "col": 1, "cx": 168.0, "cy": 105.0, "w": 91, "h": 78, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 195.0, "cy": 161.0, "w": 31, "h": 88, "flip": false, "rot": -73.0}],
+	"clockwork": [{"id": "weapon", "col": 8, "cx": 64.0, "cy": 156.0, "w": 43, "h": 48, "flip": false, "rot": 14.0}, {"id": "leg", "col": 7, "cx": 122.0, "cy": 198.0, "w": 146, "h": 50, "flip": false, "rot": 0.0}, {"id": "torso", "col": 4, "cx": 121.0, "cy": 175.0, "w": 142, "h": 74, "flip": false, "rot": 0.0}, {"id": "head", "col": 1, "cx": 138.0, "cy": 124.0, "w": 116, "h": 43, "flip": false, "rot": 0.0}],
+	"iron_chariot": [{"id": "weapon", "col": 8, "cx": 56.0, "cy": 129.0, "w": 76, "h": 48, "flip": false, "rot": 14.0}, {"id": "leg", "col": 7, "cx": 122.0, "cy": 198.0, "w": 146, "h": 63, "flip": false, "rot": 0.0}, {"id": "torso", "col": 4, "cx": 120.0, "cy": 151.5, "w": 142, "h": 60, "flip": false, "rot": 0.0}, {"id": "arm", "col": 6, "cx": 194.0, "cy": 108.0, "w": 84, "h": 34, "flip": false, "rot": 0.0}, {"id": "head", "col": 1, "cx": 118.0, "cy": 110.5, "w": 94, "h": 44, "flip": false, "rot": 0.0}],
+	"chrono_knight": [{"id": "weapon", "col": 8, "cx": 56.0, "cy": 135.0, "w": 48, "h": 48, "flip": false, "rot": 14.0}, {"id": "leg", "col": 7, "cx": 122.0, "cy": 198.0, "w": 146, "h": 51, "flip": false, "rot": 0.0}, {"id": "torso", "col": 4, "cx": 120.0, "cy": 157.5, "w": 142, "h": 60, "flip": false, "rot": 0.0}, {"id": "arm", "col": 6, "cx": 194.0, "cy": 111.0, "w": 84, "h": 22, "flip": false, "rot": 0.0}, {"id": "head", "col": 1, "cx": 118.0, "cy": 113.5, "w": 94, "h": 50, "flip": false, "rot": 0.0}],
+	"duelist": [{"id": "leg_l", "col": 7, "cx": 111.1, "cy": 203.0, "w": 31, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 145.9, "cy": 203.0, "w": 31, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 57, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 90.0, "cy": 150.0, "w": 41, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 166.0, "cy": 150.0, "w": 41, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 77.0, "w": 88, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 56.0, "cy": 154.0, "w": 52, "h": 92, "flip": false, "rot": -130.0}],
+	"assassin": [{"id": "leg_l", "col": 7, "cx": 108.9, "cy": 203.0, "w": 30, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 148.1, "cy": 203.0, "w": 30, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 75, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 91.0, "cy": 150.0, "w": 39, "h": 62, "flip": true, "rot": -30.0}, {"id": "arm_r", "col": 6, "cx": 165.0, "cy": 150.0, "w": 39, "h": 62, "flip": false, "rot": 30.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 88.0, "w": 72, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 102.0, "cy": 146.0, "w": 68, "h": 74, "flip": false, "rot": -10.0}],
+	"phantom_blade": [{"id": "leg_l", "col": 7, "cx": 107.8, "cy": 203.0, "w": 41, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 149.2, "cy": 203.0, "w": 41, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 60, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 90.0, "cy": 149.0, "w": 30, "h": 62, "flip": true, "rot": -15.0}, {"id": "arm_r", "col": 6, "cx": 166.0, "cy": 149.0, "w": 30, "h": 62, "flip": false, "rot": 15.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 80.0, "w": 82, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 97.0, "cy": 151.0, "w": 90, "h": 74, "flip": false, "rot": -10.0}],
+	"night_reaper": [{"id": "leg_l", "col": 7, "cx": 109.4, "cy": 203.0, "w": 35, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 147.6, "cy": 203.0, "w": 35, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 144.0, "w": 70, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 90.0, "cy": 147.0, "w": 31, "h": 62, "flip": true, "rot": -15.0}, {"id": "arm_r", "col": 6, "cx": 166.0, "cy": 147.0, "w": 31, "h": 62, "flip": false, "rot": 15.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 85.0, "w": 81, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 99.0, "cy": 160.0, "w": 95, "h": 74, "flip": false, "rot": 35.0}],
+	"blademaster": [{"id": "leg_l", "col": 7, "cx": 113.5, "cy": 203.0, "w": 29, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 143.5, "cy": 203.0, "w": 29, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 52, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 100.0, "cy": 164.0, "w": 40, "h": 62, "flip": true, "rot": -30.0}, {"id": "arm_r", "col": 6, "cx": 156.0, "cy": 164.0, "w": 40, "h": 62, "flip": false, "rot": 30.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 103.0, "w": 84, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 120.0, "cy": 165.0, "w": 37, "h": 92, "flip": false, "rot": -40.0}],
+	"shadowless_sage": [{"id": "leg_l", "col": 7, "cx": 108.1, "cy": 203.0, "w": 41, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 148.9, "cy": 203.0, "w": 41, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 75, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 93.0, "cy": 144.0, "w": 29, "h": 62, "flip": true, "rot": -15.0}, {"id": "arm_r", "col": 6, "cx": 163.0, "cy": 144.0, "w": 29, "h": 62, "flip": false, "rot": 15.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 84.0, "w": 83, "h": 80, "flip": false, "rot": 0.0}, {"id": "weapon", "col": 8, "cx": 120.0, "cy": 142.0, "w": 30, "h": 92, "flip": false, "rot": -40.0}],
+	"celestial_blade": [{"id": "weapon", "col": 8, "cx": 128.0, "cy": 124.0, "w": 185, "h": 118, "flip": false, "rot": 0.0}, {"id": "leg_l", "col": 7, "cx": 113.0, "cy": 197.0, "w": 31, "h": 60, "flip": true, "rot": 0.0}, {"id": "leg_r", "col": 7, "cx": 144.0, "cy": 197.0, "w": 31, "h": 60, "flip": false, "rot": 0.0}, {"id": "torso", "col": 3, "cx": 128.0, "cy": 148.0, "w": 103, "h": 78, "flip": false, "rot": 0.0}, {"id": "arm_l", "col": 6, "cx": 92.0, "cy": 147.0, "w": 31, "h": 62, "flip": true, "rot": 0.0}, {"id": "arm_r", "col": 6, "cx": 164.0, "cy": 147.0, "w": 31, "h": 62, "flip": false, "rot": 0.0}, {"id": "head", "col": 0, "cx": 128.0, "cy": 84.0, "w": 83, "h": 80, "flip": false, "rot": 0.0}],
 }
 
 static var _card_shader: Shader = null
@@ -189,15 +191,15 @@ static func _add_printed_card(parent: Node3D, tex_front: Texture2D, tex_back: Te
 	parent.add_child(holder)
 	return holder
 
-static func _add_t_part(parent: Node3D, tex_front: Texture2D, tex_side: Texture2D, tex_back: Texture2D, height_m: float, leak: Color, out_mats: Array[ShaderMaterial], thickness: float = 0.024) -> void:
+static func _add_t_part(parent: Node3D, tex_front: Texture2D, tex_side: Texture2D, tex_back: Texture2D, height_m: float, leak: Color, out_mats: Array[ShaderMaterial], thickness: float = 0.024, pivot_y_ratio: float = 1.0, width_scale: float = 1.0) -> void:
 	# Frontal card (front + back printed)
-	_add_printed_card(parent, tex_front, tex_back, height_m, leak, out_mats, 1.0, thickness, false, true)
+	_add_printed_card(parent, tex_front, tex_back, height_m, leak, out_mats, pivot_y_ratio, thickness, false, true, width_scale)
 	# Profile card standing cleanly behind the frontal card (Section 12 T-construction: never slices face!)
 	if tex_side != null:
 		var side_h := height_m * 0.94
-		var side_node := _add_printed_card(parent, tex_side, tex_side, side_h, leak, out_mats, 1.0, thickness * 0.85, false, false)
+		var side_node := _add_printed_card(parent, tex_side, tex_side, side_h, leak, out_mats, pivot_y_ratio, thickness * 0.85, false, false)
 		side_node.rotation.y = PI * 0.5
-		side_node.position = Vector3(0.0, 0.01, -thickness * 0.9 - side_h * 0.16)
+		side_node.position = Vector3(0.0, 0.01 if pivot_y_ratio > 0.7 else 0.0, -thickness * 0.9 - side_h * 0.16)
 
 static func _resolve_hero_puppet_dir(family: String, unit_id: String, star_tier: int, tier3_id: String) -> Dictionary:
 	# Priority: 3★ 3D Laser-Cut Wooden Puzzle -> 2★ Detailed Layered Papercraft -> 1★ Simple Beginner Papercraft
@@ -264,207 +266,123 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 	var is_horse_rig := key in ["cavalry", "lancer_knight", "sun_cavalier", "dawn_breaker"]
 	var is_jet_rig := key in ["archer", "marksman", "sniper_lord", "star_archer"]
 
-	if is_tank_rig:
-		# Articulated Wind-Up Tank / Wooden Dreadnought Chariot Rig (flush treads -> hull -> turret -> cannon)
-		leg_l.position = Vector3(0.0, 0.14, -0.14)
-		_add_printed_card(leg_l, leg_t, leg_t, 0.26, leak, mats, 0.5, 0.022, false, true)
-		leg_r.position = Vector3(0.0, 0.14, 0.14)
-		_add_printed_card(leg_r, leg_t, leg_t, 0.26, leak, mats, 0.5, 0.022, false, true)
+	if HERO_2D_LAYOUTS.has(key):
+		# 100% Exact 1-to-1 2D-to-3D Puppet Assembly from user-verified dev_assembled coordinates!
+		var layout: Array = HERO_2D_LAYOUTS[key]
+		var px_to_m := 0.0056
+		var ground_y := 224.0
+		var col_tex: Dictionary = {
+			0: hf, 1: hs, 2: hb,
+			3: tf, 4: ts, 5: tb,
+			6: arm_t, 7: leg_t, 8: wep_t, 9: shd_t
+		}
+		var torso_pos := Vector3(0.0, (ground_y - 148.0) * px_to_m, 0.0)
+		for entry in layout:
+			if str(entry["id"]) == "torso":
+				torso_pos = Vector3((float(entry["cx"]) - 128.0) * px_to_m, (ground_y - float(entry["cy"])) * px_to_m, 0.0)
+				break
+		body.position = torso_pos
 
-		body.position = Vector3(0.0, 0.17, 0.0)
-		_add_printed_card(body, ts, ts, 0.34, leak, mats, 1.0, 0.036, false, true)
-		if tf != null:
-			var hull_f := _add_printed_card(body, tf, tb, 0.32, leak, mats, 1.0, 0.024, false, false)
-			hull_f.rotation.y = PI * 0.5
-			hull_f.position = Vector3(0.18, 0.0, 0.0)
+		# First pass: place structural body, head, legs, arms, and back_mount
+		var arm_l_world := torso_pos
+		var arm_r_world := torso_pos
+		var arm_l_rot := 0.0
+		var arm_r_rot := 0.0
+		var has_arm_l := false
+		var has_arm_r := false
+		var z_cursor := 0.0
+		for entry in layout:
+			var lid := str(entry["id"])
+			var col_idx := int(entry["col"])
+			var tex: Texture2D = col_tex.get(col_idx, null)
+			if tex == null:
+				continue
+			var wx := (float(entry["cx"]) - 128.0) * px_to_m
+			var wy := (ground_y - float(entry["cy"])) * px_to_m
+			var w_m := float(entry["w"]) * px_to_m
+			var h_m := float(entry["h"]) * px_to_m
+			var flip_x := bool(entry["flip"])
+			var rot_rad := deg_to_rad(float(entry["rot"]))
+			var tex_aspect := float(maxi(1, tex.get_width())) / float(maxi(1, tex.get_height()))
+			var w_scale := (w_m / maxf(0.001, h_m * tex_aspect))
 
-		head.position = Vector3(0.0, 0.27, 0.02)
-		_add_printed_card(head, hs, hs, 0.30, leak, mats, 1.0, 0.028, false, true)
-		if hf != null:
-			var tur_f := _add_printed_card(head, hf, hb, 0.28, leak, mats, 1.0, 0.020, false, false)
-			tur_f.rotation.y = PI * 0.5
-			tur_f.position = Vector3(0.10, 0.0, 0.0)
-
-		if key != "clockwork":
-			arm_r.position = Vector3(0.24, 0.42, 0.03)
-			_add_printed_card(arm_r, arm_t, arm_t, 0.20, leak, mats, 0.5, 0.020, false, true)
-
-		if wep_t != null:
-			back_m.position = Vector3(-0.22, 0.34, -0.02)
-			var wkey := _add_printed_card(back_m, wep_t, wep_t, 0.30, leak, mats, 0.5, 0.020, false, true)
-			wkey.rotation.z = 0.24
-	elif is_jet_rig:
-		# Unified Symmetrical Paper-Jet Rig (all 4 match star_archer modular symmetry!)
-		body.position = Vector3(0.0, 0.34, 0.0)
-		_add_t_part(body, tf, ts, tb, 0.48, leak, mats, 0.024)
-		head.position = Vector3(0.0, 0.35, 0.032)
-		_add_t_part(head, hf, hs, hb, 0.42, leak, mats, 0.022)
-		arm_l.position = Vector3(-0.18, 0.24, -0.01)
-		var wl := _add_printed_card(arm_l, arm_t, arm_t, 0.38, leak, mats, 0.5, 0.018, true, true)
-		wl.position = Vector3(-0.12, 0.0, 0.0)
-		arm_r.position = Vector3(0.18, 0.24, -0.01)
-		var wr := _add_printed_card(arm_r, arm_t, arm_t, 0.38, leak, mats, 0.5, 0.018, false, true)
-		wr.position = Vector3(0.12, 0.0, 0.0)
-		back_m.position = Vector3(0.0, 0.20, -0.12)
-		var tail := _add_printed_card(back_m, leg_t, leg_t, 0.30, leak, mats, 0.5, 0.018, false, false)
-		tail.rotation.y = 0.0
-		if wep_t != null:
-			var gun := _add_printed_card(body, wep_t, wep_t, 0.22, leak, mats, 0.5, 0.018, false, false)
-			gun.position = Vector3(0.14, 0.14, 0.06)
-	elif is_horse_rig:
-		# 4-Legged Articulated Origami / Wooden Clockwork Horse Cavalry (seamless neck & saddle lance)
-		body.position = Vector3(0.0, 0.36, 0.0)
-		_add_printed_card(body, ts, ts, 0.44, leak, mats, 1.0, 0.032, false, true)
-		if tf != null:
-			var bf := _add_printed_card(body, tf, tb, 0.42, leak, mats, 1.0, 0.020, false, false)
-			bf.rotation.y = PI * 0.5
-			bf.position = Vector3(0.20, 0.0, 0.0)
-		head.position = Vector3(0.10, 0.20, 0.032) if key == "dawn_breaker" else Vector3(0.12, 0.22, 0.032)
-		_add_printed_card(head, hs, hs, 0.46, leak, mats, 1.0, 0.024, false, true)
-		if hf != null:
-			var hfc := _add_printed_card(head, hf, hb, 0.42, leak, mats, 1.0, 0.018, false, false)
-			hfc.rotation.y = PI * 0.5
-			hfc.position = Vector3(0.08, 0.0, 0.0)
-		arm_l.position = Vector3(0.18, 0.06, -0.045)
-		_add_printed_card(arm_l, arm_t, arm_t, 0.40, leak, mats, 0.12, 0.018, false, true)
-		arm_r.position = Vector3(0.20, 0.06, 0.045)
-		_add_printed_card(arm_r, arm_t, arm_t, 0.40, leak, mats, 0.12, 0.018, false, true)
-		leg_l.position = Vector3(-0.20, 0.40, -0.045)
-		_add_printed_card(leg_l, leg_t, leg_t, 0.40, leak, mats, 0.12, 0.018, false, true)
-		leg_r.position = Vector3(-0.18, 0.40, 0.045)
-		_add_printed_card(leg_r, leg_t, leg_t, 0.40, leak, mats, 0.12, 0.018, false, true)
-		if wep_t != null:
-			var lance := _add_printed_card(body, wep_t, wep_t, 0.52, leak, mats, 0.5, 0.018, false, true)
-			lance.position = Vector3(0.10, 0.42, 0.055)
-			lance.rotation.z = -0.14 if key == "sun_cavalier" else -0.95
+			if lid == "torso":
+				if is_tank_rig or is_horse_rig:
+					_add_printed_card(body, tex, tex, h_m, leak, mats, 0.5, 0.030, flip_x, true, w_scale)
+					if tf != null:
+						var bf := _add_printed_card(body, tf, tb, h_m * 0.95, leak, mats, 0.5, 0.020, false, false)
+						bf.rotation.y = PI * 0.5
+						bf.position = Vector3(w_m * 0.25, 0.0, 0.0)
+				else:
+					_add_t_part(body, tf, ts, tb, h_m, leak, mats, 0.024, 0.5, w_scale)
+			elif lid == "head":
+				head.position = Vector3(wx - torso_pos.x, wy - torso_pos.y, 0.032)
+				head.rotation.z = rot_rad
+				if is_tank_rig or is_horse_rig:
+					_add_printed_card(head, tex, tex, h_m, leak, mats, 0.5, 0.024, flip_x, true, w_scale)
+					if hf != null:
+						var hfc := _add_printed_card(head, hf, hb, h_m * 0.92, leak, mats, 0.5, 0.018, false, false)
+						hfc.rotation.y = PI * 0.5
+						hfc.position = Vector3(w_m * 0.18, 0.0, 0.0)
+				else:
+					_add_t_part(head, hf, hs, hb, h_m, leak, mats, 0.022, 0.5, w_scale)
+			elif lid == "leg_l" or lid == "leg_far":
+				leg_l.position = Vector3(wx, wy, -0.032)
+				leg_l.rotation.z = rot_rad
+				_add_printed_card(leg_l, tex, tex, h_m, leak, mats, 0.5, 0.018, flip_x, true, w_scale)
+			elif lid == "leg_r" or lid == "leg_near":
+				leg_r.position = Vector3(wx, wy, -0.024)
+				leg_r.rotation.z = rot_rad
+				_add_printed_card(leg_r, tex, tex, h_m, leak, mats, 0.5, 0.018, flip_x, true, w_scale)
+			elif lid == "leg":
+				var z_leg := -0.040 if is_jet_rig else -0.028
+				back_m.position = Vector3(wx - torso_pos.x, wy - torso_pos.y, z_leg)
+				back_m.rotation.z = rot_rad
+				_add_printed_card(back_m, tex, tex, h_m, leak, mats, 0.5, 0.022, flip_x, true, w_scale)
+			elif lid == "arm_l" or lid == "arm_far":
+				arm_l_world = Vector3(wx, wy, 0.034)
+				arm_l_rot = rot_rad
+				has_arm_l = true
+				arm_l.position = Vector3(wx - torso_pos.x, wy - torso_pos.y, 0.034 if not is_horse_rig else -0.038)
+				arm_l.rotation.z = rot_rad
+				_add_printed_card(arm_l, tex, tex, h_m, leak, mats, 0.5, 0.018, flip_x, true, w_scale)
+			elif lid == "arm_r" or lid == "arm_near" or lid == "arm":
+				arm_r_world = Vector3(wx, wy, 0.034)
+				arm_r_rot = rot_rad
+				has_arm_r = true
+				arm_r.position = Vector3(wx - torso_pos.x, wy - torso_pos.y, 0.034 if not is_horse_rig else 0.038)
+				arm_r.rotation.z = rot_rad
+				_add_printed_card(arm_r, tex, tex, h_m, leak, mats, 0.5, 0.018, flip_x, true, w_scale)
+			elif lid == "weapon" or lid == "shield":
+				z_cursor += 0.008
+				if key == "celestial_blade" and lid == "weapon":
+					back_m.position = Vector3(wx - torso_pos.x, wy - torso_pos.y, -0.065)
+					back_m.rotation.z = rot_rad
+					_add_printed_card(back_m, tex, tex, h_m, leak, mats, 0.5, 0.020, flip_x, true, w_scale)
+				elif is_jet_rig or is_horse_rig or is_tank_rig:
+					var w_node := _add_printed_card(body, tex, tex, h_m, leak, mats, 0.5, 0.018, flip_x, true, w_scale)
+					w_node.position = Vector3(wx - torso_pos.x, wy - torso_pos.y, -0.045 if (is_tank_rig and lid == "weapon") else (0.048 + z_cursor))
+					w_node.rotation.z = rot_rad
+				else:
+					# Attach weapon/shield to nearest hand (arm_l if x<128 else arm_r) with exact counter-rotation so world pose == 2D board!
+					var use_left := (float(entry["cx"]) < 128.0) and has_arm_l
+					var parent_arm: Node3D = arm_l if use_left else (arm_r if has_arm_r else body)
+					var p_world := arm_l_world if use_left else (arm_r_world if has_arm_r else torso_pos)
+					var p_rot := arm_l_rot if use_left else (arm_r_rot if has_arm_r else 0.0)
+					var dx_w := wx - p_world.x
+					var dy_w := wy - p_world.y
+					var c_r := cos(-p_rot)
+					var s_r := sin(-p_rot)
+					var lx := dx_w * c_r - dy_w * s_r
+					var ly := dx_w * s_r + dy_w * c_r
+					var item_node := _add_printed_card(parent_arm, tex, tex, h_m, leak, mats, 0.5, 0.020, flip_x, true, w_scale)
+					item_node.position = Vector3(lx, ly, 0.022 + z_cursor)
+					item_node.rotation.z = rot_rad - p_rot
 	else:
-		# Bipedal Articulated Paper-Doll & 3D Wooden-Puzzle Heroes (dynamic texture-width socket locking!)
-		var is_mage_fam := fam == "mage"
-		var hip_y := 0.18 if is_mage_fam else 0.32
-		var leg_h := 0.18 if is_mage_fam else 0.34
-		var torso_h := 0.51 if is_mage_fam else 0.46
-		var torso_aspect := float(maxi(1, tf.get_width())) / float(maxi(1, tf.get_height())) if tf != null else 0.80
-		var torso_w := torso_h * torso_aspect
-		var head_h := 0.46 if visual_tier >= 3 else (0.48 if fam != "warrior" else 0.46)
-		var sh_mult := 0.44 if key in ["blood_warlord", "celestial_blade", "dragoon", "paladin", "necro_lord", "frost_ranger"] else 0.50
-		var shoulder_x := clampf(torso_w * sh_mult, 0.180, 0.235)
-		var leg_x := clampf(torso_w * 0.22, 0.075, 0.115)
-		var shoulder_y := torso_h * 0.80
-		var arm_h := 0.38 if key in ["trapper", "frost_ranger", "tempest_hunter"] else 0.34
-		var neck_drop := 0.085 if key in ["tempest_hunter", "night_reaper", "blademaster", "shadowless_sage", "duelist"] else 0.055
-		var leg_w_scale := (0.34 / leg_h) if is_mage_fam else 1.0
-
-		# Legs snugly tucked behind torso hem (mages = half-length legs, full original thickness)
-		leg_l.position = Vector3(-leg_x, hip_y, -0.032)
-		_add_printed_card(leg_l, leg_t, leg_t, leg_h, leak, mats, 0.10, 0.018, true, true, leg_w_scale)
-		leg_r.position = Vector3(leg_x, hip_y, -0.032)
-		_add_printed_card(leg_r, leg_t, leg_t, leg_h, leak, mats, 0.10, 0.018, false, true, leg_w_scale)
-
-		# Torso T-card
-		body.position = Vector3(0.0, hip_y - 0.05, 0.0)
-		_add_t_part(body, tf, ts, tb, torso_h, leak, mats, 0.024)
-
-		# Head T-card seated naturally at neckline (zero buried neck!)
-		head.position = Vector3(0.0, torso_h - neck_drop, 0.034)
-		_add_t_part(head, hf, hs, hb, head_h, leak, mats, 0.022)
-
-		# arm.png is Character's LEFT arm (shoulder TOP-LEFT, Viewer's RIGHT):
-		# Viewer's LEFT (-shoulder_x = Character's RIGHT) -> flip_x = true; Viewer's RIGHT (+shoulder_x = Character's LEFT) -> flip_x = false
-		arm_l.position = Vector3(-shoulder_x, shoulder_y, 0.034)
-		_add_printed_card(arm_l, arm_t, arm_t, arm_h, leak, mats, 0.14, 0.018, true, true)
-		arm_r.position = Vector3(shoulder_x, shoulder_y, 0.034)
-		_add_printed_card(arm_r, arm_t, arm_t, arm_h, leak, mats, 0.14, 0.018, false, true)
-
-		# Weapon locked directly into right hand (except celestial_blade golden halo on back)
-		if wep_t != null:
-			if key == "celestial_blade":
-				back_m.position = Vector3(0.0, torso_h * 0.72, -0.10)
-				_add_printed_card(back_m, wep_t, wep_t, 0.62, leak, mats, 0.5, 0.020, false, true)
-			elif fam == "spearman":
-				var sp_h := 0.54 if visual_tier >= 2 else 0.50
-				var sp := _add_printed_card(arm_r, wep_t, wep_t, sp_h, leak, mats, 0.68, 0.018, false, true)
-				sp.position = Vector3(0.08, -0.22, 0.028)
-				sp.rotation.z = -0.16
-			elif fam == "mage":
-				var wand := _add_printed_card(arm_r, wep_t, wep_t, 0.52, leak, mats, 0.68, 0.018, false, true)
-				wand.position = Vector3(0.08, -0.20, 0.028)
-				wand.rotation.z = -0.18
-			elif fam == "duelist":
-				var sc := _add_printed_card(arm_r, wep_t, wep_t, 0.50, leak, mats, 0.68, 0.018, false, true)
-				sc.position = Vector3(0.07, -0.22, 0.028)
-				sc.rotation.z = -0.20
-			else:
-				var sw := _add_printed_card(arm_r, wep_t, wep_t, 0.50, leak, mats, 0.64, 0.018, false, true)
-				sw.position = Vector3(0.07, -0.22, 0.028)
-				sw.rotation.z = -0.18
-
-		if shd_t != null:
-			if fam == "warrior" or key in ["iron_bastion", "tempest_hunter"]:
-				var shd := _add_printed_card(arm_l, shd_t, shd_t, 0.42, leak, mats, 0.5, 0.022, false, true)
-				shd.position = Vector3(-0.08, -0.20, 0.034)
-			elif fam == "duelist":
-				back_m.position = Vector3(0.0, torso_h * 0.62, -0.12)
-				_add_printed_card(back_m, shd_t, shd_t, 0.46, leak, mats, 0.5, 0.018, false, true)
-
-	# Apply user hand-tuned 2D-board pose overrides (40 units) into 3D puppet coordinates
-	if USER_POSE_DELTAS.has(key):
-		var ov: Dictionary = USER_POSE_DELTAS[key]
-		var px_to_m := 0.0058
-		if ov.has("torso"):
-			var td: Dictionary = ov["torso"]
-			body.position += Vector3(float(td["dx"]) * px_to_m, -float(td["dy"]) * px_to_m, 0.0)
-		if ov.has("head"):
-			var hd: Dictionary = ov["head"]
-			head.position += Vector3(float(hd["dx"]) * px_to_m, -float(hd["dy"]) * px_to_m, 0.0)
-		if ov.has("leg_l"):
-			var ld: Dictionary = ov["leg_l"]
-			leg_l.position += Vector3(float(ld["dx"]) * px_to_m, -float(ld["dy"]) * px_to_m, 0.0)
-		if ov.has("leg_r"):
-			var rd: Dictionary = ov["leg_r"]
-			leg_r.position += Vector3(float(rd["dx"]) * px_to_m, -float(rd["dy"]) * px_to_m, 0.0)
-		if ov.has("leg") and is_jet_rig:
-			var jd: Dictionary = ov["leg"]
-			back_m.position += Vector3(float(jd["dx"]) * px_to_m, -float(jd["dy"]) * px_to_m, 0.0)
-		if ov.has("arm_l"):
-			var al: Dictionary = ov["arm_l"]
-			arm_l.position += Vector3(float(al["dx"]) * px_to_m, -float(al["dy"]) * px_to_m, 0.0)
-			if al.has("rot"):
-				arm_l.rotation.z = deg_to_rad(float(al["rot"]))
-		if ov.has("arm_r"):
-			var ar: Dictionary = ov["arm_r"]
-			arm_r.position += Vector3(float(ar["dx"]) * px_to_m, -float(ar["dy"]) * px_to_m, 0.0)
-			if ar.has("rot"):
-				arm_r.rotation.z = deg_to_rad(float(ar["rot"]))
-		if ov.has("weapon") and key != "celestial_blade":
-			var wd: Dictionary = ov["weapon"]
-			var wx_m := (float(wd["x"]) - 128.0) * px_to_m
-			var wy_m := (148.0 - float(wd["y"])) * px_to_m
-			for ch in arm_r.get_children():
-				if ch is Node3D and ch.position.z > 0.02 and not is_jet_rig and not is_horse_rig and not is_tank_rig:
-					var ch3 := ch as Node3D
-					var target_arm := arm_l if float(wd["x"]) < 128.0 else arm_r
-					if target_arm != arm_r:
-						arm_r.remove_child(ch3)
-						target_arm.add_child(ch3)
-					ch3.position = Vector3(wx_m - target_arm.position.x, wy_m - target_arm.position.y + 0.16, 0.036)
-					if wd.has("rot"):
-						ch3.rotation.z = deg_to_rad(float(wd["rot"]))
-					break
-		if ov.has("shield") and not is_jet_rig and not is_horse_rig and not is_tank_rig:
-			var sd: Dictionary = ov["shield"]
-			var sx_m := (float(sd["x"]) - 128.0) * px_to_m
-			var sy_m := (148.0 - float(sd["y"])) * px_to_m
-			for ch in arm_l.get_children():
-				if ch is Node3D and ch.position.z > 0.03:
-					var ch3 := ch as Node3D
-					var target_s_arm := arm_r if float(sd["x"]) >= 128.0 else arm_l
-					if target_s_arm != arm_l:
-						arm_l.remove_child(ch3)
-						target_s_arm.add_child(ch3)
-					ch3.position = Vector3(sx_m - target_s_arm.position.x, sy_m - target_s_arm.position.y + 0.16, 0.038)
-					if sd.has("rot"):
-						ch3.rotation.z = deg_to_rad(float(sd["rot"]))
-					break
+		body.position = Vector3(0.0, 0.34, 0.0)
+		_add_t_part(body, tf, ts, tb, 0.46, leak, mats, 0.024)
+		head.position = Vector3(0.0, 0.40, 0.032)
+		_add_t_part(head, hf, hs, hb, 0.44, leak, mats, 0.022)
 
 	var tier_sc := 1.12 if visual_tier == 1 else (1.18 if visual_tier == 2 else 1.24)
 	root.scale = Vector3.ONE * tier_sc

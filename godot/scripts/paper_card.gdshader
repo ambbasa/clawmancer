@@ -8,7 +8,7 @@ uniform float wrap_amount : hint_range(0.0, 0.6) = 0.30;
 uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.38;
 uniform float fibre_strength : hint_range(0.0, 0.25) = 0.015;
 uniform float cut_edge_strength : hint_range(0.0, 1.0) = 0.0;
-uniform float unshaded_clarity : hint_range(0.0, 1.0) = 0.58;
+uniform float unshaded_clarity : hint_range(0.0, 1.0) = 0.28;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 back_glow : source_color = vec3(0.0);
 
@@ -61,7 +61,7 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
 	// Preserve crisp hand-painted papercraft colors (matching claw canopy clarity) while still keeping soft directional lighting & shadows
-	EMISSION = col * (unshaded_clarity * 0.62) + back_glow * 0.32 + vec3(1.0, 0.94, 0.84) * flash_amount * 0.55;
+	EMISSION = col * (unshaded_clarity * 0.35) + back_glow * 0.32 + vec3(1.0, 0.94, 0.84) * flash_amount * 0.55;
 }
 
 void light() {
@@ -70,6 +70,6 @@ void light() {
 	float back_wrap = clamp((-nl + 0.18) * 0.38, 0.0, 0.38);
 	float wrap_l = max(front, back_wrap);
 	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
-	float lit_weight = 1.0 - (unshaded_clarity * 0.52);
+	float lit_weight = 1.0 - (unshaded_clarity * 0.25);
 	DIFFUSE_LIGHT += (wrap_l * lit_weight) * LIGHT_COLOR * shadowed * ALBEDO / PI;
 }
