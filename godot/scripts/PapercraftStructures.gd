@@ -290,7 +290,7 @@ static func build_paper_cottage(w: float, d: float, h: float, leak: Color, out_l
 
 	var pl := OmniLight3D.new()
 	pl.light_color = Color("#ffc468")
-	pl.light_energy = 0.85
+	pl.light_energy = 0.0
 	pl.omni_range = 3.4
 	pl.omni_attenuation = 1.6
 	pl.position = Vector3(0.0, h * 0.45, d * 0.5 + 0.45)
@@ -371,7 +371,7 @@ static func build_paper_lantern_post(height: float, leak: Color, out_lamps: Arra
 
 	var pl := OmniLight3D.new()
 	pl.light_color = Color("#ffc468")
-	pl.light_energy = 0.85
+	pl.light_energy = 0.0
 	pl.omni_range = 3.2
 	pl.omni_attenuation = 1.6
 	pl.position = Vector3(0.32, height - 0.25, 0.15)

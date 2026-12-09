@@ -44,7 +44,7 @@ func apply_mood(preset: Dictionary) -> void:
 	var l_energy := float(preset.get("lamp_energy", 0.85))
 	for pl in _lamps:
 		if is_instance_valid(pl):
-			pl.light_energy = l_energy
+			pl.light_energy = 0.0
 
 func _build_workshop_backdrop() -> void:
 	var village := Node3D.new()
