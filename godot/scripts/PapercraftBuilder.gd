@@ -1,4 +1,47 @@
 class_name PapercraftBuilder
+
+const USER_POSE_DELTAS: Dictionary = {
+	"warrior": {"arm_l": {"x": 83, "y": 141, "dx": 1, "dy": -4}, "arm_r": {"x": 174, "y": 141, "dx": -1, "dy": -4}, "head": {"x": 128, "y": 76, "dx": 0, "dy": -4}, "weapon": {"x": 47, "y": 146, "dx": -146, "dy": -17, "rot": 39}, "shield": {"x": 196, "y": 162, "dx": 130, "dy": -5, "rot": -11}},
+	"paladin": {"arm_l": {"x": 95, "y": 145, "dx": 6, "dy": 0, "rot": -30}, "arm_r": {"x": 161, "y": 145, "dx": -6, "dy": 0, "rot": 30}, "weapon": {"x": 110, "y": 146, "dx": -63, "dy": -17, "rot": -36}, "shield": {"x": 163, "y": 172, "dx": 77, "dy": 5}},
+	"seraph_guard": {"leg_l": {"x": 114, "y": 199, "dx": 4, "dy": -4}, "leg_r": {"x": 143, "y": 199, "dx": -4, "dy": -4}, "arm_l": {"x": 90, "y": 148, "dx": 3, "dy": 3, "rot": -15}, "arm_r": {"x": 166, "y": 148, "dx": -3, "dy": 3, "rot": 15}, "head": {"x": 128, "y": 76, "dx": 0, "dy": -4}, "weapon": {"x": 91, "y": 166, "dx": -95, "dy": 2, "rot": 9}},
+	"veil_judge": {"arm_l": {"x": 89, "y": 145, "dx": 2, "dy": 0, "rot": -15}, "arm_r": {"x": 168, "y": 145, "dx": -2, "dy": 0, "rot": 15}, "head": {"x": 128, "y": 77, "dx": 0, "dy": -5}, "weapon": {"x": 117, "y": 144, "dx": -64, "dy": -4, "rot": -40}},
+	"berserker": {"arm_l": {"x": 97, "y": 147, "dx": 5, "dy": 2, "rot": -30}, "arm_r": {"x": 159, "y": 147, "dx": -5, "dy": 2, "rot": 30}, "weapon": {"x": 129, "y": 161, "dx": -45, "dy": 13, "rot": -70}},
+	"blood_warlord": {"arm_l": {"x": 84, "y": 150, "dx": 5, "dy": 5}, "arm_r": {"x": 172, "y": 150, "dx": -5, "dy": 5}, "weapon": {"x": 121, "y": 154, "dx": -66, "dy": 6, "rot": -55}},
+	"doom_reaver": {"arm_l": {"x": 94, "y": 145, "dx": 6, "dy": 0}, "arm_r": {"x": 162, "y": 145, "dx": -6, "dy": 0}, "weapon": {"x": 120, "y": 150, "dx": -60, "dy": -2, "rot": -40}},
+	"archer": {"leg": {"x": 128, "y": 199, "dx": 0, "dy": 27}, "arm_r": {"x": 187, "y": 165, "dx": -2, "dy": 16}, "arm_l": {"x": 70, "y": 165, "dx": 4, "dy": 16}, "torso": {"x": 128, "y": 158, "dx": 0, "dy": 10}, "head": {"x": 128, "y": 98, "dx": 0, "dy": 5}, "weapon": {"x": 180, "y": 160, "dx": 26, "dy": -14}},
+	"marksman": {"leg": {"x": 128, "y": 181, "dx": 0, "dy": 9}, "weapon": {"x": 175, "y": 121, "dx": 21, "dy": -53}},
+	"sniper_lord": {"leg": {"x": 128, "y": 179, "dx": 0, "dy": 7}, "arm_r": {"x": 180, "y": 149, "dx": -8, "dy": 0}, "arm_l": {"x": 76, "y": 149, "dx": 8, "dy": 0}, "weapon": {"x": 172, "y": 126, "dx": 18, "dy": -48}},
+	"star_archer": {"leg": {"x": 128, "y": 196, "dx": 0, "dy": 24}, "arm_r": {"x": 183, "y": 165, "dx": -18, "dy": 16}, "arm_l": {"x": 73, "y": 165, "dx": 18, "dy": 16}, "torso": {"x": 128, "y": 152, "dx": 0, "dy": 4}, "weapon": {"x": 168, "y": 139, "dx": 14, "dy": -35}},
+	"trapper": {"arm_l": {"x": 70, "y": 154, "dx": -1, "dy": 6}, "arm_r": {"x": 189, "y": 154, "dx": 3, "dy": 6}, "weapon": {"x": 49, "y": 174, "dx": -151, "dy": 3, "rot": 9}},
+	"frost_ranger": {"leg_l": {"x": 114, "y": 202, "dx": 6, "dy": -1}, "leg_r": {"x": 143, "y": 202, "dx": -6, "dy": -1}, "arm_l": {"x": 93, "y": 157, "dx": 13, "dy": 9}, "arm_r": {"x": 164, "y": 157, "dx": -11, "dy": 9}, "weapon": {"x": 86, "y": 141, "dx": -102, "dy": -31, "rot": 69}},
+	"tempest_hunter": {"arm_l": {"x": 95, "y": 159, "dx": 8, "dy": 11}, "arm_r": {"x": 161, "y": 159, "dx": -8, "dy": 11}, "head": {"x": 128, "y": 89, "dx": 0, "dy": 2}, "weapon": {"x": 162, "y": 172, "dx": -11, "dy": 1, "rot": 174}, "shield": {"x": 181, "y": 177, "dx": 97, "dy": 5, "rot": -105}},
+	"spearman": {"arm_l": {"x": 80, "y": 147, "dx": -1, "dy": 2}, "arm_r": {"x": 176, "y": 147, "dx": 1, "dy": 2}, "head": {"x": 128, "y": 74, "dx": 0, "dy": -6}, "weapon": {"x": 60, "y": 146, "dx": -134, "dy": -2, "rot": 50}},
+	"dragoon": {"arm_l": {"x": 94, "y": 148, "dx": 8, "dy": 3, "rot": -15}, "arm_r": {"x": 162, "y": 148, "dx": -8, "dy": 3, "rot": 15}, "weapon": {"x": 124, "y": 148, "dx": -52, "dy": 1, "rot": -40}},
+	"sky_dragoon": {"arm_l": {"x": 92, "y": 146, "dx": 6, "dy": 1}, "arm_r": {"x": 164, "y": 146, "dx": -6, "dy": 1}, "weapon": {"x": 127, "y": 156, "dx": -49, "dy": 9, "rot": -55}},
+	"inferno_lancer": {"arm_l": {"x": 97, "y": 143, "dx": 0, "dy": -2}, "arm_r": {"x": 159, "y": 143, "dx": 0, "dy": -2}, "weapon": {"x": 127, "y": 134, "dx": -38, "dy": -14, "rot": -40}},
+	"sentinel": {"arm_l": {"x": 86, "y": 145, "dx": -9, "dy": 0, "rot": -45}, "arm_r": {"x": 170, "y": 145, "dx": 9, "dy": 0, "rot": 45}, "head": {"x": 128, "y": 94, "dx": 0, "dy": 14}, "weapon": {"x": 117, "y": 166, "dx": -52, "dy": 19, "rot": -85}},
+	"glacier_warden": {"arm_l": {"x": 92, "y": 150, "dx": 8, "dy": 5}, "arm_r": {"x": 164, "y": 150, "dx": -8, "dy": 5}, "weapon": {"x": 129, "y": 148, "dx": -54, "dy": 0, "rot": -40}},
+	"iron_bastion": {"arm_l": {"x": 88, "y": 148, "dx": 2, "dy": 3, "rot": -15}, "arm_r": {"x": 168, "y": 148, "dx": -2, "dy": 3, "rot": 15}, "weapon": {"x": 151, "y": 151, "dx": -22, "dy": -12, "rot": 39}, "shield": {"x": 91, "y": 175, "dx": 8, "dy": 8}},
+	"mage": {"arm_l": {"x": 87, "y": 160, "dx": 16, "dy": 6}, "arm_r": {"x": 168, "y": 160, "dx": -16, "dy": 6}, "weapon": {"x": 212, "y": 155, "dx": 12, "dy": -1, "rot": -40}},
+	"necromancer": {"arm_l": {"x": 98, "y": 163, "dx": -1, "dy": 9, "rot": -30}, "arm_r": {"x": 157, "y": 163, "dx": 1, "dy": 9, "rot": 30}, "head": {"x": 128, "y": 91, "dx": 0, "dy": 7}, "weapon": {"x": 123, "y": 160, "dx": -38, "dy": 4, "rot": -40}},
+	"necro_lord": {"leg_l": {"x": 115, "y": 208, "dx": 9, "dy": 0}, "leg_r": {"x": 142, "y": 208, "dx": -9, "dy": 0}, "arm_l": {"x": 88, "y": 167, "dx": 11, "dy": 13, "rot": -15}, "arm_r": {"x": 168, "y": 167, "dx": -11, "dy": 13, "rot": 15}, "weapon": {"x": 136, "y": 180, "dx": -56, "dy": 19, "rot": 110}},
+	"lich_king": {"leg_l": {"x": 113, "y": 208, "dx": 7, "dy": 0}, "leg_r": {"x": 145, "y": 208, "dx": -5, "dy": 0}, "arm_l": {"x": 90, "y": 156, "dx": 7, "dy": 2}, "arm_r": {"x": 166, "y": 156, "dx": -7, "dy": 2}, "head": {"x": 128, "y": 88, "dx": 0, "dy": -2}, "weapon": {"x": 118, "y": 158, "dx": -62, "dy": 2, "rot": -40}},
+	"cavalry": {"head": {"x": 177, "y": 119, "dx": 1, "dy": 9}, "weapon": {"x": 196, "y": 165, "dx": 60, "dy": 53, "rot": -73}},
+	"lancer_knight": {"torso": {"x": 117, "y": 172, "dx": 3, "dy": 24}, "head": {"x": 170, "y": 128, "dx": -10, "dy": 29}, "weapon": {"x": 191, "y": 178, "dx": 55, "dy": 66, "rot": -73}},
+	"sun_cavalier": {"head": {"x": 174, "y": 108, "dx": -15, "dy": -5}, "weapon": {"x": 190, "y": 155, "dx": 56, "dy": 41, "rot": -36}},
+	"dawn_breaker": {"head": {"x": 168, "y": 105, "dx": -15, "dy": -4}, "weapon": {"x": 195, "y": 161, "dx": 59, "dy": 49, "rot": -73}},
+	"clockwork": {"torso": {"x": 121, "y": 175, "dx": 1, "dy": 4}, "head": {"x": 138, "y": 124, "dx": 14, "dy": -9}},
+	"duelist": {"arm_l": {"x": 90, "y": 150, "dx": 6, "dy": 5}, "arm_r": {"x": 166, "y": 150, "dx": -6, "dy": 5}, "head": {"x": 128, "y": 77, "dx": 0, "dy": -7}, "weapon": {"x": 56, "y": 154, "dx": -134, "dy": 6, "rot": -130}},
+	"assassin": {"arm_l": {"x": 91, "y": 150, "dx": -2, "dy": 5, "rot": -30}, "arm_r": {"x": 165, "y": 150, "dx": 2, "dy": 5, "rot": 30}, "head": {"x": 128, "y": 88, "dx": 0, "dy": 8}, "weapon": {"x": 102, "y": 146, "dx": -70, "dy": -6}},
+	"phantom_blade": {"arm_l": {"x": 90, "y": 149, "dx": -1, "dy": 4, "rot": -15}, "arm_r": {"x": 166, "y": 149, "dx": 1, "dy": 4, "rot": 15}, "weapon": {"x": 97, "y": 151, "dx": -80, "dy": -1}},
+	"night_reaper": {"torso": {"x": 128, "y": 144, "dx": 0, "dy": -4}, "arm_l": {"x": 90, "y": 147, "dx": 3, "dy": 2, "rot": -15}, "arm_r": {"x": 166, "y": 147, "dx": -3, "dy": 2, "rot": 15}, "weapon": {"x": 99, "y": 160, "dx": -83, "dy": 8, "rot": 35}},
+	"blademaster": {"arm_l": {"x": 100, "y": 164, "dx": -2, "dy": 19, "rot": -30}, "arm_r": {"x": 156, "y": 164, "dx": 2, "dy": 19, "rot": 30}, "head": {"x": 128, "y": 103, "dx": 0, "dy": 19}, "weapon": {"x": 120, "y": 165, "dx": -40, "dy": 18, "rot": -40}},
+	"shadowless_sage": {"arm_l": {"x": 93, "y": 144, "dx": 1, "dy": -1, "rot": -15}, "arm_r": {"x": 163, "y": 144, "dx": -1, "dy": -1, "rot": 15}, "weapon": {"x": 120, "y": 142, "dx": -51, "dy": -5, "rot": -40}},
+	"celestial_blade": {"leg_l": {"x": 113, "y": 197, "dx": 0, "dy": -6}, "leg_r": {"x": 144, "y": 197, "dx": 0, "dy": -6}, "arm_l": {"x": 92, "y": 147, "dx": 17, "dy": 2}, "arm_r": {"x": 164, "y": 147, "dx": -17, "dy": 2}, "head": {"x": 128, "y": 84, "dx": 0, "dy": 4}},
+	"meteor_sage": {"leg_l": {"x": 112, "y": 205, "dx": 5, "dy": -3}, "leg_r": {"x": 145, "y": 205, "dx": -5, "dy": -3}, "arm_l": {"x": 90, "y": 153, "dx": 8, "dy": -1}, "arm_r": {"x": 166, "y": 153, "dx": -8, "dy": -1}, "head": {"x": 128, "y": 85, "dx": 0, "dy": -5}, "weapon": {"x": 121, "y": 149, "dx": -62, "dy": -8, "rot": -40}},
+	"solar_archmage": {"leg_l": {"x": 113, "y": 207, "dx": 6, "dy": -1}, "leg_r": {"x": 144, "y": 207, "dx": -6, "dy": -1}, "arm_l": {"x": 90, "y": 160, "dx": 8, "dy": 6}, "arm_r": {"x": 167, "y": 160, "dx": -8, "dy": 6}, "head": {"x": 128, "y": 81, "dx": 0, "dy": -7}, "weapon": {"x": 122, "y": 156, "dx": -63, "dy": -1, "rot": -40}},
+	"pyromancer": {"leg_l": {"x": 107, "y": 210, "dx": 3, "dy": 2}, "leg_r": {"x": 150, "y": 210, "dx": -3, "dy": 2}, "arm_l": {"x": 83, "y": 158, "dx": 10, "dy": 4}, "arm_r": {"x": 175, "y": 158, "dx": -8, "dy": 4}, "head": {"x": 128, "y": 84, "dx": 0, "dy": -4}, "weapon": {"x": 43, "y": 153, "dx": -158, "dy": -3, "rot": 35}},
+}
 extends RefCounted
 
 static var _card_shader: Shader = null
@@ -264,7 +307,7 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 		wr.position = Vector3(0.12, 0.0, 0.0)
 		back_m.position = Vector3(0.0, 0.20, -0.12)
 		var tail := _add_printed_card(back_m, leg_t, leg_t, 0.30, leak, mats, 0.5, 0.018, false, false)
-		tail.rotation.y = PI * 0.5
+		tail.rotation.y = 0.0
 		if wep_t != null:
 			var gun := _add_printed_card(body, wep_t, wep_t, 0.22, leak, mats, 0.5, 0.018, false, false)
 			gun.position = Vector3(0.14, 0.14, 0.06)
@@ -362,6 +405,64 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 			elif fam == "duelist":
 				back_m.position = Vector3(0.0, torso_h * 0.62, -0.12)
 				_add_printed_card(back_m, shd_t, shd_t, 0.46, leak, mats, 0.5, 0.018, false, true)
+
+	# Apply user hand-tuned 2D-board pose overrides (40 units) into 3D puppet coordinates
+	if USER_POSE_DELTAS.has(key):
+		var ov: Dictionary = USER_POSE_DELTAS[key]
+		const PX_TO_M := 0.0058
+		if ov.has("torso"):
+			var td: Dictionary = ov["torso"]
+			body.position += Vector3(float(td["dx"]) * PX_TO_M, -float(td["dy"]) * PX_TO_M, 0.0)
+		if ov.has("head"):
+			var hd: Dictionary = ov["head"]
+			head.position += Vector3(float(hd["dx"]) * PX_TO_M, -float(hd["dy"]) * PX_TO_M, 0.0)
+		if ov.has("leg_l"):
+			var ld: Dictionary = ov["leg_l"]
+			leg_l.position += Vector3(float(ld["dx"]) * PX_TO_M, -float(ld["dy"]) * PX_TO_M, 0.0)
+		if ov.has("leg_r"):
+			var rd: Dictionary = ov["leg_r"]
+			leg_r.position += Vector3(float(rd["dx"]) * PX_TO_M, -float(rd["dy"]) * PX_TO_M, 0.0)
+		if ov.has("leg") and is_jet_rig:
+			var jd: Dictionary = ov["leg"]
+			back_m.position += Vector3(float(jd["dx"]) * PX_TO_M, -float(jd["dy"]) * PX_TO_M, 0.0)
+		if ov.has("arm_l"):
+			var al: Dictionary = ov["arm_l"]
+			arm_l.position += Vector3(float(al["dx"]) * PX_TO_M, -float(al["dy"]) * PX_TO_M, 0.0)
+			if al.has("rot"):
+				arm_l.rotation.z = deg_to_rad(float(al["rot"]))
+		if ov.has("arm_r"):
+			var ar: Dictionary = ov["arm_r"]
+			arm_r.position += Vector3(float(ar["dx"]) * PX_TO_M, -float(ar["dy"]) * PX_TO_M, 0.0)
+			if ar.has("rot"):
+				arm_r.rotation.z = deg_to_rad(float(ar["rot"]))
+		if ov.has("weapon") and key != "celestial_blade":
+			var wd: Dictionary = ov["weapon"]
+			var wx_m := (float(wd["x"]) - 128.0) * PX_TO_M
+			var wy_m := (148.0 - float(wd["y"])) * PX_TO_M
+			for ch in arm_r.get_children():
+				if ch.position.z > 0.02 and not is_jet_rig and not is_horse_rig and not is_tank_rig:
+					var target_arm := arm_l if float(wd["x"]) < 128.0 else arm_r
+					if target_arm != arm_r:
+						arm_r.remove_child(ch)
+						target_arm.add_child(ch)
+					ch.position = Vector3(wx_m - target_arm.position.x, wy_m - target_arm.position.y + 0.16, 0.036)
+					if wd.has("rot"):
+						ch.rotation.z = deg_to_rad(float(wd["rot"]))
+					break
+		if ov.has("shield") and not is_jet_rig and not is_horse_rig and not is_tank_rig:
+			var sd: Dictionary = ov["shield"]
+			var sx_m := (float(sd["x"]) - 128.0) * PX_TO_M
+			var sy_m := (148.0 - float(sd["y"])) * PX_TO_M
+			for ch in arm_l.get_children():
+				if ch.position.z > 0.03:
+					var target_s_arm := arm_r if float(sd["x"]) >= 128.0 else arm_l
+					if target_s_arm != arm_l:
+						arm_l.remove_child(ch)
+						target_s_arm.add_child(ch)
+					ch.position = Vector3(sx_m - target_s_arm.position.x, sy_m - target_s_arm.position.y + 0.16, 0.038)
+					if sd.has("rot"):
+						ch.rotation.z = deg_to_rad(float(sd["rot"]))
+					break
 
 	var tier_sc := 1.12 if visual_tier == 1 else (1.18 if visual_tier == 2 else 1.24)
 	root.scale = Vector3.ONE * tier_sc
