@@ -219,7 +219,7 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 
 	var is_tank_rig := key in ["clockwork", "iron_chariot", "chrono_knight"]
 	var is_horse_rig := key in ["cavalry", "lancer_knight", "sun_cavalier", "dawn_breaker"]
-	var is_jet_rig := key in ["archer", "marksman", "sniper_lord"]
+	var is_jet_rig := key in ["archer", "marksman", "sniper_lord", "star_archer"]
 
 	if is_tank_rig:
 		# Articulated Wind-Up Tank / Wooden Dreadnought Chariot Rig
@@ -276,7 +276,7 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 			var bf := _add_printed_card(body, tf, tb, 0.44, leak, mats, 1.0, 0.020, false, false)
 			bf.rotation.y = PI * 0.5
 			bf.position = Vector3(0.22, 0.0, 0.0)
-		head.position = Vector3(0.16, 0.27, 0.032)
+		head.position = Vector3(0.14, 0.24, 0.032)
 		_add_printed_card(head, hs, hs, 0.48, leak, mats, 1.0, 0.024, false, true)
 		if hf != null:
 			var hfc := _add_printed_card(head, hf, hb, 0.44, leak, mats, 1.0, 0.018, false, false)
