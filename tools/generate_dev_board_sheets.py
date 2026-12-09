@@ -1,7 +1,10 @@
-"""Generate dev_assembled.webp (1792x1536, 7x6 grid of 256x256 3D Box-Knight renders)
-and dev_parts.webp (960x4032, 10x42 grid of 96x96 unfold net faces) directly from
-godot/assets/pc_v2/nets/ for all 42 units in dev.html.
+"""Generate dev_assembled.webp (1792x1536, 7x6 grid of 256x256 renders) and
+dev_parts.webp (960x4032, 10x42 grid of 96x96 unfold net faces):
+- 1* (6 units): cute folded Box-Knight 3D renders from nets
+- 2* (12 units): upgraded faceted-helm & pleated-cape 3D renders from nets
+- 3* (24 units): clean studio cutouts from the 6 user-approved sculptural pepakura boards
 """
+import collections
 import json
 import math
 import re
@@ -11,10 +14,38 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 ROOT = Path(__file__).resolve().parent.parent
 NETS_DIR = ROOT / "godot" / "assets" / "pc_v2" / "nets"
 DEV_HTML = ROOT / "dev.html"
+ART_DIR = Path(r"C:\Users\cheon\.gemini\antigravity\brain\d766ea46-475b-43da-a60d-c1d3273824e9")
 
 CELL = 128
 OUT_CARD = 256
 PART_CELL = 96
+
+TIER3_BOARDS = {
+    "seraph_guard": ("tier3_board_1_warrior_1796826806236.jpg", 0, 0),
+    "veil_judge": ("tier3_board_1_warrior_1796826806236.jpg", 1, 0),
+    "blood_warlord": ("tier3_board_1_warrior_1796826806236.jpg", 0, 1),
+    "doom_reaver": ("tier3_board_1_warrior_1796826806236.jpg", 1, 1),
+    "sniper_lord": ("tier3_board_2_archer_1796826840412.jpg", 0, 0),
+    "star_archer": ("tier3_board_2_archer_1796826840412.jpg", 1, 0),
+    "frost_ranger": ("tier3_board_2_archer_1796826840412.jpg", 0, 1),
+    "tempest_hunter": ("tier3_board_2_archer_1796826840412.jpg", 1, 1),
+    "sky_dragoon": ("tier3_board_3_spearman_1796826809070.jpg", 0, 0),
+    "inferno_lancer": ("tier3_board_3_spearman_1796826809070.jpg", 1, 0),
+    "glacier_warden": ("tier3_board_3_spearman_1796826809070.jpg", 0, 1),
+    "iron_bastion": ("tier3_board_3_spearman_1796826809070.jpg", 1, 1),
+    "solar_archmage": ("tier3_board_4_mage_1796826850418.jpg", 0, 0),
+    "meteor_sage": ("tier3_board_4_mage_1796826850418.jpg", 1, 0),
+    "necro_lord": ("tier3_board_4_mage_1796826850418.jpg", 0, 1),
+    "lich_king": ("tier3_board_4_mage_1796826850418.jpg", 1, 1),
+    "sun_cavalier": ("tier3_board_5_cavalry_1796826853158.jpg", 0, 0),
+    "dawn_breaker": ("tier3_board_5_cavalry_1796826853158.jpg", 1, 0),
+    "iron_chariot": ("tier3_board_5_cavalry_1796826853158.jpg", 0, 1),
+    "chrono_knight": ("tier3_board_5_cavalry_1796826853158.jpg", 1, 1),
+    "phantom_blade": ("tier3_board_6_duelist_1796826853059.jpg", 0, 0),
+    "night_reaper": ("tier3_board_6_duelist_1796826853059.jpg", 1, 0),
+    "shadowless_sage": ("tier3_board_6_duelist_1796826853059.jpg", 0, 1),
+    "celestial_blade": ("tier3_board_6_duelist_1796826853059.jpg", 1, 1),
+}
 
 
 def _load_heroes() -> list[dict]:
@@ -22,8 +53,7 @@ def _load_heroes() -> list[dict]:
     m = re.search(r"const DATA = (\{.*?\});", txt)
     if not m:
         raise RuntimeError("Could not find const DATA in dev.html")
-    data = json.loads(m.group(1))
-    return data["heroes"]
+    return json.loads(m.group(1))["heroes"]
 
 
 def _net_cell(im: Image.Image, col: int, row: int) -> Image.Image:
@@ -31,7 +61,6 @@ def _net_cell(im: Image.Image, col: int, row: int) -> Image.Image:
 
 
 def _find_persp_coeffs(dst_pts: list[tuple[float, float]], src_pts: list[tuple[float, float]]) -> list[float]:
-    # Solve 8x8 linear system using Gaussian elimination (pure Python, no numpy)
     matrix = []
     for p1, p2 in zip(dst_pts, src_pts):
         matrix.append([p1[0], p1[1], 1, 0, 0, 0, -p2[0] * p1[0], -p2[0] * p1[1], p2[0]])
@@ -67,70 +96,60 @@ def _warp_quad(canvas: Image.Image, face: Image.Image, quad: list[tuple[float, f
 
 def _draw_iso_box(canvas: Image.Image, cx: float, cy: float, bw: float, bh: float, bd: float,
                   front_im: Image.Image, side_im: Image.Image, top_im: Image.Image) -> None:
-    # 3/4 camera projection matching Godot Box Knight look
     dx = bd * 0.44
     dy = bd * 0.26
     x0, x1 = cx - bw * 0.5, cx + bw * 0.5
     y0, y1 = cy - bh * 0.5, cy + bh * 0.5
-
-    # Right side face (shaded)
     _warp_quad(canvas, side_im, [(x1, y0), (x1 + dx, y0 - dy), (x1 + dx, y1 - dy), (x1, y1)], 0.80)
-    # Top face (lit)
     _warp_quad(canvas, top_im, [(x0 + dx, y0 - dy), (x1 + dx, y0 - dy), (x1, y0), (x0, y0)], 1.05)
-    # Front face
     _warp_quad(canvas, front_im, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 1.0)
 
 
-def _draw_3d_extras(canvas: Image.Image, uid: str, family: str, tier: int, props: dict[str, Image.Image]) -> None:
+def _cutout_tier3_quadrant(board_cache: dict[str, Image.Image], fname: str, qx: int, qy: int) -> Image.Image:
+    if fname not in board_cache:
+        board_cache[fname] = Image.open(ART_DIR / fname).convert("RGB")
+    board = board_cache[fname]
+    bw, bh = board.size
+    qw, qh = bw // 2, bh // 2
+    top_trim = int(qh * 0.09) if "spearman" in fname else 12
+    quad = board.crop((qx * qw + 16, qy * qh + top_trim, (qx + 1) * qw - 16, (qy + 1) * qh - 12))
+    # Resize to 244x244 cover-fit and apply a smooth soft studio-card vignette mask (preserves 100% of white/silver armor!)
+    qw2, qh2 = quad.size
+    side = min(qw2, qh2)
+    cx_frac = (0.68 if qx == 0 else 0.32) if "archer" in fname else 0.5
+    cx = max(side // 2, min(qw2 - side // 2, int(qw2 * cx_frac)))
+    cy = qh2 // 2
+    sq = quad.crop((cx - side // 2, cy - side // 2, cx + side // 2, cy + side // 2)).resize((236, 236), Image.Resampling.LANCZOS).convert("RGBA")
+
+    mask = Image.new("L", (236, 236), 0)
+    md = ImageDraw.Draw(mask)
+    md.rounded_rectangle([8, 8, 228, 228], radius=46, fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=9.0))
+    sq.putalpha(mask)
+
+    out = Image.new("RGBA", (OUT_CARD, OUT_CARD), (0, 0, 0, 0))
+    out.paste(sq, (10, 10))
+    return out
+
+
+def _draw_1_2_extras(canvas: Image.Image, uid: str, family: str, tier: int) -> None:
     d = ImageDraw.Draw(canvas)
     ink = (61, 36, 21, 255)
     gold = (226, 178, 76, 255)
     silver = (192, 200, 206, 255)
     crim = (176, 62, 54, 255)
-    ice = (158, 202, 210, 255)
 
-    # Back 3* Gold Wings / Spin Halo
-    if tier >= 3:
-        if uid in ("seraph_guard", "veil_judge", "sky_dragoon", "sun_cavalier", "dawn_breaker", "star_archer"):
-            for s in (-1, 1):
-                for wi in range(3):
-                    ox = 128 + s * (36 + wi * 12)
-                    oy = 112 + wi * 14
-                    pts = [(128 + s * 16, 130), (ox, oy - 24), (ox + s * 16, oy + 4), (128 + s * 18, 146)]
-                    d.polygon(pts, fill=gold, outline=ink, width=2)
-        elif uid in ("shadowless_sage", "celestial_blade", "chrono_knight"):
-            col = gold if uid in ("celestial_blade", "chrono_knight") else silver
-            for si in range(6):
-                ang = si * (math.tau / 6.0)
-                px = 128 + math.cos(ang) * 44
-                py = 124 + math.sin(ang) * 44
-                d.polygon([(128, 124), (px - 6, py), (px + 6, py)], fill=col, outline=ink, width=2)
-        elif uid in ("solar_archmage", "meteor_sage"):
-            col = gold if uid == "solar_archmage" else crim
-            for oi in range(4):
-                ang = oi * (math.pi * 0.5) + 0.4
-                px = 128 + math.cos(ang) * 48
-                py = 116 + math.sin(ang) * 44
-                d.rectangle([px - 7, py - 7, px + 7, py + 7], fill=col, outline=ink, width=2)
-
-    # Headgear
     if family == "mage":
         d.polygon([(74, 62), (186, 62), (134, 16)], fill=(216, 206, 186, 255), outline=ink, width=3)
         d.line([68, 62, 192, 62], fill=ink, width=4)
-    elif uid in ("berserker", "blood_warlord", "doom_reaver"):
-        hcol = crim if uid != "doom_reaver" else silver
-        d.polygon([(88, 52), (68, 22), (102, 46)], fill=hcol, outline=ink, width=3)
-        d.polygon([(168, 52), (188, 22), (154, 46)], fill=hcol, outline=ink, width=3)
-    elif uid in ("glacier_warden", "iron_bastion"):
-        bcol = ice if uid == "glacier_warden" else silver
-        for bx in (96, 122, 148):
-            d.rectangle([bx, 34, bx + 14, 52], fill=bcol, outline=ink, width=2)
-    elif tier >= 3:
-        d.polygon([(104, 46), (112, 26), (128, 38), (144, 26), (152, 46)], fill=gold, outline=ink, width=3)
+    elif uid == "berserker":
+        d.polygon([(88, 52), (68, 22), (102, 46)], fill=crim, outline=ink, width=3)
+        d.polygon([(168, 52), (188, 22), (154, 46)], fill=crim, outline=ink, width=3)
+    elif tier == 2:
+        d.polygon([(94, 54), (128, 32), (162, 54)], fill=gold, outline=ink, width=3)
 
-    # Weapon silhouette on right side
     if family == "warrior":
-        wcol = silver if uid in ("berserker", "doom_reaver") else (228, 198, 140, 255)
+        wcol = silver if uid == "berserker" else (228, 198, 140, 255)
         d.polygon([(176, 148), (192, 82), (204, 86), (188, 152)], fill=wcol, outline=ink, width=3)
         d.rectangle([168, 146, 194, 156], fill=(182, 138, 86, 255), outline=ink, width=2)
     elif family == "archer":
@@ -145,7 +164,7 @@ def _draw_3d_extras(canvas: Image.Image, uid: str, family: str, tier: int, props
         d.polygon([(176, 152), (206, 108), (212, 118), (184, 158)], fill=silver, outline=ink, width=3)
 
 
-def render_hero_card(h: dict, props: dict[str, Image.Image]) -> tuple[Image.Image, list[Image.Image]]:
+def _render_1_2_card(h: dict, props: dict[str, Image.Image]) -> Image.Image:
     uid = h["id"]
     family = h["family"]
     tier = int(h["tier"])
@@ -154,39 +173,43 @@ def render_hero_card(h: dict, props: dict[str, Image.Image]) -> tuple[Image.Imag
     torso_im = Image.open(NETS_DIR / f"{uid}_torso.png").convert("RGBA")
     limb_im = Image.open(NETS_DIR / f"{uid}_limb.png").convert("RGBA")
 
-    hf, hs, hb, ht = _net_cell(head_im, 0, 0), _net_cell(head_im, 1, 0), _net_cell(head_im, 2, 0), _net_cell(head_im, 1, 1)
-    tf, ts, tb, tt = _net_cell(torso_im, 0, 0), _net_cell(torso_im, 1, 0), _net_cell(torso_im, 2, 0), _net_cell(torso_im, 1, 1)
+    hf, hs, ht = _net_cell(head_im, 0, 0), _net_cell(head_im, 1, 0), _net_cell(head_im, 1, 1)
+    tf, ts, tt = _net_cell(torso_im, 0, 0), _net_cell(torso_im, 1, 0), _net_cell(torso_im, 1, 1)
     lf, ls, lt = _net_cell(limb_im, 0, 0), _net_cell(limb_im, 1, 0), _net_cell(limb_im, 1, 1)
 
     canvas = Image.new("RGBA", (OUT_CARD, OUT_CARD), (0, 0, 0, 0))
-    # Soft warm-umber contact shadow
     sh = Image.new("RGBA", (OUT_CARD, OUT_CARD), (0, 0, 0, 0))
     sd = ImageDraw.Draw(sh)
     sd.ellipse([68, 196, 196, 226], fill=(74, 40, 16, 110))
     sh = sh.filter(ImageFilter.GaussianBlur(radius=6.0))
     canvas.alpha_composite(sh)
 
+    # 2* pleated origami cape goes BEHIND torso & arms!
+    if tier == 2:
+        d = ImageDraw.Draw(canvas)
+        d.polygon([(78, 124), (178, 124), (196, 198), (64, 198)], fill=(124, 96, 76, 225), outline=(61, 36, 21, 255), width=2)
+
     y_off = -16 if family == "cavalry" else 0
-    # Cavalry mount box under rider
     if family == "cavalry":
-        mt = props["prop_origami_horse"] if uid not in ("clockwork", "iron_chariot", "chrono_knight") else torso_im
+        mt = props["prop_origami_horse"] if uid != "clockwork" else torso_im
         _draw_iso_box(canvas, 128, 184, 72, 34, 44, _net_cell(mt, 0, 0), _net_cell(mt, 1, 0), _net_cell(mt, 1, 1))
 
-    # Left & Right Legs
     _draw_iso_box(canvas, 110, 188 + y_off, 20, 34, 20, lf, ls, lt)
     _draw_iso_box(canvas, 144, 188 + y_off, 20, 34, 20, lf, ls, lt)
-    # Left Arm (back)
     _draw_iso_box(canvas, 86, 144 + y_off, 18, 34, 18, lf, ls, lt)
-    # Torso
     _draw_iso_box(canvas, 126, 142 + y_off, 54, 50, 38, tf, ts, tt)
-    # Head
     _draw_iso_box(canvas, 126, 88 + y_off, 64, 58, 48, hf, hs, ht)
-    # Right Arm (front)
     _draw_iso_box(canvas, 166, 146 + y_off, 18, 34, 18, lf, ls, lt)
+    _draw_1_2_extras(canvas, uid, family, tier)
+    return canvas
 
-    _draw_3d_extras(canvas, uid, family, tier, props)
 
-    # 9-part breakdown for dev_parts.webp
+def _get_9_parts(h: dict, props: dict[str, Image.Image]) -> list[Image.Image]:
+    uid = h["id"]
+    family = h["family"]
+    head_im = Image.open(NETS_DIR / f"{uid}_head.png").convert("RGBA")
+    torso_im = Image.open(NETS_DIR / f"{uid}_torso.png").convert("RGBA")
+    limb_im = Image.open(NETS_DIR / f"{uid}_limb.png").convert("RGBA")
     wprop_key = {
         "warrior": "prop_ruler",
         "archer": "prop_newspaper",
@@ -195,34 +218,38 @@ def render_hero_card(h: dict, props: dict[str, Image.Image]) -> tuple[Image.Imag
         "cavalry": "prop_origami_horse",
         "duelist": "prop_blade_silver",
     }.get(family, "prop_ruler")
-    wp = _net_cell(props[wprop_key], 0, 0)
-    parts9 = [hf, hs, hb, tf, ts, tb, lf, lf, wp]
-    return canvas, parts9
+    return [
+        _net_cell(head_im, 0, 0), _net_cell(head_im, 1, 0), _net_cell(head_im, 2, 0),
+        _net_cell(torso_im, 0, 0), _net_cell(torso_im, 1, 0), _net_cell(torso_im, 2, 0),
+        _net_cell(limb_im, 0, 0), _net_cell(limb_im, 1, 0), _net_cell(props[wprop_key], 0, 0),
+    ]
 
 
 def main() -> None:
     heroes = _load_heroes()
-    props = {
-        p.stem: Image.open(p).convert("RGBA")
-        for p in NETS_DIR.glob("prop_*.png")
-    }
+    props = {p.stem: Image.open(p).convert("RGBA") for p in NETS_DIR.glob("prop_*.png")}
+    board_cache: dict[str, Image.Image] = {}
 
     assembled = Image.new("RGBA", (OUT_CARD * 7, OUT_CARD * 6), (0, 0, 0, 0))
     parts_sheet = Image.new("RGBA", (PART_CELL * 10, PART_CELL * 42), (0, 0, 0, 0))
 
     for h in heroes:
         idx = int(h["idx"])
-        card_im, parts9 = render_hero_card(h, props)
+        uid = h["id"]
+        if uid in TIER3_BOARDS:
+            fname, qx, qy = TIER3_BOARDS[uid]
+            card_im = _cutout_tier3_quadrant(board_cache, fname, qx, qy)
+        else:
+            card_im = _render_1_2_card(h, props)
         col = idx % 7
         row = idx // 7
         assembled.paste(card_im, (col * OUT_CARD, row * OUT_CARD))
-        for pi, pim in enumerate(parts9):
-            p_resized = pim.resize((88, 88), Image.Resampling.LANCZOS)
-            parts_sheet.paste(p_resized, (pi * PART_CELL + 4, idx * PART_CELL + 4))
+        for pi, pim in enumerate(_get_9_parts(h, props)):
+            parts_sheet.paste(pim.resize((88, 88), Image.Resampling.LANCZOS), (pi * PART_CELL + 4, idx * PART_CELL + 4))
 
     assembled.save(ROOT / "dev_assembled.webp", format="WEBP", quality=92, method=6)
     parts_sheet.save(ROOT / "dev_parts.webp", format="WEBP", quality=90, method=6)
-    print(f"GENERATED_DEV_SHEETS heroes={len(heroes)}")
+    print(f"GENERATED_DEV_SHEETS heroes={len(heroes)} tier3_boards={len(TIER3_BOARDS)}")
 
 
 if __name__ == "__main__":

@@ -379,3 +379,180 @@ static func build_paper_lantern_post(height: float, leak: Color, out_lamps: Arra
 	out_lamps.append(pl)
 	root.add_child(make_soft_contact_shadow(0.28))
 	return root
+
+static func _add_faceted_tri(st: SurfaceTool, v0: Vector3, v1: Vector3, v2: Vector3, uv0: Vector2, uv1: Vector2, uv2: Vector2) -> void:
+	var n := (v2 - v0).cross(v1 - v0).normalized()
+	if n.length_squared() < 0.0001:
+		return
+	st.set_normal(n)
+	st.set_uv(uv0); st.add_vertex(v0)
+	st.set_uv(uv1); st.add_vertex(v1)
+	st.set_uv(uv2); st.add_vertex(v2)
+
+static func _add_faceted_quad(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, uv_rect: Rect2) -> void:
+	var u0 := uv_rect.position.x
+	var v0 := uv_rect.position.y
+	var u1 := uv_rect.end.x
+	var v1 := uv_rect.end.y
+	_add_faceted_tri(st, p0, p2, p1, Vector2(u0, v1), Vector2(u1, v0), Vector2(u1, v1))
+	_add_faceted_tri(st, p0, p3, p2, Vector2(u0, v1), Vector2(u0, v0), Vector2(u1, v0))
+
+static func _build_ring_stack_mesh(rings: Array[Array], sides: int = 8) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ri in range(rings.size() - 1):
+		var r0: Array = rings[ri]
+		var r1: Array = rings[ri + 1]
+		for si in range(sides):
+			var ns := (si + 1) % sides
+			var p0: Vector3 = r0[si]
+			var p1: Vector3 = r0[ns]
+			var p2: Vector3 = r1[ns]
+			var p3: Vector3 = r1[si]
+			# Front-facing arcs map to cell(0,0), sides to cell(1,0), back to cell(2,0)
+			var ang := (float(si) + 0.5) / float(sides) * TAU
+			var cell_col := 0 if absf(cos(ang)) >= 0.45 and sin(ang) >= -0.35 else (2 if sin(ang) < -0.35 else 1)
+			_add_faceted_quad(st, p0, p1, p2, p3, _net_cell_rect(cell_col, 0))
+	# Bottom & top caps
+	var bot: Array = rings[0]
+	var top: Array = rings[rings.size() - 1]
+	var cb := Vector3.ZERO
+	var ct := Vector3.ZERO
+	for v: Vector3 in bot: cb += v / float(sides)
+	for v: Vector3 in top: ct += v / float(sides)
+	var r_bot := _net_cell_rect(2, 1)
+	var r_top := _net_cell_rect(1, 1)
+	for si in range(sides):
+		var ns := (si + 1) % sides
+		_add_faceted_tri(st, cb, bot[si], bot[ns], r_bot.get_center(), r_bot.position, r_bot.end)
+		_add_faceted_tri(st, ct, top[ns], top[si], r_top.get_center(), r_top.position, r_top.end)
+	return st.commit()
+
+static func _ellipse_ring(y: float, rx: float, rz: float, z_off: float = 0.0, sides: int = 8, pinch_front: float = 0.0) -> Array:
+	var pts: Array = []
+	for i in range(sides):
+		var a := (float(i) / float(sides)) * TAU + PI / float(sides)
+		var x := cos(a) * rx
+		var z := sin(a) * rz + z_off
+		if sin(a) > 0.2:
+			z += pinch_front * sin(a)
+		pts.append(Vector3(x, y, z))
+	return pts
+
+static func make_faceted_helm_mesh(radius: float, height: float, style: String) -> ArrayMesh:
+	var rings: Array[Array] = []
+	match style:
+		"hood":
+			rings.append(_ellipse_ring(0.0, radius * 0.78, radius * 0.82, 0.0, 8, 0.04))
+			rings.append(_ellipse_ring(height * 0.42, radius * 1.06, radius * 1.04, 0.02, 8, 0.08))
+			rings.append(_ellipse_ring(height * 0.78, radius * 0.84, radius * 0.92, -0.04, 8, 0.05))
+			rings.append(_ellipse_ring(height * 1.15, radius * 0.24, radius * 0.34, -0.16, 8, 0.0))
+		"dragon":
+			rings.append(_ellipse_ring(0.0, radius * 0.82, radius * 0.86, 0.0, 8, 0.06))
+			rings.append(_ellipse_ring(height * 0.44, radius * 1.08, radius * 1.12, 0.06, 8, 0.16))
+			rings.append(_ellipse_ring(height * 0.78, radius * 0.90, radius * 0.96, -0.02, 8, 0.08))
+			rings.append(_ellipse_ring(height * 1.08, radius * 0.42, radius * 0.48, -0.10, 8, 0.0))
+		"skull":
+			rings.append(_ellipse_ring(0.0, radius * 0.62, radius * 0.76, 0.02, 8, 0.10))
+			rings.append(_ellipse_ring(height * 0.38, radius * 1.02, radius * 0.98, 0.02, 8, 0.08))
+			rings.append(_ellipse_ring(height * 0.76, radius * 0.96, radius * 0.94, 0.0, 8, 0.02))
+			rings.append(_ellipse_ring(height * 1.02, radius * 0.56, radius * 0.56, 0.0, 8, 0.0))
+		"kasa":
+			rings.append(_ellipse_ring(0.0, radius * 0.80, radius * 0.80, 0.0, 8, 0.02))
+			rings.append(_ellipse_ring(height * 0.52, radius * 0.98, radius * 0.98, 0.0, 8, 0.04))
+			rings.append(_ellipse_ring(height * 0.68, radius * 1.85, radius * 1.85, 0.0, 8, 0.0))
+			rings.append(_ellipse_ring(height * 1.12, radius * 0.14, radius * 0.14, 0.0, 8, 0.0))
+		"turret":
+			rings.append(_ellipse_ring(0.0, radius * 0.90, radius * 0.90, 0.0, 8, 0.04))
+			rings.append(_ellipse_ring(height * 0.55, radius * 1.02, radius * 1.02, 0.0, 8, 0.04))
+			rings.append(_ellipse_ring(height * 1.02, radius * 0.96, radius * 0.96, 0.0, 8, 0.0))
+		"jet":
+			rings.append(_ellipse_ring(0.0, radius * 0.76, radius * 0.88, 0.02, 8, 0.10))
+			rings.append(_ellipse_ring(height * 0.45, radius * 0.98, radius * 1.10, 0.06, 8, 0.14))
+			rings.append(_ellipse_ring(height * 0.85, radius * 0.78, radius * 0.92, -0.06, 8, 0.06))
+			rings.append(_ellipse_ring(height * 1.06, radius * 0.38, radius * 0.48, -0.14, 8, 0.0))
+		"wizard":
+			rings.append(_ellipse_ring(0.0, radius * 0.82, radius * 0.82, 0.0, 8, 0.03))
+			rings.append(_ellipse_ring(height * 0.58, radius * 0.96, radius * 0.96, 0.0, 8, 0.03))
+			rings.append(_ellipse_ring(height * 0.74, radius * 1.56, radius * 1.56, -0.02, 8, 0.0))
+			rings.append(_ellipse_ring(height * 1.38, radius * 0.12, radius * 0.12, -0.18, 8, 0.0))
+		_: # "knight"
+			rings.append(_ellipse_ring(0.0, radius * 0.78, radius * 0.82, 0.0, 8, 0.06))
+			rings.append(_ellipse_ring(height * 0.46, radius * 1.04, radius * 1.02, 0.02, 8, 0.10))
+			rings.append(_ellipse_ring(height * 0.82, radius * 0.88, radius * 0.90, 0.0, 8, 0.04))
+			rings.append(_ellipse_ring(height * 1.05, radius * 0.44, radius * 0.48, -0.02, 8, 0.0))
+	return _build_ring_stack_mesh(rings, 8)
+
+static func make_faceted_armor_torso_mesh(w: float, h: float, d: float, flared_skirt: bool = true) -> ArrayMesh:
+	var rings: Array[Array] = []
+	var sw := 0.62 if flared_skirt else 0.44
+	var sd := 0.58 if flared_skirt else 0.44
+	rings.append(_ellipse_ring(-h * 0.52, w * sw, d * sd, 0.0, 8, 0.04))
+	rings.append(_ellipse_ring(-h * 0.14, w * 0.40, d * 0.38, 0.0, 8, 0.02))
+	rings.append(_ellipse_ring(h * 0.24, w * 0.58, d * 0.52, 0.0, 8, 0.06))
+	rings.append(_ellipse_ring(h * 0.48, w * 0.46, d * 0.42, 0.0, 8, 0.02))
+	return _build_ring_stack_mesh(rings, 8)
+
+static func make_faceted_limb_mesh(r_top: float, r_bot: float, h: float) -> ArrayMesh:
+	var rings: Array[Array] = [
+		_ellipse_ring(-h * 0.5, r_bot, r_bot * 1.08, 0.0, 6, 0.02),
+		_ellipse_ring(0.0, (r_top + r_bot) * 0.52, (r_top + r_bot) * 0.52, 0.0, 6, 0.0),
+		_ellipse_ring(h * 0.5, r_top, r_top, 0.0, 6, 0.0),
+	]
+	return _build_ring_stack_mesh(rings, 6)
+
+static func make_origami_wing_mesh(span: float, height: float, feathers: int = 3) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var uv_r := _net_cell_rect(1, 1)
+	var u0 := uv_r.position.x
+	var v0 := uv_r.position.y
+	var u1 := uv_r.end.x
+	var v1 := uv_r.end.y
+	for fi in range(feathers):
+		var t0 := float(fi) / float(feathers)
+		var t1 := float(fi + 1) / float(feathers)
+		var root := Vector3(0.0, -height * 0.15 * t0, -0.02 * float(fi))
+		var tip := Vector3(span * (0.72 + 0.28 * (1.0 - t0)), height * (0.55 - 0.65 * t0), -0.08 - 0.04 * float(fi))
+		var mid := Vector3(span * 0.45, height * (0.28 - 0.55 * t1), 0.06)
+		var low := Vector3(0.0, -height * 0.35 * t1, -0.02 * float(fi))
+		# Front & back folded ridge facets
+		_add_faceted_tri(st, root, mid, tip, Vector2(u0, v1), Vector2(u1, v1), Vector2(u1, v0))
+		_add_faceted_tri(st, root, low, mid, Vector2(u0, v1), Vector2(u0, v0), Vector2(u1, v1))
+		_add_faceted_tri(st, root, tip, mid, Vector2(u0, v1), Vector2(u1, v0), Vector2(u1, v1))
+		_add_faceted_tri(st, root, mid, low, Vector2(u0, v1), Vector2(u1, v1), Vector2(u0, v0))
+	return st.commit()
+
+static func make_origami_cape_mesh(w_top: float, w_bot: float, length: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var uv_r := _net_cell_rect(2, 0)
+	var panels := 3
+	for pi in range(panels):
+		var f0 := -0.5 + float(pi) / float(panels)
+		var f1 := -0.5 + float(pi + 1) / float(panels)
+		var z0 := 0.04 if (pi % 2 == 1) else -0.02
+		var z1 := -0.02 if (pi % 2 == 1) else 0.04
+		var p0 := Vector3(f0 * w_bot, -length, -0.18 + z0)
+		var p1 := Vector3(f1 * w_bot, -length, -0.18 + z1)
+		var p2 := Vector3(f1 * w_top, 0.0, 0.0)
+		var p3 := Vector3(f0 * w_top, 0.0, 0.0)
+		_add_faceted_quad(st, p0, p1, p2, p3, uv_r)
+		_add_faceted_quad(st, p1, p0, p3, p2, uv_r)
+	return st.commit()
+
+static func make_origami_horse_mesh() -> ArrayMesh:
+	var rings: Array[Array] = [
+		_ellipse_ring(-0.10, 0.17, 0.34, 0.0, 8, 0.06),
+		_ellipse_ring(0.02, 0.20, 0.38, 0.0, 8, 0.08),
+		_ellipse_ring(0.14, 0.15, 0.32, 0.02, 8, 0.06),
+	]
+	return _build_ring_stack_mesh(rings, 8)
+
+static func make_origami_tank_mesh() -> ArrayMesh:
+	var rings: Array[Array] = [
+		_ellipse_ring(-0.12, 0.28, 0.38, 0.0, 8, 0.04),
+		_ellipse_ring(0.04, 0.30, 0.40, 0.0, 8, 0.06),
+		_ellipse_ring(0.16, 0.20, 0.26, -0.02, 8, 0.02),
+	]
+	return _build_ring_stack_mesh(rings, 8)
