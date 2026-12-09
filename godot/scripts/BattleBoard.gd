@@ -784,10 +784,12 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 	var puppet_mats: Array[ShaderMaterial] = []
 
 	var use_puppet := false
-	if unit_id != "" and not (star_tier >= 2 and PixelHeroArt.is_evo2_morph(unit_id)):
+	var puppet_visual_tier := 0
+	if unit_id != "":
 		var base_fam := str(GameData.get_unit(unit_id).get("family", unit_id))
-		var puppet := PapercraftBuilder.build_hero_card_puppet(base_fam, _current_leak)
+		var puppet := PapercraftBuilder.build_hero_card_puppet(base_fam, _current_leak, unit_id, star_tier, tier3_id)
 		hinge.add_child(puppet)
+		puppet_visual_tier = int(puppet.get_meta("visual_tier", 1))
 		if puppet.has_meta("puppet_mats"):
 			for pm: ShaderMaterial in puppet.get_meta("puppet_mats"):
 				puppet_mats.append(pm)
@@ -810,7 +812,7 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 	hinge.set_meta("puppet_mats", puppet_mats)
 
 	# Modular 2★ Fold-Merge (덧접기) Origami Attachment Layer
-	if star_tier >= 2 and unit_id != "" and not PixelHeroArt.is_evo2_morph(unit_id):
+	if star_tier >= 2 and unit_id != "" and puppet_visual_tier < 2 and not PixelHeroArt.is_evo2_morph(unit_id):
 		var e2_tex := PixelHeroArt.get_evo2_part_texture(unit_id)
 		var e2_cfg := PixelHeroArt.get_evo2_layer_config(unit_id)
 		if e2_tex != null and not e2_cfg.is_empty():
@@ -829,7 +831,7 @@ func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int 
 			hinge.set_meta("evo2_spin", float(e2_cfg.get("spin", 0.0)))
 
 	# Modular 3★ Master Foil Fold-Merge Back-Halo Layer
-	if star_tier >= 3:
+	if star_tier >= 3 and puppet_visual_tier < 3:
 		var h_info := PixelHeroArt.get_evo3_halo_info(tier3_id, unit_id)
 		var h_tex: Texture2D = h_info.get("tex") as Texture2D
 		if h_tex != null:

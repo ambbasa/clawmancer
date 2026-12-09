@@ -156,9 +156,26 @@ static func _add_t_part(parent: Node3D, tex_front: Texture2D, tex_side: Texture2
 		side_node.rotation.y = PI * 0.5
 		side_node.position = Vector3(0.0, 0.01, -thickness * 0.9 - side_h * 0.16)
 
-static func build_hero_card_puppet(family: String, leak: Color) -> Node3D:
+static func _resolve_hero_puppet_dir(family: String, unit_id: String, star_tier: int, tier3_id: String) -> Dictionary:
+	# Priority: 3★ 3D Laser-Cut Wooden Puzzle -> 2★ Detailed Layered Papercraft -> 1★ Simple Beginner Papercraft
+	if star_tier >= 3 and tier3_id != "":
+		var d3 := "res://assets/puppets/evo3_%s/" % tier3_id
+		if ResourceLoader.exists(d3 + "head_front.png"):
+			return {"dir": d3, "key": tier3_id, "tier": 3}
+	if star_tier >= 2 and unit_id != "":
+		var d2 := "res://assets/puppets/evo2_%s/" % unit_id
+		if ResourceLoader.exists(d2 + "head_front.png"):
+			return {"dir": d2, "key": unit_id, "tier": 2}
 	var fam := family if family in ["warrior", "archer", "spearman", "mage", "cavalry", "duelist"] else "warrior"
-	var dir := "res://assets/puppets/hero_%s/" % fam
+	return {"dir": "res://assets/puppets/hero_%s/" % fam, "key": fam, "tier": 1}
+
+static func build_hero_card_puppet(family: String, leak: Color, unit_id: String = "", star_tier: int = 1, tier3_id: String = "") -> Node3D:
+	var fam := family if family in ["warrior", "archer", "spearman", "mage", "cavalry", "duelist"] else "warrior"
+	var resolved := _resolve_hero_puppet_dir(fam, unit_id, star_tier, tier3_id)
+	var dir: String = str(resolved.get("dir", "res://assets/puppets/hero_%s/" % fam))
+	var key: String = str(resolved.get("key", fam))
+	var visual_tier: int = int(resolved.get("tier", 1))
+
 	var hf := _load_puppet_tex(dir + "head_front.png")
 	var hs := _load_puppet_tex(dir + "head_side.png")
 	var hb := _load_puppet_tex(dir + "head_back.png")
@@ -173,6 +190,8 @@ static func build_hero_card_puppet(family: String, leak: Color) -> Node3D:
 	var root := Node3D.new()
 	root.name = "OrigamiPuppet"
 	root.set_meta("family", fam)
+	root.set_meta("puppet_key", key)
+	root.set_meta("visual_tier", visual_tier)
 	var mats: Array[ShaderMaterial] = []
 
 	var body := Node3D.new()
@@ -198,28 +217,59 @@ static func build_hero_card_puppet(family: String, leak: Color) -> Node3D:
 	body.add_child(arm_r)
 	body.add_child(back_m)
 
-	if fam == "archer":
-		# Hovering Origami Paper-Plane Aviator: swept wings on ArmL/ArmR, tail on BackMount, dart launcher below
+	var is_tank_rig := key in ["clockwork", "iron_chariot"]
+	var is_horse_rig := key in ["cavalry", "lancer_knight", "sun_cavalier", "dawn_breaker", "chrono_knight"]
+	var is_jet_rig := key in ["archer", "marksman", "sniper_lord"]
+
+	if is_tank_rig:
+		# Articulated Wind-Up Tank / Wooden Dreadnought Chariot Rig
+		leg_l.position = Vector3(0.0, 0.16, -0.15)
+		_add_printed_card(leg_l, leg_t, leg_t, 0.28, leak, mats, 0.5, 0.022, false, true)
+		leg_r.position = Vector3(0.0, 0.16, 0.15)
+		_add_printed_card(leg_r, leg_t, leg_t, 0.28, leak, mats, 0.5, 0.022, false, true)
+
+		body.position = Vector3(0.0, 0.20, 0.0)
+		_add_printed_card(body, ts, ts, 0.36, leak, mats, 1.0, 0.036, false, true)
+		if tf != null:
+			var hull_f := _add_printed_card(body, tf, tb, 0.34, leak, mats, 1.0, 0.024, false, false)
+			hull_f.rotation.y = PI * 0.5
+			hull_f.position = Vector3(0.18, 0.0, 0.0)
+
+		head.position = Vector3(0.0, 0.34, 0.02)
+		_add_printed_card(head, hs, hs, 0.32, leak, mats, 1.0, 0.028, false, true)
+		if hf != null:
+			var tur_f := _add_printed_card(head, hf, hb, 0.30, leak, mats, 1.0, 0.020, false, false)
+			tur_f.rotation.y = PI * 0.5
+			tur_f.position = Vector3(0.10, 0.0, 0.0)
+
+		arm_r.position = Vector3(0.24, 0.44, 0.03)
+		_add_printed_card(arm_r, arm_t, arm_t, 0.22, leak, mats, 0.5, 0.020, false, true)
+
+		if wep_t != null:
+			back_m.position = Vector3(-0.24, 0.38, -0.02)
+			var wkey := _add_printed_card(back_m, wep_t, wep_t, 0.36, leak, mats, 0.5, 0.020, false, true)
+			wkey.rotation.z = 0.25
+	elif is_jet_rig:
+		# Hovering Paper-Plane / Stealth-Jet / Wooden Rail-Jet Rig
 		body.position = Vector3(0.0, 0.36, 0.0)
-		_add_t_part(body, tf, ts, tb, 0.54, leak, mats, 0.024)
-		head.position = Vector3(0.0, 0.46, 0.032)
-		_add_t_part(head, hf, hs, hb, 0.46, leak, mats, 0.022)
-		arm_l.position = Vector3(-0.24, 0.30, -0.01)
-		var wl := _add_printed_card(arm_l, arm_t, arm_t, 0.38, leak, mats, 0.5, 0.018, true, true)
+		_add_t_part(body, tf, ts, tb, 0.52, leak, mats, 0.024)
+		head.position = Vector3(0.0, 0.44, 0.032)
+		_add_t_part(head, hf, hs, hb, 0.44, leak, mats, 0.022)
+		arm_l.position = Vector3(-0.24, 0.28, -0.01)
+		var wl := _add_printed_card(arm_l, arm_t, arm_t, 0.36, leak, mats, 0.5, 0.018, true, true)
 		wl.position = Vector3(-0.18, 0.0, 0.0)
-		arm_r.position = Vector3(0.24, 0.30, -0.01)
-		var wr := _add_printed_card(arm_r, arm_t, arm_t, 0.38, leak, mats, 0.5, 0.018, false, true)
+		arm_r.position = Vector3(0.24, 0.28, -0.01)
+		var wr := _add_printed_card(arm_r, arm_t, arm_t, 0.36, leak, mats, 0.5, 0.018, false, true)
 		wr.position = Vector3(0.18, 0.0, 0.0)
 		back_m.position = Vector3(0.0, 0.22, -0.14)
-		var tail := _add_printed_card(back_m, leg_t, leg_t, 0.34, leak, mats, 0.5, 0.018, false, false)
+		var tail := _add_printed_card(back_m, leg_t, leg_t, 0.32, leak, mats, 0.5, 0.018, false, false)
 		tail.rotation.y = PI * 0.5
 		if wep_t != null:
 			var gun := _add_printed_card(body, wep_t, wep_t, 0.24, leak, mats, 0.5, 0.018, false, false)
 			gun.position = Vector3(0.26, 0.16, 0.06)
-	elif fam == "cavalry":
-		# 4-Legged Articulated Origami Horse Cavalry (facing right/forward)
+	elif is_horse_rig:
+		# 4-Legged Articulated Origami / Wooden Clockwork Horse Cavalry
 		body.position = Vector3(0.0, 0.38, 0.0)
-		# Main horse body uses side profile facing front + front/back cross-braces for 3D depth
 		_add_printed_card(body, ts, ts, 0.46, leak, mats, 1.0, 0.032, false, true)
 		if tf != null:
 			var bf := _add_printed_card(body, tf, tb, 0.44, leak, mats, 1.0, 0.020, false, false)
@@ -231,7 +281,6 @@ static func build_hero_card_puppet(family: String, leak: Color) -> Node3D:
 			var hfc := _add_printed_card(head, hf, hb, 0.44, leak, mats, 1.0, 0.018, false, false)
 			hfc.rotation.y = PI * 0.5
 			hfc.position = Vector3(0.08, 0.0, 0.0)
-		# Front legs (ArmL/ArmR) & Hind legs (LegL/LegR)
 		arm_l.position = Vector3(0.20, 0.06, -0.045)
 		_add_printed_card(arm_l, arm_t, arm_t, 0.42, leak, mats, 0.12, 0.018, false, true)
 		arm_r.position = Vector3(0.22, 0.06, 0.045)
@@ -245,10 +294,10 @@ static func build_hero_card_puppet(family: String, leak: Color) -> Node3D:
 			lance.position = Vector3(0.18, 0.46, 0.055)
 			lance.rotation.z = -0.35
 	else:
-		# Bipedal Articulated Paper-Doll Heroes: warrior, spearman, mage, duelist
+		# Bipedal Articulated Paper-Doll & 3D Wooden-Puzzle Heroes
 		var hip_y := 0.34
 		var torso_h := 0.46 if fam != "mage" else 0.50
-		var head_h := 0.50 if fam != "warrior" else 0.48
+		var head_h := 0.48 if visual_tier >= 3 else (0.50 if fam != "warrior" else 0.48)
 		var shoulder_x := 0.25 if fam != "mage" else 0.23
 		var shoulder_y := torso_h * 0.80
 
@@ -272,39 +321,41 @@ static func build_hero_card_puppet(family: String, leak: Color) -> Node3D:
 		arm_r.position = Vector3(shoulder_x, shoulder_y, 0.040)
 		_add_printed_card(arm_r, arm_t, arm_t, 0.36, leak, mats, 0.12, 0.018, false, true)
 
-		# Weapon / Shield attachments
+		# Weapon / Signature Attachment
 		if wep_t != null:
-			if fam == "warrior":
-				var sw := _add_printed_card(arm_r, wep_t, wep_t, 0.54, leak, mats, 0.72, 0.018, false, true)
-				sw.position = Vector3(0.08, -0.22, 0.026)
-				sw.rotation.z = -0.35
+			if key in ["shadowless_sage", "celestial_blade", "blademaster"]:
+				# Iconic radial pinwheel / 7-katana lotus fan mounted heroically behind shoulders + right hand
+				back_m.position = Vector3(0.0, torso_h * 0.72, -0.11)
+				_add_printed_card(back_m, wep_t, wep_t, 0.62, leak, mats, 0.5, 0.020, false, true)
 			elif fam == "spearman":
-				var sp := _add_printed_card(arm_r, wep_t, wep_t, 0.16, leak, mats, 0.5, 0.018, false, true)
-				sp.position = Vector3(0.22, -0.18, 0.030)
-				sp.rotation.z = 0.18
+				var sp_h := 0.56 if visual_tier >= 2 else 0.52
+				var sp := _add_printed_card(arm_r, wep_t, wep_t, sp_h, leak, mats, 0.65, 0.018, false, true)
+				sp.position = Vector3(0.14, -0.18, 0.030)
+				sp.rotation.z = -0.22
 			elif fam == "mage":
-				var wand := _add_printed_card(arm_r, wep_t, wep_t, 0.50, leak, mats, 0.65, 0.018, false, true)
+				var wand := _add_printed_card(arm_r, wep_t, wep_t, 0.54, leak, mats, 0.65, 0.018, false, true)
 				wand.position = Vector3(0.12, -0.16, 0.028)
 				wand.rotation.z = -0.25
 			elif fam == "duelist":
-				var sc := _add_printed_card(arm_r, wep_t, wep_t, 0.48, leak, mats, 0.68, 0.018, false, true)
-				sc.position = Vector3(0.10, -0.22, 0.028)
-				sc.rotation.z = -0.45
-				# Second scissor blade in left hand
-				var sc_l := _add_printed_card(arm_l, wep_t, wep_t, 0.44, leak, mats, 0.68, 0.018, true, true)
-				sc_l.position = Vector3(-0.10, -0.22, 0.028)
-				sc_l.rotation.z = 0.45
+				var sc := _add_printed_card(arm_r, wep_t, wep_t, 0.52, leak, mats, 0.65, 0.018, false, true)
+				sc.position = Vector3(0.10, -0.20, 0.028)
+				sc.rotation.z = -0.38
+			else:
+				# warrior, archer-rangers (trapper/frost_ranger/tempest_hunter/star_archer)
+				var sw := _add_printed_card(arm_r, wep_t, wep_t, 0.54, leak, mats, 0.68, 0.018, false, true)
+				sw.position = Vector3(0.10, -0.20, 0.028)
+				sw.rotation.z = -0.32
 
 		if shd_t != null:
 			if fam == "warrior":
 				var shd := _add_printed_card(arm_l, shd_t, shd_t, 0.44, leak, mats, 0.5, 0.022, false, true)
 				shd.position = Vector3(-0.12, -0.18, 0.034)
 			elif fam == "duelist":
-				# Spinning origami shuriken mounted on BackMount!
 				back_m.position = Vector3(0.0, torso_h * 0.62, -0.12)
 				_add_printed_card(back_m, shd_t, shd_t, 0.46, leak, mats, 0.5, 0.018, false, true)
 
-	root.scale = Vector3.ONE * 1.14
+	var tier_sc := 1.12 if visual_tier == 1 else (1.18 if visual_tier == 2 else 1.24)
+	root.scale = Vector3.ONE * tier_sc
 	root.set_meta("puppet_mats", mats)
 	return root
 
