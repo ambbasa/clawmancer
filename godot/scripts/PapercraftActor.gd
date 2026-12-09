@@ -119,12 +119,118 @@ static func build_actor(_tex: Texture2D, scale_val: float, star_tier: int, unit_
 	root.scale = Vector3.ONE * (scale_val * 1.15 * (1.0 + clampf(fold_ratio, 0.0, 1.0) * 0.08))
 	return root
 
+
+static var _glb_part_cache: Dictionary = {}
+
+static func _spawn_glb_part(pack_dir: String, part_name: String, scale_val: float) -> Node3D:
+	var path := "res://assets/pc_v2/parts3d/%s/%s.glb" % [pack_dir, part_name]
+	var scene: PackedScene = null
+	if _glb_part_cache.has(path):
+		scene = _glb_part_cache[path] as PackedScene
+	elif ResourceLoader.exists(path):
+		scene = ResourceLoader.load(path) as PackedScene
+		_glb_part_cache[path] = scene
+	if scene == null:
+		return Node3D.new()
+	var inst := scene.instantiate() as Node3D
+	if inst == null:
+		return Node3D.new()
+	inst.scale = Vector3.ONE * scale_val
+	_configure_glb_shadows(inst)
+	return inst
+
+static func _configure_glb_shadows(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for c in node.get_children():
+		_configure_glb_shadows(c)
+
+static func _build_glb_8part_hero(hinge: Node3D, pack_dir: String, family: String, star_tier: int, leak: Color) -> void:
+	var model_root := Node3D.new()
+	model_root.name = "ModelRoot"
+	model_root.rotation.y = 0.52
+	hinge.add_child(model_root)
+
+	var leg_l := Node3D.new()
+	leg_l.name = "LegL"
+	leg_l.position = Vector3(-0.085, 0.34, 0.0)
+	leg_l.add_child(_spawn_glb_part(pack_dir, "leg_l", 0.36))
+	model_root.add_child(leg_l)
+
+	var leg_r := Node3D.new()
+	leg_r.name = "LegR"
+	leg_r.position = Vector3(0.085, 0.34, 0.0)
+	leg_r.add_child(_spawn_glb_part(pack_dir, "leg_r", 0.36))
+	model_root.add_child(leg_r)
+
+	var torso := Node3D.new()
+	torso.name = "Torso"
+	torso.position = Vector3(0.0, 0.45, 0.0)
+	torso.add_child(_spawn_glb_part(pack_dir, "torso", 0.42))
+	if star_tier >= 3:
+		var gold_tex := PapercraftStructures.get_net_tex("prop_gold_foil.png")
+		var gw := Node3D.new()
+		gw.name = "GoldWings"
+		gw.position = Vector3(0.0, 0.10, -0.18)
+		var wing_mesh := PapercraftStructures.make_origami_wing_mesh(0.54, 0.44, 3)
+		for side: float in [-1.0, 1.0]:
+			var wm := _make_mesh_node(wing_mesh, gold_tex, leak)
+			wm.position = Vector3(side * 0.12, 0.06, 0.0)
+			wm.scale.x = side
+			wm.rotation.y = side * -0.24
+			gw.add_child(wm)
+		torso.add_child(gw)
+	model_root.add_child(torso)
+
+	var head := Node3D.new()
+	head.name = "HeadPivot"
+	head.position = Vector3(0.0, 0.62, 0.01)
+	head.add_child(_spawn_glb_part(pack_dir, "head", 0.46))
+	model_root.add_child(head)
+
+	var arm_l := Node3D.new()
+	arm_l.name = "ArmL"
+	arm_l.position = Vector3(-0.20, 0.59, 0.01)
+	arm_l.rotation.z = -0.18
+	arm_l.add_child(_spawn_glb_part(pack_dir, "arm_l", 0.34))
+	var shield := _spawn_glb_part(pack_dir, "shield", 0.40)
+	shield.position = Vector3(-0.06, -0.18, 0.11)
+	shield.rotation = Vector3(0.07, -0.42, 0.06)
+	arm_l.add_child(shield)
+	model_root.add_child(arm_l)
+
+	var arm_r := Node3D.new()
+	arm_r.name = "ArmR"
+	arm_r.position = Vector3(0.20, 0.59, 0.01)
+	arm_r.rotation.z = 0.18
+	arm_r.add_child(_spawn_glb_part(pack_dir, "arm_r", 0.34))
+	var weapon := _spawn_glb_part(pack_dir, "weapon", 0.50)
+	weapon.position = Vector3(0.03, -0.24, 0.09)
+	weapon.rotation = Vector3(0.75, 0.15, -0.15)
+	arm_r.add_child(weapon)
+	model_root.add_child(arm_r)
+
+	hinge.set_meta("is_volumetric", true)
+	hinge.set_meta("family", family)
+	hinge.set_meta("base_yaw", 0.52)
+	hinge.set_meta("model_root", model_root)
+	hinge.set_meta("leg_l", leg_l)
+	hinge.set_meta("leg_r", leg_r)
+	hinge.set_meta("arm_l", arm_l)
+	hinge.set_meta("arm_r", arm_r)
+	hinge.set_meta("torso", torso)
+	hinge.set_meta("head", head)
+
 static func _build_hero_origami(hinge: Node3D, unit_id: String, tier3_id: String, star_tier: int, leak: Color, fold_ratio: float, fold_patches: Array) -> void:
 	var u_def := GameData.get_unit(unit_id)
 	var family := str(u_def.get("family", unit_id))
 	if family == "":
 		family = "warrior"
 	var visual_id := tier3_id if (star_tier >= 3 and tier3_id != "") else unit_id
+	if (unit_id == "warrior" or visual_id == "seraph_guard") and ResourceLoader.exists("res://assets/pc_v2/parts3d/seraph_guard/head.glb"):
+		_build_glb_8part_hero(hinge, "seraph_guard", family, star_tier, leak)
+		return
 	var head_tex := _net_or_fallback(visual_id, "head", family, unit_id)
 	var torso_tex := _net_or_fallback(visual_id, "torso", family, unit_id)
 	var limb_tex := _net_or_fallback(visual_id, "limb", family, unit_id)
