@@ -222,135 +222,151 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 	var is_jet_rig := key in ["archer", "marksman", "sniper_lord", "star_archer"]
 
 	if is_tank_rig:
-		# Articulated Wind-Up Tank / Wooden Dreadnought Chariot Rig
-		leg_l.position = Vector3(0.0, 0.16, -0.15)
-		_add_printed_card(leg_l, leg_t, leg_t, 0.28, leak, mats, 0.5, 0.022, false, true)
-		leg_r.position = Vector3(0.0, 0.16, 0.15)
-		_add_printed_card(leg_r, leg_t, leg_t, 0.28, leak, mats, 0.5, 0.022, false, true)
+		# Articulated Wind-Up Tank / Wooden Dreadnought Chariot Rig (flush treads -> hull -> turret -> cannon)
+		leg_l.position = Vector3(0.0, 0.14, -0.14)
+		_add_printed_card(leg_l, leg_t, leg_t, 0.26, leak, mats, 0.5, 0.022, false, true)
+		leg_r.position = Vector3(0.0, 0.14, 0.14)
+		_add_printed_card(leg_r, leg_t, leg_t, 0.26, leak, mats, 0.5, 0.022, false, true)
 
-		body.position = Vector3(0.0, 0.20, 0.0)
-		_add_printed_card(body, ts, ts, 0.36, leak, mats, 1.0, 0.036, false, true)
+		body.position = Vector3(0.0, 0.19, 0.0)
+		_add_printed_card(body, ts, ts, 0.34, leak, mats, 1.0, 0.036, false, true)
 		if tf != null:
-			var hull_f := _add_printed_card(body, tf, tb, 0.34, leak, mats, 1.0, 0.024, false, false)
+			var hull_f := _add_printed_card(body, tf, tb, 0.32, leak, mats, 1.0, 0.024, false, false)
 			hull_f.rotation.y = PI * 0.5
 			hull_f.position = Vector3(0.18, 0.0, 0.0)
 
-		head.position = Vector3(0.0, 0.34, 0.02)
-		_add_printed_card(head, hs, hs, 0.32, leak, mats, 1.0, 0.028, false, true)
+		head.position = Vector3(0.0, 0.30, 0.02)
+		_add_printed_card(head, hs, hs, 0.30, leak, mats, 1.0, 0.028, false, true)
 		if hf != null:
-			var tur_f := _add_printed_card(head, hf, hb, 0.30, leak, mats, 1.0, 0.020, false, false)
+			var tur_f := _add_printed_card(head, hf, hb, 0.28, leak, mats, 1.0, 0.020, false, false)
 			tur_f.rotation.y = PI * 0.5
 			tur_f.position = Vector3(0.10, 0.0, 0.0)
 
 		if key != "clockwork":
-			arm_r.position = Vector3(0.24, 0.44, 0.03)
-			_add_printed_card(arm_r, arm_t, arm_t, 0.22, leak, mats, 0.5, 0.020, false, true)
+			arm_r.position = Vector3(0.24, 0.42, 0.03)
+			_add_printed_card(arm_r, arm_t, arm_t, 0.20, leak, mats, 0.5, 0.020, false, true)
 
 		if wep_t != null:
-			back_m.position = Vector3(-0.24, 0.38, -0.02)
-			var wkey := _add_printed_card(back_m, wep_t, wep_t, 0.36, leak, mats, 0.5, 0.020, false, true)
-			wkey.rotation.z = 0.25
+			back_m.position = Vector3(-0.22, 0.34, -0.02)
+			var wkey := _add_printed_card(back_m, wep_t, wep_t, 0.30, leak, mats, 0.5, 0.020, false, true)
+			wkey.rotation.z = 0.24
 	elif is_jet_rig:
-		# Hovering Paper-Plane / Stealth-Jet / Wooden Rail-Jet Rig
-		body.position = Vector3(0.0, 0.36, 0.0)
-		_add_t_part(body, tf, ts, tb, 0.52, leak, mats, 0.024)
-		head.position = Vector3(0.0, 0.44, 0.032)
-		_add_t_part(head, hf, hs, hb, 0.44, leak, mats, 0.022)
-		arm_l.position = Vector3(-0.24, 0.28, -0.01)
-		var wl := _add_printed_card(arm_l, arm_t, arm_t, 0.36, leak, mats, 0.5, 0.018, true, true)
-		wl.position = Vector3(-0.18, 0.0, 0.0)
-		arm_r.position = Vector3(0.24, 0.28, -0.01)
-		var wr := _add_printed_card(arm_r, arm_t, arm_t, 0.36, leak, mats, 0.5, 0.018, false, true)
-		wr.position = Vector3(0.18, 0.0, 0.0)
-		back_m.position = Vector3(0.0, 0.22, -0.14)
-		var tail := _add_printed_card(back_m, leg_t, leg_t, 0.32, leak, mats, 0.5, 0.018, false, false)
+		# Hovering Paper-Plane / Stealth-Jet / Starlight-Jet Rig (snug cockpit & flush wings)
+		body.position = Vector3(0.0, 0.34, 0.0)
+		_add_t_part(body, tf, ts, tb, 0.48, leak, mats, 0.024)
+		head.position = Vector3(0.0, 0.37, 0.032)
+		_add_t_part(head, hf, hs, hb, 0.42, leak, mats, 0.022)
+		if key in ["archer", "sniper_lord"]:
+			# arm.png is a complete symmetrical double-wing pair
+			arm_l.position = Vector3(0.0, 0.24, -0.02)
+			_add_printed_card(arm_l, arm_t, arm_t, 0.42, leak, mats, 0.5, 0.018, false, true)
+		elif key == "marksman":
+			# arm.png is a single LEFT wing
+			arm_l.position = Vector3(-0.18, 0.24, -0.01)
+			var wl := _add_printed_card(arm_l, arm_t, arm_t, 0.36, leak, mats, 0.5, 0.018, false, true)
+			wl.position = Vector3(-0.12, 0.0, 0.0)
+			arm_r.position = Vector3(0.18, 0.24, -0.01)
+			var wr := _add_printed_card(arm_r, arm_t, arm_t, 0.36, leak, mats, 0.5, 0.018, true, true)
+			wr.position = Vector3(0.12, 0.0, 0.0)
+		else:
+			# star_archer: arm.png is a single RIGHT wing
+			arm_l.position = Vector3(-0.18, 0.24, -0.01)
+			var wl := _add_printed_card(arm_l, arm_t, arm_t, 0.38, leak, mats, 0.5, 0.018, true, true)
+			wl.position = Vector3(-0.12, 0.0, 0.0)
+			arm_r.position = Vector3(0.18, 0.24, -0.01)
+			var wr := _add_printed_card(arm_r, arm_t, arm_t, 0.38, leak, mats, 0.5, 0.018, false, true)
+			wr.position = Vector3(0.12, 0.0, 0.0)
+		back_m.position = Vector3(0.0, 0.20, -0.12)
+		var tail := _add_printed_card(back_m, leg_t, leg_t, 0.30, leak, mats, 0.5, 0.018, false, false)
 		tail.rotation.y = PI * 0.5
 		if wep_t != null:
-			var gun := _add_printed_card(body, wep_t, wep_t, 0.24, leak, mats, 0.5, 0.018, false, false)
-			gun.position = Vector3(0.26, 0.16, 0.06)
+			var gun := _add_printed_card(body, wep_t, wep_t, 0.22, leak, mats, 0.5, 0.018, false, false)
+			gun.position = Vector3(0.14, 0.14, 0.06)
 	elif is_horse_rig:
-		# 4-Legged Articulated Origami / Wooden Clockwork Horse Cavalry
-		body.position = Vector3(0.0, 0.38, 0.0)
-		_add_printed_card(body, ts, ts, 0.46, leak, mats, 1.0, 0.032, false, true)
+		# 4-Legged Articulated Origami / Wooden Clockwork Horse Cavalry (seamless neck & saddle lance)
+		body.position = Vector3(0.0, 0.36, 0.0)
+		_add_printed_card(body, ts, ts, 0.44, leak, mats, 1.0, 0.032, false, true)
 		if tf != null:
-			var bf := _add_printed_card(body, tf, tb, 0.44, leak, mats, 1.0, 0.020, false, false)
+			var bf := _add_printed_card(body, tf, tb, 0.42, leak, mats, 1.0, 0.020, false, false)
 			bf.rotation.y = PI * 0.5
-			bf.position = Vector3(0.22, 0.0, 0.0)
-		head.position = Vector3(0.14, 0.24, 0.032)
-		_add_printed_card(head, hs, hs, 0.48, leak, mats, 1.0, 0.024, false, true)
+			bf.position = Vector3(0.20, 0.0, 0.0)
+		head.position = Vector3(0.10, 0.20, 0.032) if key == "dawn_breaker" else Vector3(0.12, 0.22, 0.032)
+		_add_printed_card(head, hs, hs, 0.46, leak, mats, 1.0, 0.024, false, true)
 		if hf != null:
-			var hfc := _add_printed_card(head, hf, hb, 0.44, leak, mats, 1.0, 0.018, false, false)
+			var hfc := _add_printed_card(head, hf, hb, 0.42, leak, mats, 1.0, 0.018, false, false)
 			hfc.rotation.y = PI * 0.5
 			hfc.position = Vector3(0.08, 0.0, 0.0)
-		arm_l.position = Vector3(0.20, 0.06, -0.045)
-		_add_printed_card(arm_l, arm_t, arm_t, 0.42, leak, mats, 0.12, 0.018, false, true)
-		arm_r.position = Vector3(0.22, 0.06, 0.045)
-		_add_printed_card(arm_r, arm_t, arm_t, 0.42, leak, mats, 0.12, 0.018, false, true)
-		leg_l.position = Vector3(-0.22, 0.42, -0.045)
-		_add_printed_card(leg_l, leg_t, leg_t, 0.42, leak, mats, 0.12, 0.018, false, true)
-		leg_r.position = Vector3(-0.20, 0.42, 0.045)
-		_add_printed_card(leg_r, leg_t, leg_t, 0.42, leak, mats, 0.12, 0.018, false, true)
+		arm_l.position = Vector3(0.18, 0.06, -0.045)
+		_add_printed_card(arm_l, arm_t, arm_t, 0.40, leak, mats, 0.12, 0.018, false, true)
+		arm_r.position = Vector3(0.20, 0.06, 0.045)
+		_add_printed_card(arm_r, arm_t, arm_t, 0.40, leak, mats, 0.12, 0.018, false, true)
+		leg_l.position = Vector3(-0.20, 0.40, -0.045)
+		_add_printed_card(leg_l, leg_t, leg_t, 0.40, leak, mats, 0.12, 0.018, false, true)
+		leg_r.position = Vector3(-0.18, 0.40, 0.045)
+		_add_printed_card(leg_r, leg_t, leg_t, 0.40, leak, mats, 0.12, 0.018, false, true)
 		if wep_t != null:
-			var lance := _add_printed_card(body, wep_t, wep_t, 0.56, leak, mats, 0.5, 0.018, false, true)
-			lance.position = Vector3(0.18, 0.46, 0.055)
-			lance.rotation.z = -0.35
+			var lance := _add_printed_card(body, wep_t, wep_t, 0.52, leak, mats, 0.5, 0.018, false, true)
+			lance.position = Vector3(0.10, 0.42, 0.055)
+			lance.rotation.z = -0.14 if key == "sun_cavalier" else -0.95
 	else:
-		# Bipedal Articulated Paper-Doll & 3D Wooden-Puzzle Heroes
-		var hip_y := 0.34
-		var torso_h := 0.46 if fam != "mage" else 0.50
-		var head_h := 0.48 if visual_tier >= 3 else (0.50 if fam != "warrior" else 0.48)
-		var shoulder_x := 0.25 if fam != "mage" else 0.23
-		var shoulder_y := torso_h * 0.80
+		# Bipedal Articulated Paper-Doll & 3D Wooden-Puzzle Heroes (dynamic texture-width socket locking!)
+		var hip_y := 0.32
+		var torso_h := 0.46 if fam != "mage" else 0.49
+		var torso_aspect := float(maxi(1, tf.get_width())) / float(maxi(1, tf.get_height())) if tf != null else 0.80
+		var torso_w := torso_h * torso_aspect
+		var head_h := 0.46 if visual_tier >= 3 else (0.48 if fam != "warrior" else 0.46)
+		var shoulder_x := clampf(torso_w * 0.43, 0.135, 0.215)
+		var leg_x := clampf(torso_w * 0.22, 0.075, 0.115)
+		var shoulder_y := torso_h * 0.78
+		var arm_h := 0.38 if key in ["trapper", "frost_ranger", "tempest_hunter"] else 0.34
 
-		# Legs behind torso hem (Section 12 depth layering)
-		leg_l.position = Vector3(-0.11, hip_y, -0.034)
-		_add_printed_card(leg_l, leg_t, leg_t, 0.36, leak, mats, 0.10, 0.018, true, true)
-		leg_r.position = Vector3(0.11, hip_y, -0.034)
-		_add_printed_card(leg_r, leg_t, leg_t, 0.36, leak, mats, 0.10, 0.018, false, true)
+		# Legs snugly tucked behind torso hem
+		leg_l.position = Vector3(-leg_x, hip_y, -0.032)
+		_add_printed_card(leg_l, leg_t, leg_t, 0.34, leak, mats, 0.10, 0.018, true, true)
+		leg_r.position = Vector3(leg_x, hip_y, -0.032)
+		_add_printed_card(leg_r, leg_t, leg_t, 0.34, leak, mats, 0.10, 0.018, false, true)
 
 		# Torso T-card
-		body.position = Vector3(0.0, hip_y - 0.04, 0.0)
+		body.position = Vector3(0.0, hip_y - 0.05, 0.0)
 		_add_t_part(body, tf, ts, tb, torso_h, leak, mats, 0.024)
 
-		# Head T-card cleanly in front of collar
-		head.position = Vector3(0.0, torso_h - 0.04, 0.036)
+		# Head T-card seated snugly onto collar
+		head.position = Vector3(0.0, torso_h - 0.07, 0.034)
 		_add_t_part(head, hf, hs, hb, head_h, leak, mats, 0.022)
 
-		# Arms beside torso outline (zero clipping!)
-		arm_l.position = Vector3(-shoulder_x, shoulder_y, 0.034)
-		_add_printed_card(arm_l, arm_t, arm_t, 0.36, leak, mats, 0.12, 0.018, true, true)
-		arm_r.position = Vector3(shoulder_x, shoulder_y, 0.040)
-		_add_printed_card(arm_r, arm_t, arm_t, 0.36, leak, mats, 0.12, 0.018, false, true)
+		# Arms tucked snugly into torso shoulder sockets
+		arm_l.position = Vector3(-shoulder_x, shoulder_y, 0.030)
+		_add_printed_card(arm_l, arm_t, arm_t, arm_h, leak, mats, 0.14, 0.018, true, true)
+		arm_r.position = Vector3(shoulder_x, shoulder_y, 0.036)
+		_add_printed_card(arm_r, arm_t, arm_t, arm_h, leak, mats, 0.14, 0.018, false, true)
 
-		# Weapon / Signature Attachment
+		# Weapon locked directly into right hand (except celestial_blade golden halo on back)
 		if wep_t != null:
-			if key in ["shadowless_sage", "celestial_blade", "blademaster"]:
-				# Iconic radial pinwheel / 7-katana lotus fan mounted heroically behind shoulders + right hand
-				back_m.position = Vector3(0.0, torso_h * 0.72, -0.11)
+			if key == "celestial_blade":
+				back_m.position = Vector3(0.0, torso_h * 0.72, -0.10)
 				_add_printed_card(back_m, wep_t, wep_t, 0.62, leak, mats, 0.5, 0.020, false, true)
 			elif fam == "spearman":
-				var sp_h := 0.56 if visual_tier >= 2 else 0.52
-				var sp := _add_printed_card(arm_r, wep_t, wep_t, sp_h, leak, mats, 0.65, 0.018, false, true)
-				sp.position = Vector3(0.14, -0.18, 0.030)
-				sp.rotation.z = -0.22
+				var sp_h := 0.54 if visual_tier >= 2 else 0.50
+				var sp := _add_printed_card(arm_r, wep_t, wep_t, sp_h, leak, mats, 0.68, 0.018, false, true)
+				sp.position = Vector3(0.08, -0.22, 0.028)
+				sp.rotation.z = -0.16
 			elif fam == "mage":
-				var wand := _add_printed_card(arm_r, wep_t, wep_t, 0.54, leak, mats, 0.65, 0.018, false, true)
-				wand.position = Vector3(0.12, -0.16, 0.028)
-				wand.rotation.z = -0.25
+				var wand := _add_printed_card(arm_r, wep_t, wep_t, 0.52, leak, mats, 0.68, 0.018, false, true)
+				wand.position = Vector3(0.08, -0.20, 0.028)
+				wand.rotation.z = -0.18
 			elif fam == "duelist":
-				var sc := _add_printed_card(arm_r, wep_t, wep_t, 0.52, leak, mats, 0.65, 0.018, false, true)
-				sc.position = Vector3(0.10, -0.20, 0.028)
-				sc.rotation.z = -0.38
+				var sc := _add_printed_card(arm_r, wep_t, wep_t, 0.50, leak, mats, 0.68, 0.018, false, true)
+				sc.position = Vector3(0.07, -0.22, 0.028)
+				sc.rotation.z = -0.20
 			else:
-				# warrior, archer-rangers (trapper/frost_ranger/tempest_hunter/star_archer)
-				var sw := _add_printed_card(arm_r, wep_t, wep_t, 0.54, leak, mats, 0.68, 0.018, false, true)
-				sw.position = Vector3(0.10, -0.20, 0.028)
-				sw.rotation.z = -0.32
+				var sw := _add_printed_card(arm_r, wep_t, wep_t, 0.50, leak, mats, 0.64, 0.018, false, true)
+				sw.position = Vector3(0.07, -0.22, 0.028)
+				sw.rotation.z = -0.18
 
 		if shd_t != null:
 			if fam == "warrior":
-				var shd := _add_printed_card(arm_l, shd_t, shd_t, 0.44, leak, mats, 0.5, 0.022, false, true)
-				shd.position = Vector3(-0.12, -0.18, 0.034)
+				var shd := _add_printed_card(arm_l, shd_t, shd_t, 0.42, leak, mats, 0.5, 0.022, false, true)
+				shd.position = Vector3(-0.08, -0.20, 0.034)
 			elif fam == "duelist":
 				back_m.position = Vector3(0.0, torso_h * 0.62, -0.12)
 				_add_printed_card(back_m, shd_t, shd_t, 0.46, leak, mats, 0.5, 0.018, false, true)
