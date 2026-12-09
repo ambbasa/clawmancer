@@ -320,12 +320,12 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 		head.position = Vector3(0.0, torso_h - 0.11, 0.034)
 		_add_t_part(head, hf, hs, hb, head_h, leak, mats, 0.022)
 
-		# arm.png is Character's RIGHT arm (shoulder TOP-RIGHT, hand BOTTOM-LEFT):
-		# Viewer's LEFT (-shoulder_x = Character's RIGHT) -> flip_x = false; Viewer's RIGHT (+shoulder_x) -> flip_x = true
+		# arm.png is Character's LEFT arm (shoulder TOP-LEFT, Viewer's RIGHT):
+		# Viewer's LEFT (-shoulder_x = Character's RIGHT) -> flip_x = true; Viewer's RIGHT (+shoulder_x = Character's LEFT) -> flip_x = false
 		arm_l.position = Vector3(-shoulder_x, shoulder_y, 0.030)
-		_add_printed_card(arm_l, arm_t, arm_t, arm_h, leak, mats, 0.14, 0.018, false, true)
+		_add_printed_card(arm_l, arm_t, arm_t, arm_h, leak, mats, 0.14, 0.018, true, true)
 		arm_r.position = Vector3(shoulder_x, shoulder_y, 0.036)
-		_add_printed_card(arm_r, arm_t, arm_t, arm_h, leak, mats, 0.14, 0.018, true, true)
+		_add_printed_card(arm_r, arm_t, arm_t, arm_h, leak, mats, 0.14, 0.018, false, true)
 
 		# Weapon locked directly into right hand (except celestial_blade golden halo on back)
 		if wep_t != null:
