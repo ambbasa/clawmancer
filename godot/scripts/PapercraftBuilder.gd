@@ -228,14 +228,14 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 		leg_r.position = Vector3(0.0, 0.14, 0.14)
 		_add_printed_card(leg_r, leg_t, leg_t, 0.26, leak, mats, 0.5, 0.022, false, true)
 
-		body.position = Vector3(0.0, 0.19, 0.0)
+		body.position = Vector3(0.0, 0.17, 0.0)
 		_add_printed_card(body, ts, ts, 0.34, leak, mats, 1.0, 0.036, false, true)
 		if tf != null:
 			var hull_f := _add_printed_card(body, tf, tb, 0.32, leak, mats, 1.0, 0.024, false, false)
 			hull_f.rotation.y = PI * 0.5
 			hull_f.position = Vector3(0.18, 0.0, 0.0)
 
-		head.position = Vector3(0.0, 0.30, 0.02)
+		head.position = Vector3(0.0, 0.27, 0.02)
 		_add_printed_card(head, hs, hs, 0.30, leak, mats, 1.0, 0.028, false, true)
 		if hf != null:
 			var tur_f := _add_printed_card(head, hf, hb, 0.28, leak, mats, 1.0, 0.020, false, false)
@@ -251,31 +251,17 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 			var wkey := _add_printed_card(back_m, wep_t, wep_t, 0.30, leak, mats, 0.5, 0.020, false, true)
 			wkey.rotation.z = 0.24
 	elif is_jet_rig:
-		# Hovering Paper-Plane / Stealth-Jet / Starlight-Jet Rig (snug cockpit & flush wings)
+		# Unified Symmetrical Paper-Jet Rig (all 4 match star_archer modular symmetry!)
 		body.position = Vector3(0.0, 0.34, 0.0)
 		_add_t_part(body, tf, ts, tb, 0.48, leak, mats, 0.024)
-		head.position = Vector3(0.0, 0.37, 0.032)
+		head.position = Vector3(0.0, 0.35, 0.032)
 		_add_t_part(head, hf, hs, hb, 0.42, leak, mats, 0.022)
-		if key in ["archer", "marksman", "sniper_lord"]:
-			# arm.png is a complete symmetrical double-wing pair
-			arm_l.position = Vector3(0.0, 0.24, -0.02)
-			_add_printed_card(arm_l, arm_t, arm_t, 0.42, leak, mats, 0.5, 0.018, false, true)
-		elif key == "marksman":
-			# arm.png is a single LEFT wing
-			arm_l.position = Vector3(-0.18, 0.24, -0.01)
-			var wl := _add_printed_card(arm_l, arm_t, arm_t, 0.36, leak, mats, 0.5, 0.018, false, true)
-			wl.position = Vector3(-0.12, 0.0, 0.0)
-			arm_r.position = Vector3(0.18, 0.24, -0.01)
-			var wr := _add_printed_card(arm_r, arm_t, arm_t, 0.36, leak, mats, 0.5, 0.018, true, true)
-			wr.position = Vector3(0.12, 0.0, 0.0)
-		else:
-			# star_archer: arm.png is a single RIGHT wing
-			arm_l.position = Vector3(-0.18, 0.24, -0.01)
-			var wl := _add_printed_card(arm_l, arm_t, arm_t, 0.38, leak, mats, 0.5, 0.018, true, true)
-			wl.position = Vector3(-0.12, 0.0, 0.0)
-			arm_r.position = Vector3(0.18, 0.24, -0.01)
-			var wr := _add_printed_card(arm_r, arm_t, arm_t, 0.38, leak, mats, 0.5, 0.018, false, true)
-			wr.position = Vector3(0.12, 0.0, 0.0)
+		arm_l.position = Vector3(-0.18, 0.24, -0.01)
+		var wl := _add_printed_card(arm_l, arm_t, arm_t, 0.38, leak, mats, 0.5, 0.018, true, true)
+		wl.position = Vector3(-0.12, 0.0, 0.0)
+		arm_r.position = Vector3(0.18, 0.24, -0.01)
+		var wr := _add_printed_card(arm_r, arm_t, arm_t, 0.38, leak, mats, 0.5, 0.018, false, true)
+		wr.position = Vector3(0.12, 0.0, 0.0)
 		back_m.position = Vector3(0.0, 0.20, -0.12)
 		var tail := _add_printed_card(back_m, leg_t, leg_t, 0.30, leak, mats, 0.5, 0.018, false, false)
 		tail.rotation.y = PI * 0.5
@@ -315,7 +301,7 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 		var torso_aspect := float(maxi(1, tf.get_width())) / float(maxi(1, tf.get_height())) if tf != null else 0.80
 		var torso_w := torso_h * torso_aspect
 		var head_h := 0.46 if visual_tier >= 3 else (0.48 if fam != "warrior" else 0.46)
-		var shoulder_x := clampf(torso_w * 0.43, 0.135, 0.215)
+		var shoulder_x := clampf(torso_w * 0.39, 0.125, 0.195)
 		var leg_x := clampf(torso_w * 0.22, 0.075, 0.115)
 		var shoulder_y := torso_h * 0.78
 		var arm_h := 0.38 if key in ["trapper", "frost_ranger", "tempest_hunter"] else 0.34
@@ -331,7 +317,7 @@ static func build_hero_card_puppet(family: String, leak: Color, unit_id: String 
 		_add_t_part(body, tf, ts, tb, torso_h, leak, mats, 0.024)
 
 		# Head T-card seated snugly onto collar
-		head.position = Vector3(0.0, torso_h - 0.07, 0.034)
+		head.position = Vector3(0.0, torso_h - 0.11, 0.034)
 		_add_t_part(head, hf, hs, hb, head_h, leak, mats, 0.022)
 
 		# Arms tucked snugly into torso shoulder sockets
