@@ -9,6 +9,8 @@ const MOOD_PRESETS: Dictionary = {
 		"bg": Color("#c8d2bc"),
 		"ambient": Color("#f2e4c8"),
 		"lamp_energy": 0.48,
+		"lamp_color": Color("#ffc468"),
+		"floor_tint": Color(0.96, 0.95, 0.90, 1.0),
 		"shadow_lift": Vector3(0.14, 0.08, 0.03),
 	},
 	"golden_hour": {
@@ -17,7 +19,9 @@ const MOOD_PRESETS: Dictionary = {
 		"leak": Color("#58301e"),
 		"bg": Color("#a88058"),
 		"ambient": Color("#dfc8b0"),
-		"lamp_energy": 0.65,
+		"lamp_energy": 0.72,
+		"lamp_color": Color("#ffba58"),
+		"floor_tint": Color(0.95, 0.90, 0.82, 1.0),
 		"shadow_lift": Vector3(0.22, 0.12, 0.06),
 	},
 	"dusk": {
@@ -27,6 +31,8 @@ const MOOD_PRESETS: Dictionary = {
 		"bg": Color("#5a4870"),
 		"ambient": Color("#9c8ec0"),
 		"lamp_energy": 1.45,
+		"lamp_color": Color("#ffa64d"),
+		"floor_tint": Color(0.84, 0.80, 0.78, 1.0),
 		"shadow_lift": Vector3(0.12, 0.12, 0.28),
 	},
 	"forge_boss": {
@@ -35,10 +41,45 @@ const MOOD_PRESETS: Dictionary = {
 		"leak": Color("#6e3c4c"),
 		"bg": Color("#4a3448"),
 		"ambient": Color("#b08898"),
-		"lamp_energy": 1.55,
+		"lamp_energy": 1.65,
+		"lamp_color": Color("#ff9638"),
+		"floor_tint": Color(0.82, 0.76, 0.72, 1.0),
 		"shadow_lift": Vector3(0.22, 0.10, 0.12),
 	},
+	"act3_canal": {
+		"key": Color("#d8e6f0"),
+		"fill": Color("#6c8ca8"),
+		"leak": Color("#2a4258"),
+		"bg": Color("#384c5c"),
+		"ambient": Color("#8ea8be"),
+		"lamp_energy": 1.55,
+		"lamp_color": Color("#56e8d4"),
+		"floor_tint": Color(0.76, 0.80, 0.84, 1.0),
+		"shadow_lift": Vector3(0.08, 0.16, 0.22),
+	},
+	"act4_hall": {
+		"key": Color("#fff8ee"),
+		"fill": Color("#dde4ec"),
+		"leak": Color("#646070"),
+		"bg": Color("#e4e0d8"),
+		"ambient": Color("#f4f0e8"),
+		"lamp_energy": 0.42,
+		"lamp_color": Color("#ffe29a"),
+		"floor_tint": Color(1.04, 1.02, 0.98, 1.0),
+		"shadow_lift": Vector3(0.10, 0.10, 0.14),
+	},
 }
+
+static func get_mood_for_chapter(chapter_idx: int, wave_num: int = 1) -> Dictionary:
+	match chapter_idx:
+		2:
+			return MOOD_PRESETS["forge_boss"] if wave_num >= 10 else MOOD_PRESETS["dusk"]
+		3:
+			return MOOD_PRESETS["act3_canal"]
+		4:
+			return MOOD_PRESETS["act4_hall"]
+		_:
+			return MOOD_PRESETS["golden_hour"] if wave_num >= 6 else MOOD_PRESETS["day"]
 
 static func get_mood_for_wave(wave_num: int) -> Dictionary:
 	if wave_num >= 10:
@@ -141,6 +182,8 @@ class FlapSpring extends RefCounted:
 	func set_target(t: int, delay: float = 0.0) -> void:
 		next_tgt = t
 		wait = maxf(0.0, delay)
+		if t != tgt or wait >= 0.0:
+			still = false
 
 	func impulse(vel: float) -> void:
 		v += vel

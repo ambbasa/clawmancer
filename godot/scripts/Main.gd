@@ -89,6 +89,7 @@ var _hit_stop_active := false
 
 # 3D Falling Paper Leaves (3d-falling-leaves skill: instanced coupled tumble & sideways drift)
 var diorama: WorkshopDiorama
+var current_chapter: int = 1
 
 func _ready() -> void:
 	_setup_world()
@@ -211,6 +212,7 @@ func _setup_nodes() -> void:
 	hud.skip_claw_pressed.connect(_finish_claw_phase)
 	hud.start_battle_pressed.connect(_start_battle_phase)
 	hud.cam_mode_pressed.connect(_cycle_cam_mode)
+	hud.chapter_theme_pressed.connect(_cycle_chapter_theme)
 	hud.feel_mode_pressed.connect(_toggle_feel_mode)
 	hud.speed_pressed.connect(_toggle_speed)
 	hud.mute_pressed.connect(_toggle_mute)
@@ -472,8 +474,20 @@ func _build_bin_specs() -> Array[Dictionary]:
 
 	return specs
 
+func _cycle_chapter_theme() -> void:
+	current_chapter = (current_chapter % 4) + 1
+	if diorama != null:
+		diorama.set_chapter(current_chapter, true)
+	if hud != null:
+		hud.update_chapter_label(current_chapter)
+		var names := ["", "1막: 하늘 종이 공방", "2막: 파쇄단 물류장 & 제련소", "3막: 잉크 운하 & 고서 인쇄소", "4막: 문구 제국 중앙 검수실"]
+		hud.show_caption("🗺️ 맵 테마 전환 — %s" % names[current_chapter])
+	_apply_wave_mood(wave)
+	if audio != null:
+		audio.sfx_pop()
+
 func _apply_wave_mood(wave_num: int) -> void:
-	var preset := PaperMotion.get_mood_for_wave(wave_num)
+	var preset := PaperMotion.get_mood_for_chapter(current_chapter, wave_num)
 	if _env != null:
 		_env.background_color = preset.get("bg", Color("#d8c8a8"))
 		_env.ambient_light_color = preset.get("ambient", Color("#f2e4c8"))
@@ -485,6 +499,8 @@ func _apply_wave_mood(wave_num: int) -> void:
 	if _table_mat != null:
 		var lk: Color = preset["leak"]
 		_table_mat.set_shader_parameter("leak_color", Vector3(lk.r, lk.g, lk.b))
+		var ft: Color = preset.get("floor_tint", Color(0.96, 0.95, 0.90, 1.0))
+		_table_mat.set_shader_parameter("tint_color", ft)
 	if _ts_mat != null:
 		_ts_mat.set_shader_parameter("shadow_lift", preset["shadow_lift"])
 	if diorama != null:

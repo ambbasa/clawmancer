@@ -8,6 +8,7 @@ signal reroll_pressed()
 signal skip_claw_pressed()
 signal start_battle_pressed()
 signal cam_mode_pressed()
+signal chapter_theme_pressed()
 signal feel_mode_pressed()
 signal speed_pressed()
 signal mute_pressed()
@@ -69,6 +70,7 @@ var lbl_caption: Label
 var lbl_boss: Label
 
 var btn_cam: Button
+var btn_chapter: Button
 var btn_right_toggle: Button
 var right_panel: PanelContainer
 var _right_panel_manual := false
@@ -286,6 +288,11 @@ func _build_ui() -> void:
 	_style_btn(btn_cam, COL_CARD)
 	btn_cam.pressed.connect(func(): cam_mode_pressed.emit())
 	th.add_child(btn_cam)
+
+	btn_chapter = Button.new(); btn_chapter.text = "맵:1막 공방"
+	_style_btn(btn_chapter, COL_TEAL, Color.WHITE)
+	btn_chapter.pressed.connect(func(): chapter_theme_pressed.emit())
+	th.add_child(btn_chapter)
 
 	btn_right_toggle = Button.new(); btn_right_toggle.text = "공방/가방"
 	_style_btn(btn_right_toggle, COL_CARD)
@@ -1149,3 +1156,13 @@ func show_stage_outcome(out: Dictionary) -> void:
 	]
 	outcome_body_lbl.text = "
 ".join(lines)
+
+
+func update_chapter_label(chapter_idx: int) -> void:
+	if btn_chapter == null:
+		return
+	match chapter_idx:
+		2: btn_chapter.text = "맵:2막 제련소"
+		3: btn_chapter.text = "맵:3막 잉크운하"
+		4: btn_chapter.text = "맵:4막 검수실"
+		_: btn_chapter.text = "맵:1막 공방"

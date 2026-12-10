@@ -16,16 +16,16 @@ static func get_pc_tex(file_name: String) -> Texture2D:
 	return tex
 
 static func get_prop_tex(file_name: String) -> Texture2D:
-	var key := "props/" + file_name
-	if _pc_tex_cache.has(key):
-		return _pc_tex_cache[key] as Texture2D
-	var path := "res://assets/pc_v2/props/%s" % file_name
+	var rel := file_name if file_name.contains("/") else ("props/" + file_name)
+	if _pc_tex_cache.has(rel):
+		return _pc_tex_cache[rel] as Texture2D
+	var path := "res://assets/pc_v2/%s" % rel
 	var tex: Texture2D = null
 	if ResourceLoader.exists(path):
 		tex = ResourceLoader.load(path) as Texture2D
 	if tex == null:
 		tex = PixelHeroArt.get_kraft_cardboard_texture(Color("#c9a574"))
-	_pc_tex_cache[key] = tex
+	_pc_tex_cache[rel] = tex
 	return tex
 
 static func make_soft_contact_shadow(radius: float) -> MeshInstance3D:
