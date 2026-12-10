@@ -224,6 +224,7 @@ func _build_chapter_1_workshop() -> void:
 	# 2. Arched Wooden Folded-Cardstock Footbridge crossing the canal (right-center, 1-to-1 with concept)
 	var bridge_root := Node3D.new()
 	bridge_root.position = Vector3(6.15, 0.0, -4.65)
+	bridge_root.rotation.y = -0.32
 	var br_front := PapercraftStructures.build_paper_cutout_prop("canal_viaduct_bridge.png", 2.95, 1.38, _current_leak, 0.0)
 	br_front.position = Vector3(0.0, 0.0, 0.24)
 	bridge_root.add_child(br_front)
@@ -267,14 +268,14 @@ func _build_chapter_1_workshop() -> void:
 	# 4. Signature Canal & Village Landmarks (1-to-1 with concept — NO hills!)
 	_add_cutout_batch([
 		# Red-striped awning workshop directly behind claw machine
-		["cottage_shop_front.png", Vector3(-1.55, 0.0, -5.25), 3.35, 2.65, 0.08],
+		["cottage_shop_front.png", Vector3(-1.55, 0.0, -5.25), 3.45, 2.72, -0.46],
 		# Waterwheel Mill dipping right into the slate-teal canal
-		["waterwheel_mill.png", Vector3(2.55, 0.0, -5.45), 3.30, 2.72, 0.02],
+		["waterwheel_mill.png", Vector3(2.55, 0.0, -5.45), 3.38, 2.78, -0.48],
 		# Clockwork Gear Tower right beside the arched wooden footbridge
-		["clockwork_gear_tower.png", Vector3(9.05, 0.0, -5.55), 2.40, 3.25, -0.06],
+		["clockwork_gear_tower.png", Vector3(9.05, 0.0, -5.55), 2.48, 3.32, -0.52],
 		# Additional timber gable cottage & stall tucked across canal
-		["cottage_gable_front.png", Vector3(5.85, 0.0, -6.55), 2.85, 2.25, 0.0],
-		["paper_tent_stall.png", Vector3(10.65, 0.0, -6.15), 1.55, 1.28, -0.10],
+		["cottage_gable_front.png", Vector3(5.85, 0.0, -6.55), 2.95, 2.32, -0.48],
+		["paper_tent_stall.png", Vector3(10.65, 0.0, -6.15), 1.60, 1.32, -0.52],
 	], 1.0)
 
 	# 5. Slotted-Cross Autumn & Golden Layered-Paper Trees (matching concept palette & rhythm)
@@ -303,24 +304,24 @@ func _build_chapter_1_workshop() -> void:
 	# 6. Exact Workshop Prop Clusters around the Arena (1-to-1 with concept!)
 	_add_cutout_batch([
 		# Upper-right arena corner crate stack (iconic detail from concept!)
-		["crate_stack.png", Vector3(10.15, 0.26, -2.55), 0.92, 0.72, -0.10],
+		["crate_stack.png", Vector3(10.15, 0.26, -2.55), 0.94, 0.74, -0.52],
 		# West workshop courtyard (left of claw machine & south-west cottage)
-		["crate_stack.png", Vector3(-4.15, 0.0, -0.55), 0.94, 0.74, 0.16],
-		["craft_workbench.png", Vector3(-3.55, 0.0, 0.55), 1.38, 0.88, 0.18],
-		["craft_workbench.png", Vector3(-3.45, 0.0, 1.85), 1.38, 0.88, 0.14],
-		["paper_roll_stack.png", Vector3(-4.25, 0.0, 2.75), 0.84, 0.78, 0.16],
-		["oil_barrel.png", Vector3(-4.75, 0.0, 3.15), 0.56, 0.72, 0.12],
+		["crate_stack.png", Vector3(-4.15, 0.0, -0.55), 0.96, 0.76, -0.44],
+		["craft_workbench.png", Vector3(-3.55, 0.0, 0.55), 1.42, 0.90, -0.46],
+		["craft_workbench.png", Vector3(-3.45, 0.0, 1.85), 1.42, 0.90, -0.46],
+		["paper_roll_stack.png", Vector3(-4.25, 0.0, 2.75), 0.86, 0.80, -0.46],
+		["oil_barrel.png", Vector3(-4.75, 0.0, 3.15), 0.58, 0.74, -0.46],
 		# East workshop courtyard (blue-striped stall + workbenches + barrels + crates)
-		["crate_stack.png", Vector3(11.45, 0.0, -2.35), 0.92, 0.72, -0.14],
-		["paper_tent_stall.png", Vector3(11.55, 0.0, -0.45), 1.68, 1.38, -0.16],
-		["oil_barrel.png", Vector3(11.15, 0.0, 0.75), 0.56, 0.72, -0.10],
-		["craft_workbench.png", Vector3(11.35, 0.0, 2.35), 1.38, 0.88, -0.18],
-		["crate_stack.png", Vector3(11.75, 0.0, 3.35), 0.94, 0.74, -0.14],
+		["crate_stack.png", Vector3(11.45, 0.0, -2.35), 0.94, 0.74, -0.52],
+		["paper_tent_stall.png", Vector3(11.55, 0.0, -0.45), 1.72, 1.42, -0.52],
+		["oil_barrel.png", Vector3(11.15, 0.0, 0.75), 0.58, 0.74, -0.50],
+		["craft_workbench.png", Vector3(11.35, 0.0, 2.35), 1.42, 0.90, -0.52],
+		["crate_stack.png", Vector3(11.75, 0.0, 3.35), 0.96, 0.76, -0.50],
 		# South foreground courtyard (blue-striped stall + center workbench & crates + barrel)
-		["paper_tent_stall.png", Vector3(2.45, 0.0, 4.45), 1.65, 1.36, 0.06],
-		["craft_workbench.png", Vector3(5.35, 0.0, 4.35), 1.36, 0.86, 0.02],
-		["crate_stack.png", Vector3(6.45, 0.0, 4.35), 0.92, 0.72, -0.06],
-		["oil_barrel.png", Vector3(9.65, 0.0, 4.45), 0.56, 0.72, -0.10],
+		["paper_tent_stall.png", Vector3(2.45, 0.0, 4.45), 1.68, 1.38, -0.48],
+		["craft_workbench.png", Vector3(5.35, 0.0, 4.35), 1.40, 0.88, -0.50],
+		["crate_stack.png", Vector3(6.45, 0.0, 4.35), 0.94, 0.74, -0.50],
+		["oil_barrel.png", Vector3(9.65, 0.0, 4.45), 0.58, 0.74, -0.52],
 	], 1.4)
 
 	# Gentle white paper smoke curling from cottage chimneys

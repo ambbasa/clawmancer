@@ -52,25 +52,38 @@ var pending_evo_uid := -1
 var shop_offers: Array[Dictionary] = []
 var next_uid := 1
 
-# Camera state (Front 0° <-> Left -90° snap + subtle mouse parallax)
-var cam_mode := "all" # all (한눈에), auto (집중)
+# Camera state (Quarter-View default + Free Orbit/Pan/Zoom for dev & gameplay)
+var cam_mode := "quarter" # quarter (쿼터뷰), free (자유), front (정면), auto (집중)
 var cam_side_view := false
-var cam_yaw := 0.04
-var cam_pitch := 0.58
-var cam_dist := 21.0
-var cam_target_x := 2.85
-var cam_target_y := 0.82
-var cam_target_z := 0.0
+var cam_yaw := -0.60
+var cam_pitch := 0.68
+var cam_dist := 20.5
+var cam_target_x := 3.45
+var cam_target_y := 0.72
+var cam_target_z := -0.25
 var battle_zoom_offset := 0.0
 var battle_pan := Vector2.ZERO
 var _dps_refresh_t := 0.0
 var cam_parallax_yaw := 0.0
 var cam_parallax_pitch := 0.0
 var dragging_cam := false
+var cam_orbiting := false
+var _cam_rmb_start := Vector2.ZERO
+var _cam_rmb_dragged := false
+var _cam_pan_left := false
+var _touch_points: Dictionary = {}
+var _touch_prev_dist := 0.0
+var _touch_prev_center := Vector2.ZERO
+var _touch_prev_angle := 0.0
 var dragging_unit_uid := -1
+var _unit_drag_start_screen := Vector2.ZERO
+var _unit_drag_moved := false
 var _drag_orig_pos := Vector2.ZERO
 var _drag_merge_target_uid := -1
 var bench_drag_uid := -1
+var _bench_drag_start_screen := Vector2.ZERO
+var _bench_drag_moved := false
+var _suppress_next_bench_click := false
 var _bench_hover_uid := -1
 var _claw_press_active := false
 var _claw_press_start := Vector2.ZERO
@@ -223,7 +236,7 @@ func _setup_nodes() -> void:
 	hud.unit_lock_toggled.connect(_on_unit_lock_toggled)
 	hud.absorb_mode_toggled.connect(_on_absorb_mode_toggled)
 	hud.absorb_all_pressed.connect(_on_absorb_all_pressed)
-	hud.bench_drag_started.connect(func(uid: int): bench_drag_uid = uid)
+	hud.bench_drag_started.connect(func(uid: int): bench_drag_uid = uid; _bench_drag_start_screen = get_viewport().get_mouse_position(); _bench_drag_moved = false)
 	hud.bench_hover_changed.connect(func(uid: int): _bench_hover_uid = uid)
 	hud.inspector_closed.connect(func(): inspected_uid = -1; absorb_mode = false; _refresh_hud())
 	hud.evolution_chosen.connect(_on_evolution_chosen)
@@ -308,7 +321,7 @@ func _start_new_run(show_title_after: bool = false) -> void:
 	special_tags = [shuf[0]["tag"], shuf[1]["tag"]]
 
 	var starter := _create_unit("warrior", 1)
-	inspected_uid = int(starter["uid"])
+	inspected_uid = -1
 	starter["x"] = 3.2; starter["z"] = 0.0; starter["home_x"] = 3.2; starter["home_z"] = 0.0
 	battle_zoom_offset = 0.0; battle_pan = Vector2.ZERO
 	battle_board.board_units.append(starter)
@@ -362,9 +375,9 @@ func _restore_saved_run() -> bool:
 	battle_board.active_cores = cores
 	battle_board.board_units = d["board_units"]
 	if not battle_board.board_units.is_empty():
-		inspected_uid = int(battle_board.board_units[0].get("uid", -1))
+		inspected_uid = -1
 	elif not bench.is_empty():
-		inspected_uid = int(bench[0].get("uid", -1))
+		inspected_uid = -1
 	else:
 		inspected_uid = -1
 	battle_board.rebuild_unit_meshes()
@@ -1124,6 +1137,9 @@ func _on_evolution_chosen(choice_id: String) -> void:
 	_refresh_hud()
 
 func _on_bench_selected(uid: int) -> void:
+	if _suppress_next_bench_click:
+		_suppress_next_bench_click = false
+		return
 	selected_junk_idx = -1
 	if absorb_mode and inspected_uid != -1 and inspected_uid != uid:
 		var target := _find_unit_by_uid(inspected_uid)
@@ -1133,7 +1149,8 @@ func _on_bench_selected(uid: int) -> void:
 		_refresh_hud()
 		return
 	absorb_mode = false
-	inspected_uid = uid
+	var toggling_off := (inspected_uid == uid and selected_bench_uid == uid)
+	inspected_uid = -1 if toggling_off else uid
 	selected_bench_uid = -1 if selected_bench_uid == uid else uid
 	battle_board.highlight_tiles(phase == "deploy" and selected_bench_uid != -1)
 	_refresh_hud()
@@ -1144,9 +1161,43 @@ func _on_junk_selected(idx: int) -> void:
 	battle_board.highlight_tiles(false)
 	_refresh_hud()
 
+func _reset_quarter_camera() -> void:
+	cam_mode = "quarter"
+	cam_side_view = false
+	cam_yaw = -0.60
+	cam_pitch = 0.68
+	cam_dist = 20.5
+	cam_target_x = 3.45
+	cam_target_y = 0.72
+	cam_target_z = -0.25
+	battle_pan = Vector2.ZERO
+	battle_zoom_offset = 0.0
+	if hud != null and hud.btn_cam != null:
+		hud.btn_cam.text = "시점:쿼터뷰"
+
+func _enter_free_cam() -> void:
+	if cam_mode != "free":
+		cam_mode = "free"
+		cam_side_view = false
+		if hud != null and hud.btn_cam != null:
+			hud.btn_cam.text = "시점:자유"
+
 func _cycle_cam_mode() -> void:
-	cam_mode = "all" if cam_mode == "auto" else "auto"
-	hud.btn_cam.text = "시점:한눈에" if cam_mode == "all" else "시점:집중"
+	match cam_mode:
+		"quarter":
+			cam_mode = "free"
+			hud.btn_cam.text = "시점:자유"
+			hud.show_caption("📷 자유 카메라 — 우클릭:회전 · 중클릭/빈바닥:이동 · 휠:줌 · R:초기화")
+		"free":
+			cam_mode = "front"
+			battle_pan = Vector2.ZERO
+			battle_zoom_offset = 0.0
+			hud.btn_cam.text = "시점:정면"
+		"front":
+			cam_mode = "auto"
+			hud.btn_cam.text = "시점:집중"
+		_:
+			_reset_quarter_camera()
 
 func _toggle_feel_mode() -> void:
 	_apply_feel_mode(not reduce_motion, true)
@@ -1245,6 +1296,14 @@ func _input(event: InputEvent) -> void:
 				if claw_rig.request_drop_or_brake():
 					audio.sfx_joystick_click()
 
+func _pan_camera_screen_delta(dx: float, dy: float) -> void:
+	var scale := maxf(0.008, cam_dist * 0.0011)
+	var forward := Vector2(-sin(cam_yaw), -cos(cam_yaw))
+	var right := Vector2(cos(cam_yaw), -sin(cam_yaw))
+	var delta_xz := right * (-dx * scale) + forward * (dy * scale)
+	cam_target_x = clampf(cam_target_x + delta_xz.x, -14.0, 22.0)
+	cam_target_z = clampf(cam_target_z + delta_xz.y, -14.0, 14.0)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if is_paused:
 		return
@@ -1259,29 +1318,82 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.ctrl_pressed or event.meta_pressed or event.alt_pressed:
 			return
+		if event.keycode == KEY_R:
+			_reset_quarter_camera()
+			hud.show_caption("📷 기본 쿼터뷰 시점으로 초기화")
+			return
 		if in_claw and event.keycode == KEY_SPACE:
 			if tilt_lock_timer <= 0.0 and not overtime_active:
 				if claw_rig.request_drop_or_brake():
 					audio.sfx_joystick_click()
+	elif event is InputEventScreenTouch:
+		if event.pressed:
+			_touch_points[event.index] = event.position
+			if _touch_points.size() == 2:
+				var pts := _touch_points.values()
+				var p0: Vector2 = pts[0]
+				var p1: Vector2 = pts[1]
+				_touch_prev_dist = p0.distance_to(p1)
+				_touch_prev_center = (p0 + p1) * 0.5
+				_touch_prev_angle = (p1 - p0).angle()
+		else:
+			_touch_points.erase(event.index)
+	elif event is InputEventScreenDrag:
+		_touch_points[event.index] = event.position
+		if _touch_points.size() >= 2:
+			_enter_free_cam()
+			var pts := _touch_points.values()
+			var p0: Vector2 = pts[0]
+			var p1: Vector2 = pts[1]
+			var cur_dist := p0.distance_to(p1)
+			var cur_center := (p0 + p1) * 0.5
+			var cur_angle := (p1 - p0).angle()
+			if _touch_prev_dist > 10.0:
+				cam_dist = clampf(cam_dist - (cur_dist - _touch_prev_dist) * 0.035, 5.0, 38.0)
+			var ang_diff := wrapf(cur_angle - _touch_prev_angle, -PI, PI)
+			cam_yaw -= ang_diff * 0.85
+			var c_delta := cur_center - _touch_prev_center
+			_pan_camera_screen_delta(c_delta.x, c_delta.y)
+			_touch_prev_dist = cur_dist
+			_touch_prev_center = cur_center
+			_touch_prev_angle = cur_angle
+			return
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			if in_claw:
-				cam_dist = clampf(cam_dist - 0.45, 4.4, 13.0)
+			if cam_mode == "free":
+				cam_dist = clampf(cam_dist - 1.15, 5.0, 38.0)
 			else:
-				battle_zoom_offset = clampf(battle_zoom_offset - 0.85, -5.5, 4.5)
+				battle_zoom_offset = clampf(battle_zoom_offset - 1.15, -14.0, 16.0)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			if in_claw:
-				cam_dist = clampf(cam_dist + 0.45, 4.4, 13.0)
+			if cam_mode == "free":
+				cam_dist = clampf(cam_dist + 1.15, 5.0, 38.0)
 			else:
-				battle_zoom_offset = clampf(battle_zoom_offset + 0.85, -5.5, 4.5)
+				battle_zoom_offset = clampf(battle_zoom_offset + 1.15, -14.0, 16.0)
+		elif event.button_index == MOUSE_BUTTON_MIDDLE:
+			dragging_cam = event.pressed
+			if event.pressed:
+				_enter_free_cam()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			if in_claw and event.pressed:
-				cam_side_view = not cam_side_view
-				audio.sfx_joystick_click()
-			elif not in_claw:
-				dragging_cam = event.pressed
+			if event.pressed:
+				_cam_rmb_start = event.position
+				_cam_rmb_dragged = false
+				if Input.is_key_pressed(KEY_SHIFT):
+					dragging_cam = true
+					cam_orbiting = false
+					_enter_free_cam()
+				else:
+					cam_orbiting = true
+					dragging_cam = false
+			else:
+				var was_click := (not _cam_rmb_dragged)
+				cam_orbiting = false
+				dragging_cam = false
+				if in_claw and was_click:
+					cam_side_view = not cam_side_view
+					audio.sfx_joystick_click()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
+				_cam_pan_left = false
 				if in_claw:
 					var m_hit := _raycast_claw_bin_plane(event.position)
 					if bool(m_hit["inside"]) and tilt_lock_timer <= 0.0 and not overtime_active:
@@ -1290,10 +1402,15 @@ func _unhandled_input(event: InputEvent) -> void:
 						_claw_touch_pos = event.position
 						_claw_dragged = false
 					else:
-						_try_raycast_deploy(event.position)
+						var handled := _try_raycast_deploy(event.position)
+						if not handled:
+							_cam_pan_left = true
 				elif phase == "deploy" or phase == "battle":
-					_try_raycast_deploy(event.position)
+					var handled := _try_raycast_deploy(event.position)
+					if not handled:
+						_cam_pan_left = true
 			else:
+				_cam_pan_left = false
 				if _claw_press_active:
 					_claw_press_active = false
 					if in_claw and not _claw_dragged and tilt_lock_timer <= 0.0 and not overtime_active:
@@ -1301,18 +1418,27 @@ func _unhandled_input(event: InputEvent) -> void:
 							audio.sfx_joystick_click()
 				if dragging_unit_uid != -1:
 					var du := _find_unit_by_uid(dragging_unit_uid)
-					if _drag_merge_target_uid != -1 and not du.is_empty():
-						var tgt := _find_unit_by_uid(_drag_merge_target_uid)
-						if not tgt.is_empty() and _absorb_sacrifice(tgt, du):
-							inspected_uid = int(tgt["uid"])
-							battle_board.rebuild_unit_meshes()
-						else:
-							du["x"] = _drag_orig_pos.x; du["z"] = _drag_orig_pos.y
-							du["home_x"] = _drag_orig_pos.x; du["home_z"] = _drag_orig_pos.y
-					elif not du.is_empty():
-						battle_board.resolve_unit_separation(du)
-						audio.sfx_joystick_click()
+					var released_uid := dragging_unit_uid
+					var was_drag := _unit_drag_moved
+					if was_drag:
+						if _drag_merge_target_uid != -1 and not du.is_empty():
+							var tgt := _find_unit_by_uid(_drag_merge_target_uid)
+							if not tgt.is_empty() and _absorb_sacrifice(tgt, du):
+								# Keep popup closed after drag-merge so chaining merges is effortless
+								inspected_uid = -1
+								battle_board.rebuild_unit_meshes()
+							else:
+								du["x"] = _drag_orig_pos.x; du["z"] = _drag_orig_pos.y
+								du["home_x"] = _drag_orig_pos.x; du["home_z"] = _drag_orig_pos.y
+						elif not du.is_empty():
+							battle_board.resolve_unit_separation(du)
+							audio.sfx_joystick_click()
+							inspected_uid = -1
+					else:
+						# Clean click without dragging -> toggle unit inspector popup!
+						inspected_uid = -1 if inspected_uid == released_uid else released_uid
 					dragging_unit_uid = -1
+					_unit_drag_moved = false
 					_drag_merge_target_uid = -1
 					battle_board.set_drop_preview(false)
 					battle_board.set_merge_preview(false)
@@ -1320,69 +1446,92 @@ func _unhandled_input(event: InputEvent) -> void:
 				if bench_drag_uid != -1:
 					var bu := _find_unit_by_uid(bench_drag_uid)
 					var b_uid_cur := bench_drag_uid
+					var was_b_drag := _bench_drag_moved
 					bench_drag_uid = -1
+					_bench_drag_moved = false
 					battle_board.set_drop_preview(false)
 					battle_board.set_merge_preview(false)
-					if not bu.is_empty():
-						if _bench_hover_uid != -1 and _bench_hover_uid != b_uid_cur:
-							var btgt := _find_unit_by_uid(_bench_hover_uid)
-							if not btgt.is_empty() and _absorb_sacrifice(btgt, bu):
-								inspected_uid = int(btgt["uid"])
-								selected_bench_uid = -1
-								_refresh_hud()
-						else:
-							var bmhit := _raycast_cutting_mat(event.position)
-							if bool(bmhit["hit"]):
-								var bp := battle_board.clamp_arena_pos(bmhit["pos_xz"])
-								var mtgt := battle_board.find_unit_near(bp, 0.78)
-								if not mtgt.is_empty():
-									if _absorb_sacrifice(mtgt, bu):
-										inspected_uid = int(mtgt["uid"])
-										selected_bench_uid = -1
-										battle_board.rebuild_unit_meshes()
-										_refresh_hud()
-								elif phase == "deploy":
-									selected_bench_uid = b_uid_cur
-									_try_raycast_deploy(event.position)
+					if was_b_drag:
+						_suppress_next_bench_click = true
+						if not bu.is_empty():
+							if _bench_hover_uid != -1 and _bench_hover_uid != b_uid_cur:
+								var btgt := _find_unit_by_uid(_bench_hover_uid)
+								if not btgt.is_empty() and _absorb_sacrifice(btgt, bu):
+									inspected_uid = -1
+									selected_bench_uid = -1
+									_refresh_hud()
+							else:
+								var bmhit := _raycast_cutting_mat(event.position)
+								if bool(bmhit["hit"]):
+									var bp := battle_board.clamp_arena_pos(bmhit["pos_xz"])
+									var mtgt := battle_board.find_unit_near(bp, 0.78)
+									if not mtgt.is_empty():
+										if _absorb_sacrifice(mtgt, bu):
+											inspected_uid = -1
+											selected_bench_uid = -1
+											battle_board.rebuild_unit_meshes()
+											_refresh_hud()
+									elif phase == "deploy":
+										selected_bench_uid = b_uid_cur
+										_try_raycast_deploy(event.position)
 	elif event is InputEventMouseMotion:
 		if _claw_press_active:
 			_claw_touch_pos = event.position
 			if event.position.distance_to(_claw_press_start) > 16.0:
 				_claw_dragged = true
-		if dragging_cam:
-			battle_pan.x = clampf(battle_pan.x - event.relative.x * 0.015, -3.5, 3.8)
-			battle_pan.y = clampf(battle_pan.y - event.relative.y * 0.015, -2.4, 2.4)
+		if cam_orbiting:
+			if event.position.distance_to(_cam_rmb_start) > 5.0:
+				_cam_rmb_dragged = true
+				_enter_free_cam()
+			if _cam_rmb_dragged:
+				cam_yaw -= event.relative.x * 0.0065
+				cam_pitch = clampf(cam_pitch + event.relative.y * 0.0055, 0.16, 1.42)
+		elif dragging_cam or _cam_pan_left:
+			_enter_free_cam()
+			_pan_camera_screen_delta(event.relative.x, event.relative.y)
 		elif dragging_unit_uid != -1 and phase == "deploy":
-			var mpos := _raycast_cutting_mat(event.position)
-			if bool(mpos["hit"]):
-				var du := _find_unit_by_uid(dragging_unit_uid)
-				if not du.is_empty():
+			if not _unit_drag_moved and event.position.distance_to(_unit_drag_start_screen) > 10.0:
+				_unit_drag_moved = true
+				if inspected_uid != -1:
+					inspected_uid = -1
+					_refresh_hud()
+			if _unit_drag_moved:
+				var mpos := _raycast_cutting_mat(event.position)
+				if bool(mpos["hit"]):
+					var du := _find_unit_by_uid(dragging_unit_uid)
+					if not du.is_empty():
+						var p := battle_board.clamp_arena_pos(mpos["pos_xz"])
+						du["x"] = p.x; du["z"] = p.y
+						du["home_x"] = p.x; du["home_z"] = p.y
+						var mtgt := battle_board.find_unit_near(p, 0.74, dragging_unit_uid)
+						if not mtgt.is_empty() and not bool(du.get("locked", false)):
+							_drag_merge_target_uid = int(mtgt["uid"])
+							battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
+							battle_board.set_drop_preview(false)
+						else:
+							_drag_merge_target_uid = -1
+							battle_board.set_merge_preview(false)
+							battle_board.set_drop_preview(true, p)
+		elif bench_drag_uid != -1:
+			if not _bench_drag_moved and event.position.distance_to(_bench_drag_start_screen) > 10.0:
+				_bench_drag_moved = true
+				if inspected_uid != -1:
+					inspected_uid = -1
+					_refresh_hud()
+			if _bench_drag_moved:
+				var mpos := _raycast_cutting_mat(event.position)
+				if bool(mpos["hit"]):
 					var p := battle_board.clamp_arena_pos(mpos["pos_xz"])
-					du["x"] = p.x; du["z"] = p.y
-					du["home_x"] = p.x; du["home_z"] = p.y
-					var mtgt := battle_board.find_unit_near(p, 0.74, dragging_unit_uid)
-					if not mtgt.is_empty() and not bool(du.get("locked", false)):
-						_drag_merge_target_uid = int(mtgt["uid"])
+					var mtgt := battle_board.find_unit_near(p, 0.78)
+					if not mtgt.is_empty():
 						battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
 						battle_board.set_drop_preview(false)
-					else:
-						_drag_merge_target_uid = -1
+					elif phase == "deploy":
 						battle_board.set_merge_preview(false)
 						battle_board.set_drop_preview(true, p)
-		elif bench_drag_uid != -1:
-			var mpos := _raycast_cutting_mat(event.position)
-			if bool(mpos["hit"]):
-				var p := battle_board.clamp_arena_pos(mpos["pos_xz"])
-				var mtgt := battle_board.find_unit_near(p, 0.78)
-				if not mtgt.is_empty():
-					battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
-					battle_board.set_drop_preview(false)
-				elif phase == "deploy":
+				else:
 					battle_board.set_merge_preview(false)
-					battle_board.set_drop_preview(true, p)
-			else:
-				battle_board.set_merge_preview(false)
-				battle_board.set_drop_preview(false)
+					battle_board.set_drop_preview(false)
 		elif phase == "deploy" and selected_bench_uid != -1:
 			var mpos := _raycast_cutting_mat(event.position)
 			battle_board.set_drop_preview(bool(mpos["hit"]), mpos["pos_xz"])
@@ -1415,21 +1564,28 @@ func _raycast_cutting_mat(screen_pos: Vector2) -> Dictionary:
 	var inside := hp.x >= (BattleBoard.ARENA_MIN_X - 0.35) and hp.x <= (BattleBoard.ARENA_MAX_X + 0.35) and hp.z >= (BattleBoard.ARENA_MIN_Z - 0.25) and hp.z <= (BattleBoard.ARENA_MAX_Z + 0.25)
 	return {"hit": inside, "pos_xz": Vector2(hp.x, hp.z)}
 
-func _try_raycast_deploy(screen_pos: Vector2) -> void:
+func _try_raycast_deploy(screen_pos: Vector2) -> bool:
 	var mhit := _raycast_cutting_mat(screen_pos)
 	if not bool(mhit["hit"]):
-		return
+		if inspected_uid != -1:
+			inspected_uid = -1
+			absorb_mode = false
+			_refresh_hud()
+		return false
 	var click_xz: Vector2 = battle_board.clamp_arena_pos(mhit["pos_xz"])
 	var existing: Dictionary = battle_board.find_unit_near(click_xz, 0.56)
 
-	if not existing.is_empty():
-		inspected_uid = int(existing["uid"])
-	elif selected_bench_uid == -1 and selected_junk_idx == -1:
-		inspected_uid = -1
-		absorb_mode = false
 	if phase != "deploy":
-		_refresh_hud()
-		return
+		if not existing.is_empty():
+			var clicked_uid := int(existing["uid"])
+			inspected_uid = -1 if inspected_uid == clicked_uid else clicked_uid
+			_refresh_hud()
+			return true
+		if inspected_uid != -1:
+			inspected_uid = -1
+			absorb_mode = false
+			_refresh_hud()
+		return false
 
 	if selected_junk_idx != -1 and not existing.is_empty():
 		var jk: String = junk_bag.pop_at(selected_junk_idx)
@@ -1450,7 +1606,7 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 			existing["dps"] = int(existing["dps"]) + 3
 		hud.show_caption("[보강] %s에게 %s!" % [existing["name"], GameData.JUNK_TYPES[jk]["stat_text"]])
 		_refresh_hud()
-		return
+		return true
 
 	if selected_bench_uid != -1:
 		var bidx := -1
@@ -1459,18 +1615,18 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 				bidx = i
 				break
 		if bidx == -1:
-			return
+			return false
 		var max_board := 10 if relics.has("shelf") else 8
 		if battle_board.board_units.size() >= max_board:
 			hud.show_caption("최대 배치(%d기) 도달!" % max_board)
-			return
+			return true
 		var u: Dictionary = bench.pop_at(bidx)
 		u["x"] = click_xz.x; u["z"] = click_xz.y
 		u["home_x"] = click_xz.x; u["home_z"] = click_xz.y
 		u["pop_angle"] = -PI * 0.5
 		battle_board.board_units.append(u)
 		battle_board.resolve_unit_separation(u)
-		inspected_uid = int(u["uid"])
+		inspected_uid = -1
 		selected_bench_uid = -1
 		battle_board.highlight_tiles(false)
 		battle_board.set_drop_preview(false)
@@ -1479,14 +1635,23 @@ func _try_raycast_deploy(screen_pos: Vector2) -> void:
 		hud.show_caption("[배치] %s 언박싱! 종이 인형 팝업!" % u["name"])
 		battle_board.rebuild_unit_meshes()
 		_refresh_hud()
-		return
+		return true
 
 	if not existing.is_empty():
+		# Start potential drag; ONLY open inspector on release if mouse did NOT drag!
 		dragging_unit_uid = int(existing["uid"])
+		_unit_drag_start_screen = screen_pos
+		_unit_drag_moved = false
 		_drag_orig_pos = Vector2(float(existing["x"]), float(existing["z"]))
 		_drag_merge_target_uid = -1
 		battle_board.set_drop_preview(true, _drag_orig_pos)
-	_refresh_hud()
+		return true
+
+	if inspected_uid != -1:
+		inspected_uid = -1
+		absorb_mode = false
+		_refresh_hud()
+	return false
 
 func _physics_process(delta: float) -> void:
 	if is_paused:
@@ -1564,51 +1729,86 @@ func _process(delta: float) -> void:
 	if diorama != null:
 		pass
 
+	var in_claw := (phase == "claw" or phase == "emergency_claw")
+	# Keyboard camera pan & orbit (Arrow keys & Q/E always; WASD also pans when not in claw phase)
+	var k_pan := Vector2.ZERO
+	if Input.is_key_pressed(KEY_LEFT) or (not in_claw and Input.is_key_pressed(KEY_A)):
+		k_pan.x -= 1.0
+	if Input.is_key_pressed(KEY_RIGHT) or (not in_claw and Input.is_key_pressed(KEY_D)):
+		k_pan.x += 1.0
+	if Input.is_key_pressed(KEY_UP) or (not in_claw and Input.is_key_pressed(KEY_W)):
+		k_pan.y -= 1.0
+	if Input.is_key_pressed(KEY_DOWN) or (not in_claw and Input.is_key_pressed(KEY_S)):
+		k_pan.y += 1.0
+	var k_rot := 0.0
+	if Input.is_key_pressed(KEY_Q):
+		k_rot -= 1.0
+	if Input.is_key_pressed(KEY_E):
+		k_rot += 1.0
+	if k_pan != Vector2.ZERO or k_rot != 0.0:
+		_enter_free_cam()
+		var real_dt_k := delta / maxf(Engine.time_scale, 0.0001)
+		cam_yaw += k_rot * 1.45 * real_dt_k
+		var fwd := Vector2(-sin(cam_yaw), -cos(cam_yaw))
+		var rgt := Vector2(cos(cam_yaw), -sin(cam_yaw))
+		var mv := (rgt * k_pan.x - fwd * k_pan.y) * (9.5 * real_dt_k)
+		cam_target_x = clampf(cam_target_x + mv.x, -14.0, 22.0)
+		cam_target_z = clampf(cam_target_z + mv.y, -14.0, 14.0)
+
 	var vp_size := get_viewport().get_visible_rect().size
 	var mpos := get_viewport().get_mouse_position()
 	var nx := clampf((mpos.x / maxf(1.0, vp_size.x)) * 2.0 - 1.0, -1.0, 1.0)
 	var ny := clampf((mpos.y / maxf(1.0, vp_size.y)) * 2.0 - 1.0, -1.0, 1.0)
-	var p_yaw_deg := 4.0 if cam_mode == "all" else 9.0
-	var p_pitch_deg := 1.8 if cam_mode == "all" else 3.8
-	cam_parallax_yaw = lerpf(cam_parallax_yaw, -nx * deg_to_rad(p_yaw_deg), clampf(8.0 * delta, 0.0, 1.0))
-	cam_parallax_pitch = lerpf(cam_parallax_pitch, ny * deg_to_rad(p_pitch_deg), clampf(8.0 * delta, 0.0, 1.0))
-
-	var in_claw := (phase == "claw" or phase == "emergency_claw")
-	var want_x := 3.05
-	var want_y := 0.78
-	var want_z := 0.0
-	var want_dist := 21.0
-	if cam_mode == "all":
-		if in_claw and cam_side_view:
-			want_x = BIN_CX; want_y = 1.38; want_z = 0.0; want_dist = 9.8
-			cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
-		elif in_claw:
-			want_x = 2.85 + battle_pan.x * 0.45; want_y = 0.85; want_z = battle_pan.y * 0.45
-			want_dist = clampf(20.4 + battle_zoom_offset, 13.0, 28.0)
-			cam_yaw = lerpf(cam_yaw, 0.03, clampf(7.0 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.58, clampf(7.0 * delta, 0.0, 1.0))
-		else:
-			want_x = 3.35 + battle_pan.x * 0.55; want_y = 0.72; want_z = battle_pan.y * 0.55
-			want_dist = clampf(21.2 + battle_zoom_offset, 13.0, 28.0)
-			cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.5 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.64, clampf(6.5 * delta, 0.0, 1.0))
-	elif in_claw:
-		want_x = BIN_CX; want_y = 1.42; want_z = 0.0; want_dist = 9.6
-		var target_yaw := -PI * 0.5 if cam_side_view else 0.28
-		var target_pitch := 0.26 if cam_side_view else 0.44
-		cam_yaw = lerpf(cam_yaw, target_yaw, clampf(14.0 * delta, 0.0, 1.0))
-		cam_pitch = lerpf(cam_pitch, target_pitch, clampf(12.0 * delta, 0.0, 1.0))
+	if cam_mode == "free":
+		cam_parallax_yaw = lerpf(cam_parallax_yaw, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+		cam_parallax_pitch = lerpf(cam_parallax_pitch, 0.0, clampf(10.0 * delta, 0.0, 1.0))
 	else:
-		want_x = 5.25 + battle_pan.x; want_y = 0.55; want_z = battle_pan.y
-		want_dist = clampf(21.2 + battle_zoom_offset, 12.0, 28.0)
-		cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
-		cam_pitch = lerpf(cam_pitch, 0.78, clampf(6.0 * delta, 0.0, 1.0))
+		var p_yaw_deg := 2.4 if cam_mode == "quarter" else (3.5 if cam_mode == "front" else 8.0)
+		var p_pitch_deg := 1.2 if cam_mode == "quarter" else (1.6 if cam_mode == "front" else 3.4)
+		cam_parallax_yaw = lerpf(cam_parallax_yaw, -nx * deg_to_rad(p_yaw_deg), clampf(8.0 * delta, 0.0, 1.0))
+		cam_parallax_pitch = lerpf(cam_parallax_pitch, ny * deg_to_rad(p_pitch_deg), clampf(8.0 * delta, 0.0, 1.0))
 
-	cam_target_x = lerpf(cam_target_x, want_x, clampf(7.5 * delta, 0.0, 1.0))
-	cam_target_y = lerpf(cam_target_y, want_y, clampf(7.5 * delta, 0.0, 1.0))
-	cam_target_z = lerpf(cam_target_z, want_z, clampf(7.5 * delta, 0.0, 1.0))
-	cam_dist = lerpf(cam_dist, want_dist, clampf(7.5 * delta, 0.0, 1.0))
+	if cam_mode != "free":
+		var want_x := 3.45
+		var want_y := 0.72
+		var want_z := -0.25
+		var want_dist := 20.5
+		if cam_mode == "quarter":
+			if in_claw and cam_side_view:
+				want_x = BIN_CX; want_y = 1.38; want_z = 0.0; want_dist = 9.8
+				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
+			else:
+				want_x = 3.45 + battle_pan.x * 0.5; want_y = 0.72; want_z = -0.25 + battle_pan.y * 0.5
+				want_dist = clampf(20.5 + battle_zoom_offset, 7.0, 36.0)
+				cam_yaw = lerpf(cam_yaw, -0.60, clampf(7.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.68, clampf(7.0 * delta, 0.0, 1.0))
+		elif cam_mode == "front":
+			if in_claw and cam_side_view:
+				want_x = BIN_CX; want_y = 1.38; want_z = 0.0; want_dist = 9.8
+				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
+			else:
+				want_x = 3.25 + battle_pan.x * 0.5; want_y = 0.75; want_z = battle_pan.y * 0.5
+				want_dist = clampf(21.0 + battle_zoom_offset, 7.0, 36.0)
+				cam_yaw = lerpf(cam_yaw, 0.02, clampf(7.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.62, clampf(7.0 * delta, 0.0, 1.0))
+		elif in_claw:
+			want_x = BIN_CX; want_y = 1.42; want_z = 0.0; want_dist = 9.6
+			var target_yaw := -PI * 0.5 if cam_side_view else 0.28
+			var target_pitch := 0.26 if cam_side_view else 0.44
+			cam_yaw = lerpf(cam_yaw, target_yaw, clampf(14.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, target_pitch, clampf(12.0 * delta, 0.0, 1.0))
+		else:
+			want_x = 5.25 + battle_pan.x; want_y = 0.55; want_z = battle_pan.y
+			want_dist = clampf(21.2 + battle_zoom_offset, 7.0, 36.0)
+			cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.78, clampf(6.0 * delta, 0.0, 1.0))
+
+		cam_target_x = lerpf(cam_target_x, want_x, clampf(7.5 * delta, 0.0, 1.0))
+		cam_target_y = lerpf(cam_target_y, want_y, clampf(7.5 * delta, 0.0, 1.0))
+		cam_target_z = lerpf(cam_target_z, want_z, clampf(7.5 * delta, 0.0, 1.0))
+		cam_dist = lerpf(cam_dist, want_dist, clampf(7.5 * delta, 0.0, 1.0))
 
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 	var shake_off := Vector3.ZERO
