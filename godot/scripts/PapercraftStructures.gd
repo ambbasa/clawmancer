@@ -359,7 +359,7 @@ static func build_gantry_crane(span_w: float, height: float, leak: Color) -> Nod
 
 static func build_paper_cottage(w: float, d: float, h: float, leak: Color, out_lamps: Array[OmniLight3D]) -> Node3D:
 	var root := Node3D.new()
-	var wall_mat := _paper_mat(Color("#e8dec8"), leak)
+	var wall_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_cottage_wall.png"), Vector2(1.0, 1.0), leak)
 	var stone_mat := _paper_mat(Color("#9e9484"), leak)
 	var timber_mat := _paper_mat(Color("#7c583c"), leak)
 	var roof_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_cottage_roof.png"), Vector2(2.0, 1.0), leak)
@@ -505,197 +505,35 @@ static func build_paper_cottage(w: float, d: float, h: float, leak: Color, out_l
 	return root
 
 static func build_crossed_tree(tex_name: String, height_m: float, leak: Color) -> Node3D:
-	# Papertrails-style 3D Origami Faceted Cardstock Tree (Zero 2D black-outline PNGs!)
-	var root := Node3D.new()
-	var trunk_mat := _paper_mat(Color("#7a5438"), leak)
-	var is_pine := tex_name.find("pine") != -1
-	var is_blossom := tex_name.find("blossom") != -1
-
-	if is_pine:
-		var trunk := MeshInstance3D.new()
-		trunk.mesh = _make_faceted_cone_mesh(height_m * 0.075, height_m * 0.045, height_m * 0.34, 6)
-		trunk.material_override = trunk_mat
-		trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		root.add_child(trunk)
-		var cols := [Color("#426448"), Color("#527854"), Color("#638b60"), Color("#759c6c")]
-		var tiers := [
-			[0.24, 0.44, 0.42],
-			[0.44, 0.36, 0.38],
-			[0.63, 0.27, 0.34],
-			[0.80, 0.17, 0.28],
-		]
-		for ti in range(tiers.size()):
-			var cone := MeshInstance3D.new()
-			cone.mesh = _make_faceted_cone_mesh(height_m * float(tiers[ti][1]), 0.0, height_m * float(tiers[ti][2]), 7, 0.12)
-			cone.material_override = _paper_mat(cols[ti], leak)
-			cone.position.y = height_m * float(tiers[ti][0])
-			cone.rotation.y = float(ti) * 0.52
-			cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			root.add_child(cone)
-	else:
-		var trunk := MeshInstance3D.new()
-		trunk.mesh = _make_faceted_cone_mesh(height_m * 0.085, height_m * 0.045, height_m * 0.56, 6)
-		trunk.material_override = trunk_mat
-		trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		root.add_child(trunk)
-
-		var palette: Array[Color]
-		if is_blossom:
-			palette = [Color("#de9b98"), Color("#e8b6a8"), Color("#f0dcd0"), Color("#d28a8c")]
-		else:
-			palette = [Color("#c96742"), Color("#d98b44"), Color("#dfa94c"), Color("#b85538")]
-
-		var puffs := [
-			[Vector3(0.0, height_m * 0.72, 0.0), Vector3(0.36, 0.30, 0.34), 11],
-			[Vector3(-height_m * 0.20, height_m * 0.62, height_m * 0.10), Vector3(0.26, 0.23, 0.25), 23],
-			[Vector3(height_m * 0.21, height_m * 0.64, -height_m * 0.08), Vector3(0.27, 0.22, 0.26), 37],
-			[Vector3(height_m * 0.04, height_m * 0.86, height_m * 0.06), Vector3(0.24, 0.20, 0.23), 51],
-		]
-		for pi in range(puffs.size()):
-			var pf := MeshInstance3D.new()
-			var sc: Vector3 = puffs[pi][1]
-			pf.mesh = _make_faceted_poly_mesh(height_m * sc.x, height_m * sc.y, height_m * sc.z, 7, 4, int(puffs[pi][2]))
-			pf.material_override = _paper_mat(palette[pi % palette.size()], leak)
-			pf.position = puffs[pi][0]
-			pf.rotation.y = float(pi) * 0.85
-			pf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			root.add_child(pf)
-
-	root.add_child(make_soft_contact_shadow(height_m * 0.34))
+	var tex := get_prop_tex(tex_name)
+	var root := PapercraftBuilder.build_slotted_cross(tex, height_m, leak)
+	root.rotation.y = deg_to_rad(24.0)
+	root.add_child(make_soft_contact_shadow(height_m * 0.36))
 	return root
 
 static func build_paper_cutout_prop(tex_name: String, width_m: float, height_m: float, leak: Color, lean_deg: float = 2.0) -> Node3D:
-	# Papertrails-style 3D Folded Cardstock Props (replaces 2D black-outline PNG cutouts!)
-	var root := Node3D.new()
-	if tex_name.find("bush") != -1:
-		var cols := [Color("#5f7e52"), Color("#739260"), Color("#86a26c"), Color("#527048")]
-		var puffs := [
-			[Vector3(0.0, height_m * 0.38, 0.0), Vector3(width_m * 0.34, height_m * 0.36, width_m * 0.28), 3],
-			[Vector3(-width_m * 0.26, height_m * 0.28, 0.06), Vector3(width_m * 0.24, height_m * 0.26, width_m * 0.22), 7],
-			[Vector3(width_m * 0.26, height_m * 0.30, -0.05), Vector3(width_m * 0.25, height_m * 0.27, width_m * 0.22), 13],
-			[Vector3(0.04, height_m * 0.26, width_m * 0.16), Vector3(width_m * 0.20, height_m * 0.22, width_m * 0.18), 19],
-		]
-		for i in range(puffs.size()):
-			var m := MeshInstance3D.new()
-			var s: Vector3 = puffs[i][1]
-			m.mesh = _make_faceted_poly_mesh(s.x, s.y, s.z, 6, 3, int(puffs[i][2]))
-			m.material_override = _paper_mat(cols[i], leak)
-			m.position = puffs[i][0]
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			root.add_child(m)
-		var fcols := [Color("#f0e4cc"), Color("#e08b6c"), Color("#e3b658")]
-		var fpos := [
-			Vector3(-width_m * 0.16, height_m * 0.56, 0.14),
-			Vector3(width_m * 0.12, height_m * 0.62, 0.10),
-			Vector3(width_m * 0.24, height_m * 0.44, 0.14),
-			Vector3(-width_m * 0.04, height_m * 0.46, 0.24),
-		]
-		for fi in range(fpos.size()):
-			var fl := MeshInstance3D.new()
-			fl.mesh = _make_faceted_poly_mesh(0.065, 0.055, 0.065, 5, 2, fi + 41)
-			fl.material_override = _paper_mat(fcols[fi % fcols.size()], leak)
-			fl.position = fpos[fi]
-			root.add_child(fl)
-	elif tex_name.find("rock") != -1:
-		var rcols := [Color("#9f9688"), Color("#8b8274"), Color("#b5ac9c")]
-		var rocks := [
-			[Vector3(0.0, height_m * 0.34, 0.0), Vector3(width_m * 0.36, height_m * 0.36, width_m * 0.30), 17],
-			[Vector3(-width_m * 0.26, height_m * 0.22, 0.12), Vector3(width_m * 0.22, height_m * 0.22, width_m * 0.20), 29],
-			[Vector3(width_m * 0.24, height_m * 0.24, -0.08), Vector3(width_m * 0.24, height_m * 0.24, width_m * 0.22), 43],
-		]
-		for ri in range(rocks.size()):
-			var rm := MeshInstance3D.new()
-			var s: Vector3 = rocks[ri][1]
-			rm.mesh = _make_faceted_poly_mesh(s.x, s.y, s.z, 6, 3, int(rocks[ri][2]))
-			rm.material_override = _paper_mat(rcols[ri], leak)
-			rm.position = rocks[ri][0]
-			rm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			root.add_child(rm)
-	elif tex_name.find("signpost") != -1:
-		var post_mat := _paper_mat(Color("#7a5538"), leak)
-		var post := MeshInstance3D.new()
-		post.mesh = make_uv_box_mesh(Vector3(0.08, height_m, 0.08))
-		post.material_override = post_mat
-		post.position.y = height_m * 0.5
-		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		root.add_child(post)
-		var boards := [
-			[height_m * 0.78, 0.12, Color("#d8a64c"), 0.08],
-			[height_m * 0.56, -0.10, Color("#c86b4a"), -0.14],
-		]
-		for bi in range(boards.size()):
-			var b := MeshInstance3D.new()
-			b.mesh = make_uv_box_mesh(Vector3(width_m * 0.78, 0.14, 0.045))
-			b.material_override = _paper_mat(boards[bi][2], leak)
-			b.position = Vector3(float(boards[bi][1]), float(boards[bi][0]), 0.04)
-			b.rotation.y = float(boards[bi][3])
-			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			root.add_child(b)
-	elif tex_name.find("fence") != -1:
-		var wood_mat := _paper_mat(Color("#b69066"), leak)
-		var rail_mat := _paper_mat(Color("#9e7952"), leak)
-		var pickets := 5
-		for pi in range(pickets):
-			var px := lerpf(-width_m * 0.44, width_m * 0.44, float(pi) / float(pickets - 1))
-			var pk := MeshInstance3D.new()
-			pk.mesh = make_uv_box_mesh(Vector3(0.09, height_m * 0.88, 0.045))
-			pk.material_override = wood_mat
-			pk.position = Vector3(px, height_m * 0.44, 0.0)
-			pk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			root.add_child(pk)
-		for ry: float in [height_m * 0.28, height_m * 0.64]:
-			var rl := MeshInstance3D.new()
-			rl.mesh = make_uv_box_mesh(Vector3(width_m * 0.96, 0.065, 0.035))
-			rl.material_override = rail_mat
-			rl.position = Vector3(0.0, ry, -0.025)
-			rl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			root.add_child(rl)
-	elif tex_name.find("paper_roll") != -1:
-		var rcols := [Color("#e4d8be"), Color("#c8a274"), Color("#789c94")]
-		var pos := [
-			Vector3(-0.18, 0.13, 0.0),
-			Vector3(0.18, 0.13, 0.0),
-			Vector3(0.0, 0.34, 0.0),
-		]
-		for ri in range(3):
-			var roll := MeshInstance3D.new()
-			roll.mesh = _make_faceted_cone_mesh(0.13, 0.13, width_m * 0.72, 8)
-			roll.material_override = _paper_mat(rcols[ri], leak)
-			roll.position = pos[ri] + Vector3(0.0, 0.0, -width_m * 0.36)
-			roll.rotation.x = PI * 0.5
-			roll.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			root.add_child(roll)
-	else:
-		var tex := get_prop_tex(tex_name)
-		var qm := QuadMesh.new()
-		qm.size = Vector2(width_m, height_m)
-		var mi := MeshInstance3D.new()
-		mi.mesh = qm
-		mi.material_override = PapercraftBuilder.make_card_shader_mat(tex, leak, Color.WHITE)
-		mi.position.y = height_m * 0.5
-		mi.rotation.x = deg_to_rad(lean_deg)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		root.add_child(mi)
+	var tex := get_prop_tex(tex_name)
+	var root := PapercraftBuilder.build_thick_cutout(tex, height_m, leak, 0.028)
+	var aspect := float(maxi(1, tex.get_width())) / float(maxi(1, tex.get_height()))
+	var natural_w := height_m * aspect
+	if natural_w > 0.01 and width_m > 0.01:
+		root.scale.x = clampf(width_m / natural_w, 0.78, 1.28)
+	root.rotation.x = deg_to_rad(lean_deg)
 	root.add_child(make_soft_contact_shadow(maxf(width_m, height_m) * 0.42))
 	return root
 
 static func build_nested_hills(scale_val: float, leak: Color) -> Node3D:
-	# Papertrails-style 3D Layered Folded Cardstock Hills (instead of flat 2D quads)
 	var root := Node3D.new()
-	var layers := [
-		[Color("#7b9468"), Vector3(2.2, 1.35, 0.75), Vector3(0.0, 0.0, -0.55), 11],
-		[Color("#95a66e"), Vector3(1.85, 0.98, 0.65), Vector3(-0.35, 0.0, -0.18), 23],
-		[Color("#bfa264"), Vector3(1.45, 0.68, 0.55), Vector3(0.42, 0.0, 0.14), 37],
+	var specs := [
+		["hill_sail_back.png", 1.95 * scale_val, -0.45 * scale_val],
+		["hill_sail_mid.png", 1.50 * scale_val, -0.22 * scale_val],
+		["hill_sail_front.png", 1.12 * scale_val, 0.0],
 	]
-	for sp in layers:
-		var m := MeshInstance3D.new()
-		var sz: Vector3 = sp[1]
-		m.mesh = _make_faceted_poly_mesh(sz.x * scale_val, sz.y * scale_val, sz.z * scale_val, 8, 4, int(sp[3]))
-		m.material_override = _paper_mat(sp[0], leak)
-		var p: Vector3 = sp[2]
-		m.position = Vector3(p.x * scale_val, sz.y * scale_val * 0.30, p.z * scale_val)
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		root.add_child(m)
+	for sp in specs:
+		var tex := get_prop_tex(str(sp[0]))
+		var card := PapercraftBuilder.build_thick_cutout(tex, float(sp[1]), leak, 0.032)
+		card.position.z = float(sp[2])
+		root.add_child(card)
 	return root
 
 static func build_paper_lantern_post(height: float, leak: Color, out_lamps: Array[OmniLight3D]) -> Node3D:

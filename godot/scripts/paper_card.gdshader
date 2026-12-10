@@ -63,9 +63,9 @@ void fragment() {
 
 	if (min_a < alpha_scissor) {
 		if (a_up < alpha_scissor || a_lt < alpha_scissor) {
-			col = mix(col, vec3(1.0, 0.902, 0.722), 0.58 * cut_edge_strength);
+			col = mix(col, vec3(0.99, 0.95, 0.86), 0.32 * cut_edge_strength);
 		} else {
-			col = mix(col, vec3(0.46, 0.34, 0.24), 0.42 * cut_edge_strength);
+			col = mix(col, vec3(0.92, 0.86, 0.74), 0.24 * cut_edge_strength);
 		}
 	}
 

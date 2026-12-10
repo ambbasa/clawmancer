@@ -176,22 +176,37 @@ func _build_workshop_backdrop() -> void:
 		village.add_child(tnode)
 		_register_flap(tnode, float(tr[2]), float(tr[3]))
 
-	# 6. Layered Cutout Props (Flowering Bushes, Rocks, Fences, Signposts, Paper Roll Stacks)
+	# 6. Cozy Paper Trails Village Cutout Props (3-layer thick standees)
 	var cutouts := [
-		["bush_flowers.png", Vector3(-4.7, 0.0, -0.5), 1.18, 0.74, 0.14],
-		["rock_cluster.png", Vector3(-4.2, 0.0, 1.1), 0.95, 0.60, -0.10],
-		["fence_picket.png", Vector3(-1.4, 0.0, -3.95), 1.35, 0.74, 0.02],
-		["signpost.png", Vector3(-0.2, 0.0, -3.95), 0.78, 0.92, 0.10],
-		["bush_flowers.png", Vector3(2.0, 0.0, -4.15), 1.12, 0.70, 0.06],
+		# North village & riverside cozy props
+		["paper_tent_stall.png", Vector3(-2.6, 0.0, -3.75), 1.42, 1.12, 0.14],
+		["wooden_barrel.png", Vector3(-4.0, 0.0, -3.65), 0.56, 0.62, 0.12],
+		["mushroom_cluster.png", Vector3(-3.3, 0.0, -4.15), 0.62, 0.54, 0.06],
+		["fence_picket.png", Vector3(-1.3, 0.0, -3.95), 1.35, 0.72, 0.02],
+		["signpost.png", Vector3(-0.1, 0.0, -3.90), 0.78, 0.92, 0.10],
+		["flower_patch.png", Vector3(0.9, 0.0, -4.10), 0.85, 0.58, -0.05],
+		["bush_flowers.png", Vector3(2.0, 0.0, -4.15), 1.15, 0.70, 0.06],
+		["wooden_barrel.png", Vector3(2.8, 0.0, -3.85), 0.54, 0.60, -0.08],
 		["bush_flowers.png", Vector3(4.2, 0.0, -3.95), 1.12, 0.68, -0.04],
+		["mushroom_cluster.png", Vector3(4.9, 0.0, -4.10), 0.58, 0.50, -0.10],
 		["paper_roll_stack.png", Vector3(5.6, 0.0, -3.95), 1.05, 0.66, 0.08],
 		["rock_cluster.png", Vector3(8.5, 0.0, -3.95), 0.92, 0.58, 0.06],
+		["flower_patch.png", Vector3(9.5, 0.0, -4.05), 0.86, 0.58, 0.10],
 		["bush_flowers.png", Vector3(10.5, 0.0, -3.85), 1.15, 0.70, -0.12],
+		["paper_tent_stall.png", Vector3(11.3, 0.0, -3.55), 1.36, 1.08, -0.22],
+		# West & East flank details
+		["bush_flowers.png", Vector3(-4.7, 0.0, -0.5), 1.18, 0.74, 0.14],
+		["rock_cluster.png", Vector3(-4.2, 0.0, 1.1), 0.95, 0.60, -0.10],
+		["mushroom_cluster.png", Vector3(-4.6, 0.0, 2.0), 0.62, 0.54, 0.16],
 		["fence_picket.png", Vector3(11.7, 0.0, 0.4), 1.25, 0.68, -0.45],
-		# Foreground macro blur edge props
+		["flower_patch.png", Vector3(11.5, 0.0, 1.5), 0.88, 0.60, -0.30],
+		# Foreground macro edge framing props
 		["bush_flowers.png", Vector3(-0.4, 0.0, 4.25), 1.32, 0.82, 0.05],
+		["flower_patch.png", Vector3(0.6, 0.0, 4.35), 0.92, 0.62, -0.06],
 		["signpost.png", Vector3(1.5, 0.0, 4.35), 0.88, 1.02, -0.12],
 		["bush_flowers.png", Vector3(3.6, 0.0, 4.45), 1.28, 0.80, 0.08],
+		["mushroom_cluster.png", Vector3(4.9, 0.0, 4.30), 0.66, 0.58, -0.08],
+		["wooden_barrel.png", Vector3(7.2, 0.0, 4.35), 0.60, 0.66, 0.08],
 		["rock_cluster.png", Vector3(8.2, 0.0, 4.25), 1.05, 0.66, -0.06],
 		["paper_roll_stack.png", Vector3(9.4, 0.0, 4.40), 1.10, 0.68, 0.12],
 	]
@@ -200,7 +215,7 @@ func _build_workshop_backdrop() -> void:
 		pnode.position = co[1]
 		pnode.rotation.y = float(co[4])
 		village.add_child(pnode)
-		_register_flap(pnode, float(co[3]), 0.010 if str(co[0]).begins_with("bush") else 0.0)
+		_register_flap(pnode, float(co[3]), 0.010 if str(co[0]).begins_with("bush") or str(co[0]).begins_with("flower") else 0.0)
 
 	# 7. Craft Crates & Warm Cottage Corner in Foreground
 	var crate_specs := [
