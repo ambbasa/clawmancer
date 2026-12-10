@@ -1,12 +1,12 @@
 shader_type canvas_item;
 
-// Official @papercraft Miniature Macro Tilt-Shift Bokeh + Storybook Film Grade (look.md §6-7)
+// Clean Neutral Miniature Macro Tilt-Shift Bokeh (ZERO yellow/orange cast!)
 uniform float focus_center : hint_range(0.0, 1.0) = 0.52;
-uniform float focus_band : hint_range(0.05, 0.5) = 0.34;
-uniform float max_blur_px : hint_range(0.0, 24.0) = 10.5;
-uniform float vignette_strength : hint_range(0.0, 0.5) = 0.045;
-uniform vec3 shadow_lift : source_color = vec3(0.227, 0.125, 0.047);
-uniform float grain_strength : hint_range(0.0, 0.08) = 0.008;
+uniform float focus_band : hint_range(0.05, 0.5) = 0.36;
+uniform float max_blur_px : hint_range(0.0, 24.0) = 9.0;
+uniform float vignette_strength : hint_range(0.0, 0.5) = 0.035;
+uniform vec3 shadow_lift : source_color = vec3(0.05, 0.045, 0.04);
+uniform float grain_strength : hint_range(0.0, 0.08) = 0.006;
 uniform float sharpen_strength : hint_range(0.0, 0.6) = 0.0;
 
 float hash12(vec2 p) {
@@ -19,15 +19,13 @@ void fragment() {
 	vec2 px = TEXTURE_PIXEL_SIZE;
 	float res_scale = clamp((1.0 / max(px.y, 0.0001)) / 1080.0, 0.60, 1.35);
 	float dist = abs(UV.y - focus_center);
-	// Asymmetric miniature macro lens (look.md §6)
-	float dir_boost = UV.y > focus_center ? 1.35 : 1.22;
+	float dir_boost = UV.y > focus_center ? 1.30 : 1.18;
 	float a = clamp((dist * dir_boost - focus_band * 0.5) / 0.28, 0.0, 1.0);
 	float blur_amt = a * a * (3.0 - 2.0 * a) * 0.35 + a * 0.65;
 	float r = blur_amt * max_blur_px * res_scale;
 
 	vec3 col;
 	if (r > 0.35) {
-		// 16-tap Vogel golden-angle disc bokeh
 		const float GOLDEN_ANGLE = 2.39996323;
 		float jitter = hash12(FRAGCOORD.xy) * 0.45;
 		vec3 c0 = texture(TEXTURE, UV).rgb;
@@ -49,27 +47,17 @@ void fragment() {
 		col = texture(TEXTURE, UV).rgb;
 	}
 
-	// Official @papercraft look.md §7 film grade (calm, never clips highlights):
-	col *= vec3(1.02, 0.99, 0.975);
-	float luma0 = dot(col, vec3(0.299, 0.587, 0.114));
-	col = mix(vec3(luma0), col, 0.96);
+	// Pure neutral white-balance with gentle miniature studio contrast (no yellow tint!)
+	col = (col - 0.48) * 1.04 + 0.48;
 
-	// Gentle contrast around 0.44 pivot
-	col = (col - 0.44) * 1.06 + 0.44;
-
-	// Hue-masked yellow-green pull toward muted paper green (keeps teal canal crisp)
-	float gm = smoothstep(0.10, 0.30, col.g - col.b) * smoothstep(-0.20, -0.05, col.g - col.r) * 0.22;
-	float gluma = dot(col, vec3(0.299, 0.587, 0.114));
-	col = mix(col, mix(vec3(gluma), col, 0.50) * vec3(0.97, 1.0, 1.03), gm);
-
-	// Warm umber shadow lift (#3a200c)
+	// Very subtle neutral shadow floor lift
 	float luma1 = dot(col, vec3(0.299, 0.587, 0.114));
-	col += shadow_lift * 0.030 * (1.0 - smoothstep(0.0, 0.45, luma1));
+	col += shadow_lift * 0.018 * (1.0 - smoothstep(0.0, 0.42, luma1));
 
-	// Soft warm vignette
-	vec2 vc = (UV - 0.5) * vec2(1.10, 1.0);
-	float vig = smoothstep(0.48, 0.98, length(vc));
-	col = mix(col, col * vec3(0.87, 0.81, 0.73), vig * vignette_strength * 2.0);
+	// Soft neutral studio vignette
+	vec2 vc = (UV - 0.5) * vec2(1.08, 1.0);
+	float vig = smoothstep(0.50, 0.98, length(vc));
+	col = mix(col, col * vec3(0.88, 0.87, 0.85), vig * vignette_strength * 2.0);
 
 	// Fine organic paper grain
 	if (grain_strength > 0.0005) {

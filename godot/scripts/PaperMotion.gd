@@ -3,15 +3,15 @@ extends RefCounted
 
 const MOOD_PRESETS: Dictionary = {
 	"day": {
-		"key": Color("#ffdcb2"),
-		"fill": Color("#f2dcc2"),
-		"leak": Color("#a0602c"),
-		"bg": Color("#d4d6c4"),
-		"ambient": Color("#fff0da"),
-		"lamp_energy": 0.16,
-		"lamp_color": Color("#ffc468"),
-		"floor_tint": Color(0.95, 0.94, 0.90, 1.0),
-		"shadow_lift": Vector3(0.227, 0.125, 0.047),
+		"key": Color("#fffcf8"),
+		"fill": Color("#eef2f8"),
+		"leak": Color("#7a7066"),
+		"bg": Color("#d8d3c8"),
+		"ambient": Color("#f4f2ee"),
+		"lamp_energy": 0.0,
+		"lamp_color": Color("#fff4dc"),
+		"floor_tint": Color(0.92, 0.91, 0.90, 1.0),
+		"shadow_lift": Vector3(0.05, 0.045, 0.04),
 	},
 	"golden_hour": {
 		"key": Color("#ffc890"),
@@ -79,7 +79,7 @@ static func get_mood_for_chapter(chapter_idx: int, wave_num: int = 1) -> Diction
 		4:
 			return MOOD_PRESETS["act4_hall"]
 		_:
-			return MOOD_PRESETS["golden_hour"] if wave_num >= 6 else MOOD_PRESETS["day"]
+			return MOOD_PRESETS["day"]
 
 static func get_mood_for_wave(wave_num: int) -> Dictionary:
 	if wave_num >= 10:

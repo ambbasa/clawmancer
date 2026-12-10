@@ -243,8 +243,8 @@ func _build_cabinet() -> void:
 		cabinet_visual.add_child(led)
 
 	var top_spot := SpotLight3D.new()
-	top_spot.light_color = Color("#fff3d6")
-	top_spot.light_energy = 3.2
+	top_spot.light_color = Color("#fffcf8")
+	top_spot.light_energy = 0.75
 	top_spot.spot_range = 6.2
 	top_spot.spot_angle = 52.0
 	top_spot.shadow_enabled = true

@@ -125,50 +125,49 @@ func _setup_world() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#d4d6c4")
+	e.background_color = Color("#d8d3c8")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#fff0da")
-	e.ambient_light_energy = 0.26
+	e.ambient_light_color = Color("#f4f2ee")
+	e.ambient_light_energy = 0.22
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.86
+	e.tonemap_exposure = 0.78
 	e.fog_enabled = false
 	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	e.fog_light_color = Color("#d4d6c4")
+	e.fog_light_color = Color("#d8d3c8")
 	e.fog_density = 0.0020
 	env.environment = e
 	_env = e
 	sub_vp.add_child(env)
 
-	# Official @papercraft Law 3: Low warm side-front key (#ffdcb2) throwing soft amber shadows
+	# Clean neutral soft studio daylight key (#fffcf8) throwing soft warm-grey paper shadows
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#ffdcb2")
-	key_light.light_energy = 0.72
+	key_light.light_color = Color("#fffcf8")
+	key_light.light_energy = 0.56
 	key_light.shadow_enabled = true
-	key_light.light_angular_distance = 1.8
-	key_light.shadow_blur = 1.8
+	key_light.light_angular_distance = 2.0
+	key_light.shadow_blur = 2.0
 	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	key_light.directional_shadow_max_distance = 26.0
 	key_light.directional_shadow_blend_splits = false
 	_key_light = key_light
 	sub_vp.add_child(key_light)
-	key_light.look_at_from_position(Vector3(-7.5, 11.2, 9.2), Vector3(4.2, 0.0, 0.0))
+	key_light.look_at_from_position(Vector3(-7.0, 10.5, 9.0), Vector3(4.2, 0.0, 0.0))
 
-	# Warm frontal-right fill (#f2dcc2, ~45% of key) so both +Z and +X hero faces stay bright & crisp
+	# Subtle cool-neutral fill (#eef2f8) for crisp paper folds with zero yellow cast
 	var fill_light := DirectionalLight3D.new()
-	fill_light.light_color = Color("#f2dcc2")
-	fill_light.light_energy = 0.26
+	fill_light.light_color = Color("#eef2f8")
+	fill_light.light_energy = 0.20
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
-	fill_light.look_at_from_position(Vector3(10.5, 6.2, 12.0), Vector3(4.2, 0.0, 0.0))
+	fill_light.look_at_from_position(Vector3(10.5, 6.0, 11.5), Vector3(4.2, 0.0, 0.0))
 
-
-	# Endless sunlit sage-parchment storybook page floor (Papertrails Law 6)
+	# Matte printed cobblestone courtyard floor (neutral tint, zero glare)
 	var table := MeshInstance3D.new()
 	var tm := PlaneMesh.new()
 	tm.size = Vector2(84.0, 64.0)
 	table.mesh = tm
-	_table_mat = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("workshop_floor_tile.png"), Vector2(16.0, 12.0), Color("#a0602c"), Color(0.95, 0.94, 0.90, 1.0))
+	_table_mat = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("workshop_floor_tile.png"), Vector2(18.0, 14.0), Color("#7a7066"), Color(0.92, 0.91, 0.90, 1.0))
 	table.material_override = _table_mat
 	table.position = Vector3(3.8, 0.0, 0.0)
 	sub_vp.add_child(table)
@@ -391,8 +390,8 @@ func _apply_saved_settings() -> void:
 func _apply_feel_mode(enabled: bool, show_toast: bool = true) -> void:
 	reduce_motion = enabled
 	if _ts_mat != null:
-		_ts_mat.set_shader_parameter("max_blur_px", 6.0 if enabled else 10.5)
-		_ts_mat.set_shader_parameter("grain_strength", 0.0 if enabled else 0.010)
+		_ts_mat.set_shader_parameter("max_blur_px", 5.5 if enabled else 9.0)
+		_ts_mat.set_shader_parameter("grain_strength", 0.0 if enabled else 0.006)
 	shake_strength = 0.25 if reduce_motion else 0.85
 	battle_board.reduce_flash = reduce_motion
 	if vp_container != null:

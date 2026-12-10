@@ -2,9 +2,9 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
-// Official @papercraft Day shadow leak (#a0602c warm amber)
-uniform vec3 leak_color : source_color = vec3(0.627, 0.376, 0.173);
-uniform float flow_speed = 0.14;
+// Neutral warm-grey studio paper shadow leak (#7a7066)
+uniform vec3 leak_color : source_color = vec3(0.478, 0.439, 0.400);
+uniform float flow_speed = 0.12;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(127.1, 311.7));
@@ -27,35 +27,29 @@ void fragment() {
 	vec2 uv = UV;
 	float t = TIME * flow_speed;
 
-	// Gentle meandering edge wobble so the paper river feels hand-cut, never ruler-straight
-	float shore_wobble = (vnoise(vec2(uv.x * 16.0, 1.7)) - 0.5) * 0.08;
+	float shore_wobble = (vnoise(vec2(uv.x * 14.0, 1.7)) - 0.5) * 0.05;
 	float dist_edge = min(uv.y + shore_wobble, 1.0 - uv.y - shore_wobble);
 
-	// Hand-painted turquoise-teal paper water (authored slightly bluer per look.md §9 so warm grade keeps it crisp teal)
-	vec3 tex = texture(albedo_tex, vec2(uv.x * 6.0 - t * 0.35, uv.y)).rgb;
-	vec3 deep_teal = vec3(0.14, 0.50, 0.56);
-	vec3 shallow_aqua = vec3(0.32, 0.66, 0.66);
-	vec3 col = mix(shallow_aqua, deep_teal, smoothstep(0.06, 0.36, dist_edge));
-	col = mix(col, tex, 0.28);
+	// Calm muted slate-teal printed paper canal matching concept image
+	vec3 tex = texture(albedo_tex, vec2(uv.x * 6.0 - t * 0.30, uv.y)).rgb;
+	vec3 deep_teal = vec3(0.24, 0.49, 0.53);
+	vec3 shallow_aqua = vec3(0.39, 0.61, 0.63);
+	vec3 col = mix(shallow_aqua, deep_teal, smoothstep(0.05, 0.34, dist_edge));
+	col = mix(col, tex, 0.18);
 
-	// Animated cream cut-paper ripple dashes
-	float r1 = vnoise(vec2(uv.x * 26.0 - t * 2.2, uv.y * 7.5 + sin(uv.x * 18.0 + t) * 0.25));
-	float r2 = vnoise(vec2(uv.x * 42.0 - t * 3.1 + 4.3, uv.y * 11.0));
-	float streak = smoothstep(0.66, 0.82, r1 * 0.65 + r2 * 0.35) * smoothstep(0.04, 0.16, dist_edge);
-	col = mix(col, vec3(0.90, 0.87, 0.78), streak * 0.48);
+	// Subtle matte paper ripple dashes
+	float r1 = vnoise(vec2(uv.x * 24.0 - t * 2.0, uv.y * 7.5 + sin(uv.x * 16.0 + t) * 0.22));
+	float r2 = vnoise(vec2(uv.x * 38.0 - t * 2.8 + 4.3, uv.y * 10.0));
+	float streak = smoothstep(0.68, 0.84, r1 * 0.65 + r2 * 0.35) * smoothstep(0.04, 0.16, dist_edge);
+	col = mix(col, vec3(0.84, 0.85, 0.82), streak * 0.36);
 
-	// Soft parchment shore border & thin darker waterline
-	float foam = smoothstep(0.13, 0.05, dist_edge) * smoothstep(0.0, 0.04, dist_edge);
-	col = mix(col, vec3(0.86, 0.81, 0.70), foam * 0.56);
+	// Crisp folded stone-paper canal curb edge
+	float curb = smoothstep(0.08, 0.02, dist_edge);
+	col = mix(col, vec3(0.56, 0.53, 0.48), curb * 0.72);
 
-	// Subtle matte paper tooth over the river so it stays storybook paper
-	float grain = vnoise(uv * vec2(90.0, 18.0));
-	col *= 1.0 + (grain - 0.5) * 0.05;
-
-	// Feather outer edge into the pale sage-parchment ground
-	if (dist_edge < 0.025) {
-		col = mix(vec3(0.72, 0.73, 0.65), col, clamp(dist_edge / 0.025, 0.0, 1.0));
-	}
+	// Subtle matte paper tooth
+	float grain = vnoise(uv * vec2(85.0, 18.0));
+	col *= 1.0 + (grain - 0.5) * 0.045;
 
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
@@ -65,7 +59,7 @@ void fragment() {
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
-	float front = clamp((nl + 0.30) / 1.30, 0.0, 1.0);
+	float front = clamp((nl + 0.28) / 1.28, 0.0, 1.0);
 	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
 	DIFFUSE_LIGHT += front * shadowed * LIGHT_COLOR * ALBEDO / PI;
 }

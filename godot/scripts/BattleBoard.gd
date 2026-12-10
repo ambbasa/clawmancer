@@ -28,7 +28,7 @@ const SCORCH_POOL_SIZE := 16
 
 var mat_mesh: MeshInstance3D
 var mat_material: ShaderMaterial
-var _current_leak: Color = Color("#a0602c")
+var _current_leak: Color = Color("#7a7066")
 var _arena_paper_mats: Array[ShaderMaterial] = []
 var _active_collapses: Array[Dictionary] = []
 var drop_preview_ring: MeshInstance3D
@@ -97,22 +97,22 @@ func _ready() -> void:
 	_init_tell_marker()
 
 func _build_cutting_mat_arena() -> void:
-	# Two-tier Layered Kraft Cardstock Board under 11.0m x 6.8m Storybook Arena Mat
+	# Clean Low Folded Kraft-Cardboard Arena Board (1-to-1 with concept image)
 	var sub_base := MeshInstance3D.new()
-	sub_base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.72, 0.12, 7.42))
-	sub_base.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#7c5c3e")), _current_leak, Color.WHITE)
-	sub_base.position = Vector3(5.30, 0.06, 0.0)
+	sub_base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.38, 0.14, 7.18))
+	sub_base.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#9e8363")), _current_leak, Color.WHITE)
+	sub_base.position = Vector3(5.30, 0.07, 0.0)
 	sub_base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(sub_base)
 
 	var base := MeshInstance3D.new()
-	base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.34, 0.14, 7.06))
-	base.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#b69066")), _current_leak, Color.WHITE)
-	base.position = Vector3(5.30, 0.17, 0.0)
+	base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.16, 0.12, 6.96))
+	base.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#b69b78")), _current_leak, Color.WHITE)
+	base.position = Vector3(5.30, 0.18, 0.0)
 	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(base)
 
-	# Deep Slate-Indigo Blueprint Arena Mat (AI-illustrated space-station.jpg craft!)
+	# Clean Matte Cream-Kraft Ruled Grid Arena Mat (no compass rose, zero glare)
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 8
 	sb.collision_mask = 0
@@ -127,38 +127,59 @@ func _build_cutting_mat_arena() -> void:
 	var mm := PlaneMesh.new()
 	mm.size = Vector2(11.0, 6.8)
 	mat_mesh.mesh = mm
-	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.92, 0.90, 0.85, 1.0))
+	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.95, 0.94, 0.92, 1.0))
 	mat_mesh.material_override = mat_material
 	mat_mesh.position.y = 0.024
 	sb.add_child(mat_mesh)
 	add_child(sb)
 
-	# Dashed Cream Deployment Zone Boundary Tape at X = 5.82 (Ally Deploy | Center Skirmish)
+	# Subtle Muted Warm-Taupe Deployment Divider Line at X = 5.82
 	var tape_mat := StandardMaterial3D.new()
-	tape_mat.albedo_color = Color(0.98, 0.93, 0.72, 0.75)
+	tape_mat.albedo_color = Color(0.58, 0.51, 0.43, 0.42)
 	tape_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	tape_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for dz_i: int in range(-6, 7):
 		var dash := MeshInstance3D.new()
 		var dm := BoxMesh.new()
-		dm.size = Vector3(0.06, 0.008, 0.34)
+		dm.size = Vector3(0.045, 0.006, 0.30)
 		dash.mesh = dm
 		dash.material_override = tape_mat
 		dash.position = Vector3(5.82, 0.266, float(dz_i) * 0.50)
 		dash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(dash)
 
-	# Left Workshop Cardstock Picket Fence Defense Line
-	for fz: float in [-2.25, -0.75, 0.75, 2.25]:
-		var fence := PapercraftStructures.build_paper_cutout_prop("fence_picket.png", 1.35, 0.62, _current_leak, 1.5)
-		fence.position = Vector3(-0.32, 0.26, fz)
-		fence.rotation.y = PI * 0.5
-		add_child(fence)
-
-	# Right Open-Frame Timber-Cardstock Workshop Archway (at X = 10.68)
-	var gate := PapercraftStructures.build_gantry_crane(6.4, 1.75, _current_leak)
-	gate.position = Vector3(10.68, 0.26, 0.0)
-	add_child(gate)
+	# Low Folded Kraft-Cardboard Lip Walls around all 4 sides with clean openings (matching concept image!)
+	var lip_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#ad916e")), _current_leak, Color.WHITE)
+	var lip_top_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#8c7254")), _current_leak, Color.WHITE)
+	var lip_segs := [
+		# North wall (with center-right gap leading to arched bridge)
+		[Vector3(2.15, 0.38, -3.44), Vector3(4.50, 0.28, 0.14)],
+		[Vector3(8.55, 0.38, -3.44), Vector3(4.40, 0.28, 0.14)],
+		# South wall (with clean center gap)
+		[Vector3(2.15, 0.38, 3.44), Vector3(4.50, 0.28, 0.14)],
+		[Vector3(8.55, 0.38, 3.44), Vector3(4.40, 0.28, 0.14)],
+		# West wall (framing claw machine at center)
+		[Vector3(-0.24, 0.38, -2.25), Vector3(0.14, 0.28, 2.30)],
+		[Vector3(-0.24, 0.38, 2.25), Vector3(0.14, 0.28, 2.30)],
+		# East wall (with clean center enemy entry gap)
+		[Vector3(10.84, 0.38, -2.35), Vector3(0.14, 0.28, 2.10)],
+		[Vector3(10.84, 0.38, 2.35), Vector3(0.14, 0.28, 2.10)],
+	]
+	for seg in lip_segs:
+		var w := MeshInstance3D.new()
+		var sz: Vector3 = seg[1]
+		w.mesh = PapercraftStructures.make_uv_box_mesh(sz)
+		w.material_override = lip_mat
+		w.position = seg[0]
+		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(w)
+		# Crisp folded-cardboard top crease bevel
+		var cap := MeshInstance3D.new()
+		cap.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(sz.x + 0.02, 0.03, sz.z + 0.02))
+		cap.material_override = lip_top_mat
+		cap.position = seg[0] + Vector3(0.0, sz.y * 0.5 + 0.012, 0.0)
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(cap)
 	PapercraftBuilder.collect_paper_mats(self, _arena_paper_mats)
 
 	# Boss Wave 10 Lane-Sweep Warning Strip (hidden until tell_t active)
@@ -221,7 +242,7 @@ func set_merge_preview(vis: bool, pos_xz: Vector2 = Vector2.ZERO) -> void:
 
 func highlight_tiles(active: bool) -> void:
 	if mat_material != null:
-		mat_material.set_shader_parameter("tint_color", Color(0.98, 0.97, 0.91, 1.0) if active else Color(0.92, 0.90, 0.85, 1.0))
+		mat_material.set_shader_parameter("tint_color", Color(1.0, 0.99, 0.96, 1.0) if active else Color(0.95, 0.94, 0.92, 1.0))
 
 func apply_mood(preset: Dictionary) -> void:
 	var leak: Color = preset.get("leak", Color("#8f5034"))

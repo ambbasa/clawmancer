@@ -4,10 +4,10 @@ render_mode diffuse_lambert, specular_disabled;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec2 uv_scale = vec2(1.0);
 uniform vec4 tint_color : source_color = vec4(1.0);
-// Official @papercraft Day shadow leak (#a0602c warm amber)
-uniform vec3 leak_color : source_color = vec3(0.627, 0.376, 0.173);
-uniform float wrap_amount : hint_range(0.0, 0.6) = 0.32;
-uniform float fibre_strength : hint_range(0.0, 0.25) = 0.075;
+// Neutral warm-grey studio paper shadow leak (#7a7066 — zero yellow/orange cast)
+uniform vec3 leak_color : source_color = vec3(0.478, 0.439, 0.400);
+uniform float wrap_amount : hint_range(0.0, 0.6) = 0.28;
+uniform float fibre_strength : hint_range(0.0, 0.25) = 0.055;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 
 float hash21(vec2 p) {
@@ -49,21 +49,21 @@ void fragment() {
 	float fy = paper_field(uv + vec2(0.0, 0.006));
 
 	tex *= 1.0 + (f0 - 0.5) * fibre_strength;
-	tex = mix(tex, vec3(1.0, 0.96, 0.88), flash_amount);
+	tex = mix(tex, vec3(1.0, 0.98, 0.95), flash_amount);
 
-	NORMAL = normalize(NORMAL + (TANGENT * (f0 - fx) + BINORMAL * (f0 - fy)) * (fibre_strength * 1.8));
+	NORMAL = normalize(NORMAL + (TANGENT * (f0 - fx) + BINORMAL * (f0 - fy)) * (fibre_strength * 1.6));
 	ALBEDO = tex;
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
-	EMISSION = vec3(1.0, 0.94, 0.84) * flash_amount * 0.52;
+	EMISSION = vec3(1.0, 0.98, 0.95) * flash_amount * 0.52;
 }
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float front = clamp((nl + wrap_amount) / (1.0 + wrap_amount), 0.0, 1.0);
-	float back = clamp((-nl + 0.14) / 1.14, 0.0, 1.0);
+	float back = clamp((-nl + 0.12) / 1.12, 0.0, 1.0);
 	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
-	vec3 trans = vec3(1.0, 0.69, 0.44) * back * 0.09 * shadowed;
+	vec3 trans = vec3(0.96, 0.94, 0.90) * back * 0.04 * shadowed;
 	DIFFUSE_LIGHT += (front * shadowed + trans) * LIGHT_COLOR * ALBEDO / PI;
 }

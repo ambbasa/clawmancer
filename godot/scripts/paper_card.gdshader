@@ -4,11 +4,11 @@ render_mode diffuse_lambert, specular_disabled, cull_disabled;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
 uniform vec4 uv_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform vec4 tint_color : source_color = vec4(1.0);
-// Official @papercraft Day shadow leak (#a0602c warm amber)
-uniform vec3 leak_color : source_color = vec3(0.627, 0.376, 0.173);
-uniform float wrap_amount : hint_range(0.0, 0.6) = 0.32;
+// Neutral warm-grey studio paper shadow leak (#7a7066 — zero yellow/orange cast)
+uniform vec3 leak_color : source_color = vec3(0.478, 0.439, 0.400);
+uniform float wrap_amount : hint_range(0.0, 0.6) = 0.28;
 uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.45;
-uniform float fibre_strength : hint_range(0.0, 0.25) = 0.048;
+uniform float fibre_strength : hint_range(0.0, 0.25) = 0.042;
 uniform float cut_edge_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 back_glow : source_color = vec3(0.0);
@@ -64,25 +64,25 @@ void fragment() {
 		float a_up = texture(albedo_tex, clamp(sample_uv + vec2(0.0, -px.y), uv_rect.xy, uv_rect.xy + uv_rect.zw)).a;
 		float a_lt = texture(albedo_tex, clamp(sample_uv + vec2(-px.x, 0.0), uv_rect.xy, uv_rect.xy + uv_rect.zw)).a;
 		if (a_up < alpha_scissor || a_lt < alpha_scissor) {
-			col = mix(col, vec3(0.98, 0.93, 0.82), 0.22 * cut_edge_strength);
+			col = mix(col, vec3(0.95, 0.93, 0.89), 0.20 * cut_edge_strength);
 		}
 	}
 
-	col = mix(col, vec3(1.0, 0.96, 0.88), flash_amount);
+	col = mix(col, vec3(1.0, 0.98, 0.95), flash_amount);
 
 	NORMAL = normalize(NORMAL + (TANGENT * (f0 - fx) + BINORMAL * (f0 - fy)) * (fibre_strength * 2.0));
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
-	EMISSION = back_glow * 0.35 + vec3(1.0, 0.94, 0.84) * flash_amount * 0.55;
+	EMISSION = back_glow * 0.35 + vec3(1.0, 0.98, 0.95) * flash_amount * 0.55;
 }
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float front = clamp((nl + wrap_amount) / (1.0 + wrap_amount), 0.0, 1.0);
-	float back = clamp((-nl + 0.16) / 1.16, 0.0, 1.0);
+	float back = clamp((-nl + 0.14) / 1.14, 0.0, 1.0);
 	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
-	// Warm golden paper translucency (#ffb070)
-	DIFFUSE_LIGHT += (front * shadowed + back * 0.14 * vec3(1.0, 0.69, 0.44) * shadowed) * LIGHT_COLOR * ALBEDO / PI;
+	// Subtle neutral-cream paper bounce (no orange/yellow shift)
+	DIFFUSE_LIGHT += (front * shadowed + back * 0.06 * vec3(0.96, 0.94, 0.90) * shadowed) * LIGHT_COLOR * ALBEDO / PI;
 }

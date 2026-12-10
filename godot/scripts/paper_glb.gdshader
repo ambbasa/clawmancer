@@ -3,11 +3,11 @@ render_mode diffuse_lambert, specular_disabled, cull_disabled;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec4 tint_color : source_color = vec4(1.0);
-// Official @papercraft Day shadow leak (#a0602c warm amber)
-uniform vec3 leak_color : source_color = vec3(0.627, 0.376, 0.173);
-uniform float wrap_amount : hint_range(0.0, 0.6) = 0.42;
-uniform float fibre_strength : hint_range(0.0, 0.25) = 0.045;
-uniform float rim_strength : hint_range(0.0, 1.0) = 0.14;
+// Neutral warm-grey studio paper shadow leak (#7a7066 — zero yellow/orange cast)
+uniform vec3 leak_color : source_color = vec3(0.478, 0.439, 0.400);
+uniform float wrap_amount : hint_range(0.0, 0.6) = 0.36;
+uniform float fibre_strength : hint_range(0.0, 0.25) = 0.040;
+uniform float rim_strength : hint_range(0.0, 1.0) = 0.10;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 
 float hash21(vec2 p) {
@@ -38,9 +38,9 @@ float paper_field(vec2 uv) {
 
 void fragment() {
 	vec3 raw_tex = texture(albedo_tex, UV).rgb;
-	// Gentle cardstock lift for dark baked GLB hero textures (never clips white)
-	vec3 lifted = pow(max(raw_tex, vec3(0.002)), vec3(0.82)) * 1.08;
-	vec3 tex = clamp(lifted, vec3(0.0), vec3(0.96)) * tint_color.rgb;
+	// Mild cardstock readability lift for dark GLB parts without blowing out cream/stone surfaces
+	vec3 lifted = pow(max(raw_tex, vec3(0.002)), vec3(0.92)) * 1.01;
+	vec3 tex = clamp(lifted, vec3(0.0), vec3(0.90)) * tint_color.rgb;
 
 	float f0 = paper_field(UV);
 	float fx = paper_field(UV + vec2(0.007, 0.0));
@@ -48,28 +48,27 @@ void fragment() {
 
 	tex *= 1.0 + (f0 - 0.5) * fibre_strength;
 
-	// Subtle warm cream cardstock edge rim so folded 3D silhouettes pop cleanly
+	// Subtle neutral paper edge highlight so folded 3D silhouettes stay crisp
 	float ndv = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
 	float rim = pow(1.0 - ndv, 2.8) * rim_strength;
-	tex = mix(tex, vec3(0.98, 0.91, 0.78), rim * 0.40);
+	tex = mix(tex, vec3(0.95, 0.93, 0.89), rim * 0.32);
 
-	tex = mix(tex, vec3(1.0, 0.96, 0.88), flash_amount);
+	tex = mix(tex, vec3(1.0, 0.98, 0.95), flash_amount);
 
-	NORMAL = normalize(NORMAL + (TANGENT * (f0 - fx) + BINORMAL * (f0 - fy)) * (fibre_strength * 1.6));
+	NORMAL = normalize(NORMAL + (TANGENT * (f0 - fx) + BINORMAL * (f0 - fy)) * (fibre_strength * 1.5));
 	ALBEDO = tex;
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
-	EMISSION = vec3(1.0, 0.94, 0.84) * flash_amount * 0.52;
+	EMISSION = vec3(1.0, 0.98, 0.95) * flash_amount * 0.52;
 }
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float front = clamp((nl + wrap_amount) / (1.0 + wrap_amount), 0.0, 1.0);
-	float back = clamp((-nl + 0.16) / 1.16, 0.0, 1.0);
-	// Soften self-shadowing on miniature 3D units so limbs never turn muddy brown
-	float soft_att = mix(0.35, 1.0, ATTENUATION);
+	float back = clamp((-nl + 0.14) / 1.14, 0.0, 1.0);
+	float soft_att = mix(0.32, 1.0, ATTENUATION);
 	vec3 shadowed = mix(leak_color, vec3(1.0), soft_att);
-	vec3 trans = vec3(1.0, 0.69, 0.44) * back * 0.12 * shadowed;
+	vec3 trans = vec3(0.96, 0.94, 0.90) * back * 0.05 * shadowed;
 	DIFFUSE_LIGHT += (front * shadowed + trans) * LIGHT_COLOR * ALBEDO / PI;
 }
