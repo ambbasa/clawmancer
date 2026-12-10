@@ -122,7 +122,11 @@ static func build_actor(_tex: Texture2D, scale_val: float, star_tier: int, unit_
 
 static var _glb_part_cache: Dictionary = {}
 
-static func _spawn_glb_part(pack_dir: String, part_name: String, scale_val: float) -> Node3D:
+static func _has_glb_part(pack_dir: String, part_name: String) -> bool:
+	var path := "res://assets/pc_v2/parts3d/%s/%s.glb" % [pack_dir, part_name]
+	return _glb_part_cache.has(path) or ResourceLoader.exists(path)
+
+static func _spawn_glb_part(pack_dir: String, part_name: String, scale_val: float, mirror_x: bool = false) -> Node3D:
 	var path := "res://assets/pc_v2/parts3d/%s/%s.glb" % [pack_dir, part_name]
 	var scene: PackedScene = null
 	if _glb_part_cache.has(path):
@@ -135,80 +139,152 @@ static func _spawn_glb_part(pack_dir: String, part_name: String, scale_val: floa
 	var inst := scene.instantiate() as Node3D
 	if inst == null:
 		return Node3D.new()
-	inst.scale = Vector3.ONE * scale_val
-	_configure_glb_shadows(inst)
+	inst.scale = Vector3(-scale_val if mirror_x else scale_val, scale_val, scale_val)
+	_configure_glb_node(inst, mirror_x)
 	return inst
 
-static func _configure_glb_shadows(node: Node) -> void:
+static func _configure_glb_node(node: Node, disable_cull: bool = false) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if disable_cull and mi.mesh != null:
+			for si in range(mi.mesh.get_surface_count()):
+				var mat := mi.get_active_material(si)
+				if mat is BaseMaterial3D:
+					var dup := mat.duplicate() as BaseMaterial3D
+					dup.cull_mode = BaseMaterial3D.CULL_DISABLED
+					mi.set_surface_override_material(si, dup)
 	for c in node.get_children():
-		_configure_glb_shadows(c)
+		_configure_glb_node(c, disable_cull)
 
-static func _build_glb_8part_hero(hinge: Node3D, pack_dir: String, family: String, star_tier: int, leak: Color) -> void:
+static func _build_glb_8part_hero(hinge: Node3D, pack_dir: String, family: String, star_tier: int, _leak: Color) -> void:
 	var model_root := Node3D.new()
 	model_root.name = "ModelRoot"
 	model_root.rotation.y = 0.52
 	hinge.add_child(model_root)
 
+	var has_mount := _has_glb_part(pack_dir, "mount")
+	var y_off := 0.28 if has_mount else 0.0
+	if has_mount:
+		var mount_inst := _spawn_glb_part(pack_dir, "mount", 0.66)
+		mount_inst.position = Vector3(0.0, 0.0, 0.0)
+		model_root.add_child(mount_inst)
+
+	# Legs (GLB origin is bottom Y=0..1, shift -scale so hip pivot is at top)
 	var leg_l := Node3D.new()
 	leg_l.name = "LegL"
-	leg_l.position = Vector3(-0.085, 0.34, 0.0)
-	leg_l.add_child(_spawn_glb_part(pack_dir, "leg_l", 0.36))
+	leg_l.position = Vector3(-0.085, 0.36 + y_off, 0.0)
+	var ll_inst := _spawn_glb_part(pack_dir, "leg", 0.36, false)
+	ll_inst.position.y = -0.36
+	leg_l.add_child(ll_inst)
 	model_root.add_child(leg_l)
 
 	var leg_r := Node3D.new()
 	leg_r.name = "LegR"
-	leg_r.position = Vector3(0.085, 0.34, 0.0)
-	leg_r.add_child(_spawn_glb_part(pack_dir, "leg_r", 0.36))
+	leg_r.position = Vector3(0.085, 0.36 + y_off, 0.0)
+	var lr_inst := _spawn_glb_part(pack_dir, "leg", 0.36, true)
+	lr_inst.position.y = -0.36
+	leg_r.add_child(lr_inst)
 	model_root.add_child(leg_r)
 
+	# Torso (bottom at waist Y=0.33)
 	var torso := Node3D.new()
 	torso.name = "Torso"
-	torso.position = Vector3(0.0, 0.45, 0.0)
-	torso.add_child(_spawn_glb_part(pack_dir, "torso", 0.42))
-	if star_tier >= 3:
-		var gold_tex := PapercraftStructures.get_net_tex("prop_gold_foil.png")
-		var gw := Node3D.new()
-		gw.name = "GoldWings"
-		gw.position = Vector3(0.0, 0.10, -0.18)
-		var wing_mesh := PapercraftStructures.make_origami_wing_mesh(0.54, 0.44, 3)
-		for side: float in [-1.0, 1.0]:
-			var wm := _make_mesh_node(wing_mesh, gold_tex, leak)
-			wm.position = Vector3(side * 0.12, 0.06, 0.0)
-			wm.scale.x = side
-			wm.rotation.y = side * -0.24
-			gw.add_child(wm)
-		torso.add_child(gw)
+	torso.position = Vector3(0.0, 0.33 + y_off, 0.0)
+	var torso_inst := _spawn_glb_part(pack_dir, "torso", 0.42)
+	torso.add_child(torso_inst)
+
+	# Back-mounted 6th parts (wings, cape, jetpack, or backpack/wings stored in shield)
+	if _has_glb_part(pack_dir, "wings"):
+		var wings_inst := _spawn_glb_part(pack_dir, "wings", 0.50)
+		wings_inst.position = Vector3(0.0, 0.06, -0.17)
+		torso.add_child(wings_inst)
+	elif _has_glb_part(pack_dir, "cape"):
+		var cape_inst := _spawn_glb_part(pack_dir, "cape", 0.52)
+		cape_inst.position = Vector3(0.0, -0.08, -0.16)
+		torso.add_child(cape_inst)
+	elif _has_glb_part(pack_dir, "jetpack"):
+		var jp_inst := _spawn_glb_part(pack_dir, "jetpack", 0.42)
+		jp_inst.position = Vector3(0.0, 0.06, -0.17)
+		torso.add_child(jp_inst)
+
+	# Accessories mounted on torso / neck / waist / companion
+	if _has_glb_part(pack_dir, "accessory"):
+		if pack_dir == "assassin" or pack_dir == "phantom_blade":
+			var scarf := _spawn_glb_part(pack_dir, "accessory", 0.28)
+			scarf.position = Vector3(0.0, 0.32, -0.02)
+			torso.add_child(scarf)
+		elif pack_dir == "blood_warlord":
+			var belt := _spawn_glb_part(pack_dir, "accessory", 0.22)
+			belt.position = Vector3(0.0, 0.04, 0.04)
+			torso.add_child(belt)
+		elif pack_dir == "necro_lord":
+			var bat := _spawn_glb_part(pack_dir, "accessory", 0.32)
+			bat.position = Vector3(-0.34, 0.42, -0.05)
+			torso.add_child(bat)
+		elif pack_dir != "chrono_knight":
+			var halo := _spawn_glb_part(pack_dir, "accessory", 0.50)
+			halo.position = Vector3(0.0, 0.18, -0.18)
+			torso.add_child(halo)
+
 	model_root.add_child(torso)
 
+	# Head (neck pivot at Y=0.71)
 	var head := Node3D.new()
 	head.name = "HeadPivot"
-	head.position = Vector3(0.0, 0.62, 0.01)
-	head.add_child(_spawn_glb_part(pack_dir, "head", 0.46))
+	head.position = Vector3(0.0, 0.71 + y_off, 0.01)
+	var head_inst := _spawn_glb_part(pack_dir, "head", 0.46)
+	head_inst.position.y = -0.02
+	head.add_child(head_inst)
 	model_root.add_child(head)
 
+	# Left Arm + Shield / Offhand
 	var arm_l := Node3D.new()
 	arm_l.name = "ArmL"
-	arm_l.position = Vector3(-0.20, 0.59, 0.01)
+	arm_l.position = Vector3(-0.20, 0.68 + y_off, 0.01)
 	arm_l.rotation.z = -0.18
-	arm_l.add_child(_spawn_glb_part(pack_dir, "arm_l", 0.34))
-	var shield := _spawn_glb_part(pack_dir, "shield", 0.40)
-	shield.position = Vector3(-0.06, -0.18, 0.11)
-	shield.rotation = Vector3(0.07, -0.42, 0.06)
-	arm_l.add_child(shield)
+	var al_inst := _spawn_glb_part(pack_dir, "arm", 0.35, false)
+	al_inst.position.y = -0.33
+	arm_l.add_child(al_inst)
+	if _has_glb_part(pack_dir, "shield"):
+		if pack_dir == "archer" or pack_dir == "marksman" or pack_dir == "dragoon":
+			var back_item := _spawn_glb_part(pack_dir, "shield", 0.44)
+			back_item.position = Vector3(0.0, 0.08, -0.17)
+			torso.add_child(back_item)
+		elif pack_dir == "trapper":
+			var crane := _spawn_glb_part(pack_dir, "shield", 0.32)
+			crane.position = Vector3(-0.34, 0.42, -0.04)
+			torso.add_child(crane)
+		else:
+			var shield := _spawn_glb_part(pack_dir, "shield", 0.40)
+			shield.position = Vector3(-0.06, -0.36, 0.11)
+			shield.rotation = Vector3(0.07, -0.42, 0.06)
+			arm_l.add_child(shield)
+	elif _has_glb_part(pack_dir, "offhand"):
+		var offhand := _spawn_glb_part(pack_dir, "offhand", 0.42)
+		offhand.position = Vector3(-0.05, -0.38, 0.10)
+		offhand.rotation = Vector3(0.25, -0.25, 0.10)
+		arm_l.add_child(offhand)
 	model_root.add_child(arm_l)
 
+	# Right Arm + Weapon
 	var arm_r := Node3D.new()
 	arm_r.name = "ArmR"
-	arm_r.position = Vector3(0.20, 0.59, 0.01)
+	arm_r.position = Vector3(0.20, 0.68 + y_off, 0.01)
 	arm_r.rotation.z = 0.18
-	arm_r.add_child(_spawn_glb_part(pack_dir, "arm_r", 0.34))
-	var weapon := _spawn_glb_part(pack_dir, "weapon", 0.50)
-	weapon.position = Vector3(0.03, -0.24, 0.09)
-	weapon.rotation = Vector3(0.75, 0.15, -0.15)
-	arm_r.add_child(weapon)
+	var ar_inst := _spawn_glb_part(pack_dir, "arm", 0.35, true)
+	ar_inst.position.y = -0.33
+	arm_r.add_child(ar_inst)
+	if _has_glb_part(pack_dir, "weapon"):
+		var weapon := _spawn_glb_part(pack_dir, "weapon", 0.50)
+		weapon.position = Vector3(0.03, -0.32, 0.10)
+		weapon.rotation = Vector3(0.75, 0.15, -0.15)
+		arm_r.add_child(weapon)
+	elif pack_dir == "chrono_knight" and _has_glb_part(pack_dir, "accessory"):
+		var ck_wpn := _spawn_glb_part(pack_dir, "accessory", 0.48)
+		ck_wpn.position = Vector3(0.03, -0.32, 0.10)
+		ck_wpn.rotation = Vector3(0.75, 0.15, -0.15)
+		arm_r.add_child(ck_wpn)
 	model_root.add_child(arm_r)
 
 	hinge.set_meta("is_volumetric", true)
@@ -228,8 +304,11 @@ static func _build_hero_origami(hinge: Node3D, unit_id: String, tier3_id: String
 	if family == "":
 		family = "warrior"
 	var visual_id := tier3_id if (star_tier >= 3 and tier3_id != "") else unit_id
-	if (unit_id == "warrior" or visual_id == "seraph_guard") and ResourceLoader.exists("res://assets/pc_v2/parts3d/seraph_guard/head.glb"):
-		_build_glb_8part_hero(hinge, "seraph_guard", family, star_tier, leak)
+	if _has_glb_part(visual_id, "head"):
+		_build_glb_8part_hero(hinge, visual_id, family, star_tier, leak)
+		return
+	elif _has_glb_part(unit_id, "head"):
+		_build_glb_8part_hero(hinge, unit_id, family, star_tier, leak)
 		return
 	var head_tex := _net_or_fallback(visual_id, "head", family, unit_id)
 	var torso_tex := _net_or_fallback(visual_id, "torso", family, unit_id)
