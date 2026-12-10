@@ -140,9 +140,10 @@ func _setup_world() -> void:
 	key_light.light_energy = 1.05
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 1.5
-	key_light.shadow_blur = 1.5
-	key_light.directional_shadow_max_distance = 30.0
-	key_light.directional_shadow_blend_splits = true
+	key_light.shadow_blur = 1.2
+	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	key_light.directional_shadow_max_distance = 22.0
+	key_light.directional_shadow_blend_splits = false
 	_key_light = key_light
 	sub_vp.add_child(key_light)
 	key_light.look_at_from_position(Vector3(-7.5, 9.5, 6.2), Vector3(3.5, 0.0, 0.0))
@@ -156,14 +157,6 @@ func _setup_world() -> void:
 	sub_vp.add_child(fill_light)
 	fill_light.look_at_from_position(Vector3(3.5, 5.0, 10.0), Vector3(3.5, 0.0, 0.0))
 
-	# Soft warm lamp pool inside the claw cabinet
-	var cab_lamp := OmniLight3D.new()
-	cab_lamp.light_color = Color("#ffd89e")
-	cab_lamp.light_energy = 0.0
-	cab_lamp.omni_range = 4.6
-	cab_lamp.omni_attenuation = 1.5
-	cab_lamp.position = Vector3(BIN_CX, 3.35, 0.25)
-	sub_vp.add_child(cab_lamp)
 
 	# Endless sunlit sage-parchment storybook page floor (Papertrails Law 6)
 	var table := MeshInstance3D.new()
@@ -493,6 +486,7 @@ func _apply_wave_mood(wave_num: int) -> void:
 
 func _start_claw_phase(save_now: bool = true) -> void:
 	phase = "claw"
+	Engine.physics_ticks_per_second = 120
 	_apply_wave_mood(wave)
 	if relics.has("piggy") and wave > 1:
 		coins += 15
@@ -512,6 +506,7 @@ func _start_claw_phase(save_now: bool = true) -> void:
 
 func _start_emergency_claw() -> void:
 	phase = "emergency_claw"
+	Engine.physics_ticks_per_second = 120
 	aim_timer = 15.0
 	overtime_active = false
 	tilt_lock_timer = 0.0
@@ -660,6 +655,7 @@ func _finish_claw_phase() -> void:
 		_refresh_hud()
 		return
 	phase = "deploy"
+	Engine.physics_ticks_per_second = 60
 	battle_pan = Vector2.ZERO
 	PapercraftActor.preload_units_from_dicts(bench_units, battle_board.board_units)
 	battle_board.preview_wave(wave)
@@ -683,6 +679,7 @@ func _start_battle_phase() -> void:
 		hud.show_caption("진열대에 영웅을 최소 1기 배치하세요!")
 		return
 	phase = "battle"
+	Engine.physics_ticks_per_second = 60
 	PapercraftActor.preload_units_from_dicts(bench_units, battle_board.board_units)
 	selected_bench_uid = -1; selected_junk_idx = -1; dragging_unit_uid = -1; battle_board.set_drop_preview(false)
 	battle_board.highlight_tiles(false)
@@ -851,6 +848,7 @@ func _on_item_equip_pressed(item_idx: int) -> void:
 
 func _open_shop(regenerate: bool = true) -> void:
 	phase = "shop"
+	Engine.physics_ticks_per_second = 60
 	if regenerate:
 		var kept: Array[Dictionary] = []
 		for fo: Dictionary in frozen_offers:
