@@ -43,7 +43,7 @@ from pathlib import Path
 import fast_simplification
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import binary_erosion, distance_transform_edt
+from scipy.ndimage import binary_erosion, distance_transform_edt, label
 import trimesh
 import xatlas
 
@@ -98,37 +98,45 @@ WEB_LITE_TEX_SIZE = {
 # =============================================================================
 # 1. 2D Sheet Slicing & Background Removal
 # =============================================================================
-def remove_white_bg_floodfill(im_rgb: Image.Image, thresh: int = 238) -> Image.Image:
-    """Flood-fill near-white background from borders so light cardstock interior is preserved."""
-    arr = np.asarray(im_rgb.convert("RGB"))
-    h, w, _ = arr.shape
-    is_white = (arr[:, :, 0] >= thresh) & (arr[:, :, 1] >= thresh) & (arr[:, :, 2] >= thresh)
-    bg = np.zeros((h, w), dtype=bool)
-    q = deque()
-    for x in range(w):
-        if is_white[0, x]:
-            bg[0, x] = True
-            q.append((0, x))
-        if is_white[h - 1, x]:
-            bg[h - 1, x] = True
-            q.append((h - 1, x))
-    for y in range(h):
-        if is_white[y, 0] and not bg[y, 0]:
-            bg[y, 0] = True
-            q.append((y, 0))
-        if is_white[y, w - 1] and not bg[y, w - 1]:
-            bg[y, w - 1] = True
-            q.append((y, w - 1))
-    while q:
-        cy, cx = q.popleft()
-        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            ny, nx = cy + dy, cx + dx
-            if 0 <= ny < h and 0 <= nx < w and not bg[ny, nx] and is_white[ny, nx]:
-                bg[ny, nx] = True
-                q.append((ny, nx))
+def remove_white_bg_floodfill(
+    im_rgb: Image.Image,
+    thresh: int = 238,
+    hole_thresh: int = 254,
+    min_hole_area: int = 80,
+) -> Image.Image:
+    """Flood-fill near-white background from borders so light cardstock interior is preserved.
 
-    # Also knock out enclosed pure-white holes (armholes, shield handles)
-    bright_hole = (arr[:, :, 0] >= 248) & (arr[:, :, 1] >= 248) & (arr[:, :, 2] >= 248)
+    Enclosed pure-white cutouts (armholes, bowstrings, shield handles) are punched out ONLY
+    when a connected >=hole_thresh component is at least min_hole_area pixels, preventing
+    small bright white-armor facets from getting alpha=0 holes and dark erosion smears.
+    """
+    arr = np.asarray(im_rgb.convert("RGB"))
+    is_white = (arr[:, :, 0] >= thresh) & (arr[:, :, 1] >= thresh) & (arr[:, :, 2] >= thresh)
+    labeled_bg, _ = label(is_white)
+    border_labels = np.unique(
+        np.concatenate(
+            [labeled_bg[0, :], labeled_bg[-1, :], labeled_bg[:, 0], labeled_bg[:, -1]]
+        )
+    )
+    border_labels = border_labels[border_labels != 0]
+    bg = np.isin(labeled_bg, border_labels)
+
+    # Knock out only genuine enclosed pure-white cutouts (armholes, handles, bowstrings)
+    pure_white_interior = (
+        (~bg)
+        & (arr[:, :, 0] >= hole_thresh)
+        & (arr[:, :, 1] >= hole_thresh)
+        & (arr[:, :, 2] >= hole_thresh)
+    )
+    bright_hole = np.zeros(bg.shape, dtype=bool)
+    if pure_white_interior.any():
+        labeled_holes, num_holes = label(pure_white_interior)
+        if num_holes > 0:
+            counts = np.bincount(labeled_holes.ravel())
+            keep_ids = np.flatnonzero(counts[1:] >= min_hole_area) + 1
+            if keep_ids.size > 0:
+                bright_hole = np.isin(labeled_holes, keep_ids)
+
     alpha = np.where(bg | bright_hole, 0, 255).astype(np.uint8)
     return Image.fromarray(np.dstack([arr, alpha]), mode="RGBA")
 
