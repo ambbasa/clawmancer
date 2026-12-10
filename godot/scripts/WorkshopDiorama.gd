@@ -84,9 +84,42 @@ func _build_workshop_backdrop() -> void:
 			Vector2(6.0, 1.0),
 			_current_leak
 		)
-	river.position = Vector3(4.0, 0.014, -4.95)
+	river.position = Vector3(4.0, 0.016, -4.95)
 	river.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	village.add_child(river)
+
+	# 1b. Papertrails Layered Cardstock Terrain Terraces & Stepped Riverbanks
+	var terrace_specs := [
+		# North village elevated cardstock meadow layers
+		[Vector3(-4.8, 0.0, -5.8), 4.4, 2.2, 0.08, Color("#859b6d"), 11],
+		[Vector3(1.2, 0.0, -6.7), 5.2, 2.4, 0.09, Color("#92a674"), 23],
+		[Vector3(9.8, 0.0, -6.5), 5.4, 2.5, 0.08, Color("#859b6d"), 37],
+		[Vector3(4.6, 0.0, -8.2), 6.8, 2.6, 0.16, Color("#789062"), 53],
+		# South foreground layered meadow pads
+		[Vector3(-3.6, 0.0, 4.9), 4.2, 2.0, 0.07, Color("#889e6f"), 61],
+		[Vector3(2.8, 0.0, 5.1), 4.6, 1.9, 0.06, Color("#96aa78"), 73],
+		[Vector3(9.6, 0.0, 4.8), 4.4, 2.1, 0.07, Color("#859b6d"), 89],
+		# West & East flank cardstock islands
+		[Vector3(-5.6, 0.0, 0.3), 2.8, 3.6, 0.06, Color("#8da272"), 97],
+		[Vector3(12.6, 0.0, 0.5), 2.9, 3.8, 0.06, Color("#8da272"), 109],
+	]
+	for ts in terrace_specs:
+		var tm := MeshInstance3D.new()
+		tm.mesh = PapercraftStructures.make_layered_terrace_mesh(float(ts[1]), float(ts[2]), float(ts[3]), 14, 0.10, int(ts[5]))
+		tm.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(ts[4]), _current_leak, Color.WHITE)
+		tm.position = ts[0]
+		tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		village.add_child(tm)
+
+	# Stepped cream-sand & sage cardstock riverbanks along both shores
+	var bank_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#cbb894")), _current_leak, Color.WHITE)
+	for bz: float in [-3.82, -6.08]:
+		var bank := MeshInstance3D.new()
+		bank.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(36.0, 0.045, 0.34))
+		bank.material_override = bank_mat
+		bank.position = Vector3(4.0, 0.022, bz)
+		bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		village.add_child(bank)
 
 	# 2. Warm Paper-Plank Trestle Bridge spanning the stream
 	var bridge := PapercraftStructures.build_trestle_walkway(7.4, 1.15, _current_leak)
@@ -205,30 +238,29 @@ func _build_workshop_backdrop() -> void:
 	PapercraftBuilder.collect_paper_mats(village, _paper_mats)
 
 func _build_winding_trail() -> void:
-	# Papertrails signature winding warm cream-parchment footpath connecting bridge, cottages & arena
+	# Papertrails signature layered 3D cream-sandstone cardstock footpath tiles
 	var trail_root := Node3D.new()
 	trail_root.name = "WindingPaperTrail"
-	var trail_tex := PixelHeroArt.get_washi_paper_texture(Color("#efe2c2"))
-	var trail_mat := PapercraftBuilder.make_ground_shader_mat(trail_tex, Vector2(2.0, 2.0), _current_leak, Color("#f7ecd2"))
+	var trail_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#d8c8a8")), _current_leak, Color.WHITE)
+	var edge_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#c4b08e")), _current_leak, Color.WHITE)
 	_paper_mats.append(trail_mat)
+	_paper_mats.append(edge_mat)
 
-	var segments := [
-		[Vector3(6.8, 0.011, -3.55), Vector2(1.05, 1.55), 0.12],
-		[Vector3(6.5, 0.011, -2.25), Vector2(1.10, 1.45), -0.18],
-		[Vector3(2.8, 0.011, -3.75), Vector2(4.60, 0.92), 0.05],
-		[Vector3(-0.2, 0.011, -3.55), Vector2(2.40, 0.92), -0.22],
-		[Vector3(-3.2, 0.011, -3.15), Vector2(2.80, 0.96), 0.26],
-		[Vector3(3.4, 0.011, 3.85), Vector2(7.20, 0.95), -0.04],
+	var path_pts := [
+		Vector3(-3.6, 0.0, -3.15), Vector3(-2.4, 0.0, -3.35), Vector3(-1.2, 0.0, -3.55),
+		Vector3(0.0, 0.0, -3.65), Vector3(1.3, 0.0, -3.72), Vector3(2.6, 0.0, -3.72),
+		Vector3(3.9, 0.0, -3.68), Vector3(5.2, 0.0, -3.65), Vector3(6.5, 0.0, -3.55),
+		Vector3(6.7, 0.0, -2.55),
+		Vector3(-0.2, 0.0, 3.85), Vector3(1.1, 0.0, 3.88), Vector3(2.4, 0.0, 3.85),
+		Vector3(3.7, 0.0, 3.82), Vector3(5.0, 0.0, 3.85), Vector3(6.3, 0.0, 3.88),
 	]
-	for seg in segments:
+	for i in range(path_pts.size()):
 		var mi := MeshInstance3D.new()
-		var pm := PlaneMesh.new()
-		pm.size = seg[1]
-		mi.mesh = pm
-		mi.material_override = trail_mat
-		mi.position = seg[0]
-		mi.rotation.y = float(seg[2])
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.mesh = PapercraftStructures.make_layered_terrace_mesh(0.76, 0.48, 0.024, 10, 0.12, i * 17 + 5)
+		mi.material_override = trail_mat if (i % 2 == 0) else edge_mat
+		mi.position = path_pts[i]
+		mi.rotation.y = sin(float(i) * 1.1) * 0.25
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		trail_root.add_child(mi)
 	add_child(trail_root)
 

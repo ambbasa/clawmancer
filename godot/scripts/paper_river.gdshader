@@ -53,7 +53,7 @@ void fragment() {
 
 	// Feather outer edge into the parchment ground
 	if (dist_edge < 0.025) {
-		col = mix(vec3(0.79, 0.75, 0.61), col, clamp(dist_edge / 0.025, 0.0, 1.0));
+		col = mix(vec3(0.58, 0.64, 0.46), col, clamp(dist_edge / 0.025, 0.0, 1.0));
 	}
 
 	ALBEDO = col;

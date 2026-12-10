@@ -124,7 +124,7 @@ func _setup_world() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#d8c8a8")
+	e.background_color = Color("#c8d2bc")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#f2e4c8")
 	e.ambient_light_energy = 0.18
@@ -132,7 +132,7 @@ func _setup_world() -> void:
 	e.tonemap_exposure = 0.90
 	e.fog_enabled = true
 	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	e.fog_light_color = Color("#dfd0b2")
+	e.fog_light_color = Color("#c8d2bc")
 	e.fog_density = 0.0020
 	env.environment = e
 	_env = e
@@ -167,7 +167,7 @@ func _setup_world() -> void:
 	var tm := PlaneMesh.new()
 	tm.size = Vector2(84.0, 64.0)
 	table.mesh = tm
-	_table_mat = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("workshop_floor_tile.png"), Vector2(18.0, 14.0), Color("#4a321e"), Color(0.86, 0.83, 0.77, 1.0))
+	_table_mat = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("workshop_floor_tile.png"), Vector2(16.0, 12.0), Color("#4a321e"), Color(0.95, 0.96, 0.92, 1.0))
 	table.material_override = _table_mat
 	table.position = Vector3(3.8, 0.0, 0.0)
 	sub_vp.add_child(table)

@@ -6,7 +6,7 @@ const MOOD_PRESETS: Dictionary = {
 		"key": Color("#ffe2b8"),
 		"fill": Color("#f5dcba"),
 		"leak": Color("#4a321e"),
-		"bg": Color("#d8c8a8"),
+		"bg": Color("#c8d2bc"),
 		"ambient": Color("#f2e4c8"),
 		"lamp_energy": 0.48,
 		"shadow_lift": Vector3(0.14, 0.08, 0.03),

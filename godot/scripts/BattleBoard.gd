@@ -97,11 +97,19 @@ func _ready() -> void:
 	_init_tell_marker()
 
 func _build_cutting_mat_arena() -> void:
-	# Warm Kraft Cardstock Base under 11.0m x 6.8m Storybook Arena Mat
+	# Two-tier Layered Kraft Cardstock Board under 11.0m x 6.8m Storybook Arena Mat
+	var sub_base := MeshInstance3D.new()
+	sub_base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.72, 0.12, 7.42))
+	sub_base.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#7c5c3e")), _current_leak, Color.WHITE)
+	sub_base.position = Vector3(5.30, 0.06, 0.0)
+	sub_base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(sub_base)
+
 	var base := MeshInstance3D.new()
-	base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.4, 0.22, 7.1))
-	base.material_override = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("card_timber_bridge.png"), Vector2(8.0, 5.0), _current_leak)
-	base.position = Vector3(5.30, 0.11, 0.0)
+	base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.34, 0.14, 7.06))
+	base.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#b69066")), _current_leak, Color.WHITE)
+	base.position = Vector3(5.30, 0.17, 0.0)
+	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(base)
 
 	# Deep Slate-Indigo Blueprint Arena Mat (AI-illustrated space-station.jpg craft!)
@@ -119,7 +127,7 @@ func _build_cutting_mat_arena() -> void:
 	var mm := PlaneMesh.new()
 	mm.size = Vector2(11.0, 6.8)
 	mat_mesh.mesh = mm
-	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.86, 0.84, 0.79, 1.0))
+	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.96, 0.95, 0.92, 1.0))
 	mat_mesh.material_override = mat_material
 	mat_mesh.position.y = 0.024
 	sb.add_child(mat_mesh)
