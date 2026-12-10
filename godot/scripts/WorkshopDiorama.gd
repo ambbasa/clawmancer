@@ -5,13 +5,25 @@ var _paper_mats: Array[ShaderMaterial] = []
 var _lamps: Array[OmniLight3D] = []
 var _popup_flaps: Array[Dictionary] = []
 var _birds: Array[Dictionary] = []
+var _leaves: Array[Dictionary] = []
+var _smoke_puffs: Array[Dictionary] = []
+var _butterflies: Array[Dictionary] = []
+var _fireflies: Array[Dictionary] = []
+var _ducks: Array[Dictionary] = []
+var _firefly_mat: StandardMaterial3D = null
 
-var _current_leak: Color = Color("#a0602c")
+var _current_leak: Color = Color("#7c5634")
 var _world_t := 0.0
 
 func _ready() -> void:
 	_build_workshop_backdrop()
+	_build_winding_trail()
 	_build_origami_birds()
+	_build_river_ducks()
+	_build_chimney_smoke()
+	_build_falling_leaves()
+	_build_butterflies()
+	_build_fireflies()
 
 func _register_flap(node: Node3D, size_h: float, sway_amp: float = 0.0) -> void:
 	var f := PaperMotion.FlapSpring.new()
@@ -35,7 +47,7 @@ func trigger_popup_choreography() -> void:
 		nd.rotation.x = f.get_fold_angle(-PI * 0.48)
 
 func apply_mood(preset: Dictionary) -> void:
-	var leak: Color = preset.get("leak", Color("#a0602c"))
+	var leak: Color = preset.get("leak", Color("#7c5634"))
 	_current_leak = leak
 	var leak_v := Vector3(leak.r, leak.g, leak.b)
 	for sm in _paper_mats:
@@ -44,24 +56,35 @@ func apply_mood(preset: Dictionary) -> void:
 	var l_energy := float(preset.get("lamp_energy", 0.85))
 	for pl in _lamps:
 		if is_instance_valid(pl):
-			pl.light_energy = 0.0
+			pl.light_energy = l_energy * 0.72
+	if _firefly_mat != null:
+		_firefly_mat.emission_energy_multiplier = clampf(0.85 + (l_energy - 0.85) * 1.4, 0.75, 2.2)
 
 func _build_workshop_backdrop() -> void:
 	var village := Node3D.new()
 	village.name = "PapertrailsVillageDiorama"
 	add_child(village)
 
-	# 1. Printed Dusty-Teal Paper Stream running behind the battle mat
+	# 1. Animated Hand-Painted Turquoise Paper River (Papertrails shader)
 	var river := MeshInstance3D.new()
 	var rm := PlaneMesh.new()
-	rm.size = Vector2(36.0, 1.95)
+	rm.size = Vector2(38.0, 2.15)
 	river.mesh = rm
-	river.material_override = PapercraftBuilder.make_ground_shader_mat(
-		PapercraftStructures.get_pc_tex("paper_river_strip.png"),
-		Vector2(6.0, 1.0),
-		_current_leak
-	)
-	river.position = Vector3(4.0, 0.012, -4.95)
+	var river_sh := load("res://scripts/paper_river.gdshader") as Shader
+	if river_sh != null:
+		var rmat := ShaderMaterial.new()
+		rmat.shader = river_sh
+		rmat.set_shader_parameter("albedo_tex", PapercraftStructures.get_pc_tex("paper_river_strip.png"))
+		rmat.set_shader_parameter("leak_color", Vector3(_current_leak.r, _current_leak.g, _current_leak.b))
+		river.material_override = rmat
+		_paper_mats.append(rmat)
+	else:
+		river.material_override = PapercraftBuilder.make_ground_shader_mat(
+			PapercraftStructures.get_pc_tex("paper_river_strip.png"),
+			Vector2(6.0, 1.0),
+			_current_leak
+		)
+	river.position = Vector3(4.0, 0.014, -4.95)
 	river.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	village.add_child(river)
 
@@ -84,27 +107,35 @@ func _build_workshop_backdrop() -> void:
 		village.add_child(cot)
 		_register_flap(cot, float(ct[3]) * 1.4, 0.0)
 
-	# 4. Nested Curved Paper Hill Sails framing far left & far right
-	for hspec in [[Vector3(-6.2, 0.0, -6.2), 1.05, 0.18], [Vector3(12.8, 0.0, -6.3), 1.05, -0.22]]:
+	# 4. Nested Curved Paper Hill Sails framing far left, center-horizon & far right
+	for hspec in [
+		[Vector3(-6.2, 0.0, -6.2), 1.08, 0.18],
+		[Vector3(4.6, 0.0, -7.4), 1.18, 0.04],
+		[Vector3(12.8, 0.0, -6.3), 1.08, -0.22],
+	]:
 		var hills := PapercraftStructures.build_nested_hills(float(hspec[1]), _current_leak)
 		hills.position = hspec[0]
 		hills.rotation.y = float(hspec[2])
 		village.add_child(hills)
 		_register_flap(hills, 2.0, 0.0)
 
-	# 5. Crossed Slotted Paper Trees (Autumn, Pine, Blossom)
+	# 5. Crossed Slotted Paper Trees (Autumn, Pine, Blossom) - lush Papertrails canopy density
 	var trees := [
-		["tree_autumn.png", Vector3(-3.6, 0.0, -4.1), 1.75, 0.014],
-		["tree_pine.png", Vector3(-5.8, 0.0, -2.0), 1.85, 0.012],
-		["tree_blossom.png", Vector3(-4.5, 0.0, 2.6), 1.68, 0.015],
-		["tree_autumn.png", Vector3(3.1, 0.0, -4.3), 1.70, 0.014],
-		["tree_pine.png", Vector3(9.6, 0.0, -4.15), 1.88, 0.012],
-		["tree_autumn.png", Vector3(12.3, 0.0, -1.7), 1.76, 0.014],
-		["tree_blossom.png", Vector3(12.1, 0.0, 2.2), 1.72, 0.015],
-		# Foreground bottom-edge macro scale pieces (Papertrails depth cue!)
-		["tree_autumn.png", Vector3(-2.6, 0.0, 4.45), 1.95, 0.012],
-		["tree_pine.png", Vector3(6.2, 0.0, 4.65), 1.90, 0.012],
-		["tree_autumn.png", Vector3(10.8, 0.0, 4.35), 1.82, 0.012],
+		["tree_autumn.png", Vector3(-3.6, 0.0, -4.1), 1.78, 0.014],
+		["tree_pine.png", Vector3(-5.8, 0.0, -2.0), 1.88, 0.012],
+		["tree_blossom.png", Vector3(-4.5, 0.0, 2.6), 1.70, 0.015],
+		["tree_pine.png", Vector3(-1.8, 0.0, -6.2), 1.92, 0.012],
+		["tree_autumn.png", Vector3(3.1, 0.0, -4.3), 1.74, 0.014],
+		["tree_blossom.png", Vector3(4.3, 0.0, -6.3), 1.80, 0.015],
+		["tree_pine.png", Vector3(9.6, 0.0, -4.15), 1.90, 0.012],
+		["tree_autumn.png", Vector3(10.6, 0.0, -6.1), 1.85, 0.014],
+		["tree_autumn.png", Vector3(12.3, 0.0, -1.7), 1.78, 0.014],
+		["tree_blossom.png", Vector3(12.1, 0.0, 2.2), 1.74, 0.015],
+		# Foreground bottom-edge macro scale pieces (tilt-shift depth framing!)
+		["tree_autumn.png", Vector3(-2.6, 0.0, 4.45), 1.98, 0.012],
+		["tree_blossom.png", Vector3(0.4, 0.0, 4.85), 1.75, 0.014],
+		["tree_pine.png", Vector3(6.2, 0.0, 4.65), 1.92, 0.012],
+		["tree_autumn.png", Vector3(10.8, 0.0, 4.35), 1.86, 0.012],
 	]
 	for tr in trees:
 		var tnode := PapercraftStructures.build_crossed_tree(str(tr[0]), float(tr[2]), _current_leak)
@@ -114,18 +145,20 @@ func _build_workshop_backdrop() -> void:
 
 	# 6. Layered Cutout Props (Flowering Bushes, Rocks, Fences, Signposts, Paper Roll Stacks)
 	var cutouts := [
-		["bush_flowers.png", Vector3(-4.7, 0.0, -0.5), 1.15, 0.72, 0.14],
+		["bush_flowers.png", Vector3(-4.7, 0.0, -0.5), 1.18, 0.74, 0.14],
 		["rock_cluster.png", Vector3(-4.2, 0.0, 1.1), 0.95, 0.60, -0.10],
 		["fence_picket.png", Vector3(-1.4, 0.0, -3.95), 1.35, 0.74, 0.02],
 		["signpost.png", Vector3(-0.2, 0.0, -3.95), 0.78, 0.92, 0.10],
-		["bush_flowers.png", Vector3(4.2, 0.0, -3.95), 1.10, 0.68, -0.04],
+		["bush_flowers.png", Vector3(2.0, 0.0, -4.15), 1.12, 0.70, 0.06],
+		["bush_flowers.png", Vector3(4.2, 0.0, -3.95), 1.12, 0.68, -0.04],
 		["paper_roll_stack.png", Vector3(5.6, 0.0, -3.95), 1.05, 0.66, 0.08],
 		["rock_cluster.png", Vector3(8.5, 0.0, -3.95), 0.92, 0.58, 0.06],
+		["bush_flowers.png", Vector3(10.5, 0.0, -3.85), 1.15, 0.70, -0.12],
 		["fence_picket.png", Vector3(11.7, 0.0, 0.4), 1.25, 0.68, -0.45],
 		# Foreground macro blur edge props
-		["bush_flowers.png", Vector3(-0.4, 0.0, 4.25), 1.30, 0.80, 0.05],
+		["bush_flowers.png", Vector3(-0.4, 0.0, 4.25), 1.32, 0.82, 0.05],
 		["signpost.png", Vector3(1.5, 0.0, 4.35), 0.88, 1.02, -0.12],
-		["bush_flowers.png", Vector3(3.6, 0.0, 4.45), 1.25, 0.78, 0.08],
+		["bush_flowers.png", Vector3(3.6, 0.0, 4.45), 1.28, 0.80, 0.08],
 		["rock_cluster.png", Vector3(8.2, 0.0, 4.25), 1.05, 0.66, -0.06],
 		["paper_roll_stack.png", Vector3(9.4, 0.0, 4.40), 1.10, 0.68, 0.12],
 	]
@@ -170,6 +203,198 @@ func _build_workshop_backdrop() -> void:
 		_register_flap(lmp, 1.75, 0.0)
 
 	PapercraftBuilder.collect_paper_mats(village, _paper_mats)
+
+func _build_winding_trail() -> void:
+	# Papertrails signature winding warm cream-parchment footpath connecting bridge, cottages & arena
+	var trail_root := Node3D.new()
+	trail_root.name = "WindingPaperTrail"
+	var trail_tex := PixelHeroArt.get_washi_paper_texture(Color("#efe2c2"))
+	var trail_mat := PapercraftBuilder.make_ground_shader_mat(trail_tex, Vector2(2.0, 2.0), _current_leak, Color("#f7ecd2"))
+	_paper_mats.append(trail_mat)
+
+	var segments := [
+		[Vector3(6.8, 0.011, -3.55), Vector2(1.05, 1.55), 0.12],
+		[Vector3(6.5, 0.011, -2.25), Vector2(1.10, 1.45), -0.18],
+		[Vector3(2.8, 0.011, -3.75), Vector2(4.60, 0.92), 0.05],
+		[Vector3(-0.2, 0.011, -3.55), Vector2(2.40, 0.92), -0.22],
+		[Vector3(-3.2, 0.011, -3.15), Vector2(2.80, 0.96), 0.26],
+		[Vector3(3.4, 0.011, 3.85), Vector2(7.20, 0.95), -0.04],
+	]
+	for seg in segments:
+		var mi := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = seg[1]
+		mi.mesh = pm
+		mi.material_override = trail_mat
+		mi.position = seg[0]
+		mi.rotation.y = float(seg[2])
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		trail_root.add_child(mi)
+	add_child(trail_root)
+
+func _build_river_ducks() -> void:
+	# Cute folded paper ducks drifting along the turquoise river
+	var body_mesh := BoxMesh.new()
+	body_mesh.size = Vector3(0.24, 0.11, 0.14)
+	var head_mesh := BoxMesh.new()
+	head_mesh.size = Vector3(0.10, 0.10, 0.10)
+	var beak_mesh := PrismMesh.new()
+	beak_mesh.size = Vector3(0.06, 0.08, 0.05)
+
+	var body_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#e8dcc0")), Vector2.ONE, _current_leak)
+	var head_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#2e6a56")), Vector2.ONE, _current_leak)
+	var beak_mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#e08b36")), Vector2.ONE, _current_leak)
+	_paper_mats.append(body_mat)
+	_paper_mats.append(head_mat)
+	_paper_mats.append(beak_mat)
+
+	for i in range(2):
+		var d := Node3D.new()
+		var b := MeshInstance3D.new()
+		b.mesh = body_mesh
+		b.material_override = body_mat
+		b.position.y = 0.055
+		d.add_child(b)
+		var h := MeshInstance3D.new()
+		h.mesh = head_mesh
+		h.material_override = head_mat
+		h.position = Vector3(0.11, 0.14, 0.0)
+		d.add_child(h)
+		var bk := MeshInstance3D.new()
+		bk.mesh = beak_mesh
+		bk.material_override = beak_mat
+		bk.position = Vector3(0.18, 0.13, 0.0)
+		bk.rotation.z = -PI * 0.5
+		d.add_child(bk)
+		add_child(d)
+		_ducks.append({
+			"node": d,
+			"base_x": -1.8 + float(i) * 4.2,
+			"base_z": -4.75 - float(i) * 0.35,
+			"phase": float(i) * 2.4,
+			"speed": 0.42 + float(i) * 0.10,
+		})
+
+func _build_chimney_smoke() -> void:
+	# Soft warm-parchment paper smoke puffs rising from the 3 workshop cottage chimneys
+	var origins := [
+		Vector3(-5.0, 2.35, -4.3),
+		Vector3(1.1, 2.55, -5.8),
+		Vector3(11.7, 2.35, -4.4),
+	]
+	var puff_mesh := SphereMesh.new()
+	puff_mesh.radius = 0.13
+	puff_mesh.height = 0.22
+	puff_mesh.radial_segments = 6
+	puff_mesh.rings = 4
+
+	var puff_mat := StandardMaterial3D.new()
+	puff_mat.albedo_color = Color(0.97, 0.94, 0.87, 0.72)
+	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff_mat.roughness = 1.0
+	puff_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	for oi in range(origins.size()):
+		for pi in range(4):
+			var p := MeshInstance3D.new()
+			p.mesh = puff_mesh
+			p.material_override = puff_mat
+			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(p)
+			_smoke_puffs.append({
+				"node": p,
+				"origin": origins[oi],
+				"phase": float(pi) / 4.0 + float(oi) * 0.31,
+				"speed": 0.22 + float(oi) * 0.02,
+			})
+
+func _build_falling_leaves() -> void:
+	# Papertrails autumn falling paper leaves (#d9822b, #c8552a, #e0a83a, #a8452a, #b98a2e)
+	var colors := ["#d9822b", "#c8552a", "#e0a83a", "#a8452a", "#b98a2e"]
+	var mats: Array[ShaderMaterial] = []
+	for col_hex: String in colors:
+		var m := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(Color(col_hex)), Vector2.ONE, _current_leak)
+		mats.append(m)
+		_paper_mats.append(m)
+
+	# Folded diamond leaf mesh
+	var leaf_mesh := QuadMesh.new()
+	leaf_mesh.size = Vector2(0.15, 0.11)
+
+	for i in range(24):
+		var lf := MeshInstance3D.new()
+		lf.mesh = leaf_mesh
+		lf.material_override = mats[i % mats.size()]
+		lf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(lf)
+		_leaves.append({
+			"node": lf,
+			"x": randf_range(-5.5, 12.5),
+			"y": randf_range(0.4, 4.6),
+			"z": randf_range(-5.5, 4.5),
+			"fall": randf_range(0.36, 0.62),
+			"sway": randf_range(0.28, 0.50),
+			"tumble": randf_range(1.2, 2.2),
+			"phase": randf() * TAU,
+		})
+
+func _build_butterflies() -> void:
+	var b_cols := ["#f5d98c", "#f2a680", "#b8dcd6", "#f7e6b8", "#e8a888"]
+	var wing_mesh := QuadMesh.new()
+	wing_mesh.size = Vector2(0.10, 0.08)
+
+	for i in range(5):
+		var root := Node3D.new()
+		var mat := PapercraftBuilder.make_ground_shader_mat(PixelHeroArt.get_washi_paper_texture(Color(b_cols[i])), Vector2.ONE, _current_leak)
+		_paper_mats.append(mat)
+		var wl := MeshInstance3D.new()
+		wl.mesh = wing_mesh
+		wl.material_override = mat
+		wl.position.x = -0.05
+		wl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(wl)
+		var wr := MeshInstance3D.new()
+		wr.mesh = wing_mesh
+		wr.material_override = mat
+		wr.position.x = 0.05
+		wr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(wr)
+		add_child(root)
+		_butterflies.append({
+			"node": root,
+			"wl": wl,
+			"wr": wr,
+			"center": Vector3(-2.5 + float(i) * 3.1, 0.72 + float(i % 2) * 0.25, 3.6 if i % 2 == 0 else -3.6),
+			"phase": float(i) * 1.37,
+			"speed": 0.95 + float(i) * 0.14,
+		})
+
+func _build_fireflies() -> void:
+	var ff_mesh := SphereMesh.new()
+	ff_mesh.radius = 0.032
+	ff_mesh.height = 0.064
+	ff_mesh.radial_segments = 5
+	ff_mesh.rings = 3
+	_firefly_mat = StandardMaterial3D.new()
+	_firefly_mat.albedo_color = Color("#fff0b0")
+	_firefly_mat.emission_enabled = true
+	_firefly_mat.emission = Color("#ffd570")
+	_firefly_mat.emission_energy_multiplier = 1.0
+	_firefly_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	for i in range(14):
+		var ff := MeshInstance3D.new()
+		ff.mesh = ff_mesh
+		ff.material_override = _firefly_mat
+		ff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ff)
+		_fireflies.append({
+			"node": ff,
+			"base": Vector3(randf_range(-4.5, 11.5), randf_range(0.55, 2.2), randf_range(-4.8, 4.2)),
+			"phase": randf() * TAU,
+			"speed": randf_range(0.55, 1.05),
+		})
 
 func _build_origami_birds() -> void:
 	var bird_cols := ["#f5ebd4", "#e6b468", "#8eb8b0"]
@@ -220,3 +445,54 @@ func _process(delta: float) -> void:
 		var flap_a := sin(_world_t * 8.5 + float(bd["phase"])) * 0.52
 		(bd["wing_l"] as Node3D).rotation.z = flap_a
 		(bd["wing_r"] as Node3D).rotation.z = -flap_a
+
+	for dk in _ducks:
+		var dn: Node3D = dk["node"]
+		var t := _world_t * float(dk["speed"]) + float(dk["phase"])
+		var dx := float(dk["base_x"]) + sin(t) * 1.4
+		var dz := float(dk["base_z"]) + cos(t * 0.7) * 0.18
+		dn.position = Vector3(dx, 0.02 + sin(t * 2.6) * 0.012, dz)
+		dn.rotation.y = 0.0 if cos(t) >= 0.0 else PI
+		dn.rotation.z = sin(t * 2.6) * 0.06
+
+	for sp in _smoke_puffs:
+		var pn: Node3D = sp["node"]
+		var u := fmod(_world_t * float(sp["speed"]) + float(sp["phase"]), 1.0)
+		var orig: Vector3 = sp["origin"]
+		pn.position = orig + Vector3(u * 0.65 + sin(u * TAU + float(sp["phase"]) * 4.0) * 0.10, u * 1.55, -u * 0.22)
+		var sc := lerpf(0.45, 1.45, sin(u * PI))
+		pn.scale = Vector3.ONE * maxf(0.05, sc)
+
+	for lf in _leaves:
+		var ln: Node3D = lf["node"]
+		var y := float(lf["y"]) - float(lf["fall"]) * delta
+		var x := float(lf["x"]) + (0.42 + sin(_world_t * 1.4 + float(lf["phase"])) * float(lf["sway"])) * delta
+		var z := float(lf["z"]) + cos(_world_t * 1.1 + float(lf["phase"])) * 0.18 * delta
+		if y < 0.04 or x > 13.2:
+			y = randf_range(3.6, 5.0)
+			x = randf_range(-6.0, 10.5)
+			z = randf_range(-5.5, 4.5)
+		lf["x"] = x
+		lf["y"] = y
+		lf["z"] = z
+		ln.position = Vector3(x, y, z)
+		var tb := _world_t * float(lf["tumble"]) + float(lf["phase"])
+		ln.rotation = Vector3(sin(tb) * 0.9, tb * 0.7, cos(tb * 0.85) * 0.8)
+
+	for bf in _butterflies:
+		var bn: Node3D = bf["node"]
+		var t := _world_t * float(bf["speed"]) + float(bf["phase"])
+		var c: Vector3 = bf["center"]
+		bn.position = c + Vector3(sin(t) * 0.65, sin(t * 2.3) * 0.18, cos(t * 0.8) * 0.45)
+		bn.rotation.y = atan2(cos(t) * 0.65, -sin(t * 0.8) * 0.45)
+		var fl := sin(_world_t * 15.0 + float(bf["phase"])) * 0.68
+		(bf["wl"] as Node3D).rotation.y = fl
+		(bf["wr"] as Node3D).rotation.y = -fl
+
+	for ff in _fireflies:
+		var fn: Node3D = ff["node"]
+		var t := _world_t * float(ff["speed"]) + float(ff["phase"])
+		var b: Vector3 = ff["base"]
+		fn.position = b + Vector3(sin(t) * 0.45, sin(t * 1.6) * 0.22, cos(t * 0.9) * 0.35)
+		var pulse := 0.55 + 0.45 * sin(t * 3.1)
+		fn.scale = Vector3.ONE * pulse

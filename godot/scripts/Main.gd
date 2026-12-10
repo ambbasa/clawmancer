@@ -124,20 +124,23 @@ func _setup_world() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#e8edf2")
+	e.background_color = Color("#d8c8a8")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#ffffff")
-	e.ambient_light_energy = 0.45
-	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	e.fog_enabled = false
+	e.ambient_light_color = Color("#f2e4c8")
+	e.ambient_light_energy = 0.52
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.fog_enabled = true
+	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	e.fog_light_color = Color("#dfd0b2")
+	e.fog_density = 0.011
 	env.environment = e
 	_env = e
 	sub_vp.add_child(env)
 
 	# Papertrails Law 3: Warm sunlit side key throwing soft amber shadows across matte cardstock
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#ffffff")
-	key_light.light_energy = 1.05
+	key_light.light_color = Color("#ffe2b8")
+	key_light.light_energy = 1.15
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 1.5
 	key_light.shadow_blur = 1.2
@@ -150,8 +153,8 @@ func _setup_world() -> void:
 
 	# Warm frontal fill (~1/3 of key) keeping camera-facing cardstock bright
 	var fill_light := DirectionalLight3D.new()
-	fill_light.light_color = Color("#ffffff")
-	fill_light.light_energy = 0.25
+	fill_light.light_color = Color("#f5dcba")
+	fill_light.light_energy = 0.32
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
@@ -384,6 +387,9 @@ func _apply_saved_settings() -> void:
 
 func _apply_feel_mode(enabled: bool, show_toast: bool = true) -> void:
 	reduce_motion = enabled
+	if _ts_mat != null:
+		_ts_mat.set_shader_parameter("max_blur_px", 1.8 if enabled else 4.6)
+		_ts_mat.set_shader_parameter("grain_strength", 0.0 if enabled else 0.010)
 	shake_strength = 0.25 if reduce_motion else 0.85
 	battle_board.reduce_flash = reduce_motion
 	if vp_container != null:
@@ -468,12 +474,13 @@ func _build_bin_specs() -> Array[Dictionary]:
 func _apply_wave_mood(wave_num: int) -> void:
 	var preset := PaperMotion.get_mood_for_wave(wave_num)
 	if _env != null:
-		_env.background_color = Color("#e8edf2")
-		_env.ambient_light_color = Color("#ffffff")
+		_env.background_color = preset.get("bg", Color("#d8c8a8"))
+		_env.ambient_light_color = preset.get("ambient", Color("#f2e4c8"))
+		_env.fog_light_color = preset.get("bg", Color("#d8c8a8"))
 	if _key_light != null:
-		_key_light.light_color = Color("#ffffff")
+		_key_light.light_color = preset.get("key", Color("#ffe2b8"))
 	if _fill_light != null:
-		_fill_light.light_color = Color("#ffffff")
+		_fill_light.light_color = preset.get("fill", Color("#f5dcba"))
 	if _table_mat != null:
 		var lk: Color = preset["leak"]
 		_table_mat.set_shader_parameter("leak_color", Vector3(lk.r, lk.g, lk.b))

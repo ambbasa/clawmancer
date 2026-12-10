@@ -3,11 +3,11 @@ extends RefCounted
 
 const MOOD_PRESETS: Dictionary = {
 	"day": {
-		"key": Color("#ffd29c"),
-		"fill": Color("#f3cfa6"),
-		"leak": Color("#a0602c"),
-		"bg": Color("#a8885c"),
-		"ambient": Color("#e8d6b8"),
+		"key": Color("#ffe2b8"),
+		"fill": Color("#f5dcba"),
+		"leak": Color("#7c5634"),
+		"bg": Color("#d8c8a8"),
+		"ambient": Color("#f2e4c8"),
 		"lamp_energy": 0.85,
 		"shadow_lift": Vector3(0.227, 0.125, 0.047),
 	},
