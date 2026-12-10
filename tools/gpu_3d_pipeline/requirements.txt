@@ -1,0 +1,16 @@
+# Core baking, mesh decimation, UV unwrapping & QA rendering (required for ALL backends)
+numpy>=1.26.0
+pillow>=10.2.0
+scipy>=1.11.0
+trimesh>=4.4.0
+fast-simplification>=0.1.7
+xatlas>=0.0.9
+
+# Required ONLY for --backend hf (Hugging Face Space remote GPU)
+gradio_client>=1.3.0
+huggingface_hub>=0.25.0
+
+# For --backend local (Local NVIDIA CUDA GPU), also install PyTorch CUDA + Hunyuan3D-2:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+#   git clone https://github.com/Tencent-Hunyuan/Hunyuan3D-2.git
+#   cd Hunyuan3D-2 && pip install -r requirements.txt && pip install -e .
