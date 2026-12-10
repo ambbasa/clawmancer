@@ -128,9 +128,9 @@ func _setup_world() -> void:
 	e.background_color = Color("#d4d6c4")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#fff0da")
-	e.ambient_light_energy = 0.38
+	e.ambient_light_energy = 0.26
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.82
+	e.tonemap_exposure = 0.86
 	e.fog_enabled = false
 	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	e.fog_light_color = Color("#d4d6c4")
@@ -142,12 +142,12 @@ func _setup_world() -> void:
 	# Official @papercraft Law 3: Low warm side-front key (#ffdcb2) throwing soft amber shadows
 	var key_light := DirectionalLight3D.new()
 	key_light.light_color = Color("#ffdcb2")
-	key_light.light_energy = 2.65
+	key_light.light_energy = 0.72
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 1.8
 	key_light.shadow_blur = 1.8
 	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	key_light.directional_shadow_max_distance = 28.0
+	key_light.directional_shadow_max_distance = 26.0
 	key_light.directional_shadow_blend_splits = false
 	_key_light = key_light
 	sub_vp.add_child(key_light)
@@ -156,7 +156,7 @@ func _setup_world() -> void:
 	# Warm frontal-right fill (#f2dcc2, ~45% of key) so both +Z and +X hero faces stay bright & crisp
 	var fill_light := DirectionalLight3D.new()
 	fill_light.light_color = Color("#f2dcc2")
-	fill_light.light_energy = 0.85
+	fill_light.light_energy = 0.26
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
@@ -391,7 +391,7 @@ func _apply_saved_settings() -> void:
 func _apply_feel_mode(enabled: bool, show_toast: bool = true) -> void:
 	reduce_motion = enabled
 	if _ts_mat != null:
-		_ts_mat.set_shader_parameter("max_blur_px", 7.5 if enabled else 14.0)
+		_ts_mat.set_shader_parameter("max_blur_px", 6.0 if enabled else 10.5)
 		_ts_mat.set_shader_parameter("grain_strength", 0.0 if enabled else 0.010)
 	shake_strength = 0.25 if reduce_motion else 0.85
 	battle_board.reduce_flash = reduce_motion

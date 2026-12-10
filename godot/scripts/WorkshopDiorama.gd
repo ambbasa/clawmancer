@@ -215,37 +215,31 @@ func _add_smoke_origins(origins: Array, puff_col: Color) -> void:
 			})
 
 # ==============================================================================
-# CHAPTER 1: SKY PAPER WORKSHOP & CANAL QUAY (Dense Cozy Papercraft Village)
+# CHAPTER 1: SKY PAPER WORKSHOP & CANAL QUAY (From-Scratch @papercraft Village)
 # ==============================================================================
 func _build_chapter_1_workshop() -> void:
-	_add_canal_strip(-4.95, 2.05, Color("#4a9894"), true)
-	_add_canal_banks([-3.88, -6.02], Color("#cbb896"))
-	_add_pavers(Color("#d8c8a8"), Color("#c4b08e"))
-	_add_terraces([
-		[Vector3(-4.6, 0.0, -5.8), 5.0, 2.5, 0.08, Color("#b8a382"), 11],
-		[Vector3(1.4, 0.0, -6.7), 5.8, 2.6, 0.09, Color("#c2ad8c"), 23],
-		[Vector3(9.6, 0.0, -6.5), 5.8, 2.6, 0.08, Color("#b29d7c"), 37],
-		[Vector3(4.6, 0.0, -8.3), 8.2, 2.7, 0.14, Color("#9aa480"), 53],
-		[Vector3(-3.6, 0.0, 4.9), 4.8, 2.2, 0.07, Color("#bca886"), 61],
-		[Vector3(2.8, 0.0, 5.0), 5.2, 2.1, 0.06, Color("#c6b392"), 73],
-		[Vector3(9.4, 0.0, 4.9), 5.0, 2.2, 0.07, Color("#b6a180"), 89],
-		[Vector3(-5.2, 0.0, 0.2), 3.4, 4.4, 0.06, Color("#b5a07f"), 97],
-		[Vector3(12.4, 0.0, 0.3), 3.4, 4.4, 0.06, Color("#b5a07f"), 109],
-	])
+	# 1. Clear Turquoise-Teal Printed Paper Canal cutting cleanly behind the board
+	_add_canal_strip(-4.70, 1.85, Color("#4aa2a0"), true)
+	_add_canal_banks([-3.76, -5.64], Color("#cfc1a2"))
 
-	# Wooden Trestle Canal Bridge right behind the board
-	var bridge := PapercraftStructures.build_trestle_walkway(6.2, 1.12, _current_leak)
-	bridge.position = Vector3(6.2, 0.0, -4.95)
+	# 2. Soft cream-sand cobblestone courtyard pavers around the board
+	_add_pavers(Color("#d4c7a8"), Color("#c6b898"))
+
+	# 3. Open Wooden-Cardstock Arched Bridge crossing the canal (right-center, matching Concept 1)
+	var bridge := PapercraftStructures.build_trestle_walkway(5.9, 1.10, _current_leak)
+	bridge.position = Vector3(5.9, 0.0, -4.70)
 	_chapter_root.add_child(bridge)
-	_register_flap(bridge, 1.5, 0.0)
+	_register_flap(bridge, 1.4, 0.0)
 
-	# 5 Cozy Folded 3D Timber-and-Terracotta Workshops hugging NW, N, NE, SW, SE
+	# 4. 7 Cozy Folded 3D Timber-and-Terracotta Cottages tightly framing the village square
 	var cottages := [
-		[Vector3(-4.7, 0.0, -3.9), 2.15, 1.52, 1.42, 0.26],
-		[Vector3(-0.2, 0.0, -6.2), 2.30, 1.58, 1.48, 0.06],
-		[Vector3(11.6, 0.0, -4.0), 2.18, 1.52, 1.42, -0.26],
-		[Vector3(-4.8, 0.0, 4.65), 1.98, 1.42, 1.24, 0.38],
-		[Vector3(11.4, 0.0, 4.55), 1.96, 1.40, 1.22, -0.34],
+		[Vector3(-4.65, 0.0, -3.55), 2.15, 1.50, 1.40, 0.28],
+		[Vector3(-0.95, 0.0, -6.35), 2.35, 1.58, 1.46, 0.08],
+		[Vector3(-4.50, 0.0, -6.45), 2.10, 1.48, 1.38, 0.16],
+		[Vector3(11.35, 0.0, -3.85), 2.18, 1.52, 1.40, -0.26],
+		[Vector3(11.85, 0.0, -6.45), 2.22, 1.54, 1.44, -0.14],
+		[Vector3(-4.75, 0.0, 4.45), 2.05, 1.44, 1.26, 0.36],
+		[Vector3(11.30, 0.0, 4.40), 2.02, 1.42, 1.24, -0.34],
 	]
 	for ct in cottages:
 		var cot := PapercraftStructures.build_paper_cottage(float(ct[1]), float(ct[2]), float(ct[3]), _current_leak, _lamps)
@@ -254,116 +248,87 @@ func _build_chapter_1_workshop() -> void:
 		_chapter_root.add_child(cot)
 		_register_flap(cot, float(ct[3]) * 1.4, 0.0)
 
-	# Horizon & Mid-Ground Signature Landmarks (Waterwheel Mill, Clockwork Tower, Viaduct)
+	# 5. Signature Canal Landmarks & Soft Pastel Paper Horizon Hills (zero mismatched AI stickers!)
 	_add_cutout_batch([
-		["skyline_factory.png", Vector3(-4.2, 0.0, -8.25), 6.6, 3.15, 0.12],
-		["skyline_hills_windmill.png", Vector3(3.6, 0.0, -8.55), 7.2, 2.95, 0.0],
-		["skyline_factory.png", Vector3(11.4, 0.0, -8.20), 6.4, 3.05, -0.14],
-		["waterwheel_mill.png", Vector3(2.5, 0.0, -5.55), 3.85, 2.05, 0.04],
-		["clockwork_gear_tower.png", Vector3(9.4, 0.0, -5.65), 2.15, 2.65, -0.06],
-		["canal_viaduct_bridge.png", Vector3(-2.3, 0.0, -5.45), 3.65, 1.52, 0.06],
-		["smokestack_brick.png", Vector3(-5.0, 0.0, -6.25), 1.65, 2.35, 0.14],
-		["steam_boiler_furnace.png", Vector3(5.1, 0.0, -6.35), 1.85, 1.95, -0.02],
-		["pulley_crane_tower.png", Vector3(7.6, 0.0, -6.15), 2.00, 2.02, -0.08],
-		["smokestack_brick.png", Vector3(11.5, 0.0, -6.15), 1.65, 2.30, -0.16],
+		["skyline_hills_windmill.png", Vector3(-3.5, 0.0, -8.55), 8.2, 3.05, 0.06],
+		["skyline_hills_windmill.png", Vector3(4.2, 0.0, -8.75), 8.6, 3.15, 0.0],
+		["skyline_hills_windmill.png", Vector3(11.8, 0.0, -8.55), 8.2, 3.05, -0.06],
+		["waterwheel_mill.png", Vector3(2.35, 0.0, -5.85), 3.45, 2.25, 0.04],
+		["clockwork_gear_tower.png", Vector3(9.10, 0.0, -5.95), 2.15, 2.95, -0.06],
 	], 1.2)
 
-	# 16 Crossed-Card Autumn/Blossom/Pine Trees framing every cluster
+	# 6. 18 Clean Slotted-Cross Layered-Paper Trees (including foreground macro framing trees)
 	_add_tree_batch([
-		["tree_autumn.png", Vector3(-3.3, 0.0, -3.95), 1.88, 0.013],
-		["tree_pine.png", Vector3(-5.9, 0.0, -2.15), 1.96, 0.011],
-		["tree_blossom.png", Vector3(-5.6, 0.0, 2.15), 1.82, 0.014],
-		["tree_autumn.png", Vector3(-2.2, 0.0, -6.45), 1.95, 0.012],
-		["tree_autumn.png", Vector3(4.3, 0.0, -4.10), 1.80, 0.013],
-		["tree_blossom.png", Vector3(6.8, 0.0, -6.55), 1.86, 0.014],
-		["tree_pine.png", Vector3(10.6, 0.0, -6.25), 1.98, 0.011],
-		["tree_autumn.png", Vector3(12.2, 0.0, -2.25), 1.86, 0.013],
-		["tree_blossom.png", Vector3(12.4, 0.0, 2.15), 1.82, 0.014],
-		["tree_pine.png", Vector3(13.2, 0.0, 0.15), 1.92, 0.011],
-		["tree_autumn.png", Vector3(-2.9, 0.0, 4.45), 2.06, 0.012],
-		["tree_blossom.png", Vector3(0.4, 0.0, 4.75), 1.88, 0.013],
-		["tree_pine.png", Vector3(4.8, 0.0, 4.78), 1.96, 0.012],
-		["tree_autumn.png", Vector3(8.5, 0.0, 4.68), 1.98, 0.012],
-		["tree_blossom.png", Vector3(12.6, 0.0, 4.25), 1.84, 0.013],
-		["tree_pine.png", Vector3(-6.2, 0.0, 0.35), 1.94, 0.011],
+		["tree_autumn.png", Vector3(-3.15, 0.0, -3.95), 1.85, 0.013],
+		["tree_pine.png", Vector3(-5.85, 0.0, -1.95), 1.92, 0.011],
+		["tree_blossom.png", Vector3(-5.55, 0.0, 2.15), 1.80, 0.014],
+		["tree_autumn.png", Vector3(-2.65, 0.0, -6.55), 1.92, 0.012],
+		["tree_autumn.png", Vector3(0.45, 0.0, -6.25), 1.82, 0.013],
+		["tree_blossom.png", Vector3(4.55, 0.0, -6.35), 1.88, 0.014],
+		["tree_autumn.png", Vector3(7.35, 0.0, -6.30), 1.90, 0.013],
+		["tree_pine.png", Vector3(10.55, 0.0, -6.20), 1.96, 0.011],
+		["tree_autumn.png", Vector3(12.35, 0.0, -1.85), 1.86, 0.013],
+		["tree_blossom.png", Vector3(12.45, 0.0, 2.05), 1.82, 0.014],
+		["tree_pine.png", Vector3(13.25, 0.0, 0.15), 1.92, 0.011],
+		["tree_pine.png", Vector3(-6.25, 0.0, 0.30), 1.92, 0.011],
+		# Foreground macro framing trees along bottom edge (softly blurred by tilt-shift!)
+		["tree_autumn.png", Vector3(-2.95, 0.0, 4.65), 2.15, 0.012],
+		["tree_blossom.png", Vector3(-0.35, 0.0, 4.95), 1.92, 0.013],
+		["tree_pine.png", Vector3(4.25, 0.0, 4.92), 1.98, 0.012],
+		["tree_autumn.png", Vector3(8.45, 0.0, 4.78), 2.08, 0.012],
+		["tree_blossom.png", Vector3(12.45, 0.0, 4.35), 1.88, 0.013],
+		["tree_autumn.png", Vector3(1.95, 0.0, 5.15), 1.86, 0.013],
 	])
 
-	# Dense Cozy Perimeter Clusters right around all 4 sides of the battle board & claw machine
+	# 7. Clean Cozy Workshop Clusters around all 4 sides of the arena (unified layered-paper props only!)
 	_add_cutout_batch([
-		# North Quay Cluster A (left of bridge)
-		["workshop_awning_stall.png", Vector3(-2.15, 0.0, -3.72), 1.68, 1.44, 0.10],
-		["crate_stack.png", Vector3(-3.05, 0.0, -3.52), 0.98, 0.74, 0.14],
-		["oil_barrel.png", Vector3(-3.65, 0.0, -3.38), 0.56, 0.76, 0.10],
-		["workshop_streetlamp.png", Vector3(-1.30, 0.0, -3.78), 0.76, 1.46, 0.04],
-		["bush_flowers.png", Vector3(-0.75, 0.0, -3.88), 1.12, 0.76, 0.05],
-		["craft_workbench.png", Vector3(0.35, 0.0, -3.74), 1.42, 0.90, 0.04],
-		["paint_pots_brushes.png", Vector3(1.18, 0.0, -3.65), 0.88, 0.60, -0.05],
-		["steam_pipe_arch.png", Vector3(1.95, 0.0, -3.88), 1.48, 1.12, -0.02],
-		["signpost.png", Vector3(2.85, 0.0, -3.78), 0.88, 1.02, 0.06],
-		["paper_roll_stack.png", Vector3(3.55, 0.0, -3.68), 1.08, 0.68, 0.08],
-		# North Quay Cluster B (right of bridge)
-		["crossing_gate.png", Vector3(5.15, 0.0, -3.86), 1.48, 0.88, 0.02],
-		["workshop_streetlamp.png", Vector3(7.35, 0.0, -3.85), 0.76, 1.46, -0.04],
-		["wheelbarrow_gears.png", Vector3(8.05, 0.0, -3.72), 1.28, 0.80, -0.08],
-		["wooden_stepladder.png", Vector3(8.95, 0.0, -3.82), 0.98, 0.88, 0.05],
-		["burlap_cog_sacks.png", Vector3(9.75, 0.0, -3.68), 1.04, 0.68, -0.10],
-		["workshop_awning_stall.png", Vector3(10.75, 0.0, -3.55), 1.62, 1.38, -0.18],
-		["terracotta_herb_pots.png", Vector3(1.55, 0.0, -3.96), 0.90, 0.76, -0.04],
-		["rock_cluster.png", Vector3(7.65, 0.0, -4.02), 1.04, 0.72, 0.06],
+		# North Quay (cleanly tucked along bank, leaving canal water clearly visible!)
+		["workshop_awning_stall.png", Vector3(-2.05, 0.0, -3.65), 1.62, 1.35, 0.08],
+		["crate_stack.png", Vector3(-3.10, 0.0, -3.45), 0.96, 0.76, 0.12],
+		["oil_barrel.png", Vector3(-3.72, 0.0, -3.32), 0.56, 0.72, 0.08],
+		["workshop_streetlamp.png", Vector3(-1.05, 0.0, -3.72), 0.68, 1.42, 0.04],
+		["bush_flowers.png", Vector3(-0.35, 0.0, -3.82), 1.10, 0.68, 0.05],
+		["craft_workbench.png", Vector3(0.75, 0.0, -3.68), 1.38, 0.88, 0.04],
+		["signpost.png", Vector3(1.85, 0.0, -3.72), 0.78, 1.04, 0.06],
+		["bush_flowers.png", Vector3(3.45, 0.0, -3.82), 1.14, 0.70, -0.04],
+		["crate_stack.png", Vector3(4.45, 0.0, -3.70), 0.94, 0.74, 0.05],
+		["workshop_streetlamp.png", Vector3(7.35, 0.0, -3.72), 0.68, 1.42, -0.04],
+		["bush_flowers.png", Vector3(8.25, 0.0, -3.80), 1.12, 0.68, -0.06],
+		["paper_tent_stall.png", Vector3(9.65, 0.0, -3.62), 1.62, 1.35, -0.12],
+		["oil_barrel.png", Vector3(10.65, 0.0, -3.45), 0.56, 0.72, -0.10],
+		# West Workshop Side (next to claw machine)
+		["craft_workbench.png", Vector3(-4.45, 0.0, -0.85), 1.38, 0.88, 0.20],
+		["crate_stack.png", Vector3(-4.35, 0.0, 0.65), 0.98, 0.78, 0.16],
+		["oil_barrel.png", Vector3(-4.75, 0.0, 1.45), 0.58, 0.74, 0.12],
+		["bush_flowers.png", Vector3(-4.25, 0.0, 2.75), 1.12, 0.68, 0.18],
+		# East Workshop Side
+		["crate_stack.png", Vector3(11.55, 0.0, -0.75), 0.98, 0.78, -0.16],
+		["oil_barrel.png", Vector3(11.85, 0.0, 0.25), 0.58, 0.74, -0.12],
+		["craft_workbench.png", Vector3(11.65, 0.0, 1.35), 1.38, 0.88, -0.18],
+		["bush_flowers.png", Vector3(11.45, 0.0, 2.65), 1.12, 0.68, -0.14],
+		# South Foreground Courtyard
+		["bush_flowers.png", Vector3(-1.85, 0.0, 4.35), 1.16, 0.70, 0.08],
+		["craft_workbench.png", Vector3(-0.75, 0.0, 4.22), 1.36, 0.86, 0.06],
+		["paper_tent_stall.png", Vector3(1.15, 0.0, 4.32), 1.62, 1.35, 0.04],
+		["signpost.png", Vector3(2.55, 0.0, 4.28), 0.78, 1.02, -0.05],
+		["workshop_awning_stall.png", Vector3(6.15, 0.0, 4.32), 1.62, 1.35, -0.04],
+		["crate_stack.png", Vector3(7.45, 0.0, 4.22), 0.96, 0.76, -0.08],
+		["oil_barrel.png", Vector3(9.45, 0.0, 4.28), 0.56, 0.72, -0.10],
+		["bush_flowers.png", Vector3(10.15, 0.0, 4.35), 1.16, 0.70, -0.08],
+	], 1.6)
 
-		# West Flank Cluster (hugging Claw Machine)
-		["workshop_streetlamp.png", Vector3(-3.85, 0.0, -2.35), 0.74, 1.42, 0.18],
-		["anvil_bellows.png", Vector3(-4.25, 0.0, -1.45), 1.18, 0.90, 0.22],
-		["steam_boiler_furnace.png", Vector3(-4.95, 0.0, -0.25), 1.52, 1.62, 0.26],
-		["brick_plank_stack.png", Vector3(-4.05, 0.0, 0.75), 1.18, 0.66, 0.16],
-		["wooden_toolbox.png", Vector3(-4.35, 0.0, 1.65), 0.94, 0.78, 0.18],
-		["terracotta_herb_pots.png", Vector3(-3.85, 0.0, 2.45), 0.86, 0.72, 0.12],
-		["craft_workbench.png", Vector3(-4.35, 0.0, 3.25), 1.40, 0.88, 0.22],
-
-		# East Flank Cluster (hugging Enemy Gate)
-		["workshop_streetlamp.png", Vector3(11.45, 0.0, -2.10), 0.74, 1.42, -0.20],
-		["pulley_crane_tower.png", Vector3(11.95, 0.0, -0.75), 1.72, 1.72, -0.32],
-		["fence_factory.png", Vector3(11.55, 0.0, 0.55), 1.36, 0.92, -0.38],
-		["parcel_boxes.png", Vector3(11.35, 0.0, 1.45), 1.12, 0.80, -0.24],
-		["workshop_stool_basket.png", Vector3(11.65, 0.0, 2.35), 1.04, 0.72, -0.20],
-		["glowing_lantern_crate.png", Vector3(11.25, 0.0, 3.10), 0.86, 0.98, -0.16],
-
-		# South Foreground Macro Clusters (lush bottom framing!)
-		["rock_cluster.png", Vector3(-3.55, 0.0, 4.10), 1.10, 0.76, 0.10],
-		["craft_workbench.png", Vector3(-1.75, 0.0, 4.22), 1.58, 1.02, 0.08],
-		["bush_flowers.png", Vector3(-0.65, 0.0, 4.05), 1.24, 0.84, 0.04],
-		["wooden_toolbox.png", Vector3(0.95, 0.0, 4.18), 0.98, 0.82, -0.06],
-		["signpost.png", Vector3(1.85, 0.0, 4.24), 0.94, 1.08, -0.10],
-		["workshop_awning_stall.png", Vector3(2.95, 0.0, 4.45), 1.66, 1.42, -0.05],
-		["paint_pots_brushes.png", Vector3(3.95, 0.0, 4.12), 0.98, 0.66, 0.06],
-		["wheelbarrow_gears.png", Vector3(5.65, 0.0, 4.25), 1.38, 0.88, 0.08],
-		["glowing_lantern_crate.png", Vector3(6.65, 0.0, 4.15), 0.86, 0.98, -0.06],
-		["oil_barrel.png", Vector3(7.45, 0.0, 4.20), 0.64, 0.88, 0.08],
-		["burlap_cog_sacks.png", Vector3(9.25, 0.0, 4.18), 1.14, 0.74, -0.06],
-		["paper_roll_stack.png", Vector3(10.15, 0.0, 4.28), 1.20, 0.74, 0.10],
-		["crate_stack.png", Vector3(-0.10, 0.0, 4.38), 1.14, 0.84, 0.06],
-	], 1.8)
-
-	# 3D Folded Crate Accents
-	for cs in [
-		[Vector3(-4.65, 0.0, 1.15), Vector3(0.62, 0.54, 0.62), "card_cargo_crate.png", -0.20],
-		[Vector3(10.45, 0.0, 3.92), Vector3(0.72, 0.56, 0.84), "card_container_teal.png", -0.18],
-	]:
-		var bx := PapercraftStructures.build_uv_crate(cs[1], str(cs[2]), _current_leak)
-		bx.position = cs[0]
-		bx.rotation.y = float(cs[3])
-		_chapter_root.add_child(bx)
-		_register_flap(bx, (cs[1] as Vector3).y, 0.0)
-
+	# Warm subtle streetlamp pools
 	_add_lamps([
-		Vector3(-1.30, 1.35, -3.55), Vector3(2.50, 1.45, -4.65),
-		Vector3(7.35, 1.35, -3.65), Vector3(11.45, 1.35, -1.95),
-	], Color("#ffc468"), 0.55)
+		Vector3(-1.05, 1.35, -3.55),
+		Vector3(7.35, 1.35, -3.55),
+	], Color("#ffc468"), 0.14)
+
+	# Gentle paper smoke curling from cottage chimneys
 	_add_smoke_origins([
-		Vector3(-4.7, 2.38, -3.9), Vector3(-5.0, 2.35, -6.25),
-		Vector3(-0.2, 2.55, -6.2), Vector3(11.5, 2.30, -6.15),
-	], Color(0.97, 0.94, 0.87, 0.72))
-	_build_river_ducks()
+		Vector3(-4.5, 2.3, -3.5),
+		Vector3(-0.8, 2.4, -6.3),
+		Vector3(11.3, 2.3, -3.8),
+	], Color(0.95, 0.92, 0.86, 0.62))
 
 # ==============================================================================
 # CHAPTER 2: SHREDDER CORP SORTING YARD & ROLLER FOUNDRY
