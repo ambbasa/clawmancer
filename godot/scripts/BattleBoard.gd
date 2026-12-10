@@ -133,53 +133,91 @@ func _build_cutting_mat_arena() -> void:
 	sb.add_child(mat_mesh)
 	add_child(sb)
 
-	# Subtle Muted Warm-Taupe Deployment Divider Line at X = 5.82
-	var tape_mat := StandardMaterial3D.new()
-	tape_mat.albedo_color = Color(0.58, 0.51, 0.43, 0.42)
-	tape_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	tape_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for dz_i: int in range(-6, 7):
-		var dash := MeshInstance3D.new()
-		var dm := BoxMesh.new()
-		dm.size = Vector3(0.045, 0.006, 0.30)
-		dash.mesh = dm
-		dash.material_override = tape_mat
-		dash.position = Vector3(5.82, 0.266, float(dz_i) * 0.50)
-		dash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(dash)
+	# Multi-Layered Timber-and-Stone Crenellated Papercraft Parapet Walls (1-to-1 with final concept!)
+	var stone_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#9e9588")), _current_leak, Color.WHITE)
+	var timber_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#b59c7d")), _current_leak, Color.WHITE)
+	var beam_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#7a5c40")), _current_leak, Color.WHITE)
+	var brass_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#b89552")), _current_leak, Color.WHITE)
 
-	# Low Folded Kraft-Cardboard Lip Walls around all 4 sides with clean openings (matching concept image!)
-	var lip_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#ad916e")), _current_leak, Color.WHITE)
-	var lip_top_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#8c7254")), _current_leak, Color.WHITE)
-	var lip_segs := [
-		# North wall (with center-right gap leading to arched bridge)
-		[Vector3(2.15, 0.38, -3.44), Vector3(4.50, 0.28, 0.14)],
-		[Vector3(8.55, 0.38, -3.44), Vector3(4.40, 0.28, 0.14)],
-		# South wall (with clean center gap)
-		[Vector3(2.15, 0.38, 3.44), Vector3(4.50, 0.28, 0.14)],
-		[Vector3(8.55, 0.38, 3.44), Vector3(4.40, 0.28, 0.14)],
-		# West wall (framing claw machine at center)
-		[Vector3(-0.24, 0.38, -2.25), Vector3(0.14, 0.28, 2.30)],
-		[Vector3(-0.24, 0.38, 2.25), Vector3(0.14, 0.28, 2.30)],
-		# East wall (with clean center enemy entry gap)
-		[Vector3(10.84, 0.38, -2.35), Vector3(0.14, 0.28, 2.10)],
-		[Vector3(10.84, 0.38, 2.35), Vector3(0.14, 0.28, 2.10)],
+	var wall_segs := [
+		# North parapet wall (flanking center-north lantern gate)
+		[Vector3(2.05, 0.42, -3.48), Vector3(4.50, 0.34, 0.20), true],
+		[Vector3(8.55, 0.42, -3.48), Vector3(4.50, 0.34, 0.20), true],
+		# South parapet wall (flanking center-south lantern gate)
+		[Vector3(2.05, 0.42, 3.48), Vector3(4.50, 0.34, 0.20), true],
+		[Vector3(8.55, 0.42, 3.48), Vector3(4.50, 0.34, 0.20), true],
+		# West parapet wall (flanking claw machine opening)
+		[Vector3(-0.28, 0.42, -2.35), Vector3(0.20, 0.34, 2.15), false],
+		[Vector3(-0.28, 0.42, 2.35), Vector3(0.20, 0.34, 2.15), false],
+		# East parapet wall (flanking right enemy entry gate)
+		[Vector3(10.88, 0.42, -2.35), Vector3(0.20, 0.34, 2.15), false],
+		[Vector3(10.88, 0.42, 2.35), Vector3(0.20, 0.34, 2.15), false],
 	]
-	for seg in lip_segs:
-		var w := MeshInstance3D.new()
+	for seg in wall_segs:
+		var pos: Vector3 = seg[0]
 		var sz: Vector3 = seg[1]
+		var horiz: bool = bool(seg[2])
+		# Main timber-and-plaster body
+		var w := MeshInstance3D.new()
 		w.mesh = PapercraftStructures.make_uv_box_mesh(sz)
-		w.material_override = lip_mat
-		w.position = seg[0]
+		w.material_override = timber_mat
+		w.position = pos
 		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(w)
-		# Crisp folded-cardboard top crease bevel
-		var cap := MeshInstance3D.new()
-		cap.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(sz.x + 0.02, 0.03, sz.z + 0.02))
-		cap.material_override = lip_top_mat
-		cap.position = seg[0] + Vector3(0.0, sz.y * 0.5 + 0.012, 0.0)
-		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(cap)
+		# Lower stone plinth strip
+		var plinth := MeshInstance3D.new()
+		plinth.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(sz.x + 0.04, 0.11, sz.z + 0.04))
+		plinth.material_override = stone_mat
+		plinth.position = Vector3(pos.x, 0.30, pos.z)
+		plinth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(plinth)
+		# Dark timber upper beam trim
+		var beam := MeshInstance3D.new()
+		beam.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(sz.x + 0.03, 0.045, sz.z + 0.03))
+		beam.material_override = beam_mat
+		beam.position = Vector3(pos.x, pos.y + sz.y * 0.5, pos.z)
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(beam)
+		# Laser-cut stone crenellation merlons along top
+		var span := sz.x if horiz else sz.z
+		var count := maxi(3, int(round(span / 0.56)))
+		for mi in range(count):
+			var frac := (float(mi) + 0.5) / float(count) - 0.5
+			var off := frac * (span - 0.24)
+			var merlon := MeshInstance3D.new()
+			merlon.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.28, 0.10, 0.22) if horiz else Vector3(0.22, 0.10, 0.28))
+			merlon.material_override = stone_mat
+			merlon.position = Vector3(pos.x + (off if horiz else 0.0), pos.y + sz.y * 0.5 + 0.065, pos.z + (0.0 if horiz else off))
+			merlon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			add_child(merlon)
+
+	# 4 Folded Stone Corner Posts with Brass Paper Corner Brackets
+	for cp in [
+		Vector3(-0.28, 0.46, -3.48), Vector3(10.88, 0.46, -3.48),
+		Vector3(-0.28, 0.46, 3.48), Vector3(10.88, 0.46, 3.48),
+	]:
+		var post := MeshInstance3D.new()
+		post.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.32, 0.46, 0.32))
+		post.material_override = stone_mat
+		post.position = cp
+		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(post)
+		var bcap := MeshInstance3D.new()
+		bcap.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.36, 0.055, 0.36))
+		bcap.material_override = brass_mat
+		bcap.position = cp + Vector3(0.0, 0.25, 0.0)
+		bcap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(bcap)
+
+	# 4 Stone Gate Pillars with Miniature Paper Lanterns flanking North & South openings!
+	for lp in [
+		Vector3(4.32, 0.26, -3.48), Vector3(6.28, 0.26, -3.48),
+		Vector3(4.32, 0.26, 3.48), Vector3(6.28, 0.26, 3.48),
+	]:
+		var pillar := PapercraftStructures.build_paper_cutout_prop("lantern_pillar.png", 0.46, 1.24, _current_leak, 0.0)
+		pillar.position = lp
+		pillar.rotation.y = 0.22
+		add_child(pillar)
 	PapercraftBuilder.collect_paper_mats(self, _arena_paper_mats)
 
 	# Boss Wave 10 Lane-Sweep Warning Strip (hidden until tell_t active)

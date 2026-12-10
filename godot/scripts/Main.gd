@@ -55,12 +55,12 @@ var next_uid := 1
 # Camera state (Quarter-View default + Free Orbit/Pan/Zoom for dev & gameplay)
 var cam_mode := "quarter" # quarter (쿼터뷰), free (자유), front (정면), auto (집중)
 var cam_side_view := false
-var cam_yaw := 0.64
-var cam_pitch := 0.68
-var cam_dist := 23.8
-var cam_target_x := 4.80
-var cam_target_y := 0.55
-var cam_target_z := -0.45
+var cam_yaw := 0.24
+var cam_pitch := 0.70
+var cam_dist := 22.8
+var cam_target_x := 4.65
+var cam_target_y := 0.50
+var cam_target_z := -0.55
 var battle_zoom_offset := 0.0
 var battle_pan := Vector2.ZERO
 var _dps_refresh_t := 0.0
@@ -180,7 +180,7 @@ func _setup_world() -> void:
 	var tm := PlaneMesh.new()
 	tm.size = Vector2(84.0, 64.0)
 	table.mesh = tm
-	_table_mat = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("workshop_floor_tile.png"), Vector2(26.0, 20.0), Color("#7a7066"), Color(0.94, 0.93, 0.91, 1.0))
+	_table_mat = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("workshop_floor_tile.png"), Vector2(22.0, 17.0), Color("#7a7066"), Color(0.94, 0.93, 0.91, 1.0))
 	table.material_override = _table_mat
 	table.position = Vector3(3.8, 0.0, 0.0)
 	sub_vp.add_child(table)
@@ -1164,12 +1164,12 @@ func _on_junk_selected(idx: int) -> void:
 func _reset_quarter_camera() -> void:
 	cam_mode = "quarter"
 	cam_side_view = false
-	cam_yaw = 0.64
-	cam_pitch = 0.68
-	cam_dist = 23.8
-	cam_target_x = 4.80
-	cam_target_y = 0.55
-	cam_target_z = -0.45
+	cam_yaw = 0.24
+	cam_pitch = 0.70
+	cam_dist = 22.8
+	cam_target_x = 4.65
+	cam_target_y = 0.50
+	cam_target_z = -0.55
 	battle_pan = Vector2.ZERO
 	battle_zoom_offset = 0.0
 	if hud != null and hud.btn_cam != null:
@@ -1779,10 +1779,10 @@ func _process(delta: float) -> void:
 				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 			else:
-				want_x = 4.80 + battle_pan.x * 0.5; want_y = 0.55; want_z = -0.45 + battle_pan.y * 0.5
-				want_dist = clampf(23.8 + battle_zoom_offset, 7.0, 38.0)
-				cam_yaw = lerpf(cam_yaw, 0.64, clampf(7.0 * delta, 0.0, 1.0))
-				cam_pitch = lerpf(cam_pitch, 0.68, clampf(7.0 * delta, 0.0, 1.0))
+				want_x = 4.65 + battle_pan.x * 0.5; want_y = 0.50; want_z = -0.55 + battle_pan.y * 0.5
+				want_dist = clampf(22.8 + battle_zoom_offset, 7.0, 38.0)
+				cam_yaw = lerpf(cam_yaw, 0.24, clampf(7.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.70, clampf(7.0 * delta, 0.0, 1.0))
 		elif cam_mode == "front":
 			if in_claw and cam_side_view:
 				want_x = BIN_CX; want_y = 1.38; want_z = 0.0; want_dist = 9.8
