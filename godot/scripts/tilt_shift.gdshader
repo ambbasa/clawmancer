@@ -2,12 +2,12 @@ shader_type canvas_item;
 
 // Papertrails-inspired Miniature Tilt-Shift DOF + Warm Storybook Film Grading
 uniform float focus_center : hint_range(0.0, 1.0) = 0.53;
-uniform float focus_band : hint_range(0.05, 0.5) = 0.27;
-uniform float max_blur_px : hint_range(0.0, 16.0) = 4.6;
-uniform float vignette_strength : hint_range(0.0, 0.5) = 0.11;
+uniform float focus_band : hint_range(0.05, 0.5) = 0.46;
+uniform float max_blur_px : hint_range(0.0, 16.0) = 1.5;
+uniform float vignette_strength : hint_range(0.0, 0.5) = 0.14;
 uniform vec3 shadow_lift : source_color = vec3(0.227, 0.125, 0.047);
 uniform float grain_strength : hint_range(0.0, 0.08) = 0.010;
-uniform float sharpen_strength : hint_range(0.0, 0.6) = 0.20;
+uniform float sharpen_strength : hint_range(0.0, 0.6) = 0.28;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -54,7 +54,7 @@ void fragment() {
 	// Warm Papertrails storybook grade: subtle shadow umber lift + gentle contrast + saturation polish
 	float luma = dot(col, vec3(0.299, 0.587, 0.114));
 	float shadow_mask = pow(1.0 - clamp(luma, 0.0, 1.0), 2.2);
-	col += shadow_lift * shadow_mask * 0.085;
+	col += shadow_lift * shadow_mask * 0.025;
 	col = (col - 0.5) * 1.07 + 0.5;
 	float luma2 = dot(col, vec3(0.299, 0.587, 0.114));
 	col = mix(vec3(luma2), col, 0.96);

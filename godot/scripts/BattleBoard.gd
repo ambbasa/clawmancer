@@ -119,7 +119,7 @@ func _build_cutting_mat_arena() -> void:
 	var mm := PlaneMesh.new()
 	mm.size = Vector2(11.0, 6.8)
 	mat_mesh.mesh = mm
-	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.98, 0.98, 1.0, 1.0))
+	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.86, 0.84, 0.79, 1.0))
 	mat_mesh.material_override = mat_material
 	mat_mesh.position.y = 0.024
 	sb.add_child(mat_mesh)

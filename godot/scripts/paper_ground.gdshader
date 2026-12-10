@@ -4,8 +4,8 @@ render_mode diffuse_lambert, specular_disabled;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec2 uv_scale = vec2(1.0);
 uniform vec4 tint_color : source_color = vec4(1.0);
-uniform vec3 leak_color : source_color = vec3(0.486, 0.337, 0.204);
-uniform float wrap_amount : hint_range(0.0, 0.6) = 0.32;
+uniform vec3 leak_color : source_color = vec3(0.290, 0.196, 0.118);
+uniform float wrap_amount : hint_range(0.0, 0.6) = 0.18;
 uniform float fibre_strength : hint_range(0.0, 0.25) = 0.085;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 
@@ -66,6 +66,6 @@ void light() {
 	float front = clamp((nl + wrap_amount) / (1.0 + wrap_amount), 0.0, 1.0);
 	float back = clamp((-nl + 0.12) / 1.12, 0.0, 1.0);
 	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
-	vec3 trans = vec3(1.0, 0.69, 0.44) * back * 0.14 * shadowed;
+	vec3 trans = vec3(0.92, 0.62, 0.38) * back * 0.06 * shadowed;
 	DIFFUSE_LIGHT += (front * shadowed + trans) * LIGHT_COLOR * ALBEDO / PI;
 }

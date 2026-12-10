@@ -127,12 +127,13 @@ func _setup_world() -> void:
 	e.background_color = Color("#d8c8a8")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#f2e4c8")
-	e.ambient_light_energy = 0.52
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.ambient_light_energy = 0.18
+	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	e.tonemap_exposure = 0.90
 	e.fog_enabled = true
 	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	e.fog_light_color = Color("#dfd0b2")
-	e.fog_density = 0.011
+	e.fog_density = 0.0020
 	env.environment = e
 	_env = e
 	sub_vp.add_child(env)
@@ -140,7 +141,7 @@ func _setup_world() -> void:
 	# Papertrails Law 3: Warm sunlit side key throwing soft amber shadows across matte cardstock
 	var key_light := DirectionalLight3D.new()
 	key_light.light_color = Color("#ffe2b8")
-	key_light.light_energy = 1.15
+	key_light.light_energy = 0.72
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 1.5
 	key_light.shadow_blur = 1.2
@@ -154,7 +155,7 @@ func _setup_world() -> void:
 	# Warm frontal fill (~1/3 of key) keeping camera-facing cardstock bright
 	var fill_light := DirectionalLight3D.new()
 	fill_light.light_color = Color("#f5dcba")
-	fill_light.light_energy = 0.32
+	fill_light.light_energy = 0.15
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
@@ -166,7 +167,7 @@ func _setup_world() -> void:
 	var tm := PlaneMesh.new()
 	tm.size = Vector2(84.0, 64.0)
 	table.mesh = tm
-	_table_mat = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("workshop_floor_tile.png"), Vector2(18.0, 14.0), Color("#a0602c"))
+	_table_mat = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("workshop_floor_tile.png"), Vector2(18.0, 14.0), Color("#4a321e"), Color(0.86, 0.83, 0.77, 1.0))
 	table.material_override = _table_mat
 	table.position = Vector3(3.8, 0.0, 0.0)
 	sub_vp.add_child(table)
@@ -388,7 +389,7 @@ func _apply_saved_settings() -> void:
 func _apply_feel_mode(enabled: bool, show_toast: bool = true) -> void:
 	reduce_motion = enabled
 	if _ts_mat != null:
-		_ts_mat.set_shader_parameter("max_blur_px", 1.8 if enabled else 4.6)
+		_ts_mat.set_shader_parameter("max_blur_px", 0.6 if enabled else 1.5)
 		_ts_mat.set_shader_parameter("grain_strength", 0.0 if enabled else 0.010)
 	shake_strength = 0.25 if reduce_motion else 0.85
 	battle_board.reduce_flash = reduce_motion

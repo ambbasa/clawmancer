@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform vec3 leak_color : source_color = vec3(0.486, 0.337, 0.204);
+uniform vec3 leak_color : source_color = vec3(0.290, 0.196, 0.118);
 uniform float flow_speed = 0.14;
 
 float hash21(vec2 p) {
@@ -32,8 +32,8 @@ void fragment() {
 
 	// Base hand-painted turquoise-teal paper water
 	vec3 tex = texture(albedo_tex, vec2(uv.x * 6.0 - t * 0.35, uv.y)).rgb;
-	vec3 deep_teal = vec3(0.16, 0.56, 0.58);
-	vec3 shallow_aqua = vec3(0.36, 0.74, 0.71);
+	vec3 deep_teal = vec3(0.11, 0.42, 0.46);
+	vec3 shallow_aqua = vec3(0.24, 0.56, 0.55);
 	vec3 col = mix(shallow_aqua, deep_teal, smoothstep(0.06, 0.36, dist_edge));
 	col = mix(col, tex, 0.35);
 
@@ -41,11 +41,11 @@ void fragment() {
 	float r1 = vnoise(vec2(uv.x * 26.0 - t * 2.2, uv.y * 7.5 + sin(uv.x * 18.0 + t) * 0.25));
 	float r2 = vnoise(vec2(uv.x * 42.0 - t * 3.1 + 4.3, uv.y * 11.0));
 	float streak = smoothstep(0.68, 0.84, r1 * 0.65 + r2 * 0.35) * smoothstep(0.04, 0.16, dist_edge);
-	col = mix(col, vec3(0.95, 0.94, 0.86), streak * 0.52);
+	col = mix(col, vec3(0.86, 0.84, 0.76), streak * 0.42);
 
 	// Soft parchment shore border & foam rim
 	float foam = smoothstep(0.14, 0.05, dist_edge) * smoothstep(0.0, 0.04, dist_edge);
-	col = mix(col, vec3(0.93, 0.89, 0.78), foam * 0.65);
+	col = mix(col, vec3(0.82, 0.77, 0.66), foam * 0.52);
 
 	// Subtle matte paper tooth over the river so it stays storybook paper
 	float grain = vnoise(uv * vec2(90.0, 18.0));
@@ -64,7 +64,7 @@ void fragment() {
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
-	float front = clamp((nl + 0.30) / 1.30, 0.0, 1.0);
+	float front = clamp((nl + 0.18) / 1.18, 0.0, 1.0);
 	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
 	DIFFUSE_LIGHT += front * shadowed * LIGHT_COLOR * ALBEDO / PI;
 }

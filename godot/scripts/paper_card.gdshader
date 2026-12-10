@@ -4,8 +4,8 @@ render_mode diffuse_lambert, specular_disabled, cull_disabled;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
 uniform vec4 uv_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform vec4 tint_color : source_color = vec4(1.0);
-uniform vec3 leak_color : source_color = vec3(0.486, 0.337, 0.204);
-uniform float wrap_amount : hint_range(0.0, 0.6) = 0.30;
+uniform vec3 leak_color : source_color = vec3(0.290, 0.196, 0.118);
+uniform float wrap_amount : hint_range(0.0, 0.6) = 0.18;
 uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.45;
 uniform float fibre_strength : hint_range(0.0, 0.25) = 0.085;
 uniform float cut_edge_strength : hint_range(0.0, 1.0) = 0.72;
@@ -85,5 +85,5 @@ void light() {
 	float back = clamp((-nl + 0.14) / 1.14, 0.0, 1.0);
 	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
 	// Warm golden paper translucency (#ffb070)
-	DIFFUSE_LIGHT += (front * shadowed + back * 0.30 * vec3(1.0, 0.69, 0.44) * shadowed) * LIGHT_COLOR * ALBEDO / PI;
+	DIFFUSE_LIGHT += (front * shadowed + back * 0.12 * vec3(0.92, 0.62, 0.38) * shadowed) * LIGHT_COLOR * ALBEDO / PI;
 }
