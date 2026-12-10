@@ -128,10 +128,10 @@ func _setup_world() -> void:
 	e.background_color = Color("#d4d6c4")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#fff0da")
-	e.ambient_light_energy = 0.34
+	e.ambient_light_energy = 0.38
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.80
-	e.fog_enabled = true
+	e.tonemap_exposure = 0.82
+	e.fog_enabled = false
 	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	e.fog_light_color = Color("#d4d6c4")
 	e.fog_density = 0.0020
@@ -142,25 +142,25 @@ func _setup_world() -> void:
 	# Official @papercraft Law 3: Low warm side-front key (#ffdcb2) throwing soft amber shadows
 	var key_light := DirectionalLight3D.new()
 	key_light.light_color = Color("#ffdcb2")
-	key_light.light_energy = 0.62
+	key_light.light_energy = 2.65
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 1.8
-	key_light.shadow_blur = 1.6
+	key_light.shadow_blur = 1.8
 	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	key_light.directional_shadow_max_distance = 24.0
+	key_light.directional_shadow_max_distance = 28.0
 	key_light.directional_shadow_blend_splits = false
 	_key_light = key_light
 	sub_vp.add_child(key_light)
-	key_light.look_at_from_position(Vector3(-5.0, 9.2, 10.5), Vector3(4.5, 0.0, 0.0))
+	key_light.look_at_from_position(Vector3(-7.5, 11.2, 9.2), Vector3(4.2, 0.0, 0.0))
 
 	# Warm frontal-right fill (#f2dcc2, ~45% of key) so both +Z and +X hero faces stay bright & crisp
 	var fill_light := DirectionalLight3D.new()
 	fill_light.light_color = Color("#f2dcc2")
-	fill_light.light_energy = 0.28
+	fill_light.light_energy = 0.85
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
-	fill_light.look_at_from_position(Vector3(12.5, 4.8, 10.5), Vector3(4.5, 0.0, 0.0))
+	fill_light.look_at_from_position(Vector3(10.5, 6.2, 12.0), Vector3(4.2, 0.0, 0.0))
 
 
 	# Endless sunlit sage-parchment storybook page floor (Papertrails Law 6)
@@ -391,14 +391,14 @@ func _apply_saved_settings() -> void:
 func _apply_feel_mode(enabled: bool, show_toast: bool = true) -> void:
 	reduce_motion = enabled
 	if _ts_mat != null:
-		_ts_mat.set_shader_parameter("max_blur_px", 0.6 if enabled else 1.5)
+		_ts_mat.set_shader_parameter("max_blur_px", 7.5 if enabled else 14.0)
 		_ts_mat.set_shader_parameter("grain_strength", 0.0 if enabled else 0.010)
 	shake_strength = 0.25 if reduce_motion else 0.85
 	battle_board.reduce_flash = reduce_motion
 	if vp_container != null:
-		vp_container.material = null if reduce_motion else _ts_mat
+		vp_container.material = _ts_mat
 	if sub_vp != null:
-		sub_vp.msaa_3d = Viewport.MSAA_DISABLED if reduce_motion else Viewport.MSAA_2X
+		sub_vp.msaa_3d = Viewport.MSAA_2X if reduce_motion else Viewport.MSAA_4X
 	hud.btn_feel.text = "연출:약" if reduce_motion else "연출:강"
 	if meta != null:
 		meta.set_setting("reduce_motion", reduce_motion)

@@ -5,9 +5,9 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disabl
 uniform vec4 tint_color : source_color = vec4(1.0);
 // Official @papercraft Day shadow leak (#a0602c warm amber)
 uniform vec3 leak_color : source_color = vec3(0.627, 0.376, 0.173);
-uniform float wrap_amount : hint_range(0.0, 0.6) = 0.38;
-uniform float fibre_strength : hint_range(0.0, 0.25) = 0.050;
-uniform float rim_strength : hint_range(0.0, 1.0) = 0.12;
+uniform float wrap_amount : hint_range(0.0, 0.6) = 0.44;
+uniform float fibre_strength : hint_range(0.0, 0.25) = 0.045;
+uniform float rim_strength : hint_range(0.0, 1.0) = 0.16;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 
 float hash21(vec2 p) {
@@ -37,7 +37,11 @@ float paper_field(vec2 uv) {
 }
 
 void fragment() {
-	vec3 tex = texture(albedo_tex, UV).rgb * tint_color.rgb;
+	vec3 raw_tex = texture(albedo_tex, UV).rgb;
+	// Lift dark baked shading in 3D hero textures so units read as bright illustrated cardstock
+	vec3 lifted = pow(max(raw_tex, vec3(0.002)), vec3(0.76)) * 1.12;
+	vec3 tex = clamp(lifted, vec3(0.0), vec3(1.15)) * tint_color.rgb;
+
 	float f0 = paper_field(UV);
 	float fx = paper_field(UV + vec2(0.007, 0.0));
 	float fy = paper_field(UV + vec2(0.0, 0.007));
@@ -46,12 +50,12 @@ void fragment() {
 
 	// Subtle warm cream cardstock edge rim so folded 3D silhouettes pop cleanly
 	float ndv = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
-	float rim = pow(1.0 - ndv, 2.8) * rim_strength;
-	tex = mix(tex, vec3(1.0, 0.92, 0.78), rim * 0.48);
+	float rim = pow(1.0 - ndv, 2.6) * rim_strength;
+	tex = mix(tex, vec3(1.0, 0.93, 0.80), rim * 0.45);
 
 	tex = mix(tex, vec3(1.0, 0.96, 0.88), flash_amount);
 
-	NORMAL = normalize(NORMAL + (TANGENT * (f0 - fx) + BINORMAL * (f0 - fy)) * (fibre_strength * 1.8));
+	NORMAL = normalize(NORMAL + (TANGENT * (f0 - fx) + BINORMAL * (f0 - fy)) * (fibre_strength * 1.6));
 	ALBEDO = tex;
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
@@ -63,7 +67,9 @@ void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float front = clamp((nl + wrap_amount) / (1.0 + wrap_amount), 0.0, 1.0);
 	float back = clamp((-nl + 0.16) / 1.16, 0.0, 1.0);
-	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
-	vec3 trans = vec3(1.0, 0.69, 0.44) * back * 0.11 * shadowed;
+	// Soften self-shadowing slightly on miniature 3D units so limbs never turn muddy brown
+	float soft_att = mix(0.32, 1.0, ATTENUATION);
+	vec3 shadowed = mix(leak_color, vec3(1.0), soft_att);
+	vec3 trans = vec3(1.0, 0.69, 0.44) * back * 0.14 * shadowed;
 	DIFFUSE_LIGHT += (front * shadowed + trans) * LIGHT_COLOR * ALBEDO / PI;
 }

@@ -231,7 +231,7 @@ static func _configure_glb_node(node: Node, leak: Color) -> void:
 					var bm := mat as BaseMaterial3D
 					albedo_tex = bm.albedo_texture
 					tint = bm.albedo_color
-				var paper_mat := PapercraftBuilder.make_glb_shader_mat(albedo_tex, leak, tint)
+				var paper_mat := PapercraftBuilder.make_glb_shader_mat(albedo_tex, leak, Color(tint.r * 1.12, tint.g * 1.10, tint.b * 1.06, tint.a))
 				mi.set_surface_override_material(si, paper_mat)
 	for c in node.get_children():
 		_configure_glb_node(c, leak)
