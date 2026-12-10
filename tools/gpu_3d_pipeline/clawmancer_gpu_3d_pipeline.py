@@ -76,6 +76,24 @@ DEFAULT_OCTREE_RES = {
     "shield": 256,
 }
 
+WEB_LITE_TRI_BUDGET = {
+    "head": 3000,
+    "torso": 2500,
+    "arm": 1500,
+    "leg": 1500,
+    "weapon": 1500,
+    "shield": 1500,
+}
+
+WEB_LITE_TEX_SIZE = {
+    "head": 512,
+    "torso": 512,
+    "arm": 384,
+    "leg": 384,
+    "weapon": 384,
+    "shield": 384,
+}
+
 
 # =============================================================================
 # 1. 2D Sheet Slicing & Background Removal
@@ -742,6 +760,7 @@ def process_unit(
     seed: int,
     force: bool,
     patch_sword_45: bool,
+    web_lite: bool = False,
 ):
     if sheet_path is not None:
         slice_6x4_sheet(sheet_path, views_dir, parts=parts)
@@ -769,7 +788,19 @@ def process_unit(
             raise FileNotFoundError(f"Missing shape mesh: {shape_glb}")
 
         if force or not final_glb.exists():
-            bake_part_glb(unit_id, part, shape_glb, pdir, final_glb)
+            if web_lite:
+                bake_part_glb(
+                    unit_id,
+                    part,
+                    shape_glb,
+                    pdir,
+                    final_glb,
+                    target_tris=WEB_LITE_TRI_BUDGET.get(part, 1500),
+                    tex_size=WEB_LITE_TEX_SIZE.get(part, 384),
+                    jpeg_quality=78,
+                )
+            else:
+                bake_part_glb(unit_id, part, shape_glb, pdir, final_glb)
         else:
             print(f"[BAKE] Skipping existing {final_glb} (use --force to overwrite)", flush=True)
 
@@ -796,6 +827,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1234)
     ap.add_argument("--force", action="store_true", help="Regenerate/re-bake even if output files exist")
     ap.add_argument("--patch-sword-45", action="store_true", help="Patch Row 5 Col 2 sword with upright Y-45 render")
+    ap.add_argument("--web-lite", action="store_true", help="Bake WebGL2-optimized GLBs (14.5k tris/unit, 512/384px JPEG-78, <40MB for 42 units)")
     args = ap.parse_args()
 
     backend = None
@@ -823,6 +855,7 @@ def main():
                 seed=args.seed,
                 force=args.force,
                 patch_sword_45=args.patch_sword_45,
+                web_lite=args.web_lite,
             )
     else:
         if not args.sheet and not args.views_dir:
@@ -842,6 +875,7 @@ def main():
             seed=args.seed,
             force=args.force,
             patch_sword_45=args.patch_sword_45,
+            web_lite=args.web_lite,
         )
 
 

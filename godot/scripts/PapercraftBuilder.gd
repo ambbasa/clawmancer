@@ -3,6 +3,8 @@ extends RefCounted
 
 static var _card_shader: Shader = null
 static var _ground_shader: Shader = null
+static var _glb_shader: Shader = null
+static var _white_fallback_tex: ImageTexture = null
 
 static func _get_card_shader() -> Shader:
 	if _card_shader == null:
@@ -13,6 +15,18 @@ static func _get_ground_shader() -> Shader:
 	if _ground_shader == null:
 		_ground_shader = load("res://scripts/paper_ground.gdshader") as Shader
 	return _ground_shader
+
+static func _get_glb_shader() -> Shader:
+	if _glb_shader == null:
+		_glb_shader = load("res://scripts/paper_glb.gdshader") as Shader
+	return _glb_shader
+
+static func _get_white_fallback_tex() -> Texture2D:
+	if _white_fallback_tex == null:
+		var img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+		img.fill(Color.WHITE)
+		_white_fallback_tex = ImageTexture.create_from_image(img)
+	return _white_fallback_tex
 
 static func apply_tex_region(sm: ShaderMaterial, tex: Texture2D) -> void:
 	if sm == null or tex == null:
@@ -46,13 +60,28 @@ static func make_ground_shader_mat(tex: Texture2D, uv_scale: Vector2, leak: Colo
 	sm.set_shader_parameter("tint_color", tint)
 	return sm
 
+static func make_glb_shader_mat(tex: Texture2D, leak: Color, tint: Color = Color.WHITE) -> ShaderMaterial:
+	var sm := ShaderMaterial.new()
+	sm.shader = _get_glb_shader()
+	sm.set_shader_parameter("albedo_tex", tex if tex != null else _get_white_fallback_tex())
+	sm.set_shader_parameter("leak_color", Vector3(leak.r, leak.g, leak.b))
+	sm.set_shader_parameter("tint_color", tint)
+	return sm
+
 static func collect_paper_mats(root: Node, out_mats: Array[ShaderMaterial]) -> void:
 	if root is MeshInstance3D:
 		var mi := root as MeshInstance3D
 		if mi.material_override is ShaderMaterial:
 			var sm := mi.material_override as ShaderMaterial
-			if sm.shader == _get_card_shader() or sm.shader == _get_ground_shader():
+			if sm.shader == _get_card_shader() or sm.shader == _get_ground_shader() or sm.shader == _get_glb_shader():
 				out_mats.append(sm)
+		elif mi.mesh != null:
+			for si in range(mi.mesh.get_surface_count()):
+				var ov := mi.get_surface_override_material(si)
+				if ov is ShaderMaterial:
+					var sm2 := ov as ShaderMaterial
+					if sm2.shader == _get_card_shader() or sm2.shader == _get_ground_shader() or sm2.shader == _get_glb_shader():
+						out_mats.append(sm2)
 	for c in root.get_children():
 		collect_paper_mats(c, out_mats)
 

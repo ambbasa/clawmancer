@@ -661,6 +661,7 @@ func _finish_claw_phase() -> void:
 		return
 	phase = "deploy"
 	battle_pan = Vector2.ZERO
+	PapercraftActor.preload_units_from_dicts(bench_units, battle_board.board_units)
 	battle_board.preview_wave(wave)
 	audio.sfx_pop()
 	hud.show_caption("[배치] 11m 대형 커팅매트 배치! 우측 진입 화살표를 보고 진형을 짜세요!")
@@ -682,6 +683,7 @@ func _start_battle_phase() -> void:
 		hud.show_caption("진열대에 영웅을 최소 1기 배치하세요!")
 		return
 	phase = "battle"
+	PapercraftActor.preload_units_from_dicts(bench_units, battle_board.board_units)
 	selected_bench_uid = -1; selected_junk_idx = -1; dragging_unit_uid = -1; battle_board.set_drop_preview(false)
 	battle_board.highlight_tiles(false)
 	var m_bon := meta.get_rune_bonuses() if meta != null else {"dps_mult": 1.0, "hp_mult": 1.0, "aspd_mult": 1.0, "reward_mult": 1.0}
