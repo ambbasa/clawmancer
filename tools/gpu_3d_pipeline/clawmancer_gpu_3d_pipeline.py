@@ -43,7 +43,7 @@ from pathlib import Path
 import fast_simplification
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import binary_erosion, distance_transform_edt
 import trimesh
 import xatlas
 
@@ -106,13 +106,19 @@ def remove_white_bg_floodfill(im_rgb: Image.Image, thresh: int = 238) -> Image.I
     return Image.fromarray(np.dstack([arr, alpha]), mode="RGBA")
 
 
-def fill_nearest_fg(rgba: np.ndarray, alpha_thresh: int = 150) -> np.ndarray:
-    """Fill every transparent pixel with its nearest opaque foreground color (prevents dark edge bleed)."""
+def fill_nearest_fg(rgba: np.ndarray, alpha_thresh: int = 150, erode_px: int = 0) -> np.ndarray:
+    """Fill transparent pixels (and optional eroded anti-aliased halo) with nearest clean interior color."""
     out = rgba.copy()
     fg = out[:, :, 3] >= alpha_thresh
-    if fg.any() and (~fg).any():
-        _, (iy, ix) = distance_transform_edt(~fg, return_indices=True)
-        out[~fg, :3] = out[iy[~fg], ix[~fg], :3]
+    if erode_px > 0 and fg.any():
+        eroded = binary_erosion(fg, iterations=erode_px)
+        # Keep eroded core if non-empty (protects ultra-thin details like bowstrings)
+        src_mask = eroded if eroded.sum() > 64 else fg
+    else:
+        src_mask = fg
+    if src_mask.any() and (~src_mask).any():
+        _, (iy, ix) = distance_transform_edt(~src_mask, return_indices=True)
+        out[~src_mask, :3] = out[iy[~src_mask], ix[~src_mask], :3]
     out[:, :, 3] = np.where(fg, 255, 0).astype(np.uint8)
     return out
 
@@ -453,7 +459,8 @@ def bake_part_glb(
     views = {}
     for vn in ("front", "right", "back", "left"):
         im = Image.open(pdir / f"{vn}_rgba.png").convert("RGBA").resize((img_res, img_res), Image.Resampling.LANCZOS)
-        views[vn] = fill_nearest_fg(np.asarray(im), alpha_thresh=150)
+        # Erode 4px at 1024px resolution to strip white anti-aliased edge halo before filling outward
+        views[vn] = fill_nearest_fg(np.asarray(im), alpha_thresh=180, erode_px=4)
 
     pos_buf = np.zeros((tex_size, tex_size, 3), dtype=np.float32)
     nrm_buf = np.zeros((tex_size, tex_size, 3), dtype=np.float32)
@@ -516,7 +523,9 @@ def bake_part_glb(
         px_y = np.clip(np.round(v_n * (img_res - 1)).astype(np.int32), 0, img_res - 1)
         sampled = views[vn][px_y, px_x]
         dot = np.clip(N @ cam_dir, 0.0, 1.0)
-        w = gain * vis * (dot ** 6 + 1e-4) * np.where(sampled[:, 3] > 128, 1.0, 0.25)
+        # For steep upward/downward caps (boot soles, skirt rims), blend gently from visible horizontal views
+        cap_boost = np.where(np.abs(N[:, 1]) > 0.65, 0.08, 1e-4)
+        w = gain * vis * (dot ** 6 + cap_boost) * np.where(sampled[:, 3] > 128, 1.0, 0.25)
         acc_rgb[valid_y, valid_x] += sampled[:, :3].astype(np.float32) * w[:, None]
         acc_w[valid_y, valid_x] += w
 
