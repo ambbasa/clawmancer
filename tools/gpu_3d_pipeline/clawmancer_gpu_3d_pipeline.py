@@ -67,6 +67,15 @@ DEFAULT_TEX_SIZE = {
     "shield": 512,
 }
 
+DEFAULT_OCTREE_RES = {
+    "head": 320,
+    "torso": 320,
+    "arm": 256,
+    "leg": 256,
+    "weapon": 256,
+    "shield": 256,
+}
+
 
 # =============================================================================
 # 1. 2D Sheet Slicing & Background Removal
@@ -190,7 +199,7 @@ def slice_6x4_sheet(sheet_path: Path, views_dir: Path, white_thresh: int = 238, 
 class LocalHunyuan2MVBackend:
     """Runs tencent/Hunyuan3D-2mv locally on your NVIDIA CUDA GPU via hy3dgen."""
 
-    def __init__(self, device: str = "cuda", turbo: bool = False):
+    def __init__(self, device: str = "cuda", turbo: bool = False, flashvdm: bool = True):
         import torch
         from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
 
@@ -203,8 +212,15 @@ class LocalHunyuan2MVBackend:
             use_safetensors=True,
         )
         self.pipe.to(device)
-        if hasattr(self.pipe, "enable_flashvdm") and turbo:
-            self.pipe.enable_flashvdm()
+        if flashvdm and hasattr(self.pipe, "enable_flashvdm"):
+            try:
+                self.pipe.enable_flashvdm(mc_algo="mc")
+                print("[LOCAL-GPU] FlashVDM enabled (mc_algo=mc)", flush=True)
+            except TypeError:
+                self.pipe.enable_flashvdm()
+                print("[LOCAL-GPU] FlashVDM enabled", flush=True)
+            except Exception as exc:
+                print(f"[LOCAL-GPU] FlashVDM unavailable ({exc}); using standard VAE", flush=True)
         self.turbo = turbo
         self.device = device
         self.torch = torch
@@ -722,7 +738,7 @@ def process_unit(
     backend,
     parts: list[str],
     steps: int,
-    octree_res: int,
+    octree_res: int | None,
     seed: int,
     force: bool,
     patch_sword_45: bool,
@@ -741,8 +757,10 @@ def process_unit(
         if backend is not None:
             if force or not (shape_glb.exists() and shape_glb.stat().st_size > 10000):
                 t0 = time.time()
-                print(f"[GPU] Generating {unit_id}/{part}...", flush=True)
-                backend.generate(pdir, shape_glb, steps=steps, octree_res=octree_res, seed=seed)
+                part_octree = octree_res if octree_res is not None else DEFAULT_OCTREE_RES.get(part, 256)
+                eff_steps = 5 if getattr(backend, "turbo", False) else steps
+                print(f"[GPU] Generating {unit_id}/{part} (steps={eff_steps}, octree={part_octree})...", flush=True)
+                backend.generate(pdir, shape_glb, steps=steps, octree_res=part_octree, seed=seed)
                 print(f"[GPU] {unit_id}/{part} shape done in {time.time() - t0:.1f}s", flush=True)
             else:
                 print(f"[GPU] Reusing cached {shape_glb.name}", flush=True)
@@ -770,10 +788,11 @@ def main():
     ap.add_argument("--out", type=Path, required=True, help="Output root directory")
     ap.add_argument("--backend", choices=["local", "hf", "bake-only"], default="local")
     ap.add_argument("--turbo", action="store_true", help="Use hunyuan3d-dit-v2-mv-turbo (5 steps, ~3x faster)")
+    ap.add_argument("--no-flashvdm", action="store_true", help="Disable FlashVDM VAE acceleration")
     ap.add_argument("--hf-token", type=str, default=None, help="Hugging Face token for --backend hf")
     ap.add_argument("--parts", nargs="+", default=PARTS, choices=PARTS, help="Subset of parts to process")
     ap.add_argument("--steps", type=int, default=30, help="Diffusion steps (default: 30; 5 if --turbo)")
-    ap.add_argument("--octree-res", type=int, default=320, help="Marching cubes octree resolution (256 or 320)")
+    ap.add_argument("--octree-res", type=int, default=None, help="Override octree resolution (default: head/torso=320, others=256)")
     ap.add_argument("--seed", type=int, default=1234)
     ap.add_argument("--force", action="store_true", help="Regenerate/re-bake even if output files exist")
     ap.add_argument("--patch-sword-45", action="store_true", help="Patch Row 5 Col 2 sword with upright Y-45 render")
@@ -781,7 +800,7 @@ def main():
 
     backend = None
     if args.backend == "local":
-        backend = LocalHunyuan2MVBackend(turbo=args.turbo)
+        backend = LocalHunyuan2MVBackend(turbo=args.turbo, flashvdm=not args.no_flashvdm)
     elif args.backend == "hf":
         backend = HuggingFaceHunyuan2MVBackend(hf_token=args.hf_token)
 
