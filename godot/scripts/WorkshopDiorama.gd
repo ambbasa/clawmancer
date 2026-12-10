@@ -248,13 +248,15 @@ func _build_chapter_1_workshop() -> void:
 		_chapter_root.add_child(cot)
 		_register_flap(cot, float(ct[3]) * 1.4, 0.0)
 
-	# 5. Signature Canal Landmarks & Soft Pastel Paper Horizon Hills (zero mismatched AI stickers!)
+	# 5. Signature Canal Landmarks & Cozy Background Village (100% matched to Concept 1)
 	_add_cutout_batch([
-		["skyline_hills_windmill.png", Vector3(-3.5, 0.0, -8.55), 8.2, 3.05, 0.06],
-		["skyline_hills_windmill.png", Vector3(4.2, 0.0, -8.75), 8.6, 3.15, 0.0],
-		["skyline_hills_windmill.png", Vector3(11.8, 0.0, -8.55), 8.2, 3.05, -0.06],
-		["waterwheel_mill.png", Vector3(2.35, 0.0, -5.85), 3.45, 2.25, 0.04],
-		["clockwork_gear_tower.png", Vector3(9.10, 0.0, -5.95), 2.15, 2.95, -0.06],
+		["skyline_hills_windmill.png", Vector3(-3.5, 0.0, -8.55), 7.4, 3.25, 0.06],
+		["skyline_hills_windmill.png", Vector3(4.2, 0.0, -8.75), 7.8, 3.35, 0.0],
+		["skyline_hills_windmill.png", Vector3(11.8, 0.0, -8.55), 7.4, 3.25, -0.06],
+		["cottage_shop_front.png", Vector3(-2.45, 0.0, -5.75), 3.15, 2.55, 0.08],
+		["cottage_gable_front.png", Vector3(5.65, 0.0, -6.95), 2.75, 2.20, 0.0],
+		["waterwheel_mill.png", Vector3(2.35, 0.0, -5.55), 3.25, 2.65, 0.04],
+		["clockwork_gear_tower.png", Vector3(9.05, 0.0, -5.65), 2.25, 3.10, -0.06],
 	], 1.2)
 
 	# 6. 18 Clean Slotted-Cross Layered-Paper Trees (including foreground macro framing trees)
