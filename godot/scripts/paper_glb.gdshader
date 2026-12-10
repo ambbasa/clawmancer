@@ -3,10 +3,11 @@ render_mode diffuse_lambert, specular_disabled, cull_disabled;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec4 tint_color : source_color = vec4(1.0);
-uniform vec3 leak_color : source_color = vec3(0.290, 0.196, 0.118);
-uniform float wrap_amount : hint_range(0.0, 0.6) = 0.20;
-uniform float fibre_strength : hint_range(0.0, 0.25) = 0.055;
-uniform float rim_strength : hint_range(0.0, 1.0) = 0.14;
+// Official @papercraft Day shadow leak (#a0602c warm amber)
+uniform vec3 leak_color : source_color = vec3(0.627, 0.376, 0.173);
+uniform float wrap_amount : hint_range(0.0, 0.6) = 0.38;
+uniform float fibre_strength : hint_range(0.0, 0.25) = 0.050;
+uniform float rim_strength : hint_range(0.0, 1.0) = 0.12;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 
 float hash21(vec2 p) {
@@ -43,14 +44,14 @@ void fragment() {
 
 	tex *= 1.0 + (f0 - 0.5) * fibre_strength;
 
-	// Subtle warm cream cardstock Fresnel edge rim so folded 3D silhouettes pop cleanly
+	// Subtle warm cream cardstock edge rim so folded 3D silhouettes pop cleanly
 	float ndv = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
 	float rim = pow(1.0 - ndv, 2.8) * rim_strength;
-	tex = mix(tex, vec3(1.0, 0.902, 0.722), rim * 0.55);
+	tex = mix(tex, vec3(1.0, 0.92, 0.78), rim * 0.48);
 
 	tex = mix(tex, vec3(1.0, 0.96, 0.88), flash_amount);
 
-	NORMAL = normalize(NORMAL + (TANGENT * (f0 - fx) + BINORMAL * (f0 - fy)) * (fibre_strength * 2.0));
+	NORMAL = normalize(NORMAL + (TANGENT * (f0 - fx) + BINORMAL * (f0 - fy)) * (fibre_strength * 1.8));
 	ALBEDO = tex;
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
@@ -61,8 +62,8 @@ void fragment() {
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float front = clamp((nl + wrap_amount) / (1.0 + wrap_amount), 0.0, 1.0);
-	float back = clamp((-nl + 0.14) / 1.14, 0.0, 1.0);
+	float back = clamp((-nl + 0.16) / 1.16, 0.0, 1.0);
 	vec3 shadowed = mix(leak_color, vec3(1.0), ATTENUATION);
-	vec3 trans = vec3(0.92, 0.62, 0.38) * back * 0.08 * shadowed;
+	vec3 trans = vec3(1.0, 0.69, 0.44) * back * 0.11 * shadowed;
 	DIFFUSE_LIGHT += (front * shadowed + trans) * LIGHT_COLOR * ALBEDO / PI;
 }

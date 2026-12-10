@@ -15,7 +15,7 @@ var _fireflies: Array[Dictionary] = []
 var _ducks: Array[Dictionary] = []
 var _firefly_mat: StandardMaterial3D = null
 
-var _current_leak: Color = Color("#4a321e")
+var _current_leak: Color = Color("#a0602c")
 var _world_t := 0.0
 
 func _ready() -> void:
@@ -80,7 +80,7 @@ func trigger_popup_choreography() -> void:
 		nd.rotation.x = f.get_fold_angle(-PI * 0.48)
 
 func apply_mood(preset: Dictionary) -> void:
-	var leak: Color = preset.get("leak", Color("#4a321e"))
+	var leak: Color = preset.get("leak", Color("#a0602c"))
 	_current_leak = leak
 	var leak_v := Vector3(leak.r, leak.g, leak.b)
 	for sm in _paper_mats:

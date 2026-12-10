@@ -127,7 +127,7 @@ func _build_cutting_mat_arena() -> void:
 	var mm := PlaneMesh.new()
 	mm.size = Vector2(11.0, 6.8)
 	mat_mesh.mesh = mm
-	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.96, 0.95, 0.92, 1.0))
+	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.92, 0.90, 0.85, 1.0))
 	mat_mesh.material_override = mat_material
 	mat_mesh.position.y = 0.024
 	sb.add_child(mat_mesh)
@@ -221,7 +221,7 @@ func set_merge_preview(vis: bool, pos_xz: Vector2 = Vector2.ZERO) -> void:
 
 func highlight_tiles(active: bool) -> void:
 	if mat_material != null:
-		mat_material.set_shader_parameter("tint_color", Color(1.06, 1.08, 1.02, 1.0) if active else Color(0.98, 0.98, 0.96, 1.0))
+		mat_material.set_shader_parameter("tint_color", Color(0.98, 0.97, 0.91, 1.0) if active else Color(0.92, 0.90, 0.85, 1.0))
 
 func apply_mood(preset: Dictionary) -> void:
 	var leak: Color = preset.get("leak", Color("#8f5034"))

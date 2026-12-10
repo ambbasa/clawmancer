@@ -263,7 +263,7 @@ static func build_trestle_walkway(length: float, height: float, leak: Color) -> 
 	var root := Node3D.new()
 	var plank_mat := PapercraftBuilder.make_ground_shader_mat(get_pc_tex("card_timber_bridge.png"), Vector2(4.0, 1.0), leak)
 	var kraft_mat := _paper_mat(Color("#a8825a"), leak)
-	var rail_mat := _paper_mat(Color("#c4704c"), leak)
+	var rail_mat := _paper_mat(Color("#8c6848"), leak)
 	var deck_w := 0.82
 
 	# Individual stepped cardstock planks
@@ -311,50 +311,45 @@ static func build_trestle_walkway(length: float, height: float, leak: Color) -> 
 	return root
 
 static func build_gantry_crane(span_w: float, height: float, leak: Color) -> Node3D:
+	# Clean low twin cardstock timber gateposts with warm lanterns (no giant flat overhead beam!)
 	var root := Node3D.new()
-	var kraft_mat := _paper_mat(Color("#b58f64"), leak)
-	var orange_mat := _paper_mat(Color("#c46f4a"), leak)
-	var tw := 0.28
+	var kraft_mat := _paper_mat(Color("#a8835a"), leak)
+	var cap_mat := _paper_mat(Color("#7c583c"), leak)
+	var post_h := minf(height * 0.52, 0.92)
+	var lmat := StandardMaterial3D.new()
+	lmat.albedo_color = Color("#ffda85")
+	lmat.emission_enabled = true
+	lmat.emission = Color("#ffa838")
+	lmat.emission_energy_multiplier = 0.85
+	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for side: float in [-1.0, 1.0]:
 		var pz: float = side * span_w * 0.5
-		for ox: float in [-tw * 0.5, tw * 0.5]:
-			for oz: float in [-tw * 0.5, tw * 0.5]:
-				var post := MeshInstance3D.new()
-				post.mesh = make_uv_box_mesh(Vector3(0.055, height, 0.055))
-				post.material_override = kraft_mat
-				post.position = Vector3(ox, height * 0.5, pz + oz)
-				post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				root.add_child(post)
-		var bays := maxi(2, int(round(height / 0.58)))
-		var bay_h := height / float(bays)
-		for bi in range(bays):
-			var by := bay_h * (float(bi) + 0.5)
-			for d_dir: float in [-1.0, 1.0]:
-				var diag := MeshInstance3D.new()
-				diag.mesh = make_uv_box_mesh(Vector3(0.035, 0.035, sqrt(tw * tw + bay_h * bay_h)))
-				diag.material_override = kraft_mat
-				diag.position = Vector3(0.0, by, pz)
-				diag.rotation.x = d_dir * atan2(bay_h, tw)
-				root.add_child(diag)
+		var plinth := MeshInstance3D.new()
+		plinth.mesh = make_uv_box_mesh(Vector3(0.28, 0.14, 0.28))
+		plinth.material_override = cap_mat
+		plinth.position = Vector3(0.0, 0.07, pz)
+		plinth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root.add_child(plinth)
 
-	var beam := MeshInstance3D.new()
-	beam.mesh = make_uv_box_mesh(Vector3(0.32, 0.24, span_w + 0.50))
-	beam.material_override = orange_mat
-	beam.position = Vector3(0.0, height + 0.12, 0.0)
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	root.add_child(beam)
+		var post := MeshInstance3D.new()
+		post.mesh = make_uv_box_mesh(Vector3(0.18, post_h, 0.18))
+		post.material_override = kraft_mat
+		post.position = Vector3(0.0, 0.14 + post_h * 0.5, pz)
+		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root.add_child(post)
 
-	var lantern := MeshInstance3D.new()
-	lantern.mesh = make_uv_box_mesh(Vector3(0.14, 0.15, 0.14))
-	var lmat := StandardMaterial3D.new()
-	lmat.albedo_color = Color("#ffcf6e")
-	lmat.emission_enabled = true
-	lmat.emission = Color("#ff9f2e")
-	lmat.emission_energy_multiplier = 1.2
-	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	lantern.material_override = lmat
-	lantern.position = Vector3(0.0, height - 0.16, 0.0)
-	root.add_child(lantern)
+		var cap := MeshInstance3D.new()
+		cap.mesh = make_uv_box_mesh(Vector3(0.26, 0.08, 0.26))
+		cap.material_override = cap_mat
+		cap.position = Vector3(0.0, 0.14 + post_h + 0.04, pz)
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root.add_child(cap)
+
+		var lantern := MeshInstance3D.new()
+		lantern.mesh = make_uv_box_mesh(Vector3(0.13, 0.15, 0.13))
+		lantern.material_override = lmat
+		lantern.position = Vector3(0.0, 0.14 + post_h + 0.15, pz)
+		root.add_child(lantern)
 	return root
 
 static func build_paper_cottage(w: float, d: float, h: float, leak: Color, out_lamps: Array[OmniLight3D]) -> Node3D:

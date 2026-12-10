@@ -3,8 +3,8 @@ extends RefCounted
 
 static func _make_net_mat(tex: Texture2D, leak: Color, tint: Color = Color.WHITE) -> ShaderMaterial:
 	var sm := PapercraftBuilder.make_ground_shader_mat(tex, Vector2.ONE, leak)
-	sm.set_shader_parameter("wrap_amount", 0.36)
-	sm.set_shader_parameter("tint_color", tint)
+	sm.set_shader_parameter("wrap_amount", 0.44)
+	sm.set_shader_parameter("tint_color", Color(tint.r * 1.18, tint.g * 1.14, tint.b * 1.08, tint.a))
 	return sm
 
 static func _make_net_box(size: Vector3, tex: Texture2D, leak: Color, tint: Color = Color.WHITE, shadow: bool = true) -> MeshInstance3D:
