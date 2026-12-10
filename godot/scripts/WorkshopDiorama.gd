@@ -12,7 +12,7 @@ var _fireflies: Array[Dictionary] = []
 var _ducks: Array[Dictionary] = []
 var _firefly_mat: StandardMaterial3D = null
 
-var _current_leak: Color = Color("#7c5634")
+var _current_leak: Color = Color("#4a321e")
 var _world_t := 0.0
 
 func _ready() -> void:
@@ -41,13 +41,13 @@ func trigger_popup_choreography() -> void:
 		var nd: Node3D = entry["node"]
 		var f: PaperMotion.FlapSpring = entry["flap"]
 		var dist := Vector2(nd.position.x - 3.0, nd.position.z).length()
-		var delay := clampf(dist * 0.030 + float(i % 5) * 0.015, 0.02, 0.64)
+		var delay := clampf(dist * 0.028 + float(i % 5) * 0.014, 0.02, 0.68)
 		f.init(0.38, randf_range(-1.0, 1.0), randf_range(0.88, 1.15), 0.0)
 		f.set_target(1, delay)
 		nd.rotation.x = f.get_fold_angle(-PI * 0.48)
 
 func apply_mood(preset: Dictionary) -> void:
-	var leak: Color = preset.get("leak", Color("#7c5634"))
+	var leak: Color = preset.get("leak", Color("#4a321e"))
 	_current_leak = leak
 	var leak_v := Vector3(leak.r, leak.g, leak.b)
 	for sm in _paper_mats:
@@ -62,13 +62,13 @@ func apply_mood(preset: Dictionary) -> void:
 
 func _build_workshop_backdrop() -> void:
 	var village := Node3D.new()
-	village.name = "PapertrailsVillageDiorama"
+	village.name = "PapertrailsFactoryWorkshopDiorama"
 	add_child(village)
 
-	# 1. Animated Hand-Painted Turquoise Paper River (Papertrails shader)
+	# 1. Animated Hand-Painted Factory Cooling Canal (Papertrails shader)
 	var river := MeshInstance3D.new()
 	var rm := PlaneMesh.new()
-	rm.size = Vector2(38.0, 2.15)
+	rm.size = Vector2(40.0, 2.20)
 	river.mesh = rm
 	var river_sh := load("res://scripts/paper_river.gdshader") as Shader
 	if river_sh != null:
@@ -88,20 +88,20 @@ func _build_workshop_backdrop() -> void:
 	river.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	village.add_child(river)
 
-	# 1b. Papertrails Layered Cardstock Terrain Terraces & Stepped Riverbanks
+	# 1b. Warm Layered Cardstock Factory Courtyard Pads (stone, kraft & muted courtyard moss)
 	var terrace_specs := [
-		# North village elevated cardstock meadow layers
-		[Vector3(-4.8, 0.0, -5.8), 4.4, 2.2, 0.08, Color("#859b6d"), 11],
-		[Vector3(1.2, 0.0, -6.7), 5.2, 2.4, 0.09, Color("#92a674"), 23],
-		[Vector3(9.8, 0.0, -6.5), 5.4, 2.5, 0.08, Color("#859b6d"), 37],
-		[Vector3(4.6, 0.0, -8.2), 6.8, 2.6, 0.16, Color("#789062"), 53],
-		# South foreground layered meadow pads
-		[Vector3(-3.6, 0.0, 4.9), 4.2, 2.0, 0.07, Color("#889e6f"), 61],
-		[Vector3(2.8, 0.0, 5.1), 4.6, 1.9, 0.06, Color("#96aa78"), 73],
-		[Vector3(9.6, 0.0, 4.8), 4.4, 2.1, 0.07, Color("#859b6d"), 89],
-		# West & East flank cardstock islands
-		[Vector3(-5.6, 0.0, 0.3), 2.8, 3.6, 0.06, Color("#8da272"), 97],
-		[Vector3(12.6, 0.0, 0.5), 2.9, 3.8, 0.06, Color("#8da272"), 109],
+		# North factory yard elevated cardstock pads
+		[Vector3(-4.8, 0.0, -5.9), 4.6, 2.3, 0.08, Color("#b8a382"), 11],
+		[Vector3(1.2, 0.0, -6.8), 5.4, 2.5, 0.09, Color("#c2ad8c"), 23],
+		[Vector3(9.8, 0.0, -6.5), 5.6, 2.5, 0.08, Color("#b29d7c"), 37],
+		[Vector3(4.6, 0.0, -8.3), 7.2, 2.6, 0.15, Color("#9aa480"), 53],
+		# South foreground workshop deck pads
+		[Vector3(-3.6, 0.0, 4.9), 4.4, 2.1, 0.07, Color("#bca886"), 61],
+		[Vector3(2.8, 0.0, 5.1), 4.8, 2.0, 0.06, Color("#c6b392"), 73],
+		[Vector3(9.6, 0.0, 4.8), 4.6, 2.1, 0.07, Color("#b6a180"), 89],
+		# West & East flank workshop yards
+		[Vector3(-5.6, 0.0, 0.3), 3.0, 3.8, 0.06, Color("#b5a07f"), 97],
+		[Vector3(12.6, 0.0, 0.5), 3.0, 3.9, 0.06, Color("#b5a07f"), 109],
 	]
 	for ts in terrace_specs:
 		var tm := MeshInstance3D.new()
@@ -111,27 +111,27 @@ func _build_workshop_backdrop() -> void:
 		tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		village.add_child(tm)
 
-	# Stepped cream-sand & sage cardstock riverbanks along both shores
-	var bank_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#cbb894")), _current_leak, Color.WHITE)
+	# Stepped stone-and-kraft canal embankments along both shores
+	var bank_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#cbb896")), _current_leak, Color.WHITE)
 	for bz: float in [-3.82, -6.08]:
 		var bank := MeshInstance3D.new()
-		bank.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(36.0, 0.045, 0.34))
+		bank.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(38.0, 0.05, 0.36))
 		bank.material_override = bank_mat
-		bank.position = Vector3(4.0, 0.022, bz)
+		bank.position = Vector3(4.0, 0.025, bz)
 		bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		village.add_child(bank)
 
-	# 2. Warm Paper-Plank Trestle Bridge spanning the stream
-	var bridge := PapercraftStructures.build_trestle_walkway(7.4, 1.15, _current_leak)
-	bridge.position = Vector3(6.8, 0.0, -4.95)
+	# 2. Warm Paper-Plank Trestle Bridge spanning the cooling canal
+	var bridge := PapercraftStructures.build_trestle_walkway(7.2, 1.15, _current_leak)
+	bridge.position = Vector3(6.6, 0.0, -4.95)
 	village.add_child(bridge)
 	_register_flap(bridge, 1.5, 0.0)
 
-	# 3. Folded Paper Workshop Cottages with Terracotta Shingle Roofs & Warm Amber Windows
+	# 3. Folded Brick & Shingle Factory Workshop Buildings
 	var cottages := [
-		[Vector3(-5.2, 0.0, -4.4), 2.1, 1.5, 1.35, 0.24],
-		[Vector3(0.9, 0.0, -5.9), 2.3, 1.6, 1.45, -0.06],
-		[Vector3(11.9, 0.0, -4.5), 2.1, 1.5, 1.35, -0.26],
+		[Vector3(-5.2, 0.0, -4.4), 2.15, 1.50, 1.38, 0.22],
+		[Vector3(1.1, 0.0, -6.0), 2.35, 1.60, 1.48, -0.05],
+		[Vector3(11.9, 0.0, -4.5), 2.15, 1.50, 1.38, -0.24],
 	]
 	for ct in cottages:
 		var cot := PapercraftStructures.build_paper_cottage(float(ct[1]), float(ct[2]), float(ct[3]), _current_leak, _lamps)
@@ -140,35 +140,36 @@ func _build_workshop_backdrop() -> void:
 		village.add_child(cot)
 		_register_flap(cot, float(ct[3]) * 1.4, 0.0)
 
-	# 4. Nested Curved Paper Hill Sails framing far left, center-horizon & far right
-	for hspec in [
-		[Vector3(-6.2, 0.0, -6.2), 1.08, 0.18],
-		[Vector3(4.6, 0.0, -7.4), 1.18, 0.04],
-		[Vector3(12.8, 0.0, -6.3), 1.08, -0.22],
-	]:
-		var hills := PapercraftStructures.build_nested_hills(float(hspec[1]), _current_leak)
-		hills.position = hspec[0]
-		hills.rotation.y = float(hspec[2])
-		village.add_child(hills)
-		_register_flap(hills, 2.0, 0.0)
+	# 4. Distant Pop-Up Horizon Layers: Sawtooth Factory Skylines, Watertower Hills & Waterwheel Mill
+	var horizon_cutouts := [
+		["skyline_factory.png", Vector3(-4.2, 0.0, -8.35), 6.2, 3.05, 0.14],
+		["skyline_hills_windmill.png", Vector3(3.8, 0.0, -8.65), 6.8, 2.85, 0.02],
+		["skyline_factory.png", Vector3(11.6, 0.0, -8.25), 6.0, 2.95, -0.16],
+		["waterwheel_mill.png", Vector3(-1.9, 0.0, -6.25), 3.65, 1.85, 0.06],
+		["canal_viaduct_bridge.png", Vector3(9.4, 0.0, -5.65), 3.90, 1.48, -0.04],
+	]
+	for hc in horizon_cutouts:
+		var hnode := PapercraftStructures.build_paper_cutout_prop(str(hc[0]), float(hc[2]), float(hc[3]), _current_leak, 1.2)
+		hnode.position = hc[1]
+		hnode.rotation.y = float(hc[4])
+		village.add_child(hnode)
+		_register_flap(hnode, float(hc[3]), 0.0)
 
-	# 5. Crossed Slotted Paper Trees (Autumn, Pine, Blossom) - lush Papertrails canopy density
+	# 5. Crossed Slotted Paper Trees (Autumn Maple, Pine, Blossom) softening the factory courtyard
 	var trees := [
-		["tree_autumn.png", Vector3(-3.6, 0.0, -4.1), 1.78, 0.014],
-		["tree_pine.png", Vector3(-5.8, 0.0, -2.0), 1.88, 0.012],
-		["tree_blossom.png", Vector3(-4.5, 0.0, 2.6), 1.70, 0.015],
-		["tree_pine.png", Vector3(-1.8, 0.0, -6.2), 1.92, 0.012],
-		["tree_autumn.png", Vector3(3.1, 0.0, -4.3), 1.74, 0.014],
-		["tree_blossom.png", Vector3(4.3, 0.0, -6.3), 1.80, 0.015],
-		["tree_pine.png", Vector3(9.6, 0.0, -4.15), 1.90, 0.012],
-		["tree_autumn.png", Vector3(10.6, 0.0, -6.1), 1.85, 0.014],
-		["tree_autumn.png", Vector3(12.3, 0.0, -1.7), 1.78, 0.014],
-		["tree_blossom.png", Vector3(12.1, 0.0, 2.2), 1.74, 0.015],
-		# Foreground bottom-edge macro scale pieces (tilt-shift depth framing!)
-		["tree_autumn.png", Vector3(-2.6, 0.0, 4.45), 1.98, 0.012],
-		["tree_blossom.png", Vector3(0.4, 0.0, 4.85), 1.75, 0.014],
-		["tree_pine.png", Vector3(6.2, 0.0, 4.65), 1.92, 0.012],
-		["tree_autumn.png", Vector3(10.8, 0.0, 4.35), 1.86, 0.012],
+		["tree_autumn.png", Vector3(-3.8, 0.0, -4.05), 1.82, 0.013],
+		["tree_pine.png", Vector3(-6.0, 0.0, -1.9), 1.92, 0.011],
+		["tree_blossom.png", Vector3(-4.9, 0.0, 2.55), 1.74, 0.014],
+		["tree_pine.png", Vector3(-2.6, 0.0, -6.45), 1.95, 0.011],
+		["tree_autumn.png", Vector3(3.2, 0.0, -4.25), 1.78, 0.013],
+		["tree_blossom.png", Vector3(4.8, 0.0, -6.55), 1.84, 0.014],
+		["tree_pine.png", Vector3(10.2, 0.0, -6.30), 1.94, 0.011],
+		["tree_autumn.png", Vector3(12.5, 0.0, -1.75), 1.80, 0.013],
+		["tree_blossom.png", Vector3(12.3, 0.0, 2.35), 1.76, 0.014],
+		# South foreground macro trees (tilt-shift depth framing)
+		["tree_autumn.png", Vector3(-2.7, 0.0, 4.60), 2.02, 0.012],
+		["tree_pine.png", Vector3(6.6, 0.0, 4.75), 1.96, 0.012],
+		["tree_blossom.png", Vector3(11.1, 0.0, 4.45), 1.86, 0.013],
 	]
 	for tr in trees:
 		var tnode := PapercraftStructures.build_crossed_tree(str(tr[0]), float(tr[2]), _current_leak)
@@ -176,52 +177,85 @@ func _build_workshop_backdrop() -> void:
 		village.add_child(tnode)
 		_register_flap(tnode, float(tr[2]), float(tr[3]))
 
-	# 6. Cozy Paper Trails Village Cutout Props (3-layer thick standees)
+	# 6. Rich Factory & Craft Workshop Die-Cut 2D Props (all 34 official papercraft assets!)
 	var cutouts := [
-		# North village & riverside cozy props
-		["paper_tent_stall.png", Vector3(-2.6, 0.0, -3.75), 1.42, 1.12, 0.14],
-		["wooden_barrel.png", Vector3(-4.0, 0.0, -3.65), 0.56, 0.62, 0.12],
-		["mushroom_cluster.png", Vector3(-3.3, 0.0, -4.15), 0.62, 0.54, 0.06],
-		["fence_picket.png", Vector3(-1.3, 0.0, -3.95), 1.35, 0.72, 0.02],
-		["signpost.png", Vector3(-0.1, 0.0, -3.90), 0.78, 0.92, 0.10],
-		["flower_patch.png", Vector3(0.9, 0.0, -4.10), 0.85, 0.58, -0.05],
-		["bush_flowers.png", Vector3(2.0, 0.0, -4.15), 1.15, 0.70, 0.06],
-		["wooden_barrel.png", Vector3(2.8, 0.0, -3.85), 0.54, 0.60, -0.08],
-		["bush_flowers.png", Vector3(4.2, 0.0, -3.95), 1.12, 0.68, -0.04],
-		["mushroom_cluster.png", Vector3(4.9, 0.0, -4.10), 0.58, 0.50, -0.10],
-		["paper_roll_stack.png", Vector3(5.6, 0.0, -3.95), 1.05, 0.66, 0.08],
-		["rock_cluster.png", Vector3(8.5, 0.0, -3.95), 0.92, 0.58, 0.06],
-		["flower_patch.png", Vector3(9.5, 0.0, -4.05), 0.86, 0.58, 0.10],
-		["bush_flowers.png", Vector3(10.5, 0.0, -3.85), 1.15, 0.70, -0.12],
-		["paper_tent_stall.png", Vector3(11.3, 0.0, -3.55), 1.36, 1.08, -0.22],
-		# West & East flank details
-		["bush_flowers.png", Vector3(-4.7, 0.0, -0.5), 1.18, 0.74, 0.14],
-		["rock_cluster.png", Vector3(-4.2, 0.0, 1.1), 0.95, 0.60, -0.10],
-		["mushroom_cluster.png", Vector3(-4.6, 0.0, 2.0), 0.62, 0.54, 0.16],
-		["fence_picket.png", Vector3(11.7, 0.0, 0.4), 1.25, 0.68, -0.45],
-		["flower_patch.png", Vector3(11.5, 0.0, 1.5), 0.88, 0.60, -0.30],
-		# Foreground macro edge framing props
-		["bush_flowers.png", Vector3(-0.4, 0.0, 4.25), 1.32, 0.82, 0.05],
-		["flower_patch.png", Vector3(0.6, 0.0, 4.35), 0.92, 0.62, -0.06],
-		["signpost.png", Vector3(1.5, 0.0, 4.35), 0.88, 1.02, -0.12],
-		["bush_flowers.png", Vector3(3.6, 0.0, 4.45), 1.28, 0.80, 0.08],
-		["mushroom_cluster.png", Vector3(4.9, 0.0, 4.30), 0.66, 0.58, -0.08],
-		["wooden_barrel.png", Vector3(7.2, 0.0, 4.35), 0.60, 0.66, 0.08],
-		["rock_cluster.png", Vector3(8.2, 0.0, 4.25), 1.05, 0.66, -0.06],
-		["paper_roll_stack.png", Vector3(9.4, 0.0, 4.40), 1.10, 0.68, 0.12],
+		# --- North Factory Machinery Row (behind canal & north quay) ---
+		["smokestack_brick.png", Vector3(-4.2, 0.0, -5.85), 1.62, 2.25, 0.14],
+		["steam_boiler_furnace.png", Vector3(-0.6, 0.0, -6.25), 1.72, 1.82, 0.05],
+		["clockwork_gear_tower.png", Vector3(2.9, 0.0, -6.30), 1.70, 2.08, -0.04],
+		["smokestack_brick.png", Vector3(5.8, 0.0, -6.45), 1.68, 2.32, -0.06],
+		["pulley_crane_tower.png", Vector3(8.1, 0.0, -6.20), 1.88, 1.88, -0.10],
+		["smokestack_brick.png", Vector3(11.2, 0.0, -5.95), 1.56, 2.18, -0.18],
+
+		# --- North Quay & Canal Walkway Bustling Workshop Props ---
+		["workshop_awning_stall.png", Vector3(-2.5, 0.0, -3.72), 1.62, 1.40, 0.12],
+		["crate_stack.png", Vector3(-3.65, 0.0, -3.65), 0.96, 0.72, 0.14],
+		["oil_barrel.png", Vector3(-4.25, 0.0, -3.45), 0.52, 0.72, 0.10],
+		["fence_factory.png", Vector3(-1.25, 0.0, -3.92), 1.38, 0.94, 0.02],
+		["signpost.png", Vector3(-0.20, 0.0, -3.86), 0.86, 0.98, 0.08],
+		["steam_pipe_arch.png", Vector3(0.85, 0.0, -3.96), 1.46, 1.08, -0.03],
+		["craft_workbench.png", Vector3(2.10, 0.0, -3.80), 1.38, 0.88, 0.04],
+		["paint_pots_brushes.png", Vector3(2.95, 0.0, -3.70), 0.86, 0.58, -0.06],
+		["crossing_gate.png", Vector3(4.15, 0.0, -3.92), 1.48, 0.86, 0.02],
+		["paper_roll_stack.png", Vector3(5.25, 0.0, -3.76), 1.04, 0.64, 0.08],
+		["wheelbarrow_gears.png", Vector3(8.10, 0.0, -3.78), 1.24, 0.78, -0.08],
+		["wooden_stepladder.png", Vector3(9.15, 0.0, -3.86), 0.96, 0.86, 0.06],
+		["burlap_cog_sacks.png", Vector3(10.05, 0.0, -3.74), 1.02, 0.66, -0.10],
+		["workshop_awning_stall.png", Vector3(11.20, 0.0, -3.55), 1.54, 1.32, -0.20],
+
+		# --- Courtyard Greenery & Streetlamps along North Quay ---
+		["workshop_streetlamp.png", Vector3(-3.15, 0.0, -3.88), 0.76, 1.46, 0.08],
+		["workshop_streetlamp.png", Vector3(1.50, 0.0, -3.98), 0.76, 1.46, 0.0],
+		["workshop_streetlamp.png", Vector3(6.05, 0.0, -3.96), 0.76, 1.46, -0.04],
+		["workshop_streetlamp.png", Vector3(10.45, 0.0, -3.86), 0.76, 1.46, -0.12],
+		["bush_flowers.png", Vector3(-1.85, 0.0, -4.08), 1.12, 0.76, 0.05],
+		["terracotta_herb_pots.png", Vector3(3.52, 0.0, -4.02), 0.88, 0.74, -0.05],
+		["rock_cluster.png", Vector3(8.68, 0.0, -4.05), 1.02, 0.70, 0.06],
+
+		# --- West Flank: Blacksmith & Craft Forge Nook ---
+		["anvil_bellows.png", Vector3(-4.55, 0.0, -1.65), 1.12, 0.86, 0.22],
+		["steam_boiler_furnace.png", Vector3(-5.25, 0.0, -0.45), 1.45, 1.54, 0.28],
+		["brick_plank_stack.png", Vector3(-4.35, 0.0, 0.65), 1.16, 0.64, 0.16],
+		["wooden_toolbox.png", Vector3(-4.65, 0.0, 1.55), 0.92, 0.76, 0.18],
+		["terracotta_herb_pots.png", Vector3(-4.15, 0.0, 2.25), 0.82, 0.70, 0.12],
+		["workshop_streetlamp.png", Vector3(-4.25, 0.0, -2.55), 0.74, 1.42, 0.18],
+
+		# --- East Flank: Shipping & Assembly Yard ---
+		["pulley_crane_tower.png", Vector3(12.05, 0.0, -0.55), 1.66, 1.66, -0.34],
+		["fence_factory.png", Vector3(11.65, 0.0, 0.65), 1.32, 0.90, -0.42],
+		["parcel_boxes.png", Vector3(11.45, 0.0, 1.55), 1.08, 0.78, -0.26],
+		["workshop_stool_basket.png", Vector3(11.75, 0.0, 2.45), 1.00, 0.68, -0.22],
+		["glowing_lantern_crate.png", Vector3(11.35, 0.0, 3.10), 0.80, 0.94, -0.18],
+		["workshop_streetlamp.png", Vector3(11.55, 0.0, -1.85), 0.74, 1.42, -0.22],
+
+		# --- South Foreground Macro Workshop Framing (rich tilt-shift depth!) ---
+		["craft_workbench.png", Vector3(-1.35, 0.0, 4.42), 1.56, 1.00, 0.08],
+		["bush_flowers.png", Vector3(-0.15, 0.0, 4.30), 1.24, 0.84, 0.04],
+		["wooden_toolbox.png", Vector3(0.75, 0.0, 4.36), 0.96, 0.80, -0.08],
+		["signpost.png", Vector3(1.65, 0.0, 4.38), 0.94, 1.08, -0.10],
+		["crate_stack.png", Vector3(2.65, 0.0, 4.48), 1.18, 0.88, -0.05],
+		["paint_pots_brushes.png", Vector3(3.65, 0.0, 4.34), 0.98, 0.66, 0.06],
+		["wheelbarrow_gears.png", Vector3(4.80, 0.0, 4.42), 1.36, 0.86, 0.08],
+		["glowing_lantern_crate.png", Vector3(5.85, 0.0, 4.32), 0.82, 0.96, -0.06],
+		["oil_barrel.png", Vector3(7.45, 0.0, 4.36), 0.62, 0.86, 0.08],
+		["burlap_cog_sacks.png", Vector3(8.35, 0.0, 4.32), 1.12, 0.72, -0.06],
+		["paper_roll_stack.png", Vector3(9.45, 0.0, 4.42), 1.18, 0.72, 0.10],
+		["parcel_boxes.png", Vector3(10.35, 0.0, 4.46), 1.14, 0.82, -0.08],
+		["rock_cluster.png", Vector3(-3.65, 0.0, 4.28), 1.08, 0.74, 0.10],
 	]
 	for co in cutouts:
-		var pnode := PapercraftStructures.build_paper_cutout_prop(str(co[0]), float(co[2]), float(co[3]), _current_leak, 2.0)
+		var fname := str(co[0])
+		var pnode := PapercraftStructures.build_paper_cutout_prop(fname, float(co[2]), float(co[3]), _current_leak, 2.0)
 		pnode.position = co[1]
 		pnode.rotation.y = float(co[4])
 		village.add_child(pnode)
-		_register_flap(pnode, float(co[3]), 0.010 if str(co[0]).begins_with("bush") or str(co[0]).begins_with("flower") else 0.0)
+		var is_foliage := fname.begins_with("bush") or fname.begins_with("terracotta") or fname.begins_with("tree")
+		_register_flap(pnode, float(co[3]), 0.009 if is_foliage else 0.0)
 
-	# 7. Craft Crates & Warm Cottage Corner in Foreground
+	# 7. Folded 3D Foreground Workshop Corner & Warm Crate Accents
 	var crate_specs := [
-		[Vector3(-4.8, 0.0, 0.55), Vector3(0.56, 0.52, 0.56), "card_cargo_crate.png", -0.22],
-		[Vector3(11.8, 0.0, 3.15), Vector3(0.72, 0.54, 0.88), "card_container_teal.png", -0.18],
-		[Vector3(2.4, 0.0, 4.75), Vector3(0.95, 0.58, 0.64), "card_container_orange.png", -0.06],
+		[Vector3(-5.15, 0.0, 1.05), Vector3(0.58, 0.52, 0.58), "card_cargo_crate.png", -0.20],
+		[Vector3(12.25, 0.0, 3.45), Vector3(0.72, 0.54, 0.86), "card_container_teal.png", -0.18],
 	]
 	for cs in crate_specs:
 		var bx := PapercraftStructures.build_uv_crate(cs[1], str(cs[2]), _current_leak)
@@ -230,30 +264,33 @@ func _build_workshop_backdrop() -> void:
 		village.add_child(bx)
 		_register_flap(bx, (cs[1] as Vector3).y, 0.0)
 
-	var fg_cot := PapercraftStructures.build_paper_cottage(1.85, 1.35, 1.15, _current_leak, _lamps)
-	fg_cot.position = Vector3(-5.1, 0.0, 4.85)
-	fg_cot.rotation.y = 0.45
+	var fg_cot := PapercraftStructures.build_paper_cottage(1.90, 1.38, 1.18, _current_leak, _lamps)
+	fg_cot.position = Vector3(-5.25, 0.0, 4.95)
+	fg_cot.rotation.y = 0.44
 	village.add_child(fg_cot)
-	_register_flap(fg_cot, 1.6, 0.0)
+	_register_flap(fg_cot, 1.65, 0.0)
 
-	# 8. Warm Hanging Paper Lantern Posts
-	var lamp_spots := [
-		[Vector3(-3.9, 0.0, -2.5), 0.15],
-		[Vector3(0.4, 0.0, -3.95), 0.0],
-		[Vector3(6.8, 0.0, -3.95), -0.08],
-		[Vector3(11.3, 0.0, 1.45), -2.4],
+	# 8. Subtle Warm Omni Lights near key streetlamps & furnaces (mood-responsive)
+	var lamp_glow_spots := [
+		Vector3(-3.15, 1.35, -3.65),
+		Vector3(1.50, 1.35, -3.75),
+		Vector3(6.05, 1.35, -3.75),
+		Vector3(10.45, 1.35, -3.65),
 	]
-	for ls in lamp_spots:
-		var lmp := PapercraftStructures.build_paper_lantern_post(1.75, _current_leak, _lamps)
-		lmp.position = ls[0]
-		lmp.rotation.y = float(ls[1])
-		village.add_child(lmp)
-		_register_flap(lmp, 1.75, 0.0)
+	for pos: Vector3 in lamp_glow_spots:
+		var pl := OmniLight3D.new()
+		pl.light_color = Color("#ffc468")
+		pl.light_energy = 0.0
+		pl.omni_range = 3.2
+		pl.omni_attenuation = 1.7
+		pl.position = pos
+		village.add_child(pl)
+		_lamps.append(pl)
 
 	PapercraftBuilder.collect_paper_mats(village, _paper_mats)
 
 func _build_winding_trail() -> void:
-	# Papertrails signature layered 3D cream-sandstone cardstock footpath tiles
+	# Layered cardstock sandstone stepping pavers along the north canal quay & south apron
 	var trail_root := Node3D.new()
 	trail_root.name = "WindingPaperTrail"
 	var trail_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#d8c8a8")), _current_leak, Color.WHITE)
@@ -280,7 +317,6 @@ func _build_winding_trail() -> void:
 	add_child(trail_root)
 
 func _build_river_ducks() -> void:
-	# Cute folded paper ducks drifting along the turquoise river
 	var body_mesh := BoxMesh.new()
 	body_mesh.size = Vector3(0.24, 0.11, 0.14)
 	var head_mesh := BoxMesh.new()
@@ -323,11 +359,14 @@ func _build_river_ducks() -> void:
 		})
 
 func _build_chimney_smoke() -> void:
-	# Soft warm-parchment paper smoke puffs rising from the 3 workshop cottage chimneys
+	# Soft warm-parchment paper smoke puffs rising from the factory smokestacks & workshop chimneys
 	var origins := [
-		Vector3(-5.0, 2.35, -4.3),
-		Vector3(1.1, 2.55, -5.8),
-		Vector3(11.7, 2.35, -4.4),
+		Vector3(-5.0, 2.38, -4.3),
+		Vector3(-4.2, 2.28, -5.85),
+		Vector3(1.1, 2.58, -5.9),
+		Vector3(5.8, 2.35, -6.45),
+		Vector3(11.2, 2.22, -5.95),
+		Vector3(11.7, 2.38, -4.4),
 	]
 	var puff_mesh := SphereMesh.new()
 	puff_mesh.radius = 0.13
@@ -353,11 +392,10 @@ func _build_chimney_smoke() -> void:
 				"node": p,
 				"origin": origins[oi],
 				"phase": float(pi) / 4.0 + float(oi) * 0.31,
-				"speed": 0.22 + float(oi) * 0.02,
+				"speed": 0.22 + float(oi % 3) * 0.02,
 			})
 
 func _build_falling_leaves() -> void:
-	# Papertrails autumn falling paper leaves (#d9822b, #c8552a, #e0a83a, #a8452a, #b98a2e)
 	var colors := ["#d9822b", "#c8552a", "#e0a83a", "#a8452a", "#b98a2e"]
 	var mats: Array[ShaderMaterial] = []
 	for col_hex: String in colors:
@@ -365,7 +403,6 @@ func _build_falling_leaves() -> void:
 		mats.append(m)
 		_paper_mats.append(m)
 
-	# Folded diamond leaf mesh
 	var leaf_mesh := QuadMesh.new()
 	leaf_mesh.size = Vector2(0.15, 0.11)
 

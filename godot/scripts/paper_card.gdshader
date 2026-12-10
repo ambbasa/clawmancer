@@ -7,8 +7,8 @@ uniform vec4 tint_color : source_color = vec4(1.0);
 uniform vec3 leak_color : source_color = vec3(0.290, 0.196, 0.118);
 uniform float wrap_amount : hint_range(0.0, 0.6) = 0.18;
 uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.45;
-uniform float fibre_strength : hint_range(0.0, 0.25) = 0.085;
-uniform float cut_edge_strength : hint_range(0.0, 1.0) = 0.72;
+uniform float fibre_strength : hint_range(0.0, 0.25) = 0.045;
+uniform float cut_edge_strength : hint_range(0.0, 1.0) = 0.12;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 back_glow : source_color = vec3(0.0);
 
@@ -52,9 +52,9 @@ void fragment() {
 	vec3 col = tex.rgb * tint_color.rgb;
 	col *= 1.0 + (f0 - 0.5) * fibre_strength;
 
-	// Papertrails-style die-cut cardstock edge rim (#ffe6b8 lit top-left bevel, #c2aa94 cut border)
+	// Subtle lit cardstock bevel without double-rimming pre-outlined die-cut art
 	vec2 tex_sz = max(vec2(textureSize(albedo_tex, 0)), vec2(1.0));
-	vec2 px = 1.6 / tex_sz;
+	vec2 px = 1.4 / tex_sz;
 	float a_up = texture(albedo_tex, clamp(sample_uv + vec2(0.0, -px.y), uv_rect.xy, uv_rect.xy + uv_rect.zw)).a;
 	float a_dn = texture(albedo_tex, clamp(sample_uv + vec2(0.0,  px.y), uv_rect.xy, uv_rect.xy + uv_rect.zw)).a;
 	float a_lt = texture(albedo_tex, clamp(sample_uv + vec2(-px.x, 0.0), uv_rect.xy, uv_rect.xy + uv_rect.zw)).a;
@@ -63,15 +63,15 @@ void fragment() {
 
 	if (min_a < alpha_scissor) {
 		if (a_up < alpha_scissor || a_lt < alpha_scissor) {
-			col = mix(col, vec3(0.99, 0.95, 0.86), 0.32 * cut_edge_strength);
+			col = mix(col, vec3(0.99, 0.95, 0.86), 0.28 * cut_edge_strength);
 		} else {
-			col = mix(col, vec3(0.92, 0.86, 0.74), 0.24 * cut_edge_strength);
+			col = mix(col, vec3(0.90, 0.84, 0.72), 0.20 * cut_edge_strength);
 		}
 	}
 
 	col = mix(col, vec3(1.0, 0.96, 0.88), flash_amount);
 
-	NORMAL = normalize(NORMAL + (TANGENT * (f0 - fx) + BINORMAL * (f0 - fy)) * (fibre_strength * 2.5));
+	NORMAL = normalize(NORMAL + (TANGENT * (f0 - fx) + BINORMAL * (f0 - fy)) * (fibre_strength * 2.2));
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
