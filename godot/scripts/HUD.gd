@@ -149,7 +149,7 @@ var joy_vec := Vector2.ZERO
 var _joy_touch_idx := -1
 
 func _ready() -> void:
-	show_touch_pad = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+	show_touch_pad = false
 	_build_ui()
 
 func _get_ui_tex(name: String) -> Texture2D:
@@ -277,6 +277,7 @@ func _build_ui() -> void:
 	btn_pad = Button.new(); btn_pad.text = "패드:ON" if show_touch_pad else "패드:OFF"
 	_style_btn(btn_pad, COL_CARD)
 	btn_pad.pressed.connect(func(): set_touch_pad(not show_touch_pad))
+	btn_pad.visible = false
 	th.add_child(btn_pad)
 
 	btn_feel = Button.new(); btn_feel.text = "연출:강"
@@ -360,6 +361,7 @@ func _build_ui() -> void:
 	add_child(hint_p)
 	var hint := _make_ink_label("PC: 마우스·WASD·Space·휠 줌 | 모바일: 통 드래그 조준·패드 이동", COL_INK_MUTED)
 	hint_p.add_child(hint)
+	hint_p.visible = false
 
 	# 4b. Handcrafted Papercraft Mobile Arcade Controls (Textured Joypad + Big Gold DROP + Teal Side View)
 	touch_bar = HBoxContainer.new()
@@ -369,6 +371,7 @@ func _build_ui() -> void:
 	touch_bar.offset_top = -156
 	touch_bar.offset_bottom = -40
 	touch_bar.offset_right = 340
+	touch_bar.visible = false
 	add_child(touch_bar)
 
 	joy_pad = Panel.new()
@@ -839,8 +842,8 @@ func _process(delta: float) -> void:
 			_caption_panel.visible = false
 	_boss_panel.visible = lbl_boss.visible and lbl_boss.text != ""
 
-func set_touch_pad(enabled: bool) -> void:
-	show_touch_pad = enabled
+func set_touch_pad(_enabled: bool) -> void:
+	show_touch_pad = false
 	if btn_pad != null:
 		btn_pad.text = "패드:ON" if show_touch_pad else "패드:OFF"
 	if touch_bar != null:

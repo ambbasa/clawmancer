@@ -193,8 +193,6 @@ func _build_cutting_mat_arena() -> void:
 	var wall_segs := [
 		# North continuous castle wall (tall fortress wall up to pillar height)
 		[Vector2(5.30, -3.48), Vector2(10.88, 0.38), 2.25, true],
-		# South continuous castle wall (clean unbroken front battlement)
-		[Vector2(5.30, 3.48), Vector2(10.88, 0.34), 0.86, true],
 		# West castle wall flanking ClawRig bin opening (z in -1.15..1.15 stays open for claw bin & chute)
 		[Vector2(-0.28, -2.32), Vector2(0.34, 2.15), 1.65, false],
 		[Vector2(-0.28, 2.32), Vector2(0.34, 2.15), 1.35, false],
@@ -311,8 +309,6 @@ func _build_cutting_mat_arena() -> void:
 	var corner_towers := [
 		[Vector2(-0.28, -3.48), 2.55],
 		[Vector2(10.88, -3.48), 2.55],
-		[Vector2(-0.28, 3.48), 1.24],
-		[Vector2(10.88, 3.48), 1.24],
 	]
 	for ct in corner_towers:
 		var cpos: Vector2 = ct[0]

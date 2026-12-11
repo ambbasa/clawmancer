@@ -102,7 +102,7 @@ func _build_grand_cabinet_frame() -> void:
 	var wall_t: float = 0.42
 	var back_h: float = 2.85
 	var side_h: float = 2.55
-	var front_h: float = 1.12
+	var front_h: float = 0.26
 
 	# Back wall (North) + top brass inlay
 	_add_box(frame, Vector3(w_tot + wall_t, back_h, wall_t), Vector3(cx, back_h * 0.5, z_min), m_walnut)
