@@ -151,7 +151,7 @@ func _build_cutting_mat_arena() -> void:
 	var mm := PlaneMesh.new()
 	mm.size = Vector2(10.20, 6.8)
 	mat_mesh.mesh = mm
-	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.95, 0.94, 0.92, 1.0))
+	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.84, 0.77, 0.65, 1.0))
 	mat_mesh.material_override = mat_material
 	mat_mesh.position.y = 0.024
 	sb.add_child(mat_mesh)
@@ -267,48 +267,81 @@ func preview_wave(wave_num: int) -> void:
 	var summary := "·".join(tnames.slice(0, 3))
 
 	var arr_mat := StandardMaterial3D.new()
-	arr_mat.albedo_color = Color(0.95, 0.28, 0.25, 0.88) if bool(wdef.get("judgement", false)) or bool(wdef.get("boss", false)) else Color(0.98, 0.62, 0.22, 0.86)
-	arr_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	arr_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	arr_mat.albedo_color = Color("#9e352b") if bool(wdef.get("judgement", false)) or bool(wdef.get("boss", false)) else Color("#a6632a")
+	arr_mat.roughness = 0.94
+	arr_mat.metallic = 0.0
+	arr_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	arr_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+	var sign_card_mat := StandardMaterial3D.new()
+	sign_card_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#ebd9b8"))
+	sign_card_mat.roughness = 0.94
+	sign_card_mat.metallic = 0.0
+	sign_card_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	sign_card_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+	var sign_post_mat := StandardMaterial3D.new()
+	sign_post_mat.albedo_color = Color("#6e4b2d")
+	sign_post_mat.roughness = 0.92
+	sign_post_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 
 	for lane_idx in lanes:
 		var li: int = clampi(int(lane_idx), 0, 2)
 		var lz: float = LANE_ZS[li]
 		var marker := Node3D.new()
-		marker.position = Vector3(9.85, 0.29, lz)
-		# Paper chevron arrow pointing left (-X)
+		marker.position = Vector3(9.78, 0.275, lz)
+		# Grounded matte-ink die-cut paper chevron flush on the parchment board
 		var shaft := MeshInstance3D.new()
 		var sm := BoxMesh.new()
-		sm.size = Vector3(0.85, 0.02, 0.24)
+		sm.size = Vector3(0.72, 0.012, 0.19)
 		shaft.mesh = sm
 		shaft.material_override = arr_mat
-		shaft.position = Vector3(0.18, 0.0, 0.0)
+		shaft.position = Vector3(0.16, 0.0, 0.0)
 		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		marker.add_child(shaft)
 
 		var head := MeshInstance3D.new()
 		var hm := PrismMesh.new()
-		hm.size = Vector3(0.62, 0.56, 0.03)
+		hm.size = Vector3(0.48, 0.44, 0.016)
 		head.mesh = hm
 		head.material_override = arr_mat
 		head.rotation = Vector3(PI * 0.5, 0.0, PI * 0.5)
-		head.position = Vector3(-0.38, 0.0, 0.0)
+		head.position = Vector3(-0.34, 0.0, 0.0)
 		head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		marker.add_child(head)
 
+		# Compact standing folded-parchment signboard sitting inside the 3D diorama (no floating debug overlay!)
+		var post := MeshInstance3D.new()
+		var pm_s := BoxMesh.new()
+		pm_s.size = Vector3(0.06, 0.34, 0.06)
+		post.mesh = pm_s
+		post.material_override = sign_post_mat
+		post.position = Vector3(0.22, 0.17, -0.34)
+		marker.add_child(post)
+
+		var board := MeshInstance3D.new()
+		var bm_s := BoxMesh.new()
+		bm_s.size = Vector3(1.18, 0.42, 0.04)
+		board.mesh = bm_s
+		board.material_override = sign_card_mat
+		board.position = Vector3(0.22, 0.44, -0.34)
+		board.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
+		marker.add_child(board)
+
 		var lbl := Label3D.new()
 		lbl.text = "◀ %s 진입\n%s" % [lane_names[li], summary]
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.no_depth_test = true
+		lbl.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		lbl.no_depth_test = false
 		lbl.shaded = false
-		lbl.font_size = 26
-		lbl.outline_size = 7
-		lbl.outline_modulate = Color("#241913")
-		lbl.modulate = Color("#fff6dc")
-		lbl.pixel_size = 0.009
+		lbl.font_size = 18
+		lbl.outline_size = 3
+		lbl.outline_modulate = Color("#efe0c2")
+		lbl.modulate = Color("#3a2415")
+		lbl.pixel_size = 0.0068
 		if _pixel_font != null:
 			lbl.font = _pixel_font
-		lbl.position = Vector3(0.0, 0.58, 0.0)
+		lbl.position = Vector3(0.22, 0.44, -0.31)
+		lbl.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
 		marker.add_child(lbl)
 
 		telegraph_root.add_child(marker)

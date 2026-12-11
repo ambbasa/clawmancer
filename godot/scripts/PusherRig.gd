@@ -78,9 +78,9 @@ func _make_orb_mat(tex_name: String, _vivid_tint: Color, emit_power: float = 0.2
 	var tex := PapercraftStructures.get_pc_tex(tex_name)
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = tex
-	m.albedo_color = Color.WHITE
+	m.albedo_color = Color("#e8dcc8")
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.roughness = 0.92
+	m.roughness = 0.95
 	m.metallic = 0.0
 	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
@@ -112,7 +112,7 @@ func _build_coin_cap_mesh(radius: float, segs: int = 18) -> ArrayMesh:
 func _init_materials() -> void:
 	_mat_deck = _make_paper_mat("pusher_deck_card.png", Color.WHITE, Color("#d4c6b0"))
 	_mat_wall = _make_paper_mat("pusher_wall_kraft.png", Color.WHITE)
-	_mat_bar = _make_paper_mat("pusher_bar_card.png", Color.WHITE, Color("#b8b2a8"))
+	_mat_bar = _make_paper_mat("pusher_bar_card.png", Color.WHITE, Color("#dfd2bc"))
 	var chest_tex := PapercraftStructures.get_pc_tex("pusher_chest_card.png")
 	var chest_m := StandardMaterial3D.new()
 	chest_m.albedo_texture = chest_tex
@@ -129,10 +129,10 @@ func _init_materials() -> void:
 	_mat_chest = chest_m
 	_mat_brass_card = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _current_leak, Color.WHITE)
 
-	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#d96548"), 0.08)
-	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#d9be4c"), 0.08)
-	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#5ea9c4"), 0.08)
-	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#64b074"), 0.08)
+	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#c96349"), 0.03)
+	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#ccb252"), 0.03)
+	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#689eb0"), 0.03)
+	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#6ba376"), 0.03)
 
 	var coin_tex := PapercraftStructures.get_pc_tex("coin_brass_paper.png")
 	var coin_m := StandardMaterial3D.new()
@@ -252,22 +252,27 @@ func _build_frame() -> void:
 	# Crisp sandstone bevel sill along the front cliff edge so the drop reads like a sculpted masonry lip
 	_add_static_card(frame, Vector3(DECK_W - 0.14, 0.055, 0.08), Vector3(0.0, FLOOR_Y - 0.03, DROP_Z + 0.01), m_hopper_trim, Vector3.ZERO, false)
 
-	# Recessed crimson-carpet & die-cut brass diamond lattice hopper bed
-	_add_static_card(frame, Vector3(DECK_W - 0.18, 0.10, 0.52), Vector3(0.0, 0.09, DROP_Z + 0.26), _trough_glow_mat, Vector3.ZERO, false)
+	# Recessed crimson-carpet & die-cut brass diamond lattice hopper bed (extended forward & gently angled toward camera so it reads clearly!)
+	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.10, 0.78), Vector3(0.0, 0.14, DROP_Z + 0.39), _trough_glow_mat, Vector3(-5.0, 0.0, 0.0), false)
+	# Side sandstone cheek walls enclosing the extended treasure hopper pit
+	for sx_c: float in [-1.0, 1.0]:
+		var cx_w: float = sx_c * (DECK_W * 0.5 - 0.02)
+		_add_static_card(frame, Vector3(0.18, 0.36, 0.82), Vector3(cx_w, 0.18, DROP_Z + 0.41), m_hopper_stone, Vector3.ZERO, false)
+		_add_static_card(frame, Vector3(0.22, 0.055, 0.84), Vector3(cx_w, 0.38, DROP_Z + 0.41), m_hopper_trim, Vector3.ZERO, false)
 
 	# Sandstone Arch Treasure Hopper front parapet wall, corner arch piers, and keystone merlons
-	var front_z: float = DECK_D * 0.5 + 0.08
+	var front_z: float = DROP_Z + 0.82
 	_add_static_card(frame, Vector3(DECK_W + 0.16, 0.30, 0.18), Vector3(0.0, 0.15, front_z), m_hopper_stone, Vector3.ZERO, false)
 	_add_static_card(frame, Vector3(DECK_W + 0.20, 0.055, 0.22), Vector3(0.0, 0.31, front_z), m_hopper_trim, Vector3.ZERO, false)
 	# Left & Right sandstone arch piers framing the hopper entrance
 	for sx_h: float in [-1.0, 1.0]:
 		var hx: float = sx_h * (DECK_W * 0.5 - 0.02)
-		_add_static_card(frame, Vector3(0.24, 0.50, 0.26), Vector3(hx, 0.25, front_z), m_hopper_stone, Vector3.ZERO, false)
-		_add_static_card(frame, Vector3(0.28, 0.06, 0.30), Vector3(hx, 0.52, front_z), m_hopper_trim, Vector3.ZERO, false)
-		# Small stepped arch shoulder blocks curving inward from each pier
-		_add_static_card(frame, Vector3(0.22, 0.12, 0.20), Vector3(hx - sx_h * 0.16, 0.38, front_z), m_hopper_stone, Vector3.ZERO, false)
+		_add_static_card(frame, Vector3(0.26, 0.54, 0.26), Vector3(hx, 0.27, front_z), m_hopper_stone, Vector3.ZERO, false)
+		_add_static_card(frame, Vector3(0.30, 0.06, 0.30), Vector3(hx, 0.56, front_z), m_hopper_trim, Vector3.ZERO, false)
+		# Stepped arch shoulder blocks curving inward from each pier
+		_add_static_card(frame, Vector3(0.24, 0.12, 0.20), Vector3(hx - sx_h * 0.17, 0.39, front_z), m_hopper_stone, Vector3.ZERO, false)
 	# Center brass keystone plaque & flanked mini sandstone battlements along front hopper rim
-	_add_static_card(frame, Vector3(0.26, 0.10, 0.20), Vector3(0.0, 0.36, front_z), _mat_brass_card, Vector3.ZERO, false)
+	_add_static_card(frame, Vector3(0.28, 0.11, 0.20), Vector3(0.0, 0.37, front_z), _mat_brass_card, Vector3.ZERO, false)
 	for mx_h: float in [-0.62, 0.62]:
 		_add_static_card(frame, Vector3(0.22, 0.09, 0.18), Vector3(mx_h, 0.36, front_z), m_hopper_stone, Vector3.ZERO, false)
 
@@ -277,7 +282,7 @@ func _build_frame() -> void:
 	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.18, ext_d), Vector3(0.0, FLOOR_Y - 0.09, ext_cz), _mat_deck, Vector3.ZERO, true)
 	# Dark recessed wall slot opening at z = -2.18 where the long upper pusher tray slides in & out!
 	var slot_mat := StandardMaterial3D.new()
-	slot_mat.albedo_color = Color("#1e140d")
+	slot_mat.albedo_color = Color("#4a3320")
 	slot_mat.roughness = 1.0
 	slot_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	_add_static_card(frame, Vector3(DECK_W - 0.14, SHELF_H + 0.06, 0.06), Vector3(0.0, FLOOR_Y + 0.17, -2.17), slot_mat, Vector3.ZERO, false)

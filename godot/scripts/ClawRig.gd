@@ -133,11 +133,11 @@ func _build_cabinet() -> void:
 	var wood_mat := _make_std_mat(Color.WHITE, 0.94)
 	wood_mat.albedo_texture = frame_tex if frame_tex != null else PixelHeroArt.get_kraft_cardboard_texture(Color("#c49664"))
 	wood_mat.uv1_triplanar = true
-	var floor_mat := _make_std_mat(Color.WHITE, 0.94)
-	floor_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#bfa378"))
+	var floor_mat := _make_std_mat(Color("#c4a880"), 0.95)
+	floor_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#9e7d52"))
 	floor_mat.uv1_triplanar = true
-	var glass_mat := _make_std_mat(Color("#cdeeff"), 0.08, 0.15, 0.10)
-	var glass_sheen_mat := _make_std_mat(Color("#e8f7ff"), 0.08, 0.1, 0.065)
+	var glass_mat := _make_std_mat(Color("#f4ead6"), 0.16, 0.0, 0.052)
+	var glass_sheen_mat := _make_std_mat(Color("#fff6e4"), 0.14, 0.0, 0.028)
 	var chute_mat := _make_std_mat(Color("#e8d9be"), 0.88, 0.0, 0.38)
 	var chute_edge_mat := _make_std_mat(Color("#c9a566"), 0.85, 0.05, 0.92)
 	var led_mat := _make_std_mat(Color("#fff4cc"), 0.2, 0.0, 1.0, Color("#ffe39f"))
@@ -323,8 +323,8 @@ func _build_cabinet() -> void:
 		cabinet_visual.add_child(led)
 
 	var top_spot := SpotLight3D.new()
-	top_spot.light_color = Color("#fffcf8")
-	top_spot.light_energy = 0.75
+	top_spot.light_color = Color("#f5dfb8")
+	top_spot.light_energy = 0.24
 	top_spot.spot_range = 6.2
 	top_spot.spot_angle = 52.0
 	top_spot.shadow_enabled = true
@@ -1039,7 +1039,7 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 		body_mat.albedo_color = Color("#d94e4e")
 		front_tex = PixelHeroArt.get_special_box_texture("hazard", "#c92a2a", "#ffd93d")
 	else:
-		body_mat.albedo_color = Color("#e3d6f5") if rarity == "epic" else (Color("#d2ecf5") if rarity == "rare" else Color.WHITE)
+		body_mat.albedo_color = Color("#cbb8d6") if rarity == "epic" else (Color("#bdd1d9") if rarity == "rare" else Color("#d9be94"))
 		front_tex = PixelHeroArt.get_box_front_texture(str(sp["unit_id"]), bool(sp.get("is_merge", false)))
 
 	mi.material_override = body_mat
@@ -1054,7 +1054,8 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	win_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	win_mat.emission_enabled = true
 	win_mat.emission_texture = front_tex
-	win_mat.emission_energy_multiplier = 0.24
+	win_mat.albedo_color = Color("#eadcc2")
+	win_mat.emission_energy_multiplier = 0.05
 	var qm := QuadMesh.new()
 	qm.size = Vector2(size.x * 0.96, size.y * 0.96)
 
