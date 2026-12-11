@@ -78,6 +78,9 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 	color = Color(0.07, 0.05, 0.04, 0.72)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
+	gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and _btn_resume != null and _btn_resume.visible:
+			resume_pressed.emit())
 
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", _style_paper_cb.call(HUD.COL_CREAM, HUD.COL_BORDER, 10, 20, 10))

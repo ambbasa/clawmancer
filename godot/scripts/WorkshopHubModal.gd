@@ -18,6 +18,9 @@ func setup(hud_ref: HUD) -> void:
 	color = Color(0.10, 0.08, 0.06, 0.72)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
+	gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			visible = false)
 
 	var hp_panel := PanelContainer.new()
 	hp_panel.add_theme_stylebox_override("panel", _hud._style_paper(HUD.COL_CREAM, HUD.COL_BORDER, 8, 16, 8))

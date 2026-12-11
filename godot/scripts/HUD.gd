@@ -541,10 +541,10 @@ func _build_ui() -> void:
 	scroll.add_child(sv)
 
 	var phase_row := HBoxContainer.new()
-	var pl := _make_ink_label("오리가미 뽑기 공방", COL_INK)
+	var pl := _make_ink_label("오리가미 뽑기 공방", COL_INK); pl.add_theme_font_size_override("font_size", 15)
 	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl_timer = _make_ink_label("45.0s", COL_RED)
-	var btn_close_right := Button.new(); btn_close_right.text = "닫기"
+	lbl_timer = _make_ink_label("45.0s", COL_RED); lbl_timer.add_theme_font_size_override("font_size", 15)
+	var btn_close_right := Button.new(); btn_close_right.text = "닫기"; btn_close_right.custom_minimum_size = Vector2(58, 36)
 	_style_btn(btn_close_right, COL_CREAM)
 	btn_close_right.pressed.connect(func():
 		_right_panel_manual = false
@@ -560,17 +560,17 @@ func _build_ui() -> void:
 	claw_box.add_child(lbl_grabs)
 	var crow := HBoxContainer.new()
 	crow.add_theme_constant_override("separation", 6)
-	btn_shake = Button.new(); btn_shake.text = "흔들기(R)"
+	btn_shake = Button.new(); btn_shake.text = "흔들기(R)"; btn_shake.custom_minimum_size = Vector2(0, 38)
 	btn_shake.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_btn(btn_shake, Color("#f7dfba"))
 	btn_shake.pressed.connect(func(): shake_pressed.emit())
-	btn_reroll = Button.new(); btn_reroll.text = "리롤(20G)"
+	btn_reroll = Button.new(); btn_reroll.text = "리롤(20G)"; btn_reroll.custom_minimum_size = Vector2(0, 38)
 	btn_reroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_btn(btn_reroll, Color("#d8ecf0"))
 	btn_reroll.pressed.connect(func(): reroll_pressed.emit())
 	crow.add_child(btn_shake); crow.add_child(btn_reroll)
 	claw_box.add_child(crow)
-	btn_skip_claw = Button.new(); btn_skip_claw.text = "커팅매트 배치로 ▶"
+	btn_skip_claw = Button.new(); btn_skip_claw.text = "커팅매트 배치로 ▶"; btn_skip_claw.custom_minimum_size = Vector2(0, 40)
 	_style_btn(btn_skip_claw, COL_TEAL, Color.WHITE)
 	btn_skip_claw.pressed.connect(func(): skip_claw_pressed.emit())
 	claw_box.add_child(btn_skip_claw)
@@ -594,7 +594,7 @@ func _build_ui() -> void:
 	claw_box.add_child(hgrid)
 
 	# 10-Slot Hologram Prism Pity Gauge (Phase 4 Jackpot!)
-	lbl_prism_pity = _make_ink_label("프리즘 천장 게이지: 0 / 10", Color("#86198f"))
+	lbl_prism_pity = _make_ink_label("프리즘 천장 게이지: 0 / 10", Color("#7a2e61"))
 	claw_box.add_child(lbl_prism_pity)
 	prism_pity_bar = ProgressBar.new()
 	prism_pity_bar.max_value = 10.0
@@ -614,7 +614,7 @@ func _build_ui() -> void:
 	deploy_box.add_child(lbl_wave_rule)
 	var dl := _make_ink_label("대기석 클릭 → 넓은 커팅매트 자유 배치!\n배치된 영웅은 드래그로 전열·후열·측면 이동!", COL_INK_MUTED, true)
 	deploy_box.add_child(dl)
-	btn_start_battle = Button.new(); btn_start_battle.text = "파쇄단 방어 시작!"
+	btn_start_battle = Button.new(); btn_start_battle.text = "파쇄단 방어 시작!"; btn_start_battle.custom_minimum_size = Vector2(0, 42)
 	_style_btn(btn_start_battle, COL_RED, Color.WHITE)
 	btn_start_battle.pressed.connect(func(): start_battle_pressed.emit())
 	deploy_box.add_child(btn_start_battle)
@@ -692,11 +692,11 @@ func _build_ui() -> void:
 	var arow := HBoxContainer.new()
 	arow.add_theme_constant_override("separation", 5)
 	btn_absorb_one = Button.new(); btn_absorb_one.text = "덧접기"
-	btn_absorb_one.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_absorb_one.size_flags_horizontal = Control.SIZE_EXPAND_FILL; btn_absorb_one.custom_minimum_size = Vector2(0, 38)
 	_style_btn(btn_absorb_one, Color("#f7dfba"))
 	btn_absorb_one.pressed.connect(func(): absorb_mode_toggled.emit())
 	btn_absorb_all = Button.new(); btn_absorb_all.text = "1성 일괄"
-	btn_absorb_all.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_absorb_all.size_flags_horizontal = Control.SIZE_EXPAND_FILL; btn_absorb_all.custom_minimum_size = Vector2(0, 38)
 	_style_btn(btn_absorb_all, Color("#d4edda"), Color("#1b4d3e"))
 	btn_absorb_all.pressed.connect(func():
 		if _insp_uid != -1:
@@ -706,13 +706,13 @@ func _build_ui() -> void:
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 5)
 	btn_return_bench = Button.new(); btn_return_bench.text = "대기석 회수"
-	btn_return_bench.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_return_bench.size_flags_horizontal = Control.SIZE_EXPAND_FILL; btn_return_bench.custom_minimum_size = Vector2(0, 38)
 	_style_btn(btn_return_bench, Color("#e8eef4"), COL_INK, COL_BLUE)
 	btn_return_bench.pressed.connect(func():
 		if _insp_uid != -1:
 			unit_return_bench_pressed.emit(_insp_uid))
 	btn_sell_unit = Button.new(); btn_sell_unit.text = "매각 (+6G)"
-	btn_sell_unit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_sell_unit.size_flags_horizontal = Control.SIZE_EXPAND_FILL; btn_sell_unit.custom_minimum_size = Vector2(0, 38)
 	_style_btn(btn_sell_unit, Color("#fde8e4"), Color("#8b1e1e"), COL_RED)
 	btn_sell_unit.pressed.connect(func():
 		if _insp_uid != -1:
@@ -1290,7 +1290,7 @@ func refresh(state: Dictionary) -> void:
 		var is_on_board := bool(state.get("insp_on_board", false))
 		var sell_val := int(state.get("insp_sell_val", 6))
 		btn_return_bench.visible = is_on_board
-		btn_return_bench.disabled = (not can_abs) or (bench.size() >= 6)
+		btn_return_bench.disabled = (not can_abs) or (bench.size() >= 9)
 		btn_sell_unit.text = "매각 (+%dG)" % sell_val
 		btn_sell_unit.disabled = (not can_abs) or locked
 	if boss_bar_panel != null:

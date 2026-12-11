@@ -1145,8 +1145,8 @@ func _get_unit_sell_value(u: Dictionary) -> int:
 func _on_unit_return_bench(uid: int) -> void:
 	if phase != "deploy" and phase != "claw":
 		return
-	if bench.size() >= 6:
-		hud.show_caption("대기석(6/6)이 가득 차서 회수할 수 없습니다!")
+	if bench.size() >= 9:
+		hud.show_caption("대기석(9/9)이 가득 차서 회수할 수 없습니다!")
 		return
 	for i in range(battle_board.board_units.size()):
 		if int(battle_board.board_units[i]["uid"]) == uid:
@@ -1729,7 +1729,7 @@ func _handle_active_drag_release(screen_pos: Vector2) -> bool:
 					du["home_x"] = _drag_orig_pos.x; du["home_z"] = _drag_orig_pos.y
 			elif not du.is_empty():
 				var vp_h := get_viewport().get_visible_rect().size.y
-				if screen_pos.y >= vp_h - 86.0 and bench.size() < 6:
+				if screen_pos.y >= vp_h - 86.0 and bench.size() < 9:
 					_on_unit_return_bench(released_uid)
 				else:
 					battle_board.resolve_unit_separation(du)
