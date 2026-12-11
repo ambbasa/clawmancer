@@ -922,31 +922,32 @@ func _open_shop(regenerate: bool = true) -> void:
 			kept.append(fo)
 		frozen_offers.clear()
 		shop_offers = kept
-		if shop_offers.size() < 5 and claw_lv < 5:
+		if shop_offers.size() < 6 and claw_lv < 5:
 			var nl: Dictionary = GameData.CLAW_LEVELS[claw_lv]
 			shop_offers.append({"type": "claw", "title": "집게 솔레노이드 Lv.%d" % int(nl["lv"]), "desc": "닫힘 토크 %.1f로 강화" % float(nl["torque"]), "cost": _shop_price(int(nl["cost"])), "frozen": false})
-		if shop_offers.size() < 5 and pusher_lv < 5:
+		if shop_offers.size() < 6 and pusher_lv < 5:
 			var next_plv := pusher_lv + 1
 			var pcost := _shop_price(18 + pusher_lv * 14)
 			shop_offers.append({"type": "pusher", "title": "푸셔 확장 개조 Lv.%d" % next_plv, "desc": "푸셔 바 폭 & 밀기 범위 대폭 확대!", "cost": pcost, "frozen": false})
 		var am := GameData.CLAW_MODS.filter(func(m): return not mods.has(m["id"]))
 		am.shuffle()
-		if shop_offers.size() < 5 and not am.is_empty() and mods.size() < 5:
+		if shop_offers.size() < 6 and not am.is_empty() and mods.size() < 5:
 			var m: Dictionary = am[0]
 			shop_offers.append({"type": "mod", "id": m["id"], "title": "[개조] " + m["name"], "desc": m["desc"], "cost": _shop_price(int(m["cost"])), "frozen": false})
 		var ar := GameData.RELICS.filter(func(r): return not relics.has(r["id"]))
 		ar.shuffle()
-		if shop_offers.size() < 5 and not ar.is_empty():
+		if shop_offers.size() < 6 and not ar.is_empty():
 			var r: Dictionary = ar[0]
 			shop_offers.append({"type": "relic", "id": r["id"], "title": "[유물] " + r["name"], "desc": r["desc"], "cost": _shop_price(int(r["cost"])), "frozen": false})
 		var it_pool := GameData.ITEMS.duplicate()
 		it_pool.shuffle()
 		var it_i := 0
-		while shop_offers.size() < 4 and it_i < it_pool.size():
+		# Guarantee at least 1 equipment item slot even when claw/pusher/mod/relic are all present
+		while shop_offers.size() < 5 and it_i < it_pool.size():
 			var it: Dictionary = it_pool[it_i]
 			it_i += 1
 			shop_offers.append({"type": "item", "id": it["id"], "title": "[장비] " + it["name"], "desc": it["desc"], "cost": _shop_price(int(it["cost"])), "frozen": false})
-		if shop_offers.size() < 5:
+		if shop_offers.size() < 6:
 			var uo: Dictionary = GameData.UNITS[randi() % GameData.UNITS.size()]
 			shop_offers.append({"type": "unit", "id": uo["id"], "title": "[특가] " + uo["name"], "desc": "즉시 대기석 영입", "cost": _shop_price(18), "frozen": false})
 	hud.show_shop(coins, shop_offers, _shop_price(10))
@@ -1198,7 +1199,7 @@ func _on_bench_selected(uid: int) -> void:
 	var toggling_off := (inspected_uid == uid and selected_bench_uid == uid)
 	inspected_uid = -1 if toggling_off else uid
 	selected_bench_uid = -1 if selected_bench_uid == uid else uid
-	battle_board.highlight_tiles(phase == "deploy" and selected_bench_uid != -1)
+	battle_board.highlight_tiles((phase == "deploy" or phase == "claw") and selected_bench_uid != -1)
 	_refresh_hud()
 
 func _on_junk_selected(idx: int) -> void:
@@ -1385,6 +1386,31 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			if tilt_lock_timer <= 0.0 and not overtime_active:
 				_try_claw_drop_or_brake()
+	# Handle active board/bench unit drag in _input so GUI buttons & mobile touch never swallow drag motion or release!
+	if dragging_unit_uid != -1 or bench_drag_uid != -1:
+		if event is InputEventMouseMotion:
+			_handle_active_drag_motion(event.position)
+			if _unit_drag_moved or _bench_drag_moved:
+				get_viewport().set_input_as_handled()
+				return
+		elif event is InputEventScreenDrag and _touch_points.size() <= 1:
+			_touch_points[event.index] = event.position
+			_handle_active_drag_motion(event.position)
+			if _unit_drag_moved or _bench_drag_moved:
+				get_viewport().set_input_as_handled()
+				return
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			var did_drag := _handle_active_drag_release(event.position)
+			if did_drag:
+				get_viewport().set_input_as_handled()
+				return
+		elif event is InputEventScreenTouch and not event.pressed:
+			_touch_points.erase(event.index)
+			if _touch_points.is_empty():
+				var did_drag := _handle_active_drag_release(event.position)
+				if did_drag:
+					get_viewport().set_input_as_handled()
+					return
 
 func _pan_camera_screen_delta(dx: float, dy: float) -> void:
 	var scale := maxf(0.008, cam_dist * 0.0011)
@@ -1506,64 +1532,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					if in_claw and not _claw_dragged and tilt_lock_timer <= 0.0 and not overtime_active:
 						if claw_rig.request_drop_or_brake():
 							audio.sfx_joystick_click()
-				if dragging_unit_uid != -1:
-					var du := _find_unit_by_uid(dragging_unit_uid)
-					var released_uid := dragging_unit_uid
-					var was_drag := _unit_drag_moved
-					if was_drag:
-						if _drag_merge_target_uid != -1 and not du.is_empty():
-							var tgt := _find_unit_by_uid(_drag_merge_target_uid)
-							if not tgt.is_empty() and _absorb_sacrifice(tgt, du):
-								# Keep popup closed after drag-merge so chaining merges is effortless
-								inspected_uid = -1
-								battle_board.rebuild_unit_meshes()
-							else:
-								du["x"] = _drag_orig_pos.x; du["z"] = _drag_orig_pos.y
-								du["home_x"] = _drag_orig_pos.x; du["home_z"] = _drag_orig_pos.y
-						elif not du.is_empty():
-							battle_board.resolve_unit_separation(du)
-							audio.sfx_joystick_click()
-							inspected_uid = -1
-					else:
-						# Clean click without dragging -> toggle unit inspector popup!
-						inspected_uid = -1 if inspected_uid == released_uid else released_uid
-					dragging_unit_uid = -1
-					_unit_drag_moved = false
-					_drag_merge_target_uid = -1
-					battle_board.set_drop_preview(false)
-					battle_board.set_merge_preview(false)
-					_refresh_hud()
-				if bench_drag_uid != -1:
-					var bu := _find_unit_by_uid(bench_drag_uid)
-					var b_uid_cur := bench_drag_uid
-					var was_b_drag := _bench_drag_moved
-					bench_drag_uid = -1
-					_bench_drag_moved = false
-					battle_board.set_drop_preview(false)
-					battle_board.set_merge_preview(false)
-					if was_b_drag:
-						_suppress_next_bench_click = true
-						if not bu.is_empty():
-							if _bench_hover_uid != -1 and _bench_hover_uid != b_uid_cur:
-								var btgt := _find_unit_by_uid(_bench_hover_uid)
-								if not btgt.is_empty() and _absorb_sacrifice(btgt, bu):
-									inspected_uid = -1
-									selected_bench_uid = -1
-									_refresh_hud()
-							else:
-								var bmhit := _raycast_cutting_mat(event.position)
-								if bool(bmhit["hit"]):
-									var bp := battle_board.clamp_arena_pos(bmhit["pos_xz"])
-									var mtgt := battle_board.find_unit_near(bp, 0.78)
-									if not mtgt.is_empty():
-										if _absorb_sacrifice(mtgt, bu):
-											inspected_uid = -1
-											selected_bench_uid = -1
-											battle_board.rebuild_unit_meshes()
-											_refresh_hud()
-									elif phase == "deploy":
-										selected_bench_uid = b_uid_cur
-										_try_raycast_deploy(event.position)
+				_handle_active_drag_release(event.position)
 	elif event is InputEventMouseMotion:
 		if _claw_press_active:
 			_claw_touch_pos = event.position
@@ -1579,52 +1548,118 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif dragging_cam or _cam_pan_left:
 			_enter_free_cam()
 			_pan_camera_screen_delta(event.relative.x, event.relative.y)
-		elif dragging_unit_uid != -1 and phase == "deploy":
-			if not _unit_drag_moved and event.position.distance_to(_unit_drag_start_screen) > 10.0:
-				_unit_drag_moved = true
-				if inspected_uid != -1:
-					inspected_uid = -1
-					_refresh_hud()
-			if _unit_drag_moved:
-				var mpos := _raycast_cutting_mat(event.position)
-				if bool(mpos["hit"]):
-					var du := _find_unit_by_uid(dragging_unit_uid)
-					if not du.is_empty():
-						var p := battle_board.clamp_arena_pos(mpos["pos_xz"])
-						du["x"] = p.x; du["z"] = p.y
-						du["home_x"] = p.x; du["home_z"] = p.y
-						var mtgt := battle_board.find_unit_near(p, 0.74, dragging_unit_uid)
-						if not mtgt.is_empty() and not bool(du.get("locked", false)):
-							_drag_merge_target_uid = int(mtgt["uid"])
-							battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
-							battle_board.set_drop_preview(false)
-						else:
-							_drag_merge_target_uid = -1
-							battle_board.set_merge_preview(false)
-							battle_board.set_drop_preview(true, p)
-		elif bench_drag_uid != -1:
-			if not _bench_drag_moved and event.position.distance_to(_bench_drag_start_screen) > 10.0:
-				_bench_drag_moved = true
-				if inspected_uid != -1:
-					inspected_uid = -1
-					_refresh_hud()
-			if _bench_drag_moved:
-				var mpos := _raycast_cutting_mat(event.position)
-				if bool(mpos["hit"]):
-					var p := battle_board.clamp_arena_pos(mpos["pos_xz"])
-					var mtgt := battle_board.find_unit_near(p, 0.78)
-					if not mtgt.is_empty():
-						battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
-						battle_board.set_drop_preview(false)
-					elif phase == "deploy":
-						battle_board.set_merge_preview(false)
-						battle_board.set_drop_preview(true, p)
-				else:
-					battle_board.set_merge_preview(false)
-					battle_board.set_drop_preview(false)
-		elif phase == "deploy" and selected_bench_uid != -1:
+		elif (phase == "deploy" or phase == "claw") and selected_bench_uid != -1:
 			var mpos := _raycast_cutting_mat(event.position)
 			battle_board.set_drop_preview(bool(mpos["hit"]), mpos["pos_xz"])
+
+func _handle_active_drag_motion(screen_pos: Vector2) -> void:
+	var can_arrange := (phase == "deploy" or phase == "claw")
+	if dragging_unit_uid != -1 and can_arrange:
+		if not _unit_drag_moved and screen_pos.distance_to(_unit_drag_start_screen) > 7.0:
+			_unit_drag_moved = true
+			if inspected_uid != -1:
+				inspected_uid = -1
+				_refresh_hud()
+		if _unit_drag_moved:
+			var mpos := _raycast_cutting_mat(screen_pos)
+			if bool(mpos["hit"]):
+				var du := _find_unit_by_uid(dragging_unit_uid)
+				if not du.is_empty():
+					var p := battle_board.clamp_arena_pos(mpos["pos_xz"])
+					du["x"] = p.x; du["z"] = p.y
+					du["home_x"] = p.x; du["home_z"] = p.y
+					var mtgt := battle_board.find_unit_near(p, 0.78, dragging_unit_uid)
+					if not mtgt.is_empty() and not bool(du.get("locked", false)):
+						_drag_merge_target_uid = int(mtgt["uid"])
+						battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
+						battle_board.set_drop_preview(false)
+					else:
+						_drag_merge_target_uid = -1
+						battle_board.set_merge_preview(false)
+						battle_board.set_drop_preview(true, p)
+	elif bench_drag_uid != -1:
+		if not _bench_drag_moved and screen_pos.distance_to(_bench_drag_start_screen) > 7.0:
+			_bench_drag_moved = true
+			if inspected_uid != -1:
+				inspected_uid = -1
+				_refresh_hud()
+		if _bench_drag_moved:
+			var mpos := _raycast_cutting_mat(screen_pos)
+			if bool(mpos["hit"]):
+				var p := battle_board.clamp_arena_pos(mpos["pos_xz"])
+				var mtgt := battle_board.find_unit_near(p, 0.82)
+				if not mtgt.is_empty():
+					battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
+					battle_board.set_drop_preview(false)
+				elif can_arrange:
+					battle_board.set_merge_preview(false)
+					battle_board.set_drop_preview(true, p)
+			else:
+				battle_board.set_merge_preview(false)
+				battle_board.set_drop_preview(false)
+
+func _handle_active_drag_release(screen_pos: Vector2) -> bool:
+	var did_drag := false
+	var can_arrange := (phase == "deploy" or phase == "claw")
+	if dragging_unit_uid != -1:
+		var du := _find_unit_by_uid(dragging_unit_uid)
+		var released_uid := dragging_unit_uid
+		var was_drag := _unit_drag_moved
+		if was_drag:
+			did_drag = true
+			if _drag_merge_target_uid != -1 and not du.is_empty():
+				var tgt := _find_unit_by_uid(_drag_merge_target_uid)
+				if not tgt.is_empty() and _absorb_sacrifice(tgt, du):
+					inspected_uid = -1
+					battle_board.rebuild_unit_meshes()
+				else:
+					du["x"] = _drag_orig_pos.x; du["z"] = _drag_orig_pos.y
+					du["home_x"] = _drag_orig_pos.x; du["home_z"] = _drag_orig_pos.y
+			elif not du.is_empty():
+				battle_board.resolve_unit_separation(du)
+				audio.sfx_joystick_click()
+				inspected_uid = -1
+		else:
+			# Clean tap without dragging -> toggle unit inspector popup
+			inspected_uid = -1 if inspected_uid == released_uid else released_uid
+		dragging_unit_uid = -1
+		_unit_drag_moved = false
+		_drag_merge_target_uid = -1
+		battle_board.set_drop_preview(false)
+		battle_board.set_merge_preview(false)
+		_refresh_hud()
+	if bench_drag_uid != -1:
+		var bu := _find_unit_by_uid(bench_drag_uid)
+		var b_uid_cur := bench_drag_uid
+		var was_b_drag := _bench_drag_moved
+		bench_drag_uid = -1
+		_bench_drag_moved = false
+		battle_board.set_drop_preview(false)
+		battle_board.set_merge_preview(false)
+		if was_b_drag:
+			did_drag = true
+			_suppress_next_bench_click = true
+			inspected_uid = -1
+			if not bu.is_empty():
+				if _bench_hover_uid != -1 and _bench_hover_uid != b_uid_cur:
+					var btgt := _find_unit_by_uid(_bench_hover_uid)
+					if not btgt.is_empty() and _absorb_sacrifice(btgt, bu):
+						selected_bench_uid = -1
+						_refresh_hud()
+				else:
+					var bmhit := _raycast_cutting_mat(screen_pos)
+					if bool(bmhit["hit"]):
+						var bp := battle_board.clamp_arena_pos(bmhit["pos_xz"])
+						var mtgt := battle_board.find_unit_near(bp, 0.82)
+						if not mtgt.is_empty():
+							if _absorb_sacrifice(mtgt, bu):
+								selected_bench_uid = -1
+								battle_board.rebuild_unit_meshes()
+								_refresh_hud()
+						elif can_arrange:
+							selected_bench_uid = b_uid_cur
+							_try_raycast_deploy(screen_pos)
+	return did_drag
 
 func _raycast_claw_bin_plane(screen_pos: Vector2) -> Dictionary:
 	var vp_pos := screen_pos
@@ -1729,9 +1764,9 @@ func _try_raycast_deploy(screen_pos: Vector2) -> bool:
 			_refresh_hud()
 		return false
 	var click_xz: Vector2 = battle_board.clamp_arena_pos(mhit["pos_xz"])
-	var existing: Dictionary = battle_board.find_unit_near(click_xz, 0.56)
+	var existing: Dictionary = battle_board.find_unit_near(click_xz, 0.68)
 
-	if phase != "deploy":
+	if phase != "deploy" and phase != "claw":
 		if not existing.is_empty():
 			var clicked_uid := int(existing["uid"])
 			inspected_uid = -1 if inspected_uid == clicked_uid else clicked_uid

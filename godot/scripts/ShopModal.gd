@@ -20,7 +20,7 @@ func setup(hud_ref: HUD) -> void:
 	var sp := PanelContainer.new()
 	sp.add_theme_stylebox_override("panel", _hud._style_paper(HUD.COL_CREAM, HUD.COL_GOLD, 8, 14, 8))
 	sp.set_anchors_preset(Control.PRESET_CENTER)
-	sp.offset_left = -300; sp.offset_right = 300; sp.offset_top = -235; sp.offset_bottom = 235
+	sp.offset_left = -335; sp.offset_right = 335; sp.offset_top = -268; sp.offset_bottom = 268
 	add_child(sp)
 
 	var shop_v := VBoxContainer.new()
@@ -60,7 +60,13 @@ func show_offers(coins: int, offers: Array[Dictionary], reroll_cost: int = 10) -
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.text = "%s (%dG) — %s" % [o["title"], int(o["cost"]), o["desc"]]
 		btn.disabled = coins < int(o["cost"])
-		_hud._style_btn(btn, HUD.COL_CARD)
+		var o_type: String = str(o.get("type", ""))
+		if o_type == "relic":
+			_hud._style_btn(btn, Color("#fff3d1"), HUD.COL_INK, HUD.COL_GOLD)
+		elif o_type == "item":
+			_hud._style_btn(btn, Color("#eef6f9"), HUD.COL_INK, HUD.COL_BLUE)
+		else:
+			_hud._style_btn(btn, HUD.COL_CARD)
 		var idx := i
 		btn.pressed.connect(func(): buy_pressed.emit(idx))
 		var fbtn := Button.new()
