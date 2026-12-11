@@ -291,7 +291,7 @@ func _make_ink_label(txt: String, col: Color = COL_INK, wrap: bool = false) -> L
 func _build_ui() -> void:
 	# 1. Top Papercraft Kraft Ribbon Header Bar (Zero broken emojis, high contrast!)
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", _style_paper_slim(COL_CREAM, 14, 4))
+	top.add_theme_stylebox_override("panel", _style_paper_slim(COL_CREAM, 20, 4))
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.offset_bottom = 48
 	add_child(top)
@@ -471,7 +471,7 @@ func _build_ui() -> void:
 
 	# 4B. Compact Bottom-Center Bench & Phase Bar (visible when Right Panel is closed!)
 	bottom_quick_bar = PanelContainer.new()
-	bottom_quick_bar.add_theme_stylebox_override("panel", _style_paper_slim(Color(0.97, 0.94, 0.87, 0.95), 10, 5))
+	bottom_quick_bar.add_theme_stylebox_override("panel", _style_paper_slim(Color(0.97, 0.94, 0.87, 0.95), 18, 5))
 	bottom_quick_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	bottom_quick_bar.offset_left = -430
 	bottom_quick_bar.offset_right = 430
