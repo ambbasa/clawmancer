@@ -186,15 +186,7 @@ func _build_cabinet() -> void:
 	ped_collar.material_override = brass_card_mat
 	ped_collar.position = Vector3(0.0, 0.01, 0.0)
 	cabinet_visual.add_child(ped_collar)
-	# Stepped terracotta paper stairs on the right flank beneath the right chute (Concept 3 signature detail)
-	for st in range(3):
-		var step_m := MeshInstance3D.new()
-		var sh: float = 0.26 * float(3 - st)
-		step_m.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.24, sh, 0.82))
-		step_m.material_override = ped_mat
-		step_m.position = Vector3(BIN_W * 0.5 + 0.18 + float(st) * 0.20, -0.86 + sh * 0.5, 0.62)
-		step_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		cabinet_visual.add_child(step_m)
+
 
 	# 4 Architectural @papercraft Concept 3 Sage-Teal Botanical Corner Columns + Slotted 90-deg Cross-Card Leaf Finials
 	for sx in [-1.0, 1.0]:
