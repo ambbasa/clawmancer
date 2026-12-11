@@ -64,10 +64,10 @@ var cam_mode := "front" # front (정면), free (자유), auto (집중)
 var cam_side_view := false
 var cam_yaw := 0.0
 var cam_pitch := 0.78
-var cam_dist := 19.2
-var cam_target_x := 3.55
-var cam_target_y := 0.85
-var cam_target_z := -0.15
+var cam_dist := 21.0
+var cam_target_x := 3.92
+var cam_target_y := 0.92
+var cam_target_z := -0.10
 var battle_zoom_offset := 0.0
 var battle_pan := Vector2.ZERO
 var _dps_refresh_t := 0.0
@@ -1208,8 +1208,8 @@ func _reset_quarter_camera() -> void:
 	cam_side_view = false
 	cam_yaw = 0.0
 	cam_pitch = 0.78
-	cam_dist = 19.2
-	cam_target_x = 3.55
+	cam_dist = 21.0
+	cam_target_x = 3.92
 	cam_target_y = 0.55
 	cam_target_z = -0.55
 	battle_pan = Vector2.ZERO
@@ -1893,8 +1893,8 @@ func _process(delta: float) -> void:
 				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 			else:
-				want_x = 4.05 + battle_pan.x * 0.5; want_y = 0.75; want_z = -0.25 + battle_pan.y * 0.5
-				want_dist = clampf(17.4 + battle_zoom_offset, 6.5, 32.0)
+				want_x = 3.92 + battle_pan.x * 0.5; want_y = 0.92; want_z = -0.10 + battle_pan.y * 0.5
+				want_dist = clampf(21.0 + battle_zoom_offset, 6.5, 34.0)
 				cam_yaw = lerpf(cam_yaw, 0.0, clampf(7.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.78, clampf(7.0 * delta, 0.0, 1.0))
 		elif in_claw:
@@ -1949,6 +1949,8 @@ func _refresh_hud() -> void:
 		ups.append("[개조]" + m)
 	for r in relics:
 		ups.append("[유물]" + r)
+	if battle_board != null and battle_board.has_method("sync_bench_balcony_units"):
+		battle_board.sync_bench_balcony_units(bench)
 	hud.refresh({
 		"wave": wave, "phase": phase, "shop_hp": shop_hp, "coins": coins,
 		"claw_lv": claw_lv, "torque": _get_claw_torque(),

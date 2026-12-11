@@ -93,13 +93,38 @@ func _add_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, rot_deg:
 	parent.add_child(mi)
 	return mi
 
-func _add_sconce(parent: Node3D, pos: Vector3, facing_offset: Vector3, m_iron: Material, m_glow: Material) -> void:
-	# Compact wall-mounted warm lantern sconce
-	_add_box(parent, Vector3(0.08, 0.08, 0.08), pos, m_iron, Vector3.ZERO, false)
-	var lp := pos + facing_offset * 0.10
-	_add_box(parent, Vector3(0.16, 0.24, 0.16), lp, m_glow, Vector3.ZERO, false)
-	_add_box(parent, Vector3(0.22, 0.06, 0.22), lp + Vector3(0.0, 0.14, 0.0), m_iron, Vector3.ZERO, false)
-	_add_box(parent, Vector3(0.20, 0.05, 0.20), lp + Vector3(0.0, -0.13, 0.0), m_iron, Vector3.ZERO, false)
+var _lantern_cutout_mat: StandardMaterial3D = null
+
+func _get_lantern_cutout_mat() -> StandardMaterial3D:
+	if _lantern_cutout_mat != null:
+		return _lantern_cutout_mat
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = PapercraftStructures.get_pc_tex("castle_lantern_cutout.png")
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.45
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.92
+	m.metallic = 0.0
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.emission_enabled = true
+	m.emission = Color("#e8a846")
+	m.emission_energy_multiplier = 0.28
+	_lantern_cutout_mat = m
+	return m
+
+func _add_sconce(parent: Node3D, pos: Vector3, facing_offset: Vector3, _m_iron: Material, _m_glow: Material) -> void:
+	# Real die-cut @papercraft iron & honey-amber vellum lantern cutout from approved Sheet 4!
+	var lp := pos + facing_offset * 0.12
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.42, 0.52)
+	mi.mesh = q
+	mi.material_override = _get_lantern_cutout_mat()
+	mi.position = lp
+	if absf(facing_offset.x) > 0.5:
+		mi.rotation_degrees.y = 90.0
+	parent.add_child(mi)
 
 func _build_fortress_diorama() -> void:
 	var root := Node3D.new()
@@ -265,6 +290,15 @@ func _build_fortress_diorama() -> void:
 		if cpos.y < 0.0:
 			_add_sconce(tnode, Vector3(0.0, th - 1.35, inward.y * 0.60), Vector3(0.0, 0.0, inward.y), m_iron, m_glow)
 
+	# Warm walnut kraft workbench tabletop extending beneath the entire diorama (eliminates empty corner void)
+	var m_table := StandardMaterial3D.new()
+	m_table.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#6b4f35"))
+	m_table.roughness = 0.94
+	m_table.metallic = 0.0
+	m_table.uv1_triplanar = true
+	var table_mi := _add_box(root, Vector3(44.0, 0.20, 32.0), Vector3(4.0, floor_y - 0.18, 0.0), m_table, Vector3.ZERO, false)
+	table_mi.name = "WorkbenchOuterTable"
+
 	# Concept 2 Elevated Sandstone Balcony Unit Staging Queue (EXACT ClawRig exit height = 0.88m!)
 	var bench_root := Node3D.new()
 	bench_root.name = "PapercraftUnitBenchBalcony"
@@ -273,7 +307,7 @@ func _build_fortress_diorama() -> void:
 	var bench_floor_tex := PapercraftStructures.get_pc_tex("bench_tray_card.png")
 	var bench_wall_tex := PapercraftStructures.get_pc_tex("pusher_wall_kraft.png")
 	var bench_bat_tex := PapercraftStructures.get_pc_tex("claw_battlement_top.png")
-	var m_bench_floor: Material = PapercraftBuilder.make_glb_shader_mat(bench_floor_tex if bench_floor_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#a8845c")), _current_leak, Color.WHITE)
+	var m_bench_floor: Material = PapercraftBuilder.make_glb_shader_mat(bench_floor_tex if bench_floor_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#a8845c")), _current_leak, Color("#e2ccb0"))
 	var m_bench_wall: Material = PapercraftBuilder.make_glb_shader_mat(bench_wall_tex if bench_wall_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _current_leak, Color.WHITE)
 	var m_bench_bat := StandardMaterial3D.new()
 	m_bench_bat.albedo_texture = bench_bat_tex
@@ -291,23 +325,14 @@ func _build_fortress_diorama() -> void:
 	_add_box(bench_root, Vector3(bw, bh - 0.06, bd), Vector3(0.0, (bh - 0.06) * 0.5, 0.0), m_bench_wall)
 	# Top recessed oak-plank & sandstone balcony floor at y = 0.88m
 	_add_box(bench_root, Vector3(bw + 0.06, 0.06, bd + 0.06), Vector3(0.0, bh - 0.03, 0.0), m_bench_floor)
-	# Die-cut sandstone battlement parapet along East (+X), North (-Z), and South (+Z) rims
-	var eb := MeshInstance3D.new()
-	var eq := QuadMesh.new()
-	eq.size = Vector2(bd + 0.08, 0.34)
-	eb.mesh = eq
-	eb.material_override = m_bench_bat
-	eb.position = Vector3(bw * 0.5 + 0.03, bh + 0.12, 0.0)
-	eb.rotation_degrees.y = 90.0
-	bench_root.add_child(eb)
+	# Crisp 3D Folded-Cardstock Sandstone Parapet Rail & Merlon Battlements along East (+X) and North/South rims
+	_add_box(bench_root, Vector3(0.09, 0.12, bd + 0.06), Vector3(bw * 0.5, bh + 0.05, 0.0), m_brick)
+	for mz_b in range(-6, 7):
+		_add_box(bench_root, Vector3(0.13, 0.19, 0.27), Vector3(bw * 0.5, bh + 0.19, float(mz_b) * 0.52), m_brick_trim)
 	for sz_b: float in [-1.0, 1.0]:
-		var sb_bat := MeshInstance3D.new()
-		var sq := QuadMesh.new()
-		sq.size = Vector2(bw + 0.08, 0.34)
-		sb_bat.mesh = sq
-		sb_bat.material_override = m_bench_bat
-		sb_bat.position = Vector3(0.0, bh + 0.12, sz_b * (bd * 0.5 + 0.03))
-		bench_root.add_child(sb_bat)
+		_add_box(bench_root, Vector3(bw + 0.06, 0.12, 0.09), Vector3(0.0, bh + 0.05, sz_b * (bd * 0.5)), m_brick)
+		for mx_b: float in [-0.24, 0.24]:
+			_add_box(bench_root, Vector3(0.22, 0.14, 0.11), Vector3(mx_b, bh + 0.17, sz_b * (bd * 0.5)), m_brick_trim)
 
 func set_chapter(ch: int, _animate: bool = false) -> void:
 	current_chapter = clampi(ch, 1, 3)

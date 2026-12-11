@@ -129,7 +129,7 @@ func _build_cabinet() -> void:
 	wood_mat.albedo_texture = frame_tex if frame_tex != null else PixelHeroArt.get_kraft_cardboard_texture(Color("#c49664"))
 	wood_mat.uv1_triplanar = true
 	var floor_mat := _make_std_mat(Color.WHITE, 0.94)
-	floor_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#efe5d0"))
+	floor_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#bfa378"))
 	floor_mat.uv1_triplanar = true
 	var glass_mat := _make_std_mat(Color("#cdeeff"), 0.08, 0.15, 0.10)
 	var glass_sheen_mat := _make_std_mat(Color("#e8f7ff"), 0.08, 0.1, 0.065)
@@ -421,7 +421,7 @@ func _build_cabinet() -> void:
 	var gm := BoxMesh.new()
 	gm.size = Vector3(BIN_W - 0.12, 0.07, 0.07)
 	gantry_bar.mesh = gm
-	gantry_bar.material_override = _make_std_mat(Color("#b8a9d1"), 0.3, 0.55)
+	gantry_bar.material_override = _make_std_mat(Color("#8c6e40"), 0.90, 0.05)
 	gantry_bar.position = Vector3(0.0, CEILING_Y + 0.05, 0.0)
 	cabinet_visual.add_child(gantry_bar)
 
@@ -429,7 +429,7 @@ func _build_cabinet() -> void:
 	var tbm := BoxMesh.new()
 	tbm.size = Vector3(0.22, 0.11, 0.22)
 	trolley_box.mesh = tbm
-	trolley_box.material_override = _make_std_mat(Color("#e8dfd2"), 0.35, 0.5)
+	trolley_box.material_override = _make_std_mat(Color("#b2915c"), 0.90, 0.05)
 	trolley_box.position = trolley_pos
 	cabinet_visual.add_child(trolley_box)
 

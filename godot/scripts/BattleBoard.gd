@@ -99,16 +99,16 @@ func _ready() -> void:
 func _build_cutting_mat_arena() -> void:
 	# Clean Low Folded Kraft-Cardboard Arena Board (1-to-1 with concept image)
 	var sub_base := MeshInstance3D.new()
-	sub_base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.38, 0.14, 7.18))
+	sub_base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(10.58, 0.14, 7.18))
 	sub_base.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#9e8363")), _current_leak, Color.WHITE)
-	sub_base.position = Vector3(5.30, 0.07, 0.0)
+	sub_base.position = Vector3(5.72, 0.07, 0.0)
 	sub_base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(sub_base)
 
 	var base := MeshInstance3D.new()
-	base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.16, 0.12, 6.96))
+	base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(10.36, 0.12, 6.96))
 	base.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#b69b78")), _current_leak, Color.WHITE)
-	base.position = Vector3(5.30, 0.18, 0.0)
+	base.position = Vector3(5.72, 0.18, 0.0)
 	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(base)
 
@@ -1657,3 +1657,34 @@ func trigger_pusher_skill(kind: String) -> String:
 						vfx_pool.spawn_burst(Vector3(float(u.get("x", 2.0)), 0.60, float(u.get("z", 0.0))), Color("#4be889"), 6)
 			return "💚 회복·광폭! 아군 %d체 체력 회복!" % healed
 	return ""
+
+
+var _balcony_bench_root: Node3D = null
+var _balcony_bench_sig: String = ""
+
+func sync_bench_balcony_units(bench_arr: Array) -> void:
+	var sig := ""
+	for u in bench_arr:
+		sig += "%s:%d:%d|" % [String(u.get("id", "")), int(u.get("uid", 0)), int(u.get("star", 1))]
+	if sig == _balcony_bench_sig:
+		return
+	_balcony_bench_sig = sig
+	if _balcony_bench_root == null:
+		_balcony_bench_root = Node3D.new()
+		_balcony_bench_root.name = "BalconyBenchStandees"
+		add_child(_balcony_bench_root)
+	for c in _balcony_bench_root.get_children():
+		c.queue_free()
+	var n := mini(bench_arr.size(), 7)
+	for i in range(n):
+		var u: Dictionary = bench_arr[i]
+		var uid_str := String(u.get("id", "knight"))
+		var star := int(u.get("star", 1))
+		var idle_f := PixelHeroArt.get_unit_anim_frames(uid_str, star, "idle")
+		var tex: Texture2D = idle_f[0] if not idle_f.is_empty() else null
+		if tex == null:
+			continue
+		var node := create_standee_node(tex, 0.80, star, uid_str, String(u.get("tier3_id", "")))
+		var tz := -2.05 + float(i) * 0.82
+		node.position = Vector3(0.16, 0.91, tz)
+		_balcony_bench_root.add_child(node)

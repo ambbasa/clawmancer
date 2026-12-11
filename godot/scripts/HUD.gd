@@ -251,7 +251,7 @@ func _build_ui() -> void:
 	var top := PanelContainer.new()
 	top.add_theme_stylebox_override("panel", _style_paper(COL_CREAM, COL_BORDER, 0, 4, 4))
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_bottom = 52
+	top.offset_bottom = 44
 	add_child(top)
 
 	var th := HBoxContainer.new()
@@ -263,7 +263,7 @@ func _build_ui() -> void:
 	lbl_hp = _make_ink_label("HP 3/3", Color("#9c221e")); th.add_child(lbl_hp)
 	lbl_coin = _make_ink_label("45G", Color("#7d4d06")); th.add_child(lbl_coin)
 	lbl_claw = _make_ink_label("집게 Lv.1", COL_INK_MUTED); th.add_child(lbl_claw)
-	lbl_meta = _make_ink_label("장인 Lv.1 | 가루 25 | 별 30 | 사탕 10", Color("#3b281c")); th.add_child(lbl_meta)
+	lbl_meta = _make_ink_label("장인 Lv.1", Color("#3b281c")); lbl_meta.visible = false; th.add_child(lbl_meta)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -314,6 +314,7 @@ func _build_ui() -> void:
 	btn_mute = Button.new(); btn_mute.text = "소리 ON"
 	_style_btn(btn_mute, COL_CARD)
 	btn_mute.pressed.connect(func(): mute_pressed.emit())
+	btn_mute.visible = false
 	th.add_child(btn_mute)
 
 	var btn_menu := Button.new(); btn_menu.text = "메뉴"
@@ -324,6 +325,7 @@ func _build_ui() -> void:
 	var btn_rst := Button.new(); btn_rst.text = "새 런"
 	_style_btn(btn_rst, COL_RED, Color.WHITE)
 	btn_rst.pressed.connect(func(): restart_pressed.emit())
+	btn_rst.visible = false
 	th.add_child(btn_rst)
 
 	# 2. Paper Tape Caption Toast
@@ -1039,8 +1041,8 @@ func refresh(state: Dictionary) -> void:
 					var bu: Dictionary = bench[bi]
 					var buid := int(bu["uid"])
 					var qb := Button.new()
-					qb.custom_minimum_size = Vector2(86, 38)
-					qb.text = "%s%s" % ["★".repeat(int(bu["star"])), str(bu["name"]).substr(0, 5)]
+					qb.custom_minimum_size = Vector2(114, 38)
+					qb.text = "%s%s" % ["★".repeat(int(bu["star"])), str(bu["name"]).substr(0, 8)]
 					var qbg := Color("#ffe9a8") if buid == sel_b else COL_CARD
 					_style_btn(qb, qbg, COL_INK, COL_GOLD if buid == sel_b else COL_BORDER)
 					qb.button_down.connect(func(): bench_drag_started.emit(buid))

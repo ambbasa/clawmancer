@@ -90,7 +90,7 @@ func _init_materials() -> void:
 	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#567494"))
 	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#7ea6ad"))
 	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#8ca374"))
-	_mat_token = _make_paper_mat("coin_brass_paper.png", Color.WHITE)
+	_mat_token = _make_paper_mat("coin_brass_paper.png", Color("#e2be76"))
 
 	_phys_orb = PhysicsMaterial.new()
 	_phys_orb.friction = 0.72
@@ -217,18 +217,21 @@ func get_pusher_width_ratio() -> int:
 
 func populate_initial_pile() -> void:
 	clear_items()
-	# 2 handcrafted papercraft golden jackpot chests near the front ledge
-	_spawn_collectible("jackpot_gear", Vector3(-0.48, FLOOR_Y + 0.16, 0.62))
-	_spawn_collectible("jackpot_gear", Vector3(0.48, FLOOR_Y + 0.16, 0.64))
-	# 16 richly packed glowing folded-origami skill orbs across the deck
+	# 2 handcrafted papercraft oak-and-brass treasure chests clearly showcased near the front cliff
+	_spawn_collectible("jackpot_gear", Vector3(-0.54, FLOOR_Y + 0.15, 0.72))
+	_spawn_collectible("jackpot_gear", Vector3(0.54, FLOOR_Y + 0.15, 0.72))
+	# 4 die-cut brass paper coins spaced cleanly around the mid-front deck
+	for cx_c: float in [-0.78, -0.18, 0.18, 0.78]:
+		_spawn_collectible("coin_weight", Vector3(cx_c, FLOOR_Y + 0.10, 0.42 + randf_range(-0.05, 0.05)))
+	# 10 cleanly spaced folded-origami skill orbs across the mid/back shelf (zero burying!)
 	var kinds: Array[String] = ["fire", "lightning", "frost", "heal"]
-	for i in range(16):
-		var row: int = i / 4
-		var col: int = i % 4
-		var lx: float = -0.76 + float(col) * 0.50 + randf_range(-0.06, 0.06)
-		var lz: float = -0.34 + float(row) * 0.28 + randf_range(-0.04, 0.04)
+	for i in range(10):
+		var row: int = i / 5
+		var col: int = i % 5
+		var lx: float = -0.80 + float(col) * 0.40 + randf_range(-0.04, 0.04)
+		var lz: float = -0.32 + float(row) * 0.36 + randf_range(-0.04, 0.04)
 		var k: String = kinds[(i + row) % kinds.size()]
-		_spawn_collectible(k, Vector3(lx, FLOOR_Y + 0.20 + randf_range(0.0, 0.08), lz))
+		_spawn_collectible(k, Vector3(lx, FLOOR_Y + 0.18 + randf_range(0.0, 0.06), lz))
 
 func refill_if_low() -> void:
 	var chest_cnt := 0
