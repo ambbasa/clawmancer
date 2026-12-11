@@ -1893,7 +1893,7 @@ func _process(delta: float) -> void:
 				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 			else:
-				want_x = 3.92 + battle_pan.x * 0.5; want_y = 0.92; want_z = -0.10 + battle_pan.y * 0.5
+				want_x = 3.92 + battle_pan.x * 0.5; want_y = 0.92; want_z = 0.04 + battle_pan.y * 0.5
 				want_dist = clampf(21.0 + battle_zoom_offset, 6.5, 34.0)
 				cam_yaw = lerpf(cam_yaw, 0.0, clampf(7.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.78, clampf(7.0 * delta, 0.0, 1.0))

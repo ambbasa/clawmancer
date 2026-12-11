@@ -249,13 +249,13 @@ func _make_ink_label(txt: String, col: Color = COL_INK, wrap: bool = false) -> L
 func _build_ui() -> void:
 	# 1. Top Papercraft Kraft Ribbon Header Bar (Zero broken emojis, high contrast!)
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", _style_paper(COL_CREAM, COL_BORDER, 0, 4, 4))
+	top.add_theme_stylebox_override("panel", _style_paper(COL_CREAM, COL_BORDER, 0, 14, 4))
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.offset_bottom = 44
 	add_child(top)
 
 	var th := HBoxContainer.new()
-	th.add_theme_constant_override("separation", 10)
+	th.add_theme_constant_override("separation", 6)
 	top.add_child(th)
 
 	lbl_wave = _make_ink_label("[1-1] 공방 정문", COL_INK); th.add_child(lbl_wave)
