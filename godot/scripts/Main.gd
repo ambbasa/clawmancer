@@ -53,13 +53,13 @@ var shop_offers: Array[Dictionary] = []
 var next_uid := 1
 
 # Camera state (Quarter-View default + Free Orbit/Pan/Zoom for dev & gameplay)
-var cam_mode := "quarter" # quarter (쿼터뷰), free (자유), front (정면), auto (집중)
+var cam_mode := "front" # front (정면), free (자유), auto (집중)
 var cam_side_view := false
-var cam_yaw := 0.24
-var cam_pitch := 0.70
-var cam_dist := 22.8
-var cam_target_x := 4.65
-var cam_target_y := 0.50
+var cam_yaw := 0.0
+var cam_pitch := 0.64
+var cam_dist := 22.0
+var cam_target_x := 4.85
+var cam_target_y := 0.55
 var cam_target_z := -0.55
 var battle_zoom_offset := 0.0
 var battle_pan := Vector2.ZERO
@@ -1162,18 +1162,18 @@ func _on_junk_selected(idx: int) -> void:
 	_refresh_hud()
 
 func _reset_quarter_camera() -> void:
-	cam_mode = "quarter"
+	cam_mode = "front"
 	cam_side_view = false
-	cam_yaw = 0.24
-	cam_pitch = 0.70
-	cam_dist = 22.8
-	cam_target_x = 4.65
-	cam_target_y = 0.50
+	cam_yaw = 0.0
+	cam_pitch = 0.64
+	cam_dist = 22.0
+	cam_target_x = 4.85
+	cam_target_y = 0.55
 	cam_target_z = -0.55
 	battle_pan = Vector2.ZERO
 	battle_zoom_offset = 0.0
 	if hud != null and hud.btn_cam != null:
-		hud.btn_cam.text = "시점:쿼터뷰"
+		hud.btn_cam.text = "시점:정면"
 
 func _enter_free_cam() -> void:
 	if cam_mode != "free":
@@ -1184,16 +1184,11 @@ func _enter_free_cam() -> void:
 
 func _cycle_cam_mode() -> void:
 	match cam_mode:
-		"quarter":
+		"front":
 			cam_mode = "free"
 			hud.btn_cam.text = "시점:자유"
 			hud.show_caption("📷 자유 카메라 — 우클릭:회전 · 중클릭/빈바닥:이동 · 휠:줌 · R:초기화")
 		"free":
-			cam_mode = "front"
-			battle_pan = Vector2.ZERO
-			battle_zoom_offset = 0.0
-			hud.btn_cam.text = "시점:정면"
-		"front":
 			cam_mode = "auto"
 			hud.btn_cam.text = "시점:집중"
 		_:
@@ -1320,7 +1315,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.keycode == KEY_R:
 			_reset_quarter_camera()
-			hud.show_caption("📷 기본 쿼터뷰 시점으로 초기화")
+			hud.show_caption("📷 정면 팝업북 시점으로 초기화")
 			return
 		if in_claw and event.keycode == KEY_SPACE:
 			if tilt_lock_timer <= 0.0 and not overtime_active:
@@ -1763,8 +1758,8 @@ func _process(delta: float) -> void:
 		cam_parallax_yaw = lerpf(cam_parallax_yaw, 0.0, clampf(10.0 * delta, 0.0, 1.0))
 		cam_parallax_pitch = lerpf(cam_parallax_pitch, 0.0, clampf(10.0 * delta, 0.0, 1.0))
 	else:
-		var p_yaw_deg := 2.4 if cam_mode == "quarter" else (3.5 if cam_mode == "front" else 8.0)
-		var p_pitch_deg := 1.2 if cam_mode == "quarter" else (1.6 if cam_mode == "front" else 3.4)
+		var p_yaw_deg := 1.6 if cam_mode == "front" else 7.0
+		var p_pitch_deg := 0.8 if cam_mode == "front" else 3.2
 		cam_parallax_yaw = lerpf(cam_parallax_yaw, -nx * deg_to_rad(p_yaw_deg), clampf(8.0 * delta, 0.0, 1.0))
 		cam_parallax_pitch = lerpf(cam_parallax_pitch, ny * deg_to_rad(p_pitch_deg), clampf(8.0 * delta, 0.0, 1.0))
 
@@ -1789,10 +1784,10 @@ func _process(delta: float) -> void:
 				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 			else:
-				want_x = 3.25 + battle_pan.x * 0.5; want_y = 0.75; want_z = battle_pan.y * 0.5
-				want_dist = clampf(21.0 + battle_zoom_offset, 7.0, 36.0)
-				cam_yaw = lerpf(cam_yaw, 0.02, clampf(7.0 * delta, 0.0, 1.0))
-				cam_pitch = lerpf(cam_pitch, 0.62, clampf(7.0 * delta, 0.0, 1.0))
+				want_x = 4.85 + battle_pan.x * 0.5; want_y = 0.55; want_z = -0.55 + battle_pan.y * 0.5
+				want_dist = clampf(22.0 + battle_zoom_offset, 7.0, 38.0)
+				cam_yaw = lerpf(cam_yaw, 0.0, clampf(7.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.64, clampf(7.0 * delta, 0.0, 1.0))
 		elif in_claw:
 			want_x = BIN_CX; want_y = 1.42; want_z = 0.0; want_dist = 9.6
 			var target_yaw := -PI * 0.5 if cam_side_view else 0.28

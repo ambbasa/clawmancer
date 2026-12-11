@@ -216,7 +216,7 @@ func _build_cutting_mat_arena() -> void:
 	]:
 		var pillar := PapercraftStructures.build_paper_cutout_prop("lantern_pillar.png", 0.46, 1.24, _current_leak, 0.0)
 		pillar.position = lp
-		pillar.rotation.y = 0.22
+		pillar.rotation.y = 0.0
 		add_child(pillar)
 	PapercraftBuilder.collect_paper_mats(self, _arena_paper_mats)
 
