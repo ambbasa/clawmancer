@@ -2051,7 +2051,14 @@ func _physics_process(delta: float) -> void:
 			_last_timer_txt = "배치"
 			hud.lbl_timer.text = "배치"
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if meta != null:
+			meta.flush_save()
+
 func _process(delta: float) -> void:
+	if meta != null:
+		meta.tick_save(delta / maxf(Engine.time_scale, 0.0001))
 	battle_board.step_visuals(delta)
 	if diorama != null:
 		pass

@@ -33,6 +33,8 @@ var stage_stars: Dictionary = {}
 var unlocked_blueprints: Array[String] = []
 var daily_quests: Array[Dictionary] = []
 var settings: Dictionary = {"muted": false, "bgm_vol": 0.85, "sfx_vol": 0.85, "reduce_motion": false, "speed_mult": 1.0}
+var _save_dirty := false
+var _save_debounce_t := 0.0
 
 func _init() -> void:
 	_ensure_defaults()
@@ -218,6 +220,21 @@ func set_setting(key: String, val: Variant) -> void:
 	save_state()
 
 func save_state() -> void:
+	_save_dirty = true
+	_save_debounce_t = 0.75
+
+func tick_save(delta: float) -> void:
+	if not _save_dirty:
+		return
+	_save_debounce_t -= delta
+	if _save_debounce_t <= 0.0:
+		flush_save()
+
+func flush_save() -> void:
+	if not _save_dirty:
+		return
+	_save_dirty = false
+	_save_debounce_t = 0.0
 	var data := {
 		"player_lv": player_lv, "player_xp": player_xp,
 		"paper_dust": paper_dust, "sugar_stars": sugar_stars, "star_gems": star_gems,

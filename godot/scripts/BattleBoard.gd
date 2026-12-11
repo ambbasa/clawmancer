@@ -47,6 +47,32 @@ var _meta_aspd_mult := 1.0
 var current_subphase := 1
 var breaches_this_wave := 0
 var _shared_proj_mesh: SphereMesh
+var _shared_unbox_box_mesh: BoxMesh = null
+var _shared_fold_sheet_mesh: BoxMesh = null
+var _shared_unbox_sheet_mesh: BoxMesh = null
+var _unbox_box_mat_cache: Dictionary = {}
+var _washi_mat_cache: Dictionary = {}
+
+func _get_washi_mat(hex_str: String, roughness_val: float = 0.80, tint_albedo: bool = false) -> StandardMaterial3D:
+	var key := "%s_%.2f_%s" % [hex_str, roughness_val, str(tint_albedo)]
+	if _washi_mat_cache.has(key):
+		return _washi_mat_cache[key] as StandardMaterial3D
+	var m := StandardMaterial3D.new()
+	if tint_albedo:
+		m.albedo_color = Color(hex_str)
+	m.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color(hex_str))
+	m.roughness = roughness_val
+	_washi_mat_cache[key] = m
+	return m
+
+func _get_unbox_box_mat(unit_id: String) -> StandardMaterial3D:
+	if _unbox_box_mat_cache.has(unit_id):
+		return _unbox_box_mat_cache[unit_id] as StandardMaterial3D
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = PixelHeroArt.get_box_front_texture(unit_id, false)
+	m.roughness = 0.78
+	_unbox_box_mat_cache[unit_id] = m
+	return m
 var _proj_mat_normal: StandardMaterial3D
 var _proj_mat_pierce: StandardMaterial3D
 var _proj_mat_aoe: StandardMaterial3D
@@ -519,14 +545,11 @@ func spawn_unfold_sacrifice_fx(from_xz: Vector2, to_xz: Vector2, unit_id: String
 
 	# Flat unfolded origami sheet underneath that expands as the unit flattens!
 	var sheet := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(0.74, 0.018, 0.74)
-	sheet.mesh = sm
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(paper_hex)
-	smat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color(paper_hex))
-	smat.roughness = 0.82
-	sheet.material_override = smat
+	if _shared_fold_sheet_mesh == null:
+		_shared_fold_sheet_mesh = BoxMesh.new()
+		_shared_fold_sheet_mesh.size = Vector3(0.74, 0.018, 0.74)
+	sheet.mesh = _shared_fold_sheet_mesh
+	sheet.material_override = _get_washi_mat(paper_hex, 0.82, true)
 	sheet.scale = Vector3(0.25, 1.0, 0.25)
 	sheet.position.y = 0.015
 	root.add_child(sheet)
@@ -571,26 +594,22 @@ func spawn_chute_unbox_origami_fx(unit_id: String, rarity: String, chute_world_x
 
 	# 1) Rolled-out wrapped unit box
 	var box_node := Node3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.46, 0.46, 0.46)
+	if _shared_unbox_box_mesh == null:
+		_shared_unbox_box_mesh = BoxMesh.new()
+		_shared_unbox_box_mesh.size = Vector3(0.46, 0.46, 0.46)
 	var b_mesh := MeshInstance3D.new()
-	b_mesh.mesh = bm
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_texture = PixelHeroArt.get_box_front_texture(unit_id, false)
-	bmat.roughness = 0.78
-	b_mesh.material_override = bmat
+	b_mesh.mesh = _shared_unbox_box_mesh
+	b_mesh.material_override = _get_unbox_box_mat(unit_id)
 	box_node.add_child(b_mesh)
 	root.add_child(box_node)
 
 	# 2) Flat origami sheet (hidden until box peels open)
 	var sheet := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(0.68, 0.02, 0.68)
-	sheet.mesh = sm
-	var smat := StandardMaterial3D.new()
-	smat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color(armor_hex))
-	smat.roughness = 0.80
-	sheet.material_override = smat
+	if _shared_unbox_sheet_mesh == null:
+		_shared_unbox_sheet_mesh = BoxMesh.new()
+		_shared_unbox_sheet_mesh.size = Vector3(0.68, 0.02, 0.68)
+	sheet.mesh = _shared_unbox_sheet_mesh
+	sheet.material_override = _get_washi_mat(armor_hex, 0.80, false)
 	sheet.visible = false
 	sheet.position.y = -0.14
 	root.add_child(sheet)
