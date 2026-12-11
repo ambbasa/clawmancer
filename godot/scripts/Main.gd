@@ -1,6 +1,8 @@
 extends Node3D
 
 const BIN_CX := -1.48
+const CLAW_CZ := -1.62
+const PUSHER_CZ := 1.72
 
 var vp_container: SubViewportContainer
 var sub_vp: SubViewport
@@ -11,6 +13,7 @@ var _fill_light: DirectionalLight3D = null
 var _table_mat: ShaderMaterial = null
 var camera: Camera3D
 var claw_rig: ClawRig
+var pusher_rig: PusherRig
 var battle_board: BattleBoard
 var audio: AudioSynth
 var hud: HUD
@@ -22,6 +25,9 @@ var wave := 1
 var shop_hp := 3
 var coins := 45
 var claw_lv := 1
+var pusher_lv := 1
+var pusher_skill_queue: Array[String] = []
+var pusher_free_tokens := 2
 var claw_head_id := "standard"
 var prism_pity := 0
 var mods: Array[String] = []
@@ -200,7 +206,7 @@ func _setup_nodes() -> void:
 	add_child(audio)
 
 	claw_rig = ClawRig.new()
-	claw_rig.position = Vector3(BIN_CX, 0, 0)
+	claw_rig.position = Vector3(BIN_CX, 0.0, CLAW_CZ)
 	claw_rig.prize_collected.connect(_on_prize_collected)
 	claw_rig.grab_attempt_finished.connect(_on_grab_finished)
 	claw_rig.caption_requested.connect(func(m): hud.show_caption(m))
@@ -210,6 +216,12 @@ func _setup_nodes() -> void:
 	claw_rig.prize_impacted.connect(func(mk, st): audio.sfx_impact(mk, st))
 	claw_rig.chute_flashed.connect(func(): _add_trauma(0.14); audio.sfx_pop())
 	sub_vp.add_child(claw_rig)
+
+	pusher_rig = PusherRig.new()
+	pusher_rig.position = Vector3(BIN_CX, 0.0, PUSHER_CZ)
+	pusher_rig.item_dropped.connect(_on_pusher_item_dropped)
+	pusher_rig.token_dropped.connect(func(_lx): audio.sfx_coin(); _add_trauma(0.06))
+	sub_vp.add_child(pusher_rig)
 
 	battle_board = BattleBoard.new()
 	battle_board.shop_damaged.connect(_on_shop_damaged)
@@ -304,6 +316,10 @@ func _start_new_run(show_title_after: bool = false) -> void:
 	absorb_mode = false
 	pending_evo_uid = -1
 	wave = 1; shop_hp = 3; coins = 45; claw_lv = 1; claw_head_id = "standard"
+	pusher_lv = 1; pusher_skill_queue.clear(); pusher_free_tokens = 2
+	if pusher_rig != null:
+		pusher_rig.set_pusher_level(1)
+		pusher_rig.populate_initial_pile()
 	mods.clear(); relics.clear(); cores.clear(); item_bag.clear(); frozen_offers.clear(); bench.clear(); junk_bag.clear()
 	fail_torque_bonus = 0.0
 	_pending_shop_after_core = false
@@ -714,6 +730,19 @@ func _get_synergy_counts() -> Dictionary:
 	return out
 
 func _start_battle_phase() -> void:
+	if pusher_rig != null:
+		pusher_rig.refill_if_low()
+		pusher_free_tokens = mini(3, pusher_free_tokens + 1)
+	if not pusher_skill_queue.is_empty():
+		var q_copy := pusher_skill_queue.duplicate()
+		pusher_skill_queue.clear()
+		get_tree().create_timer(0.85).timeout.connect(func():
+			if phase == "battle":
+				for sk: String in q_copy:
+					var m: String = battle_board.trigger_pusher_skill(sk)
+					if m != "":
+						hud.show_caption(m)
+		)
 	if battle_board.board_units.is_empty():
 		hud.show_caption("진열대에 영웅을 최소 1기 배치하세요!")
 		return
@@ -897,6 +926,10 @@ func _open_shop(regenerate: bool = true) -> void:
 		if shop_offers.size() < 5 and claw_lv < 5:
 			var nl: Dictionary = GameData.CLAW_LEVELS[claw_lv]
 			shop_offers.append({"type": "claw", "title": "집게 솔레노이드 Lv.%d" % int(nl["lv"]), "desc": "닫힘 토크 %.1f로 강화" % float(nl["torque"]), "cost": _shop_price(int(nl["cost"])), "frozen": false})
+		if shop_offers.size() < 5 and pusher_lv < 5:
+			var next_plv := pusher_lv + 1
+			var pcost := _shop_price(18 + pusher_lv * 14)
+			shop_offers.append({"type": "pusher", "title": "푸셔 확장 개조 Lv.%d" % next_plv, "desc": "푸셔 바 폭 & 밀기 범위 대폭 확대!", "cost": pcost, "frozen": false})
 		var am := GameData.CLAW_MODS.filter(func(m): return not mods.has(m["id"]))
 		am.shuffle()
 		if shop_offers.size() < 5 and not am.is_empty() and mods.size() < 5:
@@ -943,6 +976,12 @@ func _on_shop_buy(idx: int) -> void:
 	coins -= int(o["cost"])
 	match o["type"]:
 		"claw": claw_lv += 1; audio.sfx_merge()
+		"pusher":
+			pusher_lv = mini(5, pusher_lv + 1)
+			if pusher_rig != null:
+				pusher_rig.set_pusher_level(pusher_lv)
+			audio.sfx_merge()
+			hud.show_caption("⚙ 푸셔 확장 개조 Lv.%d! 미는 폭 %d%%로 확대!" % [pusher_lv, pusher_rig.get_pusher_width_ratio()])
 		"mod": mods.append(o["id"]); audio.sfx_coin()
 		"relic": relics.append(o["id"]); audio.sfx_coin()
 		"item": item_bag.append(o["id"]); audio.sfx_coin()
@@ -1399,14 +1438,15 @@ func _unhandled_input(event: InputEvent) -> void:
 						_claw_press_start = event.position
 						_claw_touch_pos = event.position
 						_claw_dragged = false
-					else:
+					elif not _try_tap_pusher(event.position):
 						var handled := _try_raycast_deploy(event.position)
 						if not handled:
 							_cam_pan_left = true
 				elif phase == "deploy" or phase == "battle":
-					var handled := _try_raycast_deploy(event.position)
-					if not handled:
-						_cam_pan_left = true
+					if not _try_tap_pusher(event.position):
+						var handled := _try_raycast_deploy(event.position)
+						if not handled:
+							_cam_pan_left = true
 			else:
 				_cam_pan_left = false
 				if _claw_press_active:
@@ -1546,9 +1586,68 @@ func _raycast_claw_bin_plane(screen_pos: Vector2) -> Dictionary:
 		return {"inside": false, "local_xz": Vector2.ZERO}
 	var hit := from + dir * t
 	var lx := hit.x - BIN_CX
-	var lz := hit.z
+	var lz := hit.z - CLAW_CZ
 	var inside := absf(lx) <= (ClawRig.BIN_W * 0.5 + 0.12) and absf(lz) <= (ClawRig.BIN_D * 0.5 + 0.12)
 	return {"inside": inside, "local_xz": Vector2(lx, lz)}
+
+func _raycast_pusher_plane(screen_pos: Vector2) -> Dictionary:
+	var from := camera.project_ray_origin(screen_pos)
+	var dir := camera.project_ray_normal(screen_pos)
+	if absf(dir.y) < 0.001:
+		return {"inside": false, "local_x": 0.0}
+	var t := (0.45 - from.y) / dir.y
+	if t <= 0.0:
+		return {"inside": false, "local_x": 0.0}
+	var hit := from + dir * t
+	var lx := hit.x - BIN_CX
+	var lz := hit.z - PUSHER_CZ
+	var inside := absf(lx) <= (PusherRig.DECK_W * 0.5 + 0.10) and absf(lz) <= (PusherRig.DECK_D * 0.5 + 0.10)
+	return {"inside": inside, "local_x": lx}
+
+func _try_tap_pusher(screen_pos: Vector2) -> bool:
+	if pusher_rig == null:
+		return false
+	var phit := _raycast_pusher_plane(screen_pos)
+	if not bool(phit["inside"]):
+		return false
+	if pusher_free_tokens > 0:
+		pusher_free_tokens -= 1
+		pusher_rig.drop_pusher_token(float(phit["local_x"]), 1)
+		hud.show_caption("🪙 무료 푸셔 추 투하! (남은 무료 %d개)" % pusher_free_tokens)
+		return true
+	if coins >= 5:
+		coins -= 5
+		pusher_rig.drop_pusher_token(float(phit["local_x"]), 1)
+		hud.refresh_fast(coins, shop_hp)
+		return true
+	hud.show_caption("🪙 푸셔 투하에는 5G가 필요합니다!")
+	return true
+
+func _on_pusher_item_dropped(kind: String, _world_pos: Vector3) -> void:
+	if kind == "jackpot_gear":
+		var it: Dictionary = GameData.ITEMS[randi() % GameData.ITEMS.size()]
+		item_bag.append(String(it["id"]))
+		audio.sfx_merge()
+		_add_trauma(0.28)
+		hud.show_caption("👑 푸셔 잭팟! 황금 장비 [%s] 획득!" % String(it["name"]))
+		_refresh_hud()
+		return
+	if phase == "battle":
+		var msg: String = battle_board.trigger_pusher_skill(kind)
+		audio.sfx_pop()
+		_add_trauma(0.18)
+		if msg != "":
+			hud.show_caption(msg)
+	else:
+		if pusher_skill_queue.size() < 3:
+			pusher_skill_queue.append(kind)
+			audio.sfx_coin()
+			hud.show_caption("✨ 전투 스킬 충전 (%d/3)! 전투 시작 시 자동 발동!" % pusher_skill_queue.size())
+		else:
+			coins += 4
+			audio.sfx_coin()
+			hud.refresh_fast(coins, shop_hp)
+			hud.show_caption("✨ 스킬 슬롯 가득 참 → +4G 환전!")
 
 func _raycast_cutting_mat(screen_pos: Vector2) -> Dictionary:
 	var from := camera.project_ray_origin(screen_pos)
@@ -1773,7 +1872,7 @@ func _process(delta: float) -> void:
 		var want_dist := 20.5
 		if cam_mode == "quarter":
 			if in_claw and cam_side_view:
-				want_x = BIN_CX; want_y = 1.38; want_z = 0.0; want_dist = 9.8
+				want_x = BIN_CX; want_y = 1.38; want_z = CLAW_CZ; want_dist = 9.8
 				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 			else:
@@ -1783,7 +1882,7 @@ func _process(delta: float) -> void:
 				cam_pitch = lerpf(cam_pitch, 0.70, clampf(7.0 * delta, 0.0, 1.0))
 		elif cam_mode == "front":
 			if in_claw and cam_side_view:
-				want_x = BIN_CX; want_y = 1.38; want_z = 0.0; want_dist = 9.8
+				want_x = BIN_CX; want_y = 1.38; want_z = CLAW_CZ; want_dist = 9.8
 				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 			else:
@@ -1792,7 +1891,7 @@ func _process(delta: float) -> void:
 				cam_yaw = lerpf(cam_yaw, 0.0, clampf(7.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.78, clampf(7.0 * delta, 0.0, 1.0))
 		elif in_claw:
-			want_x = BIN_CX; want_y = 1.42; want_z = 0.0; want_dist = 9.6
+			want_x = BIN_CX; want_y = 1.42; want_z = CLAW_CZ; want_dist = 9.6
 			var target_yaw := -PI * 0.5 if cam_side_view else 0.28
 			var target_pitch := 0.26 if cam_side_view else 0.44
 			cam_yaw = lerpf(cam_yaw, target_yaw, clampf(14.0 * delta, 0.0, 1.0))

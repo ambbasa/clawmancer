@@ -1602,3 +1602,58 @@ func _damage_unit(u: Dictionary, dmg: int) -> void:
 			spawn_death_collapse_fx(Vector2(float(u["x"]), float(u["z"])), h_frames[0] as Texture2D, float(u["node"].scale.x))
 		spawn_particle_burst(pos, 10, Color("#f6efe2"), Color("#ff6b6b"), 1.0, 2.2, 1.4, 2.8, 0.45)
 		u["node"].visible = false
+
+func trigger_pusher_skill(kind: String) -> String:
+	var live_enemies: Array[Dictionary] = []
+	for e in enemies:
+		if float(e.get("hp", 0.0)) > 0.0:
+			live_enemies.append(e)
+	if not boss.is_empty() and float(boss.get("hp", 0.0)) > 0.0:
+		live_enemies.append(boss)
+
+	match kind:
+		"fire":
+			if live_enemies.is_empty():
+				return "🔥 화염 구슬 발사! (대상 없음)"
+			var target: Dictionary = live_enemies[0]
+			var cx: float = float(target.get("x", 5.5))
+			var cz: float = float(target.get("z", 0.0))
+			var hits := 0
+			for e in live_enemies:
+				var d := Vector2(float(e.get("x", 0.0)) - cx, float(e.get("z", 0.0)) - cz).length()
+				if d <= 2.85:
+					e["hp"] = maxf(0.0, float(e.get("hp", 0.0)) - (42.0 + float(current_wave) * 14.0))
+					hits += 1
+			if vfx_pool != null:
+				vfx_pool.spawn_burst(Vector3(cx, 0.55, cz), Color("#ff5b2e"), 14)
+			return "🔥 화염 폭격! 적 %d체 타격!" % hits
+		"lightning":
+			if live_enemies.is_empty():
+				return "⚡ 번개 구슬 발사! (대상 없음)"
+			live_enemies.shuffle()
+			var count := mini(4, live_enemies.size())
+			for i in range(count):
+				var e: Dictionary = live_enemies[i]
+				e["hp"] = maxf(0.0, float(e.get("hp", 0.0)) - (34.0 + float(current_wave) * 11.0))
+				e["stun_t"] = maxf(float(e.get("stun_t", 0.0)), 0.75)
+				if vfx_pool != null:
+					vfx_pool.spawn_burst(Vector3(float(e.get("x", 5.0)), 0.65, float(e.get("z", 0.0))), Color("#4da3ff"), 8)
+			return "⚡ 연쇄 번개! 적 %d체 감전!" % count
+		"frost":
+			for e in live_enemies:
+				e["slow_t"] = maxf(float(e.get("slow_t", 0.0)), 3.8)
+				e["hp"] = maxf(0.0, float(e.get("hp", 0.0)) - (18.0 + float(current_wave) * 6.0))
+			if vfx_pool != null:
+				vfx_pool.spawn_burst(Vector3(6.2, 0.55, 0.0), Color("#7ce8ff"), 14)
+			return "❄️ 빙결 파동! 전장 적 전체 둔화!"
+		"heal":
+			var healed := 0
+			for u in board_units:
+				if float(u.get("hp", 0.0)) > 0.0:
+					var mhp := float(u.get("max_hp", 100.0))
+					u["hp"] = minf(mhp, float(u.get("hp", 0.0)) + mhp * 0.25)
+					healed += 1
+					if vfx_pool != null:
+						vfx_pool.spawn_burst(Vector3(float(u.get("x", 2.0)), 0.60, float(u.get("z", 0.0))), Color("#4be889"), 6)
+			return "💚 회복·광폭! 아군 %d체 체력 회복!" % healed
+	return ""
