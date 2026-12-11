@@ -373,11 +373,12 @@ func _build_cabinet() -> void:
 	chute_area.body_entered.connect(_on_chute_body_entered)
 	cabinet_visual.add_child(chute_area)
 
-	# Exterior Downhill @papercraft Slide Ramp visually feeding auto-routed coins/orbs from the unified chute -> PusherRig shelf below!
+	# Exterior Downhill @papercraft Slide Ramp attached to the unified FRONT-RIGHT exit (+0.82) -> PusherRig deck below!
+	var ramp_x := 0.82
 	var lramp := MeshInstance3D.new()
 	lramp.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.72, 0.08, 1.06))
 	lramp.material_override = ramp_card_mat
-	lramp.position = Vector3(-0.82, 0.02, BIN_D * 0.5 + 0.46)
+	lramp.position = Vector3(ramp_x, 0.02, BIN_D * 0.5 + 0.46)
 	lramp.rotation.x = deg_to_rad(24.0)
 	cabinet_visual.add_child(lramp)
 	var iron_rail_mat := _make_std_mat(Color("#544d46"), 0.88, 0.08, 1.0)
@@ -385,20 +386,20 @@ func _build_cabinet() -> void:
 		var lrail := MeshInstance3D.new()
 		lrail.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.06, 0.14, 1.08))
 		lrail.material_override = iron_rail_mat
-		lrail.position = Vector3(-0.82 + sx_r * 0.36, 0.07, BIN_D * 0.5 + 0.46)
+		lrail.position = Vector3(ramp_x + sx_r * 0.36, 0.07, BIN_D * 0.5 + 0.46)
 		lrail.rotation.x = deg_to_rad(24.0)
 		cabinet_visual.add_child(lrail)
 	for sx_r: float in [-1.0, 1.0]:
 		var lrail := MeshInstance3D.new()
 		lrail.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.06, 0.16, 1.04))
 		lrail.material_override = brass_card_mat
-		lrail.position = Vector3(-0.82 + sx_r * 0.34, 0.10, BIN_D * 0.5 + 0.44)
+		lrail.position = Vector3(ramp_x + sx_r * 0.34, 0.10, BIN_D * 0.5 + 0.44)
 		lrail.rotation.x = deg_to_rad(24.0)
 		cabinet_visual.add_child(lrail)
 	var larch := MeshInstance3D.new()
 	larch.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.80, 0.18, 0.16))
 	larch.material_override = crown_mat
-	larch.position = Vector3(-0.82, 0.34, BIN_D * 0.5 + 0.02)
+	larch.position = Vector3(ramp_x, 0.34, BIN_D * 0.5 + 0.02)
 	cabinet_visual.add_child(larch)
 
 

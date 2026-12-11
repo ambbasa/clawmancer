@@ -148,14 +148,29 @@ func _build_frame() -> void:
 	_add_static_card(frame, Vector3(DECK_W + 0.14, 0.34, 0.16), Vector3(0.0, 0.17, DECK_D * 0.5 + 0.04), _mat_wall, Vector3.ZERO, false)
 	_add_static_card(frame, Vector3(DECK_W + 0.08, 0.055, 0.07), Vector3(0.0, 0.35, DECK_D * 0.5 + 0.02), _mat_brass_card, Vector3.ZERO, false)
 
-	# Back printed kraft wall behind the pusher bar (low enough for ClawRig's elevated chute slide to pour over!)
-	_add_static_card(frame, Vector3(DECK_W + 0.14, 0.48, 0.18), Vector3(0.0, FLOOR_Y + 0.16, -DECK_D * 0.5 - 0.02), _mat_wall, Vector3.ZERO, true)
-	_add_static_card(frame, Vector3(DECK_W + 0.08, 0.06, 0.08), Vector3(0.0, FLOOR_Y + 0.42, -DECK_D * 0.5 - 0.02), _mat_brass_card, Vector3.ZERO, false)
+	# Seamless upper rear deck extension bridging PusherRig flush against ClawRig's front pedestal (world z = -0.46, zero gap!)
+	var ext_d: float = 1.12
+	var ext_cz: float = -1.10 - ext_d * 0.5
+	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.18, ext_d), Vector3(0.0, FLOOR_Y - 0.07, ext_cz), _mat_deck, Vector3.ZERO, false)
+	# Invisible physics backstop behind pusher bar (keeps existing Jolt PusherRig containment intact!)
+	var back_col := StaticBody3D.new()
+	back_col.position = Vector3(0.0, FLOOR_Y + 0.16, -DECK_D * 0.5 - 0.02)
+	back_col.collision_layer = 2
+	back_col.collision_mask = 0
+	var bcs := CollisionShape3D.new()
+	var bsh := BoxShape3D.new(); bsh.size = Vector3(DECK_W + 0.14, 0.48, 0.18)
+	bcs.shape = bsh
+	back_col.add_child(bcs)
+	frame.add_child(back_col)
+	# Visual back wall flush with ClawRig front pedestal
+	_add_static_card(frame, Vector3(DECK_W + 0.14, 0.48, 0.18), Vector3(0.0, FLOOR_Y + 0.16, -2.18), _mat_wall, Vector3.ZERO, false)
+	_add_static_card(frame, Vector3(DECK_W + 0.08, 0.06, 0.08), Vector3(0.0, FLOOR_Y + 0.42, -2.18), _mat_brass_card, Vector3.ZERO, false)
 
-	# Left & Right Concept 2 Sandstone Battlement Walls + Die-Cut Crenellation Cutout Strips
+	# Left & Right Concept 2 Sandstone Battlement Walls + Die-Cut Crenellation Cutout Strips (extended flush to ClawRig!)
 	var pcut_tex := PapercraftStructures.get_pc_tex("pusher_wall_cutout.png")
 	var pcut_mat := StandardMaterial3D.new()
 	pcut_mat.albedo_texture = pcut_tex
+	pcut_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	pcut_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	pcut_mat.alpha_scissor_threshold = 0.5
 	pcut_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -163,15 +178,17 @@ func _build_frame() -> void:
 	pcut_mat.metallic = 0.0
 	pcut_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 	pcut_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var wall_full_d: float = DECK_D + 0.94
+	var wall_cz: float = -0.41
 	for sx: float in [-1.0, 1.0]:
 		var gx: float = sx * (DECK_W * 0.5 - 0.02)
-		_add_static_card(frame, Vector3(0.14, 0.62, DECK_D + 0.12), Vector3(gx, FLOOR_Y + 0.18, 0.0), _mat_wall, Vector3.ZERO, true)
+		_add_static_card(frame, Vector3(0.14, 0.62, wall_full_d), Vector3(gx, FLOOR_Y + 0.18, wall_cz), _mat_wall, Vector3.ZERO, true)
 		var wcut := MeshInstance3D.new()
 		var wq := QuadMesh.new()
-		wq.size = Vector2(DECK_D + 0.18, 0.96)
+		wq.size = Vector2(wall_full_d + 0.06, 0.96)
 		wcut.mesh = wq
 		wcut.material_override = pcut_mat
-		wcut.position = Vector3(gx + sx * 0.08, FLOOR_Y + 0.34, 0.0)
+		wcut.position = Vector3(gx + sx * 0.08, FLOOR_Y + 0.34, wall_cz)
 		wcut.rotation_degrees.y = 90.0
 		frame.add_child(wcut)
 
@@ -263,8 +280,8 @@ func drop_pusher_token(local_x: float, count: int = 1) -> void:
 	token_dropped.emit(cx)
 
 func feed_from_left_chute(kind_hint: String = "coin_weight") -> void:
-	# Physically drops items arriving from ClawRig's front-left chute onto the back-left of the pusher deck!
-	var drop_x: float = randf_range(-0.78, -0.42)
+	# Physically drops items arriving from ClawRig's unified front-right ramp onto the back-right of the pusher deck!
+	var drop_x: float = randf_range(0.42, 0.78)
 	_spawn_collectible("coin_weight", Vector3(drop_x, FLOOR_Y + 1.25, -0.58))
 	var skill_kinds: Array[String] = ["fire", "lightning", "frost", "heal"]
 	var bonus_k: String = kind_hint if skill_kinds.has(kind_hint) else skill_kinds[randi() % skill_kinds.size()]
