@@ -72,6 +72,8 @@ var cam_target_z := -0.10
 var battle_zoom_offset := 0.0
 var battle_pan := Vector2.ZERO
 var _dps_refresh_t := 0.0
+var _last_timer_txt := ""
+var _last_grabs_txt := ""
 var cam_parallax_yaw := 0.0
 var cam_parallax_pitch := 0.0
 var dragging_cam := false
@@ -137,7 +139,7 @@ func _setup_world() -> void:
 	sub_vp = SubViewport.new()
 	sub_vp.own_world_3d = true
 	sub_vp.handle_input_locally = false
-	sub_vp.msaa_3d = Viewport.MSAA_4X
+	sub_vp.msaa_3d = Viewport.MSAA_2X if OS.has_feature("web") else Viewport.MSAA_4X
 	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	vp_container.add_child(sub_vp)
 
@@ -164,7 +166,7 @@ func _setup_world() -> void:
 	key_light.light_energy = 0.48
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 2.0
-	key_light.shadow_blur = 2.0
+	key_light.shadow_blur = 1.2 if OS.has_feature("web") else 2.0
 	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	key_light.directional_shadow_max_distance = 26.0
 	key_light.directional_shadow_blend_splits = false
@@ -433,7 +435,10 @@ func _apply_feel_mode(enabled: bool, show_toast: bool = true) -> void:
 	if vp_container != null:
 		vp_container.material = _ts_mat
 	if sub_vp != null:
-		sub_vp.msaa_3d = Viewport.MSAA_2X if reduce_motion else Viewport.MSAA_4X
+		if OS.has_feature("web"):
+			sub_vp.msaa_3d = Viewport.MSAA_DISABLED if reduce_motion else Viewport.MSAA_2X
+		else:
+			sub_vp.msaa_3d = Viewport.MSAA_2X if reduce_motion else Viewport.MSAA_4X
 	hud.btn_feel.text = "연출:약" if reduce_motion else "연출:강"
 	if meta != null:
 		meta.set_setting("reduce_motion", reduce_motion)
@@ -1477,8 +1482,8 @@ func _on_side_view_btn() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and hud != null and not hud.show_touch_pad:
 		hud.set_touch_pad(true)
-	if event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey or event is InputEventJoypadButton:
-		if audio != null:
+	if audio != null and not audio.is_bgm_started():
+		if event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey or event is InputEventJoypadButton:
 			audio.ensure_bgm_started()
 	if event.is_action_pressed("pause_menu"):
 		get_viewport().set_input_as_handled()
@@ -2011,13 +2016,20 @@ func _physics_process(delta: float) -> void:
 		var use_mouse := (tilt_lock_timer <= 0.0 and not overtime_active and raw_dir == Vector2.ZERO and bool(m_aim["inside"]))
 		claw_rig.step_claw(delta, move_dir, fine, use_mouse, m_aim["local_xz"])
 		audio.set_motor_state(claw_rig.current_move_ratio, claw_rig.current_winch_ratio)
-		hud.lbl_timer.text = "%.1fs" % aim_timer
+		var t_txt := "%.1fs" % aim_timer
+		if t_txt != _last_timer_txt:
+			_last_timer_txt = t_txt
+			hud.lbl_timer.text = t_txt
+		var g_txt := ""
 		if overtime_active:
-			hud.lbl_grabs.text = "[!] 오버타임 인양 중!"
+			g_txt = "[!] 오버타임 인양 중!"
 		elif tilt_lock_timer > 0.0:
-			hud.lbl_grabs.text = "[TILT] 잠금 %.1fs" % tilt_lock_timer
+			g_txt = "[TILT] 잠금 %.1fs" % tilt_lock_timer
 		else:
-			hud.lbl_grabs.text = ("무료 크레딧 %d회 (추가 %dG)" % [free_credits, _extra_credit_cost()]) if free_credits > 0 else ("추가 크레딧 %dG · 배치 가능" % _extra_credit_cost())
+			g_txt = ("무료 크레딧 %d회 (추가 %dG)" % [free_credits, _extra_credit_cost()]) if free_credits > 0 else ("추가 크레딧 %dG · 배치 가능" % _extra_credit_cost())
+		if g_txt != _last_grabs_txt:
+			_last_grabs_txt = g_txt
+			hud.lbl_grabs.text = g_txt
 	elif phase == "battle":
 		if pusher_nudge_cd > 0.0:
 			var prev_s := int(ceil(pusher_nudge_cd))
@@ -2025,14 +2037,19 @@ func _physics_process(delta: float) -> void:
 			if int(ceil(pusher_nudge_cd)) != prev_s:
 				_refresh_hud()
 		battle_board.step_battle(delta, _get_synergy_counts(), speed_mult)
-		hud.lbl_timer.text = "%ds" % int(battle_board.battle_timer)
+		var bt_txt := "%ds" % int(battle_board.battle_timer)
+		if bt_txt != _last_timer_txt:
+			_last_timer_txt = bt_txt
+			hud.lbl_timer.text = bt_txt
 		_dps_refresh_t -= delta
 		if _dps_refresh_t <= 0.0:
 			_dps_refresh_t = 0.25
 			hud.update_dps_meter(battle_board.get_dps_report())
 		hud.lbl_boss.visible = false
 	else:
-		hud.lbl_timer.text = "배치"
+		if _last_timer_txt != "배치":
+			_last_timer_txt = "배치"
+			hud.lbl_timer.text = "배치"
 
 func _process(delta: float) -> void:
 	battle_board.step_visuals(delta)

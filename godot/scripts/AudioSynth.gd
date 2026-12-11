@@ -22,6 +22,7 @@ var _impact_cd := 0.0
 var _hit_cd := 0.0
 var _melody_queue: Array[Dictionary] = []
 var _melody_timer := 0.0
+var _gen_idle_t := 0.0
 
 func _ready() -> void:
 	_player = AudioStreamPlayer.new()
@@ -32,6 +33,7 @@ func _ready() -> void:
 	add_child(_player)
 	_player.play()
 	_pb = _player.get_stream_playback()
+	_player.stream_paused = true
 
 	_bgm_player = AudioStreamPlayer.new()
 	_apply_bgm_volume()
@@ -97,9 +99,11 @@ func _play_sample(key: String, pitch_min: float = 0.96, pitch_max: float = 1.05,
 	return true
 
 func set_muted(v: bool) -> void:
+	if muted == v:
+		return
 	muted = v
 	_apply_bgm_volume()
-	if not muted:
+	if not muted and not _bgm_started:
 		ensure_bgm_started()
 
 func set_volumes(bgm_v: float, sfx_v: float) -> void:
@@ -107,15 +111,25 @@ func set_volumes(bgm_v: float, sfx_v: float) -> void:
 	sfx_volume = clampf(sfx_v, 0.0, 1.0)
 	_apply_bgm_volume()
 
+func is_bgm_started() -> bool:
+	return _bgm_started
+
 func ensure_bgm_started() -> void:
-	if _bgm_player == null or _bgm_player.stream == null:
+	if _bgm_started or muted:
 		return
-	if muted:
+	if _boss_bgm_active:
+		if _bgm_boss_player != null and _bgm_boss_player.stream != null:
+			_bgm_boss_player.stream_paused = false
+			if not _bgm_boss_player.playing:
+				_bgm_boss_player.play()
+			_bgm_started = true
+		return
+	if _bgm_player == null or _bgm_player.stream == null:
 		return
 	_bgm_player.stream_paused = false
 	if not _bgm_player.playing:
 		_bgm_player.play()
-		_bgm_started = true
+	_bgm_started = true
 
 func set_motor_state(_move_ratio: float, _winch_ratio: float) -> void:
 	pass
@@ -123,6 +137,9 @@ func set_motor_state(_move_ratio: float, _winch_ratio: float) -> void:
 func _spawn_voice(wave: String, freq: float, end_freq: float, env: float, decay: float) -> void:
 	if muted or sfx_volume <= 0.001:
 		return
+	_gen_idle_t = 0.22
+	if _player != null and _player.stream_paused:
+		_player.stream_paused = false
 	if _voices.size() >= MAX_VOICES:
 		_voices.remove_at(0)
 	_voices.append({
@@ -284,11 +301,6 @@ func _osc(wave: String, phase: float) -> float:
 	return sin(phase * TAU)
 
 func _process(delta: float) -> void:
-	if _bgm_player != null and _bgm_player.stream != null:
-		if muted and _bgm_player.playing:
-			_bgm_player.stop()
-		elif not muted and _bgm_started and not _bgm_player.playing:
-			_bgm_player.play()
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 	if _impact_cd > 0.0:
 		_impact_cd = maxf(0.0, _impact_cd - real_dt)
@@ -302,6 +314,14 @@ func _process(delta: float) -> void:
 			var nf := float(note["freq"])
 			_spawn_voice("sine", nf, nf * 1.01, 0.16, 11.0)
 			_spawn_voice("triangle", nf * 2.0, nf * 2.0, 0.05, 14.0)
+
+	if _voices.is_empty() and _melody_queue.is_empty():
+		if _gen_idle_t > 0.0:
+			_gen_idle_t = maxf(0.0, _gen_idle_t - real_dt)
+		else:
+			if _player != null and not _player.stream_paused:
+				_player.stream_paused = true
+			return
 
 	if _pb == null:
 		return

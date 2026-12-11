@@ -1335,9 +1335,17 @@ func show_end(won: bool, wave: int) -> void:
 	end_title_lbl.text = "★ 오리가미 공방을 지켜냈습니다! ★" if won else "파쇄단이 공방을 돌파했습니다..."
 	end_desc_lbl.text = "3D 물리 집게 & 페이퍼크래프트 영웅들과 파쇄단을 막아냈습니다!" if won else ("웨이브 %d에서 패배했습니다." % wave)
 
+var _dps_sb_bg: StyleBoxFlat = null
+var _dps_sb_fg: Array[StyleBoxFlat] = []
+
 func update_dps_meter(rows: Array[Dictionary]) -> void:
-	if dps_list == null:
+	if dps_list == null or not dps_list.is_visible_in_tree():
 		return
+	if _dps_sb_bg == null:
+		_dps_sb_bg = StyleBoxFlat.new(); _dps_sb_bg.bg_color = Color("#e3d5bc"); _dps_sb_bg.border_color = COL_BORDER; _dps_sb_bg.set_border_width_all(1); _dps_sb_bg.set_corner_radius_all(3)
+		for col in [COL_RED, COL_GOLD, COL_TEAL]:
+			var s := StyleBoxFlat.new(); s.bg_color = col; s.set_corner_radius_all(3)
+			_dps_sb_fg.append(s)
 	for c in dps_list.get_children():
 		c.queue_free()
 	if rows.is_empty():
@@ -1355,12 +1363,8 @@ func update_dps_meter(rows: Array[Dictionary]) -> void:
 		bar.value = clampf(pct * 100.0, 2.0, 100.0)
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(0, 7)
-		var bg := StyleBoxFlat.new(); bg.bg_color = Color("#e3d5bc"); bg.border_color = COL_BORDER; bg.set_border_width_all(1); bg.set_corner_radius_all(3)
-		var fg := StyleBoxFlat.new()
-		fg.bg_color = COL_RED if i == 0 else (COL_GOLD if i == 1 else COL_TEAL)
-		fg.set_corner_radius_all(3)
-		bar.add_theme_stylebox_override("background", bg)
-		bar.add_theme_stylebox_override("fill", fg)
+		bar.add_theme_stylebox_override("background", _dps_sb_bg)
+		bar.add_theme_stylebox_override("fill", _dps_sb_fg[mini(i, _dps_sb_fg.size() - 1)])
 		row_box.add_child(bar)
 		dps_list.add_child(row_box)
 
