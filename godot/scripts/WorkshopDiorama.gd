@@ -306,18 +306,8 @@ func _build_fortress_diorama() -> void:
 	root.add_child(bench_root)
 	var bench_floor_tex := PapercraftStructures.get_pc_tex("bench_tray_card.png")
 	var bench_wall_tex := PapercraftStructures.get_pc_tex("pusher_wall_kraft.png")
-	var bench_bat_tex := PapercraftStructures.get_pc_tex("claw_battlement_top.png")
 	var m_bench_floor: Material = PapercraftBuilder.make_glb_shader_mat(bench_floor_tex if bench_floor_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#a8845c")), _current_leak, Color("#c6b6a0"))
 	var m_bench_wall: Material = PapercraftBuilder.make_glb_shader_mat(bench_wall_tex if bench_wall_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _current_leak, Color.WHITE)
-	var m_bench_bat := StandardMaterial3D.new()
-	m_bench_bat.albedo_texture = bench_bat_tex
-	m_bench_bat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	m_bench_bat.alpha_scissor_threshold = 0.5
-	m_bench_bat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m_bench_bat.roughness = 0.94
-	m_bench_bat.metallic = 0.0
-	m_bench_bat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	m_bench_bat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	var bw: float = 0.80
 	var bd: float = 6.76
 	var bh: float = 0.88

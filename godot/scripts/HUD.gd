@@ -492,7 +492,7 @@ func _build_ui() -> void:
 	var phase_row := HBoxContainer.new()
 	var pl := _make_ink_label("오리가미 뽑기 공방", COL_INK)
 	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl_timer = _make_ink_label("28.0s", COL_RED)
+	lbl_timer = _make_ink_label("45.0s", COL_RED)
 	var btn_close_right := Button.new(); btn_close_right.text = "닫기"
 	_style_btn(btn_close_right, COL_CREAM)
 	btn_close_right.pressed.connect(func():
@@ -505,7 +505,7 @@ func _build_ui() -> void:
 
 	claw_box = VBoxContainer.new()
 	claw_box.add_theme_constant_override("separation", 5)
-	lbl_grabs = _make_ink_label("스피드 뽑기 진행 중", COL_INK_MUTED)
+	lbl_grabs = _make_ink_label("크레딧 뽑기 진행 중", COL_INK_MUTED)
 	claw_box.add_child(lbl_grabs)
 	var crow := HBoxContainer.new()
 	crow.add_theme_constant_override("separation", 6)
@@ -905,7 +905,7 @@ func refresh(state: Dictionary) -> void:
 	elif bool(state.get("tilt_locked", false)):
 		lbl_grabs.text = "TILT 잠금 중!"
 	else:
-		lbl_grabs.text = "스피드 뽑기 진행 중"
+		lbl_grabs.text = "크레딧 뽑기 진행 중"
 
 	var cur_head: String = str(state.get("claw_head", "standard"))
 	var unlocked_heads: Array = state.get("unlocked_heads", ["standard", "wide"])

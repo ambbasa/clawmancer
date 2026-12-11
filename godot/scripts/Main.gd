@@ -36,7 +36,6 @@ var relics: Array[String] = []
 var cores: Array[String] = []
 var item_bag: Array[String] = []
 var frozen_offers: Array[Dictionary] = []
-var fail_torque_bonus := 0.0
 var _pending_shop_after_core := false
 var special_tags: Array[String] = []
 var speed_mult := 1.0
@@ -286,7 +285,7 @@ func _get_claw_torque() -> float:
 
 func _sync_claw_stats() -> void:
 	var fric := (2.35 if mods.has("rubber") else 1.45) * (1.35 if cores.has("magnet_coil") else 1.0)
-	var tq := _get_claw_torque() * (1.0 + fail_torque_bonus)
+	var tq := _get_claw_torque()
 	claw_rig.set_claw_config({
 		"torque": tq,
 		"friction": fric,
@@ -325,7 +324,6 @@ func _start_new_run(show_title_after: bool = false) -> void:
 		pusher_rig.set_pusher_level(1)
 		pusher_rig.populate_initial_pile()
 	mods.clear(); relics.clear(); cores.clear(); item_bag.clear(); frozen_offers.clear(); bench.clear(); junk_bag.clear()
-	fail_torque_bonus = 0.0
 	_pending_shop_after_core = false
 	hud.hide_core_choices()
 	battle_board.active_cores = cores
@@ -368,7 +366,7 @@ func _save_current_run() -> void:
 		"wave": wave, "shop_hp": shop_hp, "coins": coins, "claw_lv": claw_lv,
 		"claw_head_id": claw_head_id, "prism_pity": prism_pity,
 		"mods": mods, "relics": relics, "cores": cores, "item_bag": item_bag,
-		"frozen_offers": frozen_offers, "fail_torque_bonus": fail_torque_bonus,
+		"frozen_offers": frozen_offers,
 		"special_tags": special_tags, "warranty_used": warranty_used,
 		"next_uid": next_uid, "junk_bag": junk_bag,
 		"bench": bench, "board_units": battle_board.board_units,
@@ -391,7 +389,6 @@ func _restore_saved_run() -> bool:
 	prism_pity = int(d["prism_pity"])
 	mods = d["mods"]; relics = d["relics"]; cores = d["cores"]
 	item_bag = d["item_bag"]; frozen_offers = d["frozen_offers"]
-	fail_torque_bonus = float(d["fail_torque_bonus"])
 	special_tags = d["special_tags"]; warranty_used = bool(d["warranty_used"])
 	next_uid = int(d["next_uid"]); junk_bag = d["junk_bag"]
 	bench = d["bench"]
