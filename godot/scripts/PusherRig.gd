@@ -48,6 +48,8 @@ var _mat_lightning: Material
 var _mat_frost: Material
 var _mat_heal: Material
 var _mat_token: Material
+var _mat_token_rim: Material
+var _coin_cap_mesh: ArrayMesh
 
 var _phys_orb: PhysicsMaterial
 var _phys_chest: PhysicsMaterial
@@ -69,49 +71,93 @@ func _make_paper_mat(tex_name: String, fallback_col: Color, tint: Color = Color.
 		tex = PixelHeroArt.get_washi_paper_texture(fallback_col)
 	return PapercraftBuilder.make_glb_shader_mat(tex, _current_leak, tint)
 
-func _make_orb_mat(tex_name: String, vivid_tint: Color, emit_power: float = 0.44) -> StandardMaterial3D:
+func _make_orb_mat(tex_name: String, _vivid_tint: Color, emit_power: float = 0.20) -> StandardMaterial3D:
 	var tex := PapercraftStructures.get_pc_tex(tex_name)
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = tex
-	m.albedo_color = vivid_tint.lerp(Color.WHITE, 0.35)
+	m.albedo_color = Color.WHITE
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.roughness = 0.72
-	m.metallic = 0.05
+	m.roughness = 0.88
+	m.metallic = 0.0
 	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	m.emission_enabled = true
-	m.emission = vivid_tint
+	m.emission_texture = tex
+	m.emission = Color.WHITE
 	m.emission_energy_multiplier = emit_power
 	return m
+
+func _build_coin_cap_mesh(radius: float, segs: int = 18) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for i in range(segs):
+		var a0 := (float(i) / float(segs)) * TAU
+		var a1 := (float(i + 1) / float(segs)) * TAU
+		var x0 := cos(a0)
+		var z0 := sin(a0)
+		var x1 := cos(a1)
+		var z1 := sin(a1)
+		st.set_uv(Vector2(0.5, 0.5))
+		st.add_vertex(Vector3(0.0, 0.0, 0.0))
+		st.set_uv(Vector2(0.5 + x0 * 0.495, 0.5 + z0 * 0.495))
+		st.add_vertex(Vector3(x0 * radius, 0.0, z0 * radius))
+		st.set_uv(Vector2(0.5 + x1 * 0.495, 0.5 + z1 * 0.495))
+		st.add_vertex(Vector3(x1 * radius, 0.0, z1 * radius))
+	return st.commit()
 
 func _init_materials() -> void:
 	_mat_deck = _make_paper_mat("pusher_deck_card.png", Color.WHITE, Color("#d4c6b0"))
 	_mat_wall = _make_paper_mat("pusher_wall_kraft.png", Color.WHITE)
 	_mat_bar = _make_paper_mat("pusher_bar_card.png", Color.WHITE, Color("#b8b2a8"))
+	var chest_tex := PapercraftStructures.get_pc_tex("pusher_chest_card.png")
 	var chest_m := StandardMaterial3D.new()
-	chest_m.albedo_texture = PapercraftStructures.get_pc_tex("pusher_chest_card.png")
-	chest_m.albedo_color = Color("#fff3d6")
+	chest_m.albedo_texture = chest_tex
+	chest_m.albedo_color = Color.WHITE
 	chest_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	chest_m.roughness = 0.78
+	chest_m.roughness = 0.90
+	chest_m.metallic = 0.0
+	chest_m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	chest_m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	chest_m.emission_enabled = true
-	chest_m.emission = Color("#d99a2e")
-	chest_m.emission_energy_multiplier = 0.22
+	chest_m.emission_texture = chest_tex
+	chest_m.emission = Color.WHITE
+	chest_m.emission_energy_multiplier = 0.16
 	_mat_chest = chest_m
 	_mat_brass_card = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _current_leak, Color.WHITE)
 
-	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#ff5c38"), 0.46)
-	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#ffe03d"), 0.42)
-	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#4cd8ff"), 0.46)
-	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#52e06e"), 0.44)
+	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#ff5c38"), 0.22)
+	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#ffe03d"), 0.22)
+	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#4cd8ff"), 0.22)
+	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#52e06e"), 0.22)
+
+	var coin_tex := PapercraftStructures.get_pc_tex("coin_brass_paper.png")
 	var coin_m := StandardMaterial3D.new()
-	coin_m.albedo_texture = PapercraftStructures.get_pc_tex("coin_brass_paper.png")
-	coin_m.albedo_color = Color("#ffe56b")
+	coin_m.albedo_texture = coin_tex
+	coin_m.albedo_color = Color.WHITE
 	coin_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	coin_m.roughness = 0.48
-	coin_m.metallic = 0.25
+	coin_m.roughness = 0.86
+	coin_m.metallic = 0.0
+	coin_m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	coin_m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	coin_m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	coin_m.emission_enabled = true
-	coin_m.emission = Color("#f5b82e")
-	coin_m.emission_energy_multiplier = 0.42
+	coin_m.emission_texture = coin_tex
+	coin_m.emission = Color.WHITE
+	coin_m.emission_energy_multiplier = 0.22
 	_mat_token = coin_m
+
+	var rim_m := StandardMaterial3D.new()
+	rim_m.albedo_color = Color("#c89332")
+	rim_m.roughness = 0.90
+	rim_m.metallic = 0.0
+	rim_m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	rim_m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	rim_m.emission_enabled = true
+	rim_m.emission = Color("#b88224")
+	rim_m.emission_energy_multiplier = 0.14
+	_mat_token_rim = rim_m
+	_coin_cap_mesh = _build_coin_cap_mesh(0.184, 18)
 
 	_phys_orb = PhysicsMaterial.new()
 	_phys_orb.friction = 0.72
@@ -345,11 +391,26 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
 		sh.size = Vector3(0.38, 0.30, 0.32)
 		cs.shape = sh
 		rb.add_child(cs)
+		# Handcrafted papercraft treasure chest: lower kraft/brass box + faceted arched paper lid
 		var body_m := MeshInstance3D.new()
-		body_m.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.38, 0.30, 0.32))
+		body_m.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.38, 0.20, 0.30))
+		body_m.position = Vector3(0.0, -0.05, 0.0)
 		body_m.material_override = _mat_chest
 		body_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		rb.add_child(body_m)
+		var lid_m := MeshInstance3D.new()
+		var lcm := CylinderMesh.new()
+		lcm.top_radius = 0.15
+		lcm.bottom_radius = 0.15
+		lcm.height = 0.382
+		lcm.radial_segments = 10
+		lid_m.mesh = lcm
+		lid_m.rotation.z = PI * 0.5
+		lid_m.position = Vector3(0.0, 0.045, 0.0)
+		lid_m.scale = Vector3(0.68, 1.0, 1.0)
+		lid_m.material_override = _mat_chest
+		lid_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		rb.add_child(lid_m)
 	elif kind == "coin_weight":
 		rb.mass = 2.65
 		rb.physics_material_override = _phys_token
@@ -363,12 +424,26 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
 		var mesh := CylinderMesh.new()
 		mesh.top_radius = 0.185
 		mesh.bottom_radius = 0.185
-		mesh.height = 0.10
-		mesh.radial_segments = 14
+		mesh.height = 0.096
+		mesh.radial_segments = 18
 		cm.mesh = mesh
-		cm.material_override = _mat_token
+		cm.material_override = _mat_token_rim
 		cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		rb.add_child(cm)
+		# Crisp planar UV top & bottom medallion faces displaying full gear + compass star coin art
+		var top_cap := MeshInstance3D.new()
+		top_cap.mesh = _coin_cap_mesh
+		top_cap.position = Vector3(0.0, 0.049, 0.0)
+		top_cap.material_override = _mat_token
+		top_cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rb.add_child(top_cap)
+		var bot_cap := MeshInstance3D.new()
+		bot_cap.mesh = _coin_cap_mesh
+		bot_cap.position = Vector3(0.0, -0.049, 0.0)
+		bot_cap.rotation.x = PI
+		bot_cap.material_override = _mat_token
+		bot_cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rb.add_child(bot_cap)
 	else:
 		# Folded origami polyhedral battle skill orb (fire, lightning, frost, heal)
 		rb.mass = 1.10
@@ -380,10 +455,10 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
 		rb.add_child(cs)
 		var om := MeshInstance3D.new()
 		var sm := SphereMesh.new()
-		sm.radius = 0.172
-		sm.height = 0.344
-		sm.radial_segments = 6
-		sm.rings = 3
+		sm.radius = 0.175
+		sm.height = 0.350
+		sm.radial_segments = 8
+		sm.rings = 4
 		om.mesh = sm
 		match kind:
 			"fire": om.material_override = _mat_fire

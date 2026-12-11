@@ -1027,6 +1027,7 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	body_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	if kraft_tex != null:
 		body_mat.albedo_texture = kraft_tex
+		body_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var front_tex: Texture2D
 	if sp["kind"] == "tag_hazard":
@@ -1041,10 +1042,16 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 
 	var win_mat := StandardMaterial3D.new()
 	win_mat.albedo_texture = front_tex
-	win_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	win_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	win_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	win_mat.roughness = 0.94
+	win_mat.metallic = 0.0
+	win_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	win_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	win_mat.emission_enabled = true
+	win_mat.emission_texture = front_tex
+	win_mat.emission_energy_multiplier = 0.24
 	var qm := QuadMesh.new()
-	qm.size = Vector2(size.x * 0.88, size.y * 0.88)
+	qm.size = Vector2(size.x * 0.96, size.y * 0.96)
 
 	var front_quad := MeshInstance3D.new()
 	front_quad.mesh = qm
@@ -1061,23 +1068,16 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	back_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rb.add_child(back_quad)
 
-	# Slippery Glossy Vinyl Shrink-Wrap Layer on Rare & Epic Boxes!
-	if sp["kind"] != "tag_hazard" and (rarity == "epic" or rarity == "rare"):
-		var wrap := MeshInstance3D.new()
-		var wbm := BoxMesh.new()
-		wbm.size = size + Vector3(0.014, 0.014, 0.014)
-		wrap.mesh = wbm
-		var wmat := StandardMaterial3D.new()
-		wmat.albedo_texture = PixelHeroArt.get_vinyl_wrap_texture()
-		wmat.albedo_color = Color(0.95, 0.90, 1.0, 0.85) if rarity == "epic" else Color(0.88, 0.98, 1.0, 0.48)
-		wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		wmat.roughness = 0.08 if rarity == "epic" else 0.22
-		wmat.metallic = 0.05
-		wmat.clearcoat_enabled = true
-		wmat.clearcoat = 0.90 if rarity == "epic" else 0.45
-		wrap.material_override = wmat
-		wrap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		rb.add_child(wrap)
+	# Top papercraft portrait face so boxes stay legible even from high isometric claw camera
+	var top_qm := QuadMesh.new()
+	top_qm.size = Vector2(size.x * 0.96, size.z * 0.96)
+	var top_quad := MeshInstance3D.new()
+	top_quad.mesh = top_qm
+	top_quad.material_override = win_mat
+	top_quad.position = Vector3(0, size.y * 0.5 + 0.002, 0)
+	top_quad.rotation.x = -PI * 0.5
+	top_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rb.add_child(top_quad)
 
 func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	var r := 0.21

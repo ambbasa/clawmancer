@@ -163,26 +163,27 @@ func _setup_world() -> void:
 
 	# Clean neutral soft studio daylight key (#fffcf8) throwing soft warm-grey paper shadows
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#fff2d9")
-	key_light.light_energy = 0.48
+	key_light.light_color = Color("#fff4df")
+	key_light.light_energy = 0.56
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 2.0
 	key_light.shadow_blur = 1.2 if OS.has_feature("web") else 2.0
 	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	key_light.directional_shadow_max_distance = 26.0
+	key_light.directional_shadow_max_distance = 28.0
 	key_light.directional_shadow_blend_splits = false
 	_key_light = key_light
 	sub_vp.add_child(key_light)
-	key_light.look_at_from_position(Vector3(-7.0, 10.5, 9.0), Vector3(4.2, 0.0, 0.0))
+	# Shine from bottom-front (+Z) upward toward top-back (-Z) so left castle wall shadows never cover the machines
+	key_light.look_at_from_position(Vector3(3.2, 13.5, 13.5), Vector3(3.2, 0.0, -1.5))
 
 	# Subtle cool-neutral fill (#eef2f8) for crisp paper folds with zero yellow cast
 	var fill_light := DirectionalLight3D.new()
 	fill_light.light_color = Color("#eef2f8")
-	fill_light.light_energy = 0.20
+	fill_light.light_energy = 0.24
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
-	fill_light.look_at_from_position(Vector3(10.5, 6.0, 11.5), Vector3(4.2, 0.0, 0.0))
+	fill_light.look_at_from_position(Vector3(-4.0, 9.0, 10.5), Vector3(3.2, 0.0, 0.0))
 
 	# Matte printed cobblestone courtyard floor (neutral tint, zero glare)
 	var table := MeshInstance3D.new()

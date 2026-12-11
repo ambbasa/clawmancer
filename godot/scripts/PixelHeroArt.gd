@@ -546,10 +546,16 @@ static func get_standee_texture(unit_id: String, star: int = 1) -> Texture2D:
 	var frames := get_unit_anim_frames(unit_id, star, "idle")
 	return frames[0]
 
-static func get_box_front_texture(unit_id: String, is_merge: bool = false) -> ImageTexture:
+static func get_box_front_texture(unit_id: String, is_merge: bool = false) -> Texture2D:
 	var key := "paper_box_%s_%d" % [unit_id, 1 if is_merge else 0]
 	if _cache.has(key):
 		return _cache[key]
+	var baked_path := "res://assets/claw/box_unit_%s.png" % unit_id
+	if ResourceLoader.exists(baked_path):
+		var baked_tex := ResourceLoader.load(baked_path) as Texture2D
+		if baked_tex != null:
+			_cache[key] = baked_tex
+			return baked_tex
 	var u := GameData.get_unit(unit_id)
 	var rarity_col := Color("#ffd93d") if is_merge else (Color("#b388ff") if u["rarity"] == "epic" else (Color("#4cc9f0") if u["rarity"] == "rare" else Color("#f4b942")))
 	var img := Image.create(144, 160, false, Image.FORMAT_RGBA8)
