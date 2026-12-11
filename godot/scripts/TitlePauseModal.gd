@@ -28,6 +28,30 @@ var _style_paper_cb: Callable
 var _style_btn_cb: Callable
 var _make_label_cb: Callable
 
+func _style_paper_checkbox(cb: CheckBox) -> void:
+	var norm := StyleBoxFlat.new()
+	norm.bg_color = Color("#f4ead6")
+	norm.border_color = HUD.COL_BORDER
+	norm.set_border_width_all(1)
+	norm.set_corner_radius_all(5)
+	norm.content_margin_left = 8; norm.content_margin_right = 10
+	norm.content_margin_top = 4; norm.content_margin_bottom = 4
+	var hov := norm.duplicate() as StyleBoxFlat
+	hov.bg_color = Color("#fbf3e2")
+	hov.border_color = HUD.COL_INK
+	var prs := norm.duplicate() as StyleBoxFlat
+	prs.bg_color = Color("#efe0c2")
+	prs.border_color = HUD.COL_GOLD
+	cb.add_theme_stylebox_override("normal", norm)
+	cb.add_theme_stylebox_override("hover", hov)
+	cb.add_theme_stylebox_override("pressed", prs)
+	cb.add_theme_stylebox_override("hover_pressed", prs)
+	cb.add_theme_color_override("font_color", HUD.COL_INK)
+	cb.add_theme_color_override("font_hover_color", HUD.COL_INK)
+	cb.add_theme_color_override("font_pressed_color", HUD.COL_INK)
+	cb.add_theme_font_size_override("font_size", 13)
+	cb.focus_mode = Control.FOCUS_NONE
+
 func _style_paper_slider(sl: HSlider) -> void:
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color("#d9c49c")
@@ -119,12 +143,14 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 	_chk_mute = CheckBox.new()
 	_chk_mute.text = "전체 음소거"
 	_chk_mute.add_theme_color_override("font_color", HUD.COL_INK)
+	_style_paper_checkbox(_chk_mute)
 	_chk_mute.toggled.connect(func(_b): _emit_settings())
 	tog_row.add_child(_chk_mute)
 
 	_chk_reduce = CheckBox.new()
 	_chk_reduce.text = "연출 약화 (저사양/모바일 권장)"
 	_chk_reduce.add_theme_color_override("font_color", HUD.COL_INK)
+	_style_paper_checkbox(_chk_reduce)
 	_chk_reduce.toggled.connect(func(_b): _emit_settings())
 	tog_row.add_child(_chk_reduce)
 	_settings_box.add_child(tog_row)
@@ -137,6 +163,7 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 	_btn_resume.text = "게임 계속하기 (ESC)"
 	_btn_resume.custom_minimum_size = Vector2(0, 42)
 	_style_btn_cb.call(_btn_resume, HUD.COL_TEAL, Color.WHITE)
+	_btn_resume.add_theme_font_size_override("font_size", 15)
 	_btn_resume.pressed.connect(func(): resume_pressed.emit())
 	btn_box.add_child(_btn_resume)
 

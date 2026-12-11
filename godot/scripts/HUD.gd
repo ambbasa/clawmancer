@@ -527,6 +527,7 @@ func _build_ui() -> void:
 	side.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 	side.offset_left = -286
 	side.offset_top = 52
+	side.offset_bottom = -68
 	add_child(side)
 
 	var scroll := ScrollContainer.new()
@@ -600,8 +601,8 @@ func _build_ui() -> void:
 	prism_pity_bar.value = 0.0
 	prism_pity_bar.show_percentage = false
 	prism_pity_bar.custom_minimum_size = Vector2(0, 10)
-	var pbg := StyleBoxFlat.new(); pbg.bg_color = Color("#e3d5bc"); pbg.set_corner_radius_all(4)
-	var pfg := StyleBoxFlat.new(); pfg.bg_color = Color("#d946ef"); pfg.set_corner_radius_all(4)
+	var pbg := StyleBoxFlat.new(); pbg.bg_color = Color("#d9c49c"); pbg.border_color = COL_INK; pbg.set_border_width_all(1); pbg.set_corner_radius_all(3)
+	var pfg := StyleBoxFlat.new(); pfg.bg_color = Color("#9b3d7a"); pfg.border_color = Color("#fbf6ea"); pfg.border_width_top = 1; pfg.set_corner_radius_all(3)
 	prism_pity_bar.add_theme_stylebox_override("background", pbg)
 	prism_pity_bar.add_theme_stylebox_override("fill", pfg)
 	claw_box.add_child(prism_pity_bar)
@@ -817,9 +818,9 @@ func _build_ui() -> void:
 	var ov := VBoxContainer.new()
 	ov.add_theme_constant_override("separation", 10)
 	op.add_child(ov)
-	outcome_title_lbl = _make_ink_label("스테이지 클리어!", COL_INK)
+	outcome_title_lbl = _make_ink_label("스테이지 클리어!", COL_INK); outcome_title_lbl.add_theme_font_size_override("font_size", 19)
 	outcome_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	outcome_stars_lbl = _make_ink_label("★ ★ ★", COL_GOLD)
+	outcome_stars_lbl = _make_ink_label("★ ★ ★", COL_GOLD); outcome_stars_lbl.add_theme_font_size_override("font_size", 26)
 	outcome_stars_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	outcome_body_lbl = _make_ink_label("", COL_INK_MUTED, true)
 	outcome_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -828,11 +829,11 @@ func _build_ui() -> void:
 	var obtn_row := HBoxContainer.new()
 	obtn_row.add_theme_constant_override("separation", 8)
 	var ob_hub := Button.new(); ob_hub.text = "공방 성장 (룬/퀘스트)"
-	ob_hub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ob_hub.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ob_hub.custom_minimum_size = Vector2(0, 42)
 	_style_btn(ob_hub, COL_GOLD, COL_INK)
 	ob_hub.pressed.connect(func(): hub_opened.emit())
 	var ob_next := Button.new(); ob_next.text = "다음으로 ▶"
-	ob_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ob_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ob_next.custom_minimum_size = Vector2(0, 42)
 	_style_btn(ob_next, COL_TEAL, Color.WHITE)
 	ob_next.pressed.connect(func(): outcome_overlay.visible = false; outcome_continue_pressed.emit())
 	obtn_row.add_child(ob_hub); obtn_row.add_child(ob_next)
@@ -841,9 +842,9 @@ func _build_ui() -> void:
 	var ev := VBoxContainer.new()
 	ev.add_theme_constant_override("separation", 12)
 	ep.add_child(ev)
-	end_title_lbl = _make_ink_label("", COL_INK); end_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_title_lbl = _make_ink_label("", COL_INK); end_title_lbl.add_theme_font_size_override("font_size", 20); end_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	end_desc_lbl = _make_ink_label("", COL_INK_MUTED, true); end_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var btn_er := Button.new(); btn_er.text = "↻ 새 런 시작"
+	var btn_er := Button.new(); btn_er.text = "↻ 새 런 시작"; btn_er.custom_minimum_size = Vector2(0, 44); btn_er.add_theme_font_size_override("font_size", 15)
 	_style_btn(btn_er, COL_TEAL, Color.WHITE)
 	btn_er.pressed.connect(func(): restart_pressed.emit())
 	ev.add_child(end_title_lbl); ev.add_child(end_desc_lbl); ev.add_child(btn_er)
@@ -864,7 +865,7 @@ func _build_ui() -> void:
 	var evv := VBoxContainer.new()
 	evv.add_theme_constant_override("separation", 12)
 	evp.add_child(evv)
-	evo_title_lbl = _make_ink_label("", Color("#8c2d19"))
+	evo_title_lbl = _make_ink_label("", Color("#8c2d19")); evo_title_lbl.add_theme_font_size_override("font_size", 18)
 	evo_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	evv.add_child(evo_title_lbl)
 	evo_choices_box = VBoxContainer.new()
@@ -887,7 +888,7 @@ func _build_ui() -> void:
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 10)
 	cp.add_child(cv)
-	var ctitle := _make_ink_label("[코어] 공방 마스터 도구 3택1 — 런의 룰을 선택하세요!", COL_TEAL)
+	var ctitle := _make_ink_label("[코어] 공방 마스터 도구 3택1 — 런의 룰을 선택하세요!", COL_TEAL); ctitle.add_theme_font_size_override("font_size", 17)
 	ctitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cv.add_child(ctitle)
 	core_choices_box = VBoxContainer.new()
@@ -906,6 +907,8 @@ func _build_ui() -> void:
 
 func show_evolution(unit_name: String, target_star: int, choices: Array[Dictionary]) -> void:
 	evo_overlay.visible = true
+	if evo_overlay.get_child_count() > 0:
+		animate_paper_open(evo_overlay.get_child(0) as Control)
 	evo_title_lbl.text = "[전개도] %s → %d성 선택!" % [unit_name, target_star]
 	for c in evo_choices_box.get_children():
 		c.queue_free()
@@ -923,6 +926,8 @@ func hide_evolution() -> void:
 
 func show_core_choices(choices: Array[Dictionary]) -> void:
 	core_overlay.visible = true
+	if core_overlay.get_child_count() > 0:
+		animate_paper_open(core_overlay.get_child(0) as Control)
 	for c in core_choices_box.get_children():
 		c.queue_free()
 	for ch: Dictionary in choices:
@@ -1325,6 +1330,8 @@ func hide_shop() -> void:
 
 func show_end(won: bool, wave: int) -> void:
 	end_overlay.visible = true
+	if end_overlay.get_child_count() > 0:
+		animate_paper_open(end_overlay.get_child(0) as Control)
 	end_title_lbl.text = "★ 오리가미 공방을 지켜냈습니다! ★" if won else "파쇄단이 공방을 돌파했습니다..."
 	end_desc_lbl.text = "3D 물리 집게 & 페이퍼크래프트 영웅들과 파쇄단을 막아냈습니다!" if won else ("웨이브 %d에서 패배했습니다." % wave)
 
@@ -1348,7 +1355,7 @@ func update_dps_meter(rows: Array[Dictionary]) -> void:
 		bar.value = clampf(pct * 100.0, 2.0, 100.0)
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(0, 7)
-		var bg := StyleBoxFlat.new(); bg.bg_color = Color("#e3d5bc"); bg.set_corner_radius_all(3)
+		var bg := StyleBoxFlat.new(); bg.bg_color = Color("#e3d5bc"); bg.border_color = COL_BORDER; bg.set_border_width_all(1); bg.set_corner_radius_all(3)
 		var fg := StyleBoxFlat.new()
 		fg.bg_color = COL_RED if i == 0 else (COL_GOLD if i == 1 else COL_TEAL)
 		fg.set_corner_radius_all(3)
@@ -1363,6 +1370,8 @@ func show_workshop_hub(meta: MetaState) -> void:
 
 func show_stage_outcome(out: Dictionary) -> void:
 	outcome_overlay.visible = true
+	if outcome_overlay.get_child_count() > 0:
+		animate_paper_open(outcome_overlay.get_child(0) as Control)
 	var stars := int(out.get("stars", 1))
 	outcome_title_lbl.text = "[%s] %s 클리어!" % [str(out.get("stage_tag", "")), str(out.get("stage_name", ""))]
 	outcome_stars_lbl.text = "★ ".repeat(stars) + "☆ ".repeat(maxi(0, 3 - stars))

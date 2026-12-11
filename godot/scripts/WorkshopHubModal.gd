@@ -33,7 +33,7 @@ func setup(hud_ref: HUD) -> void:
 	var htop := HBoxContainer.new()
 	_header_lbl = _hud._make_ink_label("공방 성장 허브", HUD.COL_INK)
 	_header_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var btn_close := Button.new(); btn_close.text = "닫기"
+	var btn_close := Button.new(); btn_close.text = "닫기"; btn_close.custom_minimum_size = Vector2(72, 38)
 	_hud._style_btn(btn_close, HUD.COL_RED, Color.WHITE)
 	btn_close.pressed.connect(func(): visible = false)
 	htop.add_child(_header_lbl); htop.add_child(btn_close)
@@ -42,7 +42,7 @@ func setup(hud_ref: HUD) -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	for td: Array in [["runes", "룬 항아리"], ["bonds", "영웅 유대"], ["gacha", "스페셜 상자"], ["quests", "퀘스트·상점"]]:
-		var tb := Button.new(); tb.text = str(td[1])
+		var tb := Button.new(); tb.text = str(td[1]); tb.custom_minimum_size = Vector2(0, 40)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_hud._style_btn(tb, HUD.COL_TEAL, Color.WHITE)
 		var t_id: String = str(td[0])
@@ -81,7 +81,7 @@ func show_hub(meta: MetaState) -> void:
 			row.add_theme_constant_override("separation", 8)
 			var info := _hud._make_ink_label("%s (Lv.%d) — %s" % [str(rd["name"]), lv, str(rd["desc"])], HUD.COL_INK, true)
 			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var ub := Button.new()
+			var ub := Button.new(); ub.custom_minimum_size = Vector2(0, 40)
 			ub.text = "강화 (가루 %d)" % cost
 			ub.disabled = meta.paper_dust < cost
 			_hud._style_btn(ub, HUD.COL_GOLD, HUD.COL_INK)
@@ -100,14 +100,14 @@ func show_hub(meta: MetaState) -> void:
 			_content_box.add_child(_hud._make_ink_label("%s — 유대 Lv.%d (%d/%d XP) | 영구 HP·공격 +%d%%" % [fam_names[fam], blv, bxp, nxt, bonus_pct], HUD.COL_INK))
 	elif _tab == "gacha":
 		_content_box.add_child(_hud._make_ink_label("[스페셜 뽑기 상자] 별 보석 15개로 영웅 도면을 뽑으세요. 중복 시 종이 정수 +15로 자동 변환됩니다!", HUD.COL_INK_MUTED, true))
-		var pb := Button.new()
+		var pb := Button.new(); pb.custom_minimum_size = Vector2(0, 40)
 		pb.text = "스페셜 상자 뽑기 (별 보석 15) — 보유 %d" % meta.star_gems
 		pb.disabled = meta.star_gems < 15
 		_hud._style_btn(pb, HUD.COL_GOLD, HUD.COL_INK)
 		pb.pressed.connect(func(): gacha_pull_pressed.emit())
 		_content_box.add_child(pb)
 
-		var fb := Button.new()
+		var fb := Button.new(); fb.custom_minimum_size = Vector2(0, 40)
 		fb.text = "종이 정수 합성 (정수 30 → 전 영웅 +6%%, 현재 +%d단계)" % meta.fusion_tier
 		fb.disabled = meta.paper_essence < 30
 		_hud._style_btn(fb, HUD.COL_TEAL, Color.WHITE)
@@ -122,7 +122,7 @@ func show_hub(meta: MetaState) -> void:
 			var row := HBoxContainer.new()
 			var ql := _hud._make_ink_label("%s (%d/%d) — 별사탕 +%d" % [str(q["title"]), int(q["cur"]), int(q["goal"]), int(q["reward"])], HUD.COL_INK, true)
 			ql.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var cb := Button.new()
+			var cb := Button.new(); cb.custom_minimum_size = Vector2(0, 40)
 			var done := int(q["cur"]) >= int(q["goal"])
 			var clm := bool(q.get("claimed", false))
 			cb.text = "완료됨" if clm else ("수령" if done else "진행 중")
@@ -135,7 +135,7 @@ func show_hub(meta: MetaState) -> void:
 		_content_box.add_child(_hud._make_ink_label("[영광의 공방 상점] 보유 별사탕: %d" % meta.sugar_stars, HUD.COL_INK))
 		for off: Array in [["dust_pack", "종이 가루 +45 (별사탕 15)", 15], ["gem_pack", "별 보석 +20 (별사탕 20)", 20], ["essence_pack", "종이 정수 +25 (별사탕 15)", 15]]:
 			var oid: String = str(off[0])
-			var ob := Button.new(); ob.text = str(off[1])
+			var ob := Button.new(); ob.custom_minimum_size = Vector2(0, 40); ob.text = str(off[1])
 			ob.disabled = meta.sugar_stars < int(off[2])
 			_hud._style_btn(ob, HUD.COL_TEAL, Color.WHITE)
 			ob.pressed.connect(func(): glory_buy_pressed.emit(oid))
