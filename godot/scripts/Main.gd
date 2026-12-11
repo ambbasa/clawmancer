@@ -56,11 +56,11 @@ var next_uid := 1
 var cam_mode := "front" # front (정면), free (자유), auto (집중)
 var cam_side_view := false
 var cam_yaw := 0.0
-var cam_pitch := 0.80
-var cam_dist := 16.6
-var cam_target_x := 3.85
-var cam_target_y := 0.50
-var cam_target_z := -0.15
+var cam_pitch := 0.78
+var cam_dist := 17.4
+var cam_target_x := 4.05
+var cam_target_y := 0.75
+var cam_target_z := -0.25
 var battle_zoom_offset := 0.0
 var battle_pan := Vector2.ZERO
 var _dps_refresh_t := 0.0
@@ -1168,9 +1168,9 @@ func _reset_quarter_camera() -> void:
 	cam_mode = "front"
 	cam_side_view = false
 	cam_yaw = 0.0
-	cam_pitch = 0.80
-	cam_dist = 16.6
-	cam_target_x = 3.85
+	cam_pitch = 0.78
+	cam_dist = 17.4
+	cam_target_x = 4.05
 	cam_target_y = 0.55
 	cam_target_z = -0.55
 	battle_pan = Vector2.ZERO
@@ -1787,10 +1787,10 @@ func _process(delta: float) -> void:
 				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 			else:
-				want_x = 3.85 + battle_pan.x * 0.5; want_y = 0.50; want_z = -0.15 + battle_pan.y * 0.5
-				want_dist = clampf(16.6 + battle_zoom_offset, 6.5, 32.0)
+				want_x = 4.05 + battle_pan.x * 0.5; want_y = 0.75; want_z = -0.25 + battle_pan.y * 0.5
+				want_dist = clampf(17.4 + battle_zoom_offset, 6.5, 32.0)
 				cam_yaw = lerpf(cam_yaw, 0.0, clampf(7.0 * delta, 0.0, 1.0))
-				cam_pitch = lerpf(cam_pitch, 0.80, clampf(7.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.78, clampf(7.0 * delta, 0.0, 1.0))
 		elif in_claw:
 			want_x = BIN_CX; want_y = 1.42; want_z = 0.0; want_dist = 9.6
 			var target_yaw := -PI * 0.5 if cam_side_view else 0.28
