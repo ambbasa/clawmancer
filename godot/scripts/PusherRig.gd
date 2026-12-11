@@ -81,11 +81,11 @@ func _make_orb_mat(tint: Color, emit: Color) -> StandardMaterial3D:
 	return m
 
 func _init_materials() -> void:
-	_mat_deck = _make_paper_mat("pusher_deck_card.png", Color("#eadcc2"))
-	_mat_wall = _make_paper_mat("pusher_wall_kraft.png", Color("#c28e5c"))
-	_mat_bar = _make_paper_mat("pusher_bar_card.png", Color("#f2e4c7"))
-	_mat_chest = _make_paper_mat("pusher_chest_card.png", Color("#e8b341"))
-	_mat_brass_card = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#d9aa4c")), _current_leak, Color.WHITE)
+	_mat_deck = _make_paper_mat("pusher_deck_card.png", Color.WHITE)
+	_mat_wall = _make_paper_mat("pusher_wall_kraft.png", Color.WHITE)
+	_mat_bar = _make_paper_mat("pusher_bar_card.png", Color.WHITE)
+	_mat_chest = _make_paper_mat("pusher_chest_card.png", Color.WHITE)
+	_mat_brass_card = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#efe2c6")), _current_leak, Color.WHITE)
 
 	_mat_fire = _make_orb_mat(Color("#f05a3c"), Color("#ff5b2e"))
 	_mat_lightning = _make_orb_mat(Color("#428df5"), Color("#4da3ff"))

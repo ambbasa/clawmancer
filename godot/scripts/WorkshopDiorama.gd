@@ -242,6 +242,30 @@ func _build_fortress_diorama() -> void:
 		if cpos.y < 0.0:
 			_add_sconce(tnode, Vector3(0.0, th - 1.35, inward.y * 0.60), Vector3(0.0, 0.0, inward.y), m_iron, m_glow)
 
+	# Concept 3 @papercraft 5-Slot Unit Staging Bench Tray immediately right of the two machines (receiving right chute!)
+	var bench_root := Node3D.new()
+	bench_root.name = "PapercraftUnitBenchTray"
+	bench_root.position = Vector3(0.42, floor_y + 0.06, 0.85)
+	root.add_child(bench_root)
+	var bench_tex := PapercraftStructures.get_pc_tex("bench_tray_card.png")
+	var bench_wall_tex := PapercraftStructures.get_pc_tex("pusher_wall_kraft.png")
+	var m_bench_floor: Material = PapercraftBuilder.make_glb_shader_mat(bench_tex if bench_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#efe2c6")), _current_leak, Color.WHITE)
+	var m_bench_wall: Material = PapercraftBuilder.make_glb_shader_mat(bench_wall_tex if bench_wall_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#4b7a75")), _current_leak, Color.WHITE)
+	var m_bench_rim: Material = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#efe2c6")), _current_leak, Color.WHITE)
+	var bw: float = 0.92
+	var bd: float = 2.90
+	_add_box(bench_root, Vector3(bw, 0.06, bd), Vector3(0.0, 0.03, 0.0), m_bench_floor)
+	for sx_b: float in [-1.0, 1.0]:
+		_add_box(bench_root, Vector3(0.08, 0.20, bd + 0.08), Vector3(sx_b * (bw * 0.5), 0.11, 0.0), m_bench_wall)
+		_add_box(bench_root, Vector3(0.10, 0.04, bd + 0.10), Vector3(sx_b * (bw * 0.5), 0.22, 0.0), m_bench_rim)
+	for sz_b: float in [-1.0, 1.0]:
+		_add_box(bench_root, Vector3(bw + 0.08, 0.20, 0.08), Vector3(0.0, 0.11, sz_b * (bd * 0.5)), m_bench_wall)
+		_add_box(bench_root, Vector3(bw + 0.10, 0.04, 0.10), Vector3(0.0, 0.22, sz_b * (bd * 0.5)), m_bench_rim)
+	# 4 inner cardstock divider strips creating 5 clean unit slots
+	for di in range(1, 5):
+		var dz: float = -bd * 0.5 + (bd / 5.0) * float(di)
+		_add_box(bench_root, Vector3(bw - 0.10, 0.10, 0.05), Vector3(0.0, 0.08, dz), m_bench_rim)
+
 func set_chapter(ch: int, _animate: bool = false) -> void:
 	current_chapter = clampi(ch, 1, 3)
 	for c in _chapter_root.get_children():

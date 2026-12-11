@@ -152,9 +152,29 @@ func _build_cabinet() -> void:
 	var crown_mat: Material = PapercraftBuilder.make_glb_shader_mat(crown_tex if crown_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#9c6c41")), _leak, Color.WHITE)
 	var ped_mat: Material = PapercraftBuilder.make_glb_shader_mat(ped_tex if ped_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#8c5c36")), _leak, Color.WHITE)
 	var ramp_card_mat: Material = PapercraftBuilder.make_glb_shader_mat(ramp_tex if ramp_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#e8d8bc")), _leak, Color.WHITE)
-	var brass_card_mat: Material = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#d9aa4c")), _leak, Color.WHITE)
+	var brass_card_mat: Material = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#efe2c6")), _leak, Color.WHITE)
+	var arch_tex := PapercraftStructures.get_pc_tex("claw_arch_filigree_card.png")
+	var finial_tex := PapercraftStructures.get_pc_tex("claw_leaf_finial_card.png")
+	var arch_mat := StandardMaterial3D.new()
+	arch_mat.albedo_texture = arch_tex
+	arch_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	arch_mat.alpha_scissor_threshold = 0.5
+	arch_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	arch_mat.roughness = 0.94
+	arch_mat.metallic = 0.0
+	arch_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	arch_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var finial_mat := StandardMaterial3D.new()
+	finial_mat.albedo_texture = finial_tex
+	finial_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	finial_mat.alpha_scissor_threshold = 0.5
+	finial_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	finial_mat.roughness = 0.94
+	finial_mat.metallic = 0.0
+	finial_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	finial_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 
-	# Elevated @papercraft Stepped Cabinet Pedestal Base (lifts ClawRig floor 0.88m ABOVE PusherRig!)
+	# Elevated @papercraft Concept 3 Terracotta-Crimson Stepped Pedestal Base (lifts ClawRig floor 0.88m ABOVE PusherRig!)
 	var ped_body := MeshInstance3D.new()
 	ped_body.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.14, 0.86, BIN_D + 0.14))
 	ped_body.material_override = ped_mat
@@ -166,8 +186,17 @@ func _build_cabinet() -> void:
 	ped_collar.material_override = brass_card_mat
 	ped_collar.position = Vector3(0.0, 0.01, 0.0)
 	cabinet_visual.add_child(ped_collar)
+	# Stepped terracotta paper stairs on the right flank beneath the right chute (Concept 3 signature detail)
+	for st in range(3):
+		var step_m := MeshInstance3D.new()
+		var sh: float = 0.26 * float(3 - st)
+		step_m.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.24, sh, 0.82))
+		step_m.material_override = ped_mat
+		step_m.position = Vector3(BIN_W * 0.5 + 0.18 + float(st) * 0.20, -0.86 + sh * 0.5, 0.62)
+		step_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		cabinet_visual.add_child(step_m)
 
-	# 4 Architectural @papercraft Fluted Walnut & Brass Corner Pillars (plinth + shaft + brass capital + finial)
+	# 4 Architectural @papercraft Concept 3 Sage-Teal Botanical Corner Columns + Slotted 90-deg Cross-Card Leaf Finials
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var cx_p: float = sx * (BIN_W * 0.5)
@@ -178,23 +207,47 @@ func _build_cabinet() -> void:
 			pil.position = Vector3(cx_p, BIN_H * 0.5, cz_p)
 			pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			cabinet_visual.add_child(pil)
-			# Stepped brass-card base plinth
+			# Cream-gold cardstock base plinth
 			var bpl := MeshInstance3D.new()
-			bpl.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.30, 0.18, 0.30))
+			bpl.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.28, 0.16, 0.28))
 			bpl.material_override = brass_card_mat
-			bpl.position = Vector3(cx_p, 0.11, cz_p)
+			bpl.position = Vector3(cx_p, 0.10, cz_p)
 			cabinet_visual.add_child(bpl)
-			# Ornate top brass-card capital & finial block
+			# Cream-gold cardstock top capital
 			var cap := MeshInstance3D.new()
-			cap.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.32, 0.18, 0.32))
+			cap.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.30, 0.16, 0.30))
 			cap.material_override = brass_card_mat
 			cap.position = Vector3(cx_p, BIN_H + 0.04, cz_p)
 			cabinet_visual.add_child(cap)
-			var fin := MeshInstance3D.new()
-			fin.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.20, 0.12, 0.20))
-			fin.material_override = crown_mat
-			fin.position = Vector3(cx_p, BIN_H + 0.18, cz_p)
-			cabinet_visual.add_child(fin)
+			# Slotted 90-deg cross-card die-cut botanical leaf finial (@papercraft Law 1)
+			for rot_y in [0.0, 90.0]:
+				var fin := MeshInstance3D.new()
+				var fq := QuadMesh.new()
+				fq.size = Vector2(0.34, 0.36)
+				fin.mesh = fq
+				fin.material_override = finial_mat
+				fin.position = Vector3(cx_p, BIN_H + 0.28, cz_p)
+				fin.rotation_degrees.y = rot_y
+				cabinet_visual.add_child(fin)
+
+	# 4 Scalloped Sage-Teal & Terracotta Botanical Arch Spandrel Cards right under top crown rails (Concept 3)
+	for sz in [-1.0, 1.0]:
+		var arch_fb := MeshInstance3D.new()
+		var aq := QuadMesh.new()
+		aq.size = Vector2(BIN_W - 0.18, 0.56)
+		arch_fb.mesh = aq
+		arch_fb.material_override = arch_mat
+		arch_fb.position = Vector3(0.0, BIN_H - 0.36, sz * (BIN_D * 0.5 + 0.015))
+		cabinet_visual.add_child(arch_fb)
+	for sx in [-1.0, 1.0]:
+		var arch_lr := MeshInstance3D.new()
+		var aq2 := QuadMesh.new()
+		aq2.size = Vector2(BIN_D - 0.18, 0.56)
+		arch_lr.mesh = aq2
+		arch_lr.material_override = arch_mat
+		arch_lr.position = Vector3(sx * (BIN_W * 0.5 + 0.015), BIN_H - 0.36, 0.0)
+		arch_lr.rotation_degrees.y = 90.0
+		cabinet_visual.add_child(arch_lr)
 
 	# 4 Containment Glass Walls (Layer 1, visible on all 4 sides, no shadow cast)
 	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(-BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)
