@@ -861,6 +861,8 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 			init_sh += int(round(float(mhp) * 0.22))
 		if active_cores.has("paper_fortress"):
 			init_sh += int(round(float(mhp) * 0.25))
+		if active_cores.has("lone_crown") and board_units.size() <= 3:
+			init_sh += int(round(float(mhp) * 0.20))
 		u["shield"] = init_sh
 		u["wave_bonus_dps"] = 0
 		u["wave_dmg"] = 0
@@ -1095,7 +1097,8 @@ func _compute_synergy_mods(syn: Dictionary) -> Dictionary:
 	var mag_syn := 1.45 if syn.get("화염", 0) >= 4 else (1.28 if syn.get("화염", 0) >= 3 else (1.14 if syn.get("화염", 0) >= 2 else 1.0))
 	var crit_syn := 0.20 if syn.get("암흑", 0) >= 3 else (0.10 if syn.get("암흑", 0) >= 2 else 0.0)
 	var frost_slow := 0.72 if syn.get("빙결", 0) >= 3 else (0.85 if syn.get("빙결", 0) >= 2 else 1.0)
-	var core_dmg_mult := 1.75 if (active_cores.has("lone_crown") and board_units.size() <= 3) else 1.0
+	var lone_add := 0.45 if (active_cores.has("lone_crown") and board_units.size() <= 3) else 0.0
+	var prism_add := 0.0
 	var core_crit_add := 0.15 if active_cores.has("wax_master") else 0.0
 	var core_crit_dmg_add := 0.35 if active_cores.has("wax_master") else 0.0
 	if active_cores.has("prism_resonance"):
@@ -1104,7 +1107,9 @@ func _compute_synergy_mods(syn: Dictionary) -> Dictionary:
 			if int(syn[k]) >= 2:
 				active_syn_n += 1
 		atk_syn *= (1.0 + 0.14 * float(active_syn_n))
-		core_dmg_mult *= (1.0 + 0.12 * float(active_syn_n))
+		prism_add = minf(0.60, 0.12 * float(active_syn_n))
+	# Experience Engine P1: Additive conditional damage bucket (cap 2.35x) prevents multiplicative runaway
+	var core_dmg_mult := minf(2.35, 1.0 + lone_add + prism_add + (mag_syn - 1.0))
 	return {
 		"atk_syn": atk_syn, "arm_syn": arm_syn, "mag_syn": mag_syn, "crit_syn": crit_syn,
 		"frost_slow": frost_slow, "core_dmg_mult": core_dmg_mult,
@@ -1228,7 +1233,9 @@ func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary
 			var crit_ch := float(u.get("crit_chance", 0.10)) + crit_syn + core_crit_add + (0.08 if int(u["star"]) >= 2 else 0.0)
 			var is_crit := randf() < crit_ch
 			var eff_dps := float(u["dps"]) + float(u.get("wave_bonus_dps", 0))
-			var base_dmg := eff_dps * mag_syn * core_dmg_mult * _meta_dps_mult * float(u.get("_bond_mult", 1.0))
+			var raw_mul := core_dmg_mult * _meta_dps_mult * float(u.get("_bond_mult", 1.0))
+			var soft_mul := raw_mul if raw_mul <= 3.2 else (3.2 + 1.4 * ((raw_mul - 3.2) / ((raw_mul - 3.2) + 1.4)))
+			var base_dmg := eff_dps * soft_mul
 			var crit_m := float(u.get("crit_mult", 1.55)) + core_crit_dmg_add
 			var dmg := int(round(base_dmg * (crit_m if is_crit else 1.0)))
 			if float(u["range"]) <= 2.35:

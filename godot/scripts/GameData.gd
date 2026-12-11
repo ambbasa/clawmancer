@@ -201,13 +201,13 @@ const CLAW_MODS: Array[Dictionary] = [
 	{"id": "stopper", "name": "천장 완충 스토퍼", "cost": 40, "desc": "상승 완료 '쿵' 충격 80% 감쇄", "trade": "대가: 감속 미세 증가"},
 	{"id": "damper", "name": "스윙 댐퍼", "cost": 40, "desc": "와이어 흔들림 댐핑 강화 (정밀 조준)", "trade": "대가: 스윙 폭 감소"},
 	{"id": "swivel", "name": "롱 와이어·회전 스위블", "cost": 40, "desc": "스윙 가속 및 회전 자유도 강화", "trade": "대가: 잔여 흔들림 증가"},
-	{"id": "drop_brake", "name": "하강 브레이크", "cost": 35, "desc": "하강 중 클릭/Space 재입력으로 중도 정지", "trade": "대가: 타이밍 숙련 필요"},
+	{"id": "drop_brake", "name": "속공 클램프 (브레이크 강화)", "cost": 35, "desc": "중도 브레이크 닫힘 시 악력 +18% · 흔들림 50% 감쇄", "trade": "대가: 바닥 끝 자동 하강 시 미적용"},
 	{"id": "fine_gear", "name": "정밀 감속 기어", "cost": 30, "desc": "Shift 입력 시 미세 저속 이동 해금", "trade": "대가: 없음"},
 	{"id": "laser", "name": "레드 레이저 조준선", "cost": 45, "desc": "정밀 레드 레이저 + 중심 포획 보정", "trade": "대가: 없음"},
 ]
 
 const RELICS: Array[Dictionary] = [
-	{"id": "rail", "name": "늘어난 레일", "cost": 45, "desc": "뽑기 조준 시간 +4초"},
+	{"id": "rail", "name": "황동 크레딧 주화", "cost": 45, "desc": "매 웨이브 무료 뽑기 크레딧 +1회"},
 	{"id": "sawdust", "name": "고급 아교풀", "cost": 40, "desc": "잡동사니 덧접기 시 추가 보너스"},
 	{"id": "piggy", "name": "종이 저금통", "cost": 50, "desc": "매 웨이브 시작 시 코인 +15"},
 	{"id": "shelf", "name": "커팅매트 확장", "cost": 40, "desc": "최대 배치 슬롯 8 → 10"},
@@ -326,7 +326,7 @@ static func get_branch_preview(unit_id: String) -> String:
 # Master Craft Tools / Cores (12 Rule-Bending Slotbound-style Cores, max 5 slots)
 const CORES: Array[Dictionary] = [
 	{"id": "devour_heart", "name": "포식의 풀통", "icon": "[풀]", "desc": "덧접기 시 주력 영웅 HP +45 · DPS +4 영구 증가"},
-	{"id": "lone_crown", "name": "고독한 금관", "icon": "[관]", "desc": "전장 아군 3기 이하 시 최종 피해 +75% · 흡혈 +12%"},
+	{"id": "lone_crown", "name": "고독한 금관", "icon": "[관]", "desc": "전장 아군 3기 이하 시 피해 +45% · 흡혈 +12% · 개전 보호막 +20%"},
 	{"id": "magnet_coil", "name": "자석 자", "icon": "[자석]", "desc": "집게 마찰력 +35% · 레어/에픽 경품 비중 증가"},
 	{"id": "golden_gear", "name": "황금 톱니", "icon": "[톱니]", "desc": "웨이브 클리어 시 보유 코인 10당 이자 +2G (최대 +10)"},
 	{"id": "prism_resonance", "name": "홀로그램 공명", "icon": "[빛]", "desc": "활성 진영 시너지(2단+) 1개당 공속 +14% · 피해 +12%"},
@@ -336,7 +336,7 @@ const CORES: Array[Dictionary] = [
 	{"id": "paper_fortress", "name": "골판지 요새", "icon": "[요새]", "desc": "전투 시작 시 아군 전원 최대 HP의 25% 보호막 획득"},
 	{"id": "scissor_frenzy", "name": "광란의 재단가위", "icon": "[가위]", "desc": "적 처치 시 아군 전원 2.5초간 공격속도 가속"},
 	{"id": "discount_coupon", "name": "공방 단골 쿠폰", "icon": "[쿠폰]", "desc": "상점 모든 상품 25% 할인 · 통 리롤 20→10G"},
-	{"id": "safety_net", "name": "쿠션 매트", "icon": "[매트]", "desc": "뽑기 실패 시 환급 3→10G · 실패 시 토크 +20% 보정"},
+	{"id": "safety_net", "name": "쿠션 매트", "icon": "[매트]", "desc": "뽑기 실패 시 환급 +10G · 프리즘 피티 +2 추가 충전"},
 ]
 
 # Unit Equipment Items (10 zero-trap items, 3 slots per unit, auto-returned on Fold-Merge!)

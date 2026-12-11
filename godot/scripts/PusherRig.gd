@@ -24,6 +24,7 @@ const PERIOD_BY_LV: Array[float] = [2.80, 2.65, 2.50, 2.35, 2.20]
 
 var pusher_lv: int = 1
 var _push_t: float = 0.0
+var _nudge_t: float = 0.0
 var _current_leak: Color = Color("#7a7066")
 var _pusher_body: AnimatableBody3D
 var _pusher_col: CollisionShape3D
@@ -348,13 +349,24 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
 	_items_root.add_child(rb)
 	_active_items.append({"rb": rb, "kind": kind, "age": 0.0})
 
+func trigger_manual_nudge() -> void:
+	_nudge_t = 1.15
+	_trough_flash_t = 0.85
+
 func _physics_process(delta: float) -> void:
 	var period: float = PERIOD_BY_LV[pusher_lv - 1]
 	var stroke: float = STROKE_BY_LV[pusher_lv - 1]
-	_push_t += delta
+	var nudge_extra := 0.0
+	if _nudge_t > 0.0:
+		_nudge_t = maxf(0.0, _nudge_t - delta)
+		var np := 1.0 - (_nudge_t / 1.15)
+		nudge_extra = sin(np * PI) * 0.24
+		_push_t += delta * 2.1
+	else:
+		_push_t += delta
 	var phase_01: float = 0.5 - 0.5 * cos((_push_t / period) * TAU)
 	var base_z: float = -0.96
-	_pusher_body.position = Vector3(0.0, FLOOR_Y + 0.16, base_z + phase_01 * stroke)
+	_pusher_body.position = Vector3(0.0, FLOOR_Y + 0.16, base_z + phase_01 * stroke + nudge_extra)
 
 	if _trough_flash_t > 0.0:
 		_trough_flash_t = maxf(0.0, _trough_flash_t - delta * 2.8)

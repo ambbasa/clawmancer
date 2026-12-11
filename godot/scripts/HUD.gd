@@ -30,6 +30,7 @@ signal shop_freeze_toggled(item_idx: int)
 signal shop_reroll_pressed()
 signal drop_claw_pressed()
 signal side_view_pressed()
+signal pusher_nudge_pressed()
 signal hub_opened()
 signal hub_rune_upgrade(rune_id: String)
 signal hub_gacha_pull()
@@ -77,6 +78,8 @@ var _right_panel_manual := false
 var bottom_quick_bar: PanelContainer
 var bottom_bench_row: HBoxContainer
 var btn_quick_phase: Button
+var btn_side_quick: Button
+var btn_pusher_nudge: Button
 var _q_sig := ""
 var btn_feel: Button
 var btn_speed: Button
@@ -449,6 +452,21 @@ func _build_ui() -> void:
 			skip_claw_pressed.emit()
 		elif btn_start_battle != null and deploy_box.visible:
 			start_battle_pressed.emit())
+	btn_side_quick = Button.new()
+	btn_side_quick.text = "측면 조준"
+	btn_side_quick.custom_minimum_size = Vector2(96, 38)
+	_style_btn(btn_side_quick, COL_CARD, COL_INK)
+	btn_side_quick.pressed.connect(func(): side_view_pressed.emit())
+	qh.add_child(btn_side_quick)
+
+	btn_pusher_nudge = Button.new()
+	btn_pusher_nudge.text = "푸셔 강타!"
+	btn_pusher_nudge.custom_minimum_size = Vector2(124, 38)
+	_style_btn(btn_pusher_nudge, COL_GOLD, COL_INK)
+	btn_pusher_nudge.pressed.connect(func(): pusher_nudge_pressed.emit())
+	btn_pusher_nudge.visible = false
+	qh.add_child(btn_pusher_nudge)
+
 	qh.add_child(btn_quick_phase)
 
 	# 5. Right Kraft Clipboard Side Panel (Closed by default! Opens on unit click or toggle)
@@ -1019,6 +1037,24 @@ func refresh(state: Dictionary) -> void:
 	var qsig := "%s|%d|" % [ph, sel_b] + bsig
 	if bottom_quick_bar != null:
 		bottom_quick_bar.visible = (ph != "shop" and ph != "ended")
+		var f_cred := int(state.get("free_credits", 0))
+		var ex_cost := int(state.get("extra_credit_cost", 12))
+		var n_cd := float(state.get("pusher_nudge_cd", 0.0))
+		if ph == "claw" or ph == "emergency_claw":
+			lbl_phase.text = ("뽑기 · 무료 %d회" % f_cred) if f_cred > 0 else ("뽑기 · 추가 %dG" % ex_cost)
+			lbl_grabs.text = ("무료 크레딧 %d회 남음 (추가 1회 %dG)" % [f_cred, ex_cost]) if f_cred > 0 else ("추가 크레딧 %dG · 원할 때 배치로 이동" % ex_cost)
+		if btn_side_quick != null:
+			btn_side_quick.visible = (ph == "claw" or ph == "emergency_claw")
+		if btn_pusher_nudge != null:
+			btn_pusher_nudge.visible = (ph == "battle")
+			if ph == "battle":
+				btn_pusher_nudge.disabled = (n_cd > 0.05)
+				if n_cd > 0.05:
+					btn_pusher_nudge.text = "푸셔 충전 %ds" % int(ceil(n_cd))
+					_style_btn(btn_pusher_nudge, COL_CARD, COL_INK_MUTED)
+				else:
+					btn_pusher_nudge.text = "푸셔 강타!"
+					_style_btn(btn_pusher_nudge, COL_GOLD, COL_INK)
 		if btn_quick_phase != null:
 			if ph == "claw" or ph == "emergency_claw":
 				btn_quick_phase.visible = true

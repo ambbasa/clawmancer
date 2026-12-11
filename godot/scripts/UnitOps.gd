@@ -6,7 +6,7 @@ static func create_unit(uid: int, unit_id: String, star: int = 1) -> Dictionary:
 	var rarity := str(d.get("rarity", "common"))
 	var rstats := GameData.roll_random_stats(rarity)
 	var imp := GameData.roll_imprint(rarity)
-	var mult := 5.0 if star == 3 else (2.2 if star == 2 else 1.0)
+	var mult := 4.0 if star == 3 else (2.2 if star == 2 else 1.0)
 	var hp_f := float(d["hp"]) * mult
 	var dps_f := float(d["dps"]) * mult
 	var armor := 0
@@ -42,7 +42,7 @@ static func create_unit(uid: int, unit_id: String, star: int = 1) -> Dictionary:
 		"crit_chance": crit_ch, "crit_mult": crit_m, "lifesteal": lifesteal,
 		"cdr": cdr, "start_shield": start_sh,
 		"random_stats": rstats, "imprints": [imp], "items": [],
-		"xp": 0, "xp_next": 20 if star == 2 else 10, "fold_total": 0, "same_folds": 0, "fold_patches": [], "locked": false,
+		"xp": 0, "xp_next": 26 if star == 2 else 10, "fold_total": 0, "same_folds": 0, "fold_patches": [], "locked": false,
 		"col": -1, "row": -1, "x": 2.2, "z": 0.0, "home_x": 2.2, "home_z": 0.0,
 		"atk_t": 0.0, "skill_t": float(d["cd"]) * 0.5,
 		"shield": 0, "taunt_t": 0.0, "sealed_t": 0.0, "buff_t": 0.0,
@@ -124,7 +124,7 @@ static func apply_evolution(target: Dictionary, choice_id: String) -> void:
 		target["tags"] = cd["tags"]
 		target["skill"] = str(cd["skill"])
 		target["star"] = 2
-		target["xp_next"] = 20
+		target["xp_next"] = 26
 		target["max_hp"] = int(round(float(target["max_hp"]) * float(cd.get("hp_mult", 2.2))))
 		target["hp"] = target["max_hp"]
 		target["dps"] = int(round(float(target["dps"]) * float(cd.get("dps_mult", 2.2))))
@@ -135,9 +135,9 @@ static func apply_evolution(target: Dictionary, choice_id: String) -> void:
 		target["name"] = str(td["name"])
 		target["star"] = 3
 		target["xp_next"] = 10
-		target["max_hp"] = int(round(float(target["max_hp"]) * float(td.get("hp_mult", 2.3))))
+		target["max_hp"] = int(round(float(target["max_hp"]) * float(td.get("hp_mult", 2.3)) * 0.80))
 		target["hp"] = target["max_hp"]
-		target["dps"] = int(round(float(target["dps"]) * float(td.get("dps_mult", 2.3))))
+		target["dps"] = int(round(float(target["dps"]) * float(td.get("dps_mult", 2.3)) * 0.80))
 		target["crit_chance"] = float(target.get("crit_chance", 0.10)) + float(td.get("crit_bonus", 0.0))
 		target["lifesteal"] = float(target.get("lifesteal", 0.0)) + float(td.get("ls_bonus", 0.0))
 		target["atk_spd"] = float(target.get("atk_spd", 1.0)) + float(td.get("aspd_bonus", 0.0))

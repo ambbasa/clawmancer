@@ -42,7 +42,9 @@ var special_tags: Array[String] = []
 var speed_mult := 1.0
 var warranty_used := false
 
-var aim_timer := 28.0
+var aim_timer := 45.0
+var free_credits := 3
+var pusher_nudge_cd := 0.0
 var overtime_active := false
 var shake_count_wave := 0
 var tilt_lock_timer := 0.0
@@ -208,6 +210,7 @@ func _setup_nodes() -> void:
 	claw_rig.position = Vector3(BIN_CX, CLAW_BASE_Y, CLAW_CZ)
 	claw_rig.prize_collected.connect(_on_prize_collected)
 	claw_rig.grab_attempt_finished.connect(_on_grab_finished)
+	claw_rig.multi_grab_scored.connect(_on_multi_grab_scored)
 	claw_rig.caption_requested.connect(func(m): hud.show_caption(m))
 	claw_rig.solenoid_clicked.connect(func(): audio.sfx_solenoid_clamp())
 	claw_rig.vr2_dropped.connect(func(): audio.sfx_vr2_drop())
@@ -262,6 +265,7 @@ func _setup_nodes() -> void:
 	meta = MetaState.new()
 	hud.drop_claw_pressed.connect(_on_drop_claw_btn)
 	hud.side_view_pressed.connect(_on_side_view_btn)
+	hud.pusher_nudge_pressed.connect(_on_pusher_nudge_btn)
 	hud.hub_opened.connect(func(): hud.show_workshop_hub(meta))
 	hud.hub_rune_upgrade.connect(_on_hub_rune_upgrade)
 	hud.hub_gacha_pull.connect(_on_hub_gacha_pull)
@@ -545,7 +549,8 @@ func _start_claw_phase(save_now: bool = true) -> void:
 	_apply_wave_mood(wave)
 	if relics.has("piggy") and wave > 1:
 		coins += 15
-	aim_timer = 28.0 + (4.0 if relics.has("rail") else 0.0)
+	free_credits = 3 + (1 if relics.has("rail") else 0)
+	aim_timer = 45.0
 	overtime_active = false
 	shake_count_wave = 0
 	tilt_lock_timer = 0.0
@@ -554,7 +559,7 @@ func _start_claw_phase(save_now: bool = true) -> void:
 	claw_rig.reset_claw(false)
 	claw_rig.populate_bin(_build_bin_specs(), false)
 	battle_board.highlight_tiles(false)
-	hud.show_caption("웨이브 %d — 통 위에 마우스 이동·클릭으로 바로 뽑기! (WASD·Space 병행)" % wave)
+	hud.show_caption("웨이브 %d — 무료 크레딧 %d회! 각을 재서 다중 포획을 노려보세요 (재클릭=브레이크)" % [wave, free_credits])
 	_refresh_hud()
 	if save_now:
 		_save_current_run()
@@ -562,7 +567,8 @@ func _start_claw_phase(save_now: bool = true) -> void:
 func _start_emergency_claw() -> void:
 	phase = "emergency_claw"
 	Engine.physics_ticks_per_second = 120
-	aim_timer = 15.0
+	free_credits = 2
+	aim_timer = 20.0
 	overtime_active = false
 	tilt_lock_timer = 0.0
 	_last_countdown_sec = -1
@@ -648,18 +654,13 @@ func _on_grab_finished(collected_any: bool) -> void:
 		_add_trauma(0.45)
 		hud.show_caption("★ 프리즘 피버! 홀로그램 프리즘 캡슐이 통에 투하되었습니다!")
 	if not collected_any:
-		var refund := 10 if cores.has("safety_net") else 3
+		var refund := 10 if cores.has("safety_net") else 4
 		coins += refund
 		if cores.has("safety_net"):
-			fail_torque_bonus = minf(0.40, fail_torque_bonus + 0.20)
-			_sync_claw_stats()
+			prism_pity += 2
 		audio.sfx_fail()
-		hud.show_caption("아쉽게 미끄러짐! (+%dG)" % refund)
-	else:
-		if fail_torque_bonus > 0.0:
-			fail_torque_bonus = 0.0
-			_sync_claw_stats()
-	if overtime_active or aim_timer <= 0.0:
+		hud.show_caption("아쉽게 미끄러짐! (+%dG%s)" % [refund, " · 프리즘 +2" if cores.has("safety_net") else ""])
+	if overtime_active or aim_timer <= 0.0 or (free_credits <= 0 and coins < _extra_credit_cost()):
 		_finish_claw_phase()
 	_refresh_hud()
 
@@ -757,6 +758,7 @@ func _start_battle_phase() -> void:
 		for fam: String in ["warrior", "archer", "spearman", "mage", "cavalry", "duelist"]:
 			b_map[fam] = meta.get_bond_mult(fam)
 	m_bon["bond_mults"] = b_map
+	pusher_nudge_cd = 0.0
 	battle_board.start_wave(wave, _get_synergy_counts(), m_bon)
 	_apply_wave_mood(wave)
 	audio.set_boss_bgm(bool(GameData.get_wave(wave).get("boss", false)))
@@ -1301,11 +1303,61 @@ func _toggle_mute() -> void:
 	if meta != null:
 		meta.set_setting("muted", audio.muted)
 
+func _extra_credit_cost() -> int:
+	return 9 if cores.has("discount_coupon") else 12
+
+func _try_claw_drop_or_brake() -> bool:
+	if claw_rig.claw_state == "descending":
+		if claw_rig.request_drop_or_brake():
+			audio.sfx_joystick_click()
+			return true
+		return false
+	if claw_rig.claw_state != "idle":
+		return false
+	if free_credits > 0:
+		free_credits -= 1
+		if claw_rig.request_drop_or_brake():
+			audio.sfx_joystick_click()
+			_refresh_hud()
+			return true
+		free_credits += 1
+		return false
+	var ex_cost := _extra_credit_cost()
+	if coins >= ex_cost:
+		coins -= ex_cost
+		if claw_rig.request_drop_or_brake():
+			audio.sfx_joystick_click()
+			hud.show_caption("추가 크레딧 투입! (-%dG)" % ex_cost)
+			_refresh_hud()
+			return true
+		coins += ex_cost
+		return false
+	audio.sfx_fail()
+	hud.show_caption("크레딧 소진! [배치로 ▶]를 눌러 전투를 준비하세요.")
+	return false
+
+func _on_multi_grab_scored(cnt: int) -> void:
+	var tag := "트리플 캐치!!" if cnt >= 3 else "더블 캐치!"
+	audio.sfx_merge_3star()
+	_add_trauma(0.28)
+	if pusher_rig != null:
+		pusher_rig.spawn_item_from_chute("coin_weight")
+	hud.show_caption("★ %s (+%d 동시 인양 · 푸셔 보너스 코인!)" % [tag, cnt])
+
+func _on_pusher_nudge_btn() -> void:
+	if phase != "battle" or pusher_nudge_cd > 0.05 or pusher_rig == null:
+		return
+	pusher_rig.trigger_manual_nudge()
+	pusher_nudge_cd = 10.0
+	_add_trauma(0.18)
+	audio.sfx_ceiling_thud(0.85)
+	hud.show_caption("⚡ 푸셔 강타! 앞줄 스킬 구슬·상자를 강하게 밀어냅니다!")
+	_refresh_hud()
+
 func _on_drop_claw_btn() -> void:
 	var in_claw := (phase == "claw" or phase == "emergency_claw")
 	if in_claw and tilt_lock_timer <= 0.0 and not overtime_active:
-		if claw_rig.request_drop_or_brake():
-			audio.sfx_joystick_click()
+		_try_claw_drop_or_brake()
 
 func _on_side_view_btn() -> void:
 	var in_claw := (phase == "claw" or phase == "emergency_claw")
@@ -1330,8 +1382,7 @@ func _input(event: InputEvent) -> void:
 		if in_claw and not hud.shop_overlay.visible and not hud.evo_overlay.visible and not hud.core_overlay.visible and not hud.end_overlay.visible and not hud.menu_overlay.visible:
 			get_viewport().set_input_as_handled()
 			if tilt_lock_timer <= 0.0 and not overtime_active:
-				if claw_rig.request_drop_or_brake():
-					audio.sfx_joystick_click()
+				_try_claw_drop_or_brake()
 
 func _pan_camera_screen_delta(dx: float, dy: float) -> void:
 	var scale := maxf(0.008, cam_dist * 0.0011)
@@ -1361,8 +1412,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if in_claw and event.keycode == KEY_SPACE:
 			if tilt_lock_timer <= 0.0 and not overtime_active:
-				if claw_rig.request_drop_or_brake():
-					audio.sfx_joystick_click()
+				_try_claw_drop_or_brake()
 	elif event is InputEventScreenTouch:
 		if event.pressed:
 			_touch_points[event.index] = event.position
@@ -1812,8 +1862,13 @@ func _physics_process(delta: float) -> void:
 		elif tilt_lock_timer > 0.0:
 			hud.lbl_grabs.text = "[TILT] 잠금 %.1fs" % tilt_lock_timer
 		else:
-			hud.lbl_grabs.text = "무제한 스피드 뽑기"
+			hud.lbl_grabs.text = ("무료 크레딧 %d회 (추가 %dG)" % [free_credits, _extra_credit_cost()]) if free_credits > 0 else ("추가 크레딧 %dG · 배치 가능" % _extra_credit_cost())
 	elif phase == "battle":
+		if pusher_nudge_cd > 0.0:
+			var prev_s := int(ceil(pusher_nudge_cd))
+			pusher_nudge_cd = maxf(0.0, pusher_nudge_cd - delta)
+			if int(ceil(pusher_nudge_cd)) != prev_s:
+				_refresh_hud()
 		battle_board.step_battle(delta, _get_synergy_counts(), speed_mult)
 		hud.lbl_timer.text = "%ds" % int(battle_board.battle_timer)
 		_dps_refresh_t -= delta
@@ -1952,7 +2007,7 @@ func _refresh_hud() -> void:
 	if battle_board != null and battle_board.has_method("sync_bench_balcony_units"):
 		battle_board.sync_bench_balcony_units(bench)
 	hud.refresh({
-		"wave": wave, "phase": phase, "shop_hp": shop_hp, "coins": coins,
+		"wave": wave, "phase": phase, "shop_hp": shop_hp, "coins": coins, "free_credits": free_credits, "extra_credit_cost": _extra_credit_cost(), "pusher_nudge_cd": pusher_nudge_cd,
 		"claw_lv": claw_lv, "torque": _get_claw_torque(),
 		"overtime": overtime_active, "tilt_locked": tilt_lock_timer > 0.0,
 		"bench": bench, "junk_bag": junk_bag,

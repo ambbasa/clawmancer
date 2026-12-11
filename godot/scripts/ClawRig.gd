@@ -3,6 +3,7 @@ extends Node3D
 
 signal prize_collected(spec: Dictionary)
 signal grab_attempt_finished(collected_any: bool)
+signal multi_grab_scored(count: int)
 signal caption_requested(msg: String)
 signal solenoid_clicked()
 signal vr2_dropped()
@@ -32,6 +33,7 @@ var _slack_timer := 0.0
 var _last_cable_dist := MIN_CABLE_LEN
 var _vr2_switched := false
 var collected_this_drop := false
+var _drop_collect_count := 0
 
 # Mod & upgrade configuration
 var claw_torque := 2.4
@@ -60,6 +62,7 @@ var trolley_box: MeshInstance3D
 var cable_segs: Array[MeshInstance3D] = []
 var laser_beam: MeshInstance3D
 var laser_dot: MeshInstance3D
+var drop_shadow_disc: MeshInstance3D
 var chute_led: MeshInstance3D
 var chute_led_mat: StandardMaterial3D
 var _chute_led_timer := 0.0
@@ -457,6 +460,20 @@ func _build_cabinet() -> void:
 	laser_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cabinet_visual.add_child(laser_beam)
 
+	# Experience Engine P0: Always-on soft floor Drop Shadow Reticle (Z-axis Variable Redundancy!)
+	drop_shadow_disc = MeshInstance3D.new()
+	var dsm := CylinderMesh.new()
+	dsm.top_radius = 0.28
+	dsm.bottom_radius = 0.28
+	dsm.height = 0.008
+	dsm.radial_segments = 24
+	drop_shadow_disc.mesh = dsm
+	var ds_mat := _make_std_mat(Color(0.10, 0.08, 0.06), 0.96, 0.0, 0.36)
+	drop_shadow_disc.material_override = ds_mat
+	drop_shadow_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	drop_shadow_disc.position = Vector3(0.0, 0.036, 0.0)
+	cabinet_visual.add_child(drop_shadow_disc)
+
 	laser_dot = MeshInstance3D.new()
 	var ldm := SphereMesh.new()
 	ldm.radius = 0.042
@@ -767,20 +784,24 @@ func request_drop_or_brake() -> bool:
 		_slack_timer = 0.0
 		_vr2_switched = false
 		collected_this_drop = false
+		_drop_collect_count = 0
 		trolley_vel = Vector3.ZERO
 		if claw_hub:
 			claw_hub.linear_velocity.y = minf(claw_hub.linear_velocity.y, -1.6)
 		return true
-	elif claw_state == "descending" and has_drop_brake and _descend_elapsed >= 0.14:
-		_enter_closing_state()
+	elif claw_state == "descending" and _descend_elapsed >= 0.14:
+		var q_bonus := has_drop_brake
+		if q_bonus and claw_hub:
+			claw_hub.linear_velocity *= 0.5
+		_enter_closing_state(1.18 if q_bonus else 1.0)
 		return true
 	return false
 
-func _enter_closing_state() -> void:
+func _enter_closing_state(torque_mult: float = 1.0) -> void:
 	claw_state = "closing"
 	state_timer = 0.36
 	_vr2_switched = false
-	_set_prongs_motor(true, claw_torque)
+	_set_prongs_motor(true, claw_torque * torque_mult)
 	solenoid_clicked.emit()
 
 func populate_bin(specs: Array[Dictionary], is_reroll: bool = false) -> void:
@@ -1194,6 +1215,7 @@ func _on_chute_body_entered(body: Node3D) -> void:
 		prize_boxes.erase(body)
 		body.queue_free()
 		collected_this_drop = true
+		_drop_collect_count += 1
 		_chute_led_timer = 0.50
 		chute_flashed.emit()
 		prize_collected.emit(spec)
@@ -1205,6 +1227,7 @@ func _on_left_chute_body_entered(body: Node3D) -> void:
 		prize_boxes.erase(body)
 		body.queue_free()
 		collected_this_drop = true
+		_drop_collect_count += 1
 		_chute_led_timer = 0.50
 		chute_flashed.emit()
 		var k := String(spec.get("kind", ""))
@@ -1387,6 +1410,8 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 			state_timer -= delta
 			if state_timer <= 0.0:
 				claw_state = "idle"
+				if _drop_collect_count >= 2:
+					multi_grab_scored.emit(_drop_collect_count)
 				grab_attempt_finished.emit(collected_this_drop)
 
 	if absf(cable_len - prev_cable) < 0.0005:
@@ -1419,6 +1444,14 @@ func _sync_cable_and_laser_visuals() -> void:
 			else:
 				cable_segs[i].visible = false
 
+		if drop_shadow_disc != null:
+			var show_ds := (claw_state == "idle" or claw_state == "descending")
+			drop_shadow_disc.visible = show_ds
+			if show_ds:
+				var h_ratio := clampf((claw_hub.position.y - 0.35) / 2.4, 0.0, 1.0)
+				var ds_sc := lerpf(0.56, 1.05, h_ratio)
+				drop_shadow_disc.position = Vector3(claw_hub.position.x, 0.036, claw_hub.position.z)
+				drop_shadow_disc.scale = Vector3(ds_sc, 1.0, ds_sc)
 		var show_laser := has_laser and (claw_state == "idle" or claw_state == "descending")
 		laser_beam.visible = show_laser
 		laser_dot.visible = show_laser
