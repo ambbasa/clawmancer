@@ -35,6 +35,9 @@ var _pusher_mesh: MeshInstance3D
 var _pusher_trim_mesh: MeshInstance3D
 var _trough_glow_mat: StandardMaterial3D
 var _trough_flash_t: float = 0.0
+var _confetti_nodes: Array[Dictionary] = []
+var _confetti_mat_gold: StandardMaterial3D
+var _confetti_mat_cream: StandardMaterial3D
 var _items_root: Node3D
 var _active_items: Array[Dictionary] = []
 
@@ -77,7 +80,7 @@ func _make_orb_mat(tex_name: String, _vivid_tint: Color, emit_power: float = 0.2
 	m.albedo_texture = tex
 	m.albedo_color = Color.WHITE
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.roughness = 0.88
+	m.roughness = 0.92
 	m.metallic = 0.0
 	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
@@ -122,14 +125,14 @@ func _init_materials() -> void:
 	chest_m.emission_enabled = true
 	chest_m.emission_texture = chest_tex
 	chest_m.emission = Color.WHITE
-	chest_m.emission_energy_multiplier = 0.16
+	chest_m.emission_energy_multiplier = 0.08
 	_mat_chest = chest_m
 	_mat_brass_card = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _current_leak, Color.WHITE)
 
-	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#ff5c38"), 0.22)
-	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#ffe03d"), 0.22)
-	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#4cd8ff"), 0.22)
-	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#52e06e"), 0.22)
+	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#d96548"), 0.08)
+	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#d9be4c"), 0.08)
+	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#5ea9c4"), 0.08)
+	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#64b074"), 0.08)
 
 	var coin_tex := PapercraftStructures.get_pc_tex("coin_brass_paper.png")
 	var coin_m := StandardMaterial3D.new()
@@ -144,7 +147,7 @@ func _init_materials() -> void:
 	coin_m.emission_enabled = true
 	coin_m.emission_texture = coin_tex
 	coin_m.emission = Color.WHITE
-	coin_m.emission_energy_multiplier = 0.22
+	coin_m.emission_energy_multiplier = 0.12
 	_mat_token = coin_m
 
 	var rim_m := StandardMaterial3D.new()
@@ -195,24 +198,78 @@ func _build_frame() -> void:
 	frame.name = "PapercraftPusherFrame"
 	add_child(frame)
 
+	# Approved Option 2: 3D Sandstone Arch Treasure Hopper lined with crimson & die-cut brass diamond lattice
+	var grate_tex := PapercraftStructures.get_pc_tex("hopper_grate_paper.png")
 	_trough_glow_mat = StandardMaterial3D.new()
-	_trough_glow_mat.albedo_color = Color("#c8a978")
+	_trough_glow_mat.albedo_texture = grate_tex
+	_trough_glow_mat.albedo_color = Color("#fff6e8")
+	_trough_glow_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_trough_glow_mat.roughness = 0.94
+	_trough_glow_mat.metallic = 0.0
+	_trough_glow_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 	_trough_glow_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	_trough_glow_mat.emission_enabled = true
-	_trough_glow_mat.emission = Color("#d9a44e")
-	_trough_glow_mat.emission_energy_multiplier = 0.18
+	_trough_glow_mat.emission_texture = grate_tex
+	_trough_glow_mat.emission = Color("#e3a849")
+	_trough_glow_mat.emission_energy_multiplier = 0.12
+
+	var wall_paper_tex := PapercraftStructures.get_pc_tex("castle_wall_paper.png")
+	var m_hopper_stone := StandardMaterial3D.new()
+	m_hopper_stone.albedo_texture = wall_paper_tex
+	m_hopper_stone.albedo_color = Color("#f0e4ce")
+	m_hopper_stone.roughness = 0.94
+	m_hopper_stone.metallic = 0.0
+	m_hopper_stone.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m_hopper_stone.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m_hopper_stone.uv1_triplanar = true
+	m_hopper_stone.uv1_scale = Vector3(0.55, 0.55, 0.55)
+
+	var m_hopper_trim := StandardMaterial3D.new()
+	m_hopper_trim.albedo_texture = wall_paper_tex
+	m_hopper_trim.albedo_color = Color("#d8c6a8")
+	m_hopper_trim.roughness = 0.95
+	m_hopper_trim.metallic = 0.0
+	m_hopper_trim.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m_hopper_trim.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m_hopper_trim.uv1_triplanar = true
+	m_hopper_trim.uv1_scale = Vector3(0.62, 0.62, 0.62)
+
+	_confetti_mat_gold = StandardMaterial3D.new()
+	_confetti_mat_gold.albedo_color = Color("#e8b948")
+	_confetti_mat_gold.roughness = 0.88
+	_confetti_mat_gold.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_confetti_mat_gold.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_confetti_mat_cream = StandardMaterial3D.new()
+	_confetti_mat_cream.albedo_color = Color("#f7ecd2")
+	_confetti_mat_cream.roughness = 0.90
+	_confetti_mat_cream.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_confetti_mat_cream.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	# Main gently tilted printed cardstock deck (ends at z = DROP_Z so items tumble over the cliff!)
 	var shelf_d: float = 2.22
 	var shelf_cz: float = DROP_Z - shelf_d * 0.5
 	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.18, shelf_d), Vector3(0.0, FLOOR_Y - 0.09, shelf_cz), _mat_deck, Vector3(1.1, 0.0, 0.0), true)
+	# Crisp sandstone bevel sill along the front cliff edge so the drop reads like a sculpted masonry lip
+	_add_static_card(frame, Vector3(DECK_W - 0.14, 0.055, 0.08), Vector3(0.0, FLOOR_Y - 0.03, DROP_Z + 0.01), m_hopper_trim, Vector3.ZERO, false)
 
-	# Warm golden paper drop-off trough at the front (+Z)
-	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.12, 0.56), Vector3(0.0, 0.08, DROP_Z + 0.24), _trough_glow_mat, Vector3.ZERO, false)
-	# Front kraft outer lip with brass paper trim
-	_add_static_card(frame, Vector3(DECK_W + 0.14, 0.34, 0.16), Vector3(0.0, 0.17, DECK_D * 0.5 + 0.04), _mat_wall, Vector3.ZERO, false)
-	_add_static_card(frame, Vector3(DECK_W + 0.08, 0.055, 0.07), Vector3(0.0, 0.35, DECK_D * 0.5 + 0.02), _mat_brass_card, Vector3.ZERO, false)
+	# Recessed crimson-carpet & die-cut brass diamond lattice hopper bed
+	_add_static_card(frame, Vector3(DECK_W - 0.18, 0.10, 0.52), Vector3(0.0, 0.09, DROP_Z + 0.26), _trough_glow_mat, Vector3.ZERO, false)
+
+	# Sandstone Arch Treasure Hopper front parapet wall, corner arch piers, and keystone merlons
+	var front_z: float = DECK_D * 0.5 + 0.08
+	_add_static_card(frame, Vector3(DECK_W + 0.16, 0.30, 0.18), Vector3(0.0, 0.15, front_z), m_hopper_stone, Vector3.ZERO, false)
+	_add_static_card(frame, Vector3(DECK_W + 0.20, 0.055, 0.22), Vector3(0.0, 0.31, front_z), m_hopper_trim, Vector3.ZERO, false)
+	# Left & Right sandstone arch piers framing the hopper entrance
+	for sx_h: float in [-1.0, 1.0]:
+		var hx: float = sx_h * (DECK_W * 0.5 - 0.02)
+		_add_static_card(frame, Vector3(0.24, 0.50, 0.26), Vector3(hx, 0.25, front_z), m_hopper_stone, Vector3.ZERO, false)
+		_add_static_card(frame, Vector3(0.28, 0.06, 0.30), Vector3(hx, 0.52, front_z), m_hopper_trim, Vector3.ZERO, false)
+		# Small stepped arch shoulder blocks curving inward from each pier
+		_add_static_card(frame, Vector3(0.22, 0.12, 0.20), Vector3(hx - sx_h * 0.16, 0.38, front_z), m_hopper_stone, Vector3.ZERO, false)
+	# Center brass keystone plaque & flanked mini sandstone battlements along front hopper rim
+	_add_static_card(frame, Vector3(0.26, 0.10, 0.20), Vector3(0.0, 0.36, front_z), _mat_brass_card, Vector3.ZERO, false)
+	for mx_h: float in [-0.62, 0.62]:
+		_add_static_card(frame, Vector3(0.22, 0.09, 0.18), Vector3(mx_h, 0.36, front_z), m_hopper_stone, Vector3.ZERO, false)
 
 	# Seamless upper rear deck extension bridging PusherRig flush against ClawRig's front pedestal (world z = -0.46, zero gap!)
 	var ext_d: float = 1.12
@@ -490,8 +547,30 @@ func _physics_process(delta: float) -> void:
 	_pusher_body.position = Vector3(0.0, FLOOR_Y + SHELF_H * 0.5 + 0.02, SHELF_BASE_Z + phase_01 * stroke + nudge_extra)
 
 	if _trough_flash_t > 0.0:
-		_trough_flash_t = maxf(0.0, _trough_flash_t - delta * 2.8)
-		_trough_glow_mat.emission_energy_multiplier = 0.75 + _trough_flash_t * 2.4
+		_trough_flash_t = maxf(0.0, _trough_flash_t - delta * 2.6)
+		_trough_glow_mat.emission_energy_multiplier = 0.12 + _trough_flash_t * 0.95
+	else:
+		_trough_glow_mat.emission_energy_multiplier = 0.12
+
+	for ci in range(_confetti_nodes.size() - 1, -1, -1):
+		var c: Dictionary = _confetti_nodes[ci]
+		var mn: MeshInstance3D = c["node"]
+		if not is_instance_valid(mn):
+			_confetti_nodes.remove_at(ci)
+			continue
+		c["t"] = float(c["t"]) + delta
+		var dur: float = float(c["dur"])
+		if float(c["t"]) >= dur:
+			mn.queue_free()
+			_confetti_nodes.remove_at(ci)
+			continue
+		var vel: Vector3 = c["vel"]
+		vel.y -= 5.2 * delta
+		c["vel"] = vel
+		mn.position += vel * delta
+		mn.rotation += Vector3(6.5, 9.0, 5.0) * delta
+		var s: float = clampf(1.0 - (float(c["t"]) / dur), 0.05, 1.0)
+		mn.scale = Vector3.ONE * s
 
 	for i in range(_active_items.size() - 1, -1, -1):
 		var it: Dictionary = _active_items[i]
@@ -508,9 +587,31 @@ func _physics_process(delta: float) -> void:
 			_active_items.remove_at(i)
 			if kind != "coin_weight":
 				_trough_flash_t = 1.0
+				_spawn_hopper_confetti(Vector3(clampf(p.x, -0.92, 0.92), 0.24, DROP_Z + 0.24), 8)
 				item_dropped.emit(kind, wpos)
 			else:
-				_trough_flash_t = 0.35
+				_trough_flash_t = 0.45
+				_spawn_hopper_confetti(Vector3(clampf(p.x, -0.92, 0.92), 0.22, DROP_Z + 0.24), 4)
 		elif absf(p.x) > DECK_W * 0.56:
 			rb.queue_free()
 			_active_items.remove_at(i)
+
+func _spawn_hopper_confetti(local_pos: Vector3, count: int) -> void:
+	if _confetti_nodes.size() > 28:
+		return
+	for i in range(count):
+		var mi := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.075, 0.055)
+		mi.mesh = qm
+		mi.material_override = _confetti_mat_gold if (i % 2 == 0) else _confetti_mat_cream
+		mi.position = local_pos + Vector3(randf_range(-0.14, 0.14), randf_range(0.0, 0.06), randf_range(-0.08, 0.08))
+		mi.rotation = Vector3(randf_range(0.0, TAU), randf_range(0.0, TAU), randf_range(0.0, TAU))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		_confetti_nodes.append({
+			"node": mi,
+			"vel": Vector3(randf_range(-0.85, 0.85), randf_range(1.65, 2.55), randf_range(-0.45, 0.65)),
+			"t": 0.0,
+			"dur": randf_range(0.45, 0.72),
+		})

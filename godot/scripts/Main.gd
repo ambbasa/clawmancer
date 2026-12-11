@@ -149,10 +149,14 @@ func _setup_world() -> void:
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color("#cfc3ab")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#f4f2ee")
-	e.ambient_light_energy = 0.22
+	e.ambient_light_color = Color("#f3ebdc")
+	e.ambient_light_energy = 0.24
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.70
+	e.tonemap_exposure = 0.74
+	e.adjustment_enabled = true
+	e.adjustment_brightness = 1.01
+	e.adjustment_contrast = 1.04
+	e.adjustment_saturation = 0.94
 	e.fog_enabled = false
 	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	e.fog_light_color = Color("#cfc3ab")

@@ -381,18 +381,74 @@ func _setup_wave_terrain(wave_num: int) -> void:
 		elif kind == "barricade":
 			var hx: float = float(feat["hx"])
 			var hz: float = float(feat["hz"])
-			var bar := PapercraftStructures.build_uv_crate(Vector3(hx * 2.0, 0.56, hz * 2.0), "card_container_orange.png", _current_leak)
-			root.add_child(bar)
+			var bw: float = hx * 2.0
+			var bd: float = hz * 2.0
+			# Grounded contact shadow so barricade sits firmly on the parchment board
+			var bsh := PapercraftStructures.make_soft_contact_shadow(maxf(bw, bd) * 0.68)
+			bsh.position.y = 0.006
+			root.add_child(bsh)
 
-			var lbl := Label3D.new()
-			lbl.text = "바리케이드"
-			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			lbl.shaded = false; lbl.font_size = 20; lbl.outline_size = 5
-			lbl.outline_modulate = Color("#241913"); lbl.modulate = Color("#f6efe2")
-			lbl.pixel_size = 0.008
-			if _pixel_font != null: lbl.font = _pixel_font
-			lbl.position = Vector3(0.0, 0.72, 0.0)
-			root.add_child(lbl)
+			var wall_tex := PapercraftStructures.get_pc_tex("castle_wall_paper.png")
+			var m_bstone := StandardMaterial3D.new()
+			m_bstone.albedo_texture = wall_tex
+			m_bstone.albedo_color = Color("#eee0c6")
+			m_bstone.roughness = 0.94
+			m_bstone.metallic = 0.0
+			m_bstone.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+			m_bstone.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+			m_bstone.uv1_triplanar = true
+			m_bstone.uv1_scale = Vector3(0.55, 0.55, 0.55)
+
+			var m_btrim := StandardMaterial3D.new()
+			m_btrim.albedo_texture = wall_tex
+			m_btrim.albedo_color = Color("#d5c2a2")
+			m_btrim.roughness = 0.95
+			m_btrim.metallic = 0.0
+			m_btrim.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+			m_btrim.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+			m_btrim.uv1_triplanar = true
+			m_btrim.uv1_scale = Vector3(0.60, 0.60, 0.60)
+
+			var m_bkraft := StandardMaterial3D.new()
+			m_bkraft.albedo_texture = load("res://assets/claw/box_side_kraft.png") as Texture2D
+			m_bkraft.albedo_color = Color("#e8d6b8")
+			m_bkraft.roughness = 0.93
+			m_bkraft.metallic = 0.0
+			m_bkraft.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+			m_bkraft.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+			# Stepped sandstone masonry parapet wall
+			var base_m := MeshInstance3D.new()
+			base_m.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(bw, 0.42, bd))
+			base_m.material_override = m_bstone
+			base_m.position = Vector3(0.0, 0.21, 0.0)
+			root.add_child(base_m)
+
+			# Coping ledge + 3 miniature crenellated merlons along its longer axis
+			var ledge_m := MeshInstance3D.new()
+			ledge_m.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(bw + 0.06, 0.07, bd + 0.06))
+			ledge_m.material_override = m_btrim
+			ledge_m.position = Vector3(0.0, 0.45, 0.0)
+			root.add_child(ledge_m)
+
+			for mi_idx in range(-1, 2):
+				var merl := MeshInstance3D.new()
+				if bd >= bw:
+					merl.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(bw * 0.82, 0.14, bd * 0.24))
+					merl.position = Vector3(0.0, 0.55, float(mi_idx) * (bd * 0.34))
+				else:
+					merl.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(bw * 0.24, 0.14, bd * 0.82))
+					merl.position = Vector3(float(mi_idx) * (bw * 0.34), 0.55, 0.0)
+				merl.material_override = m_bstone
+				root.add_child(merl)
+
+			# Angled kraft timber reinforcement buttress beam on front/back
+			var brace := MeshInstance3D.new()
+			brace.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(bw * 0.26, 0.34, bd * 0.86))
+			brace.material_override = m_bkraft
+			brace.position = Vector3(bw * 0.48, 0.17, 0.0)
+			brace.rotation_degrees = Vector3(0.0, 0.0, -14.0)
+			root.add_child(brace)
 
 		terrain_root.add_child(root)
 		terrain_features.append(feat)

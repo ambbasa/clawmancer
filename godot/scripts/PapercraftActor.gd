@@ -78,31 +78,27 @@ static func build_actor(_tex: Texture2D, scale_val: float, star_tier: int, unit_
 	sh.position.y = 0.008
 	root.add_child(sh)
 
-	# 2-Star Teal / 3-Star Gold Foil Matte Cardstock Base Rosette (zero neon emission)
-	if star_tier >= 2:
-		var base_tab := MeshInstance3D.new()
-		var bm := CylinderMesh.new()
-		bm.top_radius = 0.34 if star_tier >= 3 else 0.30
-		bm.bottom_radius = bm.top_radius + 0.02
-		bm.height = 0.014
-		bm.radial_segments = 8
-		base_tab.mesh = bm
-		var tab_tex := PapercraftStructures.get_net_tex("prop_gold_foil.png") if star_tier >= 3 else PixelHeroArt.get_washi_paper_texture(Color("#5c928f"))
-		base_tab.material_override = PapercraftBuilder.make_ground_shader_mat(tab_tex, Vector2.ONE, leak)
-		base_tab.position.y = 0.012
-		root.add_child(base_tab)
-
-	if fold_ratio >= 0.80 and star_tier < 3:
-		var ready_tab := MeshInstance3D.new()
-		var rbm := CylinderMesh.new()
-		rbm.top_radius = 0.37
-		rbm.bottom_radius = 0.39
-		rbm.height = 0.010
-		rbm.radial_segments = 12
-		ready_tab.mesh = rbm
-		ready_tab.material_override = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_net_tex("prop_gold_foil.png"), Vector2.ONE, leak)
-		ready_tab.position.y = 0.009
-		root.add_child(ready_tab)
+	# Subtle thin matte paper-brass / sage-teal ring collar (replaces loud yellow solid disc)
+	if star_tier >= 2 or (fold_ratio >= 0.80 and star_tier < 3):
+		var ring_m := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		var rad := 0.33 if star_tier >= 3 else (0.30 if star_tier == 2 else 0.29)
+		tm.inner_radius = rad - 0.032
+		tm.outer_radius = rad
+		tm.rings = 16
+		tm.ring_segments = 6
+		ring_m.mesh = tm
+		var rmat := StandardMaterial3D.new()
+		rmat.albedo_color = Color("#c89f52") if (star_tier >= 3 or fold_ratio >= 0.80) else Color("#5e8a84")
+		rmat.roughness = 0.92
+		rmat.metallic = 0.0
+		rmat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+		rmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		ring_m.material_override = rmat
+		ring_m.position.y = 0.010
+		ring_m.scale = Vector3(1.0, 0.35, 1.0)
+		ring_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(ring_m)
 
 	var hinge := Node3D.new()
 	hinge.name = "Hinge"

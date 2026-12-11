@@ -9,6 +9,22 @@ var _paper_mats: Array[ShaderMaterial] = []
 var _current_leak: Color = Color("#7a7066")
 var _chapter_root: Node3D
 var current_chapter: int = 1
+var _torch_flames: Array[Node3D] = []
+var _torch_t: float = 0.0
+
+func _process(delta: float) -> void:
+	if _torch_flames.is_empty():
+		return
+	_torch_t += delta
+	for i in range(_torch_flames.size()):
+		var fl: Node3D = _torch_flames[i]
+		if not is_instance_valid(fl):
+			continue
+		var ph: float = _torch_t * 3.2 + float(i) * 1.37
+		var sy: float = 1.0 + sin(ph) * 0.065 + sin(ph * 2.1) * 0.03
+		var sxz: float = 1.0 - (sy - 1.0) * 0.45
+		fl.scale = Vector3(sxz, sy, sxz)
+		fl.rotation.z = sin(ph * 0.85) * 0.045
 
 func _ready() -> void:
 	_build_fortress_diorama()
@@ -78,47 +94,76 @@ func _get_lantern_cutout_mat() -> StandardMaterial3D:
 	_lantern_cutout_mat = m
 	return m
 
-var _lantern_pane_mat: StandardMaterial3D = null
-var _lantern_iron_mat: StandardMaterial3D = null
-var _lantern_brass_mat: StandardMaterial3D = null
+var _torch_stone_mat: StandardMaterial3D = null
+var _torch_brass_mat: StandardMaterial3D = null
+var _torch_wood_mat: StandardMaterial3D = null
+var _torch_flame_outer_mat: StandardMaterial3D = null
+var _torch_flame_mid_mat: StandardMaterial3D = null
+var _torch_flame_core_mat: StandardMaterial3D = null
 
-func _ensure_lantern_mats() -> void:
-	if _lantern_pane_mat != null:
+func _ensure_torch_mats() -> void:
+	if _torch_stone_mat != null:
 		return
-	var ptex := PapercraftStructures.get_pc_tex("lantern_pane_paper.png")
-	_lantern_pane_mat = StandardMaterial3D.new()
-	_lantern_pane_mat.albedo_texture = ptex
-	_lantern_pane_mat.albedo_color = Color("#fff2d2")
-	_lantern_pane_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	_lantern_pane_mat.roughness = 0.88
-	_lantern_pane_mat.metallic = 0.0
-	_lantern_pane_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	_lantern_pane_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	_lantern_pane_mat.emission_enabled = true
-	_lantern_pane_mat.emission_texture = ptex
-	_lantern_pane_mat.emission = Color("#ffb84d")
-	_lantern_pane_mat.emission_energy_multiplier = 0.95
+	var wall_tex := PapercraftStructures.get_pc_tex("castle_wall_paper.png")
+	_torch_stone_mat = StandardMaterial3D.new()
+	_torch_stone_mat.albedo_texture = wall_tex
+	_torch_stone_mat.albedo_color = Color("#e8d9be")
+	_torch_stone_mat.roughness = 0.94
+	_torch_stone_mat.metallic = 0.0
+	_torch_stone_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	_torch_stone_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_torch_stone_mat.uv1_triplanar = true
+	_torch_stone_mat.uv1_scale = Vector3(0.55, 0.55, 0.55)
 
-	_lantern_iron_mat = StandardMaterial3D.new()
-	_lantern_iron_mat.albedo_color = Color("#342e2a")
-	_lantern_iron_mat.roughness = 0.90
-	_lantern_iron_mat.metallic = 0.0
-	_lantern_iron_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	_lantern_iron_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_torch_brass_mat = StandardMaterial3D.new()
+	_torch_brass_mat.albedo_color = Color("#cfa24a")
+	_torch_brass_mat.roughness = 0.86
+	_torch_brass_mat.metallic = 0.0
+	_torch_brass_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	_torch_brass_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 
-	_lantern_brass_mat = StandardMaterial3D.new()
-	_lantern_brass_mat.albedo_color = Color("#cfa24a")
-	_lantern_brass_mat.roughness = 0.84
-	_lantern_brass_mat.metallic = 0.0
-	_lantern_brass_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	_lantern_brass_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_torch_wood_mat = StandardMaterial3D.new()
+	_torch_wood_mat.albedo_color = Color("#7d5636")
+	_torch_wood_mat.roughness = 0.92
+	_torch_wood_mat.metallic = 0.0
+	_torch_wood_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	_torch_wood_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+	_torch_flame_outer_mat = StandardMaterial3D.new()
+	_torch_flame_outer_mat.albedo_color = Color("#e37b2b")
+	_torch_flame_outer_mat.roughness = 0.88
+	_torch_flame_outer_mat.metallic = 0.0
+	_torch_flame_outer_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	_torch_flame_outer_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_torch_flame_outer_mat.emission_enabled = true
+	_torch_flame_outer_mat.emission = Color("#e87c24")
+	_torch_flame_outer_mat.emission_energy_multiplier = 0.55
+
+	_torch_flame_mid_mat = StandardMaterial3D.new()
+	_torch_flame_mid_mat.albedo_color = Color("#f4ae3f")
+	_torch_flame_mid_mat.roughness = 0.86
+	_torch_flame_mid_mat.metallic = 0.0
+	_torch_flame_mid_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	_torch_flame_mid_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_torch_flame_mid_mat.emission_enabled = true
+	_torch_flame_mid_mat.emission = Color("#f5a938")
+	_torch_flame_mid_mat.emission_energy_multiplier = 0.72
+
+	_torch_flame_core_mat = StandardMaterial3D.new()
+	_torch_flame_core_mat.albedo_color = Color("#fff1c6")
+	_torch_flame_core_mat.roughness = 0.84
+	_torch_flame_core_mat.metallic = 0.0
+	_torch_flame_core_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	_torch_flame_core_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_torch_flame_core_mat.emission_enabled = true
+	_torch_flame_core_mat.emission = Color("#ffe39e")
+	_torch_flame_core_mat.emission_energy_multiplier = 0.85
 
 func _add_sconce(parent: Node3D, pos: Vector3, facing_offset: Vector3, _m_iron: Material, _m_glow: Material) -> void:
-	# High-craft 3D @papercraft medieval wrought-iron & backlit amber washi wall lantern (zero cutout fringe!)
-	_ensure_lantern_mats()
+	# Approved Option 3: Sculpted Sandstone Corbel + Brass Ring + Kraft Handle + 3-Layer Faceted Origami Paper Flame
+	_ensure_torch_mats()
 	var sconce := Node3D.new()
 	sconce.position = pos
-	# Orient local +Z outward along facing_offset
 	if facing_offset.x > 0.5:
 		sconce.rotation.y = PI * 0.5
 	elif facing_offset.x < -0.5:
@@ -127,42 +172,80 @@ func _add_sconce(parent: Node3D, pos: Vector3, facing_offset: Vector3, _m_iron: 
 		sconce.rotation.y = PI
 	parent.add_child(sconce)
 
-	# 1) Wall mounting backplate & decorative curved scroll arm
-	_add_box(sconce, Vector3(0.16, 0.44, 0.05), Vector3(0.0, 0.14, 0.03), _lantern_iron_mat, Vector3.ZERO, false)
-	_add_box(sconce, Vector3(0.06, 0.06, 0.34), Vector3(0.0, 0.30, 0.19), _lantern_iron_mat, Vector3.ZERO, true)
-	_add_box(sconce, Vector3(0.05, 0.24, 0.05), Vector3(0.0, 0.18, 0.14), _lantern_iron_mat, Vector3(deg_to_rad(36.0), 0.0, 0.0), false)
-	# Brass hanging loop
-	_add_box(sconce, Vector3(0.07, 0.09, 0.07), Vector3(0.0, 0.24, 0.32), _lantern_brass_mat, Vector3.ZERO, false)
+	# 1) Stepped Sandstone Wall Corbel (blends seamlessly into castle_wall_paper.png!)
+	_add_box(sconce, Vector3(0.24, 0.34, 0.11), Vector3(0.0, -0.06, 0.055), _torch_stone_mat, Vector3.ZERO, true)
+	_add_box(sconce, Vector3(0.28, 0.11, 0.17), Vector3(0.0, 0.08, 0.085), _torch_stone_mat, Vector3.ZERO, true)
+	_add_box(sconce, Vector3(0.18, 0.12, 0.09), Vector3(0.0, -0.25, 0.045), _torch_stone_mat, Vector3.ZERO, false)
 
-	# 2) 3D Lantern Cage Body (larger ~0.34 x 0.40 x 0.34 so it reads richly from wide camera!)
-	var lz := 0.32
-	var body := MeshInstance3D.new()
-	body.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.32, 0.38, 0.32))
-	body.material_override = _lantern_pane_mat
-	body.position = Vector3(0.0, -0.02, lz)
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	sconce.add_child(body)
+	# 2) Tilted Kraft Wood Torch Handle + Matte Brass Paper Collar Rings
+	var holder := Node3D.new()
+	holder.position = Vector3(0.0, 0.04, 0.19)
+	holder.rotation.x = deg_to_rad(18.0)
+	sconce.add_child(holder)
 
-	# 4 Dark-iron corner ribs & brass top/bottom collar frames
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			_add_box(sconce, Vector3(0.036, 0.40, 0.036), Vector3(sx * 0.16, -0.02, lz + sz * 0.16), _lantern_iron_mat, Vector3.ZERO, false)
-	_add_box(sconce, Vector3(0.38, 0.045, 0.38), Vector3(0.0, 0.18, lz), _lantern_iron_mat, Vector3.ZERO, true)
-	_add_box(sconce, Vector3(0.36, 0.045, 0.36), Vector3(0.0, -0.22, lz), _lantern_iron_mat, Vector3.ZERO, false)
-	# Stepped origami pyramid roof cap & brass spire finial
-	var roof := MeshInstance3D.new()
-	var rcm := CylinderMesh.new()
-	rcm.top_radius = 0.04
-	rcm.bottom_radius = 0.26
-	rcm.height = 0.16
-	rcm.radial_segments = 4
-	roof.mesh = rcm
-	roof.material_override = _lantern_iron_mat
-	roof.position = Vector3(0.0, 0.27, lz)
-	roof.rotation.y = PI * 0.25
-	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	sconce.add_child(roof)
-	_add_box(sconce, Vector3(0.07, 0.08, 0.07), Vector3(0.0, -0.27, lz), _lantern_brass_mat, Vector3.ZERO, false)
+	var handle := MeshInstance3D.new()
+	var hcm := CylinderMesh.new()
+	hcm.top_radius = 0.065
+	hcm.bottom_radius = 0.036
+	hcm.height = 0.44
+	hcm.radial_segments = 6
+	handle.mesh = hcm
+	handle.material_override = _torch_wood_mat
+	handle.position = Vector3(0.0, 0.02, 0.0)
+	handle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	holder.add_child(handle)
+
+	# Upper & lower brass paper clamp rings
+	for ry: float in [0.19, -0.04]:
+		var ring := MeshInstance3D.new()
+		var rcm := CylinderMesh.new()
+		rcm.top_radius = 0.082 if ry > 0.0 else 0.062
+		rcm.bottom_radius = 0.076 if ry > 0.0 else 0.056
+		rcm.height = 0.052
+		rcm.radial_segments = 6
+		ring.mesh = rcm
+		ring.material_override = _torch_brass_mat
+		ring.position = Vector3(0.0, ry, 0.0)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(ring)
+
+	# 3) 3-Layer Faceted Origami Paper Flame (outer amber, mid tangerine, inner cream)
+	var flame_root := Node3D.new()
+	flame_root.position = Vector3(0.0, 0.23, 0.0)
+	holder.add_child(flame_root)
+	_torch_flames.append(flame_root)
+
+	var layers := [
+		[0.105, 0.28, 0.13, 0.0, _torch_flame_outer_mat],
+		[0.078, 0.22, 0.11, PI * 0.25, _torch_flame_mid_mat],
+		[0.048, 0.14, 0.08, 0.0, _torch_flame_core_mat],
+	]
+	for ly in layers:
+		var fm := MeshInstance3D.new()
+		var fcm := CylinderMesh.new()
+		fcm.top_radius = 0.004
+		fcm.bottom_radius = float(ly[0])
+		fcm.height = float(ly[1])
+		fcm.radial_segments = 4
+		fm.mesh = fcm
+		fm.material_override = ly[4]
+		fm.position = Vector3(0.0, float(ly[2]), 0.0)
+		fm.rotation.y = float(ly[3])
+		fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flame_root.add_child(fm)
+
+	# Small origami flame base fold (inverted 4-sided cup sitting in the brass collar)
+	var fbase := MeshInstance3D.new()
+	var fbcm := CylinderMesh.new()
+	fbcm.top_radius = 0.102
+	fbcm.bottom_radius = 0.055
+	fbcm.height = 0.07
+	fbcm.radial_segments = 4
+	fbase.mesh = fbcm
+	fbase.material_override = _torch_flame_outer_mat
+	fbase.position = Vector3(0.0, 0.025, 0.0)
+	fbase.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame_root.add_child(fbase)
 
 func _build_fortress_diorama() -> void:
 	var root := Node3D.new()
@@ -249,8 +332,9 @@ func _build_fortress_diorama() -> void:
 		for ox: float in [-0.40, 0.40]:
 			_add_box(root, Vector3(0.11, 0.34, 0.08), Vector3(mid_x + ox, floor_y + 2.35, z_min + wall_t * 0.5 + 0.02), m_slit, Vector3.ZERO, false)
 			_add_box(root, Vector3(0.11, 0.30, 0.08), Vector3(mid_x + ox, floor_y + 1.15, z_min + wall_t * 0.5 + 0.02), m_slit, Vector3.ZERO, false)
-		# Warm wall lantern sconce centered in every bay
-		_add_sconce(root, Vector3(mid_x, floor_y + 1.72, z_min + wall_t * 0.5 + 0.04), Vector3(0.0, 0.0, 1.0), m_iron, m_glow)
+		# Origami flame wall torch centered in every battlefield bay (skip x < 0.0 behind Claw Machine glass!)
+		if mid_x > 0.2:
+			_add_sconce(root, Vector3(mid_x, floor_y + 1.76, z_min + wall_t * 0.5 + 0.02), Vector3(0.0, 0.0, 1.0), m_iron, m_glow)
 
 	# 2. WEST (LEFT) OUTER CASTLE WALL — full tall height running all the way forward beside ClawRig
 	_add_box(root, Vector3(wall_t, wall_h, d_tot), Vector3(x_min, floor_y + wall_h * 0.5, cz), m_brick)
@@ -263,8 +347,8 @@ func _build_fortress_diorama() -> void:
 		_add_box(root, Vector3(wall_t + 0.04, 0.28, 0.34), Vector3(x_min, floor_y + wall_h + 0.22, mz), m_brick)
 	for wz: float in [-1.85, 0.0, 1.85]:
 		_add_box(root, Vector3(0.20, wall_h - 0.12, 0.34), Vector3(x_min + wall_t * 0.5 + 0.06, floor_y + (wall_h - 0.12) * 0.5, wz), m_brick_trim)
-	for wz_l: float in [-2.55, 2.55]:
-		_add_sconce(root, Vector3(x_min + wall_t * 0.5 + 0.04, floor_y + 1.75, wz_l), Vector3(1.0, 0.0, 0.0), m_iron, m_glow)
+	# Single clean origami flame torch on West wall beside Pusher (skip behind Claw Machine glass)
+	_add_sconce(root, Vector3(x_min + wall_t * 0.5 + 0.02, floor_y + 1.85, 1.25), Vector3(1.0, 0.0, 0.0), m_iron, m_glow)
 
 	# 3. EAST (RIGHT) OUTER CASTLE WALL — full tall height + Grand Arched Stone Fortress Gatehouse
 	_add_box(root, Vector3(wall_t, wall_h, d_tot), Vector3(x_max, floor_y + wall_h * 0.5, cz), m_brick)
@@ -324,9 +408,10 @@ func _build_fortress_diorama() -> void:
 		# Arrow-slit windows & glowing lantern sconce on the inward-facing wall
 		_add_box(tnode, Vector3(0.12, 0.38, 0.08), Vector3(0.0, th - 0.65, inward.y * 0.59), m_slit, Vector3.ZERO, false)
 		_add_box(tnode, Vector3(0.08, 0.38, 0.12), Vector3(inward.x * 0.59, th - 0.65, 0.0), m_slit, Vector3.ZERO, false)
-		_add_sconce(tnode, Vector3(inward.x * 0.60, th - 1.35, 0.0), Vector3(inward.x, 0.0, 0.0), m_iron, m_glow)
-		if cpos.y < 0.0:
-			_add_sconce(tnode, Vector3(0.0, th - 1.35, inward.y * 0.60), Vector3(0.0, 0.0, inward.y), m_iron, m_glow)
+		if cpos.x > 0.0:
+			_add_sconce(tnode, Vector3(inward.x * 0.59, th - 1.38, 0.0), Vector3(inward.x, 0.0, 0.0), m_iron, m_glow)
+			if cpos.y < 0.0:
+				_add_sconce(tnode, Vector3(0.0, th - 1.38, inward.y * 0.59), Vector3(0.0, 0.0, inward.y), m_iron, m_glow)
 
 	# Warm walnut kraft workbench tabletop extending beneath the entire diorama (eliminates empty corner void)
 	var m_table := StandardMaterial3D.new()
@@ -362,6 +447,161 @@ func _build_fortress_diorama() -> void:
 	# Solid Sandstone Front Curb Lip along the bottom front edge of the battle mat (closes dark strip cleanly)
 	_add_box(root, Vector3(10.56, 0.24, 0.26), Vector3(5.72, floor_y + 0.12, 3.68), m_brick)
 	_add_box(root, Vector3(10.62, 0.06, 0.30), Vector3(5.72, floor_y + 0.25, 3.68), m_brick_trim)
+
+	# --- @papercraft Grounded Contact-Darkening Strips (every wall & bench visibly touches the parchment ground) ---
+	var m_contact := StandardMaterial3D.new()
+	m_contact.albedo_color = Color(0.24, 0.16, 0.10, 0.24)
+	m_contact.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m_contact.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m_contact.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var contact_y: float = floor_y + 0.044
+	# North wall base contact strip along battle mat
+	_add_box(root, Vector3(10.20, 0.004, 0.24), Vector3(5.70, contact_y, z_min + wall_t * 0.5 + 0.18), m_contact, Vector3.ZERO, false)
+	# Unit bench East edge contact strip
+	_add_box(root, Vector3(0.24, 0.004, 6.76), Vector3(0.68, contact_y, 0.0), m_contact, Vector3.ZERO, false)
+	# East wall base contact strip
+	_add_box(root, Vector3(0.24, 0.004, 6.76), Vector3(x_max - wall_t * 0.5 - 0.18, contact_y, 0.0), m_contact, Vector3.ZERO, false)
+	# South curb inner contact strip
+	_add_box(root, Vector3(10.20, 0.004, 0.18), Vector3(5.72, contact_y, 3.48), m_contact, Vector3.ZERO, false)
+
+	# --- @papercraft Anchored Non-Repeating Medieval Workshop Prop Clusters (tucked against outer corners, clear of lanes) ---
+	_build_workshop_prop_clusters(root, floor_y + 0.042, m_brick_trim, m_brass, m_red_dark)
+
+func _build_workshop_prop_clusters(root: Node3D, ground_y: float, m_stone: Material, m_brass: Material, m_ribbon: Material) -> void:
+	var crate_tex := load("res://assets/claw/box_side_kraft.png") as Texture2D
+	var m_crate := StandardMaterial3D.new()
+	m_crate.albedo_texture = crate_tex
+	m_crate.albedo_color = Color("#f2e4cc")
+	m_crate.roughness = 0.93
+	m_crate.metallic = 0.0
+	m_crate.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m_crate.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+	var m_scroll := StandardMaterial3D.new()
+	m_scroll.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#f3e6cc"))
+	m_scroll.roughness = 0.94
+	m_scroll.metallic = 0.0
+	m_scroll.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m_scroll.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+	var m_barrel := StandardMaterial3D.new()
+	m_barrel.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#8c623d"))
+	m_barrel.roughness = 0.93
+	m_barrel.metallic = 0.0
+	m_barrel.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m_barrel.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+	# Cluster A (North-West Bench Alcove: x=1.08..1.62, z=-3.05): stacked kraft supply crates + tied parchment scroll
+	var ca := Node3D.new()
+	ca.name = "PropCluster_NW_Crates"
+	ca.position = Vector3(1.12, ground_y, -3.02)
+	root.add_child(ca)
+	var sh_a := PapercraftStructures.make_soft_contact_shadow(0.55)
+	sh_a.position = Vector3(0.08, 0.005, 0.02)
+	ca.add_child(sh_a)
+	var b1 := MeshInstance3D.new()
+	b1.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.42, 0.36, 0.40))
+	b1.material_override = m_crate
+	b1.position = Vector3(0.0, 0.18, 0.0)
+	b1.rotation_degrees = Vector3(0.0, 12.0, 0.0)
+	ca.add_child(b1)
+	var b2 := MeshInstance3D.new()
+	b2.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.28, 0.24, 0.28))
+	b2.material_override = m_crate
+	b2.position = Vector3(-0.04, 0.48, -0.02)
+	b2.rotation_degrees = Vector3(0.0, -19.0, 0.0)
+	ca.add_child(b2)
+	# Rolled parchment blueprint scroll tied with crimson ribbon resting beside the crate
+	for si in range(2):
+		var sc := MeshInstance3D.new()
+		var scm := CylinderMesh.new()
+		scm.top_radius = 0.055
+		scm.bottom_radius = 0.055
+		scm.height = 0.46
+		scm.radial_segments = 8
+		sc.mesh = scm
+		sc.material_override = m_scroll
+		sc.position = Vector3(0.36 + float(si) * 0.12, 0.055, 0.08 - float(si) * 0.05)
+		sc.rotation_degrees = Vector3(90.0, 22.0 - float(si) * 14.0, 0.0)
+		ca.add_child(sc)
+		var rib := MeshInstance3D.new()
+		var rcm := CylinderMesh.new()
+		rcm.top_radius = 0.059
+		rcm.bottom_radius = 0.059
+		rcm.height = 0.05
+		rcm.radial_segments = 8
+		rib.mesh = rcm
+		rib.material_override = m_ribbon
+		rib.position = sc.position
+		rib.rotation_degrees = sc.rotation_degrees
+		ca.add_child(rib)
+
+	# Cluster B (North-East Castle Corner: x=9.88..10.35, z=-3.00): folded origami barrel + sandstone plinth + standing scroll
+	var cb := Node3D.new()
+	cb.name = "PropCluster_NE_Workshop"
+	cb.position = Vector3(10.08, ground_y, -2.98)
+	root.add_child(cb)
+	var sh_b := PapercraftStructures.make_soft_contact_shadow(0.58)
+	sh_b.position = Vector3(0.0, 0.005, 0.02)
+	cb.add_child(sh_b)
+	_add_box(cb, Vector3(0.46, 0.14, 0.46), Vector3(0.14, 0.07, -0.06), m_stone, Vector3(0.0, -8.0, 0.0), true)
+	var bar := MeshInstance3D.new()
+	var bcm := CylinderMesh.new()
+	bcm.top_radius = 0.18
+	bcm.bottom_radius = 0.20
+	bcm.height = 0.46
+	bcm.radial_segments = 8
+	bar.mesh = bcm
+	bar.material_override = m_barrel
+	bar.position = Vector3(-0.22, 0.23, 0.04)
+	cb.add_child(bar)
+	for hy: float in [0.11, 0.35]:
+		var hoop := MeshInstance3D.new()
+		var hcm := CylinderMesh.new()
+		hcm.top_radius = 0.204
+		hcm.bottom_radius = 0.204
+		hcm.height = 0.036
+		hcm.radial_segments = 8
+		hoop.mesh = hcm
+		hoop.material_override = m_brass
+		hoop.position = Vector3(-0.22, hy, 0.04)
+		cb.add_child(hoop)
+	var b3 := MeshInstance3D.new()
+	b3.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.32, 0.30, 0.32))
+	b3.material_override = m_crate
+	b3.position = Vector3(0.14, 0.29, -0.06)
+	b3.rotation_degrees = Vector3(0.0, 16.0, 0.0)
+	cb.add_child(b3)
+
+	# Cluster C (South-East Gatehouse Flank: x=10.15, z=2.98): stepped kraft crate + folded parchment stack + brass gear prop
+	var cc := Node3D.new()
+	cc.name = "PropCluster_SE_Supplies"
+	cc.position = Vector3(10.16, ground_y, 2.98)
+	root.add_child(cc)
+	var sh_c := PapercraftStructures.make_soft_contact_shadow(0.52)
+	sh_c.position = Vector3(0.0, 0.005, 0.0)
+	cc.add_child(sh_c)
+	var c1 := MeshInstance3D.new()
+	c1.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.40, 0.30, 0.36))
+	c1.material_override = m_crate
+	c1.position = Vector3(0.08, 0.15, 0.02)
+	c1.rotation_degrees = Vector3(0.0, -14.0, 0.0)
+	cc.add_child(c1)
+	# Folded cardstock stack beside crate
+	for pi in range(3):
+		_add_box(cc, Vector3(0.28, 0.032, 0.22), Vector3(-0.28, 0.018 + float(pi) * 0.034, 0.06), m_scroll, Vector3(0.0, 8.0 + float(pi) * 7.0, 0.0), true)
+	# Leaning octagonal brass gear wheel against the crate
+	var gear := MeshInstance3D.new()
+	var gcm := CylinderMesh.new()
+	gcm.top_radius = 0.16
+	gcm.bottom_radius = 0.16
+	gcm.height = 0.045
+	gcm.radial_segments = 8
+	gear.mesh = gcm
+	gear.material_override = m_brass
+	gear.position = Vector3(-0.14, 0.15, -0.14)
+	gear.rotation_degrees = Vector3(74.0, 25.0, 0.0)
+	cc.add_child(gear)
 
 func set_chapter(ch: int, _animate: bool = false) -> void:
 	current_chapter = clampi(ch, 1, 3)
