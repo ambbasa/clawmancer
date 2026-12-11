@@ -284,27 +284,7 @@ func _build_fortress_diorama() -> void:
 		for mx_b: float in [-0.24, 0.24]:
 			_add_box(bench_root, Vector3(0.22, 0.14, 0.11), Vector3(mx_b, bh + 0.17, sz_b * (bd * 0.5)), m_brick_trim)
 
-	# 6 Crisp Paper-Stencil Unit Staging Slot Marks on the 0.88m Balcony (clear empty-state affordance!)
-	var m_slot_frame := StandardMaterial3D.new()
-	m_slot_frame.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#9a7d58"))
-	m_slot_frame.roughness = 0.94
-	m_slot_frame.metallic = 0.0
-	var m_slot_in := StandardMaterial3D.new()
-	m_slot_in.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#dfd0b4"))
-	m_slot_in.roughness = 0.94
-	m_slot_in.metallic = 0.0
-	var slots_root := Node3D.new()
-	slots_root.name = "BalconyStencilSlots"
-	bench_root.add_child(slots_root)
-	for si in range(6):
-		var sz_slot := -2.05 + float(si) * 0.82
-		_add_box(slots_root, Vector3(0.54, 0.008, 0.54), Vector3(-0.02, bh + 0.004, sz_slot), m_slot_frame, Vector3.ZERO, false)
-		_add_box(slots_root, Vector3(0.46, 0.010, 0.46), Vector3(-0.02, bh + 0.006, sz_slot), m_slot_in, Vector3.ZERO, false)
-
-	# Right-Exit Threshold Signposting Ramp connecting ClawRig right chute (+X) onto the 0.88m Balcony
-	var chute_tex := PapercraftStructures.get_pc_tex("claw_chute_ramp_card.png")
-	var m_chute_sign: Material = PapercraftBuilder.make_glb_shader_mat(chute_tex if chute_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#a88254")), _current_leak, Color.WHITE)
-	_add_box(bench_root, Vector3(0.42, 0.03, 0.56), Vector3(-0.46, bh + 0.015, -0.92), m_chute_sign, Vector3(0.0, -PI * 0.5, 0.0), false)
+	# Pure uninterrupted sandstone castle wall top (white stencil slots & chute ramp sign removed per user request)
 
 	# Solid Sandstone Front Curb Lip along the bottom front edge of the battle mat (closes dark strip cleanly)
 	_add_box(root, Vector3(10.56, 0.24, 0.26), Vector3(5.72, floor_y + 0.12, 3.68), m_brick)

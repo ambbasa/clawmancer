@@ -580,12 +580,18 @@ func pick_random_open_spot() -> Vector2:
 
 func spawn_chute_unbox_origami_fx(unit_id: String, rarity: String, chute_world_xz: Vector2, target_xz: Vector2 = Vector2(-99.0, 0.0), on_land: Callable = Callable()) -> void:
 	var u_def := GameData.get_unit(unit_id)
-	var armor_hex := str((u_def.get("pal", {}) as Dictionary).get("armor", "#c89f72"))
+	var pal: Dictionary = u_def.get("pal", {}) as Dictionary
+	var armor_hex := str(pal.get("armor", "#c89f72"))
+	var cape_hex := str(pal.get("cape", "#f2e6cf"))
+	var rim_c := Color("#b388ff") if rarity == "epic" else (Color("#4cc9f0") if rarity == "rare" else Color("#ffd93d"))
+
 	var root := Node3D.new()
-	root.position = Vector3(chute_world_xz.x, 0.44, chute_world_xz.y)
+	# Start clearly ABOVE the claw chute & 0.88m stone bench wall so nothing ever clips through the wall!
+	var start_pos := Vector3(chute_world_xz.x, 1.32, chute_world_xz.y)
+	root.position = start_pos
 	add_child(root)
 
-	# 1) Rolled-out wrapped unit box
+	# 1) Popping @papercraft unit prize box at chute exit
 	var box_node := Node3D.new()
 	if _shared_unbox_box_mesh == null:
 		_shared_unbox_box_mesh = BoxMesh.new()
@@ -596,70 +602,112 @@ func spawn_chute_unbox_origami_fx(unit_id: String, rarity: String, chute_world_x
 	box_node.add_child(b_mesh)
 	root.add_child(box_node)
 
-	# 2) Flat origami sheet (hidden until box peels open)
-	var sheet := MeshInstance3D.new()
-	if _shared_unbox_sheet_mesh == null:
-		_shared_unbox_sheet_mesh = BoxMesh.new()
-		_shared_unbox_sheet_mesh.size = Vector3(0.68, 0.02, 0.68)
-	sheet.mesh = _shared_unbox_sheet_mesh
-	sheet.material_override = _get_washi_mat(armor_hex, 0.80, false)
-	sheet.visible = false
-	sheet.position.y = -0.14
-	root.add_child(sheet)
+	# 2) Hinged 4-wing Origami Cardstock Glider Sheet (flies high over the castle wall & folds in the center!)
+	var sheet_root := Node3D.new()
+	sheet_root.visible = false
+	root.add_child(sheet_root)
 
-	# 3) Living Origami 1★ Hero Standee folding up from the flat sheet!
-	var frames := PixelHeroArt.get_unit_anim_frames(unit_id, 1, "idle")
-	var hero_hinge := Node3D.new()
-	var h_sp := Sprite3D.new()
-	h_sp.texture = frames[0]
-	h_sp.pixel_size = 0.96 / maxf(64.0, float(frames[0].get_height()))
-	h_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	h_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	h_sp.shaded = false
-	h_sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	h_sp.position.y = 0.44
-	hero_hinge.add_child(h_sp)
-	hero_hinge.position.y = -0.14
-	hero_hinge.rotation.x = -PI * 0.5
-	hero_hinge.scale = Vector3(1.2, 0.15, 1.2)
-	hero_hinge.visible = false
-	root.add_child(hero_hinge)
+	var m_core := _get_washi_mat(armor_hex, 0.90, false)
+	var m_wing := _get_washi_mat(cape_hex, 0.90, false)
+	var core_panel := MeshInstance3D.new()
+	var core_bm := BoxMesh.new()
+	core_bm.size = Vector3(0.44, 0.016, 0.44)
+	core_panel.mesh = core_bm
+	core_panel.material_override = m_core
+	sheet_root.add_child(core_panel)
 
-	var land_xz := Vector2(clampf(chute_world_xz.x + 0.95, 0.35, 1.35), chute_world_xz.y)
+	var wing_bm_lr := BoxMesh.new()
+	wing_bm_lr.size = Vector3(0.36, 0.014, 0.44)
+	var wing_bm_fb := BoxMesh.new()
+	wing_bm_fb.size = Vector3(0.44, 0.014, 0.36)
+
+	var wing_l := Node3D.new()
+	wing_l.position = Vector3(-0.22, 0.0, 0.0)
+	var wl_mi := MeshInstance3D.new()
+	wl_mi.mesh = wing_bm_lr; wl_mi.position = Vector3(-0.18, 0.0, 0.0); wl_mi.material_override = m_wing
+	wing_l.add_child(wl_mi); sheet_root.add_child(wing_l)
+
+	var wing_r := Node3D.new()
+	wing_r.position = Vector3(0.22, 0.0, 0.0)
+	var wr_mi := MeshInstance3D.new()
+	wr_mi.mesh = wing_bm_lr; wr_mi.position = Vector3(0.18, 0.0, 0.0); wr_mi.material_override = m_wing
+	wing_r.add_child(wr_mi); sheet_root.add_child(wing_r)
+
+	var wing_f := Node3D.new()
+	wing_f.position = Vector3(0.0, 0.0, 0.22)
+	var wf_mi := MeshInstance3D.new()
+	wf_mi.mesh = wing_bm_fb; wf_mi.position = Vector3(0.0, 0.0, 0.18); wf_mi.material_override = m_core
+	wing_f.add_child(wf_mi); sheet_root.add_child(wing_f)
+
+	var wing_b := Node3D.new()
+	wing_b.position = Vector3(0.0, 0.0, -0.22)
+	var wb_mi := MeshInstance3D.new()
+	wb_mi.mesh = wing_bm_fb; wb_mi.position = Vector3(0.0, 0.0, -0.18); wb_mi.material_override = m_core
+	wing_b.add_child(wb_mi); sheet_root.add_child(wing_b)
+
+	# 3) Latest 3D Papercraft Hero Actor (pops out as the origami sheet finishes folding in the center!)
+	var hero_holder := Node3D.new()
+	var hero_3d := PapercraftActor.build_actor(null, 0.92, 1, unit_id, "", _current_leak, 0.0, [])
+	hero_holder.add_child(hero_3d)
+	hero_holder.scale = Vector3(1.15, 0.05, 1.15)
+	hero_holder.visible = false
+	root.add_child(hero_holder)
+
+	# Flight waypoints: Chute Exit (high) -> Apex over Castle Wall -> Battlefield Center (compass rose) -> Random Target Spot
+	var apex_pos := Vector3(1.65, 2.72, lerpf(chute_world_xz.y, 0.0, 0.5))
+	var center_pos := Vector3(5.10 + randf_range(-0.35, 0.35), 1.48, randf_range(-0.35, 0.35))
 	var tw := create_tween()
-	# Step 1 (0~0.30s): Box rolls out of chute onto cutting mat
-	tw.tween_property(root, "position", Vector3(land_xz.x, 0.42, land_xz.y), 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(box_node, "rotation:z", -TAU, 0.30)
-	# Step 2 (0.30~0.48s): Box peels open & disappears -> flat colored origami sheet reveals!
+
+	# Phase 1 (0.00 ~ 0.18s): Box pops up out of the machine and bursts open into the flying origami sheet
+	tw.tween_property(root, "position", Vector3(chute_world_xz.x + 0.15, 1.85, chute_world_xz.y), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(box_node, "rotation:y", PI * 0.85, 0.18)
+	tw.parallel().tween_property(box_node, "scale", Vector3(1.38, 0.12, 1.38), 0.18)
 	tw.tween_callback(func():
-		spawn_unbox_burst_at(land_xz)
-		var rim_c := Color("#b388ff") if rarity == "epic" else (Color("#4cc9f0") if rarity == "rare" else Color("#ffd93d"))
-		spawn_ring_fx(Vector3(land_xz.x, 0.30, land_xz.y), rim_c, 0.2, 1.4, 0.25, 0.38)
-		sheet.visible = true
-		hero_hinge.visible = true)
-	tw.tween_property(box_node, "scale", Vector3(1.55, 0.06, 1.55), 0.16)
-	tw.parallel().tween_callback(func(): box_node.visible = false).set_delay(0.16)
-	# Step 3 (0.48~0.76s): Flat sheet folds upward into crisp Living Origami hero!
-	tw.parallel().tween_property(sheet, "scale", Vector3(0.20, 1.0, 0.20), 0.26)
-	tw.parallel().tween_property(hero_hinge, "rotation:x", 0.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(hero_hinge, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	# Step 4 (0.76~1.12s): Hero hops directly to random open battlefield spot (or bench if full)
-	tw.tween_interval(0.10)
+		spawn_particle_burst(root.position, 10, rim_c, Color("#f6efe2"), 1.0, 2.2, 1.8, 3.0, 0.45)
+		box_node.visible = false
+		sheet_root.visible = true
+		sheet_root.scale = Vector3(0.45, 1.0, 0.45))
+
+	# Phase 2 (0.18 ~ 0.62s): Unfolded cardstock sheet gracefully glides HIGH over the stone wall to the center of the map!
+	tw.tween_property(root, "position", apex_pos, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(sheet_root, "scale", Vector3(1.08, 1.0, 1.08), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(sheet_root, "rotation", Vector3(0.18, 0.55, -0.26), 0.22)
+	tw.parallel().tween_property(wing_l, "rotation:z", -0.42, 0.22)
+	tw.parallel().tween_property(wing_r, "rotation:z", 0.42, 0.22)
+
+	tw.tween_property(root, "position", center_pos, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(sheet_root, "rotation", Vector3(0.0, PI * 1.25, 0.0), 0.22)
+	tw.parallel().tween_property(wing_l, "rotation:z", 0.12, 0.22)
+	tw.parallel().tween_property(wing_r, "rotation:z", -0.12, 0.22)
+
+	# Phase 3 (0.62 ~ 0.96s): Center Mid-Air Origami Folding! All 4 wings snap inward -> 3D hero springs to life!
+	tw.tween_property(wing_l, "rotation:z", -2.15, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(wing_r, "rotation:z", 2.15, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(wing_f, "rotation:x", -2.15, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(wing_b, "rotation:x", 2.15, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(sheet_root, "rotation:y", TAU, 0.22)
+	tw.tween_callback(func():
+		spawn_ring_fx(Vector3(center_pos.x, center_pos.y - 0.15, center_pos.z), rim_c, 0.25, 1.55, 0.28, 0.15)
+		spawn_particle_burst(center_pos, 12, rim_c, Color("#fff5dc"), 1.2, 2.4, 1.6, 2.8, 0.45)
+		hero_holder.visible = true)
+	tw.tween_property(sheet_root, "scale", Vector3(0.06, 0.06, 0.06), 0.16)
+	tw.parallel().tween_property(hero_holder, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func(): sheet_root.visible = false)
+
+	# Phase 4 (0.96 ~ 1.30s): Newly folded 3D unit hops from center down onto its random open battlefield spot!
 	if target_xz.x > -50.0:
-		var mid_xz := (land_xz + target_xz) * 0.5
-		tw.tween_property(root, "position", Vector3(mid_xz.x, 1.25, mid_xz.y), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(root, "position", Vector3(target_xz.x, 0.41, target_xz.y), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		var hop_mid := Vector3((center_pos.x + target_xz.x) * 0.5, 1.92, (center_pos.z + target_xz.y) * 0.5)
+		tw.tween_property(root, "position", hop_mid, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(root, "position", Vector3(target_xz.x, 0.28, target_xz.y), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_callback(func():
 			spawn_unbox_burst_at(target_xz)
 			if on_land.is_valid():
 				on_land.call()
 			root.queue_free())
 	else:
-		tw.tween_property(root, "position", Vector3(land_xz.x + 0.35, 0.85, land_xz.y + 1.45), 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.parallel().tween_property(root, "scale", Vector3(0.15, 0.15, 0.15), 0.26)
+		tw.tween_property(root, "position", Vector3(0.16, 1.25, 0.0), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_callback(func():
-			if on_land.is_valid():
-				on_land.call()
+			spawn_unbox_burst_at(Vector2(0.16, 0.0))
 			root.queue_free())
 
 func spawn_merge_effect_at(pos_xz: Vector2, star: int, unit_name: String) -> void:

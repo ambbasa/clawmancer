@@ -673,7 +673,7 @@ func _on_grab_finished(collected_any: bool) -> void:
 	_refresh_hud()
 
 func _deploy_or_bench_from_chute(u: Dictionary, rarity: String) -> void:
-	var chute_xz := Vector2(BIN_CX + ClawRig.BIN_W * 0.5 + 0.05, 0.70)
+	var chute_xz := Vector2(BIN_CX + 0.82, -1.62 + 0.70)
 	var max_board := 10 if relics.has("shelf") else 8
 	if battle_board.board_units.size() < max_board:
 		var spot := battle_board.pick_random_open_spot()
