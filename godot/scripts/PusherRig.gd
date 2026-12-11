@@ -14,11 +14,14 @@ const DECK_D := 2.72
 const FLOOR_Y := 0.34
 const DROP_Z := 1.08          # Local Z past which items tumble over the cliff into the illuminated trough
 const KILL_Y := -0.05
-const MAX_ITEMS := 26
-const MIN_ITEMS := 16
+const MAX_ITEMS := 34
+const MIN_ITEMS := 22
+const SHELF_D := 2.60         # Long upper sliding tray extending deep into the rear wall slot!
+const SHELF_H := 0.28
+const SHELF_BASE_Z := -2.00   # At rest: front lip at z=-0.70, back end at z=-3.30 (always inside wall slot!)
 
-# Upgradeable Pusher Bar Specs (Lv.1 -> Lv.5)
-const WIDTH_BY_LV: Array[float] = [1.18, 1.42, 1.66, 1.90, 2.16]
+# Upgradeable Pusher Tray Specs (Lv.1 -> Lv.5)
+const WIDTH_BY_LV: Array[float] = [1.56, 1.72, 1.88, 2.04, 2.20]
 const STROKE_BY_LV: Array[float] = [0.46, 0.54, 0.62, 0.70, 0.78]
 const PERIOD_BY_LV: Array[float] = [2.80, 2.65, 2.50, 2.35, 2.20]
 
@@ -152,19 +155,16 @@ func _build_frame() -> void:
 	var ext_d: float = 1.12
 	var ext_cz: float = -1.10 - ext_d * 0.5
 	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.18, ext_d), Vector3(0.0, FLOOR_Y - 0.07, ext_cz), _mat_deck, Vector3.ZERO, false)
-	# Invisible physics backstop behind pusher bar (keeps existing Jolt PusherRig containment intact!)
-	var back_col := StaticBody3D.new()
-	back_col.position = Vector3(0.0, FLOOR_Y + 0.16, -DECK_D * 0.5 - 0.02)
-	back_col.collision_layer = 2
-	back_col.collision_mask = 0
-	var bcs := CollisionShape3D.new()
-	var bsh := BoxShape3D.new(); bsh.size = Vector3(DECK_W + 0.14, 0.48, 0.18)
-	bcs.shape = bsh
-	back_col.add_child(bcs)
-	frame.add_child(back_col)
-	# Visual back wall flush with ClawRig front pedestal
-	_add_static_card(frame, Vector3(DECK_W + 0.14, 0.48, 0.18), Vector3(0.0, FLOOR_Y + 0.16, -2.18), _mat_wall, Vector3.ZERO, false)
-	_add_static_card(frame, Vector3(DECK_W + 0.08, 0.06, 0.08), Vector3(0.0, FLOOR_Y + 0.42, -2.18), _mat_brass_card, Vector3.ZERO, false)
+	# Dark recessed wall slot opening at z = -2.18 where the long upper pusher tray slides in & out!
+	var slot_mat := StandardMaterial3D.new()
+	slot_mat.albedo_color = Color("#1e140d")
+	slot_mat.roughness = 1.0
+	slot_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_add_static_card(frame, Vector3(DECK_W - 0.14, SHELF_H + 0.06, 0.06), Vector3(0.0, FLOOR_Y + 0.17, -2.17), slot_mat, Vector3.ZERO, false)
+	# Fixed upper scraper/retaining wall right ABOVE the sliding tray (bottom at y = FLOOR_Y + 0.34, 4cm above tray top!)
+	# Sliding tray passes freely underneath while items piled ON TOP of the tray get scraped forward off the tray onto the lower deck!
+	_add_static_card(frame, Vector3(DECK_W + 0.14, 0.44, 0.22), Vector3(0.0, FLOOR_Y + 0.56, -2.08), _mat_wall, Vector3.ZERO, true)
+	_add_static_card(frame, Vector3(DECK_W + 0.08, 0.06, 0.09), Vector3(0.0, FLOOR_Y + 0.80, -2.08), _mat_brass_card, Vector3.ZERO, false)
 
 	# Left & Right Concept 2 Sandstone Battlement Walls + Die-Cut Crenellation Cutout Strips (extended flush to ClawRig!)
 	var pcut_tex := PapercraftStructures.get_pc_tex("pusher_wall_cutout.png")
@@ -198,25 +198,25 @@ func _build_pusher_bar() -> void:
 	_pusher_body.sync_to_physics = true
 	_pusher_body.collision_layer = 2
 	_pusher_body.collision_mask = 0
-	_pusher_body.position = Vector3(0.0, FLOOR_Y + 0.16, -0.96)
+	_pusher_body.position = Vector3(0.0, FLOOR_Y + SHELF_H * 0.5 + 0.02, SHELF_BASE_Z)
 	add_child(_pusher_body)
 
 	_pusher_mesh = MeshInstance3D.new()
-	_pusher_mesh.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(WIDTH_BY_LV[0], 0.28, 0.52))
+	_pusher_mesh.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(WIDTH_BY_LV[0], SHELF_H, SHELF_D))
 	_pusher_mesh.material_override = _mat_bar
 	_pusher_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_pusher_body.add_child(_pusher_mesh)
 
-	# Front printed brass-card bumper lip
+	# Front printed brass-card bumper lip at the leading edge of the long sliding tray
 	_pusher_trim_mesh = MeshInstance3D.new()
-	_pusher_trim_mesh.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(WIDTH_BY_LV[0] + 0.05, 0.30, 0.09))
+	_pusher_trim_mesh.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(WIDTH_BY_LV[0] + 0.05, SHELF_H + 0.02, 0.09))
 	_pusher_trim_mesh.material_override = _mat_brass_card
-	_pusher_trim_mesh.position = Vector3(0.0, 0.01, 0.25)
+	_pusher_trim_mesh.position = Vector3(0.0, 0.01, SHELF_D * 0.5 - 0.02)
 	_pusher_body.add_child(_pusher_trim_mesh)
 
 	_pusher_col = CollisionShape3D.new()
 	var sh := BoxShape3D.new()
-	sh.size = Vector3(WIDTH_BY_LV[0], 0.32, 0.58)
+	sh.size = Vector3(WIDTH_BY_LV[0], SHELF_H + 0.02, SHELF_D + 0.04)
 	_pusher_col.shape = sh
 	_pusher_body.add_child(_pusher_col)
 
@@ -224,46 +224,57 @@ func set_pusher_level(lv: int) -> void:
 	pusher_lv = clampi(lv, 1, 5)
 	var w: float = WIDTH_BY_LV[pusher_lv - 1]
 	if _pusher_mesh != null:
-		_pusher_mesh.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(w, 0.28, 0.52))
+		_pusher_mesh.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(w, SHELF_H, SHELF_D))
 	if _pusher_trim_mesh != null:
-		_pusher_trim_mesh.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(w + 0.05, 0.30, 0.09))
+		_pusher_trim_mesh.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(w + 0.05, SHELF_H + 0.02, 0.09))
 	if _pusher_col != null and _pusher_col.shape is BoxShape3D:
-		(_pusher_col.shape as BoxShape3D).size = Vector3(w, 0.32, 0.58)
+		(_pusher_col.shape as BoxShape3D).size = Vector3(w, SHELF_H + 0.02, SHELF_D + 0.04)
 
 func get_pusher_width_ratio() -> int:
 	return int(round((WIDTH_BY_LV[pusher_lv - 1] / WIDTH_BY_LV[4]) * 100.0))
 
 func populate_initial_pile() -> void:
 	clear_items()
-	# 2 handcrafted papercraft oak-and-brass treasure chests clearly showcased near the front cliff
+	# --- LOWER DECK ---
+	# 2 handcrafted papercraft oak-and-brass treasure chests showcased near the front cliff
 	_spawn_collectible("jackpot_gear", Vector3(-0.54, FLOOR_Y + 0.15, 0.72))
 	_spawn_collectible("jackpot_gear", Vector3(0.54, FLOOR_Y + 0.15, 0.72))
-	# 4 die-cut brass paper coins spaced cleanly around the mid-front deck
-	for cx_c: float in [-0.78, -0.18, 0.18, 0.78]:
-		_spawn_collectible("coin_weight", Vector3(cx_c, FLOOR_Y + 0.10, 0.42 + randf_range(-0.05, 0.05)))
-	# 10 cleanly spaced folded-origami skill orbs across the mid/back shelf (zero burying!)
+	# 4 brass coins near front-mid lower deck
+	for cx_c: float in [-0.78, -0.22, 0.22, 0.78]:
+		_spawn_collectible("coin_weight", Vector3(cx_c, FLOOR_Y + 0.10, 0.42 + randf_range(-0.04, 0.04)))
+	# 8 skill orbs on lower deck waiting to be pushed forward
 	var kinds: Array[String] = ["fire", "lightning", "frost", "heal"]
-	for i in range(10):
-		var row: int = i / 5
-		var col: int = i % 5
-		var lx: float = -0.80 + float(col) * 0.40 + randf_range(-0.04, 0.04)
-		var lz: float = -0.32 + float(row) * 0.36 + randf_range(-0.04, 0.04)
-		var k: String = kinds[(i + row) % kinds.size()]
-		_spawn_collectible(k, Vector3(lx, FLOOR_Y + 0.18 + randf_range(0.0, 0.06), lz))
+	for i in range(8):
+		var row: int = i / 4
+		var col: int = i % 4
+		var lx: float = -0.68 + float(col) * 0.45 + randf_range(-0.04, 0.04)
+		var lz: float = -0.26 + float(row) * 0.36 + randf_range(-0.04, 0.04)
+		_spawn_collectible(kinds[(i + row) % kinds.size()], Vector3(lx, FLOOR_Y + 0.16, lz))
+	# --- UPPER MOVING PUSHER TRAY (rides in & out with tray, scraped forward onto lower deck!) ---
+	var tray_y: float = FLOOR_Y + SHELF_H + 0.14
+	for i in range(6):
+		var row: int = i / 3
+		var col: int = i % 3
+		var ux: float = -0.48 + float(col) * 0.48 + randf_range(-0.04, 0.04)
+		var uz: float = -1.62 + float(row) * 0.44 + randf_range(-0.04, 0.04)
+		_spawn_collectible(kinds[(i + 1) % kinds.size()], Vector3(ux, tray_y + 0.04, uz))
+	for cx_u: float in [-0.52, -0.16, 0.20, 0.54]:
+		_spawn_collectible("coin_weight", Vector3(cx_u, tray_y, randf_range(-1.55, -0.92)))
 
 func refill_if_low() -> void:
 	var chest_cnt := 0
 	for it in _active_items:
 		if String(it["kind"]) == "jackpot_gear":
 			chest_cnt += 1
+	var tray_drop_y: float = FLOOR_Y + SHELF_H + 0.62
 	if chest_cnt < 2 and _active_items.size() < MAX_ITEMS:
-		_spawn_collectible("jackpot_gear", Vector3(randf_range(-0.62, 0.62), FLOOR_Y + 0.85, -0.32))
+		_spawn_collectible("jackpot_gear", Vector3(randf_range(-0.52, 0.52), tray_drop_y, randf_range(-1.42, -1.02)))
 	var kinds: Array[String] = ["fire", "lightning", "frost", "heal"]
 	var safety := 0
 	while _active_items.size() < MIN_ITEMS and safety < 10:
 		safety += 1
 		var k: String = kinds[randi() % kinds.size()]
-		_spawn_collectible(k, Vector3(randf_range(-0.78, 0.78), FLOOR_Y + 0.82 + float(safety) * 0.08, randf_range(-0.44, -0.16)))
+		_spawn_collectible(k, Vector3(randf_range(-0.60, 0.60), tray_drop_y + float(safety) * 0.07, randf_range(-1.68, -1.04)))
 
 func clear_items() -> void:
 	for it in _active_items:
@@ -273,19 +284,19 @@ func clear_items() -> void:
 	_active_items.clear()
 
 func drop_pusher_token(local_x: float, count: int = 1) -> void:
-	var cx: float = clampf(local_x, -0.88, 0.88)
+	var cx: float = clampf(local_x, -0.68, 0.68)
 	for i in range(count):
 		var ox: float = cx + (float(i) - float(count - 1) * 0.5) * 0.16
-		_spawn_collectible("coin_weight", Vector3(clampf(ox, -0.90, 0.90), FLOOR_Y + 1.05 + float(i) * 0.18, -0.50))
+		_spawn_collectible("coin_weight", Vector3(clampf(ox, -0.70, 0.70), FLOOR_Y + SHELF_H + 0.72 + float(i) * 0.16, -1.28))
 	token_dropped.emit(cx)
 
 func feed_from_left_chute(kind_hint: String = "coin_weight") -> void:
-	# Physically drops items arriving from ClawRig's unified front-right ramp onto the back-right of the pusher deck!
-	var drop_x: float = randf_range(0.42, 0.78)
-	_spawn_collectible("coin_weight", Vector3(drop_x, FLOOR_Y + 1.25, -0.58))
+	# Physically drops items arriving from ClawRig's unified front-right ramp ONTO the upper moving pusher tray!
+	var drop_x: float = randf_range(0.28, 0.62)
+	_spawn_collectible("coin_weight", Vector3(drop_x, FLOOR_Y + SHELF_H + 0.82, -1.24))
 	var skill_kinds: Array[String] = ["fire", "lightning", "frost", "heal"]
 	var bonus_k: String = kind_hint if skill_kinds.has(kind_hint) else skill_kinds[randi() % skill_kinds.size()]
-	_spawn_collectible(bonus_k, Vector3(drop_x + 0.18, FLOOR_Y + 1.48, -0.46))
+	_spawn_collectible(bonus_k, Vector3(clampf(drop_x - 0.14, -0.65, 0.65), FLOOR_Y + SHELF_H + 1.04, -1.42))
 	token_dropped.emit(drop_x)
 
 func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
@@ -382,8 +393,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_push_t += delta
 	var phase_01: float = 0.5 - 0.5 * cos((_push_t / period) * TAU)
-	var base_z: float = -0.96
-	_pusher_body.position = Vector3(0.0, FLOOR_Y + 0.16, base_z + phase_01 * stroke + nudge_extra)
+	_pusher_body.position = Vector3(0.0, FLOOR_Y + SHELF_H * 0.5 + 0.02, SHELF_BASE_Z + phase_01 * stroke + nudge_extra)
 
 	if _trough_flash_t > 0.0:
 		_trough_flash_t = maxf(0.0, _trough_flash_t - delta * 2.8)
