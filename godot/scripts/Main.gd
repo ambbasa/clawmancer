@@ -2030,11 +2030,7 @@ func _physics_process(delta: float) -> void:
 		if _dps_refresh_t <= 0.0:
 			_dps_refresh_t = 0.25
 			hud.update_dps_meter(battle_board.get_dps_report())
-		if not battle_board.boss.is_empty() and int(battle_board.boss["hp"]) > 0:
-			hud.lbl_boss.visible = true
-			hud.lbl_boss.text = "[보스] %s  HP %d / %d" % [battle_board.boss["name"], int(battle_board.boss["hp"]), int(battle_board.boss["max_hp"])]
-		else:
-			hud.lbl_boss.visible = false
+		hud.lbl_boss.visible = false
 	else:
 		hud.lbl_timer.text = "배치"
 

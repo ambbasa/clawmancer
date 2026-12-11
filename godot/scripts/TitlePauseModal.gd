@@ -28,6 +28,25 @@ var _style_paper_cb: Callable
 var _style_btn_cb: Callable
 var _make_label_cb: Callable
 
+func _style_paper_slider(sl: HSlider) -> void:
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("#d9c49c")
+	track.border_color = HUD.COL_INK
+	track.set_border_width_all(1)
+	track.set_corner_radius_all(4)
+	track.content_margin_top = 4
+	track.content_margin_bottom = 4
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = HUD.COL_GOLD
+	fill.border_color = HUD.COL_INK
+	fill.set_border_width_all(1)
+	fill.set_corner_radius_all(4)
+	fill.content_margin_top = 4
+	fill.content_margin_bottom = 4
+	sl.add_theme_stylebox_override("slider", track)
+	sl.add_theme_stylebox_override("grabber_area", fill)
+	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+
 func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Callable) -> void:
 	_style_paper_cb = style_paper_cb
 	_style_btn_cb = style_btn_cb
@@ -76,6 +95,7 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 	_bgm_slider = HSlider.new()
 	_bgm_slider.min_value = 0.0; _bgm_slider.max_value = 1.0; _bgm_slider.step = 0.05; _bgm_slider.value = 0.85
 	_bgm_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_paper_slider(_bgm_slider)
 	_bgm_slider.value_changed.connect(func(_v): _emit_settings())
 	bgm_row.add_child(_bgm_slider)
 	_bgm_val_lbl = _make_label_cb.call("85%", HUD.COL_INK_MUTED)
@@ -87,6 +107,7 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 	_sfx_slider = HSlider.new()
 	_sfx_slider.min_value = 0.0; _sfx_slider.max_value = 1.0; _sfx_slider.step = 0.05; _sfx_slider.value = 0.85
 	_sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_paper_slider(_sfx_slider)
 	_sfx_slider.value_changed.connect(func(_v): _emit_settings())
 	sfx_row.add_child(_sfx_slider)
 	_sfx_val_lbl = _make_label_cb.call("85%", HUD.COL_INK_MUTED)
@@ -121,6 +142,7 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 
 	_btn_continue = Button.new()
 	_btn_continue.text = "저장된 런 이어하기"
+	_btn_continue.add_theme_font_size_override("font_size", 15)
 	_btn_continue.custom_minimum_size = Vector2(0, 42)
 	_style_btn_cb.call(_btn_continue, HUD.COL_GOLD, HUD.COL_INK)
 	_btn_continue.pressed.connect(func(): continue_run_pressed.emit())
@@ -135,6 +157,7 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 
 	_btn_hub = Button.new()
 	_btn_hub.text = "공방 성장 허브 (룬 · 도면 · 퀘스트)"
+	_btn_hub.add_theme_font_size_override("font_size", 15)
 	_btn_hub.custom_minimum_size = Vector2(0, 36)
 	_style_btn_cb.call(_btn_hub, HUD.COL_CARD, HUD.COL_INK)
 	_btn_hub.pressed.connect(func(): open_hub_pressed.emit())

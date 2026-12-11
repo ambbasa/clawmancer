@@ -60,7 +60,10 @@ func setup(hud_ref: HUD) -> void:
 
 func show_hub(meta: MetaState) -> void:
 	_last_meta = meta
+	var was_vis := visible
 	visible = true
+	if not was_vis and _hud != null and get_child_count() > 0:
+		_hud.animate_paper_open(get_child(0) as Control)
 	_header_lbl.text = "공방 성장 | 장인 Lv.%d (%d/%d XP) | 가루 %d | 별사탕 %d | 별보석 %d | 정수 %d" % [
 		meta.player_lv, meta.player_xp, meta.xp_for_next_player_lv(),
 		meta.paper_dust, meta.sugar_stars, meta.star_gems, meta.paper_essence

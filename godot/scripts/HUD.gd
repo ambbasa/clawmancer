@@ -200,17 +200,45 @@ func _style_paper(bg: Color, _border: Color = COL_BORDER, _radius: int = 5, pad:
 	fb.set_content_margin_all(pad)
 	return fb
 
+func _style_paper_slim(bg: Color, pad_x: int = 12, pad_y: int = 4) -> StyleBox:
+	var is_kraft := (bg == COL_KRAFT or (bg.r < 0.92 and bg.g < 0.87))
+	var tex := _get_ui_tex("ui_panel_kraft" if is_kraft else "ui_panel_cream")
+	if tex != null:
+		var sb := StyleBoxTexture.new()
+		sb.texture = tex
+		sb.texture_margin_left = 12
+		sb.texture_margin_right = 12
+		sb.texture_margin_top = 8
+		sb.texture_margin_bottom = 8
+		sb.content_margin_left = pad_x
+		sb.content_margin_right = pad_x
+		sb.content_margin_top = pad_y
+		sb.content_margin_bottom = pad_y
+		sb.modulate_color = Color.WHITE if (bg == COL_CREAM or bg == COL_CARD or bg == COL_KRAFT) else bg.lerp(Color.WHITE, 0.55)
+		return sb
+	return _style_paper(bg, COL_BORDER, 4, pad_y, 2)
+
+func animate_paper_open(ctrl: Control) -> void:
+	if ctrl == null:
+		return
+	ctrl.modulate.a = 0.0
+	ctrl.scale = Vector2(0.95, 0.95)
+	ctrl.pivot_offset = ctrl.size * 0.5
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ctrl, "modulate:a", 1.0, 0.14)
+	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.17)
+
 func _pick_btn_tex_name(bg: Color) -> String:
 	if bg == COL_RED or (bg.r > 0.78 and bg.g < 0.50 and bg.b < 0.50):
 		return "ui_btn_red"
-	if bg == COL_TEAL or (bg.g > 0.45 and bg.b > 0.45 and bg.r < 0.45):
+	if bg == COL_TEAL or bg == COL_BLUE or (bg.g > 0.42 and bg.b > 0.45 and bg.r < 0.45):
 		return "ui_btn_teal"
 	if bg == COL_GOLD or (bg.r > 0.85 and bg.g > 0.65 and bg.b < 0.55):
 		return "ui_btn_gold"
 	return "ui_btn_cream"
 
-func _make_btn_sb(tex: Texture2D, tint: Color, pad_v: int = 6) -> StyleBoxTexture:
-	var key := "%d_%s_%d" % [tex.get_instance_id(), tint.to_html(true), pad_v]
+func _make_btn_sb(tex: Texture2D, tint: Color, pad_v: int = 6, pressed_shift: int = 0) -> StyleBoxTexture:
+	var key := "%d_%s_%d_%d" % [tex.get_instance_id(), tint.to_html(true), pad_v, pressed_shift]
 	if _btn_sb_cache.has(key):
 		return _btn_sb_cache[key] as StyleBoxTexture
 	var sb := StyleBoxTexture.new()
@@ -221,8 +249,8 @@ func _make_btn_sb(tex: Texture2D, tint: Color, pad_v: int = 6) -> StyleBoxTextur
 	sb.texture_margin_bottom = 8
 	sb.content_margin_left = 10
 	sb.content_margin_right = 10
-	sb.content_margin_top = 5
-	sb.content_margin_bottom = 5
+	sb.content_margin_top = pad_v + pressed_shift
+	sb.content_margin_bottom = maxi(2, pad_v - pressed_shift)
 	sb.modulate_color = tint
 	_btn_sb_cache[key] = sb
 	return sb
@@ -244,7 +272,7 @@ func _style_btn(btn: Button, bg: Color = COL_CARD, txt_col: Color = COL_INK, bor
 		var base_tint := Color.WHITE if (tname != "ui_btn_cream" or bg == COL_CARD or bg == COL_CREAM) else bg.lerp(Color.WHITE, 0.45)
 		btn.add_theme_stylebox_override("normal", _make_btn_sb(tex, base_tint, 6))
 		btn.add_theme_stylebox_override("hover", _make_btn_sb(tex, base_tint.lightened(0.08), 6))
-		btn.add_theme_stylebox_override("pressed", _make_btn_sb(tex, base_tint.darkened(0.12), 7))
+		btn.add_theme_stylebox_override("pressed", _make_btn_sb(tex, base_tint.darkened(0.12), 5, 2))
 		btn.add_theme_stylebox_override("disabled", _make_btn_sb(tex, Color(0.68, 0.65, 0.60, 0.72), 6))
 	else:
 		btn.add_theme_stylebox_override("normal", _style_paper(bg, border, 4, 6, 2))
@@ -263,20 +291,20 @@ func _make_ink_label(txt: String, col: Color = COL_INK, wrap: bool = false) -> L
 func _build_ui() -> void:
 	# 1. Top Papercraft Kraft Ribbon Header Bar (Zero broken emojis, high contrast!)
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", _style_paper(COL_CREAM, COL_BORDER, 0, 14, 4))
+	top.add_theme_stylebox_override("panel", _style_paper_slim(COL_CREAM, 14, 4))
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_bottom = 44
+	top.offset_bottom = 48
 	add_child(top)
 
 	var th := HBoxContainer.new()
 	th.add_theme_constant_override("separation", 6)
 	top.add_child(th)
 
-	lbl_wave = _make_ink_label("[1-1] 공방 정문", COL_INK); th.add_child(lbl_wave)
-	lbl_phase = _make_ink_label("뽑기", Color("#175e57")); th.add_child(lbl_phase)
-	lbl_hp = _make_ink_label("HP 3/3", Color("#9c221e")); th.add_child(lbl_hp)
-	lbl_coin = _make_ink_label("45G", Color("#7d4d06")); th.add_child(lbl_coin)
-	lbl_claw = _make_ink_label("집게 Lv.1", COL_INK_MUTED); th.add_child(lbl_claw)
+	lbl_wave = _make_ink_label("[1-1] 공방 정문", COL_INK); lbl_wave.add_theme_font_size_override("font_size", 14); th.add_child(lbl_wave)
+	lbl_phase = _make_ink_label("뽑기", Color("#175e57")); lbl_phase.add_theme_font_size_override("font_size", 14); th.add_child(lbl_phase)
+	lbl_hp = _make_ink_label("HP 3/3", Color("#9c221e")); lbl_hp.add_theme_font_size_override("font_size", 14); th.add_child(lbl_hp)
+	lbl_coin = _make_ink_label("45G", Color("#7d4d06")); lbl_coin.add_theme_font_size_override("font_size", 14); th.add_child(lbl_coin)
+	lbl_claw = _make_ink_label("집게 Lv.1", COL_INK_MUTED); lbl_claw.add_theme_font_size_override("font_size", 13); th.add_child(lbl_claw)
 	lbl_meta = _make_ink_label("장인 Lv.1", Color("#3b281c")); lbl_meta.visible = false; th.add_child(lbl_meta)
 
 	var spacer := Control.new()
@@ -344,16 +372,19 @@ func _build_ui() -> void:
 
 	# 2. Paper Tape Caption Toast
 	_caption_panel = PanelContainer.new()
-	_caption_panel.add_theme_stylebox_override("panel", _style_paper(Color("#fff6dc"), COL_GOLD, 6, 6, 4))
+	_caption_panel.add_theme_stylebox_override("panel", _style_paper_slim(Color("#fff6dc"), 14, 5))
 	_caption_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_caption_panel.offset_top = 54
-	_caption_panel.offset_left = -270
-	_caption_panel.offset_right = 270
+	_caption_panel.offset_left = -280
+	_caption_panel.offset_right = 280
+	_caption_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_caption_panel.visible = false
 	add_child(_caption_panel)
 
 	lbl_caption = _make_ink_label("", COL_INK)
+	lbl_caption.add_theme_font_size_override("font_size", 13)
 	lbl_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_caption_panel.add_child(lbl_caption)
 
 	# 3. Boss Red Stamp Banner
@@ -384,17 +415,17 @@ func _build_ui() -> void:
 
 	# 4b. Handcrafted Papercraft Mobile Arcade Controls (Textured Joypad + Big Gold DROP + Teal Side View)
 	touch_bar = HBoxContainer.new()
-	touch_bar.add_theme_constant_override("separation", 12)
+	touch_bar.add_theme_constant_override("separation", 10)
 	touch_bar.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	touch_bar.offset_left = 14
-	touch_bar.offset_top = -156
-	touch_bar.offset_bottom = -40
-	touch_bar.offset_right = 340
+	touch_bar.offset_left = 12
+	touch_bar.offset_top = -146
+	touch_bar.offset_bottom = -12
+	touch_bar.offset_right = 286
 	touch_bar.visible = false
 	add_child(touch_bar)
 
 	joy_pad = Panel.new()
-	joy_pad.custom_minimum_size = Vector2(114, 114)
+	joy_pad.custom_minimum_size = Vector2(106, 106)
 	var empty_sb := StyleBoxEmpty.new()
 	joy_pad.add_theme_stylebox_override("panel", empty_sb)
 	joy_pad.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -426,24 +457,24 @@ func _build_ui() -> void:
 
 	var btn_drop := Button.new()
 	btn_drop.text = "▼ 집게 내리기"
-	btn_drop.custom_minimum_size = Vector2(156, 58)
+	btn_drop.custom_minimum_size = Vector2(142, 56)
 	_style_btn(btn_drop, COL_GOLD, COL_INK)
 	btn_drop.pressed.connect(func(): drop_claw_pressed.emit())
 	tcol.add_child(btn_drop)
 
 	var btn_side := Button.new()
 	btn_side.text = "◀ 정면 / 측면"
-	btn_side.custom_minimum_size = Vector2(156, 44)
+	btn_side.custom_minimum_size = Vector2(142, 44)
 	_style_btn(btn_side, COL_TEAL, Color.WHITE)
 	btn_side.pressed.connect(func(): side_view_pressed.emit())
 	tcol.add_child(btn_side)
 
 	# 4B. Compact Bottom-Center Bench & Phase Bar (visible when Right Panel is closed!)
 	bottom_quick_bar = PanelContainer.new()
-	bottom_quick_bar.add_theme_stylebox_override("panel", _style_paper(Color(0.97, 0.94, 0.87, 0.94), COL_BORDER, 8, 8, 5))
+	bottom_quick_bar.add_theme_stylebox_override("panel", _style_paper_slim(Color(0.97, 0.94, 0.87, 0.95), 10, 5))
 	bottom_quick_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bottom_quick_bar.offset_left = -410
-	bottom_quick_bar.offset_right = 410
+	bottom_quick_bar.offset_left = -430
+	bottom_quick_bar.offset_right = 430
 	bottom_quick_bar.offset_top = -62
 	bottom_quick_bar.offset_bottom = -8
 	add_child(bottom_quick_bar)
@@ -456,7 +487,7 @@ func _build_ui() -> void:
 	qh.add_child(bottom_bench_row)
 	btn_quick_phase = Button.new()
 	btn_quick_phase.text = "배치로 ▶"
-	btn_quick_phase.custom_minimum_size = Vector2(126, 38)
+	btn_quick_phase.custom_minimum_size = Vector2(118, 42)
 	_style_btn(btn_quick_phase, COL_TEAL, Color.WHITE)
 	btn_quick_phase.pressed.connect(func():
 		if btn_skip_claw != null and claw_box.visible:
@@ -465,7 +496,7 @@ func _build_ui() -> void:
 			start_battle_pressed.emit())
 	btn_auto_deploy = Button.new()
 	btn_auto_deploy.text = "자동 배치"
-	btn_auto_deploy.custom_minimum_size = Vector2(96, 38)
+	btn_auto_deploy.custom_minimum_size = Vector2(92, 42)
 	_style_btn(btn_auto_deploy, Color("#d4edda"), Color("#1b4d3e"), COL_TEAL)
 	btn_auto_deploy.pressed.connect(func(): auto_deploy_pressed.emit())
 	btn_auto_deploy.visible = false
@@ -473,14 +504,14 @@ func _build_ui() -> void:
 
 	btn_side_quick = Button.new()
 	btn_side_quick.text = "측면 조준"
-	btn_side_quick.custom_minimum_size = Vector2(96, 38)
+	btn_side_quick.custom_minimum_size = Vector2(92, 42)
 	_style_btn(btn_side_quick, COL_CARD, COL_INK)
 	btn_side_quick.pressed.connect(func(): side_view_pressed.emit())
 	qh.add_child(btn_side_quick)
 
 	btn_pusher_nudge = Button.new()
 	btn_pusher_nudge.text = "푸셔 강타!"
-	btn_pusher_nudge.custom_minimum_size = Vector2(124, 38)
+	btn_pusher_nudge.custom_minimum_size = Vector2(118, 42)
 	_style_btn(btn_pusher_nudge, COL_GOLD, COL_INK)
 	btn_pusher_nudge.pressed.connect(func(): pusher_nudge_pressed.emit())
 	btn_pusher_nudge.visible = false
@@ -688,24 +719,26 @@ func _build_ui() -> void:
 	brow.add_child(btn_return_bench); brow.add_child(btn_sell_unit)
 	iv.add_child(brow)
 
-	# Top-center Dedicated Boss HP Bar
+	# Top-center Dedicated Papercraft Boss HP Bar (warm cream cardstock + terracotta crimson ink)
 	boss_bar_panel = PanelContainer.new()
-	boss_bar_panel.add_theme_stylebox_override("panel", _style_paper(Color(0.20, 0.08, 0.08, 0.94), COL_GOLD, 8, 12, 6))
+	boss_bar_panel.add_theme_stylebox_override("panel", _style_paper_slim(Color("#f4e4c8"), 14, 6))
 	boss_bar_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	boss_bar_panel.offset_left = -245; boss_bar_panel.offset_right = 245
+	boss_bar_panel.offset_left = -255; boss_bar_panel.offset_right = 255
 	boss_bar_panel.offset_top = 52; boss_bar_panel.offset_bottom = 104
 	boss_bar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_bar_panel.visible = false
 	add_child(boss_bar_panel)
 	var bv := VBoxContainer.new()
-	bv.add_theme_constant_override("separation", 3)
+	bv.add_theme_constant_override("separation", 4)
 	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_bar_panel.add_child(bv)
 	var bh := HBoxContainer.new()
 	bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	boss_bar_title = _make_ink_label("★ 보스", Color("#ffd88a"))
+	boss_bar_title = _make_ink_label("★ 보스", Color("#8c1d18"))
+	boss_bar_title.add_theme_font_size_override("font_size", 14)
 	boss_bar_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	boss_bar_hp_lbl = _make_ink_label("0 / 0", Color("#fff5eb"))
+	boss_bar_hp_lbl = _make_ink_label("0 / 0", COL_INK)
+	boss_bar_hp_lbl.add_theme_font_size_override("font_size", 13)
 	bh.add_child(boss_bar_title); bh.add_child(boss_bar_hp_lbl)
 	bv.add_child(bh)
 	boss_bar_prog = ProgressBar.new()
@@ -713,11 +746,15 @@ func _build_ui() -> void:
 	boss_bar_prog.show_percentage = false
 	boss_bar_prog.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bfill := StyleBoxFlat.new()
-	bfill.bg_color = Color("#dc2626")
-	bfill.set_corner_radius_all(4)
+	bfill.bg_color = Color("#b83a2d")
+	bfill.border_color = Color("#fbf6ea")
+	bfill.border_width_top = 1
+	bfill.set_corner_radius_all(3)
 	var bbg := StyleBoxFlat.new()
-	bbg.bg_color = Color("#3a1b1b")
-	bbg.set_corner_radius_all(4)
+	bbg.bg_color = Color("#d9c49c")
+	bbg.border_color = COL_INK
+	bbg.set_border_width_all(1)
+	bbg.set_corner_radius_all(3)
 	boss_bar_prog.add_theme_stylebox_override("fill", bfill)
 	boss_bar_prog.add_theme_stylebox_override("background", bbg)
 	bv.add_child(boss_bar_prog)
@@ -943,7 +980,7 @@ func _process(delta: float) -> void:
 		_caption_t -= delta / maxf(Engine.time_scale, 0.0001)
 		if _caption_t <= 0.0:
 			_caption_panel.visible = false
-	_boss_panel.visible = lbl_boss.visible and lbl_boss.text != ""
+	_boss_panel.visible = false
 
 func set_touch_pad(_enabled: bool) -> void:
 	show_touch_pad = false
@@ -1123,8 +1160,21 @@ func refresh(state: Dictionary) -> void:
 		if ph == "claw" or ph == "emergency_claw":
 			lbl_phase.text = ("뽑기 · 무료 %d회" % f_cred) if f_cred > 0 else ("뽑기 · 추가 %dG" % ex_cost)
 			lbl_grabs.text = ("무료 크레딧 %d회 남음 (추가 1회 %dG)" % [f_cred, ex_cost]) if f_cred > 0 else ("추가 크레딧 %dG · 원할 때 배치로 이동" % ex_cost)
+		var touch_on := (touch_bar != null and touch_bar.visible)
+		if touch_on:
+			bottom_quick_bar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+			bottom_quick_bar.offset_right = -12
+			bottom_quick_bar.offset_left = -890
+			bottom_quick_bar.offset_top = -62
+			bottom_quick_bar.offset_bottom = -8
+		else:
+			bottom_quick_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+			bottom_quick_bar.offset_left = -430
+			bottom_quick_bar.offset_right = 430
+			bottom_quick_bar.offset_top = -62
+			bottom_quick_bar.offset_bottom = -8
 		if btn_side_quick != null:
-			btn_side_quick.visible = (ph == "claw" or ph == "emergency_claw")
+			btn_side_quick.visible = (ph == "claw" or ph == "emergency_claw") and (not touch_on)
 		if btn_pusher_nudge != null:
 			btn_pusher_nudge.visible = (ph == "battle")
 			if ph == "battle":
@@ -1157,12 +1207,16 @@ func refresh(state: Dictionary) -> void:
 			if bench.is_empty():
 				bottom_bench_row.add_child(_make_ink_label("대기석 비어있음 (뽑기로 영입 · 드래그로 덧접기!)", COL_INK_MUTED))
 			else:
-				for bi in range(mini(6, bench.size())):
+				var b_cnt := mini(6, bench.size())
+				var qb_w := 102 if b_cnt <= 4 else (88 if b_cnt == 5 else 78)
+				for bi in range(b_cnt):
 					var bu: Dictionary = bench[bi]
 					var buid := int(bu["uid"])
 					var qb := Button.new()
-					qb.custom_minimum_size = Vector2(114, 38)
-					qb.text = "%s%s" % ["★".repeat(int(bu["star"])), str(bu["name"]).substr(0, 8)]
+					qb.custom_minimum_size = Vector2(qb_w, 42)
+					qb.clip_text = true
+					qb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+					qb.text = "%s%s" % ["★".repeat(int(bu["star"])), str(bu["name"]).substr(0, 7)]
 					var qbg := Color("#ffe9a8") if buid == sel_b else COL_CARD
 					_style_btn(qb, qbg, COL_INK, COL_GOLD if buid == sel_b else COL_BORDER)
 					qb.button_down.connect(func(): bench_drag_started.emit(buid))
@@ -1178,8 +1232,11 @@ func refresh(state: Dictionary) -> void:
 		insp_panel.visible = false
 		_insp_uid = -1
 	else:
+		var newly_opened := (not insp_panel.visible) or (_insp_uid != int(iu["uid"]))
 		insp_panel.visible = true
 		_insp_uid = int(iu["uid"])
+		if newly_opened:
+			animate_paper_open(insp_panel)
 		var vp_sz := get_viewport().get_visible_rect().size
 		var anchor_pos: Vector2 = state.get("insp_screen_pos", Vector2(vp_sz.x * 0.5, vp_sz.y * 0.48))
 		var pw := maxf(310.0, insp_panel.size.x)
@@ -1245,6 +1302,8 @@ func refresh(state: Dictionary) -> void:
 			boss_bar_hp_lbl.text = "%d / %d" % [bhp, bmhp]
 			boss_bar_prog.max_value = float(bmhp)
 			boss_bar_prog.value = float(bhp)
+		if _caption_panel != null:
+			_caption_panel.offset_top = 110 if boss_bar_panel.visible else 54
 
 func set_drag_ghost(active: bool, text: String = "", screen_pos: Vector2 = Vector2.ZERO, is_merge: bool = false) -> void:
 	if drag_ghost_panel == null:
