@@ -127,11 +127,9 @@ func _setup_world() -> void:
 	vp_container.stretch_shrink = 1
 	vp_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ts_sh := load("res://scripts/tilt_shift.gdshader") as Shader
-	if ts_sh != null:
-		_ts_mat = ShaderMaterial.new()
-		_ts_mat.shader = ts_sh
-		vp_container.material = _ts_mat
+	# Tilt-shift distance blur disabled for razor-sharp full-screen visibility
+	_ts_mat = null
+	vp_container.material = null
 	bg_layer.add_child(vp_container)
 
 	sub_vp = SubViewport.new()
@@ -215,6 +213,7 @@ func _setup_nodes() -> void:
 	claw_rig.ceiling_thud.connect(func(intensity): audio.sfx_ceiling_thud(intensity); _add_trauma(0.18 * intensity))
 	claw_rig.prize_impacted.connect(func(mk, st): audio.sfx_impact(mk, st))
 	claw_rig.chute_flashed.connect(func(): _add_trauma(0.14); audio.sfx_pop())
+	claw_rig.pusher_feed_dropped.connect(_on_claw_pusher_feed_dropped)
 	sub_vp.add_child(claw_rig)
 
 	pusher_rig = PusherRig.new()
@@ -1622,6 +1621,13 @@ func _try_tap_pusher(screen_pos: Vector2) -> bool:
 		return true
 	hud.show_caption("🪙 푸셔 투하에는 5G가 필요합니다!")
 	return true
+
+func _on_claw_pusher_feed_dropped(_spec: Dictionary) -> void:
+	if pusher_rig != null:
+		pusher_rig.feed_from_left_chute()
+	audio.sfx_coin()
+	_add_trauma(0.10)
+	hud.show_caption("🪙 좌측 하단 출구 → 푸셔 머신으로 직행 투입!")
 
 func _on_pusher_item_dropped(kind: String, _world_pos: Vector3) -> void:
 	if kind == "jackpot_gear":

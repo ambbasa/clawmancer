@@ -9,6 +9,7 @@ signal vr2_dropped()
 signal ceiling_thud(intensity: float)
 signal prize_impacted(mat_kind: String, strength: float)
 signal chute_flashed()
+signal pusher_feed_dropped(spec: Dictionary)
 
 const BIN_W := 2.45
 const BIN_D := 2.20
@@ -18,6 +19,8 @@ const MIN_CABLE_LEN := 0.28
 const MAX_CABLE_LEN := 2.68
 const CABLE_SEGS := 8
 const CHUTE_POS := Vector3(0.82, CEILING_Y, 0.70)
+const CHUTE_POS_LEFT := Vector3(-0.82, CEILING_Y, 0.70)
+var _target_chute_pos := CHUTE_POS
 
 var claw_state: String = "idle" # idle, descending, closing, ascending, to_chute, releasing
 var trolley_pos := Vector3(-0.3, CEILING_Y, 0.0)
@@ -135,9 +138,9 @@ func _build_cabinet() -> void:
 	var led_mat := _make_std_mat(Color("#fff4cc"), 0.2, 0.0, 1.0, Color("#ffe39f"))
 	var tick_mat := _make_std_mat(Color("#d8d0e8"), 0.35, 0.6)
 
-	# Floor (leaving open drop hole at front-right chute!)
-	_add_static_box(cabinet_visual, Vector3(1.645, 0.16, BIN_D), Vector3(-0.4025, 0.08, 0.0), floor_mat)
-	_add_static_box(cabinet_visual, Vector3(0.805, 0.16, 1.40), Vector3(0.8225, 0.08, -0.40), floor_mat)
+	# Floor (leaving open drop holes at BOTH front-right unit chute AND front-left pusher chute!)
+	_add_static_box(cabinet_visual, Vector3(BIN_W, 0.16, 1.40), Vector3(0.0, 0.08, -0.40), floor_mat)
+	_add_static_box(cabinet_visual, Vector3(0.84, 0.16, 0.80), Vector3(0.0, 0.08, 0.70), floor_mat)
 
 	# 4 Corner Pillars
 	for sx in [-1.0, 1.0]:
@@ -207,30 +210,7 @@ func _build_cabinet() -> void:
 	ftape.position = Vector3(0.0, BIN_H - 0.02, BIN_D * 0.5)
 	cabinet_visual.add_child(ftape)
 
-	# Handcrafted Papercraft Top Marquee Awning Header (cabinet_marquee.png)
-	var mq_tex := PixelHeroArt.get_claw_asset("cabinet_marquee")
-	if mq_tex != null:
-		var mq_sp := Sprite3D.new()
-		mq_sp.texture = mq_tex
-		mq_sp.pixel_size = (BIN_W + 0.24) / maxf(128.0, float(mq_tex.get_width()))
-		mq_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		mq_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		mq_sp.shaded = false
-		mq_sp.position = Vector3(0.0, BIN_H + 0.36, BIN_D * 0.5 + 0.05)
-		cabinet_visual.add_child(mq_sp)
-
-	# Handcrafted Papercraft Front Arcade Console Skirt (cabinet_console.png)
-	var con_tex := PixelHeroArt.get_claw_asset("cabinet_console")
-	if con_tex != null:
-		var con_sp := Sprite3D.new()
-		con_sp.texture = con_tex
-		con_sp.pixel_size = (BIN_W + 0.14) / maxf(128.0, float(con_tex.get_width()))
-		con_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		con_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		con_sp.shaded = false
-		con_sp.position = Vector3(0.0, -0.45, BIN_D * 0.5 + 0.12)
-		con_sp.rotation.x = deg_to_rad(-18.0)
-		cabinet_visual.add_child(con_sp)
+	# Top marquee banner & front console skirt removed for unobstructed view into claw bin & pusher
 
 	# Ceiling LED Strips & Overhead Shadow SpotLight (depth perception clue!)
 	for sz in [-1.0, 1.0]:
@@ -345,6 +325,43 @@ func _build_cabinet() -> void:
 	chute_area.add_child(cshape)
 	chute_area.body_entered.connect(_on_chute_body_entered)
 	cabinet_visual.add_child(chute_area)
+
+	# Front-Left Chute (Non-Unit / Pusher Feed Chute -> drops directly into PusherRig below!)
+	var l_chute_mat := _make_std_mat(Color("#c98a32"), 0.42, 0.05, 0.56)
+	var l_edge_mat := _make_std_mat(Color("#f7c95c"), 0.25, 0.1, 0.88, Color("#c98a22"))
+	_add_static_box(cabinet_visual, Vector3(0.07, 1.02, 0.84), Vector3(-0.40, 0.67, 0.68), l_chute_mat, 1, true, false)
+	_add_static_box(cabinet_visual, Vector3(0.84, 1.02, 0.07), Vector3(-0.82, 0.67, 0.28), l_chute_mat, 1, true, false)
+	var le1 := MeshInstance3D.new()
+	var le1m := BoxMesh.new(); le1m.size = Vector3(0.08, 0.03, 0.85)
+	le1.mesh = le1m; le1.material_override = l_edge_mat; le1.position = Vector3(-0.40, 1.19, 0.68)
+	cabinet_visual.add_child(le1)
+	var le2 := MeshInstance3D.new()
+	var le2m := BoxMesh.new(); le2m.size = Vector3(0.85, 0.03, 0.08)
+	le2.mesh = le2m; le2.material_override = l_edge_mat; le2.position = Vector3(-0.82, 1.19, 0.28)
+	cabinet_visual.add_child(le2)
+	# Front-left slide ramp bridging ClawRig -> PusherRig directly in front!
+	var lramp := MeshInstance3D.new()
+	var lrm := BoxMesh.new(); lrm.size = Vector3(0.68, 0.07, 0.82)
+	lramp.mesh = lrm; lramp.material_override = wood_mat
+	lramp.position = Vector3(-0.82, 0.52, BIN_D * 0.5 + 0.32)
+	lramp.rotation.x = deg_to_rad(18.0)
+	cabinet_visual.add_child(lramp)
+	var larch := MeshInstance3D.new()
+	var lam := BoxMesh.new(); lam.size = Vector3(0.74, 0.16, 0.14)
+	larch.mesh = lam; larch.material_override = tape_mat
+	larch.position = Vector3(-0.82, 0.72, BIN_D * 0.5 - 0.01)
+	cabinet_visual.add_child(larch)
+
+	var left_chute_area := Area3D.new()
+	left_chute_area.position = Vector3(-0.82, -0.30, 0.70)
+	left_chute_area.collision_layer = 0
+	left_chute_area.collision_mask = 2
+	var lcshape := CollisionShape3D.new()
+	var lcbox := BoxShape3D.new(); lcbox.size = Vector3(0.76, 0.80, 0.76)
+	lcshape.shape = lcbox
+	left_chute_area.add_child(lcshape)
+	left_chute_area.body_entered.connect(_on_left_chute_body_entered)
+	cabinet_visual.add_child(left_chute_area)
 
 	# Gantry Bar, Trolley Carriage, Cable & Optional Laser
 	gantry_bar = MeshInstance3D.new()
@@ -1128,6 +1145,41 @@ func _on_chute_body_entered(body: Node3D) -> void:
 		chute_flashed.emit()
 		prize_collected.emit(spec)
 
+func _on_left_chute_body_entered(body: Node3D) -> void:
+	if body is RigidBody3D and body.has_meta("spec"):
+		var spec: Dictionary = body.get_meta("spec")
+		body.remove_meta("spec")
+		prize_boxes.erase(body)
+		body.queue_free()
+		collected_this_drop = true
+		_chute_led_timer = 0.50
+		chute_flashed.emit()
+		var k := String(spec.get("kind", ""))
+		if k == "unit" or k == "prism":
+			prize_collected.emit(spec)
+		else:
+			pusher_feed_dropped.emit(spec)
+
+func _pick_target_chute_for_held_prize() -> Vector3:
+	if claw_hub == null:
+		return CHUTE_POS
+	var best_d := 0.95
+	var best_spec: Dictionary = {}
+	for b: RigidBody3D in prize_boxes:
+		if not is_instance_valid(b) or not b.has_meta("spec"):
+			continue
+		var d := b.global_position.distance_to(claw_hub.global_position + Vector3(0.0, -0.35, 0.0))
+		if d < best_d:
+			best_d = d
+			best_spec = b.get_meta("spec")
+	if best_spec.is_empty():
+		return CHUTE_POS
+	var k := String(best_spec.get("kind", ""))
+	# Units & Prisms go to Right Chute (BattleBoard); everything else goes to Front-Left Chute (PusherRig)!
+	if k == "unit" or k == "prism":
+		return CHUTE_POS
+	return CHUTE_POS_LEFT
+
 func _apply_cable_pendulum(delta: float) -> float:
 	if not claw_hub:
 		return cable_len
@@ -1262,9 +1314,10 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 				if claw_hub:
 					claw_hub.apply_central_impulse(Vector3(randf_range(-0.35, 0.35), -1.35, randf_range(-0.35, 0.35)) * shock)
 				ceiling_thud.emit(shock)
+				_target_chute_pos = _pick_target_chute_for_held_prize()
 				claw_state = "to_chute"
 		"to_chute":
-			var target := CHUTE_POS
+			var target := _target_chute_pos
 			var diff := target - trolley_pos
 			diff.y = 0.0
 			if diff.length() > 0.06:
