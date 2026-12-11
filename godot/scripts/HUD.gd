@@ -31,6 +31,9 @@ signal shop_reroll_pressed()
 signal drop_claw_pressed()
 signal side_view_pressed()
 signal pusher_nudge_pressed()
+signal unit_return_bench_pressed(uid: int)
+signal unit_sell_pressed(uid: int)
+signal auto_deploy_pressed()
 signal hub_opened()
 signal hub_rune_upgrade(rune_id: String)
 signal hub_gacha_pull()
@@ -108,6 +111,15 @@ var insp_branch: Label
 var btn_insp_lock: Button
 var btn_absorb_one: Button
 var btn_absorb_all: Button
+var btn_return_bench: Button
+var btn_sell_unit: Button
+var btn_auto_deploy: Button
+var drag_ghost_panel: PanelContainer
+var drag_ghost_lbl: Label
+var boss_bar_panel: PanelContainer
+var boss_bar_title: Label
+var boss_bar_prog: ProgressBar
+var boss_bar_hp_lbl: Label
 var _insp_uid := -1
 
 var shop_overlay: ShopModal
@@ -430,8 +442,8 @@ func _build_ui() -> void:
 	bottom_quick_bar = PanelContainer.new()
 	bottom_quick_bar.add_theme_stylebox_override("panel", _style_paper(Color(0.97, 0.94, 0.87, 0.94), COL_BORDER, 8, 8, 5))
 	bottom_quick_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bottom_quick_bar.offset_left = -360
-	bottom_quick_bar.offset_right = 360
+	bottom_quick_bar.offset_left = -410
+	bottom_quick_bar.offset_right = 410
 	bottom_quick_bar.offset_top = -62
 	bottom_quick_bar.offset_bottom = -8
 	add_child(bottom_quick_bar)
@@ -451,6 +463,14 @@ func _build_ui() -> void:
 			skip_claw_pressed.emit()
 		elif btn_start_battle != null and deploy_box.visible:
 			start_battle_pressed.emit())
+	btn_auto_deploy = Button.new()
+	btn_auto_deploy.text = "자동 배치"
+	btn_auto_deploy.custom_minimum_size = Vector2(96, 38)
+	_style_btn(btn_auto_deploy, Color("#d4edda"), Color("#1b4d3e"), COL_TEAL)
+	btn_auto_deploy.pressed.connect(func(): auto_deploy_pressed.emit())
+	btn_auto_deploy.visible = false
+	qh.add_child(btn_auto_deploy)
+
 	btn_side_quick = Button.new()
 	btn_side_quick.text = "측면 조준"
 	btn_side_quick.custom_minimum_size = Vector2(96, 38)
@@ -651,6 +671,67 @@ func _build_ui() -> void:
 			absorb_all_pressed.emit(_insp_uid))
 	arow.add_child(btn_absorb_one); arow.add_child(btn_absorb_all)
 	iv.add_child(arow)
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 5)
+	btn_return_bench = Button.new(); btn_return_bench.text = "대기석 회수"
+	btn_return_bench.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(btn_return_bench, Color("#e8eef4"), COL_INK, COL_BLUE)
+	btn_return_bench.pressed.connect(func():
+		if _insp_uid != -1:
+			unit_return_bench_pressed.emit(_insp_uid))
+	btn_sell_unit = Button.new(); btn_sell_unit.text = "매각 (+6G)"
+	btn_sell_unit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(btn_sell_unit, Color("#fde8e4"), Color("#8b1e1e"), COL_RED)
+	btn_sell_unit.pressed.connect(func():
+		if _insp_uid != -1:
+			unit_sell_pressed.emit(_insp_uid))
+	brow.add_child(btn_return_bench); brow.add_child(btn_sell_unit)
+	iv.add_child(brow)
+
+	# Top-center Dedicated Boss HP Bar
+	boss_bar_panel = PanelContainer.new()
+	boss_bar_panel.add_theme_stylebox_override("panel", _style_paper(Color(0.20, 0.08, 0.08, 0.94), COL_GOLD, 8, 12, 6))
+	boss_bar_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	boss_bar_panel.offset_left = -245; boss_bar_panel.offset_right = 245
+	boss_bar_panel.offset_top = 52; boss_bar_panel.offset_bottom = 104
+	boss_bar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_bar_panel.visible = false
+	add_child(boss_bar_panel)
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 3)
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_bar_panel.add_child(bv)
+	var bh := HBoxContainer.new()
+	bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_bar_title = _make_ink_label("★ 보스", Color("#ffd88a"))
+	boss_bar_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	boss_bar_hp_lbl = _make_ink_label("0 / 0", Color("#fff5eb"))
+	bh.add_child(boss_bar_title); bh.add_child(boss_bar_hp_lbl)
+	bv.add_child(bh)
+	boss_bar_prog = ProgressBar.new()
+	boss_bar_prog.custom_minimum_size = Vector2(0, 14)
+	boss_bar_prog.show_percentage = false
+	boss_bar_prog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bfill := StyleBoxFlat.new()
+	bfill.bg_color = Color("#dc2626")
+	bfill.set_corner_radius_all(4)
+	var bbg := StyleBoxFlat.new()
+	bbg.bg_color = Color("#3a1b1b")
+	bbg.set_corner_radius_all(4)
+	boss_bar_prog.add_theme_stylebox_override("fill", bfill)
+	boss_bar_prog.add_theme_stylebox_override("background", bbg)
+	bv.add_child(boss_bar_prog)
+
+	# Floating Drag Ghost Card (follows finger/cursor during bench drag)
+	drag_ghost_panel = PanelContainer.new()
+	drag_ghost_panel.add_theme_stylebox_override("panel", _style_paper(Color(1.0, 0.96, 0.85, 0.92), COL_GOLD, 8, 10, 6))
+	drag_ghost_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	drag_ghost_panel.visible = false
+	drag_ghost_panel.z_index = 90
+	add_child(drag_ghost_panel)
+	drag_ghost_lbl = _make_ink_label("", COL_INK)
+	drag_ghost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	drag_ghost_panel.add_child(drag_ghost_lbl)
 
 	shop_overlay = ShopModal.new()
 	shop_overlay.setup(self)
@@ -1054,6 +1135,10 @@ func refresh(state: Dictionary) -> void:
 				else:
 					btn_pusher_nudge.text = "푸셔 강타!"
 					_style_btn(btn_pusher_nudge, COL_GOLD, COL_INK)
+		if btn_auto_deploy != null:
+			var max_b := 10 if state.get("relics", []).has("shelf") else 8
+			var cur_b := int(state.get("board_count", 0))
+			btn_auto_deploy.visible = (ph == "deploy" or ph == "claw") and (not bench.is_empty()) and (cur_b < max_b)
 		if btn_quick_phase != null:
 			if ph == "claw" or ph == "emergency_claw":
 				btn_quick_phase.visible = true
@@ -1140,6 +1225,38 @@ func refresh(state: Dictionary) -> void:
 		var can_abs := (ph == "deploy" or ph == "claw")
 		btn_absorb_one.disabled = not can_abs
 		btn_absorb_all.disabled = not can_abs
+		var is_on_board := bool(state.get("insp_on_board", false))
+		var sell_val := int(state.get("insp_sell_val", 6))
+		btn_return_bench.visible = is_on_board
+		btn_return_bench.disabled = (not can_abs) or (bench.size() >= 6)
+		btn_sell_unit.text = "매각 (+%dG)" % sell_val
+		btn_sell_unit.disabled = (not can_abs) or locked
+	if boss_bar_panel != null:
+		var bi: Dictionary = state.get("boss_info", {})
+		if bi.is_empty() or int(bi.get("hp", 0)) <= 0:
+			boss_bar_panel.visible = false
+		else:
+			boss_bar_panel.visible = true
+			var bname: String = str(bi.get("name", "보스"))
+			var bhp := int(bi.get("hp", 0))
+			var bmhp := maxi(1, int(bi.get("max_hp", 1)))
+			var warn_txt := " ⚠ 필살기 준비!" if float(bi.get("tell_t", 0.0)) > 0.0 else ""
+			boss_bar_title.text = "★ [보스] %s%s" % [bname, warn_txt]
+			boss_bar_hp_lbl.text = "%d / %d" % [bhp, bmhp]
+			boss_bar_prog.max_value = float(bmhp)
+			boss_bar_prog.value = float(bhp)
+
+func set_drag_ghost(active: bool, text: String = "", screen_pos: Vector2 = Vector2.ZERO, is_merge: bool = false) -> void:
+	if drag_ghost_panel == null:
+		return
+	drag_ghost_panel.visible = active
+	if not active:
+		return
+	drag_ghost_lbl.text = text
+	var bg := Color(1.0, 0.91, 0.62, 0.95) if is_merge else Color(0.99, 0.96, 0.88, 0.92)
+	var bd := Color("#d97706") if is_merge else COL_TEAL
+	drag_ghost_panel.add_theme_stylebox_override("panel", _style_paper(bg, bd, 8, 10, 6))
+	drag_ghost_panel.position = screen_pos + Vector2(-drag_ghost_panel.size.x * 0.5, -54.0)
 
 func show_shop(coins: int, offers: Array[Dictionary], reroll_cost: int = 10) -> void:
 	shop_overlay.show_offers(coins, offers, reroll_cost)

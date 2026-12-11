@@ -265,6 +265,9 @@ func _setup_nodes() -> void:
 	hud.drop_claw_pressed.connect(_on_drop_claw_btn)
 	hud.side_view_pressed.connect(_on_side_view_btn)
 	hud.pusher_nudge_pressed.connect(_on_pusher_nudge_btn)
+	hud.unit_return_bench_pressed.connect(_on_unit_return_bench)
+	hud.unit_sell_pressed.connect(_on_unit_sell)
+	hud.auto_deploy_pressed.connect(_on_auto_deploy_pressed)
 	hud.hub_opened.connect(func(): hud.show_workshop_hub(meta))
 	hud.hub_rune_upgrade.connect(_on_hub_rune_upgrade)
 	hud.hub_gacha_pull.connect(_on_hub_gacha_pull)
@@ -1127,6 +1130,109 @@ func _absorb_sacrifice(target: Dictionary, sac: Dictionary) -> bool:
 	hud.show_caption("[덧접기] %s + %s (+%d겹%s)" % [str(target["name"]), str(sac["name"]), real_fold, extra])
 	return true
 
+func _get_unit_sell_value(u: Dictionary) -> int:
+	if u.is_empty():
+		return 6
+	var star := int(u.get("star", 1))
+	var base_v := 6 if star == 1 else (15 if star == 2 else 32)
+	var rar: String = str(u.get("rarity", "common"))
+	if rar == "epic" or rar == "prism":
+		base_v += 4
+	elif rar == "rare":
+		base_v += 2
+	return base_v
+
+func _on_unit_return_bench(uid: int) -> void:
+	if phase != "deploy" and phase != "claw":
+		return
+	if bench.size() >= 6:
+		hud.show_caption("대기석(6/6)이 가득 차서 회수할 수 없습니다!")
+		return
+	for i in range(battle_board.board_units.size()):
+		if int(battle_board.board_units[i]["uid"]) == uid:
+			var u: Dictionary = battle_board.board_units.pop_at(i)
+			bench.append(u)
+			inspected_uid = -1
+			absorb_mode = false
+			audio.sfx_pop()
+			battle_board.rebuild_unit_meshes()
+			hud.show_caption("↩ %s을(를) 대기석으로 회수했습니다." % str(u["name"]))
+			_refresh_hud()
+			return
+
+func _on_unit_sell(uid: int) -> void:
+	if phase != "deploy" and phase != "claw":
+		return
+	var u := _find_unit_by_uid(uid)
+	if u.is_empty():
+		return
+	if bool(u.get("locked", false)):
+		hud.show_caption("잠금된 유닛은 매각할 수 없습니다!")
+		return
+	var val := _get_unit_sell_value(u)
+	for iid: String in u.get("items", []):
+		item_bag.append(iid)
+	var removed := false
+	for i in range(battle_board.board_units.size()):
+		if int(battle_board.board_units[i]["uid"]) == uid:
+			battle_board.board_units.remove_at(i)
+			removed = true
+			break
+	if not removed:
+		for i in range(bench.size()):
+			if int(bench[i]["uid"]) == uid:
+				bench.remove_at(i)
+				removed = true
+				break
+	if removed:
+		coins += val
+		inspected_uid = -1
+		selected_bench_uid = -1
+		absorb_mode = false
+		audio.sfx_coin()
+		battle_board.rebuild_unit_meshes()
+		hud.show_caption("💰 %s 매각! +%dG 획득 (장비는 가방으로 반환)" % [str(u["name"]), val])
+		_refresh_hud()
+
+func _on_auto_deploy_pressed() -> void:
+	if phase != "deploy" and phase != "claw":
+		return
+	var max_board := 10 if relics.has("shelf") else 8
+	if bench.is_empty() or battle_board.board_units.size() >= max_board:
+		return
+	var wdef: Dictionary = GameData.WAVES[clampi(wave - 1, 0, GameData.WAVES.size() - 1)]
+	var active_lanes: Array = wdef.get("lanes", [1])
+	if active_lanes.is_empty():
+		active_lanes = [1]
+	bench.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["star"]) != int(b["star"]):
+			return int(a["star"]) > int(b["star"])
+		return int(a["dps"]) + int(a["max_hp"]) / 10 > int(b["dps"]) + int(b["max_hp"]) / 10)
+	var deployed := 0
+	var slot_i := battle_board.board_units.size()
+	while not bench.is_empty() and battle_board.board_units.size() < max_board:
+		var u: Dictionary = bench.pop_at(0)
+		var is_ranged := float(u.get("range", 1.1)) > 1.65
+		var li := int(active_lanes[slot_i % active_lanes.size()])
+		var lz: float = BattleBoard.LANE_ZS[clampi(li, 0, 2)] + randf_range(-0.42, 0.42)
+		var lx: float = randf_range(1.65, 2.55) if is_ranged else randf_range(4.25, 5.15)
+		var clamped := battle_board.clamp_arena_pos(Vector2(lx, lz))
+		u["x"] = clamped.x; u["z"] = clamped.y
+		u["home_x"] = clamped.x; u["home_z"] = clamped.y
+		u["pop_angle"] = -PI * 0.5
+		battle_board.board_units.append(u)
+		battle_board.resolve_unit_separation(u)
+		battle_board.spawn_unbox_burst_at(Vector2(float(u["x"]), float(u["z"])))
+		deployed += 1
+		slot_i += 1
+	if deployed > 0:
+		selected_bench_uid = -1
+		inspected_uid = -1
+		audio.sfx_pop()
+		battle_board.rebuild_unit_meshes()
+		hud.show_caption("⚡ 자동 배치 완료! %d기 전열/후열 포진" % deployed)
+		_refresh_hud()
+
 func _on_absorb_all_pressed(target_uid: int) -> void:
 	var target := _find_unit_by_uid(target_uid)
 	if target.is_empty():
@@ -1557,6 +1663,7 @@ func _handle_active_drag_motion(screen_pos: Vector2) -> void:
 	if dragging_unit_uid != -1 and can_arrange:
 		if not _unit_drag_moved and screen_pos.distance_to(_unit_drag_start_screen) > 7.0:
 			_unit_drag_moved = true
+			battle_board.dragged_unit_uid = dragging_unit_uid
 			if inspected_uid != -1:
 				inspected_uid = -1
 				_refresh_hud()
@@ -1584,6 +1691,8 @@ func _handle_active_drag_motion(screen_pos: Vector2) -> void:
 				inspected_uid = -1
 				_refresh_hud()
 		if _bench_drag_moved:
+			var bu_g := _find_unit_by_uid(bench_drag_uid)
+			var b_label := "%s %s" % ["★".repeat(int(bu_g.get("star", 1))), str(bu_g.get("name", ""))] if not bu_g.is_empty() else ""
 			var mpos := _raycast_cutting_mat(screen_pos)
 			if bool(mpos["hit"]):
 				var p := battle_board.clamp_arena_pos(mpos["pos_xz"])
@@ -1591,12 +1700,15 @@ func _handle_active_drag_motion(screen_pos: Vector2) -> void:
 				if not mtgt.is_empty():
 					battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
 					battle_board.set_drop_preview(false)
+					hud.set_drag_ghost(true, "✨ " + b_label + " → 덧접기!", screen_pos, true)
 				elif can_arrange:
 					battle_board.set_merge_preview(false)
 					battle_board.set_drop_preview(true, p)
+					hud.set_drag_ghost(true, b_label + " (배치)", screen_pos, false)
 			else:
 				battle_board.set_merge_preview(false)
 				battle_board.set_drop_preview(false)
+				hud.set_drag_ghost(true, b_label, screen_pos, false)
 
 func _handle_active_drag_release(screen_pos: Vector2) -> bool:
 	var did_drag := false
@@ -1616,13 +1728,18 @@ func _handle_active_drag_release(screen_pos: Vector2) -> bool:
 					du["x"] = _drag_orig_pos.x; du["z"] = _drag_orig_pos.y
 					du["home_x"] = _drag_orig_pos.x; du["home_z"] = _drag_orig_pos.y
 			elif not du.is_empty():
-				battle_board.resolve_unit_separation(du)
-				audio.sfx_joystick_click()
-				inspected_uid = -1
+				var vp_h := get_viewport().get_visible_rect().size.y
+				if screen_pos.y >= vp_h - 86.0 and bench.size() < 6:
+					_on_unit_return_bench(released_uid)
+				else:
+					battle_board.resolve_unit_separation(du)
+					audio.sfx_joystick_click()
+					inspected_uid = -1
 		else:
 			# Clean tap without dragging -> toggle unit inspector popup
 			inspected_uid = -1 if inspected_uid == released_uid else released_uid
 		dragging_unit_uid = -1
+		battle_board.dragged_unit_uid = -1
 		_unit_drag_moved = false
 		_drag_merge_target_uid = -1
 		battle_board.set_drop_preview(false)
@@ -1634,6 +1751,7 @@ func _handle_active_drag_release(screen_pos: Vector2) -> bool:
 		var was_b_drag := _bench_drag_moved
 		bench_drag_uid = -1
 		_bench_drag_moved = false
+		hud.set_drag_ghost(false)
 		battle_board.set_drop_preview(false)
 		battle_board.set_merge_preview(false)
 		if was_b_drag:
@@ -2050,7 +2168,11 @@ func _refresh_hud() -> void:
 		"bench": bench, "junk_bag": junk_bag,
 		"selected_bench_uid": selected_bench_uid, "selected_junk_idx": selected_junk_idx,
 		"syn_counts": _get_synergy_counts(), "upgrades": ups,
-		"inspected_unit": _find_unit_by_uid(inspected_uid), "insp_screen_pos": _get_inspected_screen_pos(), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag, "meta": meta, "claw_head": claw_head_id, "unlocked_heads": _get_unlocked_heads(), "prism_pity": prism_pity
+		"inspected_unit": _find_unit_by_uid(inspected_uid), "insp_screen_pos": _get_inspected_screen_pos(),
+		"insp_on_board": battle_board.board_units.any(func(bu): return int(bu["uid"]) == inspected_uid),
+		"insp_sell_val": _get_unit_sell_value(_find_unit_by_uid(inspected_uid)),
+		"board_count": battle_board.board_units.size(),
+		"boss_info": ({"name": str(battle_board.boss.get("name", "보스")), "hp": int(battle_board.boss.get("hp", 0)), "max_hp": int(battle_board.boss.get("max_hp", 1)), "tell_t": float(battle_board.boss.get("tell_t", 0.0))} if (not battle_board.boss.is_empty() and int(battle_board.boss.get("hp", 0)) > 0) else {}), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag, "meta": meta, "claw_head": claw_head_id, "unlocked_heads": _get_unlocked_heads(), "prism_pity": prism_pity
 	})
 
 func _get_inspected_screen_pos() -> Vector2:

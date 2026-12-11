@@ -27,6 +27,8 @@ var mat_material: ShaderMaterial
 var _current_leak: Color = Color("#7a7066")
 var _arena_paper_mats: Array[ShaderMaterial] = []
 var _active_collapses: Array[Dictionary] = []
+var dragged_unit_uid: int = -1
+var _hitstop_timer: float = 0.0
 var drop_preview_ring: MeshInstance3D
 var merge_preview: MeshInstance3D
 var units_root: Node3D
@@ -934,6 +936,11 @@ func step_visuals(delta: float) -> void:
 			if absf(float(u["pop_angle"])) > 0.02:
 				hinge.rotation.x = float(u["pop_angle"])
 			_update_entity_visual(u, real_dt, float(u["x"]), float(u["z"]))
+			if int(u.get("uid", -1)) == dragged_unit_uid:
+				node.position.y += 0.38
+				node.rotation.z = lerpf(node.rotation.z, -0.09, clampf(14.0 * real_dt, 0.0, 1.0))
+			elif absf(node.rotation.z) > 0.004:
+				node.rotation.z = lerpf(node.rotation.z, 0.0, clampf(14.0 * real_dt, 0.0, 1.0))
 
 	for e in enemies:
 		_update_entity_visual(e, real_dt, float(e["x"]), float(e["z"]))
@@ -1036,8 +1043,14 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 			coins_earned.emit(2)
 			spawn_damage_popup(pos + Vector3(0, 0.25, 0), "+2G", Color("#ffd93d"), false)
 
+func trigger_hitstop(duration: float = 0.038) -> void:
+	_hitstop_timer = maxf(_hitstop_timer, duration)
+
 func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 	if not wave_active:
+		return
+	if _hitstop_timer > 0.0:
+		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
 		return
 	var dt := delta * speed_mult
 	battle_timer = maxf(0.0, battle_timer - dt)
@@ -1069,6 +1082,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 	var boss_dead := boss.is_empty() or int(boss["hp"]) <= 0
 	if not boss.is_empty() and int(boss["hp"]) <= 0 and not bool(boss.get("death_fx_done", false)):
 		boss["death_fx_done"] = true
+		trigger_hitstop(0.085)
 		_tell_marker.visible = false
 		var bpos := Vector3(float(boss["x"]), 0.65, float(boss["z"]))
 		spawn_particle_burst(bpos, 32, Color("#ffd93d"), Color("#ff4757"), 1.8, 4.5, 2.4, 5.0, 0.90)
