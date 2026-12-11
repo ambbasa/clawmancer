@@ -133,8 +133,8 @@ func _build_cabinet() -> void:
 	floor_mat.uv1_triplanar = true
 	var glass_mat := _make_std_mat(Color("#cdeeff"), 0.08, 0.15, 0.10)
 	var glass_sheen_mat := _make_std_mat(Color("#e8f7ff"), 0.08, 0.1, 0.065)
-	var chute_mat := _make_std_mat(Color("#1f6e73"), 0.35, 0.05, 0.56)
-	var chute_edge_mat := _make_std_mat(Color("#56cfe1"), 0.25, 0.1, 0.85, Color("#1a6b75"))
+	var chute_mat := _make_std_mat(Color("#e8d9be"), 0.88, 0.0, 0.38)
+	var chute_edge_mat := _make_std_mat(Color("#c9a566"), 0.85, 0.05, 0.92)
 	var led_mat := _make_std_mat(Color("#fff4cc"), 0.2, 0.0, 1.0, Color("#ffe39f"))
 	var tick_mat := _make_std_mat(Color("#d8d0e8"), 0.35, 0.6)
 
@@ -318,31 +318,12 @@ func _build_cabinet() -> void:
 	_add_static_box(cabinet_visual, Vector3(0.07, 1.02, 0.84), Vector3(0.40, 0.67, 0.68), chute_mat, 1, true, false)
 	_add_static_box(cabinet_visual, Vector3(0.84, 1.02, 0.07), Vector3(0.82, 0.67, 0.28), chute_mat, 1, true, false)
 
-	# Connected Chute Exit Archway & Ramp bridging Claw Cabinet -> Cutting Mat Battlefield!
-	var ramp := MeshInstance3D.new()
-	ramp.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.92, 0.08, 0.68))
-	ramp.material_override = ramp_card_mat
-	ramp.position = Vector3(BIN_W * 0.5 + 0.36, -0.08, 0.70)
-	ramp.rotation.z = deg_to_rad(-28.0)
-	cabinet_visual.add_child(ramp)
-
-	for sz_side: float in [-1.0, 1.0]:
-		var rail := MeshInstance3D.new()
-		var rlm := BoxMesh.new()
-		rlm.size = Vector3(0.72, 0.14, 0.05)
-		rail.mesh = rlm
-		rail.material_override = tape_mat
-		rail.position = Vector3(BIN_W * 0.5 + 0.24, 0.39, 0.70 + sz_side * 0.31)
-		rail.rotation.z = deg_to_rad(-11.0)
-		cabinet_visual.add_child(rail)
-
-	var arch := MeshInstance3D.new()
-	var am := BoxMesh.new()
-	am.size = Vector3(0.14, 0.18, 0.72)
-	arch.mesh = am
-	arch.material_override = tape_mat
-	arch.position = Vector3(BIN_W * 0.5 - 0.01, 0.66, 0.70)
-	cabinet_visual.add_child(arch)
+	# Level Sandstone Exit Threshold bridging Claw Cabinet directly onto the 0.88m Elevated Balcony Queue (zero sloped clutter!)
+	var thresh := MeshInstance3D.new()
+	thresh.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.28, 0.08, 0.74))
+	thresh.material_override = brass_card_mat
+	thresh.position = Vector3(BIN_W * 0.5 + 0.10, 0.02, 0.68)
+	cabinet_visual.add_child(thresh)
 
 	var edge1 := MeshInstance3D.new()
 	var e1m := BoxMesh.new()
@@ -400,9 +381,17 @@ func _build_cabinet() -> void:
 	var lramp := MeshInstance3D.new()
 	lramp.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.72, 0.08, 1.06))
 	lramp.material_override = ramp_card_mat
-	lramp.position = Vector3(-0.82, 0.02, BIN_D * 0.5 + 0.44)
+	lramp.position = Vector3(-0.82, 0.02, BIN_D * 0.5 + 0.46)
 	lramp.rotation.x = deg_to_rad(24.0)
 	cabinet_visual.add_child(lramp)
+	var iron_rail_mat := _make_std_mat(Color("#544d46"), 0.88, 0.08, 1.0)
+	for sx_r: float in [-1.0, 1.0]:
+		var lrail := MeshInstance3D.new()
+		lrail.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.06, 0.14, 1.08))
+		lrail.material_override = iron_rail_mat
+		lrail.position = Vector3(-0.82 + sx_r * 0.36, 0.07, BIN_D * 0.5 + 0.46)
+		lrail.rotation.x = deg_to_rad(24.0)
+		cabinet_visual.add_child(lrail)
 	for sx_r: float in [-1.0, 1.0]:
 		var lrail := MeshInstance3D.new()
 		lrail.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.06, 0.16, 1.04))

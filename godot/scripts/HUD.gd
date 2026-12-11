@@ -283,16 +283,19 @@ func _build_ui() -> void:
 	btn_feel = Button.new(); btn_feel.text = "연출:강"
 	_style_btn(btn_feel, COL_CARD)
 	btn_feel.pressed.connect(func(): feel_mode_pressed.emit())
+	btn_feel.visible = false
 	th.add_child(btn_feel)
 
 	btn_cam = Button.new(); btn_cam.text = "시점:정면"
 	_style_btn(btn_cam, COL_CARD)
 	btn_cam.pressed.connect(func(): cam_mode_pressed.emit())
+	btn_cam.visible = false
 	th.add_child(btn_cam)
 
 	btn_chapter = Button.new(); btn_chapter.text = "맵:1막 공방"
 	_style_btn(btn_chapter, COL_TEAL, Color.WHITE)
 	btn_chapter.pressed.connect(func(): chapter_theme_pressed.emit())
+	btn_chapter.visible = false
 	th.add_child(btn_chapter)
 
 	btn_right_toggle = Button.new(); btn_right_toggle.text = "공방/가방"

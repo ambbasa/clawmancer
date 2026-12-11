@@ -65,19 +65,18 @@ func _make_paper_mat(tex_name: String, fallback_col: Color, tint: Color = Color.
 		tex = PixelHeroArt.get_washi_paper_texture(fallback_col)
 	return PapercraftBuilder.make_glb_shader_mat(tex, _current_leak, tint)
 
-func _make_orb_mat(tint: Color, emit: Color) -> StandardMaterial3D:
+func _make_orb_mat(tex_name: String, soft_tint: Color) -> StandardMaterial3D:
+	var tex := PapercraftStructures.get_pc_tex(tex_name)
 	var m := StandardMaterial3D.new()
-	var tex := PapercraftStructures.get_pc_tex("pusher_orb_card.png")
-	if tex != null:
-		m.albedo_texture = tex
-	m.albedo_color = tint
-	m.roughness = 0.92
+	m.albedo_texture = tex
+	m.albedo_color = Color.WHITE
+	m.roughness = 0.94
 	m.metallic = 0.0
 	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	m.emission_enabled = true
-	m.emission = emit
-	m.emission_energy_multiplier = 0.72
+	m.emission = soft_tint
+	m.emission_energy_multiplier = 0.06
 	return m
 
 func _init_materials() -> void:
@@ -87,11 +86,11 @@ func _init_materials() -> void:
 	_mat_chest = _make_paper_mat("pusher_chest_card.png", Color.WHITE)
 	_mat_brass_card = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _current_leak, Color.WHITE)
 
-	_mat_fire = _make_orb_mat(Color("#f05a3c"), Color("#ff5b2e"))
-	_mat_lightning = _make_orb_mat(Color("#428df5"), Color("#4da3ff"))
-	_mat_frost = _make_orb_mat(Color("#69daf7"), Color("#7ce8ff"))
-	_mat_heal = _make_orb_mat(Color("#47c97a"), Color("#4be889"))
-	_mat_token = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#e8c35f")), _current_leak, Color.WHITE)
+	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#c25b42"))
+	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#567494"))
+	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#7ea6ad"))
+	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#8ca374"))
+	_mat_token = _make_paper_mat("coin_brass_paper.png", Color.WHITE)
 
 	_phys_orb = PhysicsMaterial.new()
 	_phys_orb.friction = 0.72
@@ -305,15 +304,15 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
 		rb.physics_material_override = _phys_token
 		var cs := CollisionShape3D.new()
 		var sh := CylinderShape3D.new()
-		sh.radius = 0.175
-		sh.height = 0.11
+		sh.radius = 0.148
+		sh.height = 0.08
 		cs.shape = sh
 		rb.add_child(cs)
 		var cm := MeshInstance3D.new()
 		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.175
-		mesh.bottom_radius = 0.175
-		mesh.height = 0.11
+		mesh.top_radius = 0.148
+		mesh.bottom_radius = 0.148
+		mesh.height = 0.08
 		mesh.radial_segments = 10
 		cm.mesh = mesh
 		cm.material_override = _mat_token
@@ -325,13 +324,13 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
 		rb.physics_material_override = _phys_orb
 		var cs := CollisionShape3D.new()
 		var sh := BoxShape3D.new()
-		sh.size = Vector3(0.28, 0.28, 0.28)
+		sh.size = Vector3(0.23, 0.23, 0.23)
 		cs.shape = sh
 		rb.add_child(cs)
 		var om := MeshInstance3D.new()
 		var sm := SphereMesh.new()
-		sm.radius = 0.178
-		sm.height = 0.356
+		sm.radius = 0.146
+		sm.height = 0.292
 		sm.radial_segments = 6
 		sm.rings = 3
 		om.mesh = sm

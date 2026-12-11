@@ -108,18 +108,41 @@ func _build_fortress_diorama() -> void:
 
 	var m_walnut := _make_walnut_mat(Color("#6f482a"), 0.56)
 	var m_walnut_dark := _make_walnut_mat(Color("#4c301c"), 0.64)
-	var m_brick := _make_stone_brick_mat(Color("#d0c2aa"), Color("#8e7f6a"))
-	var m_brick_trim := _make_stone_brick_mat(Color("#bfb095"), Color("#7e705c"))
-	var m_slit := _make_mat(Color("#2f2822"), 0.94, 0.0)
-	var m_iron := _make_mat(Color("#3a322b"), 0.62, 0.45)
-	var m_red_dark := _make_mat(Color("#7f221d"), 0.74, 0.02)
-	var m_brass := _make_mat(Color("#cfa64c"), 0.28, 0.78)
+	var wall_paper_tex := PapercraftStructures.get_pc_tex("castle_wall_paper.png")
+	var m_brick := StandardMaterial3D.new()
+	m_brick.albedo_texture = wall_paper_tex
+	m_brick.albedo_color = Color("#f5eee2")
+	m_brick.roughness = 0.94
+	m_brick.metallic = 0.0
+	m_brick.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m_brick.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m_brick.uv1_triplanar = true
+	m_brick.uv1_scale = Vector3(0.36, 0.36, 0.36)
+	var m_brick_trim := StandardMaterial3D.new()
+	m_brick_trim.albedo_texture = wall_paper_tex
+	m_brick_trim.albedo_color = Color("#dfd1b8")
+	m_brick_trim.roughness = 0.95
+	m_brick_trim.metallic = 0.0
+	m_brick_trim.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m_brick_trim.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m_brick_trim.uv1_triplanar = true
+	m_brick_trim.uv1_scale = Vector3(0.42, 0.42, 0.42)
+	var slit_tex := PapercraftStructures.get_pc_tex("castle_arrow_slit.png")
+	var m_slit := StandardMaterial3D.new()
+	m_slit.albedo_texture = slit_tex
+	m_slit.albedo_color = Color("#e8dcc6")
+	m_slit.roughness = 0.94
+	m_slit.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var m_iron := _make_mat(Color("#47413c"), 0.88, 0.05)
+	var m_red_dark := _make_mat(Color("#8c3730"), 0.92, 0.0)
+	var m_brass := _make_mat(Color("#c99f54"), 0.86, 0.08)
 	var m_glow := StandardMaterial3D.new()
-	m_glow.albedo_color = Color("#fff2c2")
+	m_glow.albedo_color = Color("#f2cf85")
 	m_glow.emission_enabled = true
-	m_glow.emission = Color("#ffcf6b")
-	m_glow.emission_energy_multiplier = 2.4
-	m_glow.roughness = 0.35
+	m_glow.emission = Color("#e8a846")
+	m_glow.emission_energy_multiplier = 1.05
+	m_glow.roughness = 0.90
+	m_glow.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 
 	# Outer fortress footprint tightly enclosing ClawRig (x=-2.70..-0.26) + BattleBoard (x=-0.20..10.80, z=-3.40..3.40)
 	var x_min: float = -3.12
@@ -245,7 +268,7 @@ func _build_fortress_diorama() -> void:
 	# Concept 2 Elevated Sandstone Balcony Unit Staging Queue (EXACT ClawRig exit height = 0.88m!)
 	var bench_root := Node3D.new()
 	bench_root.name = "PapercraftUnitBenchBalcony"
-	bench_root.position = Vector3(0.16, floor_y, -0.78)
+	bench_root.position = Vector3(0.14, floor_y, -0.42)
 	root.add_child(bench_root)
 	var bench_floor_tex := PapercraftStructures.get_pc_tex("bench_tray_card.png")
 	var bench_wall_tex := PapercraftStructures.get_pc_tex("pusher_wall_kraft.png")
@@ -262,7 +285,7 @@ func _build_fortress_diorama() -> void:
 	m_bench_bat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 	m_bench_bat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	var bw: float = 0.84
-	var bd: float = 2.86
+	var bd: float = 3.24
 	var bh: float = 0.88
 	# Solid sandstone masonry pedestal rising to y = 0.88m (exact ClawRig exit floor level!)
 	_add_box(bench_root, Vector3(bw, bh - 0.06, bd), Vector3(0.0, (bh - 0.06) * 0.5, 0.0), m_bench_wall)

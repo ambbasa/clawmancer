@@ -64,10 +64,10 @@ var cam_mode := "front" # front (정면), free (자유), auto (집중)
 var cam_side_view := false
 var cam_yaw := 0.0
 var cam_pitch := 0.78
-var cam_dist := 17.4
-var cam_target_x := 4.05
-var cam_target_y := 0.75
-var cam_target_z := -0.25
+var cam_dist := 19.2
+var cam_target_x := 3.55
+var cam_target_y := 0.85
+var cam_target_z := -0.15
 var battle_zoom_offset := 0.0
 var battle_pan := Vector2.ZERO
 var _dps_refresh_t := 0.0
@@ -148,7 +148,7 @@ func _setup_world() -> void:
 	e.ambient_light_color = Color("#f4f2ee")
 	e.ambient_light_energy = 0.22
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.78
+	e.tonemap_exposure = 0.70
 	e.fog_enabled = false
 	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	e.fog_light_color = Color("#cfc3ab")
@@ -159,8 +159,8 @@ func _setup_world() -> void:
 
 	# Clean neutral soft studio daylight key (#fffcf8) throwing soft warm-grey paper shadows
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#fffcf8")
-	key_light.light_energy = 0.56
+	key_light.light_color = Color("#fff2d9")
+	key_light.light_energy = 0.48
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 2.0
 	key_light.shadow_blur = 2.0
@@ -1208,8 +1208,8 @@ func _reset_quarter_camera() -> void:
 	cam_side_view = false
 	cam_yaw = 0.0
 	cam_pitch = 0.78
-	cam_dist = 17.4
-	cam_target_x = 4.05
+	cam_dist = 19.2
+	cam_target_x = 3.55
 	cam_target_y = 0.55
 	cam_target_z = -0.55
 	battle_pan = Vector2.ZERO
