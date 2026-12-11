@@ -78,18 +78,91 @@ func _get_lantern_cutout_mat() -> StandardMaterial3D:
 	_lantern_cutout_mat = m
 	return m
 
+var _lantern_pane_mat: StandardMaterial3D = null
+var _lantern_iron_mat: StandardMaterial3D = null
+var _lantern_brass_mat: StandardMaterial3D = null
+
+func _ensure_lantern_mats() -> void:
+	if _lantern_pane_mat != null:
+		return
+	var ptex := PapercraftStructures.get_pc_tex("lantern_pane_paper.png")
+	_lantern_pane_mat = StandardMaterial3D.new()
+	_lantern_pane_mat.albedo_texture = ptex
+	_lantern_pane_mat.albedo_color = Color("#fff2d2")
+	_lantern_pane_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_lantern_pane_mat.roughness = 0.88
+	_lantern_pane_mat.metallic = 0.0
+	_lantern_pane_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	_lantern_pane_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_lantern_pane_mat.emission_enabled = true
+	_lantern_pane_mat.emission_texture = ptex
+	_lantern_pane_mat.emission = Color("#ffb84d")
+	_lantern_pane_mat.emission_energy_multiplier = 0.95
+
+	_lantern_iron_mat = StandardMaterial3D.new()
+	_lantern_iron_mat.albedo_color = Color("#342e2a")
+	_lantern_iron_mat.roughness = 0.90
+	_lantern_iron_mat.metallic = 0.0
+	_lantern_iron_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	_lantern_iron_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
+	_lantern_brass_mat = StandardMaterial3D.new()
+	_lantern_brass_mat.albedo_color = Color("#cfa24a")
+	_lantern_brass_mat.roughness = 0.84
+	_lantern_brass_mat.metallic = 0.0
+	_lantern_brass_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	_lantern_brass_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+
 func _add_sconce(parent: Node3D, pos: Vector3, facing_offset: Vector3, _m_iron: Material, _m_glow: Material) -> void:
-	# Real die-cut @papercraft iron & honey-amber vellum lantern cutout from approved Sheet 4!
-	var lp := pos + facing_offset * 0.12
-	var mi := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(0.42, 0.52)
-	mi.mesh = q
-	mi.material_override = _get_lantern_cutout_mat()
-	mi.position = lp
-	if absf(facing_offset.x) > 0.5:
-		mi.rotation_degrees.y = 90.0
-	parent.add_child(mi)
+	# High-craft 3D @papercraft medieval wrought-iron & backlit amber washi wall lantern (zero cutout fringe!)
+	_ensure_lantern_mats()
+	var sconce := Node3D.new()
+	sconce.position = pos
+	# Orient local +Z outward along facing_offset
+	if facing_offset.x > 0.5:
+		sconce.rotation.y = PI * 0.5
+	elif facing_offset.x < -0.5:
+		sconce.rotation.y = -PI * 0.5
+	elif facing_offset.z < -0.5:
+		sconce.rotation.y = PI
+	parent.add_child(sconce)
+
+	# 1) Wall mounting backplate & decorative curved scroll arm
+	_add_box(sconce, Vector3(0.16, 0.44, 0.05), Vector3(0.0, 0.14, 0.03), _lantern_iron_mat, Vector3.ZERO, false)
+	_add_box(sconce, Vector3(0.06, 0.06, 0.34), Vector3(0.0, 0.30, 0.19), _lantern_iron_mat, Vector3.ZERO, true)
+	_add_box(sconce, Vector3(0.05, 0.24, 0.05), Vector3(0.0, 0.18, 0.14), _lantern_iron_mat, Vector3(deg_to_rad(36.0), 0.0, 0.0), false)
+	# Brass hanging loop
+	_add_box(sconce, Vector3(0.07, 0.09, 0.07), Vector3(0.0, 0.24, 0.32), _lantern_brass_mat, Vector3.ZERO, false)
+
+	# 2) 3D Lantern Cage Body (larger ~0.34 x 0.40 x 0.34 so it reads richly from wide camera!)
+	var lz := 0.32
+	var body := MeshInstance3D.new()
+	body.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.32, 0.38, 0.32))
+	body.material_override = _lantern_pane_mat
+	body.position = Vector3(0.0, -0.02, lz)
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	sconce.add_child(body)
+
+	# 4 Dark-iron corner ribs & brass top/bottom collar frames
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_add_box(sconce, Vector3(0.036, 0.40, 0.036), Vector3(sx * 0.16, -0.02, lz + sz * 0.16), _lantern_iron_mat, Vector3.ZERO, false)
+	_add_box(sconce, Vector3(0.38, 0.045, 0.38), Vector3(0.0, 0.18, lz), _lantern_iron_mat, Vector3.ZERO, true)
+	_add_box(sconce, Vector3(0.36, 0.045, 0.36), Vector3(0.0, -0.22, lz), _lantern_iron_mat, Vector3.ZERO, false)
+	# Stepped origami pyramid roof cap & brass spire finial
+	var roof := MeshInstance3D.new()
+	var rcm := CylinderMesh.new()
+	rcm.top_radius = 0.04
+	rcm.bottom_radius = 0.26
+	rcm.height = 0.16
+	rcm.radial_segments = 4
+	roof.mesh = rcm
+	roof.material_override = _lantern_iron_mat
+	roof.position = Vector3(0.0, 0.27, lz)
+	roof.rotation.y = PI * 0.25
+	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	sconce.add_child(roof)
+	_add_box(sconce, Vector3(0.07, 0.08, 0.07), Vector3(0.0, -0.27, lz), _lantern_brass_mat, Vector3.ZERO, false)
 
 func _build_fortress_diorama() -> void:
 	var root := Node3D.new()

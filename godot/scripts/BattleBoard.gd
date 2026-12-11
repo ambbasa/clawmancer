@@ -578,17 +578,52 @@ func pick_random_open_spot() -> Vector2:
 			break
 	return clamp_arena_pos(best_pos)
 
+var _origami_net_mat: StandardMaterial3D = null
+
+func _get_origami_net_mat() -> StandardMaterial3D:
+	if _origami_net_mat != null:
+		return _origami_net_mat
+	var tex := PapercraftStructures.get_pc_tex("origami_net_sheet.png")
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.albedo_color = Color("#fffdf7")
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.roughness = 0.92
+	m.metallic = 0.0
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.emission_enabled = true
+	m.emission_texture = tex
+	m.emission = Color("#fff6e0")
+	m.emission_energy_multiplier = 0.18
+	_origami_net_mat = m
+	return m
+
+func _make_uv_panel(w: float, d: float, u0: float, v0: float, u1: float, v1: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hw := w * 0.5
+	var hd := d * 0.5
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(u0, v0)); st.add_vertex(Vector3(-hw, 0.0, -hd))
+	st.set_uv(Vector2(u1, v0)); st.add_vertex(Vector3(hw, 0.0, -hd))
+	st.set_uv(Vector2(u1, v1)); st.add_vertex(Vector3(hw, 0.0, hd))
+	st.set_uv(Vector2(u0, v0)); st.add_vertex(Vector3(-hw, 0.0, -hd))
+	st.set_uv(Vector2(u1, v1)); st.add_vertex(Vector3(hw, 0.0, hd))
+	st.set_uv(Vector2(u0, v1)); st.add_vertex(Vector3(-hw, 0.0, hd))
+	return st.commit()
+
 func spawn_chute_unbox_origami_fx(unit_id: String, rarity: String, chute_world_xz: Vector2, target_xz: Vector2 = Vector2(-99.0, 0.0), on_land: Callable = Callable()) -> void:
 	var u_def := GameData.get_unit(unit_id)
 	var pal: Dictionary = u_def.get("pal", {}) as Dictionary
 	var armor_hex := str(pal.get("armor", "#c89f72"))
-	var cape_hex := str(pal.get("cape", "#f2e6cf"))
 	var rim_c := Color("#b388ff") if rarity == "epic" else (Color("#4cc9f0") if rarity == "rare" else Color("#ffd93d"))
+	var net_mat := _get_origami_net_mat()
 
 	var root := Node3D.new()
-	# Start clearly ABOVE the claw chute & 0.88m stone bench wall so nothing ever clips through the wall!
-	var start_pos := Vector3(chute_world_xz.x, 1.32, chute_world_xz.y)
-	root.position = start_pos
+	# Start high above the claw chute & 0.88m stone bench wall (zero wall clipping!)
+	root.position = Vector3(chute_world_xz.x, 1.38, chute_world_xz.y)
 	add_child(root)
 
 	# 1) Popping @papercraft unit prize box at chute exit
@@ -602,101 +637,141 @@ func spawn_chute_unbox_origami_fx(unit_id: String, rarity: String, chute_world_x
 	box_node.add_child(b_mesh)
 	root.add_child(box_node)
 
-	# 2) Hinged 4-wing Origami Cardstock Glider Sheet (flies high over the castle wall & folds in the center!)
+	# 2) TRUE 9-Panel Crease-Aligned @papercraft Origami Sheet (3x3 UV-mapped to origami_net_sheet.png!)
+	#    Center cell (0.33..0.67), 4 cardinal hinged flaps, and 4 nested corner flaps that fold along real crease lines!
 	var sheet_root := Node3D.new()
 	sheet_root.visible = false
 	root.add_child(sheet_root)
 
-	var m_core := _get_washi_mat(armor_hex, 0.90, false)
-	var m_wing := _get_washi_mat(cape_hex, 0.90, false)
-	var core_panel := MeshInstance3D.new()
-	var core_bm := BoxMesh.new()
-	core_bm.size = Vector3(0.44, 0.016, 0.44)
-	core_panel.mesh = core_bm
-	core_panel.material_override = m_core
-	sheet_root.add_child(core_panel)
+	var cell := 0.46 # Total unfolded sheet = 1.38m x 1.38m (dramatic & clearly readable!)
+	var center_mi := MeshInstance3D.new()
+	center_mi.mesh = _make_uv_panel(cell, cell, 0.333, 0.333, 0.667, 0.667)
+	center_mi.material_override = net_mat
+	sheet_root.add_child(center_mi)
 
-	var wing_bm_lr := BoxMesh.new()
-	wing_bm_lr.size = Vector3(0.36, 0.014, 0.44)
-	var wing_bm_fb := BoxMesh.new()
-	wing_bm_fb.size = Vector3(0.44, 0.014, 0.36)
+	# Left hinge + left flap + nested top-left & bottom-left corner flaps
+	var flap_l := Node3D.new()
+	flap_l.position = Vector3(-cell * 0.5, 0.0, 0.0)
+	var fl_mi := MeshInstance3D.new()
+	fl_mi.mesh = _make_uv_panel(cell, cell, 0.0, 0.333, 0.333, 0.667)
+	fl_mi.position = Vector3(-cell * 0.5, 0.0, 0.0); fl_mi.material_override = net_mat
+	flap_l.add_child(fl_mi); sheet_root.add_child(flap_l)
 
-	var wing_l := Node3D.new()
-	wing_l.position = Vector3(-0.22, 0.0, 0.0)
-	var wl_mi := MeshInstance3D.new()
-	wl_mi.mesh = wing_bm_lr; wl_mi.position = Vector3(-0.18, 0.0, 0.0); wl_mi.material_override = m_wing
-	wing_l.add_child(wl_mi); sheet_root.add_child(wing_l)
+	var corner_tl := Node3D.new()
+	corner_tl.position = Vector3(-cell * 0.5, 0.0, -cell * 0.5)
+	var ctl_mi := MeshInstance3D.new()
+	ctl_mi.mesh = _make_uv_panel(cell, cell, 0.0, 0.0, 0.333, 0.333)
+	ctl_mi.position = Vector3(0.0, 0.0, -cell * 0.5); ctl_mi.material_override = net_mat
+	corner_tl.add_child(ctl_mi); flap_l.add_child(corner_tl)
 
-	var wing_r := Node3D.new()
-	wing_r.position = Vector3(0.22, 0.0, 0.0)
-	var wr_mi := MeshInstance3D.new()
-	wr_mi.mesh = wing_bm_lr; wr_mi.position = Vector3(0.18, 0.0, 0.0); wr_mi.material_override = m_wing
-	wing_r.add_child(wr_mi); sheet_root.add_child(wing_r)
+	var corner_bl := Node3D.new()
+	corner_bl.position = Vector3(-cell * 0.5, 0.0, cell * 0.5)
+	var cbl_mi := MeshInstance3D.new()
+	cbl_mi.mesh = _make_uv_panel(cell, cell, 0.0, 0.667, 0.333, 1.0)
+	cbl_mi.position = Vector3(0.0, 0.0, cell * 0.5); cbl_mi.material_override = net_mat
+	corner_bl.add_child(cbl_mi); flap_l.add_child(corner_bl)
 
-	var wing_f := Node3D.new()
-	wing_f.position = Vector3(0.0, 0.0, 0.22)
-	var wf_mi := MeshInstance3D.new()
-	wf_mi.mesh = wing_bm_fb; wf_mi.position = Vector3(0.0, 0.0, 0.18); wf_mi.material_override = m_core
-	wing_f.add_child(wf_mi); sheet_root.add_child(wing_f)
+	# Right hinge + right flap + nested top-right & bottom-right corner flaps
+	var flap_r := Node3D.new()
+	flap_r.position = Vector3(cell * 0.5, 0.0, 0.0)
+	var fr_mi := MeshInstance3D.new()
+	fr_mi.mesh = _make_uv_panel(cell, cell, 0.667, 0.333, 1.0, 0.667)
+	fr_mi.position = Vector3(cell * 0.5, 0.0, 0.0); fr_mi.material_override = net_mat
+	flap_r.add_child(fr_mi); sheet_root.add_child(flap_r)
 
-	var wing_b := Node3D.new()
-	wing_b.position = Vector3(0.0, 0.0, -0.22)
-	var wb_mi := MeshInstance3D.new()
-	wb_mi.mesh = wing_bm_fb; wb_mi.position = Vector3(0.0, 0.0, -0.18); wb_mi.material_override = m_core
-	wing_b.add_child(wb_mi); sheet_root.add_child(wing_b)
+	var corner_tr := Node3D.new()
+	corner_tr.position = Vector3(cell * 0.5, 0.0, -cell * 0.5)
+	var ctr_mi := MeshInstance3D.new()
+	ctr_mi.mesh = _make_uv_panel(cell, cell, 0.667, 0.0, 1.0, 0.333)
+	ctr_mi.position = Vector3(0.0, 0.0, -cell * 0.5); ctr_mi.material_override = net_mat
+	corner_tr.add_child(ctr_mi); flap_r.add_child(corner_tr)
 
-	# 3) Latest 3D Papercraft Hero Actor (pops out as the origami sheet finishes folding in the center!)
+	var corner_br := Node3D.new()
+	corner_br.position = Vector3(cell * 0.5, 0.0, cell * 0.5)
+	var cbr_mi := MeshInstance3D.new()
+	cbr_mi.mesh = _make_uv_panel(cell, cell, 0.667, 0.667, 1.0, 1.0)
+	cbr_mi.position = Vector3(0.0, 0.0, cell * 0.5); cbr_mi.material_override = net_mat
+	corner_br.add_child(cbr_mi); flap_r.add_child(corner_br)
+
+	# Front (+Z) & Back (-Z) hinged flaps
+	var flap_f := Node3D.new()
+	flap_f.position = Vector3(0.0, 0.0, cell * 0.5)
+	var ff_mi := MeshInstance3D.new()
+	ff_mi.mesh = _make_uv_panel(cell, cell, 0.333, 0.667, 0.667, 1.0)
+	ff_mi.position = Vector3(0.0, 0.0, cell * 0.5); ff_mi.material_override = net_mat
+	flap_f.add_child(ff_mi); sheet_root.add_child(flap_f)
+
+	var flap_b := Node3D.new()
+	flap_b.position = Vector3(0.0, 0.0, -cell * 0.5)
+	var fb_mi := MeshInstance3D.new()
+	fb_mi.mesh = _make_uv_panel(cell, cell, 0.333, 0.0, 0.667, 0.333)
+	fb_mi.position = Vector3(0.0, 0.0, -cell * 0.5); fb_mi.material_override = net_mat
+	flap_b.add_child(fb_mi); sheet_root.add_child(flap_b)
+
+	# 3) Latest 3D Papercraft Hero Actor (unfolds upright out of the folded origami packet!)
 	var hero_holder := Node3D.new()
-	var hero_3d := PapercraftActor.build_actor(null, 0.92, 1, unit_id, "", _current_leak, 0.0, [])
+	var hero_3d := PapercraftActor.build_actor(null, 0.94, 1, unit_id, "", _current_leak, 0.0, [])
 	hero_holder.add_child(hero_3d)
-	hero_holder.scale = Vector3(1.15, 0.05, 1.15)
+	hero_holder.scale = Vector3(1.15, 0.04, 0.12)
+	hero_holder.rotation.x = deg_to_rad(-72.0)
 	hero_holder.visible = false
 	root.add_child(hero_holder)
 
-	# Flight waypoints: Chute Exit (high) -> Apex over Castle Wall -> Battlefield Center (compass rose) -> Random Target Spot
-	var apex_pos := Vector3(1.65, 2.72, lerpf(chute_world_xz.y, 0.0, 0.5))
-	var center_pos := Vector3(5.10 + randf_range(-0.35, 0.35), 1.48, randf_range(-0.35, 0.35))
+	var apex_pos := Vector3(1.85, 2.85, lerpf(chute_world_xz.y, 0.0, 0.45))
+	var center_pos := Vector3(5.15 + randf_range(-0.30, 0.30), 1.55, randf_range(-0.30, 0.30))
 	var tw := create_tween()
 
-	# Phase 1 (0.00 ~ 0.18s): Box pops up out of the machine and bursts open into the flying origami sheet
-	tw.tween_property(root, "position", Vector3(chute_world_xz.x + 0.15, 1.85, chute_world_xz.y), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	# Step 1 (0.00 ~ 0.18s): Box pops up out of claw chute & releases the unfolded crease-pattern sheet
+	tw.tween_property(root, "position", Vector3(chute_world_xz.x + 0.15, 1.92, chute_world_xz.y), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(box_node, "rotation:y", PI * 0.85, 0.18)
-	tw.parallel().tween_property(box_node, "scale", Vector3(1.38, 0.12, 1.38), 0.18)
+	tw.parallel().tween_property(box_node, "scale", Vector3(1.42, 0.10, 1.42), 0.18)
 	tw.tween_callback(func():
 		spawn_particle_burst(root.position, 10, rim_c, Color("#f6efe2"), 1.0, 2.2, 1.8, 3.0, 0.45)
 		box_node.visible = false
 		sheet_root.visible = true
-		sheet_root.scale = Vector3(0.45, 1.0, 0.45))
+		sheet_root.scale = Vector3(0.42, 1.0, 0.42))
 
-	# Phase 2 (0.18 ~ 0.62s): Unfolded cardstock sheet gracefully glides HIGH over the stone wall to the center of the map!
-	tw.tween_property(root, "position", apex_pos, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(sheet_root, "scale", Vector3(1.08, 1.0, 1.08), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(sheet_root, "rotation", Vector3(0.18, 0.55, -0.26), 0.22)
-	tw.parallel().tween_property(wing_l, "rotation:z", -0.42, 0.22)
-	tw.parallel().tween_property(wing_r, "rotation:z", 0.42, 0.22)
+	# Step 2 (0.18 ~ 0.64s): Crease-pattern sheet glides HIGH over the castle wall to battlefield center, fluttering its wings!
+	tw.tween_property(root, "position", apex_pos, 0.23).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(sheet_root, "scale", Vector3(1.0, 1.0, 1.0), 0.23).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(sheet_root, "rotation", Vector3(0.22, 0.35, -0.24), 0.23)
+	tw.parallel().tween_property(flap_l, "rotation:z", -0.36, 0.23)
+	tw.parallel().tween_property(flap_r, "rotation:z", 0.36, 0.23)
 
-	tw.tween_property(root, "position", center_pos, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.parallel().tween_property(sheet_root, "rotation", Vector3(0.0, PI * 1.25, 0.0), 0.22)
-	tw.parallel().tween_property(wing_l, "rotation:z", 0.12, 0.22)
-	tw.parallel().tween_property(wing_r, "rotation:z", -0.12, 0.22)
+	tw.tween_property(root, "position", center_pos, 0.23).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(sheet_root, "rotation", Vector3(0.28, 0.0, 0.0), 0.23)
+	tw.parallel().tween_property(flap_l, "rotation:z", 0.0, 0.23)
+	tw.parallel().tween_property(flap_r, "rotation:z", 0.0, 0.23)
 
-	# Phase 3 (0.62 ~ 0.96s): Center Mid-Air Origami Folding! All 4 wings snap inward -> 3D hero springs to life!
-	tw.tween_property(wing_l, "rotation:z", -2.15, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(wing_r, "rotation:z", 2.15, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(wing_f, "rotation:x", -2.15, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(wing_b, "rotation:x", 2.15, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(sheet_root, "rotation:y", TAU, 0.22)
+	# Step 3A (0.64 ~ 0.86s): REAL ORIGAMI FOLD 1 — 4 Corner Flaps fold crisply inward 172 deg!
+	tw.tween_property(corner_tl, "rotation:x", deg_to_rad(172.0), 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(corner_tr, "rotation:x", deg_to_rad(172.0), 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(corner_bl, "rotation:x", deg_to_rad(-172.0), 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(corner_br, "rotation:x", deg_to_rad(-172.0), 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_callback(func():
-		spawn_ring_fx(Vector3(center_pos.x, center_pos.y - 0.15, center_pos.z), rim_c, 0.25, 1.55, 0.28, 0.15)
-		spawn_particle_burst(center_pos, 12, rim_c, Color("#fff5dc"), 1.2, 2.4, 1.6, 2.8, 0.45)
+		spawn_ring_fx(Vector3(center_pos.x, center_pos.y, center_pos.z), Color("#ffe299"), 0.22, 1.15, 0.22, 0.05))
+
+	# Step 3B (0.86 ~ 1.08s): REAL ORIGAMI FOLD 2 — Left & Right wings crease cleanly inward 168 deg!
+	tw.tween_property(flap_l, "rotation:z", deg_to_rad(-168.0), 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(flap_r, "rotation:z", deg_to_rad(168.0), 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(sheet_root, "rotation:y", PI * 0.5, 0.20)
+
+	# Step 3C (1.08 ~ 1.28s): REAL ORIGAMI FOLD 3 — Front & Back flaps snap shut into a 3D origami cube -> Hero pops UP!
+	tw.tween_property(flap_f, "rotation:x", deg_to_rad(-168.0), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(flap_b, "rotation:x", deg_to_rad(168.0), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(sheet_root, "rotation:y", PI, 0.18)
+	tw.tween_callback(func():
+		spawn_ring_fx(Vector3(center_pos.x, center_pos.y - 0.12, center_pos.z), rim_c, 0.28, 1.75, 0.30, 0.12)
+		spawn_particle_burst(center_pos, 16, rim_c, Color(armor_hex), 1.3, 2.6, 1.8, 3.2, 0.52)
 		hero_holder.visible = true)
-	tw.tween_property(sheet_root, "scale", Vector3(0.06, 0.06, 0.06), 0.16)
-	tw.parallel().tween_property(hero_holder, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sheet_root, "scale", Vector3(0.05, 0.05, 0.05), 0.16)
+	tw.parallel().tween_property(hero_holder, "rotation:x", 0.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(hero_holder, "scale", Vector3.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(func(): sheet_root.visible = false)
 
-	# Phase 4 (0.96 ~ 1.30s): Newly folded 3D unit hops from center down onto its random open battlefield spot!
+	# Step 4 (1.28 ~ 1.62s): Newly folded 3D Papercraft Hero arcs smoothly from center onto its random open battlefield spot!
 	if target_xz.x > -50.0:
-		var hop_mid := Vector3((center_pos.x + target_xz.x) * 0.5, 1.92, (center_pos.z + target_xz.y) * 0.5)
+		var hop_mid := Vector3((center_pos.x + target_xz.x) * 0.5, 2.02, (center_pos.z + target_xz.y) * 0.5)
 		tw.tween_property(root, "position", hop_mid, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(root, "position", Vector3(target_xz.x, 0.28, target_xz.y), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_callback(func():
