@@ -14,14 +14,14 @@ const DECK_D := 2.72
 const FLOOR_Y := 0.34
 const DROP_Z := 1.08          # Local Z past which items tumble over the cliff into the illuminated trough
 const KILL_Y := -0.05
-const MAX_ITEMS := 34
-const MIN_ITEMS := 22
+const MAX_ITEMS := 42
+const MIN_ITEMS := 28
 const SHELF_D := 2.60         # Long upper sliding tray extending deep into the rear wall slot!
 const SHELF_H := 0.28
 const SHELF_BASE_Z := -2.00   # At rest: front lip at z=-0.70, back end at z=-3.30 (always inside wall slot!)
 
-# Upgradeable Pusher Tray Specs (Lv.1 -> Lv.5)
-const WIDTH_BY_LV: Array[float] = [1.56, 1.72, 1.88, 2.04, 2.20]
+# Upgradeable Pusher Tray Specs (Lv.1 -> Lv.5) — wide enough to fill the pusher chute cleanly!
+const WIDTH_BY_LV: Array[float] = [2.04, 2.10, 2.16, 2.20, 2.24]
 const STROKE_BY_LV: Array[float] = [0.46, 0.54, 0.62, 0.70, 0.78]
 const PERIOD_BY_LV: Array[float] = [2.80, 2.65, 2.50, 2.35, 2.20]
 
@@ -69,32 +69,49 @@ func _make_paper_mat(tex_name: String, fallback_col: Color, tint: Color = Color.
 		tex = PixelHeroArt.get_washi_paper_texture(fallback_col)
 	return PapercraftBuilder.make_glb_shader_mat(tex, _current_leak, tint)
 
-func _make_orb_mat(tex_name: String, soft_tint: Color) -> StandardMaterial3D:
+func _make_orb_mat(tex_name: String, vivid_tint: Color, emit_power: float = 0.44) -> StandardMaterial3D:
 	var tex := PapercraftStructures.get_pc_tex(tex_name)
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = tex
-	m.albedo_color = Color.WHITE
-	m.roughness = 0.94
-	m.metallic = 0.0
+	m.albedo_color = vivid_tint.lerp(Color.WHITE, 0.35)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.roughness = 0.72
+	m.metallic = 0.05
 	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	m.emission_enabled = true
-	m.emission = soft_tint
-	m.emission_energy_multiplier = 0.06
+	m.emission = vivid_tint
+	m.emission_energy_multiplier = emit_power
 	return m
 
 func _init_materials() -> void:
-	_mat_deck = _make_paper_mat("pusher_deck_card.png", Color.WHITE)
+	_mat_deck = _make_paper_mat("pusher_deck_card.png", Color.WHITE, Color("#d4c6b0"))
 	_mat_wall = _make_paper_mat("pusher_wall_kraft.png", Color.WHITE)
-	_mat_bar = _make_paper_mat("pusher_bar_card.png", Color.WHITE)
-	_mat_chest = _make_paper_mat("pusher_chest_card.png", Color.WHITE)
+	_mat_bar = _make_paper_mat("pusher_bar_card.png", Color.WHITE, Color("#b8b2a8"))
+	var chest_m := StandardMaterial3D.new()
+	chest_m.albedo_texture = PapercraftStructures.get_pc_tex("pusher_chest_card.png")
+	chest_m.albedo_color = Color("#fff3d6")
+	chest_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	chest_m.roughness = 0.78
+	chest_m.emission_enabled = true
+	chest_m.emission = Color("#d99a2e")
+	chest_m.emission_energy_multiplier = 0.22
+	_mat_chest = chest_m
 	_mat_brass_card = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _current_leak, Color.WHITE)
 
-	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#c25b42"))
-	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#567494"))
-	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#7ea6ad"))
-	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#8ca374"))
-	_mat_token = _make_paper_mat("coin_brass_paper.png", Color("#e2be76"))
+	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#ff5c38"), 0.46)
+	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#ffe03d"), 0.42)
+	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#4cd8ff"), 0.46)
+	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#52e06e"), 0.44)
+	var coin_m := StandardMaterial3D.new()
+	coin_m.albedo_texture = PapercraftStructures.get_pc_tex("coin_brass_paper.png")
+	coin_m.albedo_color = Color("#ffe56b")
+	coin_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	coin_m.roughness = 0.48
+	coin_m.metallic = 0.25
+	coin_m.emission_enabled = true
+	coin_m.emission = Color("#f5b82e")
+	coin_m.emission_energy_multiplier = 0.42
+	_mat_token = coin_m
 
 	_phys_orb = PhysicsMaterial.new()
 	_phys_orb.friction = 0.72
@@ -154,7 +171,7 @@ func _build_frame() -> void:
 	# Seamless upper rear deck extension bridging PusherRig flush against ClawRig's front pedestal (world z = -0.46, zero gap!)
 	var ext_d: float = 1.12
 	var ext_cz: float = -1.10 - ext_d * 0.5
-	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.18, ext_d), Vector3(0.0, FLOOR_Y - 0.07, ext_cz), _mat_deck, Vector3.ZERO, false)
+	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.18, ext_d), Vector3(0.0, FLOOR_Y - 0.09, ext_cz), _mat_deck, Vector3.ZERO, true)
 	# Dark recessed wall slot opening at z = -2.18 where the long upper pusher tray slides in & out!
 	var slot_mat := StandardMaterial3D.new()
 	slot_mat.albedo_color = Color("#1e140d")
@@ -236,30 +253,32 @@ func get_pusher_width_ratio() -> int:
 func populate_initial_pile() -> void:
 	clear_items()
 	# --- LOWER DECK ---
-	# 2 handcrafted papercraft oak-and-brass treasure chests showcased near the front cliff
-	_spawn_collectible("jackpot_gear", Vector3(-0.54, FLOOR_Y + 0.15, 0.72))
-	_spawn_collectible("jackpot_gear", Vector3(0.54, FLOOR_Y + 0.15, 0.72))
-	# 4 brass coins near front-mid lower deck
-	for cx_c: float in [-0.78, -0.22, 0.22, 0.78]:
-		_spawn_collectible("coin_weight", Vector3(cx_c, FLOOR_Y + 0.10, 0.42 + randf_range(-0.04, 0.04)))
-	# 8 skill orbs on lower deck waiting to be pushed forward
+	# 2 prominent papercraft golden treasure chests near the front cliff
+	_spawn_collectible("jackpot_gear", Vector3(-0.56, FLOOR_Y + 0.18, 0.72))
+	_spawn_collectible("jackpot_gear", Vector3(0.56, FLOOR_Y + 0.18, 0.72))
+	# 8 bright gold coins spread visibly across the front-mid lower deck
+	for cx_c: float in [-0.82, -0.46, -0.10, 0.26, 0.62, 0.86]:
+		_spawn_collectible("coin_weight", Vector3(cx_c, FLOOR_Y + 0.08, 0.46 + randf_range(-0.05, 0.05)))
+	for cx_c2: float in [-0.64, 0.0, 0.64]:
+		_spawn_collectible("coin_weight", Vector3(cx_c2, FLOOR_Y + 0.08, 0.18 + randf_range(-0.04, 0.04)))
+	# 6 vivid skill orbs on lower deck ready to be pushed
 	var kinds: Array[String] = ["fire", "lightning", "frost", "heal"]
+	for i in range(6):
+		var lx: float = -0.78 + float(i) * 0.31 + randf_range(-0.03, 0.03)
+		var lz: float = -0.14 + float(i % 2) * 0.22
+		_spawn_collectible(kinds[i % kinds.size()], Vector3(lx, FLOOR_Y + 0.18, lz))
+	# --- UPPER MOVING PUSHER TRAY (rides in & out with tray, scraped forward onto lower deck!) ---
+	var tray_y: float = FLOOR_Y + SHELF_H + 0.12
 	for i in range(8):
 		var row: int = i / 4
 		var col: int = i % 4
-		var lx: float = -0.68 + float(col) * 0.45 + randf_range(-0.04, 0.04)
-		var lz: float = -0.26 + float(row) * 0.36 + randf_range(-0.04, 0.04)
-		_spawn_collectible(kinds[(i + row) % kinds.size()], Vector3(lx, FLOOR_Y + 0.16, lz))
-	# --- UPPER MOVING PUSHER TRAY (rides in & out with tray, scraped forward onto lower deck!) ---
-	var tray_y: float = FLOOR_Y + SHELF_H + 0.14
+		var ux: float = -0.68 + float(col) * 0.45 + randf_range(-0.03, 0.03)
+		var uz: float = -1.58 + float(row) * 0.42 + randf_range(-0.03, 0.03)
+		_spawn_collectible("coin_weight", Vector3(ux, tray_y, uz))
 	for i in range(6):
-		var row: int = i / 3
-		var col: int = i % 3
-		var ux: float = -0.48 + float(col) * 0.48 + randf_range(-0.04, 0.04)
-		var uz: float = -1.62 + float(row) * 0.44 + randf_range(-0.04, 0.04)
-		_spawn_collectible(kinds[(i + 1) % kinds.size()], Vector3(ux, tray_y + 0.04, uz))
-	for cx_u: float in [-0.52, -0.16, 0.20, 0.54]:
-		_spawn_collectible("coin_weight", Vector3(cx_u, tray_y, randf_range(-1.55, -0.92)))
+		var ux2: float = -0.70 + float(i) * 0.28
+		var uz2: float = -1.36 + float(i % 2) * 0.36
+		_spawn_collectible(kinds[(i + 1) % kinds.size()], Vector3(ux2, tray_y + 0.12, uz2))
 
 func refill_if_low() -> void:
 	var chest_cnt := 0
@@ -323,11 +342,11 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
 		rb.physics_material_override = _phys_chest
 		var cs := CollisionShape3D.new()
 		var sh := BoxShape3D.new()
-		sh.size = Vector3(0.34, 0.26, 0.28)
+		sh.size = Vector3(0.38, 0.30, 0.32)
 		cs.shape = sh
 		rb.add_child(cs)
 		var body_m := MeshInstance3D.new()
-		body_m.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.34, 0.26, 0.28))
+		body_m.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.38, 0.30, 0.32))
 		body_m.material_override = _mat_chest
 		body_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		rb.add_child(body_m)
@@ -336,16 +355,16 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
 		rb.physics_material_override = _phys_token
 		var cs := CollisionShape3D.new()
 		var sh := CylinderShape3D.new()
-		sh.radius = 0.148
-		sh.height = 0.08
+		sh.radius = 0.185
+		sh.height = 0.10
 		cs.shape = sh
 		rb.add_child(cs)
 		var cm := MeshInstance3D.new()
 		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.148
-		mesh.bottom_radius = 0.148
-		mesh.height = 0.08
-		mesh.radial_segments = 10
+		mesh.top_radius = 0.185
+		mesh.bottom_radius = 0.185
+		mesh.height = 0.10
+		mesh.radial_segments = 14
 		cm.mesh = mesh
 		cm.material_override = _mat_token
 		cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -356,13 +375,13 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
 		rb.physics_material_override = _phys_orb
 		var cs := CollisionShape3D.new()
 		var sh := BoxShape3D.new()
-		sh.size = Vector3(0.23, 0.23, 0.23)
+		sh.size = Vector3(0.26, 0.26, 0.26)
 		cs.shape = sh
 		rb.add_child(cs)
 		var om := MeshInstance3D.new()
 		var sm := SphereMesh.new()
-		sm.radius = 0.146
-		sm.height = 0.292
+		sm.radius = 0.172
+		sm.height = 0.344
 		sm.radial_segments = 6
 		sm.rings = 3
 		om.mesh = sm
