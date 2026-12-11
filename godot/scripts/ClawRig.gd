@@ -152,29 +152,19 @@ func _build_cabinet() -> void:
 	var crown_mat: Material = PapercraftBuilder.make_glb_shader_mat(crown_tex if crown_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#9c6c41")), _leak, Color.WHITE)
 	var ped_mat: Material = PapercraftBuilder.make_glb_shader_mat(ped_tex if ped_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#8c5c36")), _leak, Color.WHITE)
 	var ramp_card_mat: Material = PapercraftBuilder.make_glb_shader_mat(ramp_tex if ramp_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#e8d8bc")), _leak, Color.WHITE)
-	var brass_card_mat: Material = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#efe2c6")), _leak, Color.WHITE)
-	var arch_tex := PapercraftStructures.get_pc_tex("claw_arch_filigree_card.png")
-	var finial_tex := PapercraftStructures.get_pc_tex("claw_leaf_finial_card.png")
-	var arch_mat := StandardMaterial3D.new()
-	arch_mat.albedo_texture = arch_tex
-	arch_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	arch_mat.alpha_scissor_threshold = 0.5
-	arch_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	arch_mat.roughness = 0.94
-	arch_mat.metallic = 0.0
-	arch_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	arch_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	var finial_mat := StandardMaterial3D.new()
-	finial_mat.albedo_texture = finial_tex
-	finial_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	finial_mat.alpha_scissor_threshold = 0.5
-	finial_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	finial_mat.roughness = 0.94
-	finial_mat.metallic = 0.0
-	finial_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	finial_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var brass_card_mat: Material = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _leak, Color.WHITE)
+	var bat_tex := PapercraftStructures.get_pc_tex("claw_battlement_top.png")
+	var bat_mat := StandardMaterial3D.new()
+	bat_mat.albedo_texture = bat_tex
+	bat_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	bat_mat.alpha_scissor_threshold = 0.5
+	bat_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bat_mat.roughness = 0.94
+	bat_mat.metallic = 0.0
+	bat_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	bat_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 
-	# Elevated @papercraft Concept 3 Terracotta-Crimson Stepped Pedestal Base (lifts ClawRig floor 0.88m ABOVE PusherRig!)
+	# Elevated @papercraft Concept 2 Sandstone-Arch & Crimson-Banner Pedestal Base (0.88m tall, flush with Balcony Queue!)
 	var ped_body := MeshInstance3D.new()
 	ped_body.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.14, 0.86, BIN_D + 0.14))
 	ped_body.material_override = ped_mat
@@ -182,64 +172,51 @@ func _build_cabinet() -> void:
 	ped_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	cabinet_visual.add_child(ped_body)
 	var ped_collar := MeshInstance3D.new()
-	ped_collar.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.24, 0.10, BIN_D + 0.24))
+	ped_collar.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.22, 0.09, BIN_D + 0.22))
 	ped_collar.material_override = brass_card_mat
 	ped_collar.position = Vector3(0.0, 0.01, 0.0)
 	cabinet_visual.add_child(ped_collar)
 
-
-	# 4 Architectural @papercraft Concept 3 Sage-Teal Botanical Corner Columns + Slotted 90-deg Cross-Card Leaf Finials
+	# 4 Architectural @papercraft Concept 2 Sandstone Ashlar Turret Corner Columns
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var cx_p: float = sx * (BIN_W * 0.5)
 			var cz_p: float = sz * (BIN_D * 0.5)
 			var pil := MeshInstance3D.new()
-			pil.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.22, BIN_H + 0.08, 0.22))
+			pil.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.24, BIN_H + 0.08, 0.24))
 			pil.material_override = pil_mat
 			pil.position = Vector3(cx_p, BIN_H * 0.5, cz_p)
 			pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			cabinet_visual.add_child(pil)
-			# Cream-gold cardstock base plinth
 			var bpl := MeshInstance3D.new()
-			bpl.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.28, 0.16, 0.28))
+			bpl.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.30, 0.16, 0.30))
 			bpl.material_override = brass_card_mat
 			bpl.position = Vector3(cx_p, 0.10, cz_p)
 			cabinet_visual.add_child(bpl)
-			# Cream-gold cardstock top capital
 			var cap := MeshInstance3D.new()
-			cap.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.30, 0.16, 0.30))
+			cap.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.32, 0.14, 0.32))
 			cap.material_override = brass_card_mat
-			cap.position = Vector3(cx_p, BIN_H + 0.04, cz_p)
+			cap.position = Vector3(cx_p, BIN_H + 0.05, cz_p)
 			cabinet_visual.add_child(cap)
-			# Slotted 90-deg cross-card die-cut botanical leaf finial (@papercraft Law 1)
-			for rot_y in [0.0, 90.0]:
-				var fin := MeshInstance3D.new()
-				var fq := QuadMesh.new()
-				fq.size = Vector2(0.34, 0.36)
-				fin.mesh = fq
-				fin.material_override = finial_mat
-				fin.position = Vector3(cx_p, BIN_H + 0.28, cz_p)
-				fin.rotation_degrees.y = rot_y
-				cabinet_visual.add_child(fin)
 
-	# 4 Scalloped Sage-Teal & Terracotta Botanical Arch Spandrel Cards right under top crown rails (Concept 3)
+	# 4 Die-Cut Sandstone Battlement & Brass Clockwork Gear Parapet Strips on Top Rim (Concept 2 real cut-paper silhouette!)
 	for sz in [-1.0, 1.0]:
-		var arch_fb := MeshInstance3D.new()
-		var aq := QuadMesh.new()
-		aq.size = Vector2(BIN_W - 0.18, 0.56)
-		arch_fb.mesh = aq
-		arch_fb.material_override = arch_mat
-		arch_fb.position = Vector3(0.0, BIN_H - 0.36, sz * (BIN_D * 0.5 + 0.015))
-		cabinet_visual.add_child(arch_fb)
+		var b_fb := MeshInstance3D.new()
+		var bq := QuadMesh.new()
+		bq.size = Vector2(BIN_W + 0.28, 0.44)
+		b_fb.mesh = bq
+		b_fb.material_override = bat_mat
+		b_fb.position = Vector3(0.0, BIN_H + 0.24, sz * (BIN_D * 0.5 + 0.04))
+		cabinet_visual.add_child(b_fb)
 	for sx in [-1.0, 1.0]:
-		var arch_lr := MeshInstance3D.new()
-		var aq2 := QuadMesh.new()
-		aq2.size = Vector2(BIN_D - 0.18, 0.56)
-		arch_lr.mesh = aq2
-		arch_lr.material_override = arch_mat
-		arch_lr.position = Vector3(sx * (BIN_W * 0.5 + 0.015), BIN_H - 0.36, 0.0)
-		arch_lr.rotation_degrees.y = 90.0
-		cabinet_visual.add_child(arch_lr)
+		var b_lr := MeshInstance3D.new()
+		var bq2 := QuadMesh.new()
+		bq2.size = Vector2(BIN_D + 0.28, 0.44)
+		b_lr.mesh = bq2
+		b_lr.material_override = bat_mat
+		b_lr.position = Vector3(sx * (BIN_W * 0.5 + 0.04), BIN_H + 0.24, 0.0)
+		b_lr.rotation_degrees.y = 90.0
+		cabinet_visual.add_child(b_lr)
 
 	# 4 Containment Glass Walls (Layer 1, visible on all 4 sides, no shadow cast)
 	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(-BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)

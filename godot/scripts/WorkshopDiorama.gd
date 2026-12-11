@@ -242,22 +242,49 @@ func _build_fortress_diorama() -> void:
 		if cpos.y < 0.0:
 			_add_sconce(tnode, Vector3(0.0, th - 1.35, inward.y * 0.60), Vector3(0.0, 0.0, inward.y), m_iron, m_glow)
 
-	# Concept 3 Sleek Flush Recessed @papercraft Unit Staging Trough (14349 style: clean, low-profile, zero divider clutter!)
+	# Concept 2 Elevated Sandstone Balcony Unit Staging Queue (EXACT ClawRig exit height = 0.88m!)
 	var bench_root := Node3D.new()
-	bench_root.name = "PapercraftUnitBenchTray"
-	bench_root.position = Vector3(0.12, floor_y + 0.04, 0.45)
+	bench_root.name = "PapercraftUnitBenchBalcony"
+	bench_root.position = Vector3(0.16, floor_y, -0.78)
 	root.add_child(bench_root)
-	var bench_tex := PapercraftStructures.get_pc_tex("bench_tray_card.png")
-	var m_bench_floor: Material = PapercraftBuilder.make_glb_shader_mat(bench_tex if bench_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#926a48")), _current_leak, Color.WHITE)
-	var m_bench_rim: Material = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#4b7a75")), _current_leak, Color.WHITE)
-	var bw: float = 0.66
-	var bd: float = 3.50
-	_add_box(bench_root, Vector3(bw, 0.035, bd), Vector3(0.0, 0.018, 0.0), m_bench_floor, Vector3.ZERO, false)
-	# Ultra-slim flush bevelled sage-teal border rim (height 0.055m, zero inner dividers)
-	for sx_b: float in [-1.0, 1.0]:
-		_add_box(bench_root, Vector3(0.045, 0.055, bd + 0.04), Vector3(sx_b * (bw * 0.5), 0.028, 0.0), m_bench_rim, Vector3.ZERO, false)
+	var bench_floor_tex := PapercraftStructures.get_pc_tex("bench_tray_card.png")
+	var bench_wall_tex := PapercraftStructures.get_pc_tex("pusher_wall_kraft.png")
+	var bench_bat_tex := PapercraftStructures.get_pc_tex("claw_battlement_top.png")
+	var m_bench_floor: Material = PapercraftBuilder.make_glb_shader_mat(bench_floor_tex if bench_floor_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#a8845c")), _current_leak, Color.WHITE)
+	var m_bench_wall: Material = PapercraftBuilder.make_glb_shader_mat(bench_wall_tex if bench_wall_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _current_leak, Color.WHITE)
+	var m_bench_bat := StandardMaterial3D.new()
+	m_bench_bat.albedo_texture = bench_bat_tex
+	m_bench_bat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m_bench_bat.alpha_scissor_threshold = 0.5
+	m_bench_bat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m_bench_bat.roughness = 0.94
+	m_bench_bat.metallic = 0.0
+	m_bench_bat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	m_bench_bat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var bw: float = 0.84
+	var bd: float = 2.86
+	var bh: float = 0.88
+	# Solid sandstone masonry pedestal rising to y = 0.88m (exact ClawRig exit floor level!)
+	_add_box(bench_root, Vector3(bw, bh - 0.06, bd), Vector3(0.0, (bh - 0.06) * 0.5, 0.0), m_bench_wall)
+	# Top recessed oak-plank & sandstone balcony floor at y = 0.88m
+	_add_box(bench_root, Vector3(bw + 0.06, 0.06, bd + 0.06), Vector3(0.0, bh - 0.03, 0.0), m_bench_floor)
+	# Die-cut sandstone battlement parapet along East (+X), North (-Z), and South (+Z) rims
+	var eb := MeshInstance3D.new()
+	var eq := QuadMesh.new()
+	eq.size = Vector2(bd + 0.08, 0.34)
+	eb.mesh = eq
+	eb.material_override = m_bench_bat
+	eb.position = Vector3(bw * 0.5 + 0.03, bh + 0.12, 0.0)
+	eb.rotation_degrees.y = 90.0
+	bench_root.add_child(eb)
 	for sz_b: float in [-1.0, 1.0]:
-		_add_box(bench_root, Vector3(bw + 0.04, 0.055, 0.045), Vector3(0.0, 0.028, sz_b * (bd * 0.5)), m_bench_rim, Vector3.ZERO, false)
+		var sb_bat := MeshInstance3D.new()
+		var sq := QuadMesh.new()
+		sq.size = Vector2(bw + 0.08, 0.34)
+		sb_bat.mesh = sq
+		sb_bat.material_override = m_bench_bat
+		sb_bat.position = Vector3(0.0, bh + 0.12, sz_b * (bd * 0.5 + 0.03))
+		bench_root.add_child(sb_bat)
 
 func set_chapter(ch: int, _animate: bool = false) -> void:
 	current_chapter = clampi(ch, 1, 3)

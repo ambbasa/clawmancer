@@ -85,7 +85,7 @@ func _init_materials() -> void:
 	_mat_wall = _make_paper_mat("pusher_wall_kraft.png", Color.WHITE)
 	_mat_bar = _make_paper_mat("pusher_bar_card.png", Color.WHITE)
 	_mat_chest = _make_paper_mat("pusher_chest_card.png", Color.WHITE)
-	_mat_brass_card = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#efe2c6")), _current_leak, Color.WHITE)
+	_mat_brass_card = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _current_leak, Color.WHITE)
 
 	_mat_fire = _make_orb_mat(Color("#f05a3c"), Color("#ff5b2e"))
 	_mat_lightning = _make_orb_mat(Color("#428df5"), Color("#4da3ff"))
@@ -130,12 +130,12 @@ func _build_frame() -> void:
 	add_child(frame)
 
 	_trough_glow_mat = StandardMaterial3D.new()
-	_trough_glow_mat.albedo_color = Color("#f7dc8c")
-	_trough_glow_mat.roughness = 0.90
+	_trough_glow_mat.albedo_color = Color("#c8a978")
+	_trough_glow_mat.roughness = 0.94
 	_trough_glow_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	_trough_glow_mat.emission_enabled = true
-	_trough_glow_mat.emission = Color("#ffcc5c")
-	_trough_glow_mat.emission_energy_multiplier = 0.75
+	_trough_glow_mat.emission = Color("#d9a44e")
+	_trough_glow_mat.emission_energy_multiplier = 0.18
 
 	# Main gently tilted printed cardstock deck (ends at z = DROP_Z so items tumble over the cliff!)
 	var shelf_d: float = 2.22
@@ -152,13 +152,28 @@ func _build_frame() -> void:
 	_add_static_card(frame, Vector3(DECK_W + 0.14, 0.48, 0.18), Vector3(0.0, FLOOR_Y + 0.16, -DECK_D * 0.5 - 0.02), _mat_wall, Vector3.ZERO, true)
 	_add_static_card(frame, Vector3(DECK_W + 0.08, 0.06, 0.08), Vector3(0.0, FLOOR_Y + 0.42, -DECK_D * 0.5 - 0.02), _mat_brass_card, Vector3.ZERO, false)
 
-	# Left & Right layered kraft cardstock side guardrails + brass-paper top rods
+	# Left & Right Concept 2 Sandstone Battlement Walls + Die-Cut Crenellation Cutout Strips
+	var pcut_tex := PapercraftStructures.get_pc_tex("pusher_wall_cutout.png")
+	var pcut_mat := StandardMaterial3D.new()
+	pcut_mat.albedo_texture = pcut_tex
+	pcut_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	pcut_mat.alpha_scissor_threshold = 0.5
+	pcut_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	pcut_mat.roughness = 0.94
+	pcut_mat.metallic = 0.0
+	pcut_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	pcut_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	for sx: float in [-1.0, 1.0]:
 		var gx: float = sx * (DECK_W * 0.5 - 0.02)
-		_add_static_card(frame, Vector3(0.16, 0.70, DECK_D + 0.14), Vector3(gx, FLOOR_Y + 0.22, 0.0), _mat_wall, Vector3.ZERO, true)
-		_add_static_card(frame, Vector3(0.07, 0.07, DECK_D + 0.04), Vector3(gx, FLOOR_Y + 0.60, 0.0), _mat_brass_card, Vector3.ZERO, false)
-		for fz: float in [-DECK_D * 0.5 + 0.06, DECK_D * 0.5 - 0.04]:
-			_add_static_card(frame, Vector3(0.14, 0.14, 0.14), Vector3(gx, FLOOR_Y + 0.64, fz), _mat_brass_card, Vector3.ZERO, false)
+		_add_static_card(frame, Vector3(0.14, 0.62, DECK_D + 0.12), Vector3(gx, FLOOR_Y + 0.18, 0.0), _mat_wall, Vector3.ZERO, true)
+		var wcut := MeshInstance3D.new()
+		var wq := QuadMesh.new()
+		wq.size = Vector2(DECK_D + 0.18, 0.96)
+		wcut.mesh = wq
+		wcut.material_override = pcut_mat
+		wcut.position = Vector3(gx + sx * 0.08, FLOOR_Y + 0.34, 0.0)
+		wcut.rotation_degrees.y = 90.0
+		frame.add_child(wcut)
 
 func _build_pusher_bar() -> void:
 	_pusher_body = AnimatableBody3D.new()
