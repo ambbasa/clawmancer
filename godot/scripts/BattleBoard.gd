@@ -1,5 +1,5 @@
 class_name BattleBoard
-extends Node3D
+extends Node2D
 
 signal shop_damaged(amount: int)
 signal coins_earned(amount: int)
@@ -8,7 +8,6 @@ signal wave_cleared(is_final_boss: bool)
 signal caption_requested(msg: String)
 signal feedback_requested(tier: String, pos: Vector3, sfx_tag: String)
 
-# Expanded 11.0m x 6.8m Tactical Cutting Mat Arena (Free-form 3-lane placement!)
 const MAT_MIN_X := -0.20
 const MAT_MAX_X := 10.80
 const MAT_MIN_Z := -3.40
@@ -20,27 +19,27 @@ const ARENA_MAX_Z := 3.05
 const UNIT_SEP_DIST := 0.62
 const LANE_ZS: Array[float] = [-2.05, 0.0, 2.05]
 
-const DMG_POOL_SIZE := 28
-const PARTICLE_POOL_SIZE := 56
-const RING_POOL_SIZE := 16
-const VFX_POOL_SIZE := 24
-const SCORCH_POOL_SIZE := 16
-
-var mat_mesh: MeshInstance3D
-var mat_material: ShaderMaterial
-var _current_leak: Color = Color("#7a7066")
-var _arena_paper_mats: Array[ShaderMaterial] = []
 var _active_collapses: Array[Dictionary] = []
-var drop_preview_ring: MeshInstance3D
-var merge_preview: MeshInstance3D
-var units_root: Node3D
-var enemies_root: Node3D
-var fx_root: Node3D
-var terrain_root: Node3D
-var telegraph_root: Node3D
+var _overlay_node: Node2D
+var _drop_preview_active := false
+var _drop_preview_xz := Vector2.ZERO
+var _merge_preview_active := false
+var _merge_preview_xz := Vector2.ZERO
+var _tiles_highlighted := false
+var _tell_active := false
+var _tell_pos := Vector2.ZERO
+var _tell_t := 0.0
+var _lane_tell_active := false
+var _lane_tell_z := 0.0
+
+var units_root: Node2D
+var enemies_root: Node2D
+var fx_root: Node2D
+var terrain_root: Node2D
+var telegraph_root: Node2D
 
 var terrain_features: Array[Dictionary] = []
-var _telegraph_arrows: Array[Node3D] = []
+var _telegraph_arrows: Array[Dictionary] = []
 var _telegraph_t := 0.0
 var _wave_spd_mult := 1.0
 var _wave_dmg_mult := 1.0
@@ -48,12 +47,6 @@ var _meta_dps_mult := 1.0
 var _meta_aspd_mult := 1.0
 var current_subphase := 1
 var breaches_this_wave := 0
-var _shared_proj_mesh: SphereMesh
-var _proj_mat_normal: StandardMaterial3D
-var _proj_mat_pierce: StandardMaterial3D
-var _proj_mat_aoe: StandardMaterial3D
-var _proj_mat_enemy: StandardMaterial3D
-var _lane_tell_strip: MeshInstance3D
 
 var board_units: Array[Dictionary] = []
 var enemies: Array[Dictionary] = []
@@ -74,241 +67,100 @@ var active_cores: Array[String] = []
 var _pixel_font: Font
 var vfx_pool: BattleVfxPool
 
-var _tell_marker: Node3D
-var _tell_ring_mat: StandardMaterial3D
-var _tell_t := 0.0
-
 func _ready() -> void:
-	_pixel_font = load("res://fonts/Galmuri11.ttf") as Font
-	_build_cutting_mat_arena()
-	units_root = Node3D.new()
-	enemies_root = Node3D.new()
-	fx_root = Node3D.new()
-	vfx_pool = BattleVfxPool.new()
-	terrain_root = Node3D.new()
-	telegraph_root = Node3D.new()
+	if ResourceLoader.exists("res://fonts/Galmuri11.ttf"):
+		_pixel_font = load("res://fonts/Galmuri11.ttf")
+
+	_overlay_node = Node2D.new()
+	_overlay_node.z_index = 20
+	_overlay_node.draw.connect(_draw_board_overlay)
+	add_child(_overlay_node)
+
+	terrain_root = Node2D.new()
+	terrain_root.z_index = 22
 	add_child(terrain_root)
+
+	telegraph_root = Node2D.new()
+	telegraph_root.z_index = 26
 	add_child(telegraph_root)
+
+	units_root = Node2D.new()
+	units_root.z_index = 35
+	units_root.y_sort_enabled = true
 	add_child(units_root)
+
+	enemies_root = Node2D.new()
+	enemies_root.z_index = 36
+	enemies_root.y_sort_enabled = true
 	add_child(enemies_root)
+
+	fx_root = Node2D.new()
+	fx_root.z_index = 48
 	add_child(fx_root)
+
+	vfx_pool = BattleVfxPool.new()
 	add_child(vfx_pool)
-	_init_fx_pools()
-	_init_tell_marker()
-
-func _build_cutting_mat_arena() -> void:
-	# Clean Low Folded Kraft-Cardboard Arena Board (1-to-1 with concept image)
-	var sub_base := MeshInstance3D.new()
-	sub_base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.38, 0.14, 7.18))
-	sub_base.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#9e8363")), _current_leak, Color.WHITE)
-	sub_base.position = Vector3(5.30, 0.07, 0.0)
-	sub_base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(sub_base)
-
-	var base := MeshInstance3D.new()
-	base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(11.16, 0.12, 6.96))
-	base.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#b69b78")), _current_leak, Color.WHITE)
-	base.position = Vector3(5.30, 0.18, 0.0)
-	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(base)
-
-	# Clean Matte Cream-Kraft Ruled Grid Arena Mat (no compass rose, zero glare)
-	var sb := StaticBody3D.new()
-	sb.collision_layer = 8
-	sb.collision_mask = 0
-	sb.position = Vector3(5.30, 0.24, 0.0)
-	var cs := CollisionShape3D.new()
-	var sh := BoxShape3D.new()
-	sh.size = Vector3(11.0, 0.06, 6.8)
-	cs.shape = sh
-	sb.add_child(cs)
-
-	mat_mesh = MeshInstance3D.new()
-	var mm := PlaneMesh.new()
-	mm.size = Vector2(11.0, 6.8)
-	mat_mesh.mesh = mm
-	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.95, 0.94, 0.92, 1.0))
-	mat_mesh.material_override = mat_material
-	mat_mesh.position.y = 0.024
-	sb.add_child(mat_mesh)
-	add_child(sb)
-
-	# Multi-Layered Timber-and-Stone Crenellated Papercraft Parapet Walls (1-to-1 with final concept!)
-	var stone_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#9e9588")), _current_leak, Color.WHITE)
-	var timber_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#b59c7d")), _current_leak, Color.WHITE)
-	var beam_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#7a5c40")), _current_leak, Color.WHITE)
-	var brass_mat := PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#b89552")), _current_leak, Color.WHITE)
-
-	var wall_segs := [
-		# North parapet wall (flanking center-north lantern gate)
-		[Vector3(2.05, 0.42, -3.48), Vector3(4.50, 0.34, 0.20), true],
-		[Vector3(8.55, 0.42, -3.48), Vector3(4.50, 0.34, 0.20), true],
-		# South parapet wall (flanking center-south lantern gate)
-		[Vector3(2.05, 0.42, 3.48), Vector3(4.50, 0.34, 0.20), true],
-		[Vector3(8.55, 0.42, 3.48), Vector3(4.50, 0.34, 0.20), true],
-		# West parapet wall (flanking claw machine opening)
-		[Vector3(-0.28, 0.42, -2.35), Vector3(0.20, 0.34, 2.15), false],
-		[Vector3(-0.28, 0.42, 2.35), Vector3(0.20, 0.34, 2.15), false],
-		# East parapet wall (flanking right enemy entry gate)
-		[Vector3(10.88, 0.42, -2.35), Vector3(0.20, 0.34, 2.15), false],
-		[Vector3(10.88, 0.42, 2.35), Vector3(0.20, 0.34, 2.15), false],
-	]
-	for seg in wall_segs:
-		var pos: Vector3 = seg[0]
-		var sz: Vector3 = seg[1]
-		var horiz: bool = bool(seg[2])
-		# Main timber-and-plaster body
-		var w := MeshInstance3D.new()
-		w.mesh = PapercraftStructures.make_uv_box_mesh(sz)
-		w.material_override = timber_mat
-		w.position = pos
-		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		add_child(w)
-		# Lower stone plinth strip
-		var plinth := MeshInstance3D.new()
-		plinth.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(sz.x + 0.04, 0.11, sz.z + 0.04))
-		plinth.material_override = stone_mat
-		plinth.position = Vector3(pos.x, 0.30, pos.z)
-		plinth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		add_child(plinth)
-		# Dark timber upper beam trim
-		var beam := MeshInstance3D.new()
-		beam.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(sz.x + 0.03, 0.045, sz.z + 0.03))
-		beam.material_override = beam_mat
-		beam.position = Vector3(pos.x, pos.y + sz.y * 0.5, pos.z)
-		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(beam)
-		# Laser-cut stone crenellation merlons along top
-		var span := sz.x if horiz else sz.z
-		var count := maxi(3, int(round(span / 0.56)))
-		for mi in range(count):
-			var frac := (float(mi) + 0.5) / float(count) - 0.5
-			var off := frac * (span - 0.24)
-			var merlon := MeshInstance3D.new()
-			merlon.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.28, 0.10, 0.22) if horiz else Vector3(0.22, 0.10, 0.28))
-			merlon.material_override = stone_mat
-			merlon.position = Vector3(pos.x + (off if horiz else 0.0), pos.y + sz.y * 0.5 + 0.065, pos.z + (0.0 if horiz else off))
-			merlon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			add_child(merlon)
-
-	# 4 Folded Stone Corner Posts with Brass Paper Corner Brackets
-	for cp in [
-		Vector3(-0.28, 0.46, -3.48), Vector3(10.88, 0.46, -3.48),
-		Vector3(-0.28, 0.46, 3.48), Vector3(10.88, 0.46, 3.48),
-	]:
-		var post := MeshInstance3D.new()
-		post.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.32, 0.46, 0.32))
-		post.material_override = stone_mat
-		post.position = cp
-		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		add_child(post)
-		var bcap := MeshInstance3D.new()
-		bcap.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.36, 0.055, 0.36))
-		bcap.material_override = brass_mat
-		bcap.position = cp + Vector3(0.0, 0.25, 0.0)
-		bcap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(bcap)
-
-	# 4 Stone Gate Pillars with Miniature Paper Lanterns flanking North & South openings!
-	for lp in [
-		Vector3(4.32, 0.26, -3.48), Vector3(6.28, 0.26, -3.48),
-		Vector3(4.32, 0.26, 3.48), Vector3(6.28, 0.26, 3.48),
-	]:
-		var pillar := PapercraftStructures.build_paper_cutout_prop("lantern_pillar.png", 0.46, 1.24, _current_leak, 0.0)
-		pillar.position = lp
-		pillar.rotation.y = 0.0
-		add_child(pillar)
-	PapercraftBuilder.collect_paper_mats(self, _arena_paper_mats)
-
-	# Boss Wave 10 Lane-Sweep Warning Strip (hidden until tell_t active)
-	_lane_tell_strip = MeshInstance3D.new()
-	var lsm := BoxMesh.new()
-	lsm.size = Vector3(10.6, 0.014, 2.2)
-	_lane_tell_strip.mesh = lsm
-	var ls_mat := StandardMaterial3D.new()
-	ls_mat.albedo_color = Color(0.98, 0.22, 0.24, 0.42)
-	ls_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ls_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_lane_tell_strip.material_override = ls_mat
-	_lane_tell_strip.position = Vector3(5.30, 0.275, 0.0)
-	_lane_tell_strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_lane_tell_strip.visible = false
-	add_child(_lane_tell_strip)
-
-	# Free-drag drop preview ring
-	drop_preview_ring = MeshInstance3D.new()
-	var prm := CylinderMesh.new()
-	prm.top_radius = 0.42
-	prm.bottom_radius = 0.42
-	prm.height = 0.025
-	drop_preview_ring.mesh = prm
-	var pmat := StandardMaterial3D.new()
-	pmat.albedo_color = Color(0.95, 0.86, 0.58, 0.65)
-	pmat.roughness = 1.0
-	pmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	drop_preview_ring.material_override = pmat
-	drop_preview_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	drop_preview_ring.visible = false
-	add_child(drop_preview_ring)
-
-	merge_preview = MeshInstance3D.new()
-	var mpm := TorusMesh.new()
-	mpm.inner_radius = 0.42
-	mpm.outer_radius = 0.52
-	merge_preview.mesh = mpm
-	var mp_mat := StandardMaterial3D.new()
-	mp_mat.albedo_color = Color("#d9a441")
-	mp_mat.roughness = 0.95
-	mp_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	merge_preview.material_override = mp_mat
-	merge_preview.position.y = 0.295
-	merge_preview.visible = false
-	add_child(merge_preview)
 
 func set_drop_preview(active: bool, world_xz: Vector2 = Vector2.ZERO) -> void:
-	drop_preview_ring.visible = active
-	if active:
-		drop_preview_ring.position = Vector3(clampf(world_xz.x, ARENA_MIN_X, ARENA_MAX_X), 0.28, clampf(world_xz.y, ARENA_MIN_Z, ARENA_MAX_Z))
+	_drop_preview_active = active
+	_drop_preview_xz = world_xz
+	if _overlay_node:
+		_overlay_node.queue_redraw()
 
 func set_merge_preview(vis: bool, pos_xz: Vector2 = Vector2.ZERO) -> void:
-	if merge_preview != null:
-		merge_preview.visible = vis
-		if vis:
-			merge_preview.position.x = pos_xz.x
-			merge_preview.position.z = pos_xz.y
+	_merge_preview_active = vis
+	_merge_preview_xz = pos_xz
+	if _overlay_node:
+		_overlay_node.queue_redraw()
 
 func highlight_tiles(active: bool) -> void:
-	if mat_material != null:
-		mat_material.set_shader_parameter("tint_color", Color(1.0, 0.99, 0.96, 1.0) if active else Color(0.95, 0.94, 0.92, 1.0))
+	_tiles_highlighted = active
+	if _overlay_node:
+		_overlay_node.queue_redraw()
 
-func apply_mood(preset: Dictionary) -> void:
-	var leak: Color = preset.get("leak", Color("#8f5034"))
-	_current_leak = leak
-	var leak_v := Vector3(leak.r, leak.g, leak.b)
-	for sm in _arena_paper_mats:
-		if is_instance_valid(sm):
-			sm.set_shader_parameter("leak_color", leak_v)
-	var all_ents: Array[Dictionary] = []
-	all_ents.append_array(board_units)
-	all_ents.append_array(enemies)
-	if not boss.is_empty():
-		all_ents.append(boss)
-	for ent in all_ents:
-		var nd: Node3D = ent.get("node")
-		if not is_instance_valid(nd) or not nd.has_node("Hinge"):
-			continue
-		var h: Node3D = nd.get_node("Hinge")
-		if h.has_meta("cutout_mats"):
-			for cm: ShaderMaterial in h.get_meta("cutout_mats"):
-				if is_instance_valid(cm):
-					cm.set_shader_parameter("leak_color", leak_v)
+func apply_mood(_preset: Dictionary) -> void:
+	pass
 
 func clamp_arena_pos(pos: Vector2) -> Vector2:
 	return Vector2(clampf(pos.x, ARENA_MIN_X, ARENA_MAX_X), clampf(pos.y, ARENA_MIN_Z, ARENA_MAX_Z))
 
 func clamp_battle_pos(pos: Vector2) -> Vector2:
-	return Vector2(clampf(pos.x, 0.15, 9.85), clampf(pos.y, ARENA_MIN_Z, ARENA_MAX_Z))
+	return Vector2(clampf(pos.x, MAT_MIN_X + 0.35, MAT_MAX_X - 0.35), clampf(pos.y, MAT_MIN_Z + 0.35, MAT_MAX_Z - 0.35))
+
+func _draw_board_overlay() -> void:
+	if _tiles_highlighted:
+		# Soft warm highlight over left player deployment half (cols 0..4)
+		var p0 := Stage2D.board_to_screen(Vector2(ARENA_MIN_X - 0.15, ARENA_MIN_Z - 0.15))
+		var p1 := Stage2D.board_to_screen(Vector2(ARENA_MAX_X + 0.15, ARENA_MIN_Z - 0.15))
+		var p2 := Stage2D.board_to_screen(Vector2(ARENA_MAX_X + 0.15, ARENA_MAX_Z + 0.15))
+		var p3 := Stage2D.board_to_screen(Vector2(ARENA_MIN_X - 0.15, ARENA_MAX_Z + 0.15))
+		var poly := PackedVector2Array([p0, p1, p2, p3])
+		_overlay_node.draw_colored_polygon(poly, Color(0.98, 0.86, 0.42, 0.14))
+		_overlay_node.draw_polyline(PackedVector2Array([p0, p1, p2, p3, p0]), Color(0.95, 0.72, 0.20, 0.55), 2.5, true)
+
+	if _drop_preview_active:
+		var scr := Stage2D.board_to_screen(_drop_preview_xz)
+		var dsc := Stage2D.depth_scale(_drop_preview_xz)
+		_overlay_node.draw_arc(scr, 28.0 * dsc, 0.0, TAU, 28, Color("#4ade80"), 3.0, true)
+		_overlay_node.draw_circle(scr, 6.0 * dsc, Color(0.29, 0.87, 0.50, 0.45))
+
+	if _merge_preview_active:
+		var scr := Stage2D.board_to_screen(_merge_preview_xz)
+		var dsc := Stage2D.depth_scale(_merge_preview_xz)
+		_overlay_node.draw_arc(scr, 34.0 * dsc, 0.0, TAU, 28, Color("#fbbf24"), 4.0, true)
+		_overlay_node.draw_arc(scr, 24.0 * dsc, 0.0, TAU, 24, Color("#fef08a"), 2.0, true)
+
+	if _lane_tell_active:
+		var a := Stage2D.board_to_screen(Vector2(MAT_MIN_X + 0.2, _lane_tell_z - 0.7))
+		var b := Stage2D.board_to_screen(Vector2(MAT_MAX_X - 0.2, _lane_tell_z - 0.7))
+		var c := Stage2D.board_to_screen(Vector2(MAT_MAX_X - 0.2, _lane_tell_z + 0.7))
+		var d := Stage2D.board_to_screen(Vector2(MAT_MIN_X + 0.2, _lane_tell_z + 0.7))
+		_overlay_node.draw_colored_polygon(PackedVector2Array([a, b, c, d]), Color(0.95, 0.22, 0.18, 0.22))
+
+	if _tell_active:
+		var scr := Stage2D.board_to_screen(_tell_pos)
+		var pulse := 1.0 + sin(_tell_t * 14.0) * 0.14
+		_overlay_node.draw_arc(scr, 44.0 * pulse, 0.0, TAU, 28, Color(0.96, 0.25, 0.20, 0.85), 3.5, true)
 
 func preview_wave(wave_num: int) -> void:
 	for c in telegraph_root.get_children():
@@ -326,60 +178,41 @@ func preview_wave(wave_num: int) -> void:
 		tnames.append(str(ed.get("name", t_id)).substr(0, 4))
 	var summary := "·".join(tnames.slice(0, 3))
 
-	var arr_mat := StandardMaterial3D.new()
-	arr_mat.albedo_color = Color(0.95, 0.28, 0.25, 0.88) if bool(wdef.get("judgement", false)) or bool(wdef.get("boss", false)) else Color(0.98, 0.62, 0.22, 0.86)
-	arr_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	arr_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
+	var col := Color(0.95, 0.28, 0.25, 0.92) if bool(wdef.get("judgement", false)) or bool(wdef.get("boss", false)) else Color(0.96, 0.58, 0.18, 0.92)
 	for lane_idx in lanes:
 		var li: int = clampi(int(lane_idx), 0, 2)
 		var lz: float = LANE_ZS[li]
-		var marker := Node3D.new()
-		marker.position = Vector3(9.85, 0.29, lz)
-		# Paper chevron arrow pointing left (-X)
-		var shaft := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.85, 0.02, 0.24)
-		shaft.mesh = sm
-		shaft.material_override = arr_mat
-		shaft.position = Vector3(0.18, 0.0, 0.0)
-		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		marker.add_child(shaft)
+		var base_scr := Stage2D.board_to_screen(Vector2(9.85, lz))
+		var marker := Node2D.new()
+		marker.position = base_scr
 
-		var head := MeshInstance3D.new()
-		var hm := PrismMesh.new()
-		hm.size = Vector3(0.62, 0.56, 0.03)
-		head.mesh = hm
-		head.material_override = arr_mat
-		head.rotation = Vector3(PI * 0.5, 0.0, PI * 0.5)
-		head.position = Vector3(-0.38, 0.0, 0.0)
-		head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		marker.add_child(head)
+		var arrow := Polygon2D.new()
+		arrow.polygon = PackedVector2Array([
+			Vector2(-24, 0), Vector2(-4, -12), Vector2(-4, -5), Vector2(18, -5),
+			Vector2(18, 5), Vector2(-4, 5), Vector2(-4, 12)
+		])
+		arrow.color = col
+		marker.add_child(arrow)
 
-		var lbl := Label3D.new()
+		var lbl := Label.new()
 		lbl.text = "◀ %s 진입\n%s" % [lane_names[li], summary]
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.no_depth_test = true
-		lbl.shaded = false
-		lbl.font_size = 26
-		lbl.outline_size = 7
-		lbl.outline_modulate = Color("#241913")
-		lbl.modulate = Color("#fff6dc")
-		lbl.pixel_size = 0.009
-		if _pixel_font != null:
-			lbl.font = _pixel_font
-		lbl.position = Vector3(0.0, 0.58, 0.0)
+		if _pixel_font:
+			lbl.add_theme_font_override("font", _pixel_font)
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override("font_color", Color("#fff6dc"))
+		lbl.add_theme_color_override("font_outline_color", Color("#241913"))
+		lbl.add_theme_constant_override("outline_size", 4)
+		lbl.position = Vector2(-58, -36)
 		marker.add_child(lbl)
 
 		telegraph_root.add_child(marker)
-		_telegraph_arrows.append(marker)
+		_telegraph_arrows.append({"node": marker, "base_pos": base_scr})
 
 func _setup_wave_terrain(wave_num: int) -> void:
 	for c in terrain_root.get_children():
 		c.queue_free()
 	terrain_features.clear()
 
-	# Deterministic wave-varied papercraft tactical terrain on center skirmish mat
 	var layouts: Array[Array] = [
 		[
 			{"kind": "glue", "x": 6.4, "z": 0.0, "r": 1.15},
@@ -402,170 +235,120 @@ func _setup_wave_terrain(wave_num: int) -> void:
 		var kind: String = str(feat["kind"])
 		var fx: float = float(feat["x"])
 		var fz: float = float(feat["z"])
-		var root := Node3D.new()
-		root.position = Vector3(fx, 0.268, fz)
+		var scr := Stage2D.board_to_screen(Vector2(fx, fz))
+		var dsc := Stage2D.depth_scale(Vector2(fx, fz))
+
+		var root := Node2D.new()
+		root.position = scr
 
 		if kind == "glue":
-			var r: float = float(feat["r"])
-			var disc := MeshInstance3D.new()
-			var pm := PlaneMesh.new()
-			pm.size = Vector2(r * 2.0, r * 2.0)
-			disc.mesh = pm
-			disc.material_override = PapercraftBuilder.make_card_shader_mat(PapercraftStructures.get_prop_tex("terrain_glue_pad.png"), _current_leak, Color.WHITE)
-			disc.position.y = 0.008
-			disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(disc)
-
-			var lbl := Label3D.new()
-			lbl.text = "딱풀 -42%"
-			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			lbl.shaded = false; lbl.font_size = 18; lbl.outline_size = 5
-			lbl.outline_modulate = Color("#f5ebd4"); lbl.modulate = Color("#3d2415")
-			lbl.pixel_size = 0.008
-			if _pixel_font != null: lbl.font = _pixel_font
-			lbl.position = Vector3(0.0, 0.24, 0.0)
-			root.add_child(lbl)
+			var rx := float(feat["r"]) * 44.0 * dsc
+			var ry := rx * 0.58
+			var p := Polygon2D.new()
+			p.polygon = _ellipse_poly(rx, ry, 22)
+			p.color = Color(0.96, 0.82, 0.22, 0.36)
+			root.add_child(p)
+			var ring := Line2D.new()
+			ring.points = _ellipse_poly(rx, ry, 22)
+			ring.closed = true
+			ring.width = 2.5
+			ring.default_color = Color("#b45309")
+			root.add_child(ring)
+			_add_terrain_label(root, "딱풀 -42%", Color("#451a03"), Color("#fef3c7"))
 		elif kind == "magnet":
-			var r: float = float(feat["r"])
-			var disc := MeshInstance3D.new()
-			var pm := PlaneMesh.new()
-			pm.size = Vector2(r * 2.0, r * 2.0)
-			disc.mesh = pm
-			disc.material_override = PapercraftBuilder.make_card_shader_mat(PapercraftStructures.get_prop_tex("terrain_magnet_pad.png"), _current_leak, Color.WHITE)
-			disc.position.y = 0.008
-			disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(disc)
-
-			var lbl := Label3D.new()
-			lbl.text = "자석 공속+25%"
-			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			lbl.shaded = false; lbl.font_size = 18; lbl.outline_size = 5
-			lbl.outline_modulate = Color("#f5ebd4"); lbl.modulate = Color("#3d2415")
-			lbl.pixel_size = 0.008
-			if _pixel_font != null: lbl.font = _pixel_font
-			lbl.position = Vector3(0.0, 0.24, 0.0)
-			root.add_child(lbl)
+			var rx := float(feat["r"]) * 44.0 * dsc
+			var ry := rx * 0.58
+			var p := Polygon2D.new()
+			p.polygon = _ellipse_poly(rx, ry, 22)
+			p.color = Color(0.35, 0.78, 0.96, 0.34)
+			root.add_child(p)
+			var ring := Line2D.new()
+			ring.points = _ellipse_poly(rx, ry, 22)
+			ring.closed = true
+			ring.width = 2.5
+			ring.default_color = Color("#0369a1")
+			root.add_child(ring)
+			_add_terrain_label(root, "자석 공속+25%", Color("#0c4a6e"), Color("#e0f2fe"))
 		elif kind == "barricade":
-			var hx: float = float(feat["hx"])
-			var hz: float = float(feat["hz"])
-			var bar := PapercraftStructures.build_uv_crate(Vector3(hx * 2.0, 0.56, hz * 2.0), "card_container_orange.png", _current_leak)
-			root.add_child(bar)
-
-			var lbl := Label3D.new()
-			lbl.text = "바리케이드"
-			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			lbl.shaded = false; lbl.font_size = 20; lbl.outline_size = 5
-			lbl.outline_modulate = Color("#241913"); lbl.modulate = Color("#f6efe2")
-			lbl.pixel_size = 0.008
-			if _pixel_font != null: lbl.font = _pixel_font
-			lbl.position = Vector3(0.0, 0.72, 0.0)
-			root.add_child(lbl)
+			var bw := 28.0 * dsc
+			var bh := 44.0 * dsc
+			var box := Polygon2D.new()
+			box.polygon = PackedVector2Array([
+				Vector2(-bw * 0.5, -bh * 0.5), Vector2(bw * 0.5, -bh * 0.5),
+				Vector2(bw * 0.5, bh * 0.5), Vector2(-bw * 0.5, bh * 0.5)
+			])
+			box.color = Color("#b46a3c")
+			root.add_child(box)
+			_add_terrain_label(root, "바리케이드", Color("#fff7ed"), Color("#29160a"))
 
 		terrain_root.add_child(root)
 		terrain_features.append(feat)
 
-func get_dps_report() -> Array[Dictionary]:
-	var rows: Array[Dictionary] = []
-	var total_dmg := 0
-	for u: Dictionary in board_units:
-		var d: int = int(u.get("wave_dmg", 0))
-		total_dmg += d
-		rows.append({
-			"uid": int(u["uid"]),
-			"name": str(u["name"]),
-			"star": int(u.get("star", 1)),
-			"dmg": d,
-			"tank": int(u.get("wave_tank", 0)),
-		})
-	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["dmg"]) > int(b["dmg"]))
-	var out: Array[Dictionary] = []
-	for i: int in range(mini(5, rows.size())):
-		var r: Dictionary = rows[i]
-		r["pct"] = (float(r["dmg"]) / float(maxi(1, total_dmg))) if total_dmg > 0 else 0.0
-		out.append(r)
-	return out
+func _add_terrain_label(parent: Node2D, txt: String, col: Color, out_col: Color) -> void:
+	var lbl := Label.new()
+	lbl.text = txt
+	if _pixel_font:
+		lbl.add_theme_font_override("font", _pixel_font)
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", out_col)
+	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.position = Vector2(-42, -10)
+	parent.add_child(lbl)
 
-func find_unit_near(pos_xz: Vector2, radius: float = 0.56, exclude_uid: int = -1) -> Dictionary:
+func get_dps_report() -> Array[Dictionary]:
+	var rep: Array[Dictionary] = []
+	var elapsed := maxf(1.0, battle_timer)
+	for u in board_units:
+		var ud: Dictionary = GameData.get_unit(str(u["id"]))
+		var dealt := int(u.get("dmg_dealt", 0))
+		rep.append({
+			"uid": int(u["uid"]),
+			"name": str(ud.get("name", u["id"])),
+			"star": int(u["star"]),
+			"dmg": dealt,
+			"dps": float(dealt) / elapsed,
+		})
+	rep.sort_custom(func(a, b): return int(a["dmg"]) > int(b["dmg"]))
+	return rep
+
+func find_unit_near(pos_xz: Vector2, radius: float = 0.65, exclude_uid: int = -1) -> Dictionary:
 	var best: Dictionary = {}
 	var best_d := radius
-	for u: Dictionary in board_units:
-		if exclude_uid != -1 and int(u.get("uid", -1)) == exclude_uid:
+	for u in board_units:
+		if int(u["uid"]) == exclude_uid:
 			continue
-		var d := Vector2(float(u["x"]) - pos_xz.x, float(u["z"]) - pos_xz.y).length()
+		var ux := float(u.get("x", u.get("home_x", 0.0)))
+		var uz := float(u.get("z", u.get("home_z", 0.0)))
+		var d := Vector2(ux, uz).distance_to(pos_xz)
 		if d < best_d:
 			best_d = d
 			best = u
 	return best
 
 func resolve_unit_separation(moved_u: Dictionary) -> void:
-	for _pass in range(3):
-		for other: Dictionary in board_units:
-			if other == moved_u:
+	var mx := float(moved_u.get("home_x", moved_u.get("x", 2.0)))
+	var mz := float(moved_u.get("home_z", moved_u.get("z", 0.0)))
+	for _iter in range(5):
+		for other in board_units:
+			if int(other["uid"]) == int(moved_u["uid"]):
 				continue
-			var diff := Vector2(float(moved_u["x"]) - float(other["x"]), float(moved_u["z"]) - float(other["z"]))
-			var d := diff.length()
-			if d < UNIT_SEP_DIST:
-				var dir := (diff / d) if d > 0.001 else Vector2(1.0, 0.0)
-				var push := (UNIT_SEP_DIST - d) * 0.55
-				var p1 := clamp_arena_pos(Vector2(float(moved_u["x"]), float(moved_u["z"])) + dir * push)
-				moved_u["x"] = p1.x; moved_u["z"] = p1.y
-				moved_u["home_x"] = p1.x; moved_u["home_z"] = p1.y
-
-func _init_fx_pools() -> void:
-	_shared_proj_mesh = SphereMesh.new()
-	_shared_proj_mesh.radius = 0.10
-	_shared_proj_mesh.height = 0.20
-	_shared_proj_mesh.radial_segments = 8
-	_shared_proj_mesh.rings = 4
-	_proj_mat_normal = StandardMaterial3D.new()
-	_proj_mat_normal.albedo_color = Color("#d9a441")
-	_proj_mat_normal.roughness = 1.0
-	_proj_mat_normal.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	_proj_mat_pierce = StandardMaterial3D.new()
-	_proj_mat_pierce.albedo_color = Color("#5c928f")
-	_proj_mat_pierce.roughness = 1.0
-	_proj_mat_pierce.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	_proj_mat_aoe = StandardMaterial3D.new()
-	_proj_mat_aoe.albedo_color = Color("#c4623e")
-	_proj_mat_aoe.roughness = 1.0
-	_proj_mat_aoe.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	_proj_mat_enemy = StandardMaterial3D.new()
-	_proj_mat_enemy.albedo_color = Color("#8a383e")
-	_proj_mat_enemy.roughness = 1.0
-	_proj_mat_enemy.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-
-func _init_tell_marker() -> void:
-	_tell_marker = Node3D.new()
-	_tell_marker.visible = false
-	var ring := MeshInstance3D.new()
-	ring.mesh = vfx_pool.shared_ring_mesh
-	_tell_ring_mat = StandardMaterial3D.new()
-	_tell_ring_mat.albedo_color = Color(1.0, 0.25, 0.30, 0.78)
-	_tell_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_tell_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring.material_override = _tell_ring_mat
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_tell_marker.add_child(ring)
-
-	for rot_y: float in [0.0, PI * 0.5]:
-		var bar := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.95, 0.035, 0.09)
-		bar.mesh = bm
-		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = Color("#ffd93d")
-		bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		bar.material_override = bmat
-		bar.rotation.y = rot_y
-		bar.position.y = 0.02
-		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_tell_marker.add_child(bar)
-
-	vfx_pool.add_child(_tell_marker)
+			var ox := float(other.get("home_x", other.get("x", 2.0)))
+			var oz := float(other.get("home_z", other.get("z", 0.0)))
+			var diff := Vector2(mx - ox, mz - oz)
+			var dist := diff.length()
+			if dist < UNIT_SEP_DIST:
+				var dir := diff.normalized() if dist > 0.001 else Vector2(0.0, 1.0)
+				mx += dir.x * (UNIT_SEP_DIST - dist) * 0.6
+				mz += dir.y * (UNIT_SEP_DIST - dist) * 0.6
+		var cl := clamp_arena_pos(Vector2(mx, mz))
+		mx = cl.x; mz = cl.y
+	moved_u["x"] = mx; moved_u["z"] = mz
+	moved_u["home_x"] = mx; moved_u["home_z"] = mz
 
 func _reset_pools() -> void:
-	vfx_pool.reset()
-	_tell_marker.visible = false
+	if vfx_pool:
+		vfx_pool.reset()
 
 func spawn_damage_popup(pos: Vector3, text: String, col: Color, is_big: bool = false) -> void:
 	vfx_pool.spawn_damage_popup(pos, text, col, is_big)
@@ -583,308 +366,209 @@ func spawn_scorch_decal(pos_xz: Vector2, scale_r: float = 1.15, col: Color = Col
 	vfx_pool.spawn_scorch_decal(pos_xz, scale_r, col)
 
 func spawn_unbox_burst_at(pos_xz: Vector2) -> void:
-	var pos := Vector3(pos_xz.x, 0.36, pos_xz.y)
-	spawn_particle_burst(pos, 12, Color("#ffd93d"), Color("#f6efe2"), 1.2, 2.5, 2.2, 3.6, 0.55)
-	spawn_ring_fx(Vector3(pos.x, 0.30, pos.z), Color(1.0, 0.85, 0.24, 0.85), 0.35, 1.75, 0.32, 0.25)
+	var p3 := Vector3(pos_xz.x, 0.55, pos_xz.y)
+	spawn_ring_fx(p3, Color("#fbbf24"), 0.3, 1.5, 0.32)
+	spawn_particle_burst(p3, 12, Color("#fef08a"), Color("#f97316"), 1.2, 2.5, 1.4, 2.8, 0.42)
 
-func spawn_unfold_sacrifice_fx(from_xz: Vector2, to_xz: Vector2, unit_id: String, star: int, paper_hex: String) -> void:
-	var frames := PixelHeroArt.get_unit_anim_frames(unit_id, star, "idle")
-	var root := Node3D.new()
-	root.position = Vector3(from_xz.x, 0.28, from_xz.y)
-	var hinge := Node3D.new()
-	var sp := Sprite3D.new()
-	sp.texture = frames[0]
-	sp.pixel_size = 0.96 / maxf(64.0, float(frames[0].get_height()))
-	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	sp.shaded = false
-	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	sp.position.y = 0.45
-	hinge.add_child(sp)
-	root.add_child(hinge)
-
-	# Flat unfolded origami sheet underneath that expands as the unit flattens!
-	var sheet := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(0.74, 0.018, 0.74)
-	sheet.mesh = sm
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(paper_hex)
-	smat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color(paper_hex))
-	smat.roughness = 0.82
-	sheet.material_override = smat
-	sheet.scale = Vector3(0.25, 1.0, 0.25)
-	sheet.position.y = 0.015
-	root.add_child(sheet)
-	add_child(root)
-
-	var tw := create_tween()
-	# Phase 1 (0~0.20s): Sacrifice unfolds backward & flattens into a wide flat paper sheet
-	tw.tween_property(hinge, "rotation:x", -PI * 0.5, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(hinge, "scale", Vector3(1.28, 0.22, 1.18), 0.18)
-	tw.parallel().tween_property(sheet, "scale", Vector3(1.18, 1.0, 1.18), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	# Phase 2 (0.20~0.44s): Flat sheet glides into target unit and folds inward!
-	tw.tween_property(root, "position", Vector3(to_xz.x, 0.56, to_xz.y), 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(root, "rotation:y", PI * 0.85, 0.24)
-	tw.parallel().tween_property(root, "scale", Vector3(0.08, 0.08, 0.08), 0.24)
-	tw.tween_callback(func():
-		spawn_unbox_burst_at(to_xz)
-		root.queue_free())
+func spawn_unfold_sacrifice_fx(from_xz: Vector2, to_xz: Vector2, _unit_id: String, _star: int, paper_hex: String) -> void:
+	var col := Color(paper_hex) if paper_hex.begins_with("#") else Color("#f59e0b")
+	spawn_particle_burst(Vector3(from_xz.x, 0.45, from_xz.y), 10, col, Color("#fffbeb"), 1.0, 2.2, 1.2, 2.4, 0.38)
+	spawn_ring_fx(Vector3(to_xz.x, 0.45, to_xz.y), col, 0.35, 1.8, 0.35)
 
 func pick_random_open_spot() -> Vector2:
-	var best_pos := Vector2(randf_range(1.1, 4.8), randf_range(-2.2, 2.2))
-	var best_min_d := -1.0
-	for _try in range(18):
-		var cand := Vector2(randf_range(0.95, 5.10), randf_range(-2.35, 2.35))
-		var min_d := 99.0
-		for u: Dictionary in board_units:
-			var d := cand.distance_to(Vector2(float(u.get("x", 0.0)), float(u.get("z", 0.0))))
-			if d < min_d:
-				min_d = d
-		if min_d > best_min_d:
-			best_min_d = min_d
-			best_pos = cand
-		if min_d >= 1.15:
-			break
-	return clamp_arena_pos(best_pos)
+	for _try in range(24):
+		var cand := Vector2(randf_range(ARENA_MIN_X + 0.3, ARENA_MAX_X - 0.5), randf_range(ARENA_MIN_Z + 0.4, ARENA_MAX_Z - 0.4))
+		if find_unit_near(cand, 0.75).is_empty():
+			return cand
+	return Vector2(2.4, 0.0)
 
-func spawn_chute_unbox_origami_fx(unit_id: String, rarity: String, chute_world_xz: Vector2, target_xz: Vector2 = Vector2(-99.0, 0.0), on_land: Callable = Callable()) -> void:
-	var u_def := GameData.get_unit(unit_id)
-	var armor_hex := str((u_def.get("pal", {}) as Dictionary).get("armor", "#c89f72"))
-	var root := Node3D.new()
-	root.position = Vector3(chute_world_xz.x, 0.44, chute_world_xz.y)
-	add_child(root)
-
-	# 1) Rolled-out wrapped unit box
-	var box_node := Node3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.46, 0.46, 0.46)
-	var b_mesh := MeshInstance3D.new()
-	b_mesh.mesh = bm
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_texture = PixelHeroArt.get_box_front_texture(unit_id, false)
-	bmat.roughness = 0.78
-	b_mesh.material_override = bmat
-	box_node.add_child(b_mesh)
-	root.add_child(box_node)
-
-	# 2) Flat origami sheet (hidden until box peels open)
-	var sheet := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(0.68, 0.02, 0.68)
-	sheet.mesh = sm
-	var smat := StandardMaterial3D.new()
-	smat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color(armor_hex))
-	smat.roughness = 0.80
-	sheet.material_override = smat
-	sheet.visible = false
-	sheet.position.y = -0.14
-	root.add_child(sheet)
-
-	# 3) Living Origami 1★ Hero Standee folding up from the flat sheet!
-	var frames := PixelHeroArt.get_unit_anim_frames(unit_id, 1, "idle")
-	var hero_hinge := Node3D.new()
-	var h_sp := Sprite3D.new()
-	h_sp.texture = frames[0]
-	h_sp.pixel_size = 0.96 / maxf(64.0, float(frames[0].get_height()))
-	h_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	h_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	h_sp.shaded = false
-	h_sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	h_sp.position.y = 0.44
-	hero_hinge.add_child(h_sp)
-	hero_hinge.position.y = -0.14
-	hero_hinge.rotation.x = -PI * 0.5
-	hero_hinge.scale = Vector3(1.2, 0.15, 1.2)
-	hero_hinge.visible = false
-	root.add_child(hero_hinge)
-
-	var land_xz := Vector2(clampf(chute_world_xz.x + 0.95, 0.35, 1.35), chute_world_xz.y)
-	var tw := create_tween()
-	# Step 1 (0~0.30s): Box rolls out of chute onto cutting mat
-	tw.tween_property(root, "position", Vector3(land_xz.x, 0.42, land_xz.y), 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(box_node, "rotation:z", -TAU, 0.30)
-	# Step 2 (0.30~0.48s): Box peels open & disappears -> flat colored origami sheet reveals!
-	tw.tween_callback(func():
-		spawn_unbox_burst_at(land_xz)
-		var rim_c := Color("#b388ff") if rarity == "epic" else (Color("#4cc9f0") if rarity == "rare" else Color("#ffd93d"))
-		spawn_ring_fx(Vector3(land_xz.x, 0.30, land_xz.y), rim_c, 0.2, 1.4, 0.25, 0.38)
-		sheet.visible = true
-		hero_hinge.visible = true)
-	tw.tween_property(box_node, "scale", Vector3(1.55, 0.06, 1.55), 0.16)
-	tw.parallel().tween_callback(func(): box_node.visible = false).set_delay(0.16)
-	# Step 3 (0.48~0.76s): Flat sheet folds upward into crisp Living Origami hero!
-	tw.parallel().tween_property(sheet, "scale", Vector3(0.20, 1.0, 0.20), 0.26)
-	tw.parallel().tween_property(hero_hinge, "rotation:x", 0.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(hero_hinge, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	# Step 4 (0.76~1.12s): Hero hops directly to random open battlefield spot (or bench if full)
-	tw.tween_interval(0.10)
+func spawn_chute_unbox_origami_fx(_unit_id: String, _rarity: String, _chute_world_xz: Vector2, target_xz: Vector2 = Vector2(-99.0, 0.0), on_land: Callable = Callable()) -> void:
 	if target_xz.x > -50.0:
-		var mid_xz := (land_xz + target_xz) * 0.5
-		tw.tween_property(root, "position", Vector3(mid_xz.x, 1.25, mid_xz.y), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(root, "position", Vector3(target_xz.x, 0.41, target_xz.y), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_callback(func():
-			spawn_unbox_burst_at(target_xz)
-			if on_land.is_valid():
-				on_land.call()
-			root.queue_free())
-	else:
-		tw.tween_property(root, "position", Vector3(land_xz.x + 0.35, 0.85, land_xz.y + 1.45), 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.parallel().tween_property(root, "scale", Vector3(0.15, 0.15, 0.15), 0.26)
-		tw.tween_callback(func():
-			if on_land.is_valid():
-				on_land.call()
-			root.queue_free())
+		spawn_unbox_burst_at(target_xz)
+	if on_land.is_valid():
+		on_land.call()
 
 func spawn_merge_effect_at(pos_xz: Vector2, star: int, unit_name: String) -> void:
-	var cx := pos_xz.x
-	var cz := pos_xz.y
-	var pos := Vector3(cx, 0.34, cz)
-	if star >= 3:
-		vfx_pool.spawn_pillar(cx, cz)
-		spawn_ring_fx(Vector3(cx, 0.30, cz), Color(1.0, 0.90, 0.32, 0.92), 0.4, 3.2, 0.55, 0.35)
-		spawn_ring_fx(Vector3(cx, 0.55, cz), Color(1.0, 0.98, 0.80, 0.85), 0.3, 2.4, 0.42, 1.1)
-		spawn_particle_burst(pos, 26, Color("#ffd93d"), Color("#fff8d6"), 1.6, 4.0, 2.6, 5.2, 0.85)
-		spawn_damage_popup(Vector3(cx, 0.65, cz), "★★★ %s 금박 각성!" % unit_name, Color("#ffd93d"), true)
-		feedback_requested.emit("large", pos, "merge3")
-	else:
-		spawn_ring_fx(Vector3(cx, 0.30, cz), Color(1.0, 0.85, 0.30, 0.85), 0.35, 2.1, 0.38, 0.4)
-		spawn_particle_burst(pos, 14, Color("#ffd93d"), Color("#ffe8a3"), 1.3, 2.8, 2.0, 3.8, 0.60)
-		spawn_damage_popup(Vector3(cx, 0.55, cz), "★★ %s 전개도 완성!" % unit_name, Color("#ffe66d"), true)
-		feedback_requested.emit("medium", pos, "merge2")
+	var p3 := Vector3(pos_xz.x, 0.6, pos_xz.y)
+	var col := Color("#f59e0b") if star >= 3 else Color("#38bdf8")
+	spawn_ring_fx(p3, col, 0.35, 2.2, 0.42)
+	spawn_particle_burst(p3, 18, col, Color("#fef9c3"), 1.6, 3.2, 1.8, 3.4, 0.52)
+	spawn_damage_popup(p3, "%s ★%d 덧접기!" % [unit_name, star], col, true)
 
-func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1, unit_id: String = "", tier3_id: String = "", fold_ratio: float = 0.0, fold_patches: Array = []) -> Node3D:
-	return PapercraftActor.build_actor(tex, scale_val, star_tier, unit_id, tier3_id, _current_leak, fold_ratio, fold_patches)
+func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1, _unit_id: String = "", _tier3_id: String = "", _fold_ratio: float = 0.0, _fold_patches: Array = []) -> Node2D:
+	var root := Node2D.new()
+
+	# Soft elliptical cardstock contact shadow
+	var sh := Polygon2D.new()
+	sh.name = "Shadow"
+	sh.polygon = _ellipse_poly(22.0 * scale_val, 10.0 * scale_val, 16)
+	sh.color = Color(0.14, 0.09, 0.05, 0.36)
+	sh.position = Vector2(0.0, 4.0)
+	root.add_child(sh)
+
+	# Visual pivot (feet at y=0)
+	var body := Node2D.new()
+	body.name = "Body"
+	root.add_child(body)
+
+	var target_h := 66.0 * scale_val
+	var sc := target_h / maxf(16.0, float(tex.get_height()) if tex else 64.0)
+
+	# Warm cardstock sticker backing (papercraft cut edge!)
+	var back := Sprite2D.new()
+	back.name = "PaperBack"
+	back.texture = tex
+	back.centered = true
+	back.offset = Vector2(0.0, -float(tex.get_height()) * 0.46 if tex else -32.0)
+	back.scale = Vector2(sc * 1.08, sc * 1.08)
+	back.modulate = Color(0.98, 0.95, 0.88, 0.92)
+	body.add_child(back)
+
+	# Main crisp sprite
+	var spr := Sprite2D.new()
+	spr.name = "Sprite"
+	spr.texture = tex
+	spr.centered = true
+	spr.offset = Vector2(0.0, -float(tex.get_height()) * 0.46 if tex else -32.0)
+	spr.scale = Vector2(sc, sc)
+	body.add_child(spr)
+
+	# Compact HP bar & star badge above head
+	var hp_bg := ColorRect.new()
+	hp_bg.name = "HpBg"
+	hp_bg.color = Color(0.14, 0.10, 0.07, 0.85)
+	hp_bg.size = Vector2(40.0, 5.0)
+	hp_bg.position = Vector2(-20.0, -target_h - 10.0)
+	body.add_child(hp_bg)
+
+	var hp_fill := ColorRect.new()
+	hp_fill.name = "HpFill"
+	hp_fill.color = Color("#4ade80")
+	hp_fill.size = Vector2(38.0, 3.0)
+	hp_fill.position = Vector2(1.0, 1.0)
+	hp_bg.add_child(hp_fill)
+
+	if star_tier >= 2:
+		var st := Label.new()
+		st.name = "StarLbl"
+		st.text = "★★★" if star_tier >= 3 else "★★"
+		if _pixel_font:
+			st.add_theme_font_override("font", _pixel_font)
+		st.add_theme_font_size_override("font_size", 10)
+		st.add_theme_color_override("font_color", Color("#fbbf24") if star_tier >= 3 else Color("#fde047"))
+		st.add_theme_color_override("font_outline_color", Color("#241913"))
+		st.add_theme_constant_override("outline_size", 3)
+		st.position = Vector2(-16.0, -target_h - 24.0)
+		body.add_child(st)
+
+	return root
 
 func _init_anim_fields(ent: Dictionary, idle_frames: Array[Texture2D], atk_frames: Array[Texture2D]) -> void:
 	ent["idle_frames"] = idle_frames
-	ent["attack_frames"] = atk_frames
-	ent["anim_state"] = "idle"
-	ent["anim_t"] = randf() * 0.8
-	ent["anim_idx"] = -1
-	ent["flash_t"] = 0.0
-	ent["kb_x"] = 0.0
-	ent["lunge_x"] = 0.0
-	ent["lunge_z"] = 0.0
-	ent["sq_scale"] = Vector3.ONE
+	ent["atk_frames"] = atk_frames
+	ent["anim_t"] = randf() * 3.0
+	ent["atk_anim_t"] = 0.0
+	ent["hit_flash_t"] = 0.0
+	ent["lunge_off"] = Vector2.ZERO
+	ent["squash"] = Vector2.ONE
 	ent["hop_y"] = 0.0
-	ent["walk_phase"] = randf() * TAU
-	ent["is_walking"] = false
-	ent["breath_t"] = randf() * TAU
-	ent["hit_pitch"] = 0.0
-	ent["skill_anim_t"] = 0.0
-	ent["cheer_t"] = 0.0
-	ent["prev_x"] = float(ent.get("x", 0.0))
-	ent["prev_z"] = float(ent.get("z", 0.0))
-	ent["lean"] = 0.0
-	ent["lean_vel"] = 0.0
-	var f := PaperMotion.FlapSpring.new()
-	f.init(0.42, randf_range(-1.0, 1.0), randf_range(0.88, 1.12), 0.0)
-	f.set_target(1, 0.02)
-	ent["flap"] = f
 
-func _trigger_attack_anim(ent: Dictionary, lunge_scale: Vector3 = Vector3(1.22, 0.82, 1.0)) -> void:
-	ent["anim_state"] = "attack"
-	ent["anim_t"] = 0.0
-	ent["anim_idx"] = -1
-	ent["sq_scale"] = lunge_scale
+func _trigger_attack_anim(ent: Dictionary, _lunge_scale: Vector3 = Vector3(1.22, 0.82, 1.0)) -> void:
+	ent["atk_anim_t"] = 0.24
+	ent["squash"] = Vector2(1.20, 0.84)
 
 func _trigger_attack_lunge(ent: Dictionary, tx: float, tz: float, amt: float = 0.36) -> void:
-	var dir := Vector2(tx - float(ent["x"]), tz - float(ent["z"]))
+	var dir := Vector2(tx - float(ent.get("x", 0.0)), tz - float(ent.get("z", 0.0)))
 	if dir.length() > 0.01:
-		dir = dir.normalized()
-	else:
-		dir = Vector2(1.0, 0.0)
-	ent["lunge_x"] = dir.x * amt
-	ent["lunge_z"] = dir.y * amt
+		ent["lunge_off"] = dir.normalized() * (amt * 32.0)
 
 func _trigger_skill_anim(ent: Dictionary) -> void:
-	ent["skill_anim_t"] = 0.44
-	ent["anim_state"] = "attack"
-	ent["anim_t"] = 0.0
-	ent["anim_idx"] = -1
-	ent["flash_t"] = 0.18
-	ent["sq_scale"] = Vector3(0.82, 1.30, 1.0)
+	ent["atk_anim_t"] = 0.36
+	ent["squash"] = Vector2(1.32, 0.76)
 
 func _trigger_hit_react(ent: Dictionary, kb_dir: float) -> void:
-	ent["flash_t"] = 0.13
-	ent["kb_x"] = clampf(float(ent.get("kb_x", 0.0)) + kb_dir * 0.28, -0.48, 0.48)
-	ent["hit_pitch"] = 0.36
-	var f: PaperMotion.FlapSpring = ent.get("flap")
-	if f != null:
-		f.impulse(-3.8)
+	ent["hit_flash_t"] = 0.14
+	ent["squash"] = Vector2(0.84, 1.18)
+	ent["lunge_off"] = Vector2(kb_dir * 10.0, 0.0)
 
 func spawn_death_collapse_fx(pos_xz: Vector2, tex: Texture2D, scale_val: float = 0.95) -> void:
-	if tex == null:
-		return
-	var root := Node3D.new()
-	root.position = Vector3(pos_xz.x, 0.28, pos_xz.y)
-	var hinge := Node3D.new()
-	var cutout := PapercraftBuilder.build_thick_cutout(tex, 1.08, _current_leak, 0.024)
-	hinge.add_child(cutout)
-	root.add_child(hinge)
-	root.scale = Vector3.ONE * scale_val
-	add_child(root)
-
-	var f := PaperMotion.FlapSpring.new()
-	f.init(0.42, randf_range(-0.6, 0.6), 1.0, 1.0)
-	f.set_target(0, 0.0)
-	_active_collapses.append({
-		"root": root,
-		"hinge": hinge,
-		"flap": f,
-		"life": 0.65,
-	})
+	var node := create_standee_node(tex, scale_val, 1)
+	node.position = Stage2D.board_to_screen(pos_xz)
+	fx_root.add_child(node)
+	_active_collapses.append({"root": node, "life": 0.32, "max_life": 0.32})
 
 func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_z: float) -> void:
-	var node: Node3D = ent.get("node")
-	if not is_instance_valid(node):
+	var node: Node2D = ent.get("node")
+	if node == null or not is_instance_valid(node):
 		return
-	var hinge: Node3D = node.get_node("Hinge")
-	var kbx := float(ent.get("kb_x", 0.0))
-	if absf(kbx) > 0.001:
-		kbx = lerpf(kbx, 0.0, clampf(14.0 * real_dt, 0.0, 1.0))
-		if absf(kbx) < 0.004:
-			kbx = 0.0
-		ent["kb_x"] = kbx
-	var lx := float(ent.get("lunge_x", 0.0))
-	var lz := float(ent.get("lunge_z", 0.0))
-	if absf(lx) > 0.002 or absf(lz) > 0.002:
-		lx = lerpf(lx, 0.0, clampf(15.0 * real_dt, 0.0, 1.0))
-		lz = lerpf(lz, 0.0, clampf(15.0 * real_dt, 0.0, 1.0))
-		ent["lunge_x"] = lx
-		ent["lunge_z"] = lz
-	var w_bob := PapercraftActor.step_actor_anim(hinge, ent, real_dt, base_x, base_z, reduce_flash)
-	node.position = Vector3(base_x + kbx + lx, 0.27 + w_bob, base_z + lz)
+	var scr := Stage2D.board_to_screen(Vector2(base_x, base_z))
+	var dsc := Stage2D.depth_scale(Vector2(base_x, base_z))
+	var lunge: Vector2 = ent.get("lunge_off", Vector2.ZERO)
+	lunge = lunge.lerp(Vector2.ZERO, minf(1.0, real_dt * 12.0))
+	ent["lunge_off"] = lunge
+
+	var hop := float(ent.get("hop_y", 0.0)) * 32.0
+	node.position = scr + lunge + Vector2(0.0, -hop)
+	node.scale = Vector2(dsc, dsc)
+
+	var body: Node2D = node.get_node_or_null("Body")
+	if body:
+		var sq: Vector2 = ent.get("squash", Vector2.ONE)
+		sq = sq.lerp(Vector2.ONE, minf(1.0, real_dt * 11.0))
+		ent["squash"] = sq
+		var bob := sin(float(ent.get("anim_t", 0.0)) * 4.5) * 2.2
+		body.position.y = bob
+		body.scale = sq
+
+		# Frame swap (attack vs idle)
+		ent["anim_t"] = float(ent.get("anim_t", 0.0)) + real_dt
+		var atk_t := maxf(0.0, float(ent.get("atk_anim_t", 0.0)) - real_dt)
+		ent["atk_anim_t"] = atk_t
+		var frames: Array = ent.get("atk_frames", []) if atk_t > 0.0 else ent.get("idle_frames", [])
+		if frames.size() > 0:
+			var fi := int(floor(float(ent["anim_t"]) * 6.0)) % frames.size()
+			var spr: Sprite2D = body.get_node_or_null("Sprite")
+			var back: Sprite2D = body.get_node_or_null("PaperBack")
+			if spr:
+				spr.texture = frames[fi]
+				var hf := maxf(0.0, float(ent.get("hit_flash_t", 0.0)) - real_dt)
+				ent["hit_flash_t"] = hf
+				spr.modulate = Color(1.6, 0.75, 0.75, 1.0) if hf > 0.0 else Color.WHITE
+			if back:
+				back.texture = frames[fi]
+
+		# Update HP bar
+		var hp_bg: ColorRect = body.get_node_or_null("HpBg")
+		if hp_bg:
+			var hp := float(ent.get("hp", 100))
+			var mhp := maxf(1.0, float(ent.get("max_hp", 100)))
+			var ratio := clampf(hp / mhp, 0.0, 1.0)
+			hp_bg.visible = wave_active or ratio < 0.99
+			var fill: ColorRect = hp_bg.get_node_or_null("HpFill")
+			if fill:
+				fill.size.x = 38.0 * ratio
+				fill.color = Color("#ef4444") if ent.get("is_enemy", false) else (Color("#4ade80") if ratio > 0.45 else Color("#fbbf24"))
 
 func rebuild_unit_meshes() -> void:
-	# Keep existing unit nodes if id & star unchanged (prevents Web/WASM freeze on deploy!)
 	var alive_nodes: Dictionary = {}
 	for u: Dictionary in board_units:
-		var nd: Node3D = u.get("node")
+		var nd: Node2D = u.get("node")
 		var t3_id := str(u.get("tier3_id", ""))
-		var f_xp := int(u.get("xp", 0))
-		var f_need := maxi(1, int(u.get("xp_next", 20 if int(u["star"]) == 2 else 10)))
-		var f_ratio := clampf(float(f_xp) / float(f_need), 0.0, 1.0)
-		var f_patches: Array = u.get("fold_patches", [])
-		var f_stage := int(floor(f_ratio * 4.0))
-		var key := "%s_%d_%s_%d_%d" % [str(u["id"]), int(u["star"]), t3_id, f_stage, f_patches.size()]
+		var key := "%s_%d_%s" % [str(u["id"]), int(u["star"]), t3_id]
 		if is_instance_valid(nd) and str(u.get("_mesh_key", "")) == key:
 			alive_nodes[nd.get_instance_id()] = true
 			continue
 		if is_instance_valid(nd):
 			nd.queue_free()
-		var sc := 1.22 if int(u["star"]) == 3 else (1.06 if int(u["star"]) == 2 else 0.90)
+		var sc := 1.18 if int(u["star"]) == 3 else (1.04 if int(u["star"]) == 2 else 0.92)
 		var idle_f := PixelHeroArt.get_unit_anim_frames(str(u["id"]), int(u["star"]), "idle")
 		var atk_f := PixelHeroArt.get_unit_anim_frames(str(u["id"]), int(u["star"]), "attack")
-		var node := create_standee_node(idle_f[0], sc, int(u["star"]), str(u["id"]), t3_id, f_ratio, f_patches)
+		var node := create_standee_node(idle_f[0], sc, int(u["star"]), str(u["id"]), t3_id)
 		var hx := float(u.get("home_x", u.get("x", 2.0)))
 		var hz := float(u.get("home_z", u.get("z", 0.0)))
 		u["x"] = hx; u["z"] = hz
 		u["home_x"] = hx; u["home_z"] = hz
-		node.position = Vector3(hx, 0.27, hz)
-		var hinge: Node3D = node.get_node("Hinge")
-		hinge.rotation.x = float(u["pop_angle"])
+		node.position = Stage2D.board_to_screen(Vector2(hx, hz))
 		units_root.add_child(node)
 		u["node"] = node
 		u["_mesh_key"] = key
@@ -903,6 +587,13 @@ func return_units_home() -> void:
 		if is_instance_valid(u.get("node")):
 			u["node"].visible = true
 
+static func _ellipse_poly(rx: float, ry: float, segs: int) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in range(segs):
+		var a := float(i) / float(segs) * TAU
+		pts.append(Vector2(cos(a) * rx, sin(a) * ry))
+	return pts
+
 func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary = {}) -> void:
 	current_wave = wave_num
 	enemies.clear()
@@ -910,7 +601,7 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 	projectiles.clear()
 	sudden_death = false
 	wave_active = true
-	drop_preview_ring.visible = false
+	_drop_preview_active = false
 	for c in enemies_root.get_children():
 		c.queue_free()
 	for c in fx_root.get_children():
@@ -927,7 +618,7 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 	current_subphase = 1
 	breaches_this_wave = 0
 	battle_timer = float(wdef["time"])
-	_lane_tell_strip.visible = false
+	_lane_tell_active = false
 	if terrain_features.is_empty():
 		_setup_wave_terrain(wave_num)
 	var hp_mult := 1.46 if syn_counts.get("철벽", 0) >= 4 else (1.30 if syn_counts.get("철벽", 0) >= 3 else (1.16 if syn_counts.get("철벽", 0) >= 2 else 1.0))
@@ -992,7 +683,7 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 		var b_idle := PixelHeroArt.get_enemy_anim_frames(b_id, true, "idle")
 		var b_atk := PixelHeroArt.get_enemy_anim_frames(b_id, true, "attack")
 		var bnode := create_standee_node(b_idle[0], 1.75 if is_roller else 1.55, 1, "boss:" + b_id)
-		bnode.position = Vector3(9.85, 0.27, 0.0)
+		bnode.position = Stage2D.board_to_screen(Vector2(9.85, 0.0))
 		enemies_root.add_child(bnode)
 		var b_hp := 11500 if is_roller else 3800
 		boss = {
@@ -1013,12 +704,9 @@ func step_visuals(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 
 	for u in board_units:
-		var node: Node3D = u.get("node")
+		var node: Node2D = u.get("node")
 		if is_instance_valid(node):
 			u["pop_angle"] = lerpf(float(u["pop_angle"]), 0.0, clampf(11.0 * real_dt, 0.0, 1.0))
-			var hinge: Node3D = node.get_node("Hinge")
-			if absf(float(u["pop_angle"])) > 0.02:
-				hinge.rotation.x = float(u["pop_angle"])
 			_update_entity_visual(u, real_dt, float(u["x"]), float(u["z"]))
 
 	for e in enemies:
@@ -1032,30 +720,28 @@ func step_visuals(delta: float) -> void:
 	for ci in range(_active_collapses.size() - 1, -1, -1):
 		var cd: Dictionary = _active_collapses[ci]
 		cd["life"] = float(cd["life"]) - real_dt
-		var cf: PaperMotion.FlapSpring = cd["flap"]
-		cf.step_dt(real_dt)
-		var ch: Node3D = cd["hinge"]
-		if is_instance_valid(ch):
-			ch.rotation.x = cf.get_fold_angle(-PI * 0.48)
+		var cr: Node2D = cd["root"]
+		if is_instance_valid(cr):
+			var p := clampf(1.0 - float(cd["life"]) / float(cd["max_life"]), 0.0, 1.0)
+			cr.scale.y = lerpf(1.0, 0.15, p)
+			cr.modulate.a = 1.0 - p
 		if float(cd["life"]) <= 0.0:
-			var cr: Node3D = cd["root"]
 			if is_instance_valid(cr):
 				cr.queue_free()
 			_active_collapses.remove_at(ci)
 
 	if not _telegraph_arrows.is_empty():
 		_telegraph_t += real_dt
-		var bob := sin(_telegraph_t * 4.5) * 0.18
-		for m: Node3D in _telegraph_arrows:
+		var bob := sin(_telegraph_t * 4.5) * 8.0
+		for item in _telegraph_arrows:
+			var m: Node2D = item["node"]
 			if is_instance_valid(m):
 				m.visible = not wave_active
-				m.position.x = 9.85 + bob
+				m.position = (item["base_pos"] as Vector2) + Vector2(bob, 0.0)
 
-	if _tell_marker.visible:
+	if _tell_active:
 		_tell_t += real_dt
-		_tell_marker.rotation.y += real_dt * 3.8
-		var pulse := 1.0 + sin(_tell_t * 16.0) * 0.14
-		_tell_marker.scale = Vector3(pulse, 1.0, pulse)
+	_overlay_node.queue_redraw()
 
 func _imprint_lv(u: Dictionary, imp_id: String) -> int:
 	for imp: Dictionary in u.get("imprints", []):
@@ -1155,7 +841,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 	var boss_dead := boss.is_empty() or int(boss["hp"]) <= 0
 	if not boss.is_empty() and int(boss["hp"]) <= 0 and not bool(boss.get("death_fx_done", false)):
 		boss["death_fx_done"] = true
-		_tell_marker.visible = false
+		_tell_active = false
 		var bpos := Vector3(float(boss["x"]), 0.65, float(boss["z"]))
 		spawn_particle_burst(bpos, 32, Color("#ffd93d"), Color("#ff4757"), 1.8, 4.5, 2.4, 5.0, 0.90)
 		spawn_ring_fx(Vector3(bpos.x, 0.34, bpos.z), Color(1.0, 0.85, 0.25, 0.95), 0.5, 3.8, 0.60, 0.2)
@@ -1165,8 +851,8 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 
 	if spawn_queue.is_empty() and enemies.is_empty() and boss_dead:
 		wave_active = false
-		_tell_marker.visible = false
-		_lane_tell_strip.visible = false
+		_tell_active = false
+		_lane_tell_active = false
 		return_units_home()
 		for vu: Dictionary in board_units:
 			if int(vu["hp"]) > 0:
@@ -1218,7 +904,7 @@ func _step_spawn_queue(dt: float) -> void:
 	var e_idle := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "idle")
 	var e_atk := PixelHeroArt.get_enemy_anim_frames(nxt["type"], false, "attack")
 	var enode := create_standee_node(e_idle[0], 1.32 if is_elite else 0.90, 1, "enemy:" + str(nxt["type"]))
-	enode.position = Vector3(spawn_x, 0.27, ez)
+	enode.position = Stage2D.board_to_screen(Vector2(spawn_x, ez))
 	enemies_root.add_child(enode)
 	var ehp := int(round(float(wdef["hp"]) * float(ed["hp_mult"]) * (4.2 if is_elite else 1.0)))
 	var edmg := int(round(float(ed["dmg"]) * _wave_dmg_mult * (1.45 if is_elite else 1.0)))
@@ -1245,7 +931,7 @@ func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary
 			u["sealed_t"] -= dt
 			u["hop_y"] = 0.0
 			if is_instance_valid(u.get("node")):
-				u["node"].get_node("Hinge").rotation.x = -0.6
+				u["node"].scale.y = 0.72
 			continue
 		if float(u["taunt_t"]) > 0.0:
 			u["taunt_t"] -= dt
@@ -1306,7 +992,7 @@ func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary
 		if not tgt.is_empty() and float(u["atk_t"]) <= 0.0:
 			u["atk_t"] = 0.85
 			if is_instance_valid(u.get("node")):
-				u["node"].get_node("Hinge").rotation.z = -0.24
+				u["node"].rotation = -0.18
 			_trigger_attack_anim(u, Vector3(1.30, 0.76, 1.0))
 			_trigger_attack_lunge(u, float(tgt["x"]), float(tgt["z"]), 0.36 if float(u["range"]) <= 2.35 else 0.14)
 			var crit_ch := float(u.get("crit_chance", 0.10)) + crit_syn + core_crit_add + (0.08 if int(u["star"]) >= 2 else 0.0)
@@ -1471,8 +1157,8 @@ func _step_boss(dt: float, alive: Array[Dictionary]) -> bool:
 		return false
 	if float(boss["hp"]) / float(boss["max_hp"]) <= 0.60 and not bool(boss["ec_done"]):
 		boss["ec_done"] = true
-		_tell_marker.visible = false
-		_lane_tell_strip.visible = false
+		_tell_active = false
+		_lane_tell_active = false
 		boss["tell_t"] = 0.0
 		boss_emergency_claw.emit()
 		return true
@@ -1488,8 +1174,8 @@ func _step_boss(dt: float, alive: Array[Dictionary]) -> bool:
 		boss["tell_t"] = float(boss["tell_t"]) - dt
 		boss["sq_scale"] = Vector3(1.16, 0.88, 1.0)
 		if float(boss["tell_t"]) <= 0.0:
-			_tell_marker.visible = false
-			_lane_tell_strip.visible = false
+			_tell_active = false
+			_lane_tell_active = false
 			_trigger_attack_anim(boss, Vector3(1.32, 0.72, 1.0))
 			if is_roller:
 				var lz: float = float(boss.get("tell_lane_z", 0.0))
@@ -1541,8 +1227,8 @@ func _step_boss(dt: float, alive: Array[Dictionary]) -> bool:
 						best_lz = lz
 				boss["tell_lane_z"] = best_lz
 				boss["tell_t"] = 0.95
-				_lane_tell_strip.position = Vector3(5.30, 0.275, best_lz)
-				_lane_tell_strip.visible = true
+				_lane_tell_z = best_lz
+				_lane_tell_active = true
 				spawn_damage_popup(Vector3(5.30, 0.55, best_lz), "[!] 레인 파쇄 예고!", Color("#ffd93d"), true)
 				feedback_requested.emit("small", Vector3(5.30, 0.4, best_lz), "tell")
 			else:
@@ -1554,8 +1240,8 @@ func _step_boss(dt: float, alive: Array[Dictionary]) -> bool:
 				boss["tell_t"] = 0.85
 				_tell_t = 0.0
 				var tpos := Vector3(float(chosen["x"]), 0.30, float(chosen["z"]))
-				_tell_marker.position = tpos
-				_tell_marker.visible = true
+				_tell_pos = Vector2(tpos.x, tpos.z)
+				_tell_active = true
 				spawn_damage_popup(tpos, "[!] 후열 도장 예고!", Color("#ffd93d"), false)
 				feedback_requested.emit("small", tpos, "tell")
 	return false
@@ -1566,7 +1252,7 @@ func _step_projectiles(dt: float, alive: Array[Dictionary], targets: Array[Dicti
 		p["x"] = float(p["x"]) + float(p["vx"]) * dt
 		p["z"] = float(p["z"]) + float(p["vz"]) * dt
 		if is_instance_valid(p.get("mesh")):
-			p["mesh"].position = Vector3(float(p["x"]), float(p["y"]), float(p["z"]))
+			p["mesh"].position = Stage2D.board_to_screen(Vector2(float(p["x"]), float(p["z"])), float(p["y"]))
 		var rm := float(p["x"]) > 12.0 or float(p["x"]) < -1.0 or absf(float(p["z"])) > 4.2
 		if bool(p.get("is_enemy", false)):
 			for u: Dictionary in alive:
@@ -1608,26 +1294,22 @@ func _spawn_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: 
 	var ang := atan2(tz - z, tx - x)
 	var p_key := "proj_fireball" if aoe > 0.0 else ("proj_pierce_dart" if pierce > 0 else "proj_paper_plane")
 	var p_tex := PixelHeroArt.get_vfx_asset(p_key)
-	var p_node: Node3D
+	var p_node: Node2D
 	if p_tex != null:
-		var sp := Sprite3D.new()
+		var sp := Sprite2D.new()
 		sp.texture = p_tex
-		var h_m := 0.58 if aoe > 0.0 else (0.46 if pierce > 0 else 0.52)
-		sp.pixel_size = h_m / maxf(64.0, float(p_tex.get_height()))
-		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		sp.shaded = false
-		sp.double_sided = true
-		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		sp.rotation = Vector3(-0.38, -ang, 0.0)
+		var target_px := 34.0 if aoe > 0.0 else (26.0 if pierce > 0 else 28.0)
+		var sc := target_px / maxf(16.0, float(p_tex.get_height()))
+		sp.scale = Vector2(sc, sc)
+		sp.rotation = ang
 		p_node = sp
 	else:
-		var mi := MeshInstance3D.new()
-		mi.mesh = _shared_proj_mesh
-		mi.scale = Vector3.ONE * (1.25 if aoe > 0.0 else 0.95)
-		mi.material_override = _proj_mat_aoe if aoe > 0.0 else (_proj_mat_pierce if pierce > 0 else _proj_mat_normal)
-		p_node = mi
-	p_node.position = Vector3(x, y, z)
+		var poly := Polygon2D.new()
+		poly.polygon = PackedVector2Array([Vector2(10, 0), Vector2(-7, -5), Vector2(-4, 0), Vector2(-7, 5)])
+		poly.color = Color("#ff6b35") if aoe > 0.0 else (Color("#60a5fa") if pierce > 0 else Color("#fff4dc"))
+		poly.rotation = ang
+		p_node = poly
+	p_node.position = Stage2D.board_to_screen(Vector2(x, z), y)
 	fx_root.add_child(p_node)
 	var spd := 7.6 if aoe > 0.0 else (10.5 if pierce > 0 else 8.8)
 	projectiles.append({
@@ -1639,25 +1321,21 @@ func _spawn_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: 
 func _spawn_enemy_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: int, _tgt: Dictionary) -> void:
 	var ang := atan2(tz - z, tx - x)
 	var p_tex := PixelHeroArt.get_vfx_asset("proj_staple")
-	var p_node: Node3D
+	var p_node: Node2D
 	if p_tex != null:
-		var sp := Sprite3D.new()
+		var sp := Sprite2D.new()
 		sp.texture = p_tex
-		sp.pixel_size = 0.36 / maxf(64.0, float(p_tex.get_height()))
-		sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		sp.shaded = false
-		sp.double_sided = true
-		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sp.rotation = Vector3(-0.38, PI - ang, 0.0)
+		var sc := 22.0 / maxf(16.0, float(p_tex.get_height()))
+		sp.scale = Vector2(sc, sc)
+		sp.rotation = ang
 		p_node = sp
 	else:
-		var mi := MeshInstance3D.new()
-		mi.mesh = _shared_proj_mesh
-		mi.scale = Vector3.ONE * 0.85
-		mi.material_override = _proj_mat_enemy
-		p_node = mi
-	p_node.position = Vector3(x, y, z)
+		var poly := Polygon2D.new()
+		poly.polygon = PackedVector2Array([Vector2(7, 0), Vector2(-6, -4), Vector2(-6, 4)])
+		poly.color = Color("#ef4444")
+		poly.rotation = ang
+		p_node = poly
+	p_node.position = Stage2D.board_to_screen(Vector2(x, z), y)
 	fx_root.add_child(p_node)
 	projectiles.append({
 		"x": x, "y": y, "z": z, "is_enemy": true,

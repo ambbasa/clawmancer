@@ -1,5 +1,5 @@
 class_name ClawRig
-extends Node3D
+extends Node2D
 
 signal prize_collected(spec: Dictionary)
 signal grab_attempt_finished(collected_any: bool)
@@ -10,1402 +10,501 @@ signal ceiling_thud(intensity: float)
 signal prize_impacted(mat_kind: String, strength: float)
 signal chute_flashed()
 
-const BIN_W := 2.45
-const BIN_D := 2.20
-const BIN_H := 3.35
-const CEILING_Y := BIN_H - 0.14
-const MIN_CABLE_LEN := 0.28
-const MAX_CABLE_LEN := 2.68
-const CABLE_SEGS := 8
-const CHUTE_POS := Vector3(0.82, CEILING_Y, 0.70)
+# Logical bin bounds (kept compatible with Main.gd mouse/WASD inputs)
+const BIN_HALF_X := 1.05
+const BIN_HALF_Z := 1.15
 
-var claw_state: String = "idle" # idle, descending, closing, ascending, to_chute, releasing
-var trolley_pos := Vector3(-0.3, CEILING_Y, 0.0)
-var trolley_vel := Vector3.ZERO
-var cable_len := MIN_CABLE_LEN
-var state_timer := 0.0
-var _descend_elapsed := 0.0
-var _slack_timer := 0.0
-var _last_cable_dist := MIN_CABLE_LEN
-var _vr2_switched := false
-var collected_this_drop := false
-
-# Mod & upgrade configuration
-var claw_torque := 2.4
-var rubber_friction := 0.95
-var speed_mult := 1.0
-var has_laser := false
-var has_vr2_hold := false
-var has_rubber := false
-var has_l_hook := false
-var has_stopper := false
-var has_damper := false
-var has_swivel := false
-var has_drop_brake := false
-var claw_head_id := "standard"
-var _head_aura: MeshInstance3D
-var _head_aura_mat: StandardMaterial3D
-var _hub_sprite: Sprite3D = null
-
-# Live telemetry for AudioSynth
+var state := "IDLE"
+var claw_state := "idle"
 var current_move_ratio := 0.0
 var current_winch_ratio := 0.0
+var parked := false
+var gantry_x := 0.0
+var gantry_z := 0.0
+var _claw_drop_ratio := 0.0 # 0.0 = raised under rail, 1.0 = bottom of bin
+var _state_t := 0.0
+var _sway_angle := 0.0
+var _sway_vel := 0.0
+var _prev_head_x := 0.0
+var _clamp_squeeze := 0.0 # 0 = open, 1 = closed
+var _chute_flash_t := 0.0
+var _shake_t := 0.0
 
-var claw_hub: RigidBody3D
-var gantry_bar: MeshInstance3D
-var trolley_box: MeshInstance3D
-var cable_segs: Array[MeshInstance3D] = []
-var laser_beam: MeshInstance3D
-var laser_dot: MeshInstance3D
-var chute_led: MeshInstance3D
-var chute_led_mat: StandardMaterial3D
-var _chute_led_timer := 0.0
-var cabinet_visual: Node3D
-var boxes_root: Node3D
+var claw_cfg: Dictionary = {
+	"speed": 2.4,
+	"grip": 1.0,
+	"grab_radius": 44.0,
+	"head_id": "standard",
+	"fail_bonus": 0.0,
+}
 
-var prongs: Array[RigidBody3D] = []
-var hinges: Array[HingeJoint3D] = []
-var tip_meshes: Array[MeshInstance3D] = []
-var hook_cols: Array[CollisionShape3D] = []
-var hook_meshes: Array[MeshInstance3D] = []
-var stock_tip_mat: StandardMaterial3D
-var rubber_tip_mat: StandardMaterial3D
-var rubber_mat_phys: PhysicsMaterial
-var prize_boxes: Array[RigidBody3D] = []
+# Prize items piled inside the left transparent acrylic bin
+var prizes: Array[Dictionary] = []
+var grabbed_prize: Dictionary = {}
+var _next_prize_id := 1
 
-var _cabinet_rock := 0.0
-var _rock_phase := 0.0
+var _tex_carriage: Texture2D
+var _tex_head: Texture2D
+
+var _bin_layer: Node2D
+var _glass_layer: Node2D
+var _gantry_layer: Node2D
 
 func _ready() -> void:
-	_build_cabinet()
-	_build_claw_assembly()
+	_tex_carriage = load("res://assets/stage_2d/claw_carriage.png")
+	_tex_head = load("res://assets/stage_2d/claw_head.png")
 
-func _make_std_mat(col: Color, rough: float = 1.0, metal: float = 0.0, alpha: float = 1.0, emit: Color = Color.BLACK) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.roughness = rough
-	m.metallic = metal
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	if alpha < 0.99:
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color.a = alpha
-	if emit != Color.BLACK:
-		m.emission_enabled = true
-		m.emission = emit
-		m.emission_energy_multiplier = 1.3
-	return m
+	_bin_layer = Node2D.new()
+	_bin_layer.z_index = 12
+	add_child(_bin_layer)
 
-func _add_static_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, layer: int = 1, visible_mesh: bool = true, cast_shadow: bool = true) -> StaticBody3D:
-	var sb := StaticBody3D.new()
-	sb.collision_layer = layer
-	sb.collision_mask = 0
-	sb.position = pos
-	var col := CollisionShape3D.new()
-	var sh := BoxShape3D.new()
-	sh.size = size
-	col.shape = sh
-	sb.add_child(col)
-	if visible_mesh:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = size
-		mi.mesh = bm
-		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sb.add_child(mi)
-	parent.add_child(sb)
-	return sb
+	_glass_layer = Node2D.new()
+	_glass_layer.z_index = 18
+	_glass_layer.draw.connect(_draw_glass_overlay)
+	add_child(_glass_layer)
 
-func _build_cabinet() -> void:
-	cabinet_visual = Node3D.new()
-	add_child(cabinet_visual)
-
-	var frame_tex := PixelHeroArt.get_claw_asset("cabinet_frame")
-	var wood_mat := _make_std_mat(Color.WHITE, 0.94)
-	wood_mat.albedo_texture = frame_tex if frame_tex != null else PixelHeroArt.get_kraft_cardboard_texture(Color("#c49664"))
-	wood_mat.uv1_triplanar = true
-	var floor_mat := _make_std_mat(Color.WHITE, 0.94)
-	floor_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#efe5d0"))
-	floor_mat.uv1_triplanar = true
-	var glass_mat := _make_std_mat(Color("#cdeeff"), 0.08, 0.15, 0.10)
-	var glass_sheen_mat := _make_std_mat(Color("#e8f7ff"), 0.08, 0.1, 0.065)
-	var chute_mat := _make_std_mat(Color("#1f6e73"), 0.35, 0.05, 0.56)
-	var chute_edge_mat := _make_std_mat(Color("#56cfe1"), 0.25, 0.1, 0.85, Color("#1a6b75"))
-	var led_mat := _make_std_mat(Color("#fff4cc"), 0.2, 0.0, 1.0, Color("#ffe39f"))
-	var tick_mat := _make_std_mat(Color("#d8d0e8"), 0.35, 0.6)
-
-	# Floor (leaving open drop hole at front-right chute!)
-	_add_static_box(cabinet_visual, Vector3(1.645, 0.16, BIN_D), Vector3(-0.4025, 0.08, 0.0), floor_mat)
-	_add_static_box(cabinet_visual, Vector3(0.805, 0.16, 1.40), Vector3(0.8225, 0.08, -0.40), floor_mat)
-
-	# 4 Corner Pillars
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var pil := MeshInstance3D.new()
-			var pm := BoxMesh.new()
-			pm.size = Vector3(0.14, BIN_H, 0.14)
-			pil.mesh = pm
-			pil.material_override = wood_mat
-			pil.position = Vector3(sx * (BIN_W * 0.5), BIN_H * 0.5, sz * (BIN_D * 0.5))
-			cabinet_visual.add_child(pil)
-
-	# 4 Containment Glass Walls (Layer 1, visible on all 4 sides, no shadow cast)
-	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(-BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)
-	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)
-	_add_static_box(cabinet_visual, Vector3(BIN_W, BIN_H, 0.06), Vector3(0, BIN_H * 0.5, -BIN_D * 0.5), glass_mat, 1, true, false)
-	_add_static_box(cabinet_visual, Vector3(BIN_W, BIN_H, 0.06), Vector3(0, BIN_H * 0.5, BIN_D * 0.5), glass_mat, 1, true, false)
-
-	# Top & Bottom Perimeter Frame Bars
-	for fy in [0.16, BIN_H - 0.04]:
-		for sz in [-1.0, 1.0]:
-			var fb := MeshInstance3D.new()
-			var fbm := BoxMesh.new()
-			fbm.size = Vector3(BIN_W + 0.06, 0.07, 0.07)
-			fb.mesh = fbm
-			fb.material_override = wood_mat
-			fb.position = Vector3(0.0, fy, sz * (BIN_D * 0.5))
-			cabinet_visual.add_child(fb)
-		for sx in [-1.0, 1.0]:
-			var sb_bar := MeshInstance3D.new()
-			var sbm := BoxMesh.new()
-			sbm.size = Vector3(0.07, 0.07, BIN_D + 0.06)
-			sb_bar.mesh = sbm
-			sb_bar.material_override = wood_mat
-			sb_bar.position = Vector3(sx * (BIN_W * 0.5), fy, 0.0)
-			cabinet_visual.add_child(sb_bar)
-
-	# Subtle Glass Sheen Highlights (front & left viewing windows)
-	var front_sheen := MeshInstance3D.new()
-	var fsm := BoxMesh.new()
-	fsm.size = Vector3(0.18, BIN_H * 0.85, 0.01)
-	front_sheen.mesh = fsm
-	front_sheen.material_override = glass_sheen_mat
-	front_sheen.position = Vector3(-0.75, BIN_H * 0.5, BIN_D * 0.5 - 0.03)
-	front_sheen.rotation.z = deg_to_rad(14.0)
-	front_sheen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	cabinet_visual.add_child(front_sheen)
-
-	var left_sheen := MeshInstance3D.new()
-	var lsm := BoxMesh.new()
-	lsm.size = Vector3(0.01, BIN_H * 0.85, 0.18)
-	left_sheen.mesh = lsm
-	left_sheen.material_override = glass_sheen_mat
-	left_sheen.position = Vector3(-BIN_W * 0.5 + 0.03, BIN_H * 0.5, 0.45)
-	left_sheen.rotation.x = deg_to_rad(-14.0)
-	left_sheen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	cabinet_visual.add_child(left_sheen)
-
-	# Decorative Red/Cream Washi Masking Tape Trim on Papercraft Cabinet!
-	var tape_mat := _make_std_mat(Color.WHITE, 0.88)
-	tape_mat.albedo_texture = PixelHeroArt.get_washi_tape_texture(Color("#e85d4a"), Color("#f6efe2"))
-	var ftape := MeshInstance3D.new()
-	var ftm := BoxMesh.new()
-	ftm.size = Vector3(BIN_W + 0.08, 0.14, 0.09)
-	ftape.mesh = ftm
-	ftape.material_override = tape_mat
-	ftape.position = Vector3(0.0, BIN_H - 0.02, BIN_D * 0.5)
-	cabinet_visual.add_child(ftape)
-
-	# Handcrafted Papercraft Top Marquee Awning Header (cabinet_marquee.png)
-	var mq_tex := PixelHeroArt.get_claw_asset("cabinet_marquee")
-	if mq_tex != null:
-		var mq_sp := Sprite3D.new()
-		mq_sp.texture = mq_tex
-		mq_sp.pixel_size = (BIN_W + 0.24) / maxf(128.0, float(mq_tex.get_width()))
-		mq_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		mq_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		mq_sp.shaded = false
-		mq_sp.position = Vector3(0.0, BIN_H + 0.36, BIN_D * 0.5 + 0.05)
-		cabinet_visual.add_child(mq_sp)
-
-	# Handcrafted Papercraft Front Arcade Console Skirt (cabinet_console.png)
-	var con_tex := PixelHeroArt.get_claw_asset("cabinet_console")
-	if con_tex != null:
-		var con_sp := Sprite3D.new()
-		con_sp.texture = con_tex
-		con_sp.pixel_size = (BIN_W + 0.14) / maxf(128.0, float(con_tex.get_width()))
-		con_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		con_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		con_sp.shaded = false
-		con_sp.position = Vector3(0.0, -0.45, BIN_D * 0.5 + 0.12)
-		con_sp.rotation.x = deg_to_rad(-18.0)
-		cabinet_visual.add_child(con_sp)
-
-	# Ceiling LED Strips & Overhead Shadow SpotLight (depth perception clue!)
-	for sz in [-1.0, 1.0]:
-		var led := MeshInstance3D.new()
-		var lm_bar := BoxMesh.new()
-		lm_bar.size = Vector3(BIN_W - 0.35, 0.04, 0.06)
-		led.mesh = lm_bar
-		led.material_override = led_mat
-		led.position = Vector3(0.0, BIN_H - 0.04, sz * (BIN_D * 0.5 - 0.22))
-		cabinet_visual.add_child(led)
-
-	var top_spot := SpotLight3D.new()
-	top_spot.light_color = Color("#fffcf8")
-	top_spot.light_energy = 0.75
-	top_spot.spot_range = 6.2
-	top_spot.spot_angle = 52.0
-	top_spot.shadow_enabled = true
-	top_spot.position = Vector3(0.0, BIN_H + 0.45, 0.0)
-	top_spot.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-	cabinet_visual.add_child(top_spot)
-
-	# Rail Tick Marks (0.4m intervals along front/back X and left/right Z)
-	for ix in range(-3, 4):
-		var tx := float(ix) * 0.4
-		for sz in [-1.0, 1.0]:
-			var tick := MeshInstance3D.new()
-			var tm_box := BoxMesh.new()
-			tm_box.size = Vector3(0.025, 0.05, 0.04)
-			tick.mesh = tm_box
-			tick.material_override = tick_mat
-			tick.position = Vector3(tx, CEILING_Y + 0.06, sz * (BIN_D * 0.5 - 0.10))
-			cabinet_visual.add_child(tick)
-
-	for iz in range(-3, 4):
-		var tz := float(iz) * 0.4
-		for sx in [-1.0, 1.0]:
-			var tick := MeshInstance3D.new()
-			var tm_box := BoxMesh.new()
-			tm_box.size = Vector3(0.04, 0.05, 0.025)
-			tick.mesh = tm_box
-			tick.material_override = tick_mat
-			tick.position = Vector3(sx * (BIN_W * 0.5 - 0.10), CEILING_Y + 0.06, tz)
-			cabinet_visual.add_child(tick)
-
-	# Chute Partition Walls (taller Layer 1 acrylic walls: top at y = 1.18)
-	_add_static_box(cabinet_visual, Vector3(0.07, 1.02, 0.84), Vector3(0.40, 0.67, 0.68), chute_mat, 1, true, false)
-	_add_static_box(cabinet_visual, Vector3(0.84, 1.02, 0.07), Vector3(0.82, 0.67, 0.28), chute_mat, 1, true, false)
-
-	# Connected Chute Exit Archway & Ramp bridging Claw Cabinet -> Cutting Mat Battlefield!
-	var ramp := MeshInstance3D.new()
-	var rm := BoxMesh.new()
-	rm.size = Vector3(0.76, 0.07, 0.66)
-	ramp.mesh = rm
-	ramp.material_override = wood_mat
-	ramp.position = Vector3(BIN_W * 0.5 + 0.24, 0.31, 0.70)
-	ramp.rotation.z = deg_to_rad(-11.0)
-	cabinet_visual.add_child(ramp)
-
-	for sz_side: float in [-1.0, 1.0]:
-		var rail := MeshInstance3D.new()
-		var rlm := BoxMesh.new()
-		rlm.size = Vector3(0.72, 0.14, 0.05)
-		rail.mesh = rlm
-		rail.material_override = tape_mat
-		rail.position = Vector3(BIN_W * 0.5 + 0.24, 0.39, 0.70 + sz_side * 0.31)
-		rail.rotation.z = deg_to_rad(-11.0)
-		cabinet_visual.add_child(rail)
-
-	var arch := MeshInstance3D.new()
-	var am := BoxMesh.new()
-	am.size = Vector3(0.14, 0.18, 0.72)
-	arch.mesh = am
-	arch.material_override = tape_mat
-	arch.position = Vector3(BIN_W * 0.5 - 0.01, 0.66, 0.70)
-	cabinet_visual.add_child(arch)
-
-	var edge1 := MeshInstance3D.new()
-	var e1m := BoxMesh.new()
-	e1m.size = Vector3(0.08, 0.03, 0.85)
-	edge1.mesh = e1m
-	edge1.material_override = chute_edge_mat
-	edge1.position = Vector3(0.40, 1.19, 0.68)
-	cabinet_visual.add_child(edge1)
-
-	var edge2 := MeshInstance3D.new()
-	var e2m := BoxMesh.new()
-	e2m.size = Vector3(0.85, 0.03, 0.08)
-	edge2.mesh = e2m
-	edge2.material_override = chute_edge_mat
-	edge2.position = Vector3(0.82, 1.19, 0.28)
-	cabinet_visual.add_child(edge2)
-
-	# Chute IR Sensor LED
-	chute_led_mat = _make_std_mat(Color("#2a6f68"), 0.3, 0.1, 1.0, Color("#103c38"))
-	chute_led = MeshInstance3D.new()
-	var clm := BoxMesh.new()
-	clm.size = Vector3(0.12, 0.05, 0.05)
-	chute_led.mesh = clm
-	chute_led.material_override = chute_led_mat
-	chute_led.position = Vector3(0.40, 1.21, 0.28)
-	cabinet_visual.add_child(chute_led)
-
-	# Chute Sensor Area3D below the open chute hole
-	var chute_area := Area3D.new()
-	chute_area.position = Vector3(0.82, -0.30, 0.70)
-	chute_area.collision_layer = 0
-	chute_area.collision_mask = 2
-	var cshape := CollisionShape3D.new()
-	var cbox := BoxShape3D.new()
-	cbox.size = Vector3(0.76, 0.80, 0.76)
-	cshape.shape = cbox
-	chute_area.add_child(cshape)
-	chute_area.body_entered.connect(_on_chute_body_entered)
-	cabinet_visual.add_child(chute_area)
-
-	# Gantry Bar, Trolley Carriage, Cable & Optional Laser
-	gantry_bar = MeshInstance3D.new()
-	var gm := BoxMesh.new()
-	gm.size = Vector3(BIN_W - 0.12, 0.07, 0.07)
-	gantry_bar.mesh = gm
-	gantry_bar.material_override = _make_std_mat(Color("#b8a9d1"), 0.3, 0.55)
-	gantry_bar.position = Vector3(0.0, CEILING_Y + 0.05, 0.0)
-	cabinet_visual.add_child(gantry_bar)
-
-	trolley_box = MeshInstance3D.new()
-	var tbm := BoxMesh.new()
-	tbm.size = Vector3(0.22, 0.11, 0.22)
-	trolley_box.mesh = tbm
-	trolley_box.material_override = _make_std_mat(Color("#e8dfd2"), 0.35, 0.5)
-	trolley_box.position = trolley_pos
-	cabinet_visual.add_child(trolley_box)
-
-	var rope_mat := _make_std_mat(Color("#3f4756"), 0.45, 0.45)
-	var seg_cm := CylinderMesh.new()
-	seg_cm.top_radius = 0.005
-	seg_cm.bottom_radius = 0.005
-	seg_cm.height = 1.0
-	for _i in range(CABLE_SEGS):
-		var seg := MeshInstance3D.new()
-		seg.mesh = seg_cm
-		seg.material_override = rope_mat
-		seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		cabinet_visual.add_child(seg)
-		cable_segs.append(seg)
-
-	laser_beam = MeshInstance3D.new()
-	var lm := CylinderMesh.new()
-	lm.top_radius = 0.010
-	lm.bottom_radius = 0.010
-	lm.height = 1.0
-	laser_beam.mesh = lm
-	laser_beam.material_override = _make_std_mat(Color("#ff4757"), 0.2, 0.0, 0.55, Color("#ff4757"))
-	laser_beam.visible = false
-	laser_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	cabinet_visual.add_child(laser_beam)
-
-	laser_dot = MeshInstance3D.new()
-	var ldm := SphereMesh.new()
-	ldm.radius = 0.042
-	ldm.height = 0.042
-	laser_dot.mesh = ldm
-	laser_dot.material_override = _make_std_mat(Color("#ff4757"), 0.1, 0.0, 0.92, Color("#ff4757"))
-	laser_dot.visible = false
-	laser_dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	cabinet_visual.add_child(laser_dot)
-
-	boxes_root = Node3D.new()
-	cabinet_visual.add_child(boxes_root)
-
-func _build_claw_assembly() -> void:
-	# Dynamic Claw Hub suspended from trolley by virtual steel cable!
-	claw_hub = RigidBody3D.new()
-	claw_hub.freeze = false
-	claw_hub.mass = 1.8
-	claw_hub.continuous_cd = true
-	claw_hub.can_sleep = false
-	claw_hub.linear_damp = 0.35
-	claw_hub.angular_damp = 5.5
-	claw_hub.contact_monitor = true
-	claw_hub.max_contacts_reported = 4
-	claw_hub.collision_layer = 4
-	claw_hub.collision_mask = 1 | 2
-	claw_hub.position = trolley_pos - Vector3(0, cable_len + 0.12, 0)
-
-	var hub_col := CollisionShape3D.new()
-	var hub_sh := CylinderShape3D.new()
-	hub_sh.radius = 0.125
-	hub_sh.height = 0.16
-	hub_col.shape = hub_sh
-	claw_hub.add_child(hub_col)
-
-	# Handcrafted Riveted Brass Papercraft Gear Hub Cutout (matches marquee emblem!)
-	var hub_tex := PixelHeroArt.get_claw_asset("claw_hub")
-	if hub_tex != null:
-		var hub_sp := Sprite3D.new()
-		hub_sp.texture = hub_tex
-		hub_sp.pixel_size = 0.44 / maxf(64.0, float(hub_tex.get_height()))
-		hub_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		hub_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		hub_sp.shaded = false
-		hub_sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		hub_sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		hub_sp.position = Vector3(0.0, 0.05, 0.0)
-		_hub_sprite = hub_sp
-		claw_hub.add_child(hub_sp)
-	else:
-		var hub_mi := MeshInstance3D.new()
-		var hub_mesh := CylinderMesh.new()
-		hub_mesh.top_radius = 0.125
-		hub_mesh.bottom_radius = 0.145
-		hub_mesh.height = 0.16
-		hub_mi.mesh = hub_mesh
-		hub_mi.material_override = _make_std_mat(Color("#d9a959"), 0.85, 0.0)
-		claw_hub.add_child(hub_mi)
-	_head_aura = MeshInstance3D.new()
-	var am := TorusMesh.new()
-	am.inner_radius = 0.22; am.outer_radius = 0.30; am.rings = 16; am.ring_segments = 8
-	_head_aura.mesh = am
-	_head_aura_mat = StandardMaterial3D.new()
-	_head_aura_mat.albedo_color = Color(0.25, 0.88, 0.85, 0.55)
-	_head_aura_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_head_aura_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_head_aura.material_override = _head_aura_mat
-	_head_aura.position = Vector3(0.0, -0.32, 0.0)
-	_head_aura.visible = false
-	claw_hub.add_child(_head_aura)
-	cabinet_visual.add_child(claw_hub)
-
-	rubber_mat_phys = PhysicsMaterial.new()
-	rubber_mat_phys.friction = rubber_friction
-	rubber_mat_phys.rough = true
-	rubber_mat_phys.bounce = 0.03
-
-	var metal_mat := _make_std_mat(Color("#e0b25c"), 0.45, 0.35)
-	stock_tip_mat = _make_std_mat(Color("#9aa3b2"), 0.32, 0.65)
-	rubber_tip_mat = _make_std_mat(Color("#ff595e"), 0.90, 0.0)
-	var hook_vis_mat := _make_std_mat(Color("#ffd166"), 0.25, 0.75)
-
-	var hub_pos := claw_hub.position
-	for i in range(3):
-		var yaw := (float(i) / 3.0) * TAU + 0.3
-		var radial := Vector3(cos(yaw), 0.0, sin(yaw))
-
-		var prong := RigidBody3D.new()
-		prong.mass = 0.26
-		prong.continuous_cd = true
-		prong.can_sleep = false
-		prong.linear_damp = 0.45
-		prong.angular_damp = 1.4
-		prong.contact_monitor = true
-		prong.max_contacts_reported = 4
-		prong.collision_layer = 4
-		prong.collision_mask = 1 | 2 # Collides with cabinet walls/floor/chute AND prizes!
-		prong.physics_material_override = rubber_mat_phys
-		prong.position = hub_pos + radial * 0.13 + Vector3(0, -0.06, 0)
-		prong.rotation = Vector3(0, -yaw, deg_to_rad(24.0))
-
-		# 1. Upper curved arm
-		var upper_col := CollisionShape3D.new()
-		var upper_sh := BoxShape3D.new()
-		upper_sh.size = Vector3(0.052, 0.36, 0.058)
-		upper_col.shape = upper_sh
-		upper_col.position = Vector3(0.125, -0.15, 0)
-		upper_col.rotation.z = deg_to_rad(38.0)
-		prong.add_child(upper_col)
-
-		# 2. Lower inward hook (physics collider preserved!)
-		var lower_col := CollisionShape3D.new()
-		var lower_sh := BoxShape3D.new()
-		lower_sh.size = Vector3(0.048, 0.30, 0.052)
-		lower_col.shape = lower_sh
-		lower_col.position = Vector3(0.165, -0.41, 0)
-		lower_col.rotation.z = deg_to_rad(-28.0)
-		prong.add_child(lower_col)
-
-		# Handcrafted Riveted Brass Papercraft Prong Cutout (double-layered cardboard thickness!)
-		var prong_tex := PixelHeroArt.get_claw_asset("claw_prong")
-		if prong_tex != null:
-			var p_px := 0.66 / maxf(64.0, float(prong_tex.get_height()))
-			for z_off: float in [-0.013, 0.013]:
-				var psp := Sprite3D.new()
-				psp.texture = prong_tex
-				psp.pixel_size = p_px
-				psp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-				psp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-				psp.shaded = false
-				psp.double_sided = true
-				psp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				psp.position = Vector3(0.115, -0.295, z_off)
-				prong.add_child(psp)
-		else:
-			var upper_mi := MeshInstance3D.new()
-			var upper_bm := BoxMesh.new()
-			upper_bm.size = upper_sh.size
-			upper_mi.mesh = upper_bm
-			upper_mi.material_override = metal_mat
-			upper_mi.transform = upper_col.transform
-			prong.add_child(upper_mi)
-			var lower_mi := MeshInstance3D.new()
-			var lower_bm := BoxMesh.new()
-			lower_bm.size = lower_sh.size
-			lower_mi.mesh = lower_bm
-			lower_mi.material_override = metal_mat
-			lower_mi.transform = lower_col.transform
-			prong.add_child(lower_mi)
-
-		# 3. Rubber Thimble Grip Tip (visible only when rubber mod is equipped!)
-		var tip_col := CollisionShape3D.new()
-		var tip_sh := SphereShape3D.new()
-		tip_sh.radius = 0.048
-		tip_col.shape = tip_sh
-		tip_col.position = Vector3(0.10, -0.56, 0)
-		prong.add_child(tip_col)
-
-		var tip_mi := MeshInstance3D.new()
-		var tip_sm := SphereMesh.new()
-		tip_sm.radius = 0.036
-		tip_sm.height = 0.072
-		tip_mi.mesh = tip_sm
-		tip_mi.material_override = rubber_tip_mat
-		tip_mi.visible = has_rubber
-		tip_mi.position = tip_col.position
-		prong.add_child(tip_mi)
-		tip_meshes.append(tip_mi)
-
-		# 4. Optional L-Hook Tip (mod: l_hook)
-		var hook_col := CollisionShape3D.new()
-		var hook_sh := BoxShape3D.new()
-		hook_sh.size = Vector3(0.09, 0.026, 0.036)
-		hook_col.shape = hook_sh
-		hook_col.position = Vector3(0.055, -0.57, 0)
-		hook_col.rotation.z = deg_to_rad(-12.0)
-		hook_col.disabled = not has_l_hook
-		prong.add_child(hook_col)
-		hook_cols.append(hook_col)
-
-		var hook_mi := MeshInstance3D.new()
-		var hook_bm := BoxMesh.new()
-		hook_bm.size = hook_sh.size
-		hook_mi.mesh = hook_bm
-		hook_mi.material_override = hook_vis_mat
-		hook_mi.transform = hook_col.transform
-		hook_mi.visible = has_l_hook
-		prong.add_child(hook_mi)
-		hook_meshes.append(hook_mi)
-
-		cabinet_visual.add_child(prong)
-		prongs.append(prong)
-
-		var hinge := HingeJoint3D.new()
-		hinge.position = prong.position
-		hinge.rotation = Vector3(0, -yaw, 0)
-		hinge.node_a = claw_hub.get_path()
-		hinge.node_b = prong.get_path()
-		hinge.exclude_nodes_from_collision = true
-		hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(-16.0))
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(30.0))
-		hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
-		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.2)
-		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 0.9)
-		cabinet_visual.add_child(hinge)
-		hinges.append(hinge)
+	_gantry_layer = Node2D.new()
+	_gantry_layer.z_index = 90
+	_gantry_layer.draw.connect(_draw_gantry_and_claw)
+	add_child(_gantry_layer)
 
 func set_claw_config(cfg: Dictionary) -> void:
-	claw_torque = float(cfg.get("torque", 2.4))
-	rubber_friction = float(cfg.get("friction", 0.95))
-	speed_mult = float(cfg.get("spd_mult", 1.0))
-	has_laser = bool(cfg.get("laser", false))
-	has_vr2_hold = bool(cfg.get("vr2_hold", false))
-	has_rubber = bool(cfg.get("rubber", false))
-	has_l_hook = bool(cfg.get("l_hook", false))
-	has_stopper = bool(cfg.get("stopper", false))
-	has_damper = bool(cfg.get("damper", false))
-	has_swivel = bool(cfg.get("swivel", false))
-	has_drop_brake = bool(cfg.get("drop_brake", false))
-	claw_head_id = str(cfg.get("head_id", "standard"))
-	if claw_head_id == "wide":
-		claw_torque *= 0.88
-	elif claw_head_id == "magnet":
-		speed_mult *= 0.82
-	elif claw_head_id == "vacuum":
-		claw_torque *= 0.78
-	for h: HingeJoint3D in hinges:
-		h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(42.0 if claw_head_id == "wide" else 30.0))
-	if _hub_sprite != null:
-		match claw_head_id:
-			"wide": _hub_sprite.modulate = Color("#fde68a")
-			"magnet": _hub_sprite.modulate = Color("#67e8f9")
-			"vacuum": _hub_sprite.modulate = Color("#fbbf24")
-			_: _hub_sprite.modulate = Color.WHITE
-	if _head_aura != null:
-		_head_aura.visible = (claw_head_id != "standard")
-		if claw_head_id == "wide":
-			_head_aura_mat.albedo_color = Color(0.95, 0.78, 0.35, 0.32)
-			_head_aura.scale = Vector3(1.25, 1.0, 1.25)
-		elif claw_head_id == "magnet":
-			_head_aura_mat.albedo_color = Color(0.22, 0.86, 0.88, 0.65)
-			_head_aura.scale = Vector3(1.0, 1.0, 1.0)
-		elif claw_head_id == "vacuum":
-			_head_aura_mat.albedo_color = Color(0.98, 0.82, 0.34, 0.65)
-			_head_aura.scale = Vector3(1.12, 1.0, 1.12)
+	for k in cfg.keys():
+		claw_cfg[k] = cfg[k]
 
-	if rubber_mat_phys:
-		rubber_mat_phys.friction = rubber_friction
-	for tm in tip_meshes:
-		tm.material_override = rubber_tip_mat
-		tm.visible = has_rubber
-	for i in range(hook_cols.size()):
-		hook_cols[i].disabled = not has_l_hook
-		hook_meshes[i].visible = has_l_hook
-	if claw_hub:
-		if has_damper and not has_swivel:
-			claw_hub.linear_damp = 1.4
-			claw_hub.angular_damp = 8.5
-		elif has_swivel and not has_damper:
-			claw_hub.linear_damp = 0.15
-			claw_hub.angular_damp = 2.8
-		else:
-			claw_hub.linear_damp = 0.35
-			claw_hub.angular_damp = 5.5
-
-func _set_prongs_motor(closing: bool, max_torque_override: float = -1.0) -> void:
-	var tq := claw_torque if max_torque_override < 0.0 else max_torque_override
-	for h in hinges:
-		if closing:
-			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, 3.3)
-			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, tq)
-		else:
-			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.2)
-			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 0.9)
+func set_parked(p: bool) -> void:
+	parked = p
+	if parked and state == "IDLE":
+		gantry_x = -0.35
+		gantry_z = -0.65
 
 func reset_claw(keep_position: bool = false) -> void:
+	state = "IDLE"
+	_state_t = 0.0
+	_claw_drop_ratio = 0.0
+	_clamp_squeeze = 0.0
+	grabbed_prize = {}
 	if not keep_position:
-		trolley_pos = Vector3(-0.3, CEILING_Y, 0.0)
-	trolley_vel = Vector3.ZERO
-	cable_len = MIN_CABLE_LEN
+		gantry_x = 0.0
+		gantry_z = 0.0
 	claw_state = "idle"
-	state_timer = 0.0
-	_descend_elapsed = 0.0
-	_slack_timer = 0.0
-	_vr2_switched = false
-	collected_this_drop = false
-	_set_prongs_motor(false)
+	current_move_ratio = 0.0
+	current_winch_ratio = 0.0
+	_gantry_layer.queue_redraw()
 
-	if claw_hub:
-		var hub_p := trolley_pos - Vector3(0, cable_len + 0.12, 0)
-		claw_hub.linear_velocity = Vector3.ZERO
-		claw_hub.angular_velocity = Vector3.ZERO
-		claw_hub.position = hub_p
-		claw_hub.rotation = Vector3.ZERO
-		for i in range(prongs.size()):
-			var yaw := (float(i) / 3.0) * TAU + 0.3
-			var radial := Vector3(cos(yaw), 0.0, sin(yaw))
-			prongs[i].linear_velocity = Vector3.ZERO
-			prongs[i].angular_velocity = Vector3.ZERO
-			prongs[i].position = hub_p + radial * 0.13 + Vector3(0, -0.06, 0)
-			prongs[i].rotation = Vector3(0, -yaw, deg_to_rad(24.0))
+func populate_bin(specs: Array[Dictionary], is_reroll: bool = false) -> void:
+	prizes.clear()
+	grabbed_prize = {}
+	for i in range(specs.size()):
+		spawn_prize_box(specs[i], i, is_reroll)
+	_rebuild_bin_nodes()
+
+func spawn_prize_box(sp: Dictionary, idx: int, high_drop: bool = false) -> void:
+	# Distribute neatly inside the left transparent bin trapezoid (u in 0.16..0.84, v in 0.12..0.88)
+	var col := idx % 2
+	var row := int(idx / 2)
+	var u := clampf(0.28 + float(col) * 0.44 + randf_range(-0.12, 0.12), 0.14, 0.86)
+	var v := clampf(0.14 + float(row % 6) * 0.14 + randf_range(-0.04, 0.04), 0.10, 0.90)
+	var p := {
+		"pid": _next_prize_id,
+		"spec": sp.duplicate(true),
+		"uv": Vector2(u, v),
+		"vel": Vector2.ZERO,
+		"rot": randf_range(-0.32, 0.32),
+		"drop_h": randf_range(50.0, 110.0) if high_drop else randf_range(0.0, 18.0),
+		"drop_vy": 0.0,
+		"grabbed": false,
+		"node": null,
+	}
+	_next_prize_id += 1
+	prizes.append(p)
+	_create_prize_node(p)
+
+func spawn_prism_capsule() -> void:
+	var sp := {
+		"kind": "prism",
+		"unit_id": "warrior",
+		"rarity": "SSR",
+		"label": "프리즘",
+	}
+	spawn_prize_box(sp, prizes.size(), true)
+	caption_requested.emit("프리즘 캡슐이 수납칸에 투하되었습니다!")
+
+func shake_bin() -> void:
+	_shake_t = 0.42
+	for p in prizes:
+		if p["grabbed"]:
+			continue
+		var uv: Vector2 = p["uv"]
+		uv.x = clampf(uv.x + randf_range(-0.18, 0.18), 0.14, 0.86)
+		uv.y = clampf(uv.y + randf_range(-0.12, 0.12), 0.10, 0.90)
+		p["uv"] = uv
+		p["rot"] = randf_range(-0.45, 0.45)
+		p["drop_h"] = randf_range(12.0, 28.0)
+		p["drop_vy"] = -90.0
+	prize_impacted.emit("paper", 0.7)
+
+func _create_prize_node(p: Dictionary) -> void:
+	if _bin_layer == null:
+		return
+	var root := Node2D.new()
+	var sp: Dictionary = p["spec"]
+	var kind := str(sp.get("kind", "unit"))
+	var uid := str(sp.get("unit_id", sp.get("id", "warrior")))
+	var rarity := str(sp.get("rarity", "N"))
+
+	# Soft paper contact shadow
+	var sh := Polygon2D.new()
+	sh.polygon = _ellipse_poly(18.0, 9.0, 14)
+	sh.color = Color(0.14, 0.09, 0.06, 0.34)
+	sh.position = Vector2(2, 12)
+	root.add_child(sh)
+
+	# Rarity backing aura for SR / SSR / prism
+	if rarity == "SSR" or kind == "prism":
+		var glow := Polygon2D.new()
+		glow.polygon = _ellipse_poly(24.0, 22.0, 16)
+		glow.color = Color(1.0, 0.84, 0.28, 0.32)
+		root.add_child(glow)
+	elif rarity == "SR":
+		var glow := Polygon2D.new()
+		glow.polygon = _ellipse_poly(22.0, 20.0, 16)
+		glow.color = Color(0.55, 0.78, 1.0, 0.28)
+		root.add_child(glow)
+
+	# Try loading actual 2D hero sprite or draw crisp colorful origami token
+	var tex: Texture2D = null
+	if kind == "unit" or kind == "hero" or sp.has("unit_id"):
+		var frames := PixelHeroArt.get_unit_anim_frames(uid, 1, "idle")
+		if frames.size() > 0:
+			tex = frames[0]
+
+	if tex != null:
+		# White cardstock sticker backing
+		var back := Sprite2D.new()
+		back.texture = tex
+		back.modulate = Color(0.98, 0.96, 0.90, 0.95)
+		var ts := tex.get_size()
+		var target_px := 46.0
+		var sc := target_px / maxf(1.0, maxf(ts.x, ts.y))
+		back.scale = Vector2(sc * 1.12, sc * 1.12)
+		root.add_child(back)
+
+		var spr := Sprite2D.new()
+		spr.texture = tex
+		spr.scale = Vector2(sc, sc)
+		root.add_child(spr)
+	else:
+		# Colorful origami jewel/capsule/junk polygon
+		var col := Color("#e25c43")
+		if kind == "prism":
+			col = Color("#f6c744")
+		elif kind == "junk" or kind == "tag_hazard":
+			col = Color("#8c8378")
+		elif kind == "coin" or kind == "gold":
+			col = Color("#f0b429")
+		else:
+			var pal := [Color("#e0533c"), Color("#3e8ed0"), Color("#48a868"), Color("#e8a838"), Color("#9b5de5")]
+			col = pal[int(p["pid"]) % pal.size()]
+
+		var poly := Polygon2D.new()
+		poly.polygon = PackedVector2Array([
+			Vector2(0, -18), Vector2(16, -4), Vector2(11, 14), Vector2(-11, 14), Vector2(-16, -4)
+		])
+		poly.color = col
+		root.add_child(poly)
+		var facet := Polygon2D.new()
+		facet.polygon = PackedVector2Array([
+			Vector2(0, -18), Vector2(16, -4), Vector2(0, 4)
+		])
+		facet.color = col.lightened(0.24)
+		root.add_child(facet)
+
+	_bin_layer.add_child(root)
+	p["node"] = root
+	_sync_prize_node(p)
+
+func _rebuild_bin_nodes() -> void:
+	for c in _bin_layer.get_children():
+		c.queue_free()
+	for p in prizes:
+		_create_prize_node(p)
+
+func _sync_prize_node(p: Dictionary) -> void:
+	var node: Node2D = p.get("node")
+	if node == null or not is_instance_valid(node):
+		return
+	var uv: Vector2 = p["uv"]
+	var scr := Stage2D.bin_uv_to_screen(uv)
+	var dsc := lerpf(0.84, 1.12, uv.y)
+	node.position = Vector2(scr.x, scr.y - float(p["drop_h"]))
+	node.rotation = float(p["rot"])
+	node.scale = Vector2(dsc, dsc)
+	node.z_index = int(uv.y * 100.0)
 
 func request_drop_or_brake() -> bool:
-	if claw_state == "idle":
-		claw_state = "descending"
-		_descend_elapsed = 0.0
-		_slack_timer = 0.0
-		_vr2_switched = false
-		collected_this_drop = false
-		trolley_vel = Vector3.ZERO
-		if claw_hub:
-			claw_hub.linear_velocity.y = minf(claw_hub.linear_velocity.y, -1.6)
+	if state == "IDLE":
+		parked = false
+		state = "DESCENDING"
+		_state_t = 0.0
+		_claw_drop_ratio = 0.0
+		_clamp_squeeze = 0.0
+		solenoid_clicked.emit()
 		return true
-	elif claw_state == "descending" and has_drop_brake and _descend_elapsed >= 0.14:
+	elif state == "DESCENDING" and _claw_drop_ratio > 0.25:
 		_enter_closing_state()
 		return true
 	return false
 
 func _enter_closing_state() -> void:
-	claw_state = "closing"
-	state_timer = 0.36
-	_vr2_switched = false
-	_set_prongs_motor(true, claw_torque)
+	state = "CLOSING"
+	_state_t = 0.0
 	solenoid_clicked.emit()
+	_try_grab_nearest_prize()
 
-func populate_bin(specs: Array[Dictionary], is_reroll: bool = false) -> void:
-	for b in prize_boxes:
-		if is_instance_valid(b):
-			b.queue_free()
-	prize_boxes.clear()
+func _try_grab_nearest_prize() -> void:
+	grabbed_prize = {}
+	var aim_uv := _gantry_to_bin_uv()
+	var aim_scr := Stage2D.bin_uv_to_screen(aim_uv)
+	var grab_rad := float(claw_cfg.get("grab_radius", 52.0))
+	var best_p: Dictionary = {}
+	var best_d := grab_rad
 
-	for idx in range(specs.size()):
-		spawn_prize_box(specs[idx], idx, is_reroll)
-
-	if is_reroll:
-		_cabinet_rock = 0.75
-		caption_requested.emit("[리롤] 통 리롤! 새 경품들이 와르르 쏟아집니다!")
-
-func spawn_prize_box(sp: Dictionary, idx: int, high_drop: bool = false) -> void:
-	var shape_type: String = str(sp.get("shape_type", "box"))
-	if sp["kind"] == "capsule":
-		shape_type = "capsule"
-	elif sp["kind"] == "junk":
-		shape_type = "junk"
-	elif sp["kind"] == "tag_hazard":
-		shape_type = "tag_hazard"
-
-	var rb := RigidBody3D.new()
-	rb.collision_layer = 2
-	rb.collision_mask = 1 | 2 | 4
-	rb.continuous_cd = true
-	rb.can_sleep = true
-	rb.contact_monitor = true
-	rb.max_contacts_reported = 2
-	rb.mass = float(sp.get("mass", 1.0))
-	rb.linear_damp = 0.25
-	rb.angular_damp = 0.35
-
-	var pm := PhysicsMaterial.new()
-	pm.friction = float(sp.get("friction", 0.44))
-	pm.bounce = 0.06
-	rb.physics_material_override = pm
-
-	var mat_kind := "box"
-	if shape_type == "plush":
-		mat_kind = "plush"
-		_build_plush_prize(rb, sp)
-	elif shape_type == "capsule":
-		mat_kind = "capsule"
-		pm.bounce = 0.12
-		_build_capsule_prize(rb, sp)
-	elif shape_type == "junk":
-		var jid := str(sp.get("junk_id", "rock"))
-		mat_kind = "duck" if jid == "rubberduck" else jid
-		_build_junk_prize(rb, jid)
-	else:
-		mat_kind = "box"
-		_build_box_prize(rb, sp)
-
-	# Dense 3-layer piled spawn positions inside compact bin (avoiding front-right chute!)
-	var rx := randf_range(-0.92, 0.82)
-	var rz := randf_range(-0.78, 0.72)
-	if rx > 0.16 and rz > 0.06:
-		rx = randf_range(-0.92, 0.14)
-	var lgroup := int(sp.get("layer_group", idx / 7))
-	var ry := (1.85 + float(lgroup) * 0.45 + randf() * 0.15) if high_drop else (0.38 + float(lgroup) * 0.42 + float(idx % 5) * 0.07 + randf() * 0.06)
-	rb.position = Vector3(rx, ry, rz)
-	rb.rotation = Vector3(randf_range(-0.45, 0.45), randf_range(0.0, TAU), randf_range(-0.45, 0.45))
-
-	rb.set_meta("spec", sp)
-	rb.set_meta("mat_kind", mat_kind)
-	rb.set_meta("impact_cd", 0.0)
-	rb.body_entered.connect(_on_prize_body_entered.bind(rb))
-
-	boxes_root.add_child(rb)
-	prize_boxes.append(rb)
-
-func _build_plush_prize(rb: RigidBody3D, sp: Dictionary) -> void:
-	var ud := GameData.get_unit(str(sp.get("unit_id", "warrior")))
-	var body_col := Color(ud["pal"]["cape"])
-	var trim_col := Color(ud["pal"]["trim"])
-	var skin_col := Color(ud["pal"]["skin"])
-
-	var vis_root := Node3D.new()
-	vis_root.name = "PlushVisual"
-	rb.add_child(vis_root)
-	rb.set_meta("plush_vis", vis_root)
-	rb.set_meta("jelly_amp", 0.0)
-
-	var body_mat := _make_std_mat(body_col, 0.92, 0.0)
-	var trim_mat := _make_std_mat(trim_col, 0.88, 0.0)
-	var head_mat := _make_std_mat(skin_col, 0.90, 0.0)
-	var tag_mat := _make_std_mat(Color("#fff8e7"), 0.70, 0.0)
-
-	# 1. Torso
-	var torso_col := CollisionShape3D.new()
-	var torso_sh := CapsuleShape3D.new()
-	torso_sh.radius = 0.145
-	torso_sh.height = 0.34
-	torso_col.shape = torso_sh
-	rb.add_child(torso_col)
-
-	var torso_mi := MeshInstance3D.new()
-	var torso_cm := CapsuleMesh.new()
-	torso_cm.radius = 0.145
-	torso_cm.height = 0.34
-	torso_mi.mesh = torso_cm
-	torso_mi.material_override = body_mat
-	torso_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	vis_root.add_child(torso_mi)
-
-	# 2. Head (creates neck groove for prongs!)
-	var head_col := CollisionShape3D.new()
-	var head_sh := SphereShape3D.new()
-	head_sh.radius = 0.135
-	head_col.shape = head_sh
-	head_col.position = Vector3(0.0, 0.22, 0.0)
-	rb.add_child(head_col)
-
-	var head_mi := MeshInstance3D.new()
-	var head_sm := SphereMesh.new()
-	head_sm.radius = 0.135
-	head_sm.height = 0.27
-	head_mi.mesh = head_sm
-	head_mi.material_override = head_mat
-	head_mi.position = head_col.position
-	head_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	vis_root.add_child(head_mi)
-
-	# 64x64 pixel face badge on front of head
-	var face_tex := PixelHeroArt.get_box_front_texture(str(sp.get("unit_id", "warrior")), bool(sp.get("is_merge", false)))
-	var face_mat := StandardMaterial3D.new()
-	face_mat.albedo_texture = face_tex
-	face_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	face_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var face_mi := MeshInstance3D.new()
-	var face_qm := QuadMesh.new()
-	face_qm.size = Vector2(0.18, 0.18)
-	face_mi.mesh = face_qm
-	face_mi.material_override = face_mat
-	face_mi.position = Vector3(0.0, 0.22, 0.138)
-	face_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	vis_root.add_child(face_mi)
-
-	# 3. Arms & Legs (armpit/hip grooves for prong hooking!)
-	for sx in [-1.0, 1.0]:
-		var arm_col := CollisionShape3D.new()
-		var arm_sh := CapsuleShape3D.new()
-		arm_sh.radius = 0.055
-		arm_sh.height = 0.22
-		arm_col.shape = arm_sh
-		arm_col.position = Vector3(sx * 0.17, 0.05, 0.0)
-		arm_col.rotation.z = deg_to_rad(-sx * 48.0)
-		rb.add_child(arm_col)
-
-		var arm_mi := MeshInstance3D.new()
-		var arm_cm := CapsuleMesh.new()
-		arm_cm.radius = 0.055
-		arm_cm.height = 0.22
-		arm_mi.mesh = arm_cm
-		arm_mi.material_override = trim_mat
-		arm_mi.transform = arm_col.transform
-		vis_root.add_child(arm_mi)
-
-		var leg_col := CollisionShape3D.new()
-		var leg_sh := CapsuleShape3D.new()
-		leg_sh.radius = 0.062
-		leg_sh.height = 0.21
-		leg_col.shape = leg_sh
-		leg_col.position = Vector3(sx * 0.085, -0.19, 0.02)
-		leg_col.rotation.z = deg_to_rad(-sx * 16.0)
-		rb.add_child(leg_col)
-
-		var leg_mi := MeshInstance3D.new()
-		var leg_cm := CapsuleMesh.new()
-		leg_cm.radius = 0.062
-		leg_cm.height = 0.21
-		leg_mi.mesh = leg_cm
-		leg_mi.material_override = body_mat
-		leg_mi.transform = leg_col.transform
-		vis_root.add_child(leg_mi)
-
-	# 4. Real ㄷ-shaped Paper Tag Loop Collider on the back (allows physical L-hook / prong snagging!)
-	var loop_parts := [
-		{"pos": Vector3(-0.048, 0.16, -0.19), "rot": Vector3(PI * 0.5, 0.0, 0.0), "len": 0.11},
-		{"pos": Vector3(0.048, 0.16, -0.19), "rot": Vector3(PI * 0.5, 0.0, 0.0), "len": 0.11},
-		{"pos": Vector3(0.0, 0.16, -0.245), "rot": Vector3(0.0, 0.0, PI * 0.5), "len": 0.11},
-	]
-	for lp in loop_parts:
-		var tcol := CollisionShape3D.new()
-		var tsh := CapsuleShape3D.new()
-		tsh.radius = 0.018
-		tsh.height = float(lp["len"])
-		tcol.shape = tsh
-		tcol.position = lp["pos"]
-		tcol.rotation = lp["rot"]
-		rb.add_child(tcol)
-
-		var tmi := MeshInstance3D.new()
-		var tcm := CapsuleMesh.new()
-		tcm.radius = 0.016
-		tcm.height = float(lp["len"])
-		tmi.mesh = tcm
-		tmi.material_override = tag_mat
-		tmi.transform = tcol.transform
-		vis_root.add_child(tmi)
-
-func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
-	var rarity := str(sp.get("rarity", "common"))
-	var size := Vector3(0.35, 0.42, 0.22)
-	if sp["kind"] == "tag_hazard":
-		size = Vector3(0.34, 0.34, 0.24)
-	elif rarity == "epic":
-		size = Vector3(0.41, 0.49, 0.25)
-	elif rarity == "rare":
-		size = Vector3(0.38, 0.45, 0.23)
-
-	# Eccentric Center of Mass so off-center grips tilt realistically!
-	rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	rb.center_of_mass = Vector3(randf_range(-0.04, 0.04), -0.06, randf_range(-0.025, 0.025))
-
-	var col := CollisionShape3D.new()
-	var sh := BoxShape3D.new()
-	sh.size = size
-	col.shape = sh
-	rb.add_child(col)
-
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-
-	var kraft_tex := PixelHeroArt.get_claw_asset("box_side_kraft")
-	var body_mat := StandardMaterial3D.new()
-	body_mat.roughness = 0.94
-	body_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	body_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	if kraft_tex != null:
-		body_mat.albedo_texture = kraft_tex
-
-	var front_tex: Texture2D
-	if sp["kind"] == "tag_hazard":
-		body_mat.albedo_color = Color("#d94e4e")
-		front_tex = PixelHeroArt.get_special_box_texture("hazard", "#c92a2a", "#ffd93d")
-	else:
-		body_mat.albedo_color = Color("#e3d6f5") if rarity == "epic" else (Color("#d2ecf5") if rarity == "rare" else Color.WHITE)
-		front_tex = PixelHeroArt.get_box_front_texture(str(sp["unit_id"]), bool(sp.get("is_merge", false)))
-
-	mi.material_override = body_mat
-	rb.add_child(mi)
-
-	var win_mat := StandardMaterial3D.new()
-	win_mat.albedo_texture = front_tex
-	win_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	win_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var qm := QuadMesh.new()
-	qm.size = Vector2(size.x * 0.88, size.y * 0.88)
-
-	var front_quad := MeshInstance3D.new()
-	front_quad.mesh = qm
-	front_quad.material_override = win_mat
-	front_quad.position = Vector3(0, 0, size.z * 0.5 + 0.002)
-	front_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rb.add_child(front_quad)
-
-	var back_quad := MeshInstance3D.new()
-	back_quad.mesh = qm
-	back_quad.material_override = win_mat
-	back_quad.position = Vector3(0, 0, -size.z * 0.5 - 0.002)
-	back_quad.rotation.y = PI
-	back_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rb.add_child(back_quad)
-
-	# Slippery Glossy Vinyl Shrink-Wrap Layer on Rare & Epic Boxes!
-	if sp["kind"] != "tag_hazard" and (rarity == "epic" or rarity == "rare"):
-		var wrap := MeshInstance3D.new()
-		var wbm := BoxMesh.new()
-		wbm.size = size + Vector3(0.014, 0.014, 0.014)
-		wrap.mesh = wbm
-		var wmat := StandardMaterial3D.new()
-		wmat.albedo_texture = PixelHeroArt.get_vinyl_wrap_texture()
-		wmat.albedo_color = Color(0.95, 0.90, 1.0, 0.85) if rarity == "epic" else Color(0.88, 0.98, 1.0, 0.48)
-		wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		wmat.roughness = 0.08 if rarity == "epic" else 0.22
-		wmat.metallic = 0.05
-		wmat.clearcoat_enabled = true
-		wmat.clearcoat = 0.90 if rarity == "epic" else 0.45
-		wrap.material_override = wmat
-		wrap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		rb.add_child(wrap)
-
-func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
-	var r := 0.21
-	var col := CollisionShape3D.new()
-	var sh := SphereShape3D.new()
-	sh.radius = r
-	col.shape = sh
-	rb.add_child(col)
-
-	# Low-poly faceted origami gacha ball with handcrafted papercraft texture
-	var cap_tex := PixelHeroArt.get_claw_asset("capsule_card")
-	var top_mat := _make_std_mat(Color("#ffe6a8") if sp.get("rarity") == "legendary" else Color("#d9f2ee"), 0.88, 0.0)
-	if cap_tex != null:
-		top_mat.albedo_texture = cap_tex
-	var top_mi := MeshInstance3D.new()
-	var top_sm := SphereMesh.new()
-	top_sm.radius = r
-	top_sm.height = r * 2.0
-	top_sm.radial_segments = 10
-	top_sm.rings = 6
-	top_mi.mesh = top_sm
-	top_mi.material_override = top_mat
-	top_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	rb.add_child(top_mi)
-
-	var ring_mat := _make_std_mat(Color("#f4b942"), 0.72, 0.1)
-	var ring_mi := MeshInstance3D.new()
-	var rm := TorusMesh.new()
-	rm.inner_radius = r * 0.90
-	rm.outer_radius = r * 1.04
-	rm.rings = 10
-	rm.ring_segments = 6
-	ring_mi.mesh = rm
-	ring_mi.material_override = ring_mat
-	rb.add_child(ring_mi)
-
-func _build_junk_prize(rb: RigidBody3D, junk_id: String) -> void:
-	if junk_id == "can":
-		var col := CollisionShape3D.new()
-		var sh := CylinderShape3D.new()
-		sh.radius = 0.14
-		sh.height = 0.36
-		col.shape = sh
-		rb.add_child(col)
-
-		var mi := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.14
-		cm.bottom_radius = 0.14
-		cm.height = 0.36
-		mi.mesh = cm
-		mi.material_override = _make_std_mat(Color("#94a3b8"), 0.25, 0.85)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		rb.add_child(mi)
-	elif junk_id == "rubberduck":
-		var col := CollisionShape3D.new()
-		var sh := BoxShape3D.new()
-		sh.size = Vector3(0.30, 0.30, 0.22)
-		col.shape = sh
-		rb.add_child(col)
-		var dtex := PixelHeroArt.get_claw_asset("duck_card")
-		var dmat := _make_std_mat(Color.WHITE, 0.92, 0.0)
-		if dtex != null:
-			dmat.albedo_texture = dtex
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = sh.size
-		mi.mesh = bm
-		mi.material_override = dmat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		rb.add_child(mi)
-	else: # rock
-		var rock_mat := _make_std_mat(Color("#5c5566"), 0.92, 0.05)
-		for rot in [Vector3.ZERO, Vector3(0.55, 0.72, 0.45)]:
-			var col := CollisionShape3D.new()
-			var sh := BoxShape3D.new()
-			sh.size = Vector3(0.32, 0.26, 0.30)
-			col.shape = sh
-			col.rotation = rot
-			rb.add_child(col)
-
-			var mi := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = sh.size
-			mi.mesh = bm
-			mi.rotation = rot
-			mi.material_override = rock_mat
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			rb.add_child(mi)
-
-func _on_prize_body_entered(other: Node, rb: RigidBody3D) -> void:
-	if not is_instance_valid(rb):
-		return
-	var cd := float(rb.get_meta("impact_cd", 0.0))
-	if cd > 0.0:
-		return
-	var speed := rb.linear_velocity.length()
-	if other is RigidBody3D:
-		speed = maxf(speed, (rb.linear_velocity - other.linear_velocity).length())
-	if speed < 0.85:
-		return
-	rb.set_meta("impact_cd", 0.12)
-	var kind := str(rb.get_meta("mat_kind", "box"))
-	if kind == "plush":
-		rb.set_meta("jelly_amp", clampf(speed * 0.06, 0.05, 0.22))
-	prize_impacted.emit(kind, clampf(speed / 4.0, 0.25, 1.3))
-
-func shake_bin() -> void:
-	_cabinet_rock = 1.0
-	for b in prize_boxes:
-		if not is_instance_valid(b):
+	for p in prizes:
+		if p["grabbed"]:
 			continue
-		b.sleeping = false
-		var up_boost := 4.8 if b.position.y < 0.65 else 2.6
-		b.apply_central_impulse(Vector3(randf_range(-2.6, 2.6), up_boost + randf() * 1.4, randf_range(-2.4, 2.4)) * b.mass)
-		b.apply_torque_impulse(Vector3(randf_range(-0.7, 0.7), randf_range(-0.6, 0.6), randf_range(-0.7, 0.7)) * b.mass)
-	caption_requested.emit("[흔들기] 기계 흔들기! 아래 깔린 경품들이 뒤집혀 올라옵니다!")
+		var p_scr := Stage2D.bin_uv_to_screen(p["uv"])
+		var d := p_scr.distance_to(aim_scr)
+		if d < best_d:
+			best_d = d
+			best_p = p
 
-func _on_chute_body_entered(body: Node3D) -> void:
-	if body is RigidBody3D and body.has_meta("spec"):
-		var spec: Dictionary = body.get_meta("spec")
-		body.remove_meta("spec")
-		prize_boxes.erase(body)
-		body.queue_free()
-		collected_this_drop = true
-		_chute_led_timer = 0.50
-		chute_flashed.emit()
-		prize_collected.emit(spec)
+	if not best_p.is_empty():
+		var grip := float(claw_cfg.get("grip", 1.0)) + float(claw_cfg.get("fail_bonus", 0.0))
+		var hit_prob := clampf(0.88 - (best_d / maxf(1.0, grab_rad)) * 0.25 + (grip - 1.0) * 0.15, 0.55, 0.99)
+		if randf() <= hit_prob:
+			best_p["grabbed"] = true
+			grabbed_prize = best_p
+			prize_impacted.emit("paper", 0.85)
+		else:
+			# Nudge the missed prize slightly for tactile feel
+			var uv: Vector2 = best_p["uv"]
+			uv.x = clampf(uv.x + randf_range(-0.10, 0.10), 0.14, 0.86)
+			best_p["uv"] = uv
+			best_p["rot"] = randf_range(-0.5, 0.5)
+			prize_impacted.emit("wood", 0.5)
 
-func _apply_cable_pendulum(delta: float) -> float:
-	if not claw_hub:
-		return cable_len
-	var anchor := cabinet_visual.to_global(trolley_pos)
-	var eyebolt := claw_hub.to_global(Vector3(0.0, 0.14, 0.0))
-	var offset := eyebolt - anchor
-	var dist := offset.length()
-
-	if dist > cable_len and dist > 0.001:
-		var dir := offset / dist
-		var stretch := dist - cable_len
-		var rel_vel := claw_hub.linear_velocity - trolley_vel
-		var radial_vel := rel_vel.dot(dir)
-		if radial_vel > 0.0:
-			claw_hub.linear_velocity -= dir * radial_vel
-		claw_hub.linear_velocity -= dir * minf(stretch * 18.0, 3.5)
-		var arm := eyebolt - claw_hub.global_position
-		claw_hub.apply_torque(arm.cross(-dir * (claw_hub.mass * 9.8)))
-
-	# Horizontal (XZ) sway damping only (preserves full vertical freefall)
-	var sway_damp := 0.0
-	if cable_len < 0.45:
-		sway_damp = 10.5 if has_damper else (3.5 if has_swivel else 7.0)
-	else:
-		sway_damp = 6.0 if has_damper else (1.6 if has_swivel else 3.2)
-	var sway_x := claw_hub.linear_velocity.x - trolley_vel.x
-	var sway_z := claw_hub.linear_velocity.z - trolley_vel.z
-	var k_sway := clampf(sway_damp * delta, 0.0, 0.45)
-	claw_hub.linear_velocity.x -= sway_x * k_sway
-	claw_hub.linear_velocity.z -= sway_z * k_sway
-
-	# Clamp hub inside cabinet safety bounds and cap linear velocity
-	var spd := claw_hub.linear_velocity.length()
-	if spd > 8.5:
-		claw_hub.linear_velocity = claw_hub.linear_velocity * (8.5 / spd)
-	claw_hub.position.x = clampf(claw_hub.position.x, -BIN_W * 0.5 + 0.18, BIN_W * 0.5 - 0.18)
-	claw_hub.position.z = clampf(claw_hub.position.z, -BIN_D * 0.5 + 0.18, BIN_D * 0.5 - 0.18)
-	claw_hub.position.y = clampf(claw_hub.position.y, 0.25, CEILING_Y - 0.08)
-	return dist
-
-func _step_prize_effects(delta: float) -> void:
-	for b in prize_boxes:
-		if not is_instance_valid(b):
-			continue
-		var cd := float(b.get_meta("impact_cd", 0.0))
-		if cd > 0.0:
-			b.set_meta("impact_cd", maxf(0.0, cd - delta))
-		if b.has_meta("plush_vis"):
-			var vis: Node3D = b.get_meta("plush_vis")
-			var amp := float(b.get_meta("jelly_amp", 0.0))
-			if amp > 0.002:
-				amp = maxf(0.0, amp - delta * 0.45)
-				b.set_meta("jelly_amp", amp)
-				var sq := 1.0 + sin(Time.get_ticks_msec() * 0.025) * amp
-				vis.scale = Vector3(sq, 2.0 - sq, sq)
-			elif vis.scale != Vector3.ONE:
-				vis.scale = Vector3.ONE
-
-func _physics_process(delta: float) -> void:
-	_last_cable_dist = _apply_cable_pendulum(delta)
-	_sync_cable_and_laser_visuals()
+func _gantry_to_bin_uv() -> Vector2:
+	var u := clampf((gantry_x + BIN_HALF_X) / (BIN_HALF_X * 2.0), 0.06, 0.94)
+	var v := clampf((gantry_z + BIN_HALF_Z) / (BIN_HALF_Z * 2.0), 0.06, 0.94)
+	return Vector2(u, v)
 
 func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bool = false, mouse_local_xz: Vector2 = Vector2.ZERO) -> void:
-	if _cabinet_rock > 0.0:
-		_cabinet_rock = maxf(0.0, _cabinet_rock - 2.4 * delta)
-		_rock_phase += delta * 42.0
-		cabinet_visual.position.x = sin(_rock_phase) * _cabinet_rock * 0.12
-	else:
-		cabinet_visual.position.x = 0.0
+	_state_t += delta
+	if _chute_flash_t > 0.0:
+		_chute_flash_t = maxf(0.0, _chute_flash_t - delta)
+	if _shake_t > 0.0:
+		_shake_t = maxf(0.0, _shake_t - delta)
 
-	if _chute_led_timer > 0.0:
-		_chute_led_timer = maxf(0.0, _chute_led_timer - delta)
-		chute_led_mat.albedo_color = Color("#51cf66") if _chute_led_timer > 0.0 else Color("#2a6f68")
-		chute_led_mat.emission = Color("#51cf66") if _chute_led_timer > 0.0 else Color("#103c38")
-
-	_step_prize_effects(delta)
-	_step_claw_head_forces(delta)
-
-	var move_ratio := 0.0
-	var winch_ratio := 0.0
-	var prev_cable := cable_len
-
-	match claw_state:
-		"idle":
-			_set_prongs_motor(false)
-			var spd := 3.2 * speed_mult * (0.38 if fine else 1.0)
-			var accel := 14.0 if has_swivel else 11.0
-			var eff_dir := move_dir
-			if eff_dir.length_squared() < 0.001 and has_mouse_target:
-				var tx := clampf(mouse_local_xz.x, -0.96, 0.96)
-				var tz := clampf(mouse_local_xz.y, -0.84, 0.84)
-				var delta_xz := Vector2(tx - trolley_pos.x, tz - trolley_pos.z)
-				var dist_xz := delta_xz.length()
-				if dist_xz > 0.02:
-					eff_dir = (delta_xz / dist_xz) * minf(1.0, dist_xz * 3.8)
-			trolley_vel.x = move_toward(trolley_vel.x, eff_dir.x * spd, accel * delta)
-			trolley_vel.z = move_toward(trolley_vel.z, eff_dir.y * spd, accel * delta)
-			trolley_pos.x = clampf(trolley_pos.x + trolley_vel.x * delta, -0.96, 0.96)
-			trolley_pos.z = clampf(trolley_pos.z + trolley_vel.z * delta, -0.84, 0.84)
-			trolley_pos.y = CEILING_Y
-			cable_len = move_toward(cable_len, MIN_CABLE_LEN, 2.5 * delta)
-			move_ratio = clampf(Vector2(trolley_vel.x, trolley_vel.z).length() / 3.1, 0.0, 1.0)
-		"descending":
-			_descend_elapsed += delta
-			cable_len = minf(MAX_CABLE_LEN, cable_len + 2.25 * delta)
-			winch_ratio = 0.85
-			var dist := _last_cable_dist
-			if _descend_elapsed >= 0.25 and claw_hub.linear_velocity.y > -0.18 and cable_len > dist + 0.10:
-				_slack_timer += delta
-			else:
-				_slack_timer = 0.0
-			var reached_bottom := cable_len >= MAX_CABLE_LEN - 0.01 or claw_hub.position.y <= 0.62
-			if _slack_timer >= 0.09 or reached_bottom:
-				_enter_closing_state()
-		"closing":
-			state_timer -= delta
-			if state_timer <= 0.0:
-				claw_state = "ascending"
-				_descend_elapsed = 0.0
-		"ascending":
-			_descend_elapsed += delta
-			if not _vr2_switched and _descend_elapsed >= 0.20:
-				_vr2_switched = true
-				var vr2_ratio := 0.86 if has_vr2_hold else 0.48
-				_set_prongs_motor(true, claw_torque * vr2_ratio)
-				vr2_dropped.emit()
-			cable_len = maxf(MIN_CABLE_LEN, cable_len - 2.05 * speed_mult * delta)
-			winch_ratio = 1.0
-			if cable_len <= MIN_CABLE_LEN + 0.005:
-				cable_len = MIN_CABLE_LEN
-				var shock := 0.20 if has_stopper else 1.0
-				if claw_hub:
-					claw_hub.apply_central_impulse(Vector3(randf_range(-0.35, 0.35), -1.35, randf_range(-0.35, 0.35)) * shock)
-				ceiling_thud.emit(shock)
-				claw_state = "to_chute"
-		"to_chute":
-			var target := CHUTE_POS
-			var diff := target - trolley_pos
-			diff.y = 0.0
-			if diff.length() > 0.06:
-				var step_v := diff.normalized() * minf(diff.length(), 3.0 * delta)
-				trolley_vel = step_v / maxf(delta, 0.001)
-				trolley_pos += step_v
-				move_ratio = 0.85
-			else:
-				trolley_vel = Vector3.ZERO
-				claw_state = "releasing"
-				state_timer = 0.48
-				_set_prongs_motor(false)
-		"releasing":
-			state_timer -= delta
-			if state_timer <= 0.0:
-				claw_state = "idle"
-				grab_attempt_finished.emit(collected_this_drop)
-
-	if absf(cable_len - prev_cable) < 0.0005:
-		winch_ratio = 0.0
-	current_move_ratio = move_ratio
-	current_winch_ratio = winch_ratio
-
-func _sync_cable_and_laser_visuals() -> void:
-	if not gantry_bar or not trolley_box:
-		return
-	gantry_bar.position.z = trolley_pos.z
-	trolley_box.position = trolley_pos
-	if claw_hub:
-		var eyebolt := claw_hub.to_global(Vector3(0.0, 0.14, 0.0))
-		var anchor := cabinet_visual.to_global(trolley_pos)
-		var d := anchor.distance_to(eyebolt)
-		var slack := maxf(0.0, cable_len - d)
-		var sag := sqrt(slack * cable_len * 0.28) if slack > 0.015 else 0.0
-		for i in range(cable_segs.size()):
-			var t0 := float(i) / float(CABLE_SEGS)
-			var t1 := float(i + 1) / float(CABLE_SEGS)
-			var p0 := anchor.lerp(eyebolt, t0) - Vector3(0.0, 4.0 * t0 * (1.0 - t0) * sag, 0.0)
-			var p1 := anchor.lerp(eyebolt, t1) - Vector3(0.0, 4.0 * t1 * (1.0 - t1) * sag, 0.0)
-			var seg_vec := p1 - p0
-			var seg_len := seg_vec.length()
-			if seg_len > 0.002:
-				cable_segs[i].visible = true
-				cable_segs[i].global_position = (p0 + p1) * 0.5
-				cable_segs[i].global_basis = Basis(Quaternion(Vector3.DOWN, seg_vec / seg_len)).scaled(Vector3(1.0, seg_len + 0.004, 1.0))
-			else:
-				cable_segs[i].visible = false
-
-		var show_laser := has_laser and (claw_state == "idle" or claw_state == "descending")
-		laser_beam.visible = show_laser
-		laser_dot.visible = show_laser
-		if show_laser:
-			var from := claw_hub.global_position - Vector3(0, 0.10, 0)
-			var to := from + Vector3(0, -4.0, 0)
-			var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 2)
-			var hit := get_world_3d().direct_space_state.intersect_ray(q)
-			var hit_y := 0.16
-			if not hit.is_empty():
-				hit_y = float(hit["position"].y)
-			var beam_len := maxf(0.10, from.y - hit_y)
-			laser_beam.global_position = Vector3(from.x, hit_y + beam_len * 0.5, from.z)
-			laser_beam.scale.y = beam_len
-			laser_dot.global_position = Vector3(from.x, hit_y + 0.02, from.z)
-
-func _step_claw_head_forces(delta: float) -> void:
-	if claw_hub == null or (claw_head_id != "magnet" and claw_head_id != "vacuum"):
-		return
-	var active_pull := (claw_state == "closing" or claw_state == "ascending" or claw_state == "to_chute")
-	if _head_aura != null and _head_aura.visible:
-		_head_aura.rotation.y += delta * (6.5 if active_pull else 1.8)
-	if not active_pull:
-		return
-	var anchor := claw_hub.global_position + Vector3(0.0, -0.38, 0.0)
-	for b: RigidBody3D in prize_boxes:
-		if not is_instance_valid(b) or not b.has_meta("spec"):
+	# Settle dropped bin prizes with crisp gravity bounce
+	for p in prizes:
+		if p["grabbed"]:
 			continue
-		var sp: Dictionary = b.get_meta("spec")
-		var diff := anchor - b.global_position
-		var dist := diff.length()
-		if claw_head_id == "magnet":
-			var rty: String = str(sp.get("rarity", "common"))
-			var is_mag := (rty == "rare" or rty == "epic" or rty == "legendary" or bool(sp.get("is_prism", false)) or str(sp.get("kind", "")) == "tag_hazard")
-			if is_mag and dist < 0.62 and dist > 0.03:
-				b.sleeping = false
-				b.apply_central_force(diff.normalized() * (26.0 * b.mass))
-		elif claw_head_id == "vacuum":
-			var is_light := (b.mass <= 1.05 or str(sp.get("kind", "")) == "junk")
-			if is_light and dist < 0.72 and dist > 0.03:
-				b.sleeping = false
-				b.apply_central_force(diff.normalized() * (24.0 * b.mass))
+		if float(p["drop_h"]) > 0.0 or float(p["drop_vy"]) != 0.0:
+			p["drop_vy"] = float(p["drop_vy"]) + 420.0 * delta
+			p["drop_h"] = float(p["drop_h"]) - float(p["drop_vy"]) * delta
+			if float(p["drop_h"]) <= 0.0:
+				p["drop_h"] = 0.0
+				if absf(float(p["drop_vy"])) > 55.0:
+					p["drop_vy"] = -float(p["drop_vy"]) * 0.28
+				else:
+					p["drop_vy"] = 0.0
+		_sync_prize_node(p)
 
-func spawn_prism_capsule() -> void:
-	var rb := RigidBody3D.new()
-	rb.mass = 0.88
-	rb.continuous_cd = true
-	rb.linear_damp = 0.22
-	rb.angular_damp = 0.45
-	rb.collision_layer = 2
-	rb.collision_mask = 1 | 2 | 4
-	var pm := PhysicsMaterial.new()
-	pm.friction = 0.72
-	pm.bounce = 0.25
-	rb.physics_material_override = pm
-	rb.position = Vector3(randf_range(-0.45, 0.25), 2.45, randf_range(-0.35, 0.35))
-	var spec := {"kind": "prism", "shape_type": "capsule", "rarity": "legendary", "is_prism": true, "mass": 0.88, "friction": 0.72}
-	rb.set_meta("spec", spec)
-	rb.set_meta("mat_kind", "capsule")
+	var spd := float(claw_cfg.get("speed", 2.4)) * (0.45 if fine else 1.0)
+	match state:
+		"IDLE":
+			if parked:
+				gantry_x = lerpf(gantry_x, -0.35, minf(1.0, delta * 5.0))
+				gantry_z = lerpf(gantry_z, -0.65, minf(1.0, delta * 5.0))
+			else:
+				if has_mouse_target:
+					gantry_x = lerpf(gantry_x, clampf(mouse_local_xz.x, -BIN_HALF_X, BIN_HALF_X), minf(1.0, delta * 12.0))
+					gantry_z = lerpf(gantry_z, clampf(mouse_local_xz.y, -BIN_HALF_Z, BIN_HALF_Z), minf(1.0, delta * 12.0))
+				elif move_dir.length_squared() > 0.001:
+					gantry_x = clampf(gantry_x + move_dir.x * spd * delta, -BIN_HALF_X, BIN_HALF_X)
+					gantry_z = clampf(gantry_z + move_dir.y * spd * delta, -BIN_HALF_Z, BIN_HALF_Z)
+			_claw_drop_ratio = lerpf(_claw_drop_ratio, 0.0, minf(1.0, delta * 10.0))
+			_clamp_squeeze = lerpf(_clamp_squeeze, 0.0, minf(1.0, delta * 10.0))
 
-	var col := CollisionShape3D.new()
-	var sh := SphereShape3D.new()
-	sh.radius = 0.24
-	col.shape = sh
-	rb.add_child(col)
+		"DESCENDING":
+			_claw_drop_ratio = minf(1.0, _claw_drop_ratio + delta * 1.95)
+			if _claw_drop_ratio >= 1.0:
+				_enter_closing_state()
 
-	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.24; sm.height = 0.48; sm.radial_segments = 12; sm.rings = 8
-	mi.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#c4623e")
-	mat.emission_enabled = true
-	mat.emission = Color("#c4623e")
-	mat.emission_energy_multiplier = 0.35
-	mat.roughness = 0.95
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	mi.material_override = mat
-	rb.add_child(mi)
+		"CLOSING":
+			_clamp_squeeze = minf(1.0, _state_t / 0.24)
+			if _state_t >= 0.30:
+				state = "RISING"
+				_state_t = 0.0
 
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.22; tm.outer_radius = 0.27; tm.rings = 14; tm.ring_segments = 6
-	ring.mesh = tm
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color("#d9a441")
-	rmat.emission_enabled = true
-	rmat.emission = Color("#d9a441")
-	rmat.emission_energy_multiplier = 0.30
-	rmat.roughness = 0.95
-	rmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	ring.material_override = rmat
-	rb.add_child(ring)
+		"RISING":
+			_claw_drop_ratio = maxf(0.0, _claw_drop_ratio - delta * 1.65)
+			if _claw_drop_ratio <= 0.0:
+				ceiling_thud.emit(0.75)
+				state = "RETURNING"
+				_state_t = 0.0
 
-	boxes_root.add_child(rb)
-	prize_boxes.append(rb)
+		"RETURNING":
+			# Glide smoothly toward the front-right drop lip of the bin (above bench/board edge)
+			var target_x := 0.72
+			var target_z := 0.82
+			gantry_x = move_toward(gantry_x, target_x, delta * 3.1)
+			gantry_z = move_toward(gantry_z, target_z, delta * 3.1)
+			if absf(gantry_x - target_x) < 0.03 and absf(gantry_z - target_z) < 0.03:
+				state = "RELEASING"
+				_state_t = 0.0
+				_clamp_squeeze = 0.0
+				vr2_dropped.emit()
+				_finish_release()
+
+		"RELEASING":
+			_clamp_squeeze = lerpf(_clamp_squeeze, 0.0, minf(1.0, delta * 12.0))
+			if _state_t >= 0.28:
+				state = "IDLE"
+				_state_t = 0.0
+
+	# Sync grabbed prize right inside the brass claw prongs
+	var head_pos := _get_claw_head_screen_pos()
+	var vx := (head_pos.x - _prev_head_x) / maxf(0.001, delta)
+	_prev_head_x = head_pos.x
+	_sway_vel += (-vx * 0.0014 - _sway_angle * 28.0 - _sway_vel * 6.5) * delta
+	_sway_angle = clampf(_sway_angle + _sway_vel * delta, -0.35, 0.35)
+
+	if not grabbed_prize.is_empty():
+		var gnode: Node2D = grabbed_prize.get("node")
+		if gnode != null and is_instance_valid(gnode):
+			gnode.position = head_pos + Vector2(sin(_sway_angle) * 16.0, 26.0)
+			gnode.rotation = _sway_angle * 1.15
+			gnode.z_index = 85
+
+	claw_state = state.to_lower()
+	current_move_ratio = clampf(absf(vx) / 260.0, 0.0, 1.0)
+	current_winch_ratio = 1.0 if (state == "DESCENDING" or state == "RISING") else 0.0
+	_gantry_layer.queue_redraw()
+	_glass_layer.queue_redraw()
+
+func _finish_release() -> void:
+	var got_any := not grabbed_prize.is_empty()
+	if got_any:
+		var sp: Dictionary = grabbed_prize["spec"]
+		var gnode: Node2D = grabbed_prize.get("node")
+		if gnode != null and is_instance_valid(gnode):
+			gnode.queue_free()
+		prizes.erase(grabbed_prize)
+		grabbed_prize = {}
+		_chute_flash_t = 0.35
+		chute_flashed.emit()
+		prize_collected.emit(sp)
+	grab_attempt_finished.emit(got_any)
+
+func _get_rail_t() -> float:
+	var uv := _gantry_to_bin_uv()
+	return lerpf(0.14, 0.86, uv.y)
+
+func _get_carriage_screen_pos() -> Vector2:
+	var uv := _gantry_to_bin_uv()
+	var bin_scr := Stage2D.bin_uv_to_screen(uv)
+	var anchors := Stage2D.rail_anchors(_get_rail_t())
+	var rail_y := anchors[0].y
+	return Vector2(clampf(bin_scr.x, anchors[0].x + 26.0, anchors[1].x - 26.0), rail_y)
+
+func _get_claw_head_screen_pos() -> Vector2:
+	var car := _get_carriage_screen_pos()
+	var bin_scr := Stage2D.bin_uv_to_screen(_gantry_to_bin_uv())
+	var rest_y := car.y + 52.0
+	var drop_y := bin_scr.y - 26.0
+	return Vector2(car.x, lerpf(rest_y, drop_y, _claw_drop_ratio))
+
+func _draw_glass_overlay() -> void:
+	# Subtle glossy acrylic pane sheen over the left bin
+	var poly := PackedVector2Array([
+		Stage2D.BIN_TL + Vector2(-8, -24),
+		Stage2D.BIN_TR + Vector2(8, -24),
+		Stage2D.BIN_BR + Vector2(8, 8),
+		Stage2D.BIN_BL + Vector2(-12, 8),
+	])
+	_glass_layer.draw_colored_polygon(poly, Color(0.95, 0.98, 1.0, 0.06))
+	# Crisp specular glass edge highlight
+	_glass_layer.draw_line(poly[1], poly[2], Color(1.0, 1.0, 1.0, 0.32), 2.0, true)
+	_glass_layer.draw_line(poly[0], poly[1], Color(1.0, 1.0, 1.0, 0.24), 1.5, true)
+
+	# Aiming laser target ring on bin floor when active
+	if not parked and state == "IDLE":
+		var aim_scr := Stage2D.bin_uv_to_screen(_gantry_to_bin_uv())
+		_glass_layer.draw_arc(aim_scr, 22.0, 0.0, TAU, 28, Color(1.0, 0.82, 0.25, 0.85), 2.5, true)
+		_glass_layer.draw_circle(aim_scr, 4.0, Color(1.0, 0.35, 0.22, 0.9))
+
+	if _chute_flash_t > 0.0:
+		var a := _chute_flash_t / 0.35
+		var drop_scr := Stage2D.bin_uv_to_screen(Vector2(0.84, 0.88))
+		_glass_layer.draw_circle(drop_scr, 38.0 * (1.2 - a * 0.4), Color(1.0, 0.92, 0.45, a * 0.55))
+
+func _draw_gantry_and_claw() -> void:
+	var t := _get_rail_t()
+	var anchors := Stage2D.rail_anchors(t)
+	var lp := anchors[0]
+	var rp := anchors[1]
+	var car := _get_carriage_screen_pos()
+	var head := _get_claw_head_screen_pos()
+	var rail_sc := lerpf(0.82, 1.08, t)
+
+	# Overhead horizontal double brass gantry rods spanning left-to-right side rails
+	var shadow_col := Color(0.12, 0.08, 0.04, 0.28)
+	var brass_dark := Color("#7a5a26")
+	var brass_mid := Color("#c69c4b")
+	var brass_hi := Color("#f0d78c")
+
+	# Subtle drop shadow below the bar
+	_gantry_layer.draw_line(lp + Vector2(0, 10), rp + Vector2(0, 10), shadow_col, 7.0 * rail_sc, true)
+	# Upper & lower brass rods
+	for dy in [-6.0, 6.0]:
+		var p1 := lp + Vector2(0, dy * rail_sc)
+		var p2 := rp + Vector2(0, dy * rail_sc)
+		_gantry_layer.draw_line(p1, p2, brass_dark, 6.0 * rail_sc, true)
+		_gantry_layer.draw_line(p1, p2, brass_mid, 3.6 * rail_sc, true)
+		_gantry_layer.draw_line(p1 + Vector2(0, -1.0), p2 + Vector2(0, -1.0), brass_hi, 1.3 * rail_sc, true)
+
+	# Red-and-cream rail end-cap sliders on both side rails
+	for ep in [lp, rp]:
+		var cap_sz := Vector2(28.0, 22.0) * rail_sc
+		var rect := Rect2(ep - cap_sz * 0.5, cap_sz)
+		_gantry_layer.draw_rect(rect, Color("#9e2c26"), true)
+		_gantry_layer.draw_rect(rect, Color("#f2e3c6"), false, 2.0)
+
+	# Dual steel suspension cables from carriage down to claw head
+	var cable_off := 8.0 * rail_sc
+	var swayed_head := head + Vector2(sin(_sway_angle) * 14.0, 0.0)
+	_gantry_layer.draw_line(car + Vector2(-cable_off, 14.0), swayed_head + Vector2(-cable_off * 0.5, -22.0), Color("#3a342c"), 2.2, true)
+	_gantry_layer.draw_line(car + Vector2(cable_off, 14.0), swayed_head + Vector2(cable_off * 0.5, -22.0), Color("#5c5246"), 2.0, true)
+
+	# Museum-grade brass claw head sprite (squeezes inward when grabbing!)
+	if _tex_head != null:
+		var h_sz := _tex_head.get_size() * (0.44 * rail_sc)
+		var squeeze_x := lerpf(1.0, 0.72, _clamp_squeeze)
+		var draw_sz := Vector2(h_sz.x * squeeze_x, h_sz.y * lerpf(1.0, 1.06, _clamp_squeeze))
+		_gantry_layer.draw_set_transform(swayed_head, _sway_angle, Vector2.ONE)
+		_gantry_layer.draw_texture_rect(_tex_head, Rect2(-draw_sz * Vector2(0.5, 0.34), draw_sz), false)
+		_gantry_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# Museum-grade brass carriage box sitting cleanly on the horizontal rods
+	if _tex_carriage != null:
+		var c_sz := _tex_carriage.get_size() * (0.46 * rail_sc)
+		_gantry_layer.draw_texture_rect(_tex_carriage, Rect2(car - c_sz * 0.5, c_sz), false)
+
+static func _ellipse_poly(rx: float, ry: float, segs: int) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in range(segs):
+		var a := float(i) / float(segs) * TAU
+		pts.append(Vector2(cos(a) * rx, sin(a) * ry))
+	return pts
