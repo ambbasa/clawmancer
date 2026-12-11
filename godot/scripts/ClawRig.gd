@@ -66,6 +66,8 @@ var drop_shadow_disc: MeshInstance3D
 var chute_led: MeshInstance3D
 var chute_led_mat: StandardMaterial3D
 var _chute_led_timer := 0.0
+var _chute_cover_body: StaticBody3D = null
+var _chute_cover_timer := 0.0
 var cabinet_visual: Node3D
 var boxes_root: Node3D
 
@@ -141,9 +143,12 @@ func _build_cabinet() -> void:
 	var led_mat := _make_std_mat(Color("#fff4cc"), 0.2, 0.0, 1.0, Color("#ffe39f"))
 	var tick_mat := _make_std_mat(Color("#d8d0e8"), 0.35, 0.6)
 
-	# Floor (leaving open drop holes at BOTH front-right unit chute AND front-left pusher chute!)
+	# Floor (Option A: Single unified front-right chute; front-left+center is a wide 1.64m open bin!)
 	_add_static_box(cabinet_visual, Vector3(BIN_W, 0.16, 1.40), Vector3(0.0, 0.08, -0.40), floor_mat)
-	_add_static_box(cabinet_visual, Vector3(0.84, 0.16, 0.80), Vector3(0.0, 0.08, 0.70), floor_mat)
+	_add_static_box(cabinet_visual, Vector3(1.64, 0.16, 0.80), Vector3(-0.405, 0.08, 0.70), floor_mat)
+	# Temporary settling cover over the front-right chute during initial spawn/reroll (prevents free bounce-outs!)
+	_chute_cover_body = _add_static_box(cabinet_visual, Vector3(0.82, 0.14, 0.80), Vector3(0.82, 0.09, 0.70), floor_mat, 1, false, false)
+	_chute_cover_body.collision_layer = 0
 
 	# @papercraft Architectural Materials (dead-matte fibrous cardstock, zero plastic/tape!)
 	var _leak := Color("#7a7066")
@@ -159,6 +164,7 @@ func _build_cabinet() -> void:
 	var bat_tex := PapercraftStructures.get_pc_tex("claw_battlement_top.png")
 	var bat_mat := StandardMaterial3D.new()
 	bat_mat.albedo_texture = bat_tex
+	bat_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	bat_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	bat_mat.alpha_scissor_threshold = 0.5
 	bat_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -367,20 +373,7 @@ func _build_cabinet() -> void:
 	chute_area.body_entered.connect(_on_chute_body_entered)
 	cabinet_visual.add_child(chute_area)
 
-	# Front-Left Chute (Non-Unit / Pusher Feed Chute -> drops directly into PusherRig below!)
-	var l_chute_mat := _make_std_mat(Color("#c98a32"), 0.42, 0.05, 0.56)
-	var l_edge_mat := _make_std_mat(Color("#f7c95c"), 0.25, 0.1, 0.88, Color("#c98a22"))
-	_add_static_box(cabinet_visual, Vector3(0.07, 1.02, 0.84), Vector3(-0.40, 0.67, 0.68), l_chute_mat, 1, true, false)
-	_add_static_box(cabinet_visual, Vector3(0.84, 1.02, 0.07), Vector3(-0.82, 0.67, 0.28), l_chute_mat, 1, true, false)
-	var le1 := MeshInstance3D.new()
-	var le1m := BoxMesh.new(); le1m.size = Vector3(0.08, 0.03, 0.85)
-	le1.mesh = le1m; le1.material_override = l_edge_mat; le1.position = Vector3(-0.40, 1.19, 0.68)
-	cabinet_visual.add_child(le1)
-	var le2 := MeshInstance3D.new()
-	var le2m := BoxMesh.new(); le2m.size = Vector3(0.85, 0.03, 0.08)
-	le2.mesh = le2m; le2.material_override = l_edge_mat; le2.position = Vector3(-0.82, 1.19, 0.28)
-	cabinet_visual.add_child(le2)
-	# Elevated Downhill @papercraft Slide Ramp pouring straight from ClawRig -> PusherRig shelf below!
+	# Exterior Downhill @papercraft Slide Ramp visually feeding auto-routed coins/orbs from the unified chute -> PusherRig shelf below!
 	var lramp := MeshInstance3D.new()
 	lramp.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.72, 0.08, 1.06))
 	lramp.material_override = ramp_card_mat
@@ -408,16 +401,7 @@ func _build_cabinet() -> void:
 	larch.position = Vector3(-0.82, 0.34, BIN_D * 0.5 + 0.02)
 	cabinet_visual.add_child(larch)
 
-	var left_chute_area := Area3D.new()
-	left_chute_area.position = Vector3(-0.82, -0.30, 0.70)
-	left_chute_area.collision_layer = 0
-	left_chute_area.collision_mask = 2
-	var lcshape := CollisionShape3D.new()
-	var lcbox := BoxShape3D.new(); lcbox.size = Vector3(0.76, 0.80, 0.76)
-	lcshape.shape = lcbox
-	left_chute_area.add_child(lcshape)
-	left_chute_area.body_entered.connect(_on_left_chute_body_entered)
-	cabinet_visual.add_child(left_chute_area)
+
 
 	# Gantry Bar, Trolley Carriage, Cable & Optional Laser
 	gantry_bar = MeshInstance3D.new()
@@ -810,6 +794,9 @@ func populate_bin(specs: Array[Dictionary], is_reroll: bool = false) -> void:
 			b.queue_free()
 	prize_boxes.clear()
 
+	if _chute_cover_body != null:
+		_chute_cover_body.collision_layer = 1
+		_chute_cover_timer = 1.25
 	for idx in range(specs.size()):
 		spawn_prize_box(specs[idx], idx, is_reroll)
 
@@ -858,11 +845,11 @@ func spawn_prize_box(sp: Dictionary, idx: int, high_drop: bool = false) -> void:
 		mat_kind = "box"
 		_build_box_prize(rb, sp)
 
-	# Dense 3-layer piled spawn positions inside compact bin (avoiding front-right chute!)
-	var rx := randf_range(-0.92, 0.82)
-	var rz := randf_range(-0.78, 0.72)
-	if rx > 0.16 and rz > 0.06:
-		rx = randf_range(-0.92, 0.14)
+	# Dense 3-layer piled spawn positions inside wide bin (strictly avoiding front-right chute!)
+	var rx := randf_range(-0.94, 0.84)
+	var rz := randf_range(-0.82, 0.58)
+	if rx > 0.10 and rz > 0.00:
+		rz = randf_range(-0.82, -0.06)
 	var lgroup := int(sp.get("layer_group", idx / 7))
 	var ry := (1.85 + float(lgroup) * 0.45 + randf() * 0.15) if high_drop else (0.38 + float(lgroup) * 0.42 + float(idx % 5) * 0.07 + randf() * 0.06)
 	rb.position = Vector3(rx, ry, rz)
@@ -1218,7 +1205,11 @@ func _on_chute_body_entered(body: Node3D) -> void:
 		_drop_collect_count += 1
 		_chute_led_timer = 0.50
 		chute_flashed.emit()
-		prize_collected.emit(spec)
+		var k := String(spec.get("kind", ""))
+		if k == "unit" or k == "prism":
+			prize_collected.emit(spec)
+		else:
+			pusher_feed_dropped.emit(spec)
 
 func _on_left_chute_body_entered(body: Node3D) -> void:
 	if body is RigidBody3D and body.has_meta("spec"):
@@ -1251,10 +1242,8 @@ func _pick_target_chute_for_held_prize() -> Vector3:
 	if best_spec.is_empty():
 		return CHUTE_POS
 	var k := String(best_spec.get("kind", ""))
-	# Units & Prisms go to Right Chute (BattleBoard); everything else goes to Front-Left Chute (PusherRig)!
-	if k == "unit" or k == "prism":
-		return CHUTE_POS
-	return CHUTE_POS_LEFT
+	# Unified single front-right chute auto-routes units -> BattleBoard and coins/orbs -> PusherRig!
+	return CHUTE_POS
 
 func _apply_cable_pendulum(delta: float) -> float:
 	if not claw_hub:
@@ -1315,6 +1304,10 @@ func _step_prize_effects(delta: float) -> void:
 				vis.scale = Vector3.ONE
 
 func _physics_process(delta: float) -> void:
+	if _chute_cover_timer > 0.0:
+		_chute_cover_timer = maxf(0.0, _chute_cover_timer - delta)
+		if _chute_cover_timer <= 0.0 and _chute_cover_body != null:
+			_chute_cover_body.collision_layer = 0
 	_last_cable_dist = _apply_cable_pendulum(delta)
 	_sync_cable_and_laser_visuals()
 

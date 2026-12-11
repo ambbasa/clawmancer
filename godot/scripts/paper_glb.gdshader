@@ -1,12 +1,12 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled;
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec4 tint_color : source_color = vec4(1.0);
 // Neutral warm-grey studio paper shadow leak (#7a7066 — zero yellow/orange cast)
 uniform vec3 leak_color : source_color = vec3(0.478, 0.439, 0.400);
 uniform float wrap_amount : hint_range(0.0, 0.6) = 0.36;
-uniform float fibre_strength : hint_range(0.0, 0.25) = 0.040;
+uniform float fibre_strength : hint_range(0.0, 0.25) = 0.018;
 uniform float rim_strength : hint_range(0.0, 1.0) = 0.10;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 
@@ -28,12 +28,11 @@ float vnoise(vec2 p) {
 }
 
 float paper_field(vec2 uv) {
-	vec2 q = uv * 34.0;
-	float w = (vnoise(q * 0.20) - 0.5) * 0.9;
+	vec2 q = uv * 18.0;
+	float w = (vnoise(q * 0.25) - 0.5) * 0.6;
 	float f1 = vnoise(q + vec2(w, -w));
-	float f2 = vnoise(q * 2.5 + vec2(-w * 0.6, w * 0.8));
-	float cloud = vnoise(uv * 7.0);
-	return f1 * 0.45 + f2 * 0.30 + cloud * 0.25;
+	float cloud = vnoise(uv * 6.0);
+	return f1 * 0.55 + cloud * 0.45;
 }
 
 void fragment() {

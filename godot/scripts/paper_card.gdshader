@@ -1,14 +1,14 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled;
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform vec4 uv_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform vec4 tint_color : source_color = vec4(1.0);
 // Neutral warm-grey studio paper shadow leak (#7a7066 — zero yellow/orange cast)
 uniform vec3 leak_color : source_color = vec3(0.478, 0.439, 0.400);
 uniform float wrap_amount : hint_range(0.0, 0.6) = 0.28;
 uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.45;
-uniform float fibre_strength : hint_range(0.0, 0.25) = 0.042;
+uniform float fibre_strength : hint_range(0.0, 0.25) = 0.020;
 uniform float cut_edge_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 back_glow : source_color = vec3(0.0);

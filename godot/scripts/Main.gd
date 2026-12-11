@@ -139,7 +139,8 @@ func _setup_world() -> void:
 	sub_vp = SubViewport.new()
 	sub_vp.own_world_3d = true
 	sub_vp.handle_input_locally = false
-	sub_vp.msaa_3d = Viewport.MSAA_2X if OS.has_feature("web") else Viewport.MSAA_4X
+	var is_mobile_web := OS.has_feature("web") and DisplayServer.is_touchscreen_available()
+	sub_vp.msaa_3d = Viewport.MSAA_2X if is_mobile_web else Viewport.MSAA_4X
 	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	vp_container.add_child(sub_vp)
 
@@ -435,7 +436,8 @@ func _apply_feel_mode(enabled: bool, show_toast: bool = true) -> void:
 	if vp_container != null:
 		vp_container.material = _ts_mat
 	if sub_vp != null:
-		if OS.has_feature("web"):
+		var is_mobile_web := OS.has_feature("web") and DisplayServer.is_touchscreen_available()
+		if is_mobile_web:
 			sub_vp.msaa_3d = Viewport.MSAA_DISABLED if reduce_motion else Viewport.MSAA_2X
 		else:
 			sub_vp.msaa_3d = Viewport.MSAA_2X if reduce_motion else Viewport.MSAA_4X
