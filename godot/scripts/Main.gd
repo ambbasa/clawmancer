@@ -1,9 +1,15 @@
-extends Node2D
+extends Node3D
 
 const BIN_CX := -1.48
 
-var stage_bg: Sprite2D
-var camera: Camera2D
+var vp_container: SubViewportContainer
+var sub_vp: SubViewport
+var _ts_mat: ShaderMaterial = null
+var _env: Environment = null
+var _key_light: DirectionalLight3D = null
+var _fill_light: DirectionalLight3D = null
+var _table_mat: ShaderMaterial = null
+var camera: Camera3D
 var claw_rig: ClawRig
 var battle_board: BattleBoard
 var audio: AudioSynth
@@ -50,11 +56,11 @@ var next_uid := 1
 var cam_mode := "front" # front (정면), free (자유), auto (집중)
 var cam_side_view := false
 var cam_yaw := 0.0
-var cam_pitch := 0.64
-var cam_dist := 22.0
-var cam_target_x := 4.85
-var cam_target_y := 0.55
-var cam_target_z := -0.55
+var cam_pitch := 0.72
+var cam_dist := 16.2
+var cam_target_x := 4.10
+var cam_target_y := 0.45
+var cam_target_z := -0.20
 var battle_zoom_offset := 0.0
 var battle_pan := Vector2.ZERO
 var _dps_refresh_t := 0.0
@@ -95,7 +101,7 @@ var _hit_stop_id := 0
 var _hit_stop_active := false
 
 # 3D Falling Paper Leaves (3d-falling-leaves skill: instanced coupled tumble & sideways drift)
-var _stage_mood_tint: Color = Color.WHITE
+var diorama: WorkshopDiorama
 var current_chapter: int = 1
 
 func _ready() -> void:
@@ -105,27 +111,96 @@ func _ready() -> void:
 	_start_new_run(true)
 
 func _setup_world() -> void:
-	stage_bg = Sprite2D.new()
-	var bg_tex := load("res://assets/stage_2d/stage_ch1_cabinet.png") as Texture2D
-	if bg_tex != null:
-		stage_bg.texture = bg_tex
-		var ts := bg_tex.get_size()
-		stage_bg.scale = Vector2(Stage2D.VIEW_W / maxf(1.0, ts.x), Stage2D.VIEW_H / maxf(1.0, ts.y))
-	stage_bg.centered = false
-	stage_bg.position = Vector2.ZERO
-	stage_bg.z_index = 0
-	add_child(stage_bg)
+	var bg_layer := CanvasLayer.new()
+	bg_layer.layer = 0
+	add_child(bg_layer)
 
-	camera = Camera2D.new()
-	camera.position = Vector2(Stage2D.VIEW_W * 0.5, Stage2D.VIEW_H * 0.5)
-	camera.enabled = true
-	add_child(camera)
+	vp_container = SubViewportContainer.new()
+	vp_container.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vp_container.stretch = true
+	vp_container.stretch_shrink = 1
+	vp_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ts_sh := load("res://scripts/tilt_shift.gdshader") as Shader
+	if ts_sh != null:
+		_ts_mat = ShaderMaterial.new()
+		_ts_mat.shader = ts_sh
+		vp_container.material = _ts_mat
+	bg_layer.add_child(vp_container)
+
+	sub_vp = SubViewport.new()
+	sub_vp.own_world_3d = true
+	sub_vp.handle_input_locally = false
+	sub_vp.msaa_3d = Viewport.MSAA_4X
+	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	vp_container.add_child(sub_vp)
+
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color("#d8d3c8")
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("#f4f2ee")
+	e.ambient_light_energy = 0.22
+	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	e.tonemap_exposure = 0.78
+	e.fog_enabled = false
+	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	e.fog_light_color = Color("#d8d3c8")
+	e.fog_density = 0.0020
+	env.environment = e
+	_env = e
+	sub_vp.add_child(env)
+
+	# Clean neutral soft studio daylight key (#fffcf8) throwing soft warm-grey paper shadows
+	var key_light := DirectionalLight3D.new()
+	key_light.light_color = Color("#fffcf8")
+	key_light.light_energy = 0.56
+	key_light.shadow_enabled = true
+	key_light.light_angular_distance = 2.0
+	key_light.shadow_blur = 2.0
+	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	key_light.directional_shadow_max_distance = 26.0
+	key_light.directional_shadow_blend_splits = false
+	_key_light = key_light
+	sub_vp.add_child(key_light)
+	key_light.look_at_from_position(Vector3(-7.0, 10.5, 9.0), Vector3(4.2, 0.0, 0.0))
+
+	# Subtle cool-neutral fill (#eef2f8) for crisp paper folds with zero yellow cast
+	var fill_light := DirectionalLight3D.new()
+	fill_light.light_color = Color("#eef2f8")
+	fill_light.light_energy = 0.20
+	fill_light.shadow_enabled = false
+	_fill_light = fill_light
+	sub_vp.add_child(fill_light)
+	fill_light.look_at_from_position(Vector3(10.5, 6.0, 11.5), Vector3(4.2, 0.0, 0.0))
+
+	# Matte printed cobblestone courtyard floor (neutral tint, zero glare)
+	var table := MeshInstance3D.new()
+	var tm := PlaneMesh.new()
+	tm.size = Vector2(84.0, 64.0)
+	table.mesh = tm
+	var studio_mat := StandardMaterial3D.new()
+	studio_mat.albedo_color = Color("#e5dbc8")
+	studio_mat.roughness = 0.92
+	table.material_override = studio_mat
+	_table_mat = null
+	table.position = Vector3(3.8, 0.0, 0.0)
+	sub_vp.add_child(table)
+
+	diorama = WorkshopDiorama.new()
+	sub_vp.add_child(diorama)
+
+	camera = Camera3D.new()
+	camera.fov = 26.0
+	sub_vp.add_child(camera)
 
 func _setup_nodes() -> void:
 	audio = AudioSynth.new()
 	add_child(audio)
 
 	claw_rig = ClawRig.new()
+	claw_rig.position = Vector3(BIN_CX, 0, 0)
 	claw_rig.prize_collected.connect(_on_prize_collected)
 	claw_rig.grab_attempt_finished.connect(_on_grab_finished)
 	claw_rig.caption_requested.connect(func(m): hud.show_caption(m))
@@ -134,7 +209,7 @@ func _setup_nodes() -> void:
 	claw_rig.ceiling_thud.connect(func(intensity): audio.sfx_ceiling_thud(intensity); _add_trauma(0.18 * intensity))
 	claw_rig.prize_impacted.connect(func(mk, st): audio.sfx_impact(mk, st))
 	claw_rig.chute_flashed.connect(func(): _add_trauma(0.14); audio.sfx_pop())
-	add_child(claw_rig)
+	sub_vp.add_child(claw_rig)
 
 	battle_board = BattleBoard.new()
 	battle_board.shop_damaged.connect(_on_shop_damaged)
@@ -143,7 +218,7 @@ func _setup_nodes() -> void:
 	battle_board.wave_cleared.connect(_on_wave_cleared)
 	battle_board.caption_requested.connect(func(m): hud.show_caption(m))
 	battle_board.feedback_requested.connect(_on_battle_feedback)
-	add_child(battle_board)
+	sub_vp.add_child(battle_board)
 
 	hud = HUD.new()
 	hud.layer = 1
@@ -255,7 +330,8 @@ func _start_new_run(show_title_after: bool = false) -> void:
 	battle_board.board_units.append(starter)
 	battle_board.rebuild_unit_meshes()
 	_apply_wave_mood(wave)
-	pass
+	if diorama != null:
+		diorama.trigger_popup_choreography()
 	if show_title_after:
 		_start_claw_phase(false)
 		is_paused = true
@@ -329,8 +405,15 @@ func _apply_saved_settings() -> void:
 
 func _apply_feel_mode(enabled: bool, show_toast: bool = true) -> void:
 	reduce_motion = enabled
+	if _ts_mat != null:
+		_ts_mat.set_shader_parameter("max_blur_px", 5.5 if enabled else 9.0)
+		_ts_mat.set_shader_parameter("grain_strength", 0.0 if enabled else 0.006)
 	shake_strength = 0.25 if reduce_motion else 0.85
 	battle_board.reduce_flash = reduce_motion
+	if vp_container != null:
+		vp_container.material = _ts_mat
+	if sub_vp != null:
+		sub_vp.msaa_3d = Viewport.MSAA_2X if reduce_motion else Viewport.MSAA_4X
 	hud.btn_feel.text = "연출:약" if reduce_motion else "연출:강"
 	if meta != null:
 		meta.set_setting("reduce_motion", reduce_motion)
@@ -408,7 +491,8 @@ func _build_bin_specs() -> Array[Dictionary]:
 
 func _cycle_chapter_theme() -> void:
 	current_chapter = (current_chapter % 4) + 1
-	pass
+	if diorama != null:
+		diorama.set_chapter(current_chapter, true)
 	if hud != null:
 		hud.update_chapter_label(current_chapter)
 		var names := ["", "1막: 하늘 종이 공방", "2막: 파쇄단 물류장 & 제련소", "3막: 잉크 운하 & 고서 인쇄소", "4막: 문구 제국 중앙 검수실"]
@@ -417,11 +501,27 @@ func _cycle_chapter_theme() -> void:
 	if audio != null:
 		audio.sfx_pop()
 
-func _apply_wave_mood(_wave_num: int) -> void:
-	var tints: Array[Color] = [Color.WHITE, Color(0.93, 0.97, 1.0, 1.0), Color(1.0, 0.94, 0.86, 1.0)]
-	var tint := tints[clampi(current_chapter - 1, 0, tints.size() - 1)]
-	if stage_bg != null:
-		stage_bg.modulate = tint
+func _apply_wave_mood(wave_num: int) -> void:
+	var preset := PaperMotion.get_mood_for_chapter(current_chapter, wave_num)
+	if _env != null:
+		_env.background_color = preset.get("bg", Color("#d8c8a8"))
+		_env.ambient_light_color = preset.get("ambient", Color("#f2e4c8"))
+		_env.fog_light_color = preset.get("bg", Color("#d8c8a8"))
+	if _key_light != null:
+		_key_light.light_color = preset.get("key", Color("#ffe2b8"))
+	if _fill_light != null:
+		_fill_light.light_color = preset.get("fill", Color("#f5dcba"))
+	if _table_mat != null:
+		var lk: Color = preset["leak"]
+		_table_mat.set_shader_parameter("leak_color", Vector3(lk.r, lk.g, lk.b))
+		var ft: Color = preset.get("floor_tint", Color(0.96, 0.95, 0.90, 1.0))
+		_table_mat.set_shader_parameter("tint_color", ft)
+	if _ts_mat != null:
+		_ts_mat.set_shader_parameter("shadow_lift", preset["shadow_lift"])
+	if diorama != null:
+		diorama.apply_mood(preset)
+	if battle_board != null:
+		battle_board.apply_mood(preset)
 
 func _start_claw_phase(save_now: bool = true) -> void:
 	phase = "claw"
@@ -548,7 +648,7 @@ func _on_grab_finished(collected_any: bool) -> void:
 	_refresh_hud()
 
 func _deploy_or_bench_from_chute(u: Dictionary, rarity: String) -> void:
-	var chute_xz := Vector2(BIN_CX + ClawRig.BIN_HALF_X * 2.0 * 0.5 + 0.05, 0.70)
+	var chute_xz := Vector2(BIN_CX + ClawRig.BIN_W * 0.5 + 0.05, 0.70)
 	var max_board := 10 if relics.has("shelf") else 8
 	if battle_board.board_units.size() < max_board:
 		var spot := battle_board.pick_random_open_spot()
@@ -596,7 +696,7 @@ func _finish_claw_phase() -> void:
 	phase = "deploy"
 	Engine.physics_ticks_per_second = 60
 	battle_pan = Vector2.ZERO
-	pass
+	PapercraftActor.preload_units_from_dicts(bench, battle_board.board_units)
 	battle_board.preview_wave(wave)
 	audio.sfx_pop()
 	hud.show_caption("[배치] 11m 대형 커팅매트 배치! 우측 진입 화살표를 보고 진형을 짜세요!")
@@ -619,7 +719,7 @@ func _start_battle_phase() -> void:
 		return
 	phase = "battle"
 	Engine.physics_ticks_per_second = 60
-	pass
+	PapercraftActor.preload_units_from_dicts(bench, battle_board.board_units)
 	selected_bench_uid = -1; selected_junk_idx = -1; dragging_unit_uid = -1; battle_board.set_drop_preview(false)
 	battle_board.highlight_tiles(false)
 	var m_bon := meta.get_rune_bonuses() if meta != null else {"dps_mult": 1.0, "hp_mult": 1.0, "aspd_mult": 1.0, "reward_mult": 1.0}
@@ -1292,18 +1392,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				_cam_pan_left = false
-				# Physical glowing red arcade buttons on the bottom-right walnut deck
-				if event.position.distance_to(Stage2D.BTN_DROP_POS) <= 34.0:
-					if in_claw and tilt_lock_timer <= 0.0 and not overtime_active:
-						if claw_rig.request_drop_or_brake():
-							audio.sfx_joystick_click()
-					return
-				if event.position.distance_to(Stage2D.BTN_START_POS) <= 34.0:
-					if in_claw:
-						_finish_claw_phase()
-					elif phase == "deploy":
-						_start_battle_phase()
-					return
 				if in_claw:
 					var m_hit := _raycast_claw_bin_plane(event.position)
 					if bool(m_hit["inside"]) and tilt_lock_timer <= 0.0 and not overtime_active:
@@ -1447,16 +1535,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			battle_board.set_drop_preview(bool(mpos["hit"]), mpos["pos_xz"])
 
 func _raycast_claw_bin_plane(screen_pos: Vector2) -> Dictionary:
-	var inside := Stage2D.is_in_bin_screen(screen_pos, 16.0)
-	var uv := Stage2D.screen_to_bin_uv(screen_pos)
-	var lx := lerpf(-ClawRig.BIN_HALF_X, ClawRig.BIN_HALF_X, uv.x)
-	var lz := lerpf(-ClawRig.BIN_HALF_Z, ClawRig.BIN_HALF_Z, uv.y)
+	var vp_pos := screen_pos
+	var from := camera.project_ray_origin(vp_pos)
+	var dir := camera.project_ray_normal(vp_pos)
+	if absf(dir.y) < 0.001:
+		return {"inside": false, "local_xz": Vector2.ZERO}
+	var plane_y := 0.85
+	var t := (plane_y - from.y) / dir.y
+	if t <= 0.0:
+		return {"inside": false, "local_xz": Vector2.ZERO}
+	var hit := from + dir * t
+	var lx := hit.x - BIN_CX
+	var lz := hit.z
+	var inside := absf(lx) <= (ClawRig.BIN_W * 0.5 + 0.12) and absf(lz) <= (ClawRig.BIN_D * 0.5 + 0.12)
 	return {"inside": inside, "local_xz": Vector2(lx, lz)}
 
 func _raycast_cutting_mat(screen_pos: Vector2) -> Dictionary:
-	var inside := Stage2D.is_in_board_screen(screen_pos, 22.0)
-	var xz := Stage2D.screen_to_board(screen_pos)
-	return {"hit": inside, "pos_xz": xz}
+	var from := camera.project_ray_origin(screen_pos)
+	var dir := camera.project_ray_normal(screen_pos)
+	if absf(dir.y) < 0.001:
+		return {"hit": false, "pos_xz": Vector2.ZERO}
+	var t := (0.27 - from.y) / dir.y
+	if t <= 0.0:
+		return {"hit": false, "pos_xz": Vector2.ZERO}
+	var hp := from + dir * t
+	var inside := hp.x >= (BattleBoard.ARENA_MIN_X - 0.35) and hp.x <= (BattleBoard.ARENA_MAX_X + 0.35) and hp.z >= (BattleBoard.ARENA_MIN_Z - 0.25) and hp.z <= (BattleBoard.ARENA_MAX_Z + 0.25)
+	return {"hit": inside, "pos_xz": Vector2(hp.x, hp.z)}
 
 func _try_raycast_deploy(screen_pos: Vector2) -> bool:
 	var mhit := _raycast_cutting_mat(screen_pos)
@@ -1581,7 +1685,14 @@ func _physics_process(delta: float) -> void:
 
 		var move_dir := Vector2.ZERO
 		if tilt_lock_timer <= 0.0 and not overtime_active and raw_dir != Vector2.ZERO:
-			move_dir = raw_dir.normalized() * minf(1.0, raw_dir.length())
+			var cam_right := camera.global_basis.x
+			cam_right.y = 0.0
+			cam_right = cam_right.normalized()
+			var cam_back := camera.global_basis.z
+			cam_back.y = 0.0
+			cam_back = cam_back.normalized()
+			var world_v := cam_right * raw_x + cam_back * raw_z
+			move_dir = Vector2(world_v.x, world_v.z).normalized() * minf(1.0, raw_dir.length())
 
 		var fine := mods.has("fine_gear") and Input.is_action_pressed("claw_fine")
 		var aim_screen := _claw_touch_pos if _claw_press_active else get_viewport().get_mouse_position()
@@ -1613,27 +1724,118 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	battle_board.step_visuals(delta)
+	if diorama != null:
+		pass
+
 	var in_claw := (phase == "claw" or phase == "emergency_claw")
-	if claw_rig != null:
-		claw_rig.set_parked(not in_claw)
+	# Keyboard camera pan & orbit (Arrow keys & Q/E always; WASD also pans when not in claw phase)
+	var k_pan := Vector2.ZERO
+	if Input.is_key_pressed(KEY_LEFT) or (not in_claw and Input.is_key_pressed(KEY_A)):
+		k_pan.x -= 1.0
+	if Input.is_key_pressed(KEY_RIGHT) or (not in_claw and Input.is_key_pressed(KEY_D)):
+		k_pan.x += 1.0
+	if Input.is_key_pressed(KEY_UP) or (not in_claw and Input.is_key_pressed(KEY_W)):
+		k_pan.y -= 1.0
+	if Input.is_key_pressed(KEY_DOWN) or (not in_claw and Input.is_key_pressed(KEY_S)):
+		k_pan.y += 1.0
+	var k_rot := 0.0
+	if Input.is_key_pressed(KEY_Q):
+		k_rot -= 1.0
+	if Input.is_key_pressed(KEY_E):
+		k_rot += 1.0
+	if k_pan != Vector2.ZERO or k_rot != 0.0:
+		_enter_free_cam()
+		var real_dt_k := delta / maxf(Engine.time_scale, 0.0001)
+		cam_yaw += k_rot * 1.45 * real_dt_k
+		var fwd := Vector2(-sin(cam_yaw), -cos(cam_yaw))
+		var rgt := Vector2(cos(cam_yaw), -sin(cam_yaw))
+		var mv := (rgt * k_pan.x - fwd * k_pan.y) * (9.5 * real_dt_k)
+		cam_target_x = clampf(cam_target_x + mv.x, -14.0, 22.0)
+		cam_target_z = clampf(cam_target_z + mv.y, -14.0, 14.0)
+
+	var vp_size := get_viewport().get_visible_rect().size
+	var mpos := get_viewport().get_mouse_position()
+	var nx := clampf((mpos.x / maxf(1.0, vp_size.x)) * 2.0 - 1.0, -1.0, 1.0)
+	var ny := clampf((mpos.y / maxf(1.0, vp_size.y)) * 2.0 - 1.0, -1.0, 1.0)
+	if cam_mode == "free":
+		cam_parallax_yaw = lerpf(cam_parallax_yaw, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+		cam_parallax_pitch = lerpf(cam_parallax_pitch, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+	else:
+		var p_yaw_deg := 1.6 if cam_mode == "front" else 7.0
+		var p_pitch_deg := 0.8 if cam_mode == "front" else 3.2
+		cam_parallax_yaw = lerpf(cam_parallax_yaw, -nx * deg_to_rad(p_yaw_deg), clampf(8.0 * delta, 0.0, 1.0))
+		cam_parallax_pitch = lerpf(cam_parallax_pitch, ny * deg_to_rad(p_pitch_deg), clampf(8.0 * delta, 0.0, 1.0))
+
+	if cam_mode != "free":
+		var want_x := 3.45
+		var want_y := 0.72
+		var want_z := -0.25
+		var want_dist := 20.5
+		if cam_mode == "quarter":
+			if in_claw and cam_side_view:
+				want_x = BIN_CX; want_y = 1.38; want_z = 0.0; want_dist = 9.8
+				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
+			else:
+				want_x = 4.65 + battle_pan.x * 0.5; want_y = 0.50; want_z = -0.55 + battle_pan.y * 0.5
+				want_dist = clampf(22.8 + battle_zoom_offset, 7.0, 38.0)
+				cam_yaw = lerpf(cam_yaw, 0.24, clampf(7.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.70, clampf(7.0 * delta, 0.0, 1.0))
+		elif cam_mode == "front":
+			if in_claw and cam_side_view:
+				want_x = BIN_CX; want_y = 1.38; want_z = 0.0; want_dist = 9.8
+				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
+			else:
+				want_x = 4.10 + battle_pan.x * 0.5; want_y = 0.45; want_z = -0.20 + battle_pan.y * 0.5
+				want_dist = clampf(16.2 + battle_zoom_offset, 6.5, 32.0)
+				cam_yaw = lerpf(cam_yaw, 0.0, clampf(7.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.72, clampf(7.0 * delta, 0.0, 1.0))
+		elif in_claw:
+			want_x = BIN_CX; want_y = 1.42; want_z = 0.0; want_dist = 9.6
+			var target_yaw := -PI * 0.5 if cam_side_view else 0.28
+			var target_pitch := 0.26 if cam_side_view else 0.44
+			cam_yaw = lerpf(cam_yaw, target_yaw, clampf(14.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, target_pitch, clampf(12.0 * delta, 0.0, 1.0))
+		else:
+			want_x = 5.25 + battle_pan.x; want_y = 0.55; want_z = battle_pan.y
+			want_dist = clampf(21.2 + battle_zoom_offset, 7.0, 36.0)
+			cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.78, clampf(6.0 * delta, 0.0, 1.0))
+
+		cam_target_x = lerpf(cam_target_x, want_x, clampf(7.5 * delta, 0.0, 1.0))
+		cam_target_y = lerpf(cam_target_y, want_y, clampf(7.5 * delta, 0.0, 1.0))
+		cam_target_z = lerpf(cam_target_z, want_z, clampf(7.5 * delta, 0.0, 1.0))
+		cam_dist = lerpf(cam_dist, want_dist, clampf(7.5 * delta, 0.0, 1.0))
 
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
-	var shake_off := Vector2.ZERO
+	var shake_off := Vector3.ZERO
+	var shake_roll := 0.0
 	if cam_trauma > 0.0:
-		cam_trauma = maxf(0.0, cam_trauma - 1.45 * real_dt)
+		cam_trauma = maxf(0.0, cam_trauma - 1.35 * real_dt)
 		var sh := cam_trauma * cam_trauma * shake_strength
-		cam_shake_t += real_dt * 34.0
-		shake_off = Vector2(
-			14.0 * sh * (0.6 * sin(cam_shake_t * 1.7) + 0.4 * sin(cam_shake_t * 2.9)),
-			10.0 * sh * (0.6 * sin(cam_shake_t * 2.3) + 0.4 * sin(cam_shake_t * 3.7))
+		cam_shake_t += real_dt * 32.0
+		shake_off = Vector3(
+			0.34 * sh * (0.6 * sin(cam_shake_t * 1.7) + 0.4 * sin(cam_shake_t * 2.9)),
+			0.26 * sh * (0.6 * sin(cam_shake_t * 2.3) + 0.4 * sin(cam_shake_t * 3.7)),
+			0.0
 		)
+		if not reduce_motion:
+			shake_roll = 0.045 * sh * sin(cam_shake_t * 1.1)
 	if cam_zoom_punch > 0.0:
 		cam_zoom_punch = maxf(0.0, cam_zoom_punch - 3.2 * real_dt)
 
-	if camera != null:
-		camera.position = Vector2(Stage2D.VIEW_W * 0.5, Stage2D.VIEW_H * 0.5) + shake_off
-		var z := 1.0 + cam_zoom_punch * 0.015
-		camera.zoom = Vector2(z, z)
+	var eff_dist := maxf(3.8, cam_dist - cam_zoom_punch)
+	var eff_yaw := cam_yaw + cam_parallax_yaw
+	var eff_pitch := clampf(cam_pitch + cam_parallax_pitch, 0.12, 1.25)
+	camera.position = Vector3(
+		cam_target_x + sin(eff_yaw) * cos(eff_pitch) * eff_dist,
+		cam_target_y + sin(eff_pitch) * eff_dist,
+		cam_target_z + cos(eff_yaw) * cos(eff_pitch) * eff_dist
+	) + shake_off
+	camera.look_at(Vector3(cam_target_x, cam_target_y, cam_target_z) + shake_off * 0.35)
+	if shake_roll != 0.0:
+		camera.rotate_object_local(Vector3.FORWARD, shake_roll)
 
 func _refresh_hud() -> void:
 	var ups: Array[String] = []
@@ -1652,9 +1854,11 @@ func _refresh_hud() -> void:
 	})
 
 func _get_inspected_screen_pos() -> Vector2:
+	var vp_sz := get_viewport().get_visible_rect().size
 	var iu := _find_unit_by_uid(inspected_uid)
-	if iu.is_empty():
-		return Vector2(Stage2D.VIEW_W * 0.5, Stage2D.VIEW_H * 0.45)
+	if iu.is_empty() or camera == null:
+		return Vector2(vp_sz.x * 0.5, vp_sz.y * 0.45)
 	if battle_board.board_units.has(iu):
-		return Stage2D.board_to_screen(Vector2(float(iu.get("x", 2.0)), float(iu.get("z", 0.0))), 0.9)
-	return Vector2(Stage2D.VIEW_W * 0.5, Stage2D.VIEW_H - 220.0)
+		var wp := Vector3(float(iu.get("x", 2.0)), 0.85, float(iu.get("z", 0.0)))
+		return camera.unproject_position(wp)
+	return Vector2(vp_sz.x * 0.5, vp_sz.y - 260.0)
