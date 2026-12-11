@@ -56,11 +56,11 @@ var next_uid := 1
 var cam_mode := "front" # front (정면), free (자유), auto (집중)
 var cam_side_view := false
 var cam_yaw := 0.0
-var cam_pitch := 0.72
-var cam_dist := 16.2
-var cam_target_x := 4.10
-var cam_target_y := 0.45
-var cam_target_z := -0.20
+var cam_pitch := 0.80
+var cam_dist := 15.2
+var cam_target_x := 4.15
+var cam_target_y := 0.55
+var cam_target_z := -0.05
 var battle_zoom_offset := 0.0
 var battle_pan := Vector2.ZERO
 var _dps_refresh_t := 0.0
@@ -138,7 +138,7 @@ func _setup_world() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#d8d3c8")
+	e.background_color = Color("#cfc3ab")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#f4f2ee")
 	e.ambient_light_energy = 0.22
@@ -146,7 +146,7 @@ func _setup_world() -> void:
 	e.tonemap_exposure = 0.78
 	e.fog_enabled = false
 	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	e.fog_light_color = Color("#d8d3c8")
+	e.fog_light_color = Color("#cfc3ab")
 	e.fog_density = 0.0020
 	env.environment = e
 	_env = e
@@ -181,8 +181,8 @@ func _setup_world() -> void:
 	tm.size = Vector2(84.0, 64.0)
 	table.mesh = tm
 	var studio_mat := StandardMaterial3D.new()
-	studio_mat.albedo_color = Color("#e5dbc8")
-	studio_mat.roughness = 0.92
+	studio_mat.albedo_color = Color("#cfc3ab")
+	studio_mat.roughness = 0.96
 	table.material_override = studio_mat
 	_table_mat = null
 	table.position = Vector3(3.8, 0.0, 0.0)
@@ -1168,9 +1168,9 @@ func _reset_quarter_camera() -> void:
 	cam_mode = "front"
 	cam_side_view = false
 	cam_yaw = 0.0
-	cam_pitch = 0.64
-	cam_dist = 22.0
-	cam_target_x = 4.85
+	cam_pitch = 0.80
+	cam_dist = 15.2
+	cam_target_x = 4.15
 	cam_target_y = 0.55
 	cam_target_z = -0.55
 	battle_pan = Vector2.ZERO
@@ -1787,10 +1787,10 @@ func _process(delta: float) -> void:
 				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 			else:
-				want_x = 4.10 + battle_pan.x * 0.5; want_y = 0.45; want_z = -0.20 + battle_pan.y * 0.5
-				want_dist = clampf(16.2 + battle_zoom_offset, 6.5, 32.0)
+				want_x = 4.15 + battle_pan.x * 0.5; want_y = 0.55; want_z = -0.05 + battle_pan.y * 0.5
+				want_dist = clampf(15.2 + battle_zoom_offset, 6.5, 32.0)
 				cam_yaw = lerpf(cam_yaw, 0.0, clampf(7.0 * delta, 0.0, 1.0))
-				cam_pitch = lerpf(cam_pitch, 0.72, clampf(7.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.80, clampf(7.0 * delta, 0.0, 1.0))
 		elif in_claw:
 			want_x = BIN_CX; want_y = 1.42; want_z = 0.0; want_dist = 9.6
 			var target_yaw := -PI * 0.5 if cam_side_view else 0.28
