@@ -45,41 +45,6 @@ func _make_walnut_mat(tint: Color = Color("#6e472a"), rough: float = 0.58) -> St
 	m.uv1_scale = Vector3(0.45, 0.45, 0.45)
 	return m
 
-func _make_stone_brick_mat(base_col: Color = Color("#cfc1a9"), mortar_col: Color = Color("#8f806b")) -> StandardMaterial3D:
-	var img := Image.create(256, 256, false, Image.FORMAT_RGB8)
-	var rows: int = 8
-	var cols: int = 4
-	var row_h: int = 256 / rows
-	var col_w: int = 256 / cols
-	for y in range(256):
-		var r: int = y / row_h
-		var ly: int = y % row_h
-		var x_off: int = (col_w / 2) if (r % 2 == 1) else 0
-		for x in range(256):
-			var sx: int = (x + x_off) % 256
-			var c: int = sx / col_w
-			var lx: int = sx % col_w
-			if ly <= 2 or lx <= 2:
-				img.set_pixel(x, y, mortar_col)
-			else:
-				var hsh: float = fmod(sin(float(r * 37 + c * 91)) * 43758.5453, 1.0)
-				var tone: float = 0.91 + absf(hsh) * 0.16
-				var paper: float = sin(float(x) * 0.35 + float(y) * 0.27) * 0.018
-				var k: float = clampf(tone + paper, 0.84, 1.12)
-				img.set_pixel(x, y, Color(
-					clampf(base_col.r * k, 0.0, 1.0),
-					clampf(base_col.g * k, 0.0, 1.0),
-					clampf(base_col.b * k, 0.0, 1.0)
-				))
-	var tex := ImageTexture.create_from_image(img)
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = tex
-	m.roughness = 0.88
-	m.metallic = 0.0
-	m.uv1_triplanar = true
-	m.uv1_scale = Vector3(0.85, 0.85, 0.85)
-	return m
-
 func _add_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, shadow: bool = true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()

@@ -65,28 +65,6 @@ static func get_washi_paper_texture(tint: Color = Color("#f4ede0")) -> ImageText
 	_cache[key] = tex
 	return tex
 
-static func get_washi_tape_texture(col_a: Color = Color("#e85d4a"), col_b: Color = Color("#f6efe2")) -> ImageTexture:
-	var key := "tex_tape_%s_%s" % [col_a.to_html(false), col_b.to_html(false)]
-	if _cache.has(key):
-		return _cache[key]
-	var w := 64
-	var h := 64
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	for y in range(h):
-		for x in range(w):
-			var stripe := ((x + y) / 10) % 2 == 0
-			var c := col_a if stripe else col_b
-			var hv := ((x * 374761393 + y * 668265263)) & 255
-			var g := (float(hv) / 255.0 - 0.5) * 0.04
-			img.set_pixel(x, y, Color(clampf(c.r + g, 0.0, 1.0), clampf(c.g + g, 0.0, 1.0), clampf(c.b + g, 0.0, 1.0), 1.0))
-	var tex := ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
-
-# ============================================================================
-# 2. FAST PAPERCRAFT DIE-CUT DRAWING PRIMITIVES (ZERO-FREEZE 2-PASS BORDER!)
-# ============================================================================
-
 static func _fill_rect(img: Image, x: int, y: int, w: int, h: int, col: Color) -> void:
 	var x0 := clampi(x, 0, img.get_width())
 	var y0 := clampi(y, 0, img.get_height())
@@ -480,32 +458,6 @@ const EVO2_LAYER_CONFIG: Dictionary = {
 	"blademaster":   {"mode": "attach", "ox": -0.02, "oy": 0.54, "z": -0.018, "sc": 0.96, "spin": 1.75},
 }
 
-const EVO3_HALO_MAP: Dictionary = {
-	"seraph_guard":    {"halo": "foil_seraph",      "spin": 0.0,  "sc": 1.32, "oy": 0.56},
-	"veil_judge":      {"halo": "foil_seraph",      "spin": 0.0,  "sc": 1.28, "oy": 0.56},
-	"blood_warlord":   {"halo": "foil_crimson",     "spin": 0.0,  "sc": 1.30, "oy": 0.58},
-	"doom_reaver":     {"halo": "foil_crimson",     "spin": 0.0,  "sc": 1.32, "oy": 0.58},
-	"sniper_lord":     {"halo": "foil_frost",       "spin": 0.0,  "sc": 1.26, "oy": 0.54},
-	"star_archer":     {"halo": "foil_solar",       "spin": 0.45, "sc": 1.24, "oy": 0.54},
-	"frost_ranger":    {"halo": "foil_frost",       "spin": 0.0,  "sc": 1.30, "oy": 0.54},
-	"tempest_hunter":  {"halo": "foil_clockwork",   "spin": 0.65, "sc": 1.26, "oy": 0.54},
-	"sky_dragoon":     {"halo": "foil_pegasus",     "spin": 0.0,  "sc": 1.34, "oy": 0.58},
-	"inferno_lancer":  {"halo": "foil_crimson",     "spin": 0.0,  "sc": 1.30, "oy": 0.58},
-	"glacier_warden":  {"halo": "foil_frost",       "spin": 0.0,  "sc": 1.32, "oy": 0.56},
-	"iron_bastion":    {"halo": "foil_clockwork",   "spin": 0.35, "sc": 1.30, "oy": 0.56},
-	"solar_archmage":  {"halo": "foil_solar",       "spin": 0.40, "sc": 1.32, "oy": 0.56},
-	"meteor_sage":     {"halo": "foil_solar",       "spin": 0.55, "sc": 1.28, "oy": 0.56},
-	"necro_lord":      {"halo": "foil_ink",         "spin": 0.0,  "sc": 1.32, "oy": 0.56},
-	"lich_king":       {"halo": "foil_ink",         "spin": 0.0,  "sc": 1.34, "oy": 0.56},
-	"sun_cavalier":    {"halo": "foil_pegasus",     "spin": 0.0,  "sc": 1.34, "oy": 0.58},
-	"dawn_breaker":    {"halo": "foil_pegasus",     "spin": 0.0,  "sc": 1.30, "oy": 0.58},
-	"iron_chariot":    {"halo": "foil_clockwork",   "spin": 0.42, "sc": 1.30, "oy": 0.56},
-	"chrono_knight":   {"halo": "foil_clockwork",   "spin": 0.72, "sc": 1.32, "oy": 0.56},
-	"phantom_blade":   {"halo": "foil_ink",         "spin": 0.0,  "sc": 1.28, "oy": 0.56},
-	"night_reaper":    {"halo": "foil_ink",         "spin": 0.0,  "sc": 1.30, "oy": 0.56},
-	"shadowless_sage": {"halo": "foil_clockwork",   "spin": 0.85, "sc": 1.28, "oy": 0.56},
-	"celestial_blade": {"halo": "foil_sword_array", "spin": 0.0,  "sc": 1.34, "oy": 0.58},
-}
 
 static func is_evo2_morph(unit_id: String) -> bool:
 	if not EVO2_LAYER_CONFIG.has(unit_id):

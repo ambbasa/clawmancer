@@ -934,6 +934,11 @@ func _open_shop(regenerate: bool = true) -> void:
 		if shop_offers.size() < 5 and not am.is_empty() and mods.size() < 5:
 			var m: Dictionary = am[0]
 			shop_offers.append({"type": "mod", "id": m["id"], "title": "[개조] " + m["name"], "desc": m["desc"], "cost": _shop_price(int(m["cost"])), "frozen": false})
+		var ar := GameData.RELICS.filter(func(r): return not relics.has(r["id"]))
+		ar.shuffle()
+		if shop_offers.size() < 5 and not ar.is_empty():
+			var r: Dictionary = ar[0]
+			shop_offers.append({"type": "relic", "id": r["id"], "title": "[유물] " + r["name"], "desc": r["desc"], "cost": _shop_price(int(r["cost"])), "frozen": false})
 		var it_pool := GameData.ITEMS.duplicate()
 		it_pool.shuffle()
 		var it_i := 0

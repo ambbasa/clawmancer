@@ -81,15 +81,6 @@ static func get_mood_for_chapter(chapter_idx: int, wave_num: int = 1) -> Diction
 		_:
 			return MOOD_PRESETS["day"]
 
-static func get_mood_for_wave(wave_num: int) -> Dictionary:
-	if wave_num >= 10:
-		return MOOD_PRESETS["forge_boss"]
-	if wave_num >= 7:
-		return MOOD_PRESETS["dusk"]
-	if wave_num >= 4:
-		return MOOD_PRESETS["golden_hour"]
-	return MOOD_PRESETS["day"]
-
 static func step_lean_spring(val: float, vel: float, target: float, dt: float) -> Vector2:
 	# Sub-stepped 3.4 Hz under-damped spring (damping ratio 0.75) for settling standee lean
 	var h := 1.0 / 240.0

@@ -274,12 +274,6 @@ static func get_unit(unit_id: String) -> Dictionary:
 static func get_tier3_def(t3_id: String) -> Dictionary:
 	return TIER3_DEFS.get(t3_id, {"name": t3_id, "desc": "금박 화지 3성 각성", "hp_mult": 2.3, "dps_mult": 2.3})
 
-static func get_imprint(imp_id: String) -> Dictionary:
-	for imp: Dictionary in IMPRINTS:
-		if imp["id"] == imp_id:
-			return imp
-	return IMPRINTS[0]
-
 static func roll_random_stats(rarity: String) -> Array[Dictionary]:
 	var count := 2 if (rarity == "epic" or rarity == "rare") else 1
 	var pool := RANDOM_STATS.duplicate()

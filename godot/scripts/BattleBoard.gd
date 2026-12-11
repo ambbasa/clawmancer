@@ -9,10 +9,6 @@ signal caption_requested(msg: String)
 signal feedback_requested(tier: String, pos: Vector3, sfx_tag: String)
 
 # Expanded 11.0m x 6.8m Tactical Cutting Mat Arena (Free-form 3-lane placement!)
-const MAT_MIN_X := 0.62
-const MAT_MAX_X := 10.82
-const MAT_MIN_Z := -3.40
-const MAT_MAX_Z := 3.40
 const ARENA_MIN_X := 0.98
 const ARENA_MAX_X := 5.65
 const ARENA_MIN_Z := -3.05
