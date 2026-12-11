@@ -269,17 +269,12 @@ func _build_fortress_diorama() -> void:
 	bench_root.name = "PapercraftUnitBenchBalcony"
 	bench_root.position = Vector3(0.16, floor_y, 0.0)
 	root.add_child(bench_root)
-	var bench_floor_tex := PapercraftStructures.get_pc_tex("bench_tray_card.png")
-	var bench_wall_tex := PapercraftStructures.get_pc_tex("pusher_wall_kraft.png")
-	var m_bench_floor: Material = PapercraftBuilder.make_glb_shader_mat(bench_floor_tex if bench_floor_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#a8845c")), _current_leak, Color("#c6b6a0"))
-	var m_bench_wall: Material = PapercraftBuilder.make_glb_shader_mat(bench_wall_tex if bench_wall_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _current_leak, Color.WHITE)
 	var bw: float = 0.80
 	var bd: float = 6.76
 	var bh: float = 0.88
-	# Solid sandstone masonry pedestal rising to y = 0.88m (exact ClawRig exit floor level!)
-	_add_box(bench_root, Vector3(bw, bh - 0.06, bd), Vector3(0.0, (bh - 0.06) * 0.5, 0.0), m_bench_wall)
-	# Top recessed oak-plank & sandstone balcony floor at y = 0.88m
-	_add_box(bench_root, Vector3(bw + 0.06, 0.06, bd + 0.06), Vector3(0.0, bh - 0.03, 0.0), m_bench_floor)
+	# Unified castle-wall sandstone masonry for the entire unit staging bench (matches surrounding castle walls)
+	_add_box(bench_root, Vector3(bw, bh - 0.06, bd), Vector3(0.0, (bh - 0.06) * 0.5, 0.0), m_brick)
+	_add_box(bench_root, Vector3(bw + 0.06, 0.06, bd + 0.06), Vector3(0.0, bh - 0.03, 0.0), m_brick_trim)
 	# Crisp 3D Folded-Cardstock Sandstone Parapet Rail & Merlon Battlements along East (+X) and North/South rims
 	_add_box(bench_root, Vector3(0.09, 0.12, bd + 0.06), Vector3(bw * 0.5, bh + 0.05, 0.0), m_brick)
 	for mz_b in range(-6, 7):

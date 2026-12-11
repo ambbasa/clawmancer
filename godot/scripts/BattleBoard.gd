@@ -321,19 +321,12 @@ func _setup_wave_terrain(wave_num: int) -> void:
 
 	# Deterministic wave-varied papercraft tactical terrain on center skirmish mat
 	var layouts: Array[Array] = [
-		[
-			{"kind": "glue", "x": 6.4, "z": 0.0, "r": 1.15},
-			{"kind": "magnet", "x": 4.2, "z": -1.35, "r": 1.10},
-		],
+		[],
 		[
 			{"kind": "barricade", "x": 6.1, "z": -1.95, "hx": 0.28, "hz": 0.72},
-			{"kind": "glue", "x": 6.6, "z": 1.95, "r": 1.18},
-			{"kind": "magnet", "x": 3.9, "z": 0.0, "r": 1.10},
 		],
 		[
 			{"kind": "barricade", "x": 6.3, "z": 0.0, "hx": 0.28, "hz": 0.85},
-			{"kind": "glue", "x": 7.0, "z": -2.0, "r": 1.12},
-			{"kind": "magnet", "x": 4.5, "z": 1.75, "r": 1.10},
 		],
 	]
 	var chosen: Array = layouts[(wave_num - 1) % layouts.size()]

@@ -155,23 +155,34 @@ func _build_cabinet() -> void:
 	var pil_tex := PapercraftStructures.get_pc_tex("claw_pillar_card.png")
 	var crown_tex := PapercraftStructures.get_pc_tex("claw_crown_card.png")
 	var ped_tex := PapercraftStructures.get_pc_tex("claw_pedestal_card.png")
-	var ramp_tex := PapercraftStructures.get_pc_tex("claw_chute_ramp_card.png")
 	var pil_mat: Material = PapercraftBuilder.make_glb_shader_mat(pil_tex if pil_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#b98656")), _leak, Color.WHITE)
-	var crown_mat: Material = PapercraftBuilder.make_glb_shader_mat(crown_tex if crown_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#9c6c41")), _leak, Color.WHITE)
+	var crown_mat := StandardMaterial3D.new()
+	crown_mat.albedo_texture = crown_tex if crown_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#9c6c41"))
+	crown_mat.albedo_color = Color("#fff7ea")
+	crown_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	crown_mat.roughness = 0.92
+	crown_mat.metallic = 0.0
+	crown_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	crown_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	var ped_mat: Material = PapercraftBuilder.make_glb_shader_mat(ped_tex if ped_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#8c5c36")), _leak, Color.WHITE)
-	var ramp_card_mat: Material = PapercraftBuilder.make_glb_shader_mat(ramp_tex if ramp_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#e8d8bc")), _leak, Color.WHITE)
-	var brass_card_mat: Material = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _leak, Color.WHITE)
-	var bat_tex := PapercraftStructures.get_pc_tex("claw_battlement_top.png")
-	var bat_mat := StandardMaterial3D.new()
-	bat_mat.albedo_texture = bat_tex
-	bat_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	bat_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	bat_mat.alpha_scissor_threshold = 0.5
-	bat_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	bat_mat.roughness = 0.94
-	bat_mat.metallic = 0.0
-	bat_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	bat_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var brass_card_mat := StandardMaterial3D.new()
+	brass_card_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#cfa85c"))
+	brass_card_mat.albedo_color = Color("#e8c878")
+	brass_card_mat.roughness = 0.88
+	brass_card_mat.metallic = 0.0
+	brass_card_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	brass_card_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var castle_wall_tex := PapercraftStructures.get_pc_tex("castle_wall_paper.png")
+	var stone_crown_mat := StandardMaterial3D.new()
+	stone_crown_mat.albedo_texture = castle_wall_tex
+	stone_crown_mat.albedo_color = Color("#f5eee2")
+	stone_crown_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	stone_crown_mat.uv1_triplanar = true
+	stone_crown_mat.uv1_scale = Vector3(0.55, 0.55, 0.55)
+	stone_crown_mat.roughness = 0.94
+	stone_crown_mat.metallic = 0.0
+	stone_crown_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	stone_crown_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 
 	# Elevated @papercraft Concept 2 Sandstone-Arch & Crimson-Banner Pedestal Base (0.88m tall, flush with Balcony Queue!)
 	var ped_body := MeshInstance3D.new()
@@ -208,24 +219,45 @@ func _build_cabinet() -> void:
 			cap.position = Vector3(cx_p, BIN_H + 0.05, cz_p)
 			cabinet_visual.add_child(cap)
 
-	# 4 Die-Cut Sandstone Battlement & Brass Clockwork Gear Parapet Strips on Top Rim (Concept 2 real cut-paper silhouette!)
+	# Crisp Solid 3D Sandstone Castle Battlements & Brass Cornice on Top Rim (zero white alpha-cutout fringe!)
 	for sz in [-1.0, 1.0]:
-		var b_fb := MeshInstance3D.new()
-		var bq := QuadMesh.new()
-		bq.size = Vector2(BIN_W + 0.28, 0.44)
-		b_fb.mesh = bq
-		b_fb.material_override = bat_mat
-		b_fb.position = Vector3(0.0, BIN_H + 0.24, sz * (BIN_D * 0.5 + 0.04))
-		cabinet_visual.add_child(b_fb)
+		var cornice_fb := MeshInstance3D.new()
+		cornice_fb.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.34, 0.10, 0.22))
+		cornice_fb.material_override = stone_crown_mat
+		cornice_fb.position = Vector3(0.0, BIN_H + 0.12, sz * (BIN_D * 0.5))
+		cornice_fb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		cabinet_visual.add_child(cornice_fb)
+		for mi_x in range(-2, 3):
+			var merlon := MeshInstance3D.new()
+			merlon.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.32, 0.18, 0.18))
+			merlon.material_override = stone_crown_mat
+			merlon.position = Vector3(float(mi_x) * 0.52, BIN_H + 0.26, sz * (BIN_D * 0.5))
+			merlon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			cabinet_visual.add_child(merlon)
+			var mcap := MeshInstance3D.new()
+			mcap.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.35, 0.035, 0.21))
+			mcap.material_override = brass_card_mat
+			mcap.position = Vector3(float(mi_x) * 0.52, BIN_H + 0.36, sz * (BIN_D * 0.5))
+			cabinet_visual.add_child(mcap)
 	for sx in [-1.0, 1.0]:
-		var b_lr := MeshInstance3D.new()
-		var bq2 := QuadMesh.new()
-		bq2.size = Vector2(BIN_D + 0.28, 0.44)
-		b_lr.mesh = bq2
-		b_lr.material_override = bat_mat
-		b_lr.position = Vector3(sx * (BIN_W * 0.5 + 0.04), BIN_H + 0.24, 0.0)
-		b_lr.rotation_degrees.y = 90.0
-		cabinet_visual.add_child(b_lr)
+		var cornice_lr := MeshInstance3D.new()
+		cornice_lr.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.22, 0.10, BIN_D + 0.34))
+		cornice_lr.material_override = stone_crown_mat
+		cornice_lr.position = Vector3(sx * (BIN_W * 0.5), BIN_H + 0.12, 0.0)
+		cornice_lr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		cabinet_visual.add_child(cornice_lr)
+		for mi_z in range(-2, 3):
+			var merlon_lr := MeshInstance3D.new()
+			merlon_lr.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.18, 0.18, 0.30))
+			merlon_lr.material_override = stone_crown_mat
+			merlon_lr.position = Vector3(sx * (BIN_W * 0.5), BIN_H + 0.26, float(mi_z) * 0.48)
+			merlon_lr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			cabinet_visual.add_child(merlon_lr)
+			var mcap_lr := MeshInstance3D.new()
+			mcap_lr.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.21, 0.035, 0.33))
+			mcap_lr.material_override = brass_card_mat
+			mcap_lr.position = Vector3(sx * (BIN_W * 0.5), BIN_H + 0.36, float(mi_z) * 0.48)
+			cabinet_visual.add_child(mcap_lr)
 
 	# 4 Containment Glass Walls (Layer 1, visible on all 4 sides, no shadow cast)
 	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(-BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)
@@ -373,34 +405,7 @@ func _build_cabinet() -> void:
 	chute_area.body_entered.connect(_on_chute_body_entered)
 	cabinet_visual.add_child(chute_area)
 
-	# Exterior Downhill @papercraft Slide Ramp attached to the unified FRONT-RIGHT exit (+0.82) -> PusherRig deck below!
-	var ramp_x := 0.82
-	var lramp := MeshInstance3D.new()
-	lramp.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.72, 0.08, 1.06))
-	lramp.material_override = ramp_card_mat
-	lramp.position = Vector3(ramp_x, 0.02, BIN_D * 0.5 + 0.46)
-	lramp.rotation.x = deg_to_rad(24.0)
-	cabinet_visual.add_child(lramp)
-	var iron_rail_mat := _make_std_mat(Color("#544d46"), 0.88, 0.08, 1.0)
-	for sx_r: float in [-1.0, 1.0]:
-		var lrail := MeshInstance3D.new()
-		lrail.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.06, 0.14, 1.08))
-		lrail.material_override = iron_rail_mat
-		lrail.position = Vector3(ramp_x + sx_r * 0.36, 0.07, BIN_D * 0.5 + 0.46)
-		lrail.rotation.x = deg_to_rad(24.0)
-		cabinet_visual.add_child(lrail)
-	for sx_r: float in [-1.0, 1.0]:
-		var lrail := MeshInstance3D.new()
-		lrail.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.06, 0.16, 1.04))
-		lrail.material_override = brass_card_mat
-		lrail.position = Vector3(ramp_x + sx_r * 0.34, 0.10, BIN_D * 0.5 + 0.44)
-		lrail.rotation.x = deg_to_rad(24.0)
-		cabinet_visual.add_child(lrail)
-	var larch := MeshInstance3D.new()
-	larch.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.80, 0.18, 0.16))
-	larch.material_override = crown_mat
-	larch.position = Vector3(ramp_x, 0.34, BIN_D * 0.5 + 0.02)
-	cabinet_visual.add_child(larch)
+	# Ramp removed per user request: items drop directly from the chute onto the pusher tray below!
 
 
 
