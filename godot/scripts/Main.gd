@@ -1,6 +1,7 @@
 extends Node3D
 
 const BIN_CX := -1.48
+const CLAW_BASE_Y := 0.88
 const CLAW_CZ := -1.62
 const PUSHER_CZ := 1.72
 
@@ -204,7 +205,7 @@ func _setup_nodes() -> void:
 	add_child(audio)
 
 	claw_rig = ClawRig.new()
-	claw_rig.position = Vector3(BIN_CX, 0.0, CLAW_CZ)
+	claw_rig.position = Vector3(BIN_CX, CLAW_BASE_Y, CLAW_CZ)
 	claw_rig.prize_collected.connect(_on_prize_collected)
 	claw_rig.grab_attempt_finished.connect(_on_grab_finished)
 	claw_rig.caption_requested.connect(func(m): hud.show_caption(m))
@@ -1579,7 +1580,7 @@ func _raycast_claw_bin_plane(screen_pos: Vector2) -> Dictionary:
 	var dir := camera.project_ray_normal(vp_pos)
 	if absf(dir.y) < 0.001:
 		return {"inside": false, "local_xz": Vector2.ZERO}
-	var plane_y := 0.85
+	var plane_y := CLAW_BASE_Y + 0.85
 	var t := (plane_y - from.y) / dir.y
 	if t <= 0.0:
 		return {"inside": false, "local_xz": Vector2.ZERO}
@@ -1878,7 +1879,7 @@ func _process(delta: float) -> void:
 		var want_dist := 20.5
 		if cam_mode == "quarter":
 			if in_claw and cam_side_view:
-				want_x = BIN_CX; want_y = 1.38; want_z = CLAW_CZ; want_dist = 9.8
+				want_x = BIN_CX; want_y = CLAW_BASE_Y + 1.38; want_z = CLAW_CZ; want_dist = 9.8
 				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 			else:
@@ -1888,7 +1889,7 @@ func _process(delta: float) -> void:
 				cam_pitch = lerpf(cam_pitch, 0.70, clampf(7.0 * delta, 0.0, 1.0))
 		elif cam_mode == "front":
 			if in_claw and cam_side_view:
-				want_x = BIN_CX; want_y = 1.38; want_z = CLAW_CZ; want_dist = 9.8
+				want_x = BIN_CX; want_y = CLAW_BASE_Y + 1.38; want_z = CLAW_CZ; want_dist = 9.8
 				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 			else:
@@ -1897,7 +1898,7 @@ func _process(delta: float) -> void:
 				cam_yaw = lerpf(cam_yaw, 0.0, clampf(7.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.78, clampf(7.0 * delta, 0.0, 1.0))
 		elif in_claw:
-			want_x = BIN_CX; want_y = 1.42; want_z = CLAW_CZ; want_dist = 9.6
+			want_x = BIN_CX; want_y = CLAW_BASE_Y + 1.42; want_z = CLAW_CZ; want_dist = 9.6
 			var target_yaw := -PI * 0.5 if cam_side_view else 0.28
 			var target_pitch := 0.26 if cam_side_view else 0.44
 			cam_yaw = lerpf(cam_yaw, target_yaw, clampf(14.0 * delta, 0.0, 1.0))

@@ -142,16 +142,59 @@ func _build_cabinet() -> void:
 	_add_static_box(cabinet_visual, Vector3(BIN_W, 0.16, 1.40), Vector3(0.0, 0.08, -0.40), floor_mat)
 	_add_static_box(cabinet_visual, Vector3(0.84, 0.16, 0.80), Vector3(0.0, 0.08, 0.70), floor_mat)
 
-	# 4 Corner Pillars
+	# @papercraft Architectural Materials (dead-matte fibrous cardstock, zero plastic/tape!)
+	var _leak := Color("#7a7066")
+	var pil_tex := PapercraftStructures.get_pc_tex("claw_pillar_card.png")
+	var crown_tex := PapercraftStructures.get_pc_tex("claw_crown_card.png")
+	var ped_tex := PapercraftStructures.get_pc_tex("claw_pedestal_card.png")
+	var ramp_tex := PapercraftStructures.get_pc_tex("claw_chute_ramp_card.png")
+	var pil_mat: Material = PapercraftBuilder.make_glb_shader_mat(pil_tex if pil_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#b98656")), _leak, Color.WHITE)
+	var crown_mat: Material = PapercraftBuilder.make_glb_shader_mat(crown_tex if crown_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#9c6c41")), _leak, Color.WHITE)
+	var ped_mat: Material = PapercraftBuilder.make_glb_shader_mat(ped_tex if ped_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#8c5c36")), _leak, Color.WHITE)
+	var ramp_card_mat: Material = PapercraftBuilder.make_glb_shader_mat(ramp_tex if ramp_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#e8d8bc")), _leak, Color.WHITE)
+	var brass_card_mat: Material = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#d9aa4c")), _leak, Color.WHITE)
+
+	# Elevated @papercraft Stepped Cabinet Pedestal Base (lifts ClawRig floor 0.88m ABOVE PusherRig!)
+	var ped_body := MeshInstance3D.new()
+	ped_body.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.14, 0.86, BIN_D + 0.14))
+	ped_body.material_override = ped_mat
+	ped_body.position = Vector3(0.0, -0.43, 0.0)
+	ped_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	cabinet_visual.add_child(ped_body)
+	var ped_collar := MeshInstance3D.new()
+	ped_collar.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.24, 0.10, BIN_D + 0.24))
+	ped_collar.material_override = brass_card_mat
+	ped_collar.position = Vector3(0.0, 0.01, 0.0)
+	cabinet_visual.add_child(ped_collar)
+
+	# 4 Architectural @papercraft Fluted Walnut & Brass Corner Pillars (plinth + shaft + brass capital + finial)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
+			var cx_p: float = sx * (BIN_W * 0.5)
+			var cz_p: float = sz * (BIN_D * 0.5)
 			var pil := MeshInstance3D.new()
-			var pm := BoxMesh.new()
-			pm.size = Vector3(0.14, BIN_H, 0.14)
-			pil.mesh = pm
-			pil.material_override = wood_mat
-			pil.position = Vector3(sx * (BIN_W * 0.5), BIN_H * 0.5, sz * (BIN_D * 0.5))
+			pil.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.22, BIN_H + 0.08, 0.22))
+			pil.material_override = pil_mat
+			pil.position = Vector3(cx_p, BIN_H * 0.5, cz_p)
+			pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			cabinet_visual.add_child(pil)
+			# Stepped brass-card base plinth
+			var bpl := MeshInstance3D.new()
+			bpl.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.30, 0.18, 0.30))
+			bpl.material_override = brass_card_mat
+			bpl.position = Vector3(cx_p, 0.11, cz_p)
+			cabinet_visual.add_child(bpl)
+			# Ornate top brass-card capital & finial block
+			var cap := MeshInstance3D.new()
+			cap.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.32, 0.18, 0.32))
+			cap.material_override = brass_card_mat
+			cap.position = Vector3(cx_p, BIN_H + 0.04, cz_p)
+			cabinet_visual.add_child(cap)
+			var fin := MeshInstance3D.new()
+			fin.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.20, 0.12, 0.20))
+			fin.material_override = crown_mat
+			fin.position = Vector3(cx_p, BIN_H + 0.18, cz_p)
+			cabinet_visual.add_child(fin)
 
 	# 4 Containment Glass Walls (Layer 1, visible on all 4 sides, no shadow cast)
 	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(-BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)
@@ -159,24 +202,29 @@ func _build_cabinet() -> void:
 	_add_static_box(cabinet_visual, Vector3(BIN_W, BIN_H, 0.06), Vector3(0, BIN_H * 0.5, -BIN_D * 0.5), glass_mat, 1, true, false)
 	_add_static_box(cabinet_visual, Vector3(BIN_W, BIN_H, 0.06), Vector3(0, BIN_H * 0.5, BIN_D * 0.5), glass_mat, 1, true, false)
 
-	# Top & Bottom Perimeter Frame Bars
-	for fy in [0.16, BIN_H - 0.04]:
-		for sz in [-1.0, 1.0]:
-			var fb := MeshInstance3D.new()
-			var fbm := BoxMesh.new()
-			fbm.size = Vector3(BIN_W + 0.06, 0.07, 0.07)
-			fb.mesh = fbm
-			fb.material_override = wood_mat
-			fb.position = Vector3(0.0, fy, sz * (BIN_D * 0.5))
-			cabinet_visual.add_child(fb)
-		for sx in [-1.0, 1.0]:
-			var sb_bar := MeshInstance3D.new()
-			var sbm := BoxMesh.new()
-			sbm.size = Vector3(0.07, 0.07, BIN_D + 0.06)
-			sb_bar.mesh = sbm
-			sb_bar.material_override = wood_mat
-			sb_bar.position = Vector3(sx * (BIN_W * 0.5), fy, 0.0)
-			cabinet_visual.add_child(sb_bar)
+	# Substantial @papercraft Walnut & Brass Crown Frame Rails (top & bottom, zero tacky tape!)
+	for sz in [-1.0, 1.0]:
+		var top_r := MeshInstance3D.new()
+		top_r.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.18, 0.18, 0.16))
+		top_r.material_override = crown_mat
+		top_r.position = Vector3(0.0, BIN_H - 0.02, sz * (BIN_D * 0.5))
+		cabinet_visual.add_child(top_r)
+		var bot_r := MeshInstance3D.new()
+		bot_r.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.16, 0.12, 0.14))
+		bot_r.material_override = crown_mat
+		bot_r.position = Vector3(0.0, 0.14, sz * (BIN_D * 0.5))
+		cabinet_visual.add_child(bot_r)
+	for sx in [-1.0, 1.0]:
+		var side_top := MeshInstance3D.new()
+		side_top.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.16, 0.18, BIN_D + 0.18))
+		side_top.material_override = crown_mat
+		side_top.position = Vector3(sx * (BIN_W * 0.5), BIN_H - 0.02, 0.0)
+		cabinet_visual.add_child(side_top)
+		var side_bot := MeshInstance3D.new()
+		side_bot.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.14, 0.12, BIN_D + 0.16))
+		side_bot.material_override = crown_mat
+		side_bot.position = Vector3(sx * (BIN_W * 0.5), 0.14, 0.0)
+		cabinet_visual.add_child(side_bot)
 
 	# Subtle Glass Sheen Highlights (front & left viewing windows)
 	var front_sheen := MeshInstance3D.new()
@@ -199,18 +247,7 @@ func _build_cabinet() -> void:
 	left_sheen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cabinet_visual.add_child(left_sheen)
 
-	# Decorative Red/Cream Washi Masking Tape Trim on Papercraft Cabinet!
-	var tape_mat := _make_std_mat(Color.WHITE, 0.88)
-	tape_mat.albedo_texture = PixelHeroArt.get_washi_tape_texture(Color("#e85d4a"), Color("#f6efe2"))
-	var ftape := MeshInstance3D.new()
-	var ftm := BoxMesh.new()
-	ftm.size = Vector3(BIN_W + 0.08, 0.14, 0.09)
-	ftape.mesh = ftm
-	ftape.material_override = tape_mat
-	ftape.position = Vector3(0.0, BIN_H - 0.02, BIN_D * 0.5)
-	cabinet_visual.add_child(ftape)
-
-	# Top marquee banner & front console skirt removed for unobstructed view into claw bin & pusher
+	var tape_mat := brass_card_mat
 
 	# Ceiling LED Strips & Overhead Shadow SpotLight (depth perception clue!)
 	for sz in [-1.0, 1.0]:
@@ -261,12 +298,10 @@ func _build_cabinet() -> void:
 
 	# Connected Chute Exit Archway & Ramp bridging Claw Cabinet -> Cutting Mat Battlefield!
 	var ramp := MeshInstance3D.new()
-	var rm := BoxMesh.new()
-	rm.size = Vector3(0.76, 0.07, 0.66)
-	ramp.mesh = rm
-	ramp.material_override = wood_mat
-	ramp.position = Vector3(BIN_W * 0.5 + 0.24, 0.31, 0.70)
-	ramp.rotation.z = deg_to_rad(-11.0)
+	ramp.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.92, 0.08, 0.68))
+	ramp.material_override = ramp_card_mat
+	ramp.position = Vector3(BIN_W * 0.5 + 0.36, -0.08, 0.70)
+	ramp.rotation.z = deg_to_rad(-28.0)
 	cabinet_visual.add_child(ramp)
 
 	for sz_side: float in [-1.0, 1.0]:
@@ -339,17 +374,24 @@ func _build_cabinet() -> void:
 	var le2m := BoxMesh.new(); le2m.size = Vector3(0.85, 0.03, 0.08)
 	le2.mesh = le2m; le2.material_override = l_edge_mat; le2.position = Vector3(-0.82, 1.19, 0.28)
 	cabinet_visual.add_child(le2)
-	# Front-left slide ramp bridging ClawRig -> PusherRig directly in front!
+	# Elevated Downhill @papercraft Slide Ramp pouring straight from ClawRig -> PusherRig shelf below!
 	var lramp := MeshInstance3D.new()
-	var lrm := BoxMesh.new(); lrm.size = Vector3(0.68, 0.07, 0.82)
-	lramp.mesh = lrm; lramp.material_override = wood_mat
-	lramp.position = Vector3(-0.82, 0.52, BIN_D * 0.5 + 0.32)
-	lramp.rotation.x = deg_to_rad(18.0)
+	lramp.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.72, 0.08, 1.06))
+	lramp.material_override = ramp_card_mat
+	lramp.position = Vector3(-0.82, 0.02, BIN_D * 0.5 + 0.44)
+	lramp.rotation.x = deg_to_rad(24.0)
 	cabinet_visual.add_child(lramp)
+	for sx_r: float in [-1.0, 1.0]:
+		var lrail := MeshInstance3D.new()
+		lrail.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.06, 0.16, 1.04))
+		lrail.material_override = brass_card_mat
+		lrail.position = Vector3(-0.82 + sx_r * 0.34, 0.10, BIN_D * 0.5 + 0.44)
+		lrail.rotation.x = deg_to_rad(24.0)
+		cabinet_visual.add_child(lrail)
 	var larch := MeshInstance3D.new()
-	var lam := BoxMesh.new(); lam.size = Vector3(0.74, 0.16, 0.14)
-	larch.mesh = lam; larch.material_override = tape_mat
-	larch.position = Vector3(-0.82, 0.72, BIN_D * 0.5 - 0.01)
+	larch.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.80, 0.18, 0.16))
+	larch.material_override = crown_mat
+	larch.position = Vector3(-0.82, 0.34, BIN_D * 0.5 + 0.02)
 	cabinet_visual.add_child(larch)
 
 	var left_chute_area := Area3D.new()

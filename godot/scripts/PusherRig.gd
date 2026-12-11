@@ -148,9 +148,9 @@ func _build_frame() -> void:
 	_add_static_card(frame, Vector3(DECK_W + 0.14, 0.34, 0.16), Vector3(0.0, 0.17, DECK_D * 0.5 + 0.04), _mat_wall, Vector3.ZERO, false)
 	_add_static_card(frame, Vector3(DECK_W + 0.08, 0.055, 0.07), Vector3(0.0, 0.35, DECK_D * 0.5 + 0.02), _mat_brass_card, Vector3.ZERO, false)
 
-	# Back printed kraft wall behind the pusher bar
-	_add_static_card(frame, Vector3(DECK_W + 0.14, 0.74, 0.18), Vector3(0.0, FLOOR_Y + 0.28, -DECK_D * 0.5 - 0.02), _mat_wall, Vector3.ZERO, true)
-	_add_static_card(frame, Vector3(DECK_W + 0.08, 0.06, 0.08), Vector3(0.0, FLOOR_Y + 0.66, -DECK_D * 0.5 - 0.02), _mat_brass_card, Vector3.ZERO, false)
+	# Back printed kraft wall behind the pusher bar (low enough for ClawRig's elevated chute slide to pour over!)
+	_add_static_card(frame, Vector3(DECK_W + 0.14, 0.48, 0.18), Vector3(0.0, FLOOR_Y + 0.16, -DECK_D * 0.5 - 0.02), _mat_wall, Vector3.ZERO, true)
+	_add_static_card(frame, Vector3(DECK_W + 0.08, 0.06, 0.08), Vector3(0.0, FLOOR_Y + 0.42, -DECK_D * 0.5 - 0.02), _mat_brass_card, Vector3.ZERO, false)
 
 	# Left & Right layered kraft cardstock side guardrails + brass-paper top rods
 	for sx: float in [-1.0, 1.0]:
