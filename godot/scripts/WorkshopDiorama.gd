@@ -268,7 +268,7 @@ func _build_fortress_diorama() -> void:
 	# Concept 2 Elevated Sandstone Balcony Unit Staging Queue (EXACT ClawRig exit height = 0.88m!)
 	var bench_root := Node3D.new()
 	bench_root.name = "PapercraftUnitBenchBalcony"
-	bench_root.position = Vector3(0.14, floor_y, -0.42)
+	bench_root.position = Vector3(0.16, floor_y, 0.0)
 	root.add_child(bench_root)
 	var bench_floor_tex := PapercraftStructures.get_pc_tex("bench_tray_card.png")
 	var bench_wall_tex := PapercraftStructures.get_pc_tex("pusher_wall_kraft.png")
@@ -284,8 +284,8 @@ func _build_fortress_diorama() -> void:
 	m_bench_bat.metallic = 0.0
 	m_bench_bat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 	m_bench_bat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	var bw: float = 0.84
-	var bd: float = 3.24
+	var bw: float = 0.80
+	var bd: float = 6.76
 	var bh: float = 0.88
 	# Solid sandstone masonry pedestal rising to y = 0.88m (exact ClawRig exit floor level!)
 	_add_box(bench_root, Vector3(bw, bh - 0.06, bd), Vector3(0.0, (bh - 0.06) * 0.5, 0.0), m_bench_wall)

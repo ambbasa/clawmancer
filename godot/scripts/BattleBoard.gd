@@ -9,11 +9,11 @@ signal caption_requested(msg: String)
 signal feedback_requested(tier: String, pos: Vector3, sfx_tag: String)
 
 # Expanded 11.0m x 6.8m Tactical Cutting Mat Arena (Free-form 3-lane placement!)
-const MAT_MIN_X := -0.20
-const MAT_MAX_X := 10.80
+const MAT_MIN_X := 0.62
+const MAT_MAX_X := 10.82
 const MAT_MIN_Z := -3.40
 const MAT_MAX_Z := 3.40
-const ARENA_MIN_X := 0.15
+const ARENA_MIN_X := 0.98
 const ARENA_MAX_X := 5.65
 const ARENA_MIN_Z := -3.05
 const ARENA_MAX_Z := 3.05
@@ -116,16 +116,16 @@ func _build_cutting_mat_arena() -> void:
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 8
 	sb.collision_mask = 0
-	sb.position = Vector3(5.30, 0.24, 0.0)
+	sb.position = Vector3(5.72, 0.24, 0.0)
 	var cs := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
-	sh.size = Vector3(11.0, 0.06, 6.8)
+	sh.size = Vector3(10.20, 0.06, 6.8)
 	cs.shape = sh
 	sb.add_child(cs)
 
 	mat_mesh = MeshInstance3D.new()
 	var mm := PlaneMesh.new()
-	mm.size = Vector2(11.0, 6.8)
+	mm.size = Vector2(10.20, 6.8)
 	mat_mesh.mesh = mm
 	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.95, 0.94, 0.92, 1.0))
 	mat_mesh.material_override = mat_material
@@ -139,14 +139,14 @@ func _build_cutting_mat_arena() -> void:
 	# Boss Wave 10 Lane-Sweep Warning Strip (hidden until tell_t active)
 	_lane_tell_strip = MeshInstance3D.new()
 	var lsm := BoxMesh.new()
-	lsm.size = Vector3(10.6, 0.014, 2.2)
+	lsm.size = Vector3(9.80, 0.014, 2.2)
 	_lane_tell_strip.mesh = lsm
 	var ls_mat := StandardMaterial3D.new()
 	ls_mat.albedo_color = Color(0.98, 0.22, 0.24, 0.42)
 	ls_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ls_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_lane_tell_strip.material_override = ls_mat
-	_lane_tell_strip.position = Vector3(5.30, 0.275, 0.0)
+	_lane_tell_strip.position = Vector3(5.72, 0.275, 0.0)
 	_lane_tell_strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_lane_tell_strip.visible = false
 	add_child(_lane_tell_strip)
