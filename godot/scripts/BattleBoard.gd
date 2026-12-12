@@ -15,7 +15,7 @@ const ARENA_MIN_Z := -3.05
 const ARENA_MAX_Z := 3.05
 const UNIT_SEP_DIST := 0.62
 const LANE_ZS: Array[float] = [-2.05, 0.0, 2.05]
-const ENEMY_TARGETABLE_X := 8.25
+const ENEMY_TARGETABLE_X := 8.65
 const REDEPLOY_COOLDOWN := 6.0
 
 const DMG_POOL_SIZE := 28
@@ -1574,15 +1574,18 @@ func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary
 					u["is_walking"] = true
 					u["walk_phase"] = float(u.get("walk_phase", 0.0)) + dt * 8.2
 			else:
-				var desired := Vector2(minf(float(nearest_e["x"]), role_max_x), float(nearest_e["z"]))
+				var eff_max_x := role_max_x
+				if (not is_ranged) and (str(nearest_e.get("skill", "")) == "ranged" or nearest_e == boss or (not bool(nearest_e.get("is_walking", true)))):
+					eff_max_x = 8.45
+				var desired := Vector2(minf(float(nearest_e["x"]), eff_max_x), float(nearest_e["z"]))
 				var delta_v := desired - Vector2(float(u["x"]), float(u["z"]))
 				if delta_v.length() > 0.12:
 					var dir := delta_v.normalized()
 					if fam == "cavalry" and nearest_d > 2.4:
 						var flank_sign := -1.0 if float(u["z"]) < 0.0 else 1.0
 						dir = (dir + Vector2(0.0, flank_sign * 0.42)).normalized()
-					var walk_spd := 2.25 if fam == "cavalry" else (2.10 if fam == "duelist" else (1.42 if not is_ranged else 1.32))
-					var step_pos := clamp_battle_pos(Vector2(float(u["x"]), float(u["z"])) + dir * walk_spd * dt, role_max_x)
+					var walk_spd := 2.25 if fam == "cavalry" else (2.10 if fam == "duelist" else (1.58 if not is_ranged else 1.32))
+					var step_pos := clamp_battle_pos(Vector2(float(u["x"]), float(u["z"])) + dir * walk_spd * dt, eff_max_x)
 					u["x"] = step_pos.x
 					u["z"] = step_pos.y
 					u["is_walking"] = true
@@ -1783,6 +1786,8 @@ func _step_enemies(dt: float, alive: Array[Dictionary], targets: Array[Dictionar
 			if d <= float(e["range"]) + 0.35 and d < min_d:
 				min_d = d
 				tgt_u = u
+		if str(e.get("skill", "")) == "ranged" and float(e["x"]) > 7.55:
+			tgt_u = {}
 		e["is_walking"] = false
 		if not tgt_u.is_empty():
 			e["atk_t"] -= dt * rush

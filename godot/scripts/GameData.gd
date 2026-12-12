@@ -231,7 +231,7 @@ const WAVES: Array[Dictionary] = [
 const ENEMY_DEFS: Dictionary = {
 	"dust": {"name": "지우개 찌꺼기", "hp_mult": 1.0, "spd": 1.18, "dmg": 10, "range": 0.78, "color": "#d8d2e1", "skill": "none"},
 	"mold": {"name": "박스테이프 병정", "hp_mult": 2.35, "spd": 0.72, "dmg": 14, "range": 0.82, "color": "#b07d4f", "skill": "tank"},
-	"screw": {"name": "스테이플러 궁수", "hp_mult": 1.12, "spd": 0.88, "dmg": 13, "range": 4.20, "color": "#d64550", "skill": "ranged"},
+	"screw": {"name": "스테이플러 궁수", "hp_mult": 1.12, "spd": 0.94, "dmg": 13, "range": 3.35, "color": "#d64550", "skill": "ranged"},
 	"vac": {"name": "쇠 문진 기사", "hp_mult": 2.6, "spd": 0.84, "dmg": 19, "range": 0.90, "color": "#4a5568", "skill": "knockback"},
 	"collector": {"name": "불독클립 수거원", "hp_mult": 1.65, "spd": 1.06, "dmg": 16, "range": 0.85, "color": "#2d3748", "skill": "grab"},
 }
