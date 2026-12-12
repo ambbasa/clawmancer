@@ -266,6 +266,13 @@ const TOY_FIGURINE_BASE_RIG: Dictionary = {
 }
 
 const TOY_WEAPON_PRESETS: Dictionary = {
+	"bow_1h": {
+		"pos": Vector3(-0.025, 0.07, 0.055),
+		"rot_deg": Vector3(6.0, -10.0, -6.0),
+		"scale": 1.45,
+		"flip_x": false,
+		"inner_offset": Vector3(0.0, -0.50, 0.0),
+	},
 	"sword_1h": {
 		"pos": Vector3(-0.11, 0.123, -0.032),
 		"rot_deg": Vector3(4.9, -76.8, -86.0),
@@ -276,6 +283,13 @@ const TOY_WEAPON_PRESETS: Dictionary = {
 }
 
 const TOY_OFFHAND_PRESETS: Dictionary = {
+	"quiver_back": {
+		"pos": Vector3(-0.11, 0.26, -0.14),
+		"rot_deg": Vector3(-6.0, 0.0, -24.0),
+		"scale": 0.92,
+		"flip_x": false,
+		"inner_offset": Vector3(0.0, -0.45, 0.0),
+	},
 	"shield_round": {
 		"pos": Vector3(-0.19, 0.28, 0.10),
 		"rot_deg": Vector3(4.0, -32.0, 5.0),
@@ -325,6 +339,8 @@ static func _configure_toy_glb_node(node: Node, is_metal: bool, toy_mats: Array[
 				var sm := StandardMaterial3D.new()
 				sm.albedo_texture = albedo_tex
 				sm.albedo_color = tint
+				if albedo_tex == null:
+					sm.vertex_color_use_as_albedo = true
 				sm.roughness = 0.24 if is_metal else 0.34
 				sm.metallic = 0.28 if is_metal else 0.05
 				sm.clearcoat_enabled = true
