@@ -80,6 +80,9 @@ var _had_carry_this_drop: bool = false
 var _slip_emitted: bool = false
 var _slip_grace_t: float = 0.0
 var _bite_emitted: bool = false
+var _drop_torque_mult: float = 1.0
+var _release_extra_wait: float = 0.0
+var _grip_latched_ids: Dictionary = {}
 var _auto_return: bool = false
 var _ceiling_led_mat: StandardMaterial3D
 var _rail_ptr_x: MeshInstance3D
@@ -903,7 +906,7 @@ func set_claw_config(cfg: Dictionary) -> void:
 		tm.material_override = rubber_tip_mat
 		tm.visible = has_rubber
 	for i in range(hook_cols.size()):
-		hook_cols[i].disabled = not has_l_hook
+		hook_cols[i].disabled = true
 		hook_meshes[i].visible = has_l_hook
 	if claw_hub:
 		if has_damper and not has_swivel:
@@ -918,10 +921,11 @@ func set_claw_config(cfg: Dictionary) -> void:
 
 func _set_prongs_motor(closing: bool, max_torque_override: float = -1.0) -> void:
 	var tq := claw_torque if max_torque_override < 0.0 else max_torque_override
+	var phys_tq := clampf(tq * 0.30, 0.85, 1.24)
 	for h in hinges:
 		if closing:
-			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, 3.3)
-			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, tq)
+			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, 2.15)
+			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, phys_tq)
 		else:
 			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.2)
 			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 0.9)
@@ -965,6 +969,9 @@ func request_drop_or_brake() -> bool:
 		_slip_emitted = false
 		_slip_grace_t = 0.0
 		_bite_emitted = false
+		_drop_torque_mult = 1.0
+		_release_extra_wait = 0.0
+		_grip_latched_ids.clear()
 		_descend_elapsed = 0.0
 		_slack_timer = 0.0
 		_vr2_switched = false
@@ -988,10 +995,10 @@ func request_drop_or_brake() -> bool:
 				var d := from.y - float(hit["position"].y)
 				if d >= 0.14 and d <= 0.92:
 					is_perfect = true
-			claw_hub.linear_velocity *= 0.42
-		var t_mult := 1.16 if is_perfect else (1.12 if has_drop_brake else 1.04)
+			claw_hub.linear_velocity *= (0.28 if has_drop_brake else 0.42)
+		var t_mult := 1.22 if (is_perfect and has_drop_brake) else (1.18 if has_drop_brake else (1.16 if is_perfect else 1.04))
 		if fever_claw_active:
-			t_mult = maxf(t_mult, 1.24)
+			t_mult = maxf(t_mult, 1.25)
 		_enter_closing_state(t_mult)
 		if is_perfect and claw_hub != null:
 			_clamp_ring_t = 0.42
@@ -1003,9 +1010,10 @@ func request_drop_or_brake() -> bool:
 
 func _enter_closing_state(torque_mult: float = 1.0) -> void:
 	claw_state = "closing"
-	state_timer = 0.28
+	state_timer = 0.44 if claw_head_id == "wide" else 0.34
 	_vr2_switched = false
-	var eff_mult := maxf(torque_mult, 1.24) if fever_claw_active else torque_mult
+	var eff_mult := maxf(torque_mult, 1.25) if fever_claw_active else torque_mult
+	_drop_torque_mult = eff_mult
 	_set_prongs_motor(true, claw_torque * eff_mult)
 	solenoid_clicked.emit()
 
@@ -1591,6 +1599,7 @@ func _physics_process(delta: float) -> void:
 		if _chute_cover_timer <= 0.0 and _chute_cover_body != null:
 			_chute_cover_body.collision_layer = 0
 	_last_cable_dist = _apply_cable_pendulum(delta)
+	_step_cradle_grip(delta)
 	_contain_prize_boxes()
 	_sync_cable_and_laser_visuals()
 
@@ -1691,17 +1700,17 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 					_had_carry_this_drop = true
 			elif _had_carry_this_drop and not _slip_emitted and not collected_this_drop:
 				_slip_grace_t += delta
-				if _slip_grace_t >= 0.18 and not (trolley_pos.x > 0.36 and trolley_pos.z > 0.24):
+				if _slip_grace_t >= 0.18 and not (trolley_pos.x > 0.20 and trolley_pos.z > 0.10):
 					_slip_emitted = true
 					if claw_hub != null:
 						prize_slipped_midair.emit(claw_hub.global_position)
 			carrying_prize = now_c
 			if not _vr2_switched and _descend_elapsed >= 0.24:
 				_vr2_switched = true
-				var vr2_ratio := 1.12 if fever_claw_active else (0.94 if has_vr2_hold else 0.74)
+				var vr2_ratio := 1.15 if fever_claw_active else (0.90 if has_vr2_hold else 0.56)
 				_set_prongs_motor(true, claw_torque * vr2_ratio)
 				vr2_dropped.emit()
-			var asc_spd := (1.68 if _descend_elapsed < 0.38 else 2.52) if carrying_prize else (2.15 if _descend_elapsed < 0.32 else 2.95)
+			var asc_spd := (1.48 if _descend_elapsed < 0.40 else 2.30) if carrying_prize else (2.05 if _descend_elapsed < 0.32 else 2.85)
 			cable_len = maxf(MIN_CABLE_LEN, cable_len - asc_spd * speed_mult * delta)
 			winch_ratio = 1.0
 			if cable_len <= MIN_CABLE_LEN + 0.005:
@@ -1719,7 +1728,7 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 				_had_carry_this_drop = true
 			elif _had_carry_this_drop and not _slip_emitted and not collected_this_drop:
 				_slip_grace_t += delta
-				if _slip_grace_t >= 0.18 and not (trolley_pos.x > 0.36 and trolley_pos.z > 0.24):
+				if _slip_grace_t >= 0.18 and not (trolley_pos.x > 0.20 and trolley_pos.z > 0.10):
 					_slip_emitted = true
 					if claw_hub != null:
 						prize_slipped_midair.emit(claw_hub.global_position)
@@ -1729,26 +1738,42 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 			diff.y = 0.0
 			var dist_to_chute := diff.length()
 			if dist_to_chute > 0.06:
-				var want_spd := clampf(dist_to_chute * 6.8, 1.0, 4.0)
-				var step_v := diff.normalized() * minf(dist_to_chute, want_spd * delta)
-				trolley_vel = step_v / maxf(delta, 0.001)
+				var max_tc_spd := 2.45 if (carrying_prize or _had_carry_this_drop) else 3.40
+				var want_spd := clampf(dist_to_chute * 5.2, 0.85, max_tc_spd)
+				var want_vel := diff.normalized() * want_spd
+				trolley_vel.x = move_toward(trolley_vel.x, want_vel.x, 9.5 * delta)
+				trolley_vel.z = move_toward(trolley_vel.z, want_vel.z, 9.5 * delta)
+				var step_v := Vector3(trolley_vel.x, 0.0, trolley_vel.z) * delta
+				if step_v.length() > dist_to_chute:
+					step_v = diff
 				trolley_pos += step_v
-				move_ratio = clampf(want_spd / 4.0, 0.2, 0.85)
+				move_ratio = clampf(Vector2(trolley_vel.x, trolley_vel.z).length() / 3.4, 0.2, 0.85)
 			else:
 				trolley_vel = Vector3.ZERO
 				claw_state = "releasing"
-				state_timer = 0.78 if (carrying_prize or _had_carry_this_drop) else 0.22
+				state_timer = 0.95 if (carrying_prize or _had_carry_this_drop) else 0.24
+				_release_extra_wait = 0.45
 				carrying_prize = false
+				_grip_latched_ids.clear()
 				_set_prongs_motor(false)
 				claw_released.emit()
 		"releasing":
 			state_timer -= delta
 			if state_timer <= 0.0:
-				claw_state = "idle"
-				_auto_return = true
-				if _drop_collect_count >= 2:
-					multi_grab_scored.emit(_drop_collect_count)
-				grab_attempt_finished.emit(collected_this_drop)
+				var falling_in_chute := false
+				if _release_extra_wait > 0.0:
+					for b: RigidBody3D in prize_boxes:
+						if is_instance_valid(b) and b.position.x > 0.34 and b.position.z > 0.22 and b.position.y < 2.65:
+							falling_in_chute = true
+							break
+				if falling_in_chute:
+					_release_extra_wait -= delta
+				else:
+					claw_state = "idle"
+					_auto_return = true
+					if _drop_collect_count >= 2:
+						multi_grab_scored.emit(_drop_collect_count)
+					grab_attempt_finished.emit(collected_this_drop)
 
 	if absf(cable_len - prev_cable) < 0.0005:
 		winch_ratio = 0.0
@@ -1871,14 +1896,14 @@ func _step_claw_head_forces(delta: float) -> void:
 		if claw_head_id == "magnet":
 			var rty: String = str(sp.get("rarity", "common"))
 			var is_mag := (rty == "rare" or rty == "epic" or rty == "legendary" or bool(sp.get("is_prism", false)) or str(sp.get("kind", "")) == "tag_hazard")
-			if is_mag and dist < 0.62 and dist > 0.03:
+			if is_mag and dist < 0.56 and dist > 0.03:
 				b.sleeping = false
-				b.apply_central_force(diff.normalized() * (26.0 * b.mass))
+				b.apply_central_force(diff.normalized() * (16.5 * b.mass))
 		elif claw_head_id == "vacuum":
 			var is_light := (b.mass <= 1.05 or str(sp.get("kind", "")) == "junk")
-			if is_light and dist < 0.72 and dist > 0.03:
+			if is_light and dist < 0.60 and dist > 0.03:
 				b.sleeping = false
-				b.apply_central_force(diff.normalized() * (24.0 * b.mass))
+				b.apply_central_force(diff.normalized() * (12.2 * b.mass))
 
 func spawn_prism_capsule() -> void:
 	var rb := RigidBody3D.new()
@@ -1934,11 +1959,101 @@ func spawn_prism_capsule() -> void:
 	boxes_root.add_child(rb)
 	prize_boxes.append(rb)
 
+func _step_cradle_grip(delta: float) -> void:
+	if claw_hub == null:
+		return
+	var active_grip := (claw_state == "closing" or claw_state == "ascending" or claw_state == "to_chute")
+	var want_hook_col := has_l_hook and active_grip
+	for hc: CollisionShape3D in hook_cols:
+		if is_instance_valid(hc) and hc.disabled == want_hook_col:
+			hc.disabled = not want_hook_col
+	if not active_grip:
+		if not _grip_latched_ids.is_empty():
+			_grip_latched_ids.clear()
+		return
+	var grip_center := claw_hub.global_position + Vector3(0.0, -0.46, 0.0)
+	var max_reach := 0.68 if claw_head_id == "wide" else 0.58
+	var cands: Array[Dictionary] = []
+	var hub_cols := claw_hub.get_colliding_bodies()
+	for b: RigidBody3D in prize_boxes:
+		if not is_instance_valid(b) or not b.has_meta("spec"):
+			continue
+		var rid := b.get_instance_id()
+		var to_c := grip_center - b.global_position
+		var dist := to_c.length()
+		if dist > max_reach:
+			_grip_latched_ids.erase(rid)
+			continue
+		var contacts := 0
+		for pr: RigidBody3D in prongs:
+			if is_instance_valid(pr) and pr.get_colliding_bodies().has(b):
+				contacts += 1
+		if hub_cols.has(b):
+			contacts += 1
+		if contacts > 0 or dist <= 0.28:
+			_grip_latched_ids[rid] = maxf(float(_grip_latched_ids.get(rid, 0.0)), float(contacts))
+		elif not _grip_latched_ids.has(rid):
+			continue
+		var eff_contacts := maxi(contacts, int(_grip_latched_ids.get(rid, 1)))
+		cands.append({"rb": b, "dist": dist, "to_c": to_c, "contacts": eff_contacts})
+	if cands.is_empty():
+		return
+	cands.sort_custom(func(a: Dictionary, b_d: Dictionary) -> bool: return float(a["dist"]) < float(b_d["dist"]))
+	var max_held := 2 if claw_head_id == "wide" else 1
+	var count := mini(cands.size(), max_held)
+	var close_ramp := 0.72 if (claw_state == "closing" and state_timer > 0.14) else 1.0
+	var vr2_f := 1.08
+	if _vr2_switched:
+		vr2_f = 1.35 if fever_claw_active else (0.98 if has_vr2_hold else 0.56)
+	var fever_f := 1.65 if fever_claw_active else 1.0
+	for idx in range(count):
+		var cd := cands[idx]
+		var b: RigidBody3D = cd["rb"]
+		var dist: float = float(cd["dist"])
+		var to_c: Vector3 = cd["to_c"]
+		var contacts: int = int(cd["contacts"])
+		var sp: Dictionary = b.get_meta("spec")
+		var prize_fric := float(sp.get("friction", 0.44))
+		var comb_fric := clampf(sqrt(maxf(0.10, prize_fric * rubber_friction)), 0.35, 1.45)
+		var fric_eff := clampf(0.56 + comb_fric * 0.46, 0.74, 1.26)
+		if has_rubber:
+			fric_eff *= 1.22
+		var mat_kind := str(b.get_meta("mat_kind", "box"))
+		if mat_kind == "capsule" and not has_l_hook:
+			fric_eff *= 1.14
+		var hook_eff := 1.0
+		if has_l_hook:
+			hook_eff = 0.68 if mat_kind == "capsule" else 1.28
+		var xz_err := Vector2(to_c.x, to_c.z).length()
+		if has_laser:
+			xz_err = maxf(0.0, xz_err - 0.07)
+		var center_eff := clampf(1.14 - xz_err * 1.70, 0.48, 1.12)
+		var contact_eff := 1.08 if contacts >= 3 else (1.00 if contacts == 2 else 0.90)
+		var dist_falloff := clampf(1.0 - maxf(0.0, dist - 0.40) / maxf(0.10, max_reach - 0.40), 0.62, 1.0)
+		var wide_multi_eff := (1.06 if idx == 1 else 1.20) if claw_head_id == "wide" else 1.0
+		var hold_n := claw_torque * 4.80 * vr2_f * fric_eff * hook_eff * center_eff * contact_eff * dist_falloff * _drop_torque_mult * fever_f * wide_multi_eff * close_ramp
+		var grav_n := b.mass * 9.8
+		var cap_ratio := hold_n / maxf(grav_n, 0.1)
+		if cap_ratio < 1.0:
+			# Under-powered claw genuinely loses hold on heavy prizes after VR2 drop!
+			hold_n *= cap_ratio
+		var eff_m := clampf(b.mass, 0.75, 1.60)
+		var rel_v := b.linear_velocity - claw_hub.linear_velocity
+		var k_pos := lerpf(16.0, 24.0, clampf(cap_ratio - 0.85, 0.0, 1.0))
+		var desired_f := to_c * (k_pos * eff_m) - rel_v * (8.8 * eff_m) + Vector3(0.0, grav_n, 0.0)
+		var f_len := desired_f.length()
+		if f_len > hold_n:
+			desired_f = desired_f * (hold_n / maxf(f_len, 0.001))
+		b.sleeping = false
+		b.apply_central_force(desired_f)
+		if cap_ratio >= 0.95:
+			b.angular_velocity *= maxf(0.0, 1.0 - 7.5 * delta)
+
 func _check_carrying_prize() -> bool:
 	if claw_hub == null:
 		return false
 	var grip_center := claw_hub.global_position + Vector3(0.0, -0.38, 0.0)
 	for b: RigidBody3D in prize_boxes:
-		if is_instance_valid(b) and b.global_position.distance_to(grip_center) < 0.50:
+		if is_instance_valid(b) and b.global_position.distance_to(grip_center) < 0.56:
 			return true
 	return false
