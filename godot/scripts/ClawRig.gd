@@ -328,6 +328,14 @@ func _build_cabinet() -> void:
 	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)
 	_add_static_box(cabinet_visual, Vector3(BIN_W, BIN_H, 0.06), Vector3(0, BIN_H * 0.5, -BIN_D * 0.5), glass_mat, 1, true, false)
 	_add_static_box(cabinet_visual, Vector3(BIN_W, BIN_H, 0.06), Vector3(0, BIN_H * 0.5, BIN_D * 0.5), glass_mat, 1, true, false)
+	# Thick invisible backing containment walls (0.50m) + ceiling cap so pinched prizes can never tunnel out!
+	var wall_h := BIN_H + 1.40
+	var wall_cy := BIN_H * 0.5 + 0.10
+	_add_static_box(cabinet_visual, Vector3(0.50, wall_h, BIN_D + 1.00), Vector3(-BIN_W * 0.5 - 0.22, wall_cy, 0.0), glass_mat, 1, false, false)
+	_add_static_box(cabinet_visual, Vector3(0.50, wall_h, BIN_D + 1.00), Vector3(BIN_W * 0.5 + 0.22, wall_cy, 0.0), glass_mat, 1, false, false)
+	_add_static_box(cabinet_visual, Vector3(BIN_W + 1.00, wall_h, 0.50), Vector3(0.0, wall_cy, -BIN_D * 0.5 - 0.22), glass_mat, 1, false, false)
+	_add_static_box(cabinet_visual, Vector3(BIN_W + 1.00, wall_h, 0.50), Vector3(0.0, wall_cy, BIN_D * 0.5 + 0.22), glass_mat, 1, false, false)
+	_add_static_box(cabinet_visual, Vector3(BIN_W + 1.00, 0.50, BIN_D + 1.00), Vector3(0.0, BIN_H + 0.25, 0.0), glass_mat, 1, false, false)
 
 	# Substantial @papercraft Walnut & Brass Crown Frame Rails (top & bottom, zero tacky tape!)
 	for sz in [-1.0, 1.0]:
@@ -854,9 +862,9 @@ func request_drop_or_brake() -> bool:
 				if d >= 0.06 and d <= 0.72:
 					is_perfect = true
 			claw_hub.linear_velocity *= 0.42
-		var t_mult := 1.32 if is_perfect else (1.18 if has_drop_brake else 1.05)
+		var t_mult := 1.16 if is_perfect else (1.12 if has_drop_brake else 1.04)
 		if fever_claw_active:
-			t_mult = maxf(t_mult, 1.48)
+			t_mult = maxf(t_mult, 1.24)
 		_enter_closing_state(t_mult)
 		if is_perfect and claw_hub != null:
 			_clamp_ring_t = 0.42
@@ -870,7 +878,7 @@ func _enter_closing_state(torque_mult: float = 1.0) -> void:
 	claw_state = "closing"
 	state_timer = 0.34
 	_vr2_switched = false
-	var eff_mult := maxf(torque_mult, 1.48) if fever_claw_active else torque_mult
+	var eff_mult := maxf(torque_mult, 1.24) if fever_claw_active else torque_mult
 	_set_prongs_motor(true, claw_torque * eff_mult)
 	solenoid_clicked.emit()
 
@@ -1399,12 +1407,62 @@ func _step_prize_effects(delta: float) -> void:
 			elif vis.scale != Vector3.ONE:
 				vis.scale = Vector3.ONE
 
+func _contain_prize_boxes() -> void:
+	var lim_x := BIN_W * 0.5 - 0.14
+	var lim_z := BIN_D * 0.5 - 0.14
+	var lim_y := CEILING_Y - 0.10
+	for b in prize_boxes:
+		if not is_instance_valid(b):
+			continue
+		var lv := b.linear_velocity
+		var spd := lv.length()
+		if spd > 6.2:
+			lv = lv * (6.2 / spd)
+			b.linear_velocity = lv
+		var av := b.angular_velocity
+		var aspd := av.length()
+		if aspd > 14.0:
+			b.angular_velocity = av * (14.0 / aspd)
+		var p := b.position
+		var clamped := false
+		if p.x < -lim_x:
+			p.x = -lim_x
+			if b.linear_velocity.x < 0.0:
+				b.linear_velocity.x = -b.linear_velocity.x * 0.15
+			clamped = true
+		elif p.x > lim_x:
+			p.x = lim_x
+			if b.linear_velocity.x > 0.0:
+				b.linear_velocity.x = -b.linear_velocity.x * 0.15
+			clamped = true
+		if p.z < -lim_z:
+			p.z = -lim_z
+			if b.linear_velocity.z < 0.0:
+				b.linear_velocity.z = -b.linear_velocity.z * 0.15
+			clamped = true
+		elif p.z > lim_z:
+			p.z = lim_z
+			if b.linear_velocity.z > 0.0:
+				b.linear_velocity.z = -b.linear_velocity.z * 0.15
+			clamped = true
+		if p.y > lim_y:
+			p.y = lim_y
+			b.linear_velocity.y = minf(b.linear_velocity.y, -0.25)
+			clamped = true
+		elif p.y < 0.05 and not (p.x > 0.38 and p.z > 0.26):
+			p.y = 0.30
+			b.linear_velocity.y = maxf(b.linear_velocity.y, 0.0)
+			clamped = true
+		if clamped:
+			b.position = p
+
 func _physics_process(delta: float) -> void:
 	if _chute_cover_timer > 0.0:
 		_chute_cover_timer = maxf(0.0, _chute_cover_timer - delta)
 		if _chute_cover_timer <= 0.0 and _chute_cover_body != null:
 			_chute_cover_body.collision_layer = 0
 	_last_cable_dist = _apply_cable_pendulum(delta)
+	_contain_prize_boxes()
 	_sync_cable_and_laser_visuals()
 
 func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bool = false, mouse_local_xz: Vector2 = Vector2.ZERO) -> void:
@@ -1471,7 +1529,7 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 				var vr2_ratio := 1.05 if fever_claw_active else (0.86 if has_vr2_hold else 0.52)
 				_set_prongs_motor(true, claw_torque * vr2_ratio)
 				vr2_dropped.emit()
-			var asc_spd := 1.68 if _descend_elapsed < 0.42 else 2.65
+			var asc_spd := 1.62 if _descend_elapsed < 0.42 else 2.35
 			cable_len = maxf(MIN_CABLE_LEN, cable_len - asc_spd * speed_mult * delta)
 			winch_ratio = 1.0
 			if cable_len <= MIN_CABLE_LEN + 0.005:
@@ -1486,11 +1544,13 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 			var target := _target_chute_pos
 			var diff := target - trolley_pos
 			diff.y = 0.0
-			if diff.length() > 0.06:
-				var step_v := diff.normalized() * minf(diff.length(), 4.5 * delta)
+			var dist_to_chute := diff.length()
+			if dist_to_chute > 0.06:
+				var want_spd := clampf(dist_to_chute * 6.0, 0.9, 3.6)
+				var step_v := diff.normalized() * minf(dist_to_chute, want_spd * delta)
 				trolley_vel = step_v / maxf(delta, 0.001)
 				trolley_pos += step_v
-				move_ratio = 0.85
+				move_ratio = clampf(want_spd / 3.6, 0.2, 0.85)
 			else:
 				trolley_vel = Vector3.ZERO
 				claw_state = "releasing"
