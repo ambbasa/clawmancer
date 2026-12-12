@@ -245,39 +245,42 @@ func _build_cabinet() -> void:
 		var wb := _add_static_box(cabinet_visual, ws["sz"], ws["pos"], floor_mat, 1, false, false)
 		wb.rotation = ws["rot"]
 
-	# @papercraft Architectural Materials (dead-matte fibrous cardstock, zero plastic/tape!)
-	var _leak := Color("#7a7066")
-	var pil_tex := PapercraftStructures.get_pc_tex("claw_pillar_card.png")
-	var crown_tex := PapercraftStructures.get_pc_tex("claw_crown_card.png")
-	var ped_tex := PapercraftStructures.get_pc_tex("claw_pedestal_card.png")
-	var pil_mat: Material = PapercraftBuilder.make_glb_shader_mat(pil_tex if pil_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#b98656")), _leak, Color.WHITE)
+	# Toy & Figurine Arcade Cabinet Materials (Candy-Red Enamel + Polished Gold + Glossy Cream)
+	var pil_mat := StandardMaterial3D.new()
+	pil_mat.albedo_color = Color("#e03444")
+	pil_mat.roughness = 0.18
+	pil_mat.metallic = 0.06
+	pil_mat.clearcoat_enabled = true
+	pil_mat.clearcoat = 1.0
+	pil_mat.clearcoat_roughness = 0.08
 	var crown_mat := StandardMaterial3D.new()
-	crown_mat.albedo_texture = crown_tex if crown_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#9c6c41"))
-	crown_mat.albedo_color = Color("#fff7ea")
-	crown_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	crown_mat.roughness = 0.92
-	crown_mat.metallic = 0.0
-	crown_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	crown_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	var ped_mat: Material = PapercraftBuilder.make_glb_shader_mat(ped_tex if ped_tex != null else PixelHeroArt.get_washi_paper_texture(Color("#8c5c36")), _leak, Color.WHITE)
+	crown_mat.albedo_color = Color("#d62839")
+	crown_mat.roughness = 0.20
+	crown_mat.metallic = 0.06
+	crown_mat.clearcoat_enabled = true
+	crown_mat.clearcoat = 1.0
+	crown_mat.clearcoat_roughness = 0.10
+	var ped_mat := StandardMaterial3D.new()
+	ped_mat.albedo_color = Color("#c92434")
+	ped_mat.roughness = 0.22
+	ped_mat.metallic = 0.05
+	ped_mat.clearcoat_enabled = true
+	ped_mat.clearcoat = 0.92
+	ped_mat.clearcoat_roughness = 0.12
 	var brass_card_mat := StandardMaterial3D.new()
-	brass_card_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#cfa85c"))
-	brass_card_mat.albedo_color = Color("#e8c878")
-	brass_card_mat.roughness = 0.88
-	brass_card_mat.metallic = 0.0
-	brass_card_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	brass_card_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	var castle_wall_tex := PapercraftStructures.get_pc_tex("castle_wall_paper.png")
+	brass_card_mat.albedo_color = Color("#ffd166")
+	brass_card_mat.roughness = 0.20
+	brass_card_mat.metallic = 0.82
+	brass_card_mat.clearcoat_enabled = true
+	brass_card_mat.clearcoat = 0.65
+	brass_card_mat.clearcoat_roughness = 0.12
 	var stone_crown_mat := StandardMaterial3D.new()
-	stone_crown_mat.albedo_texture = castle_wall_tex
-	stone_crown_mat.albedo_color = Color("#f5eee2")
-	stone_crown_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	stone_crown_mat.uv1_triplanar = true
-	stone_crown_mat.uv1_scale = Vector3(0.55, 0.55, 0.55)
-	stone_crown_mat.roughness = 0.94
-	stone_crown_mat.metallic = 0.0
-	stone_crown_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	stone_crown_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	stone_crown_mat.albedo_color = Color("#fff7ea")
+	stone_crown_mat.roughness = 0.22
+	stone_crown_mat.metallic = 0.02
+	stone_crown_mat.clearcoat_enabled = true
+	stone_crown_mat.clearcoat = 0.85
+	stone_crown_mat.clearcoat_roughness = 0.12
 
 	# Elevated @papercraft Concept 2 Sandstone-Arch & Crimson-Banner Pedestal Base (0.88m tall, flush with Balcony Queue!)
 	var ped_body := MeshInstance3D.new()
@@ -603,7 +606,7 @@ func _build_cabinet() -> void:
 	var gm := BoxMesh.new()
 	gm.size = Vector3(BIN_W - 0.12, 0.07, 0.07)
 	gantry_bar.mesh = gm
-	gantry_bar.material_override = _make_std_mat(Color("#8c6e40"), 0.90, 0.05)
+	gantry_bar.material_override = _make_std_mat(Color("#dbe5f4"), 0.16, 0.88)
 	gantry_bar.position = Vector3(0.0, CEILING_Y + 0.05, 0.0)
 	cabinet_visual.add_child(gantry_bar)
 
@@ -611,7 +614,7 @@ func _build_cabinet() -> void:
 	var tbm := BoxMesh.new()
 	tbm.size = Vector3(0.22, 0.11, 0.22)
 	trolley_box.mesh = tbm
-	trolley_box.material_override = _make_std_mat(Color("#b2915c"), 0.90, 0.05)
+	trolley_box.material_override = _make_std_mat(Color("#e63946"), 0.18, 0.12)
 	trolley_box.position = trolley_pos
 	cabinet_visual.add_child(trolley_box)
 
@@ -689,28 +692,32 @@ func _build_claw_assembly() -> void:
 	claw_hub.add_child(hub_col)
 
 	# Handcrafted Riveted Brass Papercraft Gear Hub Cutout (matches marquee emblem!)
-	var hub_tex := PixelHeroArt.get_claw_asset("claw_hub")
-	if hub_tex != null:
-		var hub_sp := Sprite3D.new()
-		hub_sp.texture = hub_tex
-		hub_sp.pixel_size = 0.44 / maxf(64.0, float(hub_tex.get_height()))
-		hub_sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		hub_sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		hub_sp.shaded = false
-		hub_sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		hub_sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		hub_sp.position = Vector3(0.0, 0.05, 0.0)
-		_hub_sprite = hub_sp
-		claw_hub.add_child(hub_sp)
-	else:
-		var hub_mi := MeshInstance3D.new()
-		var hub_mesh := CylinderMesh.new()
-		hub_mesh.top_radius = 0.125
-		hub_mesh.bottom_radius = 0.145
-		hub_mesh.height = 0.16
-		hub_mi.mesh = hub_mesh
-		hub_mi.material_override = _make_std_mat(Color("#d9a959"), 0.85, 0.0)
-		claw_hub.add_child(hub_mi)
+	# Gleaming 3D Chrome & Candy-Red Toy Arcade Claw Hub
+	var hub_chrome := _make_std_mat(Color("#eef4ff"), 0.12, 0.94)
+	hub_chrome.clearcoat_enabled = true
+	hub_chrome.clearcoat = 1.0
+	var hub_red := _make_std_mat(Color("#e63946"), 0.16, 0.08)
+	hub_red.clearcoat_enabled = true
+	hub_red.clearcoat = 1.0
+	var hub_mi := MeshInstance3D.new()
+	var hub_mesh := CylinderMesh.new()
+	hub_mesh.top_radius = 0.12
+	hub_mesh.bottom_radius = 0.145
+	hub_mesh.height = 0.16
+	hub_mesh.radial_segments = 20
+	hub_mi.mesh = hub_mesh
+	hub_mi.material_override = hub_chrome
+	hub_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	claw_hub.add_child(hub_mi)
+	var hub_cap := MeshInstance3D.new()
+	var cap_mesh := SphereMesh.new()
+	cap_mesh.radius = 0.115
+	cap_mesh.height = 0.13
+	cap_mesh.radial_segments = 18
+	hub_cap.mesh = cap_mesh
+	hub_cap.position = Vector3(0.0, 0.08, 0.0)
+	hub_cap.material_override = hub_red
+	claw_hub.add_child(hub_cap)
 	_head_aura = MeshInstance3D.new()
 	var am := TorusMesh.new()
 	am.inner_radius = 0.22; am.outer_radius = 0.30; am.rings = 16; am.ring_segments = 8
@@ -730,10 +737,14 @@ func _build_claw_assembly() -> void:
 	rubber_mat_phys.rough = true
 	rubber_mat_phys.bounce = 0.03
 
-	var metal_mat := _make_std_mat(Color("#e0b25c"), 0.45, 0.35)
-	stock_tip_mat = _make_std_mat(Color("#9aa3b2"), 0.32, 0.65)
-	rubber_tip_mat = _make_std_mat(Color("#ff595e"), 0.90, 0.0)
-	var hook_vis_mat := _make_std_mat(Color("#ffd166"), 0.25, 0.75)
+	var metal_mat := _make_std_mat(Color("#edf3ff"), 0.12, 0.94)
+	metal_mat.clearcoat_enabled = true
+	metal_mat.clearcoat = 1.0
+	stock_tip_mat = _make_std_mat(Color("#d0d9e8"), 0.16, 0.90)
+	rubber_tip_mat = _make_std_mat(Color("#ff4757"), 0.32, 0.04)
+	rubber_tip_mat.clearcoat_enabled = true
+	rubber_tip_mat.clearcoat = 0.65
+	var hook_vis_mat := _make_std_mat(Color("#ffd166"), 0.16, 0.88)
 
 	var hub_pos := claw_hub.position
 	for i in range(3):
@@ -772,36 +783,37 @@ func _build_claw_assembly() -> void:
 		lower_col.rotation.z = deg_to_rad(-28.0)
 		prong.add_child(lower_col)
 
-		# Handcrafted Riveted Brass Papercraft Prong Cutout (double-layered cardboard thickness!)
-		var prong_tex := PixelHeroArt.get_claw_asset("claw_prong")
-		if prong_tex != null:
-			var p_px := 0.66 / maxf(64.0, float(prong_tex.get_height()))
-			for z_off: float in [-0.013, 0.013]:
-				var psp := Sprite3D.new()
-				psp.texture = prong_tex
-				psp.pixel_size = p_px
-				psp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-				psp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-				psp.shaded = false
-				psp.double_sided = true
-				psp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				psp.position = Vector3(0.115, -0.295, z_off)
-				prong.add_child(psp)
-		else:
-			var upper_mi := MeshInstance3D.new()
-			var upper_bm := BoxMesh.new()
-			upper_bm.size = upper_sh.size
-			upper_mi.mesh = upper_bm
-			upper_mi.material_override = metal_mat
-			upper_mi.transform = upper_col.transform
-			prong.add_child(upper_mi)
-			var lower_mi := MeshInstance3D.new()
-			var lower_bm := BoxMesh.new()
-			lower_bm.size = lower_sh.size
-			lower_mi.mesh = lower_bm
-			lower_mi.material_override = metal_mat
-			lower_mi.transform = lower_col.transform
-			prong.add_child(lower_mi)
+		# Gleaming 3D Chrome Arcade Prongs (matching exact physics collider geometry!)
+		var upper_mi := MeshInstance3D.new()
+		var upper_cm := CylinderMesh.new()
+		upper_cm.top_radius = 0.024
+		upper_cm.bottom_radius = 0.028
+		upper_cm.height = 0.36
+		upper_cm.radial_segments = 12
+		upper_mi.mesh = upper_cm
+		upper_mi.material_override = metal_mat
+		upper_mi.transform = upper_col.transform
+		upper_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		prong.add_child(upper_mi)
+		var elbow_mi := MeshInstance3D.new()
+		var elbow_sm := SphereMesh.new()
+		elbow_sm.radius = 0.032
+		elbow_sm.height = 0.064
+		elbow_mi.mesh = elbow_sm
+		elbow_mi.material_override = metal_mat
+		elbow_mi.position = Vector3(0.22, -0.285, 0.0)
+		prong.add_child(elbow_mi)
+		var lower_mi := MeshInstance3D.new()
+		var lower_cm := CylinderMesh.new()
+		lower_cm.top_radius = 0.025
+		lower_cm.bottom_radius = 0.018
+		lower_cm.height = 0.30
+		lower_cm.radial_segments = 12
+		lower_mi.mesh = lower_cm
+		lower_mi.material_override = metal_mat
+		lower_mi.transform = lower_col.transform
+		lower_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		prong.add_child(lower_mi)
 
 		# 3. Rubber Thimble Grip Tip (visible only when rubber mod is equipped!)
 		var tip_col := CollisionShape3D.new()
@@ -1325,29 +1337,41 @@ func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	col.shape = sh
 	rb.add_child(col)
 
-	# Low-poly faceted origami gacha ball with handcrafted papercraft texture
-	var cap_tex := PixelHeroArt.get_claw_asset("capsule_card")
-	var top_mat := _make_std_mat(Color("#ffe6a8") if sp.get("rarity") == "legendary" else Color("#d9f2ee"), 0.88, 0.0)
-	if cap_tex != null:
-		top_mat.albedo_texture = cap_tex
+	# Glossy 2-Tone Toy Gacha Capsule (Vivid Candy Top + Frosty Clear Bottom + Gold Seam)
+	var is_leg: bool = (sp.get("rarity") == "legendary")
+	var top_col := Color("#ffd166") if is_leg else Color("#ff5964")
+	var top_mat := _make_std_mat(top_col, 0.12, 0.35 if is_leg else 0.04)
+	top_mat.clearcoat_enabled = true
+	top_mat.clearcoat = 1.0
+	top_mat.clearcoat_roughness = 0.06
+	var bot_mat := _make_std_mat(Color(0.95, 0.98, 1.0, 0.78), 0.08, 0.02, 0.78)
+	bot_mat.clearcoat_enabled = true
+	bot_mat.clearcoat = 1.0
 	var top_mi := MeshInstance3D.new()
 	var top_sm := SphereMesh.new()
 	top_sm.radius = r
-	top_sm.height = r * 2.0
-	top_sm.radial_segments = 10
-	top_sm.rings = 6
+	top_sm.height = r
+	top_sm.is_hemisphere = true
+	top_sm.radial_segments = 20
+	top_sm.rings = 10
 	top_mi.mesh = top_sm
 	top_mi.material_override = top_mat
 	top_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	rb.add_child(top_mi)
+	var bot_mi := MeshInstance3D.new()
+	bot_mi.mesh = top_sm
+	bot_mi.rotation.x = PI
+	bot_mi.material_override = bot_mat
+	bot_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	rb.add_child(bot_mi)
 
-	var ring_mat := _make_std_mat(Color("#f4b942"), 0.72, 0.1)
+	var ring_mat := _make_std_mat(Color("#ffd166"), 0.18, 0.85)
 	var ring_mi := MeshInstance3D.new()
 	var rm := TorusMesh.new()
-	rm.inner_radius = r * 0.90
+	rm.inner_radius = r * 0.92
 	rm.outer_radius = r * 1.04
-	rm.rings = 10
-	rm.ring_segments = 6
+	rm.rings = 18
+	rm.ring_segments = 8
 	ring_mi.mesh = rm
 	ring_mi.material_override = ring_mat
 	rb.add_child(ring_mi)

@@ -204,47 +204,33 @@ func _get_ui_tex(name: String) -> Texture2D:
 	_ui_tex[name] = t
 	return t
 
-func _style_paper(bg: Color, _border: Color = COL_BORDER, _radius: int = 5, pad: int = 10, _shadow: int = 4) -> StyleBox:
-	var is_kraft := (bg == COL_KRAFT or bg.r < 0.92 and bg.g < 0.87)
-	var tex := _get_ui_tex("ui_panel_kraft" if is_kraft else "ui_panel_cream")
-	if tex != null:
-		var sb := StyleBoxTexture.new()
-		sb.texture = tex
-		sb.texture_margin_left = 14
-		sb.texture_margin_right = 14
-		sb.texture_margin_top = 12
-		sb.texture_margin_bottom = 12
-		sb.content_margin_left = pad + 6
-		sb.content_margin_right = pad + 6
-		sb.content_margin_top = pad + 4
-		sb.content_margin_bottom = pad + 4
-		sb.modulate_color = Color.WHITE if (bg == COL_CREAM or bg == COL_CARD or bg == COL_KRAFT) else bg.lerp(Color.WHITE, 0.55)
-		return sb
+func _style_paper(bg: Color, border: Color = COL_BORDER, radius: int = 10, pad: int = 10, shadow: int = 4) -> StyleBox:
+	var is_kraft := (bg == COL_KRAFT or (bg.r < 0.92 and bg.g < 0.87))
+	var base_c := Color("#fff5e6") if is_kraft else (Color("#fffcf6") if (bg == COL_CREAM or bg == COL_CARD) else bg)
 	var fb := StyleBoxFlat.new()
-	fb.bg_color = bg
-	fb.border_color = COL_BORDER
-	fb.set_border_width_all(2)
-	fb.set_corner_radius_all(5)
-	fb.set_content_margin_all(pad)
+	fb.bg_color = base_c
+	fb.border_color = border.lerp(Color("#d99a4e"), 0.35) if is_kraft else Color("#d8ccb8")
+	fb.border_width_left = 2
+	fb.border_width_right = 2
+	fb.border_width_top = 2
+	fb.border_width_bottom = 5
+	fb.set_corner_radius_all(maxi(radius, 8))
+	fb.shadow_color = Color(0.14, 0.10, 0.06, 0.18)
+	fb.shadow_size = shadow
+	fb.shadow_offset = Vector2(0, 3)
+	fb.content_margin_left = pad + 4
+	fb.content_margin_right = pad + 4
+	fb.content_margin_top = pad + 2
+	fb.content_margin_bottom = pad + 2
 	return fb
 
-func _style_paper_slim(bg: Color, pad_x: int = 12, pad_y: int = 4) -> StyleBox:
-	var is_kraft := (bg == COL_KRAFT or (bg.r < 0.92 and bg.g < 0.87))
-	var tex := _get_ui_tex("ui_panel_kraft" if is_kraft else "ui_panel_cream")
-	if tex != null:
-		var sb := StyleBoxTexture.new()
-		sb.texture = tex
-		sb.texture_margin_left = 12
-		sb.texture_margin_right = 12
-		sb.texture_margin_top = 8
-		sb.texture_margin_bottom = 8
-		sb.content_margin_left = pad_x
-		sb.content_margin_right = pad_x
-		sb.content_margin_top = pad_y
-		sb.content_margin_bottom = pad_y
-		sb.modulate_color = Color.WHITE if (bg == COL_CREAM or bg == COL_CARD or bg == COL_KRAFT) else bg.lerp(Color.WHITE, 0.55)
-		return sb
-	return _style_paper(bg, COL_BORDER, 4, pad_y, 2)
+func _style_paper_slim(bg: Color, pad_x: int = 12, pad_y: int = 5) -> StyleBox:
+	var fb := _style_paper(bg, COL_BORDER, 9, pad_y, 3) as StyleBoxFlat
+	fb.content_margin_left = pad_x
+	fb.content_margin_right = pad_x
+	fb.content_margin_top = pad_y
+	fb.content_margin_bottom = pad_y
+	return fb
 
 func animate_paper_open(ctrl: Control) -> void:
 	if ctrl == null:
@@ -295,18 +281,30 @@ func _style_btn(btn: Button, bg: Color = COL_CARD, txt_col: Color = COL_INK, bor
 	if is_dark_btn:
 		btn.add_theme_color_override("font_outline_color", Color(0.12, 0.07, 0.04, 0.85))
 		btn.add_theme_constant_override("outline_size", 3)
-	var tex := _get_ui_tex(tname)
-	if tex != null:
-		var base_tint := Color.WHITE if (tname != "ui_btn_cream" or bg == COL_CARD or bg == COL_CREAM) else bg.lerp(Color.WHITE, 0.45)
-		btn.add_theme_stylebox_override("normal", _make_btn_sb(tex, base_tint, 6))
-		btn.add_theme_stylebox_override("hover", _make_btn_sb(tex, base_tint.lightened(0.08), 6))
-		btn.add_theme_stylebox_override("pressed", _make_btn_sb(tex, base_tint.darkened(0.12), 5, 2))
-		btn.add_theme_stylebox_override("disabled", _make_btn_sb(tex, Color(0.68, 0.65, 0.60, 0.72), 6))
-	else:
-		btn.add_theme_stylebox_override("normal", _style_paper(bg, border, 4, 6, 2))
-		btn.add_theme_stylebox_override("hover", _style_paper(bg.lightened(0.08), border, 4, 6, 3))
-		btn.add_theme_stylebox_override("pressed", _style_paper(bg.darkened(0.10), border, 4, 6, 1))
-		btn.add_theme_stylebox_override("disabled", _style_paper(bg.darkened(0.08), border, 4, 6, 0))
+	# 3D Beveled Toy Arcade Pushable Button
+	var toy_bg := Color("#e63946") if tname == "ui_btn_red" else (Color("#2a9d8f") if tname == "ui_btn_teal" else (Color("#ffca3a") if tname == "ui_btn_gold" else Color("#fff9ee")))
+	var toy_bdr := toy_bg.darkened(0.28)
+	var _mk_bevel := func(c: Color, b_bot: int, pad_top: int, sh_sz: int) -> StyleBoxFlat:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = c
+		sb.border_color = toy_bdr
+		sb.border_width_left = 2
+		sb.border_width_right = 2
+		sb.border_width_top = 2
+		sb.border_width_bottom = b_bot
+		sb.set_corner_radius_all(10)
+		sb.shadow_color = Color(0.12, 0.08, 0.04, 0.22)
+		sb.shadow_size = sh_sz
+		sb.shadow_offset = Vector2(0, 2)
+		sb.content_margin_left = 12
+		sb.content_margin_right = 12
+		sb.content_margin_top = pad_top
+		sb.content_margin_bottom = maxi(3, 8 - pad_top)
+		return sb
+	btn.add_theme_stylebox_override("normal", _mk_bevel.call(toy_bg, 5, 6, 3))
+	btn.add_theme_stylebox_override("hover", _mk_bevel.call(toy_bg.lightened(0.08), 5, 6, 4))
+	btn.add_theme_stylebox_override("pressed", _mk_bevel.call(toy_bg.darkened(0.10), 2, 8, 1))
+	btn.add_theme_stylebox_override("disabled", _mk_bevel.call(Color("#cfc8be"), 3, 6, 0))
 
 func _make_ink_label(txt: String, col: Color = COL_INK, wrap: bool = false) -> Label:
 	var l := Label.new()

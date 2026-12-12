@@ -70,7 +70,7 @@ static func _net_or_fallback(unit_id: String, part: String, family: String, base
 			return PapercraftStructures.get_net_tex("%s_%s.png" % [base_unit_id, part])
 	return PapercraftStructures.get_net_tex("%s_%s.png" % [family, part])
 
-static func build_actor(_tex: Texture2D, scale_val: float, star_tier: int, unit_id: String, _tier3_id: String, leak: Color, fold_ratio: float, fold_patches: Array) -> Node3D:
+static func build_actor(_tex: Texture2D, scale_val: float, star_tier: int, unit_id: String, _tier3_id: String, leak: Color, fold_ratio: float, fold_patches: Array, show_pedestal: bool = false) -> Node3D:
 	var root := Node3D.new()
 
 	# Soft warm-umber contact shadow on the paper page
@@ -106,7 +106,7 @@ static func build_actor(_tex: Texture2D, scale_val: float, star_tier: int, unit_
 	if unit_id.begins_with("enemy:") or unit_id.begins_with("boss:"):
 		_build_enemy_origami(hinge, unit_id, leak)
 	else:
-		_build_hero_origami(hinge, unit_id if unit_id != "" else "warrior", _tier3_id, star_tier, leak, fold_ratio, fold_patches)
+		_build_hero_origami(hinge, unit_id if unit_id != "" else "warrior", _tier3_id, star_tier, leak, fold_ratio, fold_patches, show_pedestal)
 
 	var all_mats: Array[ShaderMaterial] = []
 	PapercraftBuilder.collect_paper_mats(hinge, all_mats)
@@ -242,7 +242,245 @@ static func _resolve_mount_spec(pack_dir: String, family: String, slot: String) 
 				base_spec[k] = u_ov[slot][k]
 	return base_spec
 
-static func _build_glb_8part_hero(hinge: Node3D, pack_dir: String, family: String, _star_tier: int, leak: Color) -> void:
+# ==============================================================================
+# Toy Figurine Common Base Rig (User-Tuned Humanoid Chibi Preset)
+# Matches Three.js 6-part tuner hierarchy & EULER_ORDER_XYZ 1:1
+# ==============================================================================
+const TOY_FIGURINE_BASE_RIG: Dictionary = {
+	"pivots": {
+		"leg_l": Vector3(-0.085, 0.21, 0.015),
+		"leg_r": Vector3(0.085, 0.21, 0.015),
+		"torso": Vector3(0.0, 0.145, 0.0),
+		"head": Vector3(0.0, 0.525, 0.005),
+		"arm_r": Vector3(-0.145, 0.495, 0.0),
+		"arm_l": Vector3(0.145, 0.495, 0.0),
+	},
+	"parts": {
+		"head":  {"pos": Vector3(0.0, -0.025, -0.038),   "rot_deg": Vector3(0.0, 0.0, 0.0),  "scale": 0.49,  "flip_x": false},
+		"torso": {"pos": Vector3(0.0, 0.0, 0.0),         "rot_deg": Vector3(0.0, 0.0, 0.0),  "scale": 0.43,  "flip_x": false},
+		"arm_r": {"pos": Vector3(-0.019, -0.302, -0.017),"rot_deg": Vector3(0.0, 0.0, -4.1), "scale": 0.32,  "flip_x": false},
+		"arm_l": {"pos": Vector3(0.019, -0.302, -0.017), "rot_deg": Vector3(0.0, 0.0, 4.1),  "scale": 0.32,  "flip_x": true},
+		"leg_l": {"pos": Vector3(0.0, -0.21, 0.017),     "rot_deg": Vector3(0.0, 0.0, 0.0),  "scale": 0.215, "flip_x": false},
+		"leg_r": {"pos": Vector3(0.0, -0.21, 0.017),     "rot_deg": Vector3(0.0, 0.0, 0.0),  "scale": 0.215, "flip_x": true},
+	},
+}
+
+const TOY_WEAPON_PRESETS: Dictionary = {
+	"sword_1h": {
+		"pos": Vector3(-0.11, 0.123, -0.032),
+		"rot_deg": Vector3(4.9, -76.8, -86.0),
+		"scale": 1.32,
+		"flip_x": false,
+		"inner_offset": Vector3(0.0, -0.20, 0.0),
+	},
+}
+
+const TOY_OFFHAND_PRESETS: Dictionary = {
+	"shield_round": {
+		"pos": Vector3(-0.19, 0.28, 0.10),
+		"rot_deg": Vector3(4.0, -32.0, 5.0),
+		"scale": 1.02,
+		"flip_x": true,
+		"inner_offset": Vector3(0.0, -0.48, 0.06),
+	},
+}
+
+const TOY_FIGURINE_UNITS: Dictionary = {
+	"warrior": {
+		"weapon_preset": "sword_1h",
+		"offhand_preset": "shield_round",
+		"metal_parts": ["head", "weapon", "shield"],
+	},
+}
+
+static func _spawn_toy_glb_raw(pack_dir: String, part_name: String, is_metal: bool, toy_mats: Array[StandardMaterial3D]) -> Node3D:
+	var path := "res://assets/pc_v2/parts3d/%s/%s.glb" % [pack_dir, part_name]
+	var scene: PackedScene = null
+	if _glb_part_cache.has(path):
+		scene = _glb_part_cache[path] as PackedScene
+	elif _has_glb_part(pack_dir, part_name):
+		scene = ResourceLoader.load(path) as PackedScene
+		_glb_part_cache[path] = scene
+	if scene == null:
+		return Node3D.new()
+	var inst := scene.instantiate() as Node3D
+	if inst == null:
+		return Node3D.new()
+	_configure_toy_glb_node(inst, is_metal, toy_mats)
+	return inst
+
+static func _configure_toy_glb_node(node: Node, is_metal: bool, toy_mats: Array[StandardMaterial3D]) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if mi.mesh != null:
+			for si in range(mi.mesh.get_surface_count()):
+				var mat := mi.get_active_material(si)
+				var albedo_tex: Texture2D = null
+				var tint := Color.WHITE
+				if mat is BaseMaterial3D:
+					var bm := mat as BaseMaterial3D
+					albedo_tex = bm.albedo_texture
+					tint = bm.albedo_color
+				var sm := StandardMaterial3D.new()
+				sm.albedo_texture = albedo_tex
+				sm.albedo_color = tint
+				sm.roughness = 0.24 if is_metal else 0.34
+				sm.metallic = 0.28 if is_metal else 0.05
+				sm.clearcoat_enabled = true
+				sm.clearcoat = 0.65
+				sm.clearcoat_roughness = 0.16
+				sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				mi.set_surface_override_material(si, sm)
+				toy_mats.append(sm)
+	for c in node.get_children():
+		_configure_toy_glb_node(c, is_metal, toy_mats)
+
+static func _apply_toy_part_transform(node: Node3D, spec: Dictionary) -> void:
+	node.position = spec.get("pos", Vector3.ZERO)
+	node.rotation_order = EULER_ORDER_XYZ
+	var rd: Vector3 = spec.get("rot_deg", Vector3.ZERO)
+	node.rotation = Vector3(deg_to_rad(rd.x), deg_to_rad(rd.y), deg_to_rad(rd.z))
+	var sc: float = float(spec.get("scale", 1.0))
+	var flip_x: bool = bool(spec.get("flip_x", false))
+	node.scale = Vector3(-sc if flip_x else sc, sc, sc)
+
+static func _build_toy_figurine_hero(hinge: Node3D, pack_dir: String, family: String, _star_tier: int, show_pedestal: bool = false) -> void:
+	var cfg: Dictionary = TOY_FIGURINE_UNITS[pack_dir]
+	var metal_parts: Array = cfg.get("metal_parts", ["head", "weapon", "shield"])
+	var pivots_cfg: Dictionary = TOY_FIGURINE_BASE_RIG["pivots"]
+	var parts_cfg: Dictionary = TOY_FIGURINE_BASE_RIG["parts"]
+	var overrides: Dictionary = cfg.get("overrides", {})
+	var toy_mats: Array[StandardMaterial3D] = []
+
+	var model_root := Node3D.new()
+	model_root.name = "ModelRoot"
+	model_root.rotation.y = 0.52
+	hinge.add_child(model_root)
+
+	# Translucent circular acrylic pedestal (shown on bench / unbox showcase only; omitted in active battle so boots walk cleanly)
+	var y_base := 0.0
+	if show_pedestal:
+		var base_mesh := CylinderMesh.new()
+		base_mesh.top_radius = 0.34
+		base_mesh.bottom_radius = 0.355
+		base_mesh.height = 0.036
+		base_mesh.radial_segments = 32
+		var base_mi := MeshInstance3D.new()
+		base_mi.name = "AcrylicBase"
+		base_mi.mesh = base_mesh
+		base_mi.position = Vector3(0.0, 0.018, 0.0)
+		base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var base_mat := StandardMaterial3D.new()
+		base_mat.albedo_color = Color(0.96, 0.98, 1.0, 0.42)
+		base_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		base_mat.roughness = 0.08
+		base_mat.metallic = 0.05
+		base_mat.clearcoat_enabled = true
+		base_mat.clearcoat = 1.0
+		base_mat.clearcoat_roughness = 0.06
+		base_mi.material_override = base_mat
+		model_root.add_child(base_mi)
+		y_base = 0.036
+
+	# Helper to resolve per-unit overrides on top of common humanoid base
+	var _part_spec := func(slot: String) -> Dictionary:
+		var sp: Dictionary = parts_cfg[slot].duplicate()
+		if overrides.has(slot):
+			for k in overrides[slot].keys():
+				sp[k] = overrides[slot][k]
+		return sp
+
+	# Legs (mirrored single leg.glb)
+	var leg_l := Node3D.new()
+	leg_l.name = "LegL"
+	leg_l.position = pivots_cfg["leg_l"] + Vector3(0.0, y_base, 0.0)
+	var leg_l_mesh := _spawn_toy_glb_raw(pack_dir, "leg", "leg" in metal_parts, toy_mats)
+	_apply_toy_part_transform(leg_l_mesh, _part_spec.call("leg_l"))
+	leg_l.add_child(leg_l_mesh)
+	model_root.add_child(leg_l)
+
+	var leg_r := Node3D.new()
+	leg_r.name = "LegR"
+	leg_r.position = pivots_cfg["leg_r"] + Vector3(0.0, y_base, 0.0)
+	var leg_r_mesh := _spawn_toy_glb_raw(pack_dir, "leg", "leg" in metal_parts, toy_mats)
+	_apply_toy_part_transform(leg_r_mesh, _part_spec.call("leg_r"))
+	leg_r.add_child(leg_r_mesh)
+	model_root.add_child(leg_r)
+
+	# Torso
+	var torso := Node3D.new()
+	torso.name = "Torso"
+	torso.position = pivots_cfg["torso"] + Vector3(0.0, y_base, 0.0)
+	var torso_mesh := _spawn_toy_glb_raw(pack_dir, "torso", "torso" in metal_parts, toy_mats)
+	_apply_toy_part_transform(torso_mesh, _part_spec.call("torso"))
+	torso.add_child(torso_mesh)
+	model_root.add_child(torso)
+
+	# Head
+	var head := Node3D.new()
+	head.name = "HeadPivot"
+	head.position = pivots_cfg["head"] + Vector3(0.0, y_base, 0.0)
+	var head_mesh := _spawn_toy_glb_raw(pack_dir, "head", "head" in metal_parts, toy_mats)
+	_apply_toy_part_transform(head_mesh, _part_spec.call("head"))
+	head.add_child(head_mesh)
+	model_root.add_child(head)
+
+	# Right Arm (Weapon Hand, X = -0.145) + Weapon Socket
+	var arm_r := Node3D.new()
+	arm_r.name = "ArmR"
+	arm_r.position = pivots_cfg["arm_r"] + Vector3(0.0, y_base, 0.0)
+	var arm_r_mesh := _spawn_toy_glb_raw(pack_dir, "arm", "arm" in metal_parts, toy_mats)
+	_apply_toy_part_transform(arm_r_mesh, _part_spec.call("arm_r"))
+	arm_r.add_child(arm_r_mesh)
+	if _has_glb_part(pack_dir, "weapon"):
+		var wp_key: String = str(cfg.get("weapon_preset", "sword_1h"))
+		var wp_spec: Dictionary = TOY_WEAPON_PRESETS.get(wp_key, TOY_WEAPON_PRESETS["sword_1h"])
+		var wep_pivot := Node3D.new()
+		wep_pivot.name = "WeaponSocket"
+		_apply_toy_part_transform(wep_pivot, wp_spec)
+		var weapon_mesh := _spawn_toy_glb_raw(pack_dir, "weapon", "weapon" in metal_parts, toy_mats)
+		weapon_mesh.position = wp_spec.get("inner_offset", Vector3.ZERO)
+		wep_pivot.add_child(weapon_mesh)
+		arm_r_mesh.add_child(wep_pivot)
+	model_root.add_child(arm_r)
+
+	# Left Arm (Offhand/Shield Hand, X = +0.145) + Shield Socket
+	var arm_l := Node3D.new()
+	arm_l.name = "ArmL"
+	arm_l.position = pivots_cfg["arm_l"] + Vector3(0.0, y_base, 0.0)
+	var arm_l_mesh := _spawn_toy_glb_raw(pack_dir, "arm", "arm" in metal_parts, toy_mats)
+	_apply_toy_part_transform(arm_l_mesh, _part_spec.call("arm_l"))
+	arm_l.add_child(arm_l_mesh)
+	if _has_glb_part(pack_dir, "shield"):
+		var sh_key: String = str(cfg.get("offhand_preset", "shield_round"))
+		var sh_spec: Dictionary = TOY_OFFHAND_PRESETS.get(sh_key, TOY_OFFHAND_PRESETS["shield_round"])
+		var shd_pivot := Node3D.new()
+		shd_pivot.name = "ShieldSocket"
+		_apply_toy_part_transform(shd_pivot, sh_spec)
+		var shield_mesh := _spawn_toy_glb_raw(pack_dir, "shield", "shield" in metal_parts, toy_mats)
+		shield_mesh.position = sh_spec.get("inner_offset", Vector3.ZERO)
+		shd_pivot.add_child(shield_mesh)
+		arm_l_mesh.add_child(shd_pivot)
+	model_root.add_child(arm_l)
+
+	hinge.set_meta("is_volumetric", true)
+	hinge.set_meta("is_toy_figurine", true)
+	hinge.set_meta("toy_mats", toy_mats)
+	hinge.set_meta("family", family)
+	hinge.set_meta("base_yaw", 0.52)
+	hinge.set_meta("model_root", model_root)
+	hinge.set_meta("leg_l", leg_l)
+	hinge.set_meta("leg_r", leg_r)
+	hinge.set_meta("arm_l", arm_l)
+	hinge.set_meta("arm_r", arm_r)
+	hinge.set_meta("torso", torso)
+	hinge.set_meta("head", head)
+
+static func _build_glb_8part_hero(hinge: Node3D, pack_dir: String, family: String, _star_tier: int, leak: Color, show_pedestal: bool = false) -> void:
+	if TOY_FIGURINE_UNITS.has(pack_dir):
+		_build_toy_figurine_hero(hinge, pack_dir, family, _star_tier, show_pedestal)
+		return
 	var model_root := Node3D.new()
 	model_root.name = "ModelRoot"
 	model_root.rotation.y = 0.52
@@ -388,17 +626,17 @@ static func _build_glb_8part_hero(hinge: Node3D, pack_dir: String, family: Strin
 	hinge.set_meta("torso", torso)
 	hinge.set_meta("head", head)
 
-static func _build_hero_origami(hinge: Node3D, unit_id: String, tier3_id: String, star_tier: int, leak: Color, fold_ratio: float, fold_patches: Array) -> void:
+static func _build_hero_origami(hinge: Node3D, unit_id: String, tier3_id: String, star_tier: int, leak: Color, fold_ratio: float, fold_patches: Array, show_pedestal: bool = false) -> void:
 	var u_def := GameData.get_unit(unit_id)
 	var family := str(u_def.get("family", unit_id))
 	if family == "":
 		family = "warrior"
 	var visual_id := tier3_id if (star_tier >= 3 and tier3_id != "") else unit_id
 	if _has_glb_part(visual_id, "head"):
-		_build_glb_8part_hero(hinge, visual_id, family, star_tier, leak)
+		_build_glb_8part_hero(hinge, visual_id, family, star_tier, leak, show_pedestal)
 		return
 	elif _has_glb_part(unit_id, "head"):
-		_build_glb_8part_hero(hinge, unit_id, family, star_tier, leak)
+		_build_glb_8part_hero(hinge, unit_id, family, star_tier, leak, show_pedestal)
 		return
 	var head_tex := _net_or_fallback(visual_id, "head", family, unit_id)
 	var torso_tex := _net_or_fallback(visual_id, "torso", family, unit_id)
@@ -1052,6 +1290,14 @@ static func step_actor_anim(hinge: Node3D, ent: Dictionary, real_dt: float, base
 			if is_instance_valid(sm):
 				sm.set_shader_parameter("flash_amount", flash_v)
 				sm.set_shader_parameter("tint_color", tint)
+	if hinge.has_meta("toy_mats"):
+		for tm: StandardMaterial3D in hinge.get_meta("toy_mats"):
+			if is_instance_valid(tm):
+				tm.albedo_color = tint
+				tm.emission_enabled = flash_v > 0.01
+				if flash_v > 0.01:
+					tm.emission = Color.WHITE
+					tm.emission_energy_multiplier = flash_v * 1.4
 
 	var px := float(ent.get("prev_x", base_x))
 	var pz := float(ent.get("prev_z", base_z))

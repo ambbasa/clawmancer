@@ -130,16 +130,26 @@ func _ready() -> void:
 
 func _build_cutting_mat_arena() -> void:
 	# Clean Low Folded Kraft-Cardboard Arena Board (1-to-1 with concept image)
+	var sub_mat := StandardMaterial3D.new()
+	sub_mat.albedo_color = Color("#dceaf7")
+	sub_mat.roughness = 0.28
+	sub_mat.clearcoat_enabled = true
+	sub_mat.clearcoat = 0.55
 	var sub_base := MeshInstance3D.new()
 	sub_base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(10.58, 0.14, 7.18))
-	sub_base.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#9e8363")), _current_leak, Color.WHITE)
+	sub_base.material_override = sub_mat
 	sub_base.position = Vector3(5.72, 0.07, 0.0)
 	sub_base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(sub_base)
 
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color("#fff7ea")
+	trim_mat.roughness = 0.24
+	trim_mat.clearcoat_enabled = true
+	trim_mat.clearcoat = 0.65
 	var base := MeshInstance3D.new()
 	base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(10.36, 0.12, 6.96))
-	base.material_override = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#b69b78")), _current_leak, Color.WHITE)
+	base.material_override = trim_mat
 	base.position = Vector3(5.72, 0.18, 0.0)
 	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(base)
@@ -159,7 +169,7 @@ func _build_cutting_mat_arena() -> void:
 	var mm := PlaneMesh.new()
 	mm.size = Vector2(10.20, 6.8)
 	mat_mesh.mesh = mm
-	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.84, 0.77, 0.65, 1.0))
+	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.96, 0.95, 0.90, 1.0))
 	mat_mesh.material_override = mat_material
 	mat_mesh.position.y = 0.024
 	sb.add_child(mat_mesh)
@@ -439,24 +449,18 @@ func _setup_wave_terrain(wave_num: int) -> void:
 
 			var wall_tex := PapercraftStructures.get_pc_tex("castle_wall_paper.png")
 			var m_bstone := StandardMaterial3D.new()
-			m_bstone.albedo_texture = wall_tex
-			m_bstone.albedo_color = Color("#eee0c6")
-			m_bstone.roughness = 0.94
-			m_bstone.metallic = 0.0
-			m_bstone.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-			m_bstone.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-			m_bstone.uv1_triplanar = true
-			m_bstone.uv1_scale = Vector3(0.55, 0.55, 0.55)
+			m_bstone.albedo_color = Color("#f7f1e5")
+			m_bstone.roughness = 0.34
+			m_bstone.metallic = 0.02
+			m_bstone.clearcoat_enabled = true
+			m_bstone.clearcoat = 0.45
 
 			var m_btrim := StandardMaterial3D.new()
-			m_btrim.albedo_texture = wall_tex
-			m_btrim.albedo_color = Color("#d5c2a2")
-			m_btrim.roughness = 0.95
-			m_btrim.metallic = 0.0
-			m_btrim.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-			m_btrim.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-			m_btrim.uv1_triplanar = true
-			m_btrim.uv1_scale = Vector3(0.60, 0.60, 0.60)
+			m_btrim.albedo_color = Color("#d9e6f2")
+			m_btrim.roughness = 0.30
+			m_btrim.metallic = 0.04
+			m_btrim.clearcoat_enabled = true
+			m_btrim.clearcoat = 0.50
 
 			var m_bkraft := StandardMaterial3D.new()
 			m_bkraft.albedo_texture = load("res://assets/claw/box_side_kraft.png") as Texture2D
@@ -818,7 +822,7 @@ func spawn_chute_unbox_origami_fx(unit_id: String, rarity: String, chute_world_x
 
 	# 3) Latest 3D Papercraft Hero Actor (unfolds upright out of the folded origami packet!)
 	var hero_holder := Node3D.new()
-	var hero_3d := PapercraftActor.build_actor(null, 0.94, 1, unit_id, "", _current_leak, 0.0, [])
+	var hero_3d := PapercraftActor.build_actor(null, 0.94, 1, unit_id, "", _current_leak, 0.0, [], true)
 	hero_holder.add_child(hero_3d)
 	hero_holder.scale = Vector3(1.15, 0.04, 0.12)
 	hero_holder.rotation.x = deg_to_rad(-72.0)
@@ -910,8 +914,8 @@ func spawn_merge_effect_at(pos_xz: Vector2, star: int, unit_name: String) -> voi
 		spawn_damage_popup(Vector3(cx, 0.55, cz), "★★ %s 전개도 완성!" % unit_name, Color("#ffe66d"), true)
 		feedback_requested.emit("medium", pos, "merge2")
 
-func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1, unit_id: String = "", tier3_id: String = "", fold_ratio: float = 0.0, fold_patches: Array = []) -> Node3D:
-	return PapercraftActor.build_actor(tex, scale_val, star_tier, unit_id, tier3_id, _current_leak, fold_ratio, fold_patches)
+func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1, unit_id: String = "", tier3_id: String = "", fold_ratio: float = 0.0, fold_patches: Array = [], show_pedestal: bool = false) -> Node3D:
+	return PapercraftActor.build_actor(tex, scale_val, star_tier, unit_id, tier3_id, _current_leak, fold_ratio, fold_patches, show_pedestal)
 
 func _init_anim_fields(ent: Dictionary, idle_frames: Array[Texture2D], atk_frames: Array[Texture2D]) -> void:
 	ent["idle_frames"] = idle_frames
@@ -2203,7 +2207,7 @@ func sync_bench_balcony_units(bench_arr: Array) -> void:
 		var tex: Texture2D = idle_f[0] if not idle_f.is_empty() else null
 		if tex == null:
 			continue
-		var node := create_standee_node(tex, 0.80, star, uid_str, String(u.get("tier3_id", "")))
+		var node := create_standee_node(tex, 0.80, star, uid_str, String(u.get("tier3_id", "")), 0.0, [], true)
 		var tz := -2.05 + float(i) * 0.82
 		node.position = Vector3(0.16, 0.91, tz)
 		_balcony_bench_root.add_child(node)

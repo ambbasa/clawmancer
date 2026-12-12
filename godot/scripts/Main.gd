@@ -162,48 +162,65 @@ func _setup_world() -> void:
 
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#cfc3ab")
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#f3ebdc")
-	e.ambient_light_energy = 0.24
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#c8e4ff")
+	sky_mat.sky_horizon_color = Color("#fff6e8")
+	sky_mat.ground_bottom_color = Color("#e6d8c3")
+	sky_mat.ground_horizon_color = Color("#f7efe0")
+	sky_mat.sky_energy_multiplier = 1.05
+	sky.sky_material = sky_mat
+	e.background_mode = Environment.BG_SKY
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.ambient_light_sky_contribution = 0.72
+	e.ambient_light_color = Color("#fffaf0")
+	e.ambient_light_energy = 0.62
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.74
+	e.tonemap_exposure = 0.96
 	e.adjustment_enabled = true
-	e.adjustment_brightness = 1.01
-	e.adjustment_contrast = 1.04
-	e.adjustment_saturation = 0.94
+	e.adjustment_brightness = 1.02
+	e.adjustment_contrast = 1.06
+	e.adjustment_saturation = 1.12
+	e.glow_enabled = true
+	e.glow_intensity = 0.24
+	e.glow_bloom = 0.12
+	e.glow_hdr_threshold = 1.05
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	e.fog_enabled = false
-	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	e.fog_light_color = Color("#cfc3ab")
-	e.fog_density = 0.0020
 	env.environment = e
 	_env = e
 	sub_vp.add_child(env)
 
-	# Clean neutral soft studio daylight key (#fffcf8) throwing soft warm-grey paper shadows
+	# Studio 3-Point Toy Lighting: Warm Softbox Key + Cool Sky Fill + Golden Rim
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#fff4df")
-	key_light.light_energy = 0.56
+	key_light.light_color = Color("#fff8ee")
+	key_light.light_energy = 1.08
 	key_light.shadow_enabled = true
-	key_light.light_angular_distance = 2.0
-	key_light.shadow_blur = 1.2 if OS.has_feature("web") else 2.0
+	key_light.light_angular_distance = 2.2
+	key_light.shadow_blur = 1.4 if OS.has_feature("web") else 2.2
 	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	key_light.directional_shadow_max_distance = 28.0
 	key_light.directional_shadow_blend_splits = false
 	_key_light = key_light
 	sub_vp.add_child(key_light)
-	# Shine from bottom-front (+Z) upward toward top-back (-Z) so left castle wall shadows never cover the machines
 	key_light.look_at_from_position(Vector3(3.2, 13.5, 13.5), Vector3(3.2, 0.0, -1.5))
 
-	# Subtle cool-neutral fill (#eef2f8) for crisp paper folds with zero yellow cast
 	var fill_light := DirectionalLight3D.new()
-	fill_light.light_color = Color("#eef2f8")
-	fill_light.light_energy = 0.24
+	fill_light.light_color = Color("#cfe3ff")
+	fill_light.light_energy = 0.40
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
 	fill_light.look_at_from_position(Vector3(-4.0, 9.0, 10.5), Vector3(3.2, 0.0, 0.0))
+
+	var rim_light := DirectionalLight3D.new()
+	rim_light.light_color = Color("#ffe4ad")
+	rim_light.light_energy = 0.52
+	rim_light.shadow_enabled = false
+	sub_vp.add_child(rim_light)
+	rim_light.look_at_from_position(Vector3(-3.0, 8.5, -11.5), Vector3(3.5, 0.5, 0.0))
 
 	# Dedicated warm Claw+Pusher Focus Spotlight (brightens smoothly during claw phase while battlefield dims!)
 	_claw_focus_spot = SpotLight3D.new()
@@ -222,8 +239,11 @@ func _setup_world() -> void:
 	tm.size = Vector2(84.0, 64.0)
 	table.mesh = tm
 	var studio_mat := StandardMaterial3D.new()
-	studio_mat.albedo_color = Color("#cfc3ab")
-	studio_mat.roughness = 0.96
+	studio_mat.albedo_color = Color("#f2e9da")
+	studio_mat.roughness = 0.52
+	studio_mat.clearcoat_enabled = true
+	studio_mat.clearcoat = 0.18
+	studio_mat.clearcoat_roughness = 0.35
 	table.material_override = studio_mat
 	_table_mat = null
 	table.position = Vector3(3.8, 0.0, 0.0)

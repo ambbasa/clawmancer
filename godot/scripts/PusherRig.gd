@@ -75,19 +75,17 @@ func _make_paper_mat(tex_name: String, fallback_col: Color, tint: Color = Color.
 		tex = PixelHeroArt.get_washi_paper_texture(fallback_col)
 	return PapercraftBuilder.make_glb_shader_mat(tex, _current_leak, tint)
 
-func _make_orb_mat(tex_name: String, _vivid_tint: Color, emit_power: float = 0.20) -> StandardMaterial3D:
-	var tex := PapercraftStructures.get_pc_tex(tex_name)
+func _make_orb_mat(_tex_name: String, vivid_tint: Color, emit_power: float = 0.45) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = tex
-	m.albedo_color = Color("#e8dcc8")
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.roughness = 0.95
-	m.metallic = 0.0
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.albedo_color = Color(vivid_tint.r, vivid_tint.g, vivid_tint.b, 0.88)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.08
+	m.metallic = 0.08
+	m.clearcoat_enabled = true
+	m.clearcoat = 1.0
+	m.clearcoat_roughness = 0.05
 	m.emission_enabled = true
-	m.emission_texture = tex
-	m.emission = Color.WHITE
+	m.emission = vivid_tint.lightened(0.22)
 	m.emission_energy_multiplier = emit_power
 	return m
 
@@ -111,55 +109,77 @@ func _build_coin_cap_mesh(radius: float, segs: int = 18) -> ArrayMesh:
 	return st.commit()
 
 func _init_materials() -> void:
-	_mat_deck = _make_paper_mat("pusher_deck_card.png", Color.WHITE, Color("#d4c6b0"))
-	_mat_wall = _make_paper_mat("pusher_wall_kraft.png", Color.WHITE)
-	_mat_bar = _make_paper_mat("pusher_bar_card.png", Color.WHITE, Color("#dfd2bc"))
-	var chest_tex := PapercraftStructures.get_pc_tex("pusher_chest_card.png")
-	var chest_m := StandardMaterial3D.new()
-	chest_m.albedo_texture = chest_tex
-	chest_m.albedo_color = Color.WHITE
-	chest_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	chest_m.roughness = 0.90
-	chest_m.metallic = 0.0
-	chest_m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	chest_m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	chest_m.emission_enabled = true
-	chest_m.emission_texture = chest_tex
-	chest_m.emission = Color.WHITE
-	chest_m.emission_energy_multiplier = 0.08
-	_mat_chest = chest_m
-	_mat_brass_card = PapercraftBuilder.make_glb_shader_mat(PixelHeroArt.get_washi_paper_texture(Color("#cbb38c")), _current_leak, Color.WHITE)
+	var deck_m := StandardMaterial3D.new()
+	deck_m.albedo_color = Color("#2c5fa8")
+	deck_m.roughness = 0.22
+	deck_m.metallic = 0.08
+	deck_m.clearcoat_enabled = true
+	deck_m.clearcoat = 0.88
+	deck_m.clearcoat_roughness = 0.10
+	_mat_deck = deck_m
 
-	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#c96349"), 0.03)
-	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#ccb252"), 0.03)
-	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#689eb0"), 0.03)
-	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#6ba376"), 0.03)
+	var wall_m := StandardMaterial3D.new()
+	wall_m.albedo_color = Color("#dc3545")
+	wall_m.roughness = 0.20
+	wall_m.metallic = 0.06
+	wall_m.clearcoat_enabled = true
+	wall_m.clearcoat = 0.92
+	wall_m.clearcoat_roughness = 0.08
+	_mat_wall = wall_m
+
+	var bar_m := StandardMaterial3D.new()
+	bar_m.albedo_color = Color("#fff5e4")
+	bar_m.roughness = 0.18
+	bar_m.metallic = 0.05
+	bar_m.clearcoat_enabled = true
+	bar_m.clearcoat = 0.90
+	_mat_bar = bar_m
+
+	var chest_m := StandardMaterial3D.new()
+	chest_m.albedo_color = Color("#f4b942")
+	chest_m.roughness = 0.20
+	chest_m.metallic = 0.65
+	chest_m.clearcoat_enabled = true
+	chest_m.clearcoat = 0.85
+	chest_m.emission_enabled = true
+	chest_m.emission = Color("#ffd166")
+	chest_m.emission_energy_multiplier = 0.15
+	_mat_chest = chest_m
+
+	var brass_m := StandardMaterial3D.new()
+	brass_m.albedo_color = Color("#ffd166")
+	brass_m.roughness = 0.18
+	brass_m.metallic = 0.85
+	brass_m.clearcoat_enabled = true
+	brass_m.clearcoat = 0.60
+	_mat_brass_card = brass_m
+
+	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#ff4d2e"), 0.55)
+	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#ffd93d"), 0.55)
+	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#38d9ff"), 0.55)
+	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#3ee07a"), 0.55)
 
 	var coin_tex := PapercraftStructures.get_pc_tex("coin_brass_paper.png")
 	var coin_m := StandardMaterial3D.new()
 	coin_m.albedo_texture = coin_tex
-	coin_m.albedo_color = Color.WHITE
+	coin_m.albedo_color = Color("#ffe066")
 	coin_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	coin_m.roughness = 0.86
-	coin_m.metallic = 0.0
-	coin_m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	coin_m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	coin_m.roughness = 0.16
+	coin_m.metallic = 0.88
+	coin_m.clearcoat_enabled = true
+	coin_m.clearcoat = 0.50
 	coin_m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	coin_m.emission_enabled = true
-	coin_m.emission_texture = coin_tex
-	coin_m.emission = Color.WHITE
+	coin_m.emission = Color("#d99a1e")
 	coin_m.emission_energy_multiplier = 0.12
 	_mat_token = coin_m
 
 	var rim_m := StandardMaterial3D.new()
-	rim_m.albedo_color = Color("#c89332")
-	rim_m.roughness = 0.90
-	rim_m.metallic = 0.0
-	rim_m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	rim_m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	rim_m.emission_enabled = true
-	rim_m.emission = Color("#b88224")
-	rim_m.emission_energy_multiplier = 0.14
+	rim_m.albedo_color = Color("#ffca3a")
+	rim_m.roughness = 0.18
+	rim_m.metallic = 0.90
+	rim_m.clearcoat_enabled = true
+	rim_m.clearcoat = 0.50
 	_mat_token_rim = rim_m
 	_coin_cap_mesh = _build_coin_cap_mesh(0.184, 18)
 
