@@ -1859,43 +1859,75 @@ func trigger_pusher_skill(kind: String) -> String:
 			var target: Dictionary = live_enemies[0]
 			var cx: float = float(target.get("x", 5.5))
 			var cz: float = float(target.get("z", 0.0))
+			var dmg := 42.0 + float(current_wave) * 14.0
 			var hits := 0
 			for e in live_enemies:
 				var d := Vector2(float(e.get("x", 0.0)) - cx, float(e.get("z", 0.0)) - cz).length()
 				if d <= 2.85:
-					e["hp"] = maxf(0.0, float(e.get("hp", 0.0)) - (42.0 + float(current_wave) * 14.0))
+					e["hp"] = maxf(0.0, float(e.get("hp", 0.0)) - dmg)
+					e["hit_flash"] = 0.22
+					e["x"] = float(e.get("x", cx)) + 0.32
 					hits += 1
-			if vfx_pool != null:
-				vfx_pool.spawn_burst(Vector3(cx, 0.55, cz), Color("#ff5b2e"), 14)
+					if vfx_pool != null:
+						vfx_pool.spawn_damage_popup(Vector3(float(e.get("x", cx)), 1.05, float(e.get("z", cz))), "-%d 🔥" % int(round(dmg)), Color("#ff6b2b"), true)
+			_spawn_elemental_impact(Vector3(cx, 0.25, cz), "fire", [])
 			return "🔥 화염 폭격! 적 %d체 타격!" % hits
 		"lightning":
 			if live_enemies.is_empty():
 				return "⚡ 번개 구슬 발사! (대상 없음)"
 			live_enemies.shuffle()
 			var count := mini(4, live_enemies.size())
+			var dmg := 34.0 + float(current_wave) * 11.0
+			var bolt_targets: Array[Vector3] = []
 			for i in range(count):
 				var e: Dictionary = live_enemies[i]
-				e["hp"] = maxf(0.0, float(e.get("hp", 0.0)) - (34.0 + float(current_wave) * 11.0))
+				e["hp"] = maxf(0.0, float(e.get("hp", 0.0)) - dmg)
 				e["stun_t"] = maxf(float(e.get("stun_t", 0.0)), 0.75)
+				e["hit_flash"] = 0.24
+				var ep := Vector3(float(e.get("x", 5.0)), 0.72, float(e.get("z", 0.0)))
+				bolt_targets.append(ep)
 				if vfx_pool != null:
-					vfx_pool.spawn_burst(Vector3(float(e.get("x", 5.0)), 0.65, float(e.get("z", 0.0))), Color("#4da3ff"), 8)
+					vfx_pool.spawn_damage_popup(ep + Vector3(0.0, 0.45, 0.0), "-%d ⚡" % int(round(dmg)), Color("#7ec4ff"), true)
+			var origin_p: Vector3 = bolt_targets[0] + Vector3(-0.4, 2.8, 0.0)
+			_spawn_elemental_impact(bolt_targets[0], "lightning", bolt_targets)
+			_spawn_lightning_bolt_tree(origin_p, bolt_targets[0], Color("#2e5bff"), 1.0)
+			for j in range(1, bolt_targets.size()):
+				_spawn_lightning_bolt_tree(bolt_targets[j - 1], bolt_targets[j], Color("#4585ff"), 0.85)
 			return "⚡ 연쇄 번개! 적 %d체 감전!" % count
 		"frost":
-			for e in live_enemies:
-				e["slow_t"] = maxf(float(e.get("slow_t", 0.0)), 3.8)
-				e["hp"] = maxf(0.0, float(e.get("hp", 0.0)) - (18.0 + float(current_wave) * 6.0))
-			if vfx_pool != null:
-				vfx_pool.spawn_burst(Vector3(6.2, 0.55, 0.0), Color("#7ce8ff"), 14)
+			var dmg := 18.0 + float(current_wave) * 6.0
+			var avg_x := 5.8
+			var avg_z := 0.0
+			if not live_enemies.is_empty():
+				avg_x = 0.0; avg_z = 0.0
+				for e in live_enemies:
+					e["slow_t"] = maxf(float(e.get("slow_t", 0.0)), 3.8)
+					e["hp"] = maxf(0.0, float(e.get("hp", 0.0)) - dmg)
+					e["hit_flash"] = 0.18
+					avg_x += float(e.get("x", 5.8))
+					avg_z += float(e.get("z", 0.0))
+					if vfx_pool != null:
+						vfx_pool.spawn_damage_popup(Vector3(float(e.get("x", 5.8)), 1.0, float(e.get("z", 0.0))), "❄️둔화", Color("#8beeff"), false)
+				avg_x /= float(live_enemies.size())
+				avg_z /= float(live_enemies.size())
+			_spawn_elemental_impact(Vector3(avg_x, 0.25, avg_z), "frost", [])
 			return "❄️ 빙결 파동! 전장 적 전체 둔화!"
 		"heal":
 			var healed := 0
+			var center_p := Vector3(2.4, 0.4, 0.0)
 			for u in board_units:
 				if float(u.get("hp", 0.0)) > 0.0:
 					var mhp := float(u.get("max_hp", 100.0))
-					u["hp"] = minf(mhp, float(u.get("hp", 0.0)) + mhp * 0.25)
+					var gain := mhp * 0.25
+					u["hp"] = minf(mhp, float(u.get("hp", 0.0)) + gain)
 					healed += 1
+					var up := Vector3(float(u.get("x", 2.0)), 0.55, float(u.get("z", 0.0)))
+					center_p = up
 					if vfx_pool != null:
-						vfx_pool.spawn_burst(Vector3(float(u.get("x", 2.0)), 0.60, float(u.get("z", 0.0))), Color("#4be889"), 6)
+						vfx_pool.spawn_paper_vfx("vfx_aura", up + Vector3(0.0, 0.12, 0.06), 1.15, 0.45, 1.25, 0.42, 1.6, 0.35, Color("#6ef5a4"))
+						vfx_pool.spawn_particle_burst(up + Vector3(0.0, 0.2, 0.0), 8, Color("#3ce882"), Color("#fff7c2"), 0.8, 1.8, 1.8, 3.2, 0.52)
+						vfx_pool.spawn_damage_popup(up + Vector3(0.0, 0.55, 0.0), "+%d 💚" % int(round(gain)), Color("#58f093"), false)
+			_spawn_elemental_impact(center_p, "heal", [])
 			return "💚 회복·광폭! 아군 %d체 체력 회복!" % healed
 	return ""
 
@@ -1931,76 +1963,326 @@ func sync_bench_balcony_units(bench_arr: Array) -> void:
 		_balcony_bench_root.add_child(node)
 
 var _pusher_arcs: Array[Dictionary] = []
+var _lightning_bolts: Array[Dictionary] = []
+var _staggered_rings: Array[Dictionary] = []
 
-func spawn_pusher_skill_arc(from_world: Vector3, kind: String) -> void:
-	var col := Color("#ffe066")
+func _get_element_palette(kind: String) -> Dictionary:
 	match kind:
-		"fire": col = Color("#ff5b2e")
-		"lightning": col = Color("#4da3ff")
-		"frost": col = Color("#7ce8ff")
-		"heal": col = Color("#4be889")
-		"jackpot_gear": col = Color("#ffd447")
-	var to_world := Vector3(5.6, 0.75, 0.0)
+		"fire":
+			return {"core": Color("#fff3d6"), "glow": Color("#ff4a1c"), "accent": Color("#ffd260"), "decal": Color(0.16, 0.08, 0.05, 0.52)}
+		"lightning":
+			return {"core": Color("#f4fbff"), "glow": Color("#2b56ff"), "accent": Color("#8ce0ff"), "decal": Color(0.08, 0.14, 0.28, 0.44)}
+		"frost":
+			return {"core": Color("#f2fdff"), "glow": Color("#38cfff"), "accent": Color("#b8f5ff"), "decal": Color(0.62, 0.88, 0.98, 0.42)}
+		"heal":
+			return {"core": Color("#f5fff6"), "glow": Color("#2ad97a"), "accent": Color("#fff2a6"), "decal": Color(0.16, 0.42, 0.24, 0.28)}
+		_:
+			return {"core": Color("#fffbe0"), "glow": Color("#ffbe2e"), "accent": Color("#ffe985"), "decal": Color(0.32, 0.24, 0.08, 0.34)}
+
+func _pick_arc_target(kind: String) -> Vector3:
 	if kind == "heal":
 		for u in board_units:
 			if float(u.get("hp", 0.0)) > 0.0:
-				to_world = Vector3(float(u.get("x", 2.4)), 0.85, float(u.get("z", 0.0)))
-				break
-	elif kind == "jackpot_gear":
-		to_world = Vector3(2.2, 0.9, 0.0)
-	else:
-		for e in enemies:
-			if float(e.get("hp", 0.0)) > 0.0:
-				to_world = Vector3(float(e.get("x", 5.8)), 0.85, float(e.get("z", 0.0)))
-				break
-	var orb := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.24
-	sm.height = 0.48
-	sm.radial_segments = 12
-	sm.rings = 8
-	orb.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = col.lightened(0.35)
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 2.6
-	orb.material_override = mat
-	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				return Vector3(float(u.get("x", 2.4)), 0.70, float(u.get("z", 0.0)))
+		return Vector3(2.4, 0.70, 0.0)
+	if kind == "jackpot_gear":
+		return Vector3(2.2, 0.85, 0.0)
+	for e in enemies:
+		if float(e.get("hp", 0.0)) > 0.0:
+			return Vector3(float(e.get("x", 5.8)), 0.65, float(e.get("z", 0.0)))
+	if not boss.is_empty() and float(boss.get("hp", 0.0)) > 0.0:
+		return Vector3(float(boss.get("x", 6.2)), 0.85, float(boss.get("z", 0.0)))
+	return Vector3(5.6, 0.65, 0.0)
+
+# Skill-driven multi-layered origami energy projectile (no plain glowing bulb!)
+# Arrival callback executes actual gameplay impact + hit-stop on the exact landing beat.
+func spawn_pusher_skill_arc(from_world: Vector3, kind: String, on_arrive: Callable = Callable()) -> void:
+	var pal := _get_element_palette(kind)
+	var col_core: Color = pal["core"]
+	var col_glow: Color = pal["glow"]
+	var col_acc: Color = pal["accent"]
+	var to_world := _pick_arc_target(kind)
+
+	var root := Node3D.new()
+	# 1. Faceted origami diamond core (low-poly crystal silhouette, not a plastic sphere)
+	var core_mi := MeshInstance3D.new()
+	var cm := SphereMesh.new()
+	cm.radius = 0.20
+	cm.height = 0.44
+	cm.radial_segments = 6
+	cm.rings = 2
+	core_mi.mesh = cm
+	var cmat := StandardMaterial3D.new()
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cmat.albedo_color = col_core
+	cmat.emission_enabled = true
+	cmat.emission = col_core
+	cmat.emission_energy_multiplier = 2.1
+	core_mi.material_override = cmat
+	core_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(core_mi)
+
+	# 2. Crossed spinning cardstock-cutout halo rings (papercraft visual language)
+	var halo_a := MeshInstance3D.new()
+	var hm := TorusMesh.new()
+	hm.inner_radius = 0.24
+	hm.outer_radius = 0.34
+	hm.rings = 10
+	hm.ring_segments = 6
+	halo_a.mesh = hm
+	var hmat := StandardMaterial3D.new()
+	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hmat.albedo_color = col_glow
+	hmat.emission_enabled = true
+	hmat.emission = col_glow
+	hmat.emission_energy_multiplier = 2.4
+	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hmat.albedo_color.a = 0.88
+	halo_a.material_override = hmat
+	halo_a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(halo_a)
+
+	var halo_b := MeshInstance3D.new()
+	halo_b.mesh = hm
+	halo_b.material_override = hmat
+	halo_b.rotation = Vector3(PI * 0.5, 0.4, 0.0)
+	halo_b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(halo_b)
+
+	# 3. Light positioned slightly above the orb so it illuminates the papercraft battlefield
 	var glow := OmniLight3D.new()
-	glow.light_color = col
-	glow.light_energy = 2.2
-	glow.omni_range = 3.4
-	orb.add_child(glow)
-	add_child(orb)
-	orb.global_position = from_world
+	glow.position = Vector3(0.0, 0.38, 0.0)
+	glow.light_color = col_glow.lerp(col_acc, 0.35)
+	glow.light_energy = 2.4
+	glow.omni_range = 4.2
+	root.add_child(glow)
+
+	# 4. Ground target telegraph ring pulsing at landing spot during flight
+	var tele_mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.65
+	tm.outer_radius = 0.80
+	tm.rings = 18
+	tm.ring_segments = 6
+	tele_mi.mesh = tm
+	var tmat := StandardMaterial3D.new()
+	tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tmat.albedo_color = Color(col_glow.r, col_glow.g, col_glow.b, 0.55)
+	tele_mi.material_override = tmat
+	tele_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(tele_mi)
+	tele_mi.global_position = Vector3(to_world.x, 0.08, to_world.z)
+
+	add_child(root)
+	root.global_position = from_world
+	# Launch burst at pusher drop lip
+	if vfx_pool != null:
+		vfx_pool.spawn_particle_burst(from_world, 6, col_glow, col_acc, 0.7, 1.8, 1.4, 2.8, 0.32)
+		vfx_pool.spawn_ring_fx(from_world, col_acc, 0.25, 0.95, 0.24, 0.1)
+
 	_pusher_arcs.append({
-		"node": orb,
+		"node": root,
+		"halo_a": halo_a,
+		"halo_b": halo_b,
+		"tele": tele_mi,
 		"from": from_world,
 		"to": to_world,
 		"t": 0.0,
-		"dur": 0.56,
-		"col": col,
+		"dur": 0.48,
+		"trail_acc": 0.0,
+		"kind": kind,
+		"col_glow": col_glow,
+		"col_acc": col_acc,
+		"on_arrive": on_arrive,
 	})
 
+# Multi-layered elemental impact: papercraft cutout + 3 staggered shockwave rings (55ms) + ground decal + directional sparks
+func _spawn_elemental_impact(pos: Vector3, kind: String, _extra_pts: Array[Vector3]) -> void:
+	if vfx_pool == null:
+		return
+	var pal := _get_element_palette(kind)
+	var col_glow: Color = pal["glow"]
+	var col_acc: Color = pal["accent"]
+	var col_decal: Color = pal["decal"]
+	match kind:
+		"fire":
+			vfx_pool.spawn_paper_vfx("vfx_explosion", pos + Vector3(0.0, 0.45, 0.08), 2.15, 0.38, 1.50, 0.44, 1.8, 0.25, Color("#ff8a4c"))
+			vfx_pool.spawn_scorch_decal(Vector2(pos.x, pos.z), 1.65, col_decal)
+			vfx_pool.spawn_particle_burst(pos + Vector3(0.0, 0.25, 0.0), 22, col_glow, col_acc, 1.8, 4.2, 2.2, 4.8, 0.56)
+			_queue_staggered_rings(pos + Vector3(0.0, 0.10, 0.0), col_glow, col_acc, 2.6)
+		"lightning":
+			vfx_pool.spawn_paper_vfx("vfx_impact", pos + Vector3(0.0, 0.35, 0.08), 1.65, 0.45, 1.40, 0.32, 3.2, 0.15, Color("#a3d8ff"))
+			vfx_pool.spawn_scorch_decal(Vector2(pos.x, pos.z), 1.15, col_decal)
+			vfx_pool.spawn_particle_burst(pos + Vector3(0.0, 0.30, 0.0), 18, Color("#3a70ff"), Color("#eef8ff"), 2.0, 4.4, 1.8, 4.2, 0.42)
+			_queue_staggered_rings(pos + Vector3(0.0, 0.10, 0.0), Color("#3a70ff"), Color("#c8eeff"), 2.1)
+		"frost":
+			vfx_pool.spawn_paper_vfx("vfx_aura", pos + Vector3(0.0, 0.28, 0.08), 2.10, 0.40, 1.55, 0.48, -1.5, 0.12, Color("#9cf2ff"))
+			vfx_pool.spawn_scorch_decal(Vector2(pos.x, pos.z), 1.85, col_decal)
+			vfx_pool.spawn_particle_burst(pos + Vector3(0.0, 0.25, 0.0), 20, col_glow, col_acc, 1.6, 3.6, 1.5, 3.4, 0.58)
+			_queue_staggered_rings(pos + Vector3(0.0, 0.10, 0.0), col_glow, col_acc, 2.9)
+		"heal":
+			vfx_pool.spawn_ring_fx(pos + Vector3(0.0, 0.10, 0.0), col_glow, 0.45, 2.4, 0.44, 0.35)
+			vfx_pool.spawn_ring_fx(pos + Vector3(0.0, 0.15, 0.0), col_acc, 0.30, 1.8, 0.38, 0.55)
+		_:
+			vfx_pool.spawn_paper_vfx("vfx_aura", pos + Vector3(0.0, 0.35, 0.08), 1.85, 0.45, 1.45, 0.45, 2.2, 0.30, Color("#ffe985"))
+			vfx_pool.spawn_particle_burst(pos + Vector3(0.0, 0.3, 0.0), 22, col_glow, col_acc, 1.5, 3.4, 2.2, 4.6, 0.58)
+			_queue_staggered_rings(pos + Vector3(0.0, 0.10, 0.0), col_glow, col_acc, 2.2)
+
+func _queue_staggered_rings(pos: Vector3, col_a: Color, col_b: Color, base_r: float) -> void:
+	# 3 staggered pressure rings 55ms apart (lightning-energy-skill-vfx standard)
+	var scales := [base_r * 0.65, base_r * 0.95, base_r * 1.25]
+	var durs := [0.24, 0.34, 0.44]
+	for i in range(3):
+		_staggered_rings.append({
+			"delay": float(i) * 0.055,
+			"pos": pos,
+			"col": col_b if i == 0 else col_a,
+			"end_sc": scales[i],
+			"dur": durs[i],
+		})
+
+# Procedural forked lightning tree (midpoint displacement with 0.58 falloff, held then stepped afterglow)
+func _build_jagged_polyline(a: Vector3, b: Vector3, steps: int, jag: float) -> PackedVector3Array:
+	var pts: Array[Vector3] = [a, b]
+	var cur_jag := jag
+	for _lv in range(steps):
+		var next_pts: Array[Vector3] = [pts[0]]
+		for i in range(pts.size() - 1):
+			var p0: Vector3 = pts[i]
+			var p1: Vector3 = pts[i + 1]
+			var mid := p0.lerp(p1, randf_range(0.36, 0.64))
+			var off := Vector3(randf_range(-1.0, 1.0), randf_range(-0.6, 0.8), randf_range(-1.0, 1.0)) * cur_jag
+			next_pts.append(mid + off)
+			next_pts.append(p1)
+		pts = next_pts
+		cur_jag *= 0.58
+	return PackedVector3Array(pts)
+
+func _spawn_lightning_bolt_tree(a: Vector3, b: Vector3, glow_col: Color, weight: float = 1.0) -> void:
+	var dist := a.distance_to(b)
+	var trunk := _build_jagged_polyline(a, b, 4, maxf(0.18, dist * 0.20))
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	# Trunk
+	for i in range(trunk.size() - 1):
+		mesh.surface_add_vertex(trunk[i])
+		mesh.surface_add_vertex(trunk[i + 1])
+	# 3 forked branches leaving 20%-75% along trunk
+	var fork_cnt := 3
+	for fi in range(fork_cnt):
+		var idx := clampi(int(float(trunk.size() - 1) * randf_range(0.20, 0.75)), 1, trunk.size() - 2)
+		var f_start: Vector3 = trunk[idx]
+		var dir := (b - a).normalized()
+		var side := Vector3(randf_range(-1.0, 1.0), randf_range(-0.45, 0.35), randf_range(-1.0, 1.0)).normalized()
+		var f_end := f_start + (dir * 0.45 + side * 0.85).normalized() * (dist * randf_range(0.24, 0.46))
+		var fork_pts := _build_jagged_polyline(f_start, f_end, 3, maxf(0.10, dist * 0.11))
+		for k in range(fork_pts.size() - 1):
+			mesh.surface_add_vertex(fork_pts[k])
+			mesh.surface_add_vertex(fork_pts[k + 1])
+	mesh.surface_end()
+
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.92, 0.97, 1.0, 1.0)
+	mat.emission_enabled = true
+	mat.emission = glow_col.lerp(Color.WHITE, 0.45)
+	mat.emission_energy_multiplier = 3.2 * weight
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	_lightning_bolts.append({
+		"node": mi,
+		"mat": mat,
+		"age": 0.0,
+		"hold": 0.11,
+		"life": 0.28,
+	})
+
+# Public helper for Golden Fever / Overcharge lightning crackle around any 3D point (e.g. claw!)
+func spawn_overcharge_burst(world_pos: Vector3, accent_col: Color = Color("#ffe066")) -> void:
+	for i in range(4):
+		var ang := float(i) * TAU * 0.25 + randf_range(-0.3, 0.3)
+		var tip := world_pos + Vector3(cos(ang) * 1.15, randf_range(-0.55, 0.55), sin(ang) * 1.15)
+		_spawn_lightning_bolt_tree(world_pos, tip, accent_col, 1.1)
+	if vfx_pool != null:
+		vfx_pool.spawn_particle_burst(world_pos, 18, accent_col, Color("#fff8d6"), 1.4, 3.2, 1.2, 3.2, 0.46)
+		_queue_staggered_rings(world_pos, accent_col, Color("#fff9dc"), 1.6)
+
 func _process(delta: float) -> void:
+	var rdt := delta / maxf(Engine.time_scale, 0.0001)
+	# 1. Step staggered shockwave rings (real time so they feel crisp across hit-stop)
+	if not _staggered_rings.is_empty():
+		for i in range(_staggered_rings.size() - 1, -1, -1):
+			var sr: Dictionary = _staggered_rings[i]
+			sr["delay"] = float(sr["delay"]) - rdt
+			if float(sr["delay"]) <= 0.0:
+				if vfx_pool != null:
+					vfx_pool.spawn_ring_fx(sr["pos"] as Vector3, sr["col"] as Color, 0.35, float(sr["end_sc"]), float(sr["dur"]), 0.05)
+				_staggered_rings.remove_at(i)
+
+	# 2. Step held-then-afterglow lightning bolts (1.0 -> 0.55 -> 0.25 -> 0.08)
+	if not _lightning_bolts.is_empty():
+		for i in range(_lightning_bolts.size() - 1, -1, -1):
+			var lb: Dictionary = _lightning_bolts[i]
+			lb["age"] = float(lb["age"]) + rdt
+			var age := float(lb["age"])
+			var hold := float(lb["hold"])
+			var life := float(lb["life"])
+			var mat: StandardMaterial3D = lb["mat"]
+			var nd: Node3D = lb["node"]
+			if age >= life:
+				if is_instance_valid(nd):
+					nd.queue_free()
+				_lightning_bolts.remove_at(i)
+			elif mat != null:
+				if age < hold:
+					mat.albedo_color.a = 1.0
+				else:
+					var frac := (age - hold) / maxf(0.01, life - hold)
+					mat.albedo_color.a = 0.55 if frac < 0.35 else (0.25 if frac < 0.70 else 0.08)
+
+	# 3. Step parabolic origami-energy projectiles & trigger arrival-synced impact!
 	if _pusher_arcs.is_empty():
 		return
 	for i in range(_pusher_arcs.size() - 1, -1, -1):
 		var a: Dictionary = _pusher_arcs[i]
 		var nd: Node3D = a["node"]
+		var tele: Node3D = a["tele"]
 		a["t"] = float(a["t"]) + delta / maxf(0.05, float(a["dur"]))
 		var u := clampf(float(a["t"]), 0.0, 1.0)
+		var p: Vector3 = (a["from"] as Vector3).lerp(a["to"] as Vector3, u)
+		p.y += sin(u * PI) * 2.85
 		if is_instance_valid(nd):
-			var p: Vector3 = (a["from"] as Vector3).lerp(a["to"] as Vector3, u)
-			p.y += sin(u * PI) * 2.55
 			nd.global_position = p
-			var sc := lerpf(0.75, 1.35, sin(u * PI))
+			var sc := lerpf(0.72, 1.32, sin(u * PI))
 			nd.scale = Vector3(sc, sc, sc)
+			var ha: Node3D = a["halo_a"]
+			var hb: Node3D = a["halo_b"]
+			if is_instance_valid(ha):
+				ha.rotate_y(delta * 7.5); ha.rotate_x(delta * 4.2)
+			if is_instance_valid(hb):
+				hb.rotate_z(-delta * 6.8); hb.rotate_x(-delta * 3.5)
+		if is_instance_valid(tele):
+			var tsc := lerpf(1.35, 0.55, u)
+			tele.scale = Vector3(tsc, 1.0, tsc)
+			tele.rotate_y(delta * 3.2)
+		# Sampled trail wisps along the actual parabolic path
+		a["trail_acc"] = float(a["trail_acc"]) + delta
+		if float(a["trail_acc"]) >= 0.032 and vfx_pool != null:
+			a["trail_acc"] = 0.0
+			vfx_pool.spawn_particle_burst(p, 2, a["col_glow"] as Color, a["col_acc"] as Color, 0.2, 0.65, 0.1, 0.6, 0.24)
 		if u >= 1.0:
-			if vfx_pool != null:
-				vfx_pool.spawn_burst(a["to"] as Vector3, a["col"] as Color, 10)
+			var cb: Callable = a["on_arrive"]
+			if cb.is_valid():
+				cb.call()
+			else:
+				_spawn_elemental_impact(a["to"] as Vector3, str(a["kind"]), [])
 			if is_instance_valid(nd):
 				nd.queue_free()
+			if is_instance_valid(tele):
+				tele.queue_free()
 			_pusher_arcs.remove_at(i)

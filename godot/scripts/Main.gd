@@ -736,6 +736,11 @@ func _on_grab_finished(collected_any: bool) -> void:
 		if miss_streak >= 3 and claw_rig != null and not claw_rig.fever_claw_active:
 			miss_streak = 0
 			_add_claw_fever(100.0)
+			_add_trauma(0.55)
+			cam_zoom_punch = maxf(cam_zoom_punch, 0.42)
+			_trigger_hit_stop(0.075, 0.06)
+			if battle_board != null and battle_board.has_method("spawn_overcharge_burst"):
+				battle_board.spawn_overcharge_burst(Vector3(BIN_CX, CLAW_BASE_Y + 1.8, CLAW_CZ), Color("#ffe066"))
 			hud.show_ribbon_banner("⚡ 솔레노이드 과전압!", "3연속 미스 보정 — 황금 피버 즉시 발동!", Color("#ffe875"))
 		else:
 			if miss_streak == 2:
@@ -747,6 +752,10 @@ func _on_grab_finished(collected_any: bool) -> void:
 		free_credits += 1
 		aim_timer = maxf(aim_timer, 20.0)
 		_add_claw_fever(100.0)
+		_add_trauma(0.45)
+		cam_zoom_punch = maxf(cam_zoom_punch, 0.35)
+		if battle_board != null and battle_board.has_method("spawn_overcharge_burst"):
+			battle_board.spawn_overcharge_burst(Vector3(BIN_CX, CLAW_BASE_Y + 1.8, CLAW_CZ), Color("#6ef5a4"))
 		hud.show_ribbon_banner("🛟 공방 긴급 지원!", "초반 영입 보정 — 무료 크레딧 +1 & 황금 피버!", Color("#90ffba"))
 	if overtime_active or aim_timer <= 0.0 or (free_credits <= 0 and coins < _extra_credit_cost()):
 		_finish_claw_phase()
@@ -830,13 +839,24 @@ func _start_battle_phase() -> void:
 		pusher_skill_queue.clear()
 		get_tree().create_timer(0.85).timeout.connect(func():
 			if phase == "battle":
-				for sk: String in q_copy:
-					_wave_pusher_skills += 1
-					if pusher_rig != null:
-						battle_board.spawn_pusher_skill_arc(pusher_rig.global_position + Vector3(0.0, 0.5, 1.05), sk)
-					var m: String = battle_board.trigger_pusher_skill(sk)
-					if m != "":
-						hud.show_caption(m)
+				for sk_i in range(q_copy.size()):
+					var sk: String = q_copy[sk_i]
+					var launch_delay := float(sk_i) * 0.22
+					get_tree().create_timer(launch_delay).timeout.connect(func():
+						if phase != "battle":
+							return
+						_wave_pusher_skills += 1
+						var origin := pusher_rig.global_position + Vector3(0.0, 0.5, 1.05) if pusher_rig != null else Vector3(-0.2, 0.9, 1.0)
+						battle_board.spawn_pusher_skill_arc(origin, sk, func():
+							if phase != "battle":
+								return
+							var m: String = battle_board.trigger_pusher_skill(sk)
+							audio.sfx_pop()
+							_add_trauma(0.32)
+							cam_zoom_punch = maxf(cam_zoom_punch, 0.26)
+							_trigger_hit_stop(0.042, 0.08)
+							if m != "":
+								hud.show_caption(m)))
 		)
 	if battle_board.board_units.is_empty():
 		hud.show_caption("진열대에 영웅을 최소 1기 배치하세요!")
@@ -2089,23 +2109,37 @@ func _on_pusher_item_dropped(kind: String, _world_pos: Vector3) -> void:
 	if not _first_pusher_chain_shown:
 		_first_pusher_chain_shown = true
 		hud.show_ribbon_banner("3단 연쇄 발동!", "뽑기 → 푸셔 낙하 → 전장 지원!", Color("#80f0ff"))
-	if battle_board != null and battle_board.has_method("spawn_pusher_skill_arc"):
-		battle_board.spawn_pusher_skill_arc(_world_pos, kind)
 	if kind == "jackpot_gear":
 		var it: Dictionary = GameData.ITEMS[randi() % GameData.ITEMS.size()]
 		item_bag.append(String(it["id"]))
+		if battle_board != null and battle_board.has_method("spawn_pusher_skill_arc"):
+			battle_board.spawn_pusher_skill_arc(_world_pos, kind)
 		audio.sfx_merge()
-		_add_trauma(0.28)
+		_add_trauma(0.42)
+		cam_zoom_punch = maxf(cam_zoom_punch, 0.34)
+		_trigger_hit_stop(0.055, 0.08)
 		hud.show_caption("👑 푸셔 잭팟! 황금 장비 [%s] 획득!" % String(it["name"]))
 		_refresh_hud()
 		return
 	if phase == "battle":
 		_wave_pusher_skills += 1
-		var msg: String = battle_board.trigger_pusher_skill(kind)
-		audio.sfx_pop()
-		_add_trauma(0.18)
-		if msg != "":
-			hud.show_caption(msg)
+		if battle_board != null and battle_board.has_method("spawn_pusher_skill_arc"):
+			battle_board.spawn_pusher_skill_arc(_world_pos, kind, func():
+				if phase != "battle":
+					return
+				var msg: String = battle_board.trigger_pusher_skill(kind)
+				audio.sfx_pop()
+				_add_trauma(0.32)
+				cam_zoom_punch = maxf(cam_zoom_punch, 0.28)
+				_trigger_hit_stop(0.045, 0.08)
+				if msg != "":
+					hud.show_caption(msg))
+		else:
+			var msg: String = battle_board.trigger_pusher_skill(kind)
+			audio.sfx_pop()
+			_add_trauma(0.28)
+			if msg != "":
+				hud.show_caption(msg)
 	else:
 		if pusher_skill_queue.size() < 3:
 			pusher_skill_queue.append(kind)

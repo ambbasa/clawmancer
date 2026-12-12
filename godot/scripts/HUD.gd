@@ -155,6 +155,9 @@ var _cam_zone_bar: PanelContainer
 var _cam_zone_btns: Dictionary = {}
 var _nudge_pulse_on: bool = false
 var _nudge_pulse_t: float = 0.0
+var _guide_prev_done: Array[bool] = [false, false, false]
+var _guide_complete_banner_shown: bool = false
+var _cam_zone_tweens: Dictionary = {}
 var _fever_lbl: Label
 var _btn_claw_drop_quick: Button
 var _focus_vignette: ColorRect
@@ -729,7 +732,9 @@ func _build_ui() -> void:
 		zb.add_theme_font_size_override("font_size", 12)
 		_style_btn(zb, COL_CARD, COL_INK)
 		var zid := str(zd["id"])
-		zb.pressed.connect(func(): cam_zone_selected.emit(zid))
+		zb.pressed.connect(func():
+			_pop_paper_tab(zb)
+			cam_zone_selected.emit(zid))
 		czh.add_child(zb)
 		_cam_zone_btns[zid] = zb
 	btn_pusher_nudge.visible = false
@@ -1229,8 +1234,9 @@ func _process(delta: float) -> void:
 			_chain_panel.scale = Vector2(csc, csc)
 			_chain_panel.modulate.a = clampf(_chain_t / 0.25, 0.0, 1.0)
 	if _nudge_pulse_on and btn_pusher_nudge != null and btn_pusher_nudge.visible and not btn_pusher_nudge.disabled:
-		_nudge_pulse_t += rdt * 6.5
-		var ps := 1.0 + 0.055 * sin(_nudge_pulse_t)
+		_nudge_pulse_t += rdt * 7.2
+		var beat := maxf(0.0, sin(_nudge_pulse_t))
+		var ps := 1.0 + 0.075 * (beat * beat)
 		btn_pusher_nudge.pivot_offset = btn_pusher_nudge.size * 0.5
 		btn_pusher_nudge.scale = Vector2(ps, ps)
 	elif btn_pusher_nudge != null and btn_pusher_nudge.scale != Vector2.ONE:
@@ -1722,10 +1728,29 @@ func set_target_prize_tag(text: String, screen_pos: Vector2 = Vector2(-1, -1)) -
 		_target_tag_panel.offset_right = tx + 210.0
 		_target_tag_panel.offset_bottom = ty + 46.0
 
+func _pop_paper_tab(ctrl: Control) -> void:
+	if ctrl == null:
+		return
+	var key := ctrl.get_instance_id()
+	if _cam_zone_tweens.has(key):
+		var old_tw: Tween = _cam_zone_tweens[key]
+		if is_instance_valid(old_tw):
+			old_tw.kill()
+	ctrl.pivot_offset = ctrl.size * 0.5
+	ctrl.scale = Vector2(0.90, 1.08)
+	var tw := create_tween().set_ignore_time_scale(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.22)
+	_cam_zone_tweens[key] = tw
+
 func update_guide_state(visible_on: bool, s1: bool, s2: bool, s3: bool) -> void:
 	if _guide_panel == null:
 		return
+	var was_vis := _guide_panel.visible
 	_guide_panel.visible = visible_on
+	if visible_on and not was_vis:
+		_guide_prev_done = [s1, s2, s3]
+		_guide_complete_banner_shown = false
+		animate_paper_open(_guide_panel)
 	if not visible_on or _guide_lbls.size() < 3:
 		return
 	var steps := [
@@ -1737,6 +1762,15 @@ func update_guide_state(visible_on: bool, s1: bool, s2: bool, s3: bool) -> void:
 		var done: bool = bool(steps[i]["done"])
 		_guide_lbls[i].text = ("%s %s" % ["[✓]" if done else "[ ]", str(steps[i]["txt"])])
 		_guide_lbls[i].add_theme_color_override("font_color", Color("#1b6e42") if done else COL_INK)
+		if done and not _guide_prev_done[i]:
+			_guide_prev_done[i] = true
+			_pop_paper_tab(_guide_lbls[i])
+	if s1 and s2 and s3 and not _guide_complete_banner_shown:
+		_guide_complete_banner_shown = true
+		show_caption("✨ 공방 기본 루프 마스터! 이제 본격적으로 파쇄단을 막아보세요!")
+		get_tree().create_timer(2.4, true, false, true).timeout.connect(func():
+			if is_instance_valid(_guide_panel) and _guide_panel.visible:
+				guide_dismissed.emit())
 
 func update_cam_zone_ui(active_zone: String, ph: String = "") -> void:
 	if _cam_zone_btns.is_empty():
