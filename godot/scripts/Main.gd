@@ -168,22 +168,22 @@ func _setup_world() -> void:
 	sky_mat.sky_horizon_color = Color("#fff6e8")
 	sky_mat.ground_bottom_color = Color("#e6d8c3")
 	sky_mat.ground_horizon_color = Color("#f7efe0")
-	sky_mat.sky_energy_multiplier = 1.05
+	sky_mat.sky_energy_multiplier = 0.52
 	sky.sky_material = sky_mat
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_sky_contribution = 0.72
+	e.ambient_light_sky_contribution = 0.45
 	e.ambient_light_color = Color("#fffaf0")
-	e.ambient_light_energy = 0.62
+	e.ambient_light_energy = 0.26
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.96
+	e.tonemap_exposure = 0.78
 	e.adjustment_enabled = true
-	e.adjustment_brightness = 1.02
-	e.adjustment_contrast = 1.06
-	e.adjustment_saturation = 1.12
-	e.glow_enabled = true
+	e.adjustment_brightness = 0.98
+	e.adjustment_contrast = 1.12
+	e.adjustment_saturation = 1.18
+	e.glow_enabled = false
 	e.glow_intensity = 0.24
 	e.glow_bloom = 0.12
 	e.glow_hdr_threshold = 1.05
@@ -196,7 +196,7 @@ func _setup_world() -> void:
 	# Studio 3-Point Toy Lighting: Warm Softbox Key + Cool Sky Fill + Golden Rim
 	var key_light := DirectionalLight3D.new()
 	key_light.light_color = Color("#fff8ee")
-	key_light.light_energy = 1.08
+	key_light.light_energy = 0.76
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 2.2
 	key_light.shadow_blur = 1.4 if OS.has_feature("web") else 2.2
@@ -209,7 +209,7 @@ func _setup_world() -> void:
 
 	var fill_light := DirectionalLight3D.new()
 	fill_light.light_color = Color("#cfe3ff")
-	fill_light.light_energy = 0.40
+	fill_light.light_energy = 0.22
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
@@ -217,7 +217,7 @@ func _setup_world() -> void:
 
 	var rim_light := DirectionalLight3D.new()
 	rim_light.light_color = Color("#ffe4ad")
-	rim_light.light_energy = 0.52
+	rim_light.light_energy = 0.26
 	rim_light.shadow_enabled = false
 	sub_vp.add_child(rim_light)
 	rim_light.look_at_from_position(Vector3(-3.0, 8.5, -11.5), Vector3(3.5, 0.5, 0.0))
@@ -2534,8 +2534,8 @@ func _process(delta: float) -> void:
 		if _pusher_chain_timer <= 0.0:
 			_pusher_chain_count = 0
 	if _claw_focus_spot != null and _key_light != null:
-		var want_spot := 0.58 if in_claw else 0.0
-		var want_key := 0.40 if in_claw else 0.56
+		var want_spot := 0.24 if in_claw else 0.0
+		var want_key := 0.64 if in_claw else 0.76
 		_claw_focus_spot.light_energy = lerpf(_claw_focus_spot.light_energy, want_spot, clampf(6.0 * real_dt, 0.0, 1.0))
 		_key_light.light_energy = lerpf(_key_light.light_energy, want_key, clampf(6.0 * real_dt, 0.0, 1.0))
 	var shake_off := Vector3.ZERO

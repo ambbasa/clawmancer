@@ -77,7 +77,7 @@ func _make_paper_mat(tex_name: String, fallback_col: Color, tint: Color = Color.
 
 func _make_orb_mat(_tex_name: String, vivid_tint: Color, emit_power: float = 0.45) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(vivid_tint.r, vivid_tint.g, vivid_tint.b, 0.88)
+	m.albedo_color = Color(vivid_tint.r, vivid_tint.g, vivid_tint.b, 0.94)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.roughness = 0.08
 	m.metallic = 0.08
@@ -85,7 +85,7 @@ func _make_orb_mat(_tex_name: String, vivid_tint: Color, emit_power: float = 0.4
 	m.clearcoat = 1.0
 	m.clearcoat_roughness = 0.05
 	m.emission_enabled = true
-	m.emission = vivid_tint.lightened(0.22)
+	m.emission = vivid_tint
 	m.emission_energy_multiplier = emit_power
 	return m
 
@@ -110,7 +110,7 @@ func _build_coin_cap_mesh(radius: float, segs: int = 18) -> ArrayMesh:
 
 func _init_materials() -> void:
 	var deck_m := StandardMaterial3D.new()
-	deck_m.albedo_color = Color("#2c5fa8")
+	deck_m.albedo_color = Color("#1d4f91")
 	deck_m.roughness = 0.22
 	deck_m.metallic = 0.08
 	deck_m.clearcoat_enabled = true
@@ -128,7 +128,7 @@ func _init_materials() -> void:
 	_mat_wall = wall_m
 
 	var bar_m := StandardMaterial3D.new()
-	bar_m.albedo_color = Color("#fff5e4")
+	bar_m.albedo_color = Color("#e8d7b8")
 	bar_m.roughness = 0.18
 	bar_m.metallic = 0.05
 	bar_m.clearcoat_enabled = true
@@ -154,10 +154,10 @@ func _init_materials() -> void:
 	brass_m.clearcoat = 0.60
 	_mat_brass_card = brass_m
 
-	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#ff4d2e"), 0.55)
-	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#ffd93d"), 0.55)
-	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#38d9ff"), 0.55)
-	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#3ee07a"), 0.55)
+	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#e62e1b"), 0.16)
+	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#f5b800"), 0.16)
+	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#0ea5e9"), 0.16)
+	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#16a34a"), 0.16)
 
 	var coin_tex := PapercraftStructures.get_pc_tex("coin_brass_paper.png")
 	var coin_m := StandardMaterial3D.new()

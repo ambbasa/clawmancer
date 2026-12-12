@@ -32,6 +32,7 @@ var _motor_lfo := 0.0
 
 func _ready() -> void:
 	_player = AudioStreamPlayer.new()
+	_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	var gen := AudioStreamGenerator.new()
 	gen.mix_rate = SAMPLE_RATE
 	gen.buffer_length = 0.08
@@ -42,6 +43,7 @@ func _ready() -> void:
 	_player.stream_paused = true
 
 	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	_apply_bgm_volume()
 	var bgm_path := "res://assets/audio/bgm_workshop.ogg"
 	if ResourceLoader.exists(bgm_path):
@@ -53,6 +55,7 @@ func _ready() -> void:
 	add_child(_bgm_player)
 
 	_bgm_boss_player = AudioStreamPlayer.new()
+	_bgm_boss_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	var boss_bgm_path := "res://assets/audio/bgm_boss.ogg"
 	if ResourceLoader.exists(boss_bgm_path):
 		var bst := ResourceLoader.load(boss_bgm_path) as AudioStream
