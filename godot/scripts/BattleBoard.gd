@@ -1311,7 +1311,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		var bpos := Vector3(float(boss["x"]), 0.65, float(boss["z"]))
 		spawn_particle_burst(bpos, 32, Color("#ffd93d"), Color("#ff4757"), 1.8, 4.5, 2.4, 5.0, 0.90)
 		spawn_ring_fx(Vector3(bpos.x, 0.34, bpos.z), Color(1.0, 0.85, 0.25, 0.95), 0.5, 3.8, 0.60, 0.2)
-		feedback_requested.emit("large", bpos, "merge3")
+		feedback_requested.emit("large", bpos, "boss_die")
 		if is_instance_valid(boss.get("node")):
 			boss["node"].visible = false
 

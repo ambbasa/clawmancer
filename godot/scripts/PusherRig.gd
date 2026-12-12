@@ -14,16 +14,16 @@ const DECK_D := 2.72
 const FLOOR_Y := 0.34
 const DROP_Z := 1.08          # Local Z past which items tumble over the cliff into the illuminated trough
 const KILL_Y := -0.05
-const MAX_ITEMS := 42
-const MIN_ITEMS := 28
+const MAX_ITEMS := 54
+const MIN_ITEMS := 34
 const SHELF_D := 2.60         # Long upper sliding tray extending deep into the rear wall slot!
 const SHELF_H := 0.28
-const SHELF_BASE_Z := -2.00   # At rest: front lip at z=-0.70, back end at z=-3.30 (always inside wall slot!)
+const SHELF_BASE_Z := -1.86   # At rest: front lip at z=-0.56; extends deep onto lower deck to drive real cascades!
 
 # Upgradeable Pusher Tray Specs (Lv.1 -> Lv.5) — wide enough to fill the pusher chute cleanly!
-const WIDTH_BY_LV: Array[float] = [2.04, 2.10, 2.16, 2.20, 2.24]
-const STROKE_BY_LV: Array[float] = [0.46, 0.54, 0.62, 0.70, 0.78]
-const PERIOD_BY_LV: Array[float] = [2.80, 2.65, 2.50, 2.35, 2.20]
+const WIDTH_BY_LV: Array[float] = [2.06, 2.12, 2.17, 2.21, 2.24]
+const STROKE_BY_LV: Array[float] = [0.64, 0.72, 0.80, 0.88, 0.96]
+const PERIOD_BY_LV: Array[float] = [2.35, 2.20, 2.05, 1.90, 1.75]
 
 var pusher_lv: int = 1
 var _push_t: float = 0.0
@@ -36,6 +36,7 @@ var _pusher_trim_mesh: MeshInstance3D
 var _trough_glow_mat: StandardMaterial3D
 var _trough_flash_t: float = 0.0
 var _confetti_nodes: Array[Dictionary] = []
+var _flying_loot: Array[Dictionary] = []
 var _confetti_mat_gold: StandardMaterial3D
 var _confetti_mat_cream: StandardMaterial3D
 var _items_root: Node3D
@@ -163,14 +164,14 @@ func _init_materials() -> void:
 	_coin_cap_mesh = _build_coin_cap_mesh(0.184, 18)
 
 	_phys_orb = PhysicsMaterial.new()
-	_phys_orb.friction = 0.72
-	_phys_orb.bounce = 0.08
+	_phys_orb.friction = 0.34
+	_phys_orb.bounce = 0.12
 	_phys_chest = PhysicsMaterial.new()
-	_phys_chest.friction = 0.68
-	_phys_chest.bounce = 0.06
+	_phys_chest.friction = 0.36
+	_phys_chest.bounce = 0.08
 	_phys_token = PhysicsMaterial.new()
-	_phys_token.friction = 0.56
-	_phys_token.bounce = 0.08
+	_phys_token.friction = 0.26
+	_phys_token.bounce = 0.10
 
 func _add_static_card(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, has_col: bool = true) -> StaticBody3D:
 	var sb := StaticBody3D.new()
@@ -248,7 +249,7 @@ func _build_frame() -> void:
 	# Main gently tilted printed cardstock deck (ends at z = DROP_Z so items tumble over the cliff!)
 	var shelf_d: float = 2.22
 	var shelf_cz: float = DROP_Z - shelf_d * 0.5
-	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.18, shelf_d), Vector3(0.0, FLOOR_Y - 0.09, shelf_cz), _mat_deck, Vector3(1.1, 0.0, 0.0), true)
+	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.18, shelf_d), Vector3(0.0, FLOOR_Y - 0.09, shelf_cz), _mat_deck, Vector3(2.6, 0.0, 0.0), true)
 	# Crisp sandstone bevel sill along the front cliff edge so the drop reads like a sculpted masonry lip
 	_add_static_card(frame, Vector3(DECK_W - 0.14, 0.055, 0.08), Vector3(0.0, FLOOR_Y - 0.03, DROP_Z + 0.01), m_hopper_trim, Vector3.ZERO, false)
 
@@ -360,33 +361,36 @@ func get_pusher_width_ratio() -> int:
 
 func populate_initial_pile() -> void:
 	clear_items()
-	# --- LOWER DECK ---
-	# 2 prominent papercraft golden treasure chests near the front cliff
-	_spawn_collectible("jackpot_gear", Vector3(-0.56, FLOOR_Y + 0.18, 0.72))
-	_spawn_collectible("jackpot_gear", Vector3(0.56, FLOOR_Y + 0.18, 0.72))
-	# 8 bright gold coins spread visibly across the front-mid lower deck
-	for cx_c: float in [-0.82, -0.46, -0.10, 0.26, 0.62, 0.86]:
-		_spawn_collectible("coin_weight", Vector3(cx_c, FLOOR_Y + 0.08, 0.46 + randf_range(-0.05, 0.05)))
-	for cx_c2: float in [-0.64, 0.0, 0.64]:
-		_spawn_collectible("coin_weight", Vector3(cx_c2, FLOOR_Y + 0.08, 0.18 + randf_range(-0.04, 0.04)))
-	# 6 vivid skill orbs on lower deck ready to be pushed
+	# --- LOWER DECK (packed right to the cliff lip so incoming coins trigger immediate cascades!) ---
+	_spawn_collectible("jackpot_gear", Vector3(-0.56, FLOOR_Y + 0.16, 0.80))
+	_spawn_collectible("jackpot_gear", Vector3(0.56, FLOOR_Y + 0.16, 0.80))
+	# Front-lip coins teetering near DROP_Z = 1.08
+	for cx_lip: float in [-0.88, -0.22, 0.18, 0.86]:
+		_spawn_collectible("coin_weight", Vector3(cx_lip, FLOOR_Y + 0.07, 0.84 + randf_range(-0.04, 0.04)))
+	# Mid-front coins
+	for cx_c: float in [-0.82, -0.46, -0.10, 0.26, 0.62, 0.88]:
+		_spawn_collectible("coin_weight", Vector3(cx_c, FLOOR_Y + 0.07, 0.48 + randf_range(-0.04, 0.04)))
+	# Back-mid coins right in front of the reciprocating pusher bar
+	for cx_c2: float in [-0.76, -0.38, 0.0, 0.38, 0.76]:
+		_spawn_collectible("coin_weight", Vector3(cx_c2, FLOOR_Y + 0.07, 0.16 + randf_range(-0.04, 0.04)))
+	# 6 vivid skill orbs on lower deck ready to be shoved forward
 	var kinds: Array[String] = ["fire", "lightning", "frost", "heal"]
 	for i in range(6):
 		var lx: float = -0.78 + float(i) * 0.31 + randf_range(-0.03, 0.03)
-		var lz: float = -0.14 + float(i % 2) * 0.22
-		_spawn_collectible(kinds[i % kinds.size()], Vector3(lx, FLOOR_Y + 0.18, lz))
-	# --- UPPER MOVING PUSHER TRAY (rides in & out with tray, scraped forward onto lower deck!) ---
-	var tray_y: float = FLOOR_Y + SHELF_H + 0.12
+		var lz: float = -0.16 + float(i % 2) * 0.26
+		_spawn_collectible(kinds[i % kinds.size()], Vector3(lx, FLOOR_Y + 0.16, lz))
+	# --- UPPER MOVING PUSHER TRAY (scraped forward onto lower deck!) ---
+	var tray_y: float = FLOOR_Y + SHELF_H + 0.10
 	for i in range(8):
 		var row: int = i / 4
 		var col: int = i % 4
 		var ux: float = -0.68 + float(col) * 0.45 + randf_range(-0.03, 0.03)
-		var uz: float = -1.58 + float(row) * 0.42 + randf_range(-0.03, 0.03)
+		var uz: float = -1.42 + float(row) * 0.42 + randf_range(-0.03, 0.03)
 		_spawn_collectible("coin_weight", Vector3(ux, tray_y, uz))
 	for i in range(6):
 		var ux2: float = -0.70 + float(i) * 0.28
-		var uz2: float = -1.36 + float(i % 2) * 0.36
-		_spawn_collectible(kinds[(i + 1) % kinds.size()], Vector3(ux2, tray_y + 0.12, uz2))
+		var uz2: float = -1.24 + float(i % 2) * 0.34
+		_spawn_collectible(kinds[(i + 1) % kinds.size()], Vector3(ux2, tray_y + 0.10, uz2))
 
 func refill_if_low() -> void:
 	var chest_cnt := 0
@@ -409,6 +413,11 @@ func clear_items() -> void:
 		if is_instance_valid(rb):
 			rb.queue_free()
 	_active_items.clear()
+	for fl in _flying_loot:
+		var fn: Node3D = fl["node"]
+		if is_instance_valid(fn):
+			fn.queue_free()
+	_flying_loot.clear()
 
 func drop_pusher_token(local_x: float, count: int = 1) -> void:
 	var cx: float = clampf(local_x, -0.68, 0.68)
@@ -426,7 +435,74 @@ func feed_from_left_chute(kind_hint: String = "coin_weight") -> void:
 	_spawn_collectible(bonus_k, Vector3(clampf(drop_x - 0.14, -0.65, 0.65), FLOOR_Y + SHELF_H + 1.04, -1.42))
 	token_dropped.emit(drop_x)
 
-func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
+func spawn_item_from_chute(kind: String = "coin_weight") -> void:
+	var drop_x: float = randf_range(-0.74, 0.74)
+	var drop_z: float = randf_range(-1.32, -0.82)
+	var rb := _spawn_collectible(kind, Vector3(drop_x, FLOOR_Y + SHELF_H + 0.68, drop_z))
+	if rb != null:
+		rb.linear_velocity = Vector3(randf_range(-0.3, 0.3), -1.1, randf_range(0.25, 0.75))
+	token_dropped.emit(drop_x)
+
+func _build_flying_visual(kind: String) -> Node3D:
+	var root := Node3D.new()
+	if kind == "jackpot_gear":
+		var bm := MeshInstance3D.new()
+		bm.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.32, 0.22, 0.26))
+		bm.material_override = _mat_chest
+		root.add_child(bm)
+	elif kind == "coin_weight":
+		var cm := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.18
+		mesh.bottom_radius = 0.18
+		mesh.height = 0.09
+		mesh.radial_segments = 14
+		cm.mesh = mesh
+		cm.material_override = _mat_token_rim
+		root.add_child(cm)
+		var cap := MeshInstance3D.new()
+		cap.mesh = _coin_cap_mesh
+		cap.position = Vector3(0.0, 0.047, 0.0)
+		cap.material_override = _mat_token
+		root.add_child(cap)
+	else:
+		var om := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.165
+		sm.height = 0.33
+		sm.radial_segments = 8
+		sm.rings = 4
+		om.mesh = sm
+		match kind:
+			"fire": om.material_override = _mat_fire
+			"lightning": om.material_override = _mat_lightning
+			"frost": om.material_override = _mat_frost
+			_: om.material_override = _mat_heal
+		root.add_child(om)
+	return root
+
+func launch_loot_from_world(world_pos: Vector3, kind: String = "coin_weight") -> void:
+	var target_local := Vector3(randf_range(-0.74, 0.74), FLOOR_Y + SHELF_H + 0.34, randf_range(-1.32, -0.78))
+	if _flying_loot.size() >= 28:
+		var rb := _spawn_collectible(kind, target_local + Vector3(0.0, 0.24, 0.0))
+		if rb != null:
+			rb.linear_velocity = Vector3(randf_range(-0.2, 0.2), -1.2, 0.65)
+		return
+	var start_local := to_local(world_pos) + Vector3(randf_range(-0.18, 0.18), 0.48, randf_range(-0.18, 0.18))
+	var vis := _build_flying_visual(kind)
+	vis.position = start_local
+	add_child(vis)
+	_flying_loot.append({
+		"node": vis,
+		"kind": kind,
+		"start": start_local,
+		"target": target_local,
+		"arc_h": randf_range(2.6, 3.5),
+		"t": 0.0,
+		"dur": randf_range(0.46, 0.62),
+	})
+
+func _spawn_collectible(kind: String, local_pos: Vector3) -> RigidBody3D:
 	if _active_items.size() >= MAX_ITEMS:
 		for i in range(_active_items.size()):
 			if String(_active_items[i]["kind"]) == "coin_weight":
@@ -436,14 +512,14 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
 				_active_items.remove_at(i)
 				break
 	if _active_items.size() >= MAX_ITEMS:
-		return
+		return null
 
 	var rb := RigidBody3D.new()
 	rb.position = local_pos
 	rb.collision_layer = 4
 	rb.collision_mask = 2 | 4
-	rb.linear_damp = 0.72
-	rb.angular_damp = 1.45
+	rb.linear_damp = 0.24
+	rb.angular_damp = 0.85
 
 	if kind == "jackpot_gear":
 		rb.mass = 1.75
@@ -532,6 +608,7 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> void:
 
 	_items_root.add_child(rb)
 	_active_items.append({"rb": rb, "kind": kind, "age": 0.0})
+	return rb
 
 func trigger_manual_nudge() -> void:
 	_nudge_t = 1.15
@@ -577,6 +654,30 @@ func _physics_process(delta: float) -> void:
 		var s: float = clampf(1.0 - (float(c["t"]) / dur), 0.05, 1.0)
 		mn.scale = Vector3.ONE * s
 
+	for fi in range(_flying_loot.size() - 1, -1, -1):
+		var fl: Dictionary = _flying_loot[fi]
+		var fn: Node3D = fl["node"]
+		if not is_instance_valid(fn):
+			_flying_loot.remove_at(fi)
+			continue
+		fl["t"] = float(fl["t"]) + delta
+		var dur: float = float(fl["dur"])
+		var u: float = clampf(float(fl["t"]) / dur, 0.0, 1.0)
+		var s_pos: Vector3 = fl["start"]
+		var t_pos: Vector3 = fl["target"]
+		var pos_now: Vector3 = s_pos.lerp(t_pos, u)
+		pos_now.y += sin(u * PI) * float(fl["arc_h"])
+		fn.position = pos_now
+		fn.rotation += Vector3(7.0, 10.5, 4.5) * delta
+		if u >= 1.0:
+			var lk: String = String(fl["kind"])
+			fn.queue_free()
+			_flying_loot.remove_at(fi)
+			var rb_new := _spawn_collectible(lk, t_pos + Vector3(0.0, 0.16, 0.0))
+			if rb_new != null:
+				rb_new.linear_velocity = Vector3(randf_range(-0.25, 0.25), -1.35, randf_range(0.35, 0.85))
+			_spawn_hopper_confetti(t_pos + Vector3(0.0, 0.08, 0.0), 2)
+
 	for i in range(_active_items.size() - 1, -1, -1):
 		var it: Dictionary = _active_items[i]
 		var rb: RigidBody3D = it["rb"]
@@ -585,7 +686,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		it["age"] = float(it["age"]) + delta
 		var p: Vector3 = rb.position
-		if p.z > DROP_Z + 0.14 or p.y < KILL_Y:
+		if p.z > DROP_Z + 0.08 or p.y < KILL_Y:
 			var kind: String = String(it["kind"])
 			var wpos: Vector3 = rb.global_position
 			rb.queue_free()
@@ -593,10 +694,10 @@ func _physics_process(delta: float) -> void:
 			if kind != "coin_weight":
 				_trough_flash_t = 1.0
 				_spawn_hopper_confetti(Vector3(clampf(p.x, -0.92, 0.92), 0.24, DROP_Z + 0.24), 8)
-				item_dropped.emit(kind, wpos)
 			else:
-				_trough_flash_t = 0.45
+				_trough_flash_t = 0.55
 				_spawn_hopper_confetti(Vector3(clampf(p.x, -0.92, 0.92), 0.22, DROP_Z + 0.24), 4)
+			item_dropped.emit(kind, wpos)
 		elif absf(p.x) > DECK_W * 0.56:
 			rb.queue_free()
 			_active_items.remove_at(i)

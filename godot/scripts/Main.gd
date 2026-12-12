@@ -248,7 +248,7 @@ func _setup_nodes() -> void:
 	pusher_rig = PusherRig.new()
 	pusher_rig.position = Vector3(BIN_CX, 0.0, PUSHER_CZ)
 	pusher_rig.item_dropped.connect(_on_pusher_item_dropped)
-	pusher_rig.token_dropped.connect(func(_lx): _register_pusher_chain(false))
+	pusher_rig.token_dropped.connect(func(_lx): audio.sfx_coin())
 	sub_vp.add_child(pusher_rig)
 
 	battle_board = BattleBoard.new()
@@ -1411,12 +1411,17 @@ func _trigger_hit_stop(duration: float, slow: float = 0.06) -> void:
 		Engine.time_scale = 1.0
 		_hit_stop_active = false
 
-func _on_battle_feedback(tier: String, _pos: Vector3, sfx_tag: String) -> void:
+func _on_battle_feedback(tier: String, pos: Vector3, sfx_tag: String) -> void:
 	match sfx_tag:
 		"hit": audio.sfx_hit(false)
 		"hit_heavy": audio.sfx_hit(true)
 		"crit": audio.sfx_crit()
-		"enemy_die": audio.sfx_enemy_die()
+		"enemy_die":
+			audio.sfx_enemy_die()
+			_feed_battle_loot_to_pusher(pos, false)
+		"boss_die":
+			audio.sfx_merge_3star()
+			_feed_battle_loot_to_pusher(pos, true)
 		"tell": audio.sfx_tell_warning()
 		"merge2": audio.sfx_merge()
 		"merge3": audio.sfx_merge_3star()
@@ -1939,6 +1944,36 @@ func _add_claw_fever(amount: float) -> void:
 		_add_trauma(0.26)
 		hud.show_ribbon_banner("GOLDEN FEVER!", "다음 1회 초강력 황금 집게 발동!", Color("#ffe875"))
 
+func _feed_battle_loot_to_pusher(world_pos: Vector3, is_boss: bool) -> void:
+	if pusher_rig == null:
+		return
+	var orbs: Array[String] = ["fire", "lightning", "frost", "heal"]
+	if is_boss:
+		var drops: Array[String] = ["coin_weight", "coin_weight", "coin_weight", "coin_weight", "coin_weight", "coin_weight", orbs[randi() % orbs.size()], orbs[randi() % orbs.size()], "jackpot_gear"]
+		for i in range(drops.size()):
+			var k: String = drops[i]
+			var d := float(i) * 0.06
+			if d <= 0.01:
+				pusher_rig.launch_loot_from_world(world_pos, k)
+			else:
+				get_tree().create_timer(d).timeout.connect(func():
+					if is_instance_valid(pusher_rig):
+						pusher_rig.launch_loot_from_world(world_pos, k))
+	else:
+		var coin_cnt := 2 if randf() < 0.45 else 1
+		for i in range(coin_cnt):
+			if i == 0:
+				pusher_rig.launch_loot_from_world(world_pos, "coin_weight")
+			else:
+				get_tree().create_timer(0.08).timeout.connect(func():
+					if is_instance_valid(pusher_rig):
+						pusher_rig.launch_loot_from_world(world_pos, "coin_weight"))
+		if randf() < 0.30:
+			var orb_k: String = orbs[randi() % orbs.size()]
+			get_tree().create_timer(0.14).timeout.connect(func():
+				if is_instance_valid(pusher_rig):
+					pusher_rig.launch_loot_from_world(world_pos, orb_k))
+
 func _rain_pusher_coins(count: int) -> void:
 	if pusher_rig == null:
 		return
@@ -1964,6 +1999,11 @@ func _register_pusher_chain(is_big: bool) -> void:
 			hud.refresh_fast(coins, shop_hp)
 
 func _on_pusher_item_dropped(kind: String, _world_pos: Vector3) -> void:
+	if kind == "coin_weight":
+		coins += 1
+		_register_pusher_chain(false)
+		hud.refresh_fast(coins, shop_hp)
+		return
 	_register_pusher_chain(true)
 	if kind == "jackpot_gear":
 		var it: Dictionary = GameData.ITEMS[randi() % GameData.ITEMS.size()]
