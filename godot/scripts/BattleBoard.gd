@@ -27,6 +27,8 @@ var mat_material: ShaderMaterial
 var _current_leak: Color = Color("#7a7066")
 var _arena_paper_mats: Array[ShaderMaterial] = []
 var _active_collapses: Array[Dictionary] = []
+var _pending_strikes: Array[Dictionary] = []
+var _status_vfx_t: float = 0.0
 var dragged_unit_uid: int = -1
 var _hitstop_timer: float = 0.0
 var drop_preview_ring: MeshInstance3D
@@ -598,8 +600,11 @@ func spawn_particle_burst(pos: Vector3, count: int, col_a: Color, col_b: Color, 
 func spawn_ring_fx(pos: Vector3, col: Color, start_sc: float = 0.4, end_sc: float = 2.1, duration: float = 0.34, rise_speed: float = 0.0) -> void:
 	vfx_pool.spawn_ring_fx(pos, col, start_sc, end_sc, duration, rise_speed)
 
-func spawn_paper_vfx(vfx_name: String, pos: Vector3, world_size: float = 0.95, start_sc: float = 0.45, end_sc: float = 1.25, duration: float = 0.28, spin_z: float = 0.0, rise: float = 0.22, tint: Color = Color.WHITE) -> void:
-	vfx_pool.spawn_paper_vfx(vfx_name, pos, world_size, start_sc, end_sc, duration, spin_z, rise, tint)
+func spawn_paper_vfx(vfx_name: String, pos: Vector3, world_size: float = 0.95, start_sc: float = 0.45, end_sc: float = 1.25, duration: float = 0.28, spin_z: float = 0.0, rise: float = 0.22, tint: Color = Color.WHITE, is_priority: bool = false) -> void:
+	vfx_pool.spawn_paper_vfx(vfx_name, pos, world_size, start_sc, end_sc, duration, spin_z, rise, tint, is_priority)
+
+func spawn_paper_confetti(pos: Vector3, count: int, palette: Array[Color], spread: float = 2.4, up_min: float = 2.2, up_max: float = 4.4, life_sec: float = 1.5) -> void:
+	vfx_pool.spawn_paper_confetti(pos, count, palette, spread, up_min, up_max, life_sec)
 
 func spawn_scorch_decal(pos_xz: Vector2, scale_r: float = 1.15, col: Color = Color(0.18, 0.12, 0.09, 0.48)) -> void:
 	vfx_pool.spawn_scorch_decal(pos_xz, scale_r, col)
@@ -993,6 +998,17 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 		ent["lunge_x"] = lx
 		ent["lunge_z"] = lz
 	var w_bob := PapercraftActor.step_actor_anim(hinge, ent, real_dt, base_x, base_z, reduce_flash)
+	var hf := float(ent.get("hit_flash", 0.0))
+	var st_t := float(ent.get("stun_t", 0.0))
+	if hf > 0.005 or st_t > 0.005:
+		var amp := clampf(hf * 4.5, 0.0, 1.0) if hf > 0.005 else 0.48
+		var ph := Time.get_ticks_msec() * 0.042 + float(ent.get("uid", 0))
+		var cr := sin(ph) * 0.14 * amp
+		hinge.scale = Vector3(
+			hinge.scale.x * (1.0 + cr),
+			hinge.scale.y * (1.0 - absf(cr) * 1.15),
+			hinge.scale.z * (1.0 - cr * 0.65)
+		)
 	node.position = Vector3(base_x + kbx + lx, 0.27 + w_bob, base_z + lz)
 
 func rebuild_unit_meshes() -> void:
@@ -1054,6 +1070,8 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 	for c in fx_root.get_children():
 		c.queue_free()
 	_reset_pools()
+	_pending_strikes.clear()
+	_status_vfx_t = 0.0
 
 	var wdef: Dictionary = GameData.WAVES[clampi(wave_num - 1, 0, GameData.WAVES.size() - 1)]
 	_wave_spd_mult = float(wdef.get("spd_mult", 1.0))
@@ -1144,6 +1162,15 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 			"node": bnode
 		}
 		_init_anim_fields(boss, b_idle, b_atk)
+		var b_hinge := bnode.get_node_or_null("Hinge") as Node3D
+		if b_hinge != null:
+			b_hinge.rotation.x = -PI * 0.48
+			b_hinge.scale = Vector3(0.45, 0.16, 0.45)
+			var btw := create_tween().set_parallel(true)
+			btw.tween_property(b_hinge, "rotation:x", 0.0, 0.62).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			btw.tween_property(b_hinge, "scale", Vector3.ONE, 0.56).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_queue_staggered_rings(Vector3(9.85, 0.32, 0.0), Color("#ff4757"), Color("#ffd93d"), 2.4)
+		feedback_requested.emit("medium", Vector3(9.85, 0.65, 0.0), "boss_spawn")
 		if is_roller:
 			caption_requested.emit("[보스] 최종 보스: 「대형 파쇄 롤러」 (레인 광역 강타 주의!)")
 		else:
@@ -1238,9 +1265,9 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 	if is_crit:
 		spawn_paper_vfx("vfx_impact", pos + Vector3(0.0, 0.16, 0.08), 1.15, 0.45, 1.30, 0.30, 2.2, 0.25)
 	elif is_skill:
-		spawn_paper_vfx("vfx_impact", pos + Vector3(0.0, 0.12, 0.08), 0.92, 0.42, 1.12, 0.26, 1.5, 0.18)
+		spawn_paper_vfx("vfx_impact", pos + Vector3(0.0, 0.12, 0.08), 0.92, 0.42, 1.12, 0.26, 1.5, 0.18, Color.WHITE, true)
 	else:
-		spawn_paper_vfx("vfx_impact", pos + Vector3(0.0, 0.08, 0.06), 0.65, 0.40, 0.95, 0.20, 0.8, 0.12)
+		spawn_paper_vfx("vfx_impact", pos + Vector3(0.0, 0.08, 0.06), 0.65, 0.40, 0.95, 0.20, 0.8, 0.12, Color.WHITE, false)
 	if is_crit:
 		feedback_requested.emit("medium", pos, "crit")
 		if not attacker.is_empty() and _has_imprint(attacker, "chain_bolt") and not all_targets.is_empty():
@@ -1298,10 +1325,12 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		targets.append(boss)
 
 	_step_allies(dt, alive, targets, syn, mods_ctx)
+	_step_pending_strikes(dt, targets)
 	_step_enemies(dt, alive, targets, mods_ctx)
 	if _step_boss(dt, alive):
 		return
 	_step_projectiles(dt, alive, targets)
+	_step_status_overlays(dt, alive, targets)
 
 	var boss_dead := boss.is_empty() or int(boss["hp"]) <= 0
 	if not boss.is_empty() and int(boss["hp"]) <= 0 and not bool(boss.get("death_fx_done", false)):
@@ -1310,6 +1339,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		_tell_marker.visible = false
 		var bpos := Vector3(float(boss["x"]), 0.65, float(boss["z"]))
 		spawn_particle_burst(bpos, 32, Color("#ffd93d"), Color("#ff4757"), 1.8, 4.5, 2.4, 5.0, 0.90)
+		spawn_paper_confetti(bpos, 28, [Color("#ff4757"), Color("#ffd93d"), Color("#f6efe2"), Color("#ff9f1c")], 3.4, 3.0, 5.6, 2.1)
 		spawn_ring_fx(Vector3(bpos.x, 0.34, bpos.z), Color(1.0, 0.85, 0.25, 0.95), 0.5, 3.8, 0.60, 0.2)
 		feedback_requested.emit("large", bpos, "boss_die")
 		if is_instance_valid(boss.get("node")):
@@ -1317,8 +1347,11 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 
 	if spawn_queue.is_empty() and enemies.is_empty() and boss_dead:
 		wave_active = false
+		_pending_strikes.clear()
 		_tell_marker.visible = false
 		_lane_tell_strip.visible = false
+		spawn_paper_confetti(Vector3(4.5, 0.95, 0.0), 22, [Color("#ffd93d"), Color("#ff6b6b"), Color("#4ecdc4"), Color("#f6efe2")], 3.8, 2.6, 4.8, 1.9)
+		feedback_requested.emit("wave_finish", Vector3(4.5, 0.7, 0.0), "wave_finish")
 		return_units_home()
 		for vu: Dictionary in board_units:
 			if int(vu["hp"]) > 0:
@@ -1460,10 +1493,6 @@ func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary
 		u["atk_t"] -= dt * float(u["atk_spd"]) * atk_syn * terrain_aspd * _meta_aspd_mult * (1.25 if float(u["buff_t"]) > 0.0 else 1.0)
 		if not tgt.is_empty() and float(u["atk_t"]) <= 0.0:
 			u["atk_t"] = 0.85
-			if is_instance_valid(u.get("node")):
-				u["node"].get_node("Hinge").rotation.z = -0.24
-			_trigger_attack_anim(u, Vector3(1.30, 0.76, 1.0))
-			_trigger_attack_lunge(u, float(tgt["x"]), float(tgt["z"]), 0.36 if float(u["range"]) <= 2.35 else 0.14)
 			var crit_ch := float(u.get("crit_chance", 0.10)) + crit_syn + core_crit_add + (0.08 if int(u["star"]) >= 2 else 0.0)
 			var is_crit := randf() < crit_ch
 			var eff_dps := float(u["dps"]) + float(u.get("wave_bonus_dps", 0))
@@ -1473,10 +1502,18 @@ func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary
 			var crit_m := float(u.get("crit_mult", 1.55)) + core_crit_dmg_add
 			var dmg := int(round(base_dmg * (crit_m if is_crit else 1.0)))
 			if float(u["range"]) <= 2.35:
-				var slash_pos := Vector3((float(u["x"]) + float(tgt["x"])) * 0.5, 0.68, (float(u["z"]) + float(tgt["z"])) * 0.5 + 0.08)
-				spawn_paper_vfx("vfx_slash", slash_pos, 1.05 if is_crit else 0.85, 0.55, 1.22, 0.22, -4.5, 0.08)
-				_apply_damage_to_enemy(tgt, dmg, is_crit, false, u, targets)
+				if is_instance_valid(u.get("node")):
+					u["node"].get_node("Hinge").rotation.z = 0.26
+				u["sq_scale"] = Vector3(0.86, 1.14, 1.0)
+				u["lunge_x"] = -0.14
+				_pending_strikes.append({
+					"t": 0.085, "u": u, "tgt": tgt, "dmg": dmg, "crit": is_crit
+				})
 			else:
+				if is_instance_valid(u.get("node")):
+					u["node"].get_node("Hinge").rotation.z = -0.22
+				_trigger_attack_anim(u, Vector3(1.24, 0.80, 1.0))
+				_trigger_attack_lunge(u, float(tgt["x"]), float(tgt["z"]), 0.14)
 				var ux := float(u["x"]) + 0.22
 				var uz := float(u["z"])
 				if u["skill"] == "pierce":
@@ -1539,6 +1576,58 @@ func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary
 						spawn_particle_burst(Vector3(float(tgt["x"]), 0.55, float(tgt["z"])), 10, Color("#4ecdc4"), Color.WHITE, 1.4, 3.0, 1.2, 2.8, 0.36)
 						feedback_requested.emit("medium", Vector3(float(tgt["x"]), 0.5, float(tgt["z"])), "skill_knockback")
 
+func _step_pending_strikes(dt: float, targets: Array[Dictionary]) -> void:
+	for i in range(_pending_strikes.size() - 1, -1, -1):
+		var st: Dictionary = _pending_strikes[i]
+		st["t"] = float(st["t"]) - dt
+		if float(st["t"]) > 0.0:
+			continue
+		_pending_strikes.remove_at(i)
+		var u: Dictionary = st["u"]
+		if int(u.get("hp", 0)) <= 0:
+			continue
+		var tgt: Dictionary = st["tgt"]
+		if int(tgt.get("hp", 0)) <= 0:
+			var best_d := float(u.get("range", 2.0)) + 0.9
+			tgt = {}
+			for cand: Dictionary in targets:
+				if int(cand.get("hp", 0)) <= 0:
+					continue
+				var dd := Vector2(float(cand["x"]) - float(u["x"]), float(cand["z"]) - float(u["z"])).length()
+				if dd < best_d:
+					best_d = dd
+					tgt = cand
+		if tgt.is_empty():
+			continue
+		if is_instance_valid(u.get("node")):
+			u["node"].get_node("Hinge").rotation.z = -0.28
+		_trigger_attack_anim(u, Vector3(1.32, 0.75, 1.0))
+		_trigger_attack_lunge(u, float(tgt["x"]), float(tgt["z"]), 0.38)
+		var is_crit := bool(st["crit"])
+		var slash_pos := Vector3((float(u["x"]) + float(tgt["x"])) * 0.5, 0.68, (float(u["z"]) + float(tgt["z"])) * 0.5 + 0.08)
+		spawn_paper_vfx("vfx_slash", slash_pos, 1.08 if is_crit else 0.88, 0.55, 1.24, 0.22, -4.5, 0.08, Color.WHITE, is_crit)
+		_apply_damage_to_enemy(tgt, int(st["dmg"]), is_crit, false, u, targets)
+
+func _step_status_overlays(dt: float, alive: Array[Dictionary], targets: Array[Dictionary]) -> void:
+	_status_vfx_t -= dt
+	if _status_vfx_t > 0.0:
+		return
+	_status_vfx_t = 0.42
+	for u: Dictionary in alive:
+		var upos := Vector3(float(u["x"]), 0.31, float(u["z"]))
+		if int(u.get("shield", 0)) > 0:
+			spawn_ring_fx(upos, Color(0.32, 0.82, 0.98, 0.55), 0.32, 0.78, 0.34, 0.32)
+		if float(u.get("taunt_t", 0.0)) > 0.0:
+			spawn_ring_fx(upos, Color(0.98, 0.28, 0.34, 0.68), 0.35, 1.15, 0.30, 0.06)
+		if float(u.get("buff_t", 0.0)) > 0.0:
+			spawn_particle_burst(upos + Vector3(0.0, 0.22, 0.0), 2, Color("#ffe66d"), Color("#fff3b0"), 0.3, 0.8, 1.0, 1.8, 0.34)
+	for e: Dictionary in targets:
+		var epos := Vector3(float(e["x"]), 0.31, float(e["z"]))
+		if float(e.get("slow_t", 0.0)) > 0.0:
+			spawn_ring_fx(epos, Color(0.35, 0.78, 1.0, 0.62), 0.30, 0.92, 0.32, 0.08)
+		if float(e.get("stun_t", 0.0)) > 0.0:
+			spawn_particle_burst(epos + Vector3(0.0, 0.48, 0.0), 3, Color("#ffe66d"), Color("#9bf6ff"), 0.5, 1.3, 0.6, 1.4, 0.26)
+
 func _step_enemies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary], m: Dictionary) -> void:
 	var arm_syn: float = m["arm_syn"]
 	var frost_slow: float = m["frost_slow"]
@@ -1549,6 +1638,7 @@ func _step_enemies(dt: float, alive: Array[Dictionary], targets: Array[Dictionar
 			var dpos := Vector3(float(e["x"]), 0.45, float(e["z"]))
 			var ecol := Color(GameData.ENEMY_DEFS.get(e["type"], {}).get("color", "#8d82a3"))
 			spawn_particle_burst(dpos, 16, ecol, Color("#ffd93d"), 1.6, 3.5, 2.0, 4.0, 0.52)
+			spawn_paper_confetti(dpos, 10, [ecol, Color("#f6efe2"), Color("#ffd93d")], 2.2, 2.0, 3.8, 1.35)
 			spawn_scorch_decal(Vector2(dpos.x, dpos.z), 0.95, Color(0.18, 0.13, 0.11, 0.38))
 			spawn_ring_fx(Vector3(dpos.x, 0.30, dpos.z), Color(1.0, 0.86, 0.32, 0.8), 0.3, 1.4, 0.28, 0.1)
 			feedback_requested.emit("small", dpos, "enemy_die")
@@ -1561,6 +1651,12 @@ func _step_enemies(dt: float, alive: Array[Dictionary], targets: Array[Dictionar
 			coins_earned.emit(2)
 			continue
 
+		if float(e.get("slow_t", 0.0)) > 0.0:
+			e["slow_t"] = maxf(0.0, float(e["slow_t"]) - dt)
+		if float(e.get("stun_t", 0.0)) > 0.0:
+			e["stun_t"] = maxf(0.0, float(e["stun_t"]) - dt)
+			e["is_walking"] = false
+			continue
 		var tgt_u: Dictionary = {}
 		var min_d := 999.0
 		var chase_u: Dictionary = {}
@@ -1603,7 +1699,8 @@ func _step_enemies(dt: float, alive: Array[Dictionary], targets: Array[Dictionar
 					var dz_b: float = float(e["z"]) - float(tf["z"])
 					if dx_b > -0.15 and dx_b < float(tf["hx"]) + 0.95 and absf(dz_b) < float(tf["hz"]) + 0.35:
 						steer_z = (-1.0 if dz_b < 0.0 else 1.0) * 1.45
-			var move_spd := float(e["spd"]) * rush * frost_slow * glue_slow * dt
+			var slow_debuff := 0.55 if float(e.get("slow_t", 0.0)) > 0.0 else 1.0
+			var move_spd := float(e["spd"]) * rush * frost_slow * glue_slow * slow_debuff * dt
 			if absf(steer_z) > 0.1:
 				e["x"] = float(e["x"]) - move_spd * 0.28
 				e["z"] = clampf(float(e["z"]) + steer_z * move_spd, ARENA_MIN_Z, ARENA_MAX_Z)
@@ -1722,8 +1819,24 @@ func _step_projectiles(dt: float, alive: Array[Dictionary], targets: Array[Dicti
 		var p: Dictionary = projectiles[i]
 		p["x"] = float(p["x"]) + float(p["vx"]) * dt
 		p["z"] = float(p["z"]) + float(p["vz"]) * dt
+		var draw_y := float(p["y"])
+		if not bool(p.get("is_enemy", false)):
+			var sx := float(p.get("sx", p["x"]))
+			var sz := float(p.get("sz", p["z"]))
+			var d_tot := maxf(0.6, float(p.get("d_tot", 2.5)))
+			var prog := clampf(Vector2(float(p["x"]) - sx, float(p["z"]) - sz).length() / d_tot, 0.0, 1.0)
+			var arc_h := float(p.get("arc_h", 0.16))
+			draw_y = float(p["y"]) + sin(prog * PI) * arc_h
+			p["trail_t"] = float(p.get("trail_t", 0.0)) - dt
+			if float(p["trail_t"]) <= 0.0:
+				p["trail_t"] = 0.075
+				var is_aoe := float(p["aoe"]) > 0.0
+				var is_prc := int(p["pierce"]) > 0
+				var ca := Color("#ff7b3a") if is_aoe else (Color("#ffe66d") if is_prc else Color("#f6efe2"))
+				var cb := Color("#ffd93d") if is_aoe else Color.WHITE
+				spawn_particle_burst(Vector3(float(p["x"]), draw_y, float(p["z"])), 1, ca, cb, 0.15, 0.45, 0.1, 0.4, 0.22)
 		if is_instance_valid(p.get("mesh")):
-			p["mesh"].position = Vector3(float(p["x"]), float(p["y"]), float(p["z"]))
+			p["mesh"].position = Vector3(float(p["x"]), draw_y, float(p["z"]))
 		var rm := float(p["x"]) > 12.0 or float(p["x"]) < -1.0 or absf(float(p["z"])) > 4.2
 		if bool(p.get("is_enemy", false)):
 			for u: Dictionary in alive:
@@ -1740,7 +1853,7 @@ func _step_projectiles(dt: float, alive: Array[Dictionary], targets: Array[Dicti
 				if Vector2(float(e["x"]) - float(p["x"]), float(e["z"]) - float(p["z"])).length() < 0.52:
 					var ppos := Vector3(float(p["x"]), 0.45, float(p["z"]))
 					if float(p["aoe"]) > 0.0:
-						spawn_paper_vfx("vfx_explosion", Vector3(ppos.x, 0.72, ppos.z + 0.10), 1.85, 0.42, 1.42, 0.40, 1.4, 0.26)
+						spawn_paper_vfx("vfx_explosion", Vector3(ppos.x, 0.72, ppos.z + 0.10), 1.85, 0.42, 1.42, 0.40, 1.4, 0.26, Color.WHITE, true)
 						spawn_scorch_decal(Vector2(ppos.x, ppos.z), 1.65, Color(0.14, 0.09, 0.07, 0.54))
 						spawn_ring_fx(Vector3(ppos.x, 0.32, ppos.z), Color(1.0, 0.52, 0.12, 0.92), 0.35, 3.0, 0.36, 0.15)
 						spawn_particle_burst(ppos, 14, Color("#ff595e"), Color("#ffd93d"), 1.4, 3.2, 1.5, 3.4, 0.45)
@@ -1787,8 +1900,11 @@ func _spawn_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: 
 	p_node.position = Vector3(x, y, z)
 	fx_root.add_child(p_node)
 	var spd := 7.6 if aoe > 0.0 else (10.5 if pierce > 0 else 8.8)
+	var dist_tot := maxf(0.8, Vector2(tx - x, tz - z).length())
+	var arc_h := 0.42 if aoe > 0.0 else (0.08 if pierce > 0 else 0.18)
 	projectiles.append({
-		"x": x, "y": y, "z": z, "is_enemy": false,
+		"x": x, "y": y, "z": z, "sx": x, "sz": z, "d_tot": dist_tot, "arc_h": arc_h, "trail_t": 0.04,
+		"is_enemy": false,
 		"vx": cos(ang) * spd, "vz": sin(ang) * spd,
 		"dmg": dmg, "pierce": pierce, "aoe": aoe, "crit": is_crit, "attacker": attacker, "mesh": p_node
 	})

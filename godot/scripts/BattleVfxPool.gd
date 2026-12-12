@@ -1,22 +1,25 @@
 class_name BattleVfxPool
 extends Node3D
 
-const DMG_POOL_SIZE := 32
-const PARTICLE_POOL_SIZE := 64
-const RING_POOL_SIZE := 14
-const VFX_POOL_SIZE := 24
-const SCORCH_POOL_SIZE := 18
+const DMG_POOL_SIZE := 48
+const PARTICLE_POOL_SIZE := 140
+const RING_POOL_SIZE := 28
+const VFX_POOL_SIZE := 48
+const SCORCH_POOL_SIZE := 24
+const CONFETTI_POOL_SIZE := 72
 
 var _pixel_font: Font
 var _shared_particle_mesh: BoxMesh
 var shared_ring_mesh: CylinderMesh
 var _shared_pillar_mesh: CylinderMesh
+var _shared_confetti_mesh: QuadMesh
 
 var _dmg_pool: Array[Dictionary] = []
 var _particle_pool: Array[Dictionary] = []
 var _ring_pool: Array[Dictionary] = []
 var _vfx_pool: Array[Dictionary] = []
 var _scorch_pool: Array[Dictionary] = []
+var _confetti_pool: Array[Dictionary] = []
 var _pillars: Array[Dictionary] = []
 
 func _ready() -> void:
@@ -98,7 +101,30 @@ func _init_pools() -> void:
 		add_child(vsp)
 		_vfx_pool.append({
 			"node": vsp, "active": false, "life": 0.0, "max_life": 0.30,
-			"start_scale": 0.5, "end_scale": 1.3, "spin_z": 0.0, "rise": 0.25, "tint": Color.WHITE
+			"start_scale": 0.5, "end_scale": 1.3, "spin_z": 0.0, "rise": 0.25, "tint": Color.WHITE,
+			"priority": false
+		})
+
+	_shared_confetti_mesh = QuadMesh.new()
+	_shared_confetti_mesh.size = Vector2(0.115, 0.085)
+	for _i: int in range(CONFETTI_POOL_SIZE):
+		var cmi := MeshInstance3D.new()
+		cmi.mesh = _shared_confetti_mesh
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_color = Color("#f6efe2")
+		cmat.roughness = 0.88
+		cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		cmi.material_override = cmat
+		cmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cmi.visible = false
+		add_child(cmi)
+		_confetti_pool.append({
+			"node": cmi, "mat": cmat, "active": false,
+			"vel": Vector3.ZERO, "ang_vel": Vector3.ZERO,
+			"life": 0.0, "max_life": 1.4, "flutter_ph": 0.0,
+			"color": Color("#f6efe2"), "landed": false
 		})
 
 	for _i: int in range(SCORCH_POOL_SIZE):
@@ -126,7 +152,11 @@ func reset() -> void:
 		(r["node"] as MeshInstance3D).visible = false
 	for v in _vfx_pool:
 		v["active"] = false
+		v["priority"] = false
 		(v["node"] as Sprite3D).visible = false
+	for cf in _confetti_pool:
+		cf["active"] = false
+		(cf["node"] as MeshInstance3D).visible = false
 	for sc in _scorch_pool:
 		sc["active"] = false
 		(sc["node"] as MeshInstance3D).visible = false
@@ -205,7 +235,7 @@ func spawn_ring_fx(pos: Vector3, col: Color, start_sc: float = 0.4, end_sc: floa
 		r["rise"] = rise_speed
 		return
 
-func spawn_paper_vfx(vfx_name: String, pos: Vector3, world_size: float = 0.95, start_sc: float = 0.45, end_sc: float = 1.25, duration: float = 0.28, spin_z: float = 0.0, rise: float = 0.22, tint: Color = Color.WHITE) -> void:
+func spawn_paper_vfx(vfx_name: String, pos: Vector3, world_size: float = 0.95, start_sc: float = 0.45, end_sc: float = 1.25, duration: float = 0.28, spin_z: float = 0.0, rise: float = 0.22, tint: Color = Color.WHITE, is_priority: bool = false) -> void:
 	if _vfx_pool.is_empty():
 		return
 	var tex := PixelHeroArt.get_vfx_asset(vfx_name)
@@ -217,6 +247,14 @@ func spawn_paper_vfx(vfx_name: String, pos: Vector3, world_size: float = 0.95, s
 			slot = v
 			break
 	if slot.is_empty():
+		var best_life := 999.0
+		for v: Dictionary in _vfx_pool:
+			if not bool(v.get("priority", false)) and float(v["life"]) < best_life:
+				best_life = float(v["life"])
+				slot = v
+	if slot.is_empty():
+		if not is_priority:
+			return
 		slot = _vfx_pool[0]
 	var sp: Sprite3D = slot["node"]
 	sp.texture = tex
@@ -227,6 +265,7 @@ func spawn_paper_vfx(vfx_name: String, pos: Vector3, world_size: float = 0.95, s
 	sp.modulate = tint
 	sp.visible = true
 	slot["active"] = true
+	slot["priority"] = is_priority
 	slot["life"] = duration
 	slot["max_life"] = duration
 	slot["start_scale"] = start_sc
@@ -234,6 +273,37 @@ func spawn_paper_vfx(vfx_name: String, pos: Vector3, world_size: float = 0.95, s
 	slot["spin_z"] = spin_z
 	slot["rise"] = rise
 	slot["tint"] = tint
+
+func spawn_paper_confetti(pos: Vector3, count: int, palette: Array[Color], spread: float = 2.4, up_min: float = 2.2, up_max: float = 4.4, life_sec: float = 1.5) -> void:
+	if _confetti_pool.is_empty() or palette.is_empty():
+		return
+	var spawned := 0
+	for cf: Dictionary in _confetti_pool:
+		if spawned >= count:
+			break
+		if bool(cf["active"]):
+			continue
+		var cmi: MeshInstance3D = cf["node"]
+		var cmat: StandardMaterial3D = cf["mat"]
+		var col: Color = palette[spawned % palette.size()]
+		col.a = 1.0
+		cmat.albedo_color = col
+		cmi.position = pos + Vector3(randf_range(-0.18, 0.18), randf_range(0.05, 0.28), randf_range(-0.18, 0.18))
+		cmi.rotation = Vector3(randf_range(0.0, TAU), randf_range(0.0, TAU), randf_range(0.0, TAU))
+		var sc := randf_range(0.72, 1.32)
+		cmi.scale = Vector3(sc, sc * randf_range(0.75, 1.25), 1.0)
+		cmi.visible = true
+		var ang := randf_range(0.0, TAU)
+		var spd := randf_range(spread * 0.35, spread)
+		cf["active"] = true
+		cf["landed"] = false
+		cf["vel"] = Vector3(cos(ang) * spd, randf_range(up_min, up_max), sin(ang) * spd)
+		cf["ang_vel"] = Vector3(randf_range(-9.0, 9.0), randf_range(-7.0, 7.0), randf_range(-9.0, 9.0))
+		cf["life"] = life_sec * randf_range(0.82, 1.18)
+		cf["max_life"] = float(cf["life"])
+		cf["flutter_ph"] = randf_range(0.0, TAU)
+		cf["color"] = col
+		spawned += 1
 
 func spawn_scorch_decal(pos_xz: Vector2, scale_r: float = 1.15, col: Color = Color(0.18, 0.12, 0.09, 0.48)) -> void:
 	if _scorch_pool.is_empty():
@@ -376,3 +446,35 @@ func step(real_dt: float) -> void:
 		node.scale = Vector3(0.4 + ratio * 0.9, 1.0, 0.4 + ratio * 0.9)
 		var pmat: StandardMaterial3D = pil["mat"]
 		pmat.albedo_color = Color(1.0, 0.90, 0.32, ratio * 0.65)
+
+	var drag := exp(-2.2 * real_dt)
+	for cf: Dictionary in _confetti_pool:
+		if not bool(cf["active"]):
+			continue
+		cf["life"] = float(cf["life"]) - real_dt
+		var cmi: MeshInstance3D = cf["node"]
+		if float(cf["life"]) <= 0.0:
+			cf["active"] = false
+			cmi.visible = false
+			continue
+		if not bool(cf["landed"]):
+			var vel: Vector3 = cf["vel"]
+			vel.y -= 6.8 * real_dt
+			vel.x *= drag
+			vel.z *= drag
+			var ph := float(cf["flutter_ph"]) + real_dt * 9.5
+			cf["flutter_ph"] = ph
+			var flutter := Vector3(sin(ph) * 0.85, 0.0, cos(ph * 0.8) * 0.85)
+			cmi.position += (vel + flutter) * real_dt
+			var av: Vector3 = cf["ang_vel"]
+			cmi.rotation += av * real_dt
+			cf["vel"] = vel
+			if cmi.position.y <= 0.285:
+				cmi.position.y = 0.285 + randf_range(0.0, 0.008)
+				cmi.rotation = Vector3(-PI * 0.5, cmi.rotation.y, 0.0)
+				cf["landed"] = true
+		var rem := float(cf["life"])
+		var cmat: StandardMaterial3D = cf["mat"]
+		var ccol: Color = cf["color"]
+		ccol.a = clampf(rem / 0.38, 0.0, 1.0)
+		cmat.albedo_color = ccol

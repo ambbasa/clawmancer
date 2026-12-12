@@ -1508,6 +1508,8 @@ func _on_battle_feedback(tier: String, pos: Vector3, sfx_tag: String) -> void:
 			audio.sfx_merge_3star()
 			_feed_battle_loot_to_pusher(pos, true)
 		"tell": audio.sfx_tell_warning()
+		"boss_spawn": audio.sfx_tell_warning()
+		"wave_finish": audio.sfx_merge()
 		"merge2": audio.sfx_merge()
 		"merge3": audio.sfx_merge_3star()
 		"shop_hit": audio.sfx_fail()
@@ -1535,6 +1537,11 @@ func _on_battle_feedback(tier: String, pos: Vector3, sfx_tag: String) -> void:
 			if not reduce_motion:
 				cam_zoom_punch = minf(cam_zoom_punch + 0.60, 0.85)
 			_trigger_hit_stop(0.090, 0.05)
+		"wave_finish":
+			_add_trauma(0.42)
+			if not reduce_motion:
+				cam_zoom_punch = minf(cam_zoom_punch + 0.50, 0.80)
+			_trigger_hit_stop(0.18, 0.22)
 
 func _toggle_speed() -> void:
 	speed_mult = 2.0 if speed_mult == 1.0 else 1.0

@@ -870,70 +870,74 @@ static func _apply_tier3_3d_parts(tier3_id: String, head: Node3D, torso: Node3D,
 			torso.add_child(halo_sw)
 
 static func _build_enemy_origami(hinge: Node3D, unit_id: String, leak: Color) -> void:
+	var is_boss := unit_id.begins_with("boss:")
 	var key := unit_id.replace("enemy:", "").replace("boss:", "")
-	var tex_name := "boss_%s.png" % key if unit_id.begins_with("boss:") else "enemy_%s.png" % key
-	var etex := PapercraftStructures.get_net_tex(tex_name)
-	var blade_tex := PapercraftStructures.get_net_tex("prop_blade_silver.png")
-	var kraft_tex := PapercraftStructures.get_net_tex("prop_kraft_tape.png")
+	var pack_dir := ("boss_%s" % key) if is_boss else ("enemy_%s" % key)
+	var sc := 1.38 if is_boss else 1.0
 
 	var model_root := Node3D.new()
 	model_root.name = "ModelRoot"
 	model_root.rotation.y = -0.52
 	hinge.add_child(model_root)
 
-	var leg_l := Node3D.new(); leg_l.name = "LegL"; leg_l.position = Vector3(-0.12, 0.24, 0.0)
-	var ll := _make_net_box(Vector3(0.13, 0.22, 0.14), etex, leak, Color("#e8e0d5"))
-	ll.position.y = -0.11; leg_l.add_child(ll); model_root.add_child(leg_l)
+	var leg_l := Node3D.new(); leg_l.name = "LegL"; leg_l.position = Vector3(-0.13 * sc, 0.28 * sc, 0.0)
+	var leg_r := Node3D.new(); leg_r.name = "LegR"; leg_r.position = Vector3(0.13 * sc, 0.28 * sc, 0.0)
+	var torso := Node3D.new(); torso.name = "Torso"; torso.position = Vector3(0.0, 0.28 * sc, 0.0)
+	var head := Node3D.new(); head.name = "HeadPivot"; head.position = Vector3(0.0, 0.68 * sc, 0.0)
+	var arm_l := Node3D.new(); arm_l.name = "ArmL"; arm_l.position = Vector3(-0.28 * sc, 0.60 * sc, 0.0)
+	var arm_r := Node3D.new(); arm_r.name = "ArmR"; arm_r.position = Vector3(0.28 * sc, 0.60 * sc, 0.0)
 
-	var leg_r := Node3D.new(); leg_r.name = "LegR"; leg_r.position = Vector3(0.12, 0.24, 0.0)
-	var lr := _make_net_box(Vector3(0.13, 0.22, 0.14), etex, leak)
-	lr.position.y = -0.11; leg_r.add_child(lr); model_root.add_child(leg_r)
+	if _has_glb_part(pack_dir, "head") and _has_glb_part(pack_dir, "torso"):
+		var ll_m := _spawn_glb_part(pack_dir, "leg", 0.28 * sc, leak, true)
+		ll_m.position.y = -0.28 * sc
+		leg_l.add_child(ll_m)
+		var lr_m := _spawn_glb_part(pack_dir, "leg", 0.28 * sc, leak, false)
+		lr_m.position.y = -0.28 * sc
+		leg_r.add_child(lr_m)
 
-	var torso := Node3D.new(); torso.name = "Torso"; torso.position = Vector3(0.0, 0.44, 0.0)
-	var head := Node3D.new(); head.name = "HeadPivot"; head.position = Vector3(0.0, 0.64, 0.0)
-	var arm_l := Node3D.new(); arm_l.name = "ArmL"; arm_l.position = Vector3(-0.26, 0.46, 0.0)
-	var arm_r := Node3D.new(); arm_r.name = "ArmR"; arm_r.position = Vector3(0.26, 0.46, 0.0)
+		var t_m := _spawn_glb_part(pack_dir, "torso", 0.44 * sc, leak, false)
+		torso.add_child(t_m)
+		var h_m := _spawn_glb_part(pack_dir, "head", 0.36 * sc, leak, false)
+		head.add_child(h_m)
 
-	match key:
-		"dust":
-			torso.add_child(_make_net_box(Vector3(0.36, 0.42, 0.26), etex, leak))
-		"mold":
-			torso.add_child(_make_net_box(Vector3(0.46, 0.46, 0.42), etex, leak))
-			var shield := _make_net_box(Vector3(0.08, 0.36, 0.36), kraft_tex, leak)
-			shield.position = Vector3(-0.10, -0.02, 0.12)
-			arm_l.add_child(shield)
-		"screw":
-			torso.add_child(_make_net_box(Vector3(0.34, 0.24, 0.56), etex, leak))
-			var jaw := _make_net_box(Vector3(0.32, 0.14, 0.52), blade_tex, leak)
-			jaw.position = Vector3(0.0, 0.18, 0.04)
-			jaw.rotation.x = -0.18
-			head.add_child(jaw)
-		"vac":
-			torso.add_child(_make_tapered_box(Vector2(0.52, 0.52), Vector2(0.38, 0.38), 0.48, etex, leak))
-		"collector":
-			torso.add_child(_make_tapered_box(Vector2(0.46, 0.36), Vector2(0.22, 0.14), 0.46, etex, leak))
-			for side: float in [-1.0, 1.0]:
-				var ear := _make_net_box(Vector3(0.04, 0.26, 0.18), blade_tex, leak)
-				ear.position = Vector3(side * 0.12, 0.24, 0.0)
-				ear.rotation.z = side * -0.20
-				head.add_child(ear)
-		"red_stamp":
-			torso.add_child(_make_net_box(Vector3(0.72, 0.32, 0.56), etex, leak))
-			var handle := _make_tapered_box(Vector2(0.28, 0.28), Vector2(0.42, 0.42), 0.52, kraft_tex, leak)
-			handle.position = Vector3(0.0, 0.38, 0.0)
-			head.add_child(handle)
-		"shred_roller":
-			torso.add_child(_make_net_box(Vector3(0.76, 0.62, 0.58), etex, leak))
+		var al_m := _spawn_glb_part(pack_dir, "arm", 0.34 * sc, leak, true)
+		al_m.position.y = -0.26 * sc
+		arm_l.add_child(al_m)
+		var ar_m := _spawn_glb_part(pack_dir, "arm", 0.34 * sc, leak, false)
+		ar_m.position.y = -0.26 * sc
+		arm_r.add_child(ar_m)
+
+		if _has_glb_part(pack_dir, "weapon"):
+			var wp_m := _spawn_glb_part(pack_dir, "weapon", 0.48 * sc, leak, false)
+			wp_m.position = Vector3(0.04 * sc, -0.24 * sc, 0.14 * sc)
+			wp_m.rotation = Vector3(0.45, 0.0, -0.18)
+			arm_r.add_child(wp_m)
+		if _has_glb_part(pack_dir, "shield") and key in ["mold", "collector", "red_stamp", "shred_roller"]:
+			var sh_m := _spawn_glb_part(pack_dir, "shield", 0.36 * sc, leak, false)
+			sh_m.position = Vector3(-0.08 * sc, -0.18 * sc, 0.14 * sc)
+			arm_l.add_child(sh_m)
+		if key == "shred_roller":
+			var blade_tex := PapercraftStructures.get_net_tex("prop_blade_silver.png")
 			var drum := MeshInstance3D.new()
 			drum.name = "SpinProp"
 			var dcm := CylinderMesh.new()
-			dcm.top_radius = 0.22; dcm.bottom_radius = 0.22; dcm.height = 0.72; dcm.radial_segments = 10
+			dcm.top_radius = 0.20 * sc; dcm.bottom_radius = 0.20 * sc; dcm.height = 0.68 * sc; dcm.radial_segments = 10
 			drum.mesh = dcm
 			drum.material_override = _make_net_mat(blade_tex, leak)
 			drum.rotation.z = PI * 0.5
-			drum.position = Vector3(0.0, -0.06, 0.30)
+			drum.position = Vector3(0.0, 0.18 * sc, 0.30 * sc)
 			torso.add_child(drum)
+	else:
+		var tex_name := "boss_%s.png" % key if is_boss else "enemy_%s.png" % key
+		var etex := PapercraftStructures.get_net_tex(tex_name)
+		var ll := _make_net_box(Vector3(0.13, 0.22, 0.14), etex, leak, Color("#e8e0d5"))
+		ll.position.y = -0.11; leg_l.add_child(ll)
+		var lr := _make_net_box(Vector3(0.13, 0.22, 0.14), etex, leak)
+		lr.position.y = -0.11; leg_r.add_child(lr)
+		torso.add_child(_make_net_box(Vector3(0.42, 0.44, 0.32), etex, leak))
 
+	model_root.add_child(leg_l)
+	model_root.add_child(leg_r)
 	model_root.add_child(torso)
 	model_root.add_child(head)
 	model_root.add_child(arm_l)
