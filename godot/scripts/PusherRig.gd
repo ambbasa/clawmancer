@@ -22,7 +22,7 @@ const SHELF_BASE_Z := -1.86   # At rest: front lip at z=-0.56; extends deep onto
 
 # Upgradeable Pusher Tray Specs (Lv.1 -> Lv.5) — wide enough to fill the pusher chute cleanly!
 const WIDTH_BY_LV: Array[float] = [2.06, 2.12, 2.17, 2.21, 2.24]
-const STROKE_BY_LV: Array[float] = [0.64, 0.72, 0.80, 0.88, 0.96]
+const STROKE_BY_LV: Array[float] = [0.74, 0.80, 0.86, 0.92, 0.98]
 const PERIOD_BY_LV: Array[float] = [2.35, 2.20, 2.05, 1.90, 1.75]
 
 var pusher_lv: int = 1

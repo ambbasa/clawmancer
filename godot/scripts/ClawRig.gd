@@ -913,8 +913,8 @@ func set_claw_config(cfg: Dictionary) -> void:
 			claw_hub.linear_damp = 1.4
 			claw_hub.angular_damp = 8.5
 		elif has_swivel and not has_damper:
-			claw_hub.linear_damp = 0.15
-			claw_hub.angular_damp = 2.8
+			claw_hub.linear_damp = 0.34
+			claw_hub.angular_damp = 5.0
 		else:
 			claw_hub.linear_damp = 0.35
 			claw_hub.angular_damp = 5.5
@@ -979,7 +979,7 @@ func request_drop_or_brake() -> bool:
 		_drop_collect_count = 0
 		trolley_vel = Vector3.ZERO
 		if claw_hub:
-			var keep_sway := 0.68 if has_swivel else 0.28
+			var keep_sway := 0.35 if has_swivel else 0.28
 			claw_hub.linear_velocity.x *= keep_sway
 			claw_hub.linear_velocity.z *= keep_sway
 			claw_hub.linear_velocity.y = minf(claw_hub.linear_velocity.y, -1.6)
@@ -1507,10 +1507,11 @@ func _apply_cable_pendulum(delta: float) -> float:
 
 	# Horizontal (XZ) sway damping only (preserves full vertical freefall)
 	var sway_damp := 0.0
+	var swivel_carry := has_swivel and (claw_state == "ascending" or claw_state == "to_chute")
 	if cable_len < 0.45:
-		sway_damp = 12.0 if has_damper else (4.0 if has_swivel else 8.8)
+		sway_damp = 12.0 if has_damper else (7.8 if swivel_carry else (5.2 if has_swivel else 8.8))
 	else:
-		sway_damp = 8.0 if has_damper else (2.2 if has_swivel else 5.4)
+		sway_damp = 8.0 if has_damper else (5.0 if swivel_carry else (3.6 if has_swivel else 5.4))
 	var sway_x := claw_hub.linear_velocity.x - trolley_vel.x
 	var sway_z := claw_hub.linear_velocity.z - trolley_vel.z
 	var k_sway := clampf(sway_damp * delta, 0.0, 0.45)
@@ -1644,7 +1645,7 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 		"idle":
 			_set_prongs_motor(false)
 			var spd := 2.65 * speed_mult * (0.42 if fine else 1.0)
-			var accel := 14.0 if has_swivel else 11.0
+			var accel := 11.8 if has_swivel else 11.0
 			var eff_dir := move_dir
 			if eff_dir.length_squared() > 0.001 or has_mouse_target:
 				_auto_return = false
@@ -1898,12 +1899,12 @@ func _step_claw_head_forces(delta: float) -> void:
 			var is_mag := (rty == "rare" or rty == "epic" or rty == "legendary" or bool(sp.get("is_prism", false)) or str(sp.get("kind", "")) == "tag_hazard")
 			if is_mag and dist < 0.56 and dist > 0.03:
 				b.sleeping = false
-				b.apply_central_force(diff.normalized() * (16.5 * b.mass))
+				b.apply_central_force(diff.normalized() * (14.2 * b.mass))
 		elif claw_head_id == "vacuum":
 			var is_light := (b.mass <= 1.05 or str(sp.get("kind", "")) == "junk")
 			if is_light and dist < 0.60 and dist > 0.03:
 				b.sleeping = false
-				b.apply_central_force(diff.normalized() * (12.2 * b.mass))
+				b.apply_central_force(diff.normalized() * (10.8 * b.mass))
 
 func spawn_prism_capsule() -> void:
 	var rb := RigidBody3D.new()
@@ -1963,7 +1964,7 @@ func _step_cradle_grip(delta: float) -> void:
 	if claw_hub == null:
 		return
 	var active_grip := (claw_state == "closing" or claw_state == "ascending" or claw_state == "to_chute")
-	var want_hook_col := has_l_hook and active_grip
+	var want_hook_col := has_l_hook and (claw_state == "ascending" or claw_state == "to_chute")
 	for hc: CollisionShape3D in hook_cols:
 		if is_instance_valid(hc) and hc.disabled == want_hook_col:
 			hc.disabled = not want_hook_col
@@ -2004,8 +2005,8 @@ func _step_cradle_grip(delta: float) -> void:
 	var close_ramp := 0.72 if (claw_state == "closing" and state_timer > 0.14) else 1.0
 	var vr2_f := 1.08
 	if _vr2_switched:
-		vr2_f = 1.35 if fever_claw_active else (0.98 if has_vr2_hold else 0.56)
-	var fever_f := 1.65 if fever_claw_active else 1.0
+		vr2_f = 1.40 if fever_claw_active else (0.90 if has_vr2_hold else 0.50)
+	var fever_f := 2.10 if fever_claw_active else 1.0
 	for idx in range(count):
 		var cd := cands[idx]
 		var b: RigidBody3D = cd["rb"]
@@ -2017,7 +2018,7 @@ func _step_cradle_grip(delta: float) -> void:
 		var comb_fric := clampf(sqrt(maxf(0.10, prize_fric * rubber_friction)), 0.35, 1.45)
 		var fric_eff := clampf(0.56 + comb_fric * 0.46, 0.74, 1.26)
 		if has_rubber:
-			fric_eff *= 1.22
+			fric_eff *= 1.15
 		var mat_kind := str(b.get_meta("mat_kind", "box"))
 		if mat_kind == "capsule" and not has_l_hook:
 			fric_eff *= 1.14
@@ -2030,13 +2031,24 @@ func _step_cradle_grip(delta: float) -> void:
 		var center_eff := clampf(1.14 - xz_err * 1.70, 0.48, 1.12)
 		var contact_eff := 1.08 if contacts >= 3 else (1.00 if contacts == 2 else 0.90)
 		var dist_falloff := clampf(1.0 - maxf(0.0, dist - 0.40) / maxf(0.10, max_reach - 0.40), 0.62, 1.0)
-		var wide_multi_eff := (1.06 if idx == 1 else 1.20) if claw_head_id == "wide" else 1.0
-		var hold_n := claw_torque * 4.80 * vr2_f * fric_eff * hook_eff * center_eff * contact_eff * dist_falloff * _drop_torque_mult * fever_f * wide_multi_eff * close_ramp
+		var wide_multi_eff := (0.96 if idx == 1 else 1.08) if claw_head_id == "wide" else 1.0
+		var magnet_eff := 1.48 if (claw_head_id == "magnet" and mat_kind != "junk") else 1.0
+		var hold_n := claw_torque * 3.55 * vr2_f * fric_eff * hook_eff * center_eff * contact_eff * dist_falloff * _drop_torque_mult * fever_f * wide_multi_eff * magnet_eff * close_ramp
 		var grav_n := b.mass * 9.8
 		var cap_ratio := hold_n / maxf(grav_n, 0.1)
 		if cap_ratio < 1.0:
 			# Under-powered claw genuinely loses hold on heavy prizes after VR2 drop!
-			hold_n *= cap_ratio
+			hold_n *= cap_ratio * cap_ratio
+			if _vr2_switched and cap_ratio < 0.70:
+				b.apply_central_force(Vector3(0.0, -(0.70 - cap_ratio) * grav_n * 0.60, 0.0))
+		if idx == 0 and _vr2_switched and not fever_claw_active:
+			# Realistic VR2 solenoid yield: overweight prizes soften under-powered prongs (still allows dead-center miracle catches!)
+			if cap_ratio < 0.70:
+				var yield_imp := lerpf(0.28, 0.85, (cap_ratio - 0.38) / 0.32) if cap_ratio >= 0.38 else lerpf(0.08, 0.28, clampf(cap_ratio / 0.38, 0.0, 1.0))
+				var yield_vel := -0.14 if cap_ratio < 0.26 else (0.04 if cap_ratio < 0.36 else (0.35 if cap_ratio < 0.50 else 1.25))
+				for h: HingeJoint3D in hinges:
+					h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, yield_vel)
+					h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, yield_imp)
 		var eff_m := clampf(b.mass, 0.75, 1.60)
 		var rel_v := b.linear_velocity - claw_hub.linear_velocity
 		var k_pos := lerpf(16.0, 24.0, clampf(cap_ratio - 0.85, 0.0, 1.0))
