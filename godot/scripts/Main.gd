@@ -104,6 +104,11 @@ var _claw_touch_pos := Vector2.ZERO
 var cam_trauma := 0.0
 var cam_shake_t := 0.0
 var cam_zoom_punch := 0.0
+var _claw_focus_spot: SpotLight3D = null
+var _hitstop_t: float = 0.0
+var claw_fever: float = 0.0
+var _pusher_chain_count: int = 0
+var _pusher_chain_timer: float = 0.0
 var shake_strength := 0.85
 var reduce_motion := false
 var is_paused := false
@@ -189,6 +194,17 @@ func _setup_world() -> void:
 	sub_vp.add_child(fill_light)
 	fill_light.look_at_from_position(Vector3(-4.0, 9.0, 10.5), Vector3(3.2, 0.0, 0.0))
 
+	# Dedicated warm Claw+Pusher Focus Spotlight (brightens smoothly during claw phase while battlefield dims!)
+	_claw_focus_spot = SpotLight3D.new()
+	_claw_focus_spot.light_color = Color("#ffebc4")
+	_claw_focus_spot.light_energy = 0.0
+	_claw_focus_spot.spot_range = 16.0
+	_claw_focus_spot.spot_angle = 36.0
+	_claw_focus_spot.spot_attenuation = 0.85
+	_claw_focus_spot.shadow_enabled = false
+	sub_vp.add_child(_claw_focus_spot)
+	_claw_focus_spot.look_at_from_position(Vector3(BIN_CX + 0.6, 8.2, 3.2), Vector3(BIN_CX, 1.0, 0.1))
+
 	# Matte printed cobblestone courtyard floor (neutral tint, zero glare)
 	var table := MeshInstance3D.new()
 	var tm := PlaneMesh.new()
@@ -225,12 +241,14 @@ func _setup_nodes() -> void:
 	claw_rig.prize_impacted.connect(func(mk, st): audio.sfx_impact(mk, st))
 	claw_rig.chute_flashed.connect(func(): _add_trauma(0.14); audio.sfx_pop())
 	claw_rig.pusher_feed_dropped.connect(_on_claw_pusher_feed_dropped)
+	claw_rig.perfect_clamp_scored.connect(_on_perfect_clamp_scored)
+	claw_rig.target_prize_changed.connect(_on_target_prize_changed)
 	sub_vp.add_child(claw_rig)
 
 	pusher_rig = PusherRig.new()
 	pusher_rig.position = Vector3(BIN_CX, 0.0, PUSHER_CZ)
 	pusher_rig.item_dropped.connect(_on_pusher_item_dropped)
-	pusher_rig.token_dropped.connect(func(_lx): audio.sfx_coin(); _add_trauma(0.06))
+	pusher_rig.token_dropped.connect(func(_lx): _register_pusher_chain(false))
 	sub_vp.add_child(pusher_rig)
 
 	battle_board = BattleBoard.new()
@@ -345,6 +363,11 @@ func _start_new_run(show_title_after: bool = false) -> void:
 	_hit_stop_active = false
 	cam_trauma = 0.0
 	cam_zoom_punch = 0.0
+	claw_fever = 0.0
+	_pusher_chain_count = 0
+	_pusher_chain_timer = 0.0
+	if claw_rig != null:
+		claw_rig.fever_claw_active = false
 	selected_bench_uid = -1; selected_junk_idx = -1; dragging_unit_uid = -1; battle_board.set_drop_preview(false)
 	next_uid = 1
 
@@ -375,7 +398,7 @@ func _save_current_run() -> void:
 		return
 	RunState.save_run({
 		"wave": wave, "shop_hp": shop_hp, "coins": coins, "claw_lv": claw_lv,
-		"claw_head_id": claw_head_id, "prism_pity": prism_pity,
+		"claw_head_id": claw_head_id, "prism_pity": prism_pity, "claw_fever": claw_fever, "fever_active": (claw_rig != null and claw_rig.fever_claw_active),
 		"mods": mods, "relics": relics, "cores": cores, "item_bag": item_bag,
 		"frozen_offers": frozen_offers,
 		"special_tags": special_tags, "warranty_used": warranty_used,
@@ -607,6 +630,8 @@ func _on_prize_collected(sp: Dictionary) -> void:
 		audio.sfx_merge_3star()
 		_add_trauma(0.55)
 		hud.show_caption("★ 프리즘 잭팟! 2성 [%s] 전장 출격 + 특급 인장 + 25G!" % str(pu["name"]))
+		_rain_pusher_coins(6)
+		hud.show_ribbon_banner("PRISM JACKPOT!", "2성 %s + 특급 인장 + 코인 폭포!" % str(pu["name"]), Color("#ffe885"))
 		_refresh_hud()
 		return
 	elif sp["kind"] == "tag_hazard":
@@ -620,7 +645,11 @@ func _on_prize_collected(sp: Dictionary) -> void:
 		hud.show_caption("꽝 획득: %s (전장 영웅에 보강 테이프로 부착 가능)" % GameData.JUNK_TYPES[sp["junk_id"]]["name"])
 	elif sp["kind"] == "unit":
 		var nu := _create_unit(str(sp["unit_id"]), 1)
+		var is_gold := (str(sp.get("rarity", "")) == "epic" or bool(sp.get("gold_special", false)))
 		_deploy_or_bench_from_chute(nu, str(sp.get("rarity", "common")))
+		_rain_pusher_coins(4 if is_gold else 2)
+		if is_gold:
+			hud.show_ribbon_banner("GOLD PRIZE!", "특수 금박 상자 획득 · 푸셔 코인 +4!", Color("#ffe885"))
 		audio.sfx_chute_melody()
 		var kind_lbl := "비닐 포장 에픽 박스" if str(sp.get("rarity", "")) == "epic" else ("코팅 레어 박스" if str(sp.get("rarity", "")) == "rare" else "골판지 박스")
 		hud.show_caption("[출격] %s %s 개봉 → 종이접기 변신 배치!" % [str(nu["name"]), kind_lbl])
@@ -659,6 +688,11 @@ func _on_claw_head_selected(head_id: String) -> void:
 
 func _on_grab_finished(collected_any: bool) -> void:
 	prism_pity += 1
+	if claw_rig != null and claw_rig.fever_claw_active:
+		claw_rig.fever_claw_active = false
+		claw_fever = 0.0
+	else:
+		_add_claw_fever(24.0 if collected_any else 28.0)
 	if prism_pity >= 10 or randf() < 0.06:
 		prism_pity = 0
 		claw_rig.spawn_prism_capsule()
@@ -1458,12 +1492,15 @@ func _try_claw_drop_or_brake() -> bool:
 	return false
 
 func _on_multi_grab_scored(cnt: int) -> void:
-	var tag := "트리플 캐치!!" if cnt >= 3 else "더블 캐치!"
+	var tag := "TRIPLE JACKPOT!" if cnt >= 3 else "DOUBLE GRAB!"
 	audio.sfx_merge_3star()
-	_add_trauma(0.28)
-	if pusher_rig != null:
-		pusher_rig.spawn_item_from_chute("coin_weight")
-	hud.show_caption("★ %s (+%d 동시 인양 · 푸셔 보너스 코인!)" % [tag, cnt])
+	_add_trauma(0.42 if cnt >= 3 else 0.30)
+	cam_zoom_punch = maxf(cam_zoom_punch, 0.95 if cnt >= 3 else 0.70)
+	_hitstop_t = 0.075 if cnt >= 3 else 0.055
+	_add_claw_fever(45.0 if cnt >= 3 else 32.0)
+	_rain_pusher_coins(8 if cnt >= 3 else 5)
+	hud.show_ribbon_banner(tag, "동시 %d개 포획 · 푸셔 코인 폭포 투하!" % cnt, Color("#fff2b2"))
+	hud.show_caption("★ %s (+%d 동시 인양 · 푸셔 코인 폭포!)" % [tag, cnt])
 
 func _on_pusher_nudge_btn() -> void:
 	if phase != "battle" or pusher_nudge_cd > 0.05 or pusher_rig == null:
@@ -1484,6 +1521,8 @@ func _on_side_view_btn() -> void:
 	var in_claw := (phase == "claw" or phase == "emergency_claw")
 	if in_claw:
 		cam_side_view = not cam_side_view
+		if hud != null and hud.btn_side_quick != null:
+			hud.btn_side_quick.text = "정면 시점" if cam_side_view else "측면 조준"
 		audio.sfx_joystick_click()
 
 func _input(event: InputEvent) -> void:
@@ -1847,7 +1886,85 @@ func _on_claw_pusher_feed_dropped(_spec: Dictionary) -> void:
 	_add_trauma(0.10)
 	hud.show_caption("🪙 좌측 하단 출구 → 푸셔 머신으로 직행 투입!")
 
+func _on_perfect_clamp_scored(_wpos: Vector3) -> void:
+	audio.sfx_merge()
+	_add_trauma(0.22)
+	cam_zoom_punch = maxf(cam_zoom_punch, 0.55)
+	_hitstop_t = 0.045
+	_add_claw_fever(25.0)
+	hud.show_ribbon_banner("PERFECT CLAMP!", "타이밍 포획! 집게 악력 +32%", Color("#ffe799"))
+
+func _on_target_prize_changed(spec: Dictionary, world_pos: Vector3) -> void:
+	if hud == null:
+		return
+	var in_claw := (phase == "claw" or phase == "emergency_claw")
+	if not in_claw or spec.is_empty():
+		hud.set_target_prize_tag("")
+		return
+	var kind: String = str(spec.get("kind", ""))
+	var txt := ""
+	if kind == "prism":
+		txt = "★ 프리즘 캡슐 · 2성+25G"
+	elif kind == "tag_hazard":
+		txt = "⚠ 검수 태그 (피하세요!)"
+	elif kind == "junk":
+		var jn: String = str(GameData.JUNK_TYPES.get(str(spec.get("junk_id", "")), {}).get("name", "보강 부품"))
+		txt = "🔧 %s · 강화 부품" % jn
+	elif kind == "capsule":
+		txt = "🔮 가챠 캡슐 · 랜덤 영웅"
+	elif kind == "unit":
+		var uid: String = str(spec.get("unit_id", "warrior"))
+		var uname := uid
+		for ud: Dictionary in GameData.UNITS:
+			if str(ud["id"]) == uid:
+				uname = str(ud["name"])
+				break
+		var rar := str(spec.get("rarity", "common"))
+		if rar == "epic" or bool(spec.get("gold_special", false)):
+			txt = "★ 금박 %s · 코인 +4" % uname
+		else:
+			txt = "⚔ %s ★1 · 코인 +2" % uname
+	var spos := Vector2(-1, -1)
+	if camera != null and not camera.is_position_behind(world_pos):
+		spos = camera.unproject_position(world_pos + Vector3(0.45, 0.25, 0.0))
+	hud.set_target_prize_tag(txt, spos)
+
+func _add_claw_fever(amount: float) -> void:
+	if claw_rig == null or claw_rig.fever_claw_active:
+		return
+	claw_fever = clampf(claw_fever + amount, 0.0, 100.0)
+	if claw_fever >= 100.0:
+		claw_rig.fever_claw_active = true
+		audio.sfx_merge_3star()
+		_add_trauma(0.26)
+		hud.show_ribbon_banner("GOLDEN FEVER!", "다음 1회 초강력 황금 집게 발동!", Color("#ffe875"))
+
+func _rain_pusher_coins(count: int) -> void:
+	if pusher_rig == null:
+		return
+	for i in range(count):
+		var delay := float(i) * 0.09
+		if delay <= 0.01:
+			pusher_rig.spawn_item_from_chute("coin_weight")
+		else:
+			get_tree().create_timer(delay).timeout.connect(func():
+				if is_instance_valid(pusher_rig):
+					pusher_rig.spawn_item_from_chute("coin_weight"))
+
+func _register_pusher_chain(is_big: bool) -> void:
+	_pusher_chain_count += 1
+	_pusher_chain_timer = 2.6
+	audio.sfx_coin()
+	_add_trauma(0.14 if is_big else 0.06)
+	if _pusher_chain_count >= 2:
+		cam_zoom_punch = maxf(cam_zoom_punch, 0.25 + minf(0.45, float(_pusher_chain_count) * 0.08))
+		hud.show_chain_badge("CHAIN ×%d!" % _pusher_chain_count)
+		if _pusher_chain_count >= 3:
+			coins += 2
+			hud.refresh_fast(coins, shop_hp)
+
 func _on_pusher_item_dropped(kind: String, _world_pos: Vector3) -> void:
+	_register_pusher_chain(true)
 	if kind == "jackpot_gear":
 		var it: Dictionary = GameData.ITEMS[randi() % GameData.ITEMS.size()]
 		item_bag.append(String(it["id"]))
@@ -2126,9 +2243,15 @@ func _process(delta: float) -> void:
 				cam_pitch = lerpf(cam_pitch, 0.70, clampf(7.0 * delta, 0.0, 1.0))
 		elif cam_mode == "front":
 			if in_claw and cam_side_view:
-				want_x = BIN_CX; want_y = CLAW_BASE_Y + 1.38; want_z = CLAW_CZ; want_dist = 9.8
-				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
-				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
+				want_x = BIN_CX + 0.55; want_y = CLAW_BASE_Y + 1.15; want_z = -0.30; want_dist = 10.6
+				cam_yaw = lerpf(cam_yaw, 0.68, clampf(12.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.40, clampf(10.0 * delta, 0.0, 1.0))
+			elif in_claw:
+				var grabbing_now := (claw_rig != null and (claw_rig.claw_state == "closing" or claw_rig.claw_state == "ascending"))
+				want_x = BIN_CX + 1.05; want_y = 1.52; want_z = 0.22
+				want_dist = (12.2 if grabbing_now else 13.8) + battle_zoom_offset * 0.35
+				cam_yaw = lerpf(cam_yaw, 0.14, clampf(7.5 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.54, clampf(7.5 * delta, 0.0, 1.0))
 			else:
 				want_x = 3.92 + battle_pan.x * 0.5; want_y = 0.92; want_z = 0.04 + battle_pan.y * 0.5
 				want_dist = clampf(21.0 + battle_zoom_offset, 6.5, 34.0)
@@ -2152,6 +2275,18 @@ func _process(delta: float) -> void:
 		cam_dist = lerpf(cam_dist, want_dist, clampf(7.5 * delta, 0.0, 1.0))
 
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
+	if _hitstop_t > 0.0:
+		_hitstop_t = maxf(0.0, _hitstop_t - real_dt)
+		Engine.time_scale = 0.14 if _hitstop_t > 0.0 else (speed_mult if phase == "battle" else 1.0)
+	if _pusher_chain_timer > 0.0:
+		_pusher_chain_timer = maxf(0.0, _pusher_chain_timer - real_dt)
+		if _pusher_chain_timer <= 0.0:
+			_pusher_chain_count = 0
+	if _claw_focus_spot != null and _key_light != null:
+		var want_spot := 0.58 if in_claw else 0.0
+		var want_key := 0.40 if in_claw else 0.56
+		_claw_focus_spot.light_energy = lerpf(_claw_focus_spot.light_energy, want_spot, clampf(6.0 * real_dt, 0.0, 1.0))
+		_key_light.light_energy = lerpf(_key_light.light_energy, want_key, clampf(6.0 * real_dt, 0.0, 1.0))
 	var shake_off := Vector3.ZERO
 	var shake_roll := 0.0
 	if cam_trauma > 0.0:

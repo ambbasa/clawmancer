@@ -11,6 +11,8 @@ signal ceiling_thud(intensity: float)
 signal prize_impacted(mat_kind: String, strength: float)
 signal chute_flashed()
 signal pusher_feed_dropped(spec: Dictionary)
+signal perfect_clamp_scored(world_pos: Vector3)
+signal target_prize_changed(spec: Dictionary, world_pos: Vector3)
 
 const BIN_W := 2.45
 const BIN_D := 2.20
@@ -63,6 +65,13 @@ var cable_segs: Array[MeshInstance3D] = []
 var laser_beam: MeshInstance3D
 var laser_dot: MeshInstance3D
 var drop_shadow_disc: MeshInstance3D
+var surface_reticle: MeshInstance3D
+var plumb_beam: MeshInstance3D
+var _reticle_spin: float = 0.0
+var _last_hover_rb_id: int = -1
+var fever_claw_active: bool = false
+var _clamp_ring_mesh: MeshInstance3D
+var _clamp_ring_t: float = 0.0
 var chute_led: MeshInstance3D
 var chute_led_mat: StandardMaterial3D
 var _chute_led_timer := 0.0
@@ -87,6 +96,61 @@ var _rock_phase := 0.0
 func _ready() -> void:
 	_build_cabinet()
 	_build_claw_assembly()
+	_build_focus_reticle()
+
+func _build_focus_reticle() -> void:
+	var ret_tex := load("res://assets/claw/claw_reticle_brass.png") as Texture2D
+	surface_reticle = MeshInstance3D.new()
+	var rqm := QuadMesh.new()
+	rqm.size = Vector2(0.58, 0.58)
+	surface_reticle.mesh = rqm
+	surface_reticle.rotation.x = -PI * 0.5
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_texture = ret_tex
+	rmat.albedo_color = Color("#ffe7a3")
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	rmat.no_depth_test = false
+	surface_reticle.material_override = rmat
+	surface_reticle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	surface_reticle.visible = false
+	add_child(surface_reticle)
+
+	plumb_beam = MeshInstance3D.new()
+	var pbm := CylinderMesh.new()
+	pbm.top_radius = 0.008
+	pbm.bottom_radius = 0.012
+	pbm.height = 1.0
+	pbm.radial_segments = 6
+	plumb_beam.mesh = pbm
+	var pbmat := StandardMaterial3D.new()
+	pbmat.albedo_color = Color(1.0, 0.86, 0.44, 0.34)
+	pbmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pbmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pbmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	plumb_beam.material_override = pbmat
+	plumb_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	plumb_beam.visible = false
+	add_child(plumb_beam)
+
+	_clamp_ring_mesh = MeshInstance3D.new()
+	var ctm := TorusMesh.new()
+	ctm.inner_radius = 0.24
+	ctm.outer_radius = 0.32
+	ctm.rings = 20
+	ctm.ring_segments = 8
+	_clamp_ring_mesh.mesh = ctm
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(1.0, 0.90, 0.42, 0.95)
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_clamp_ring_mesh.material_override = cmat
+	_clamp_ring_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_clamp_ring_mesh.visible = false
+	add_child(_clamp_ring_mesh)
 
 func _make_std_mat(col: Color, rough: float = 1.0, metal: float = 0.0, alpha: float = 1.0, emit: Color = Color.BLACK) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -780,18 +844,34 @@ func request_drop_or_brake() -> bool:
 			claw_hub.linear_velocity.y = minf(claw_hub.linear_velocity.y, -1.6)
 		return true
 	elif claw_state == "descending" and _descend_elapsed >= 0.14:
-		var q_bonus := has_drop_brake
-		if q_bonus and claw_hub:
-			claw_hub.linear_velocity *= 0.5
-		_enter_closing_state(1.18 if q_bonus else 1.0)
+		var is_perfect := false
+		if claw_hub != null:
+			var from := claw_hub.global_position - Vector3(0.0, 0.10, 0.0)
+			var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, -0.85, 0.0), 2)
+			var hit := get_world_3d().direct_space_state.intersect_ray(q)
+			if not hit.is_empty():
+				var d := from.y - float(hit["position"].y)
+				if d >= 0.06 and d <= 0.72:
+					is_perfect = true
+			claw_hub.linear_velocity *= 0.42
+		var t_mult := 1.32 if is_perfect else (1.18 if has_drop_brake else 1.05)
+		if fever_claw_active:
+			t_mult = maxf(t_mult, 1.48)
+		_enter_closing_state(t_mult)
+		if is_perfect and claw_hub != null:
+			_clamp_ring_t = 0.42
+			_clamp_ring_mesh.global_position = claw_hub.global_position - Vector3(0.0, 0.18, 0.0)
+			_clamp_ring_mesh.visible = true
+			perfect_clamp_scored.emit(claw_hub.global_position)
 		return true
 	return false
 
 func _enter_closing_state(torque_mult: float = 1.0) -> void:
 	claw_state = "closing"
-	state_timer = 0.36
+	state_timer = 0.34
 	_vr2_switched = false
-	_set_prongs_motor(true, claw_torque * torque_mult)
+	var eff_mult := maxf(torque_mult, 1.48) if fever_claw_active else torque_mult
+	_set_prongs_motor(true, claw_torque * eff_mult)
 	solenoid_clicked.emit()
 
 func populate_bin(specs: Array[Dictionary], is_reroll: bool = false) -> void:
@@ -1038,8 +1118,17 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	if sp["kind"] == "tag_hazard":
 		body_mat.albedo_color = Color("#d94e4e")
 		front_tex = PixelHeroArt.get_special_box_texture("hazard", "#c92a2a", "#ffd93d")
+	elif rarity == "epic" or bool(sp.get("gold_special", false)):
+		var gold_tex := load("res://assets/claw/gold_box_foil.png") as Texture2D
+		if gold_tex != null:
+			body_mat.albedo_texture = gold_tex
+		body_mat.albedo_color = Color("#f5d98a")
+		body_mat.emission_enabled = true
+		body_mat.emission = Color("#d9a83c")
+		body_mat.emission_energy_multiplier = 0.14
+		front_tex = PixelHeroArt.get_box_front_texture(str(sp["unit_id"]), bool(sp.get("is_merge", false)))
 	else:
-		body_mat.albedo_color = Color("#cbb8d6") if rarity == "epic" else (Color("#bdd1d9") if rarity == "rare" else Color("#d9be94"))
+		body_mat.albedo_color = Color("#bdd1d9") if rarity == "rare" else Color("#d9be94")
 		front_tex = PixelHeroArt.get_box_front_texture(str(sp["unit_id"]), bool(sp.get("is_merge", false)))
 
 	mi.material_override = body_mat
@@ -1341,7 +1430,7 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 	match claw_state:
 		"idle":
 			_set_prongs_motor(false)
-			var spd := 3.2 * speed_mult * (0.38 if fine else 1.0)
+			var spd := 4.2 * speed_mult * (0.38 if fine else 1.0)
 			var accel := 14.0 if has_swivel else 11.0
 			var eff_dir := move_dir
 			if eff_dir.length_squared() < 0.001 and has_mouse_target:
@@ -1360,7 +1449,7 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 			move_ratio = clampf(Vector2(trolley_vel.x, trolley_vel.z).length() / 3.1, 0.0, 1.0)
 		"descending":
 			_descend_elapsed += delta
-			cable_len = minf(MAX_CABLE_LEN, cable_len + 2.25 * delta)
+			cable_len = minf(MAX_CABLE_LEN, cable_len + 3.25 * delta)
 			winch_ratio = 0.85
 			var dist := _last_cable_dist
 			if _descend_elapsed >= 0.25 and claw_hub.linear_velocity.y > -0.18 and cable_len > dist + 0.10:
@@ -1379,14 +1468,15 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 			_descend_elapsed += delta
 			if not _vr2_switched and _descend_elapsed >= 0.20:
 				_vr2_switched = true
-				var vr2_ratio := 0.86 if has_vr2_hold else 0.48
+				var vr2_ratio := 1.05 if fever_claw_active else (0.86 if has_vr2_hold else 0.52)
 				_set_prongs_motor(true, claw_torque * vr2_ratio)
 				vr2_dropped.emit()
-			cable_len = maxf(MIN_CABLE_LEN, cable_len - 2.05 * speed_mult * delta)
+			var asc_spd := 1.68 if _descend_elapsed < 0.42 else 2.65
+			cable_len = maxf(MIN_CABLE_LEN, cable_len - asc_spd * speed_mult * delta)
 			winch_ratio = 1.0
 			if cable_len <= MIN_CABLE_LEN + 0.005:
 				cable_len = MIN_CABLE_LEN
-				var shock := 0.20 if has_stopper else 1.0
+				var shock := 0.08 if fever_claw_active else (0.20 if has_stopper else 1.0)
 				if claw_hub:
 					claw_hub.apply_central_impulse(Vector3(randf_range(-0.35, 0.35), -1.35, randf_range(-0.35, 0.35)) * shock)
 				ceiling_thud.emit(shock)
@@ -1397,7 +1487,7 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 			var diff := target - trolley_pos
 			diff.y = 0.0
 			if diff.length() > 0.06:
-				var step_v := diff.normalized() * minf(diff.length(), 3.0 * delta)
+				var step_v := diff.normalized() * minf(diff.length(), 4.5 * delta)
 				trolley_vel = step_v / maxf(delta, 0.001)
 				trolley_pos += step_v
 				move_ratio = 0.85
@@ -1452,18 +1542,59 @@ func _sync_cable_and_laser_visuals() -> void:
 				var ds_sc := lerpf(0.56, 1.05, h_ratio)
 				drop_shadow_disc.position = Vector3(claw_hub.position.x, 0.036, claw_hub.position.z)
 				drop_shadow_disc.scale = Vector3(ds_sc, 1.0, ds_sc)
-		var show_laser := has_laser and (claw_state == "idle" or claw_state == "descending")
+		var aiming_now := (claw_state == "idle" or claw_state == "descending")
+		var from := claw_hub.global_position - Vector3(0, 0.10, 0)
+		var to := from + Vector3(0, -4.2, 0)
+		var hit: Dictionary = {}
+		if aiming_now:
+			var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 2)
+			hit = get_world_3d().direct_space_state.intersect_ray(q)
+		var hit_y := 0.18
+		var hit_col: Object = null
+		if not hit.is_empty():
+			hit_y = float(hit["position"].y)
+			hit_col = hit.get("collider")
+		var beam_len := maxf(0.08, from.y - hit_y)
+
+		if surface_reticle != null:
+			surface_reticle.visible = aiming_now
+			if aiming_now:
+				_reticle_spin += 0.014
+				surface_reticle.global_position = Vector3(from.x, hit_y + 0.024, from.z)
+				surface_reticle.rotation.y = _reticle_spin
+				var pulse := 1.0 + sin(_reticle_spin * 4.0) * 0.055
+				var rsc := (0.94 if hit_col is RigidBody3D else 0.72) * pulse
+				surface_reticle.scale = Vector3(rsc, rsc, rsc)
+		if plumb_beam != null:
+			plumb_beam.visible = aiming_now
+			if aiming_now:
+				plumb_beam.global_position = Vector3(from.x, hit_y + beam_len * 0.5, from.z)
+				plumb_beam.scale.y = beam_len
+
+		if aiming_now and hit_col is RigidBody3D and (hit_col as RigidBody3D).has_meta("spec"):
+			var hrb := hit_col as RigidBody3D
+			var rid := hrb.get_instance_id()
+			if rid != _last_hover_rb_id:
+				_last_hover_rb_id = rid
+				target_prize_changed.emit(hrb.get_meta("spec") as Dictionary, hrb.global_position)
+		elif _last_hover_rb_id != -1:
+			_last_hover_rb_id = -1
+			target_prize_changed.emit({}, Vector3.ZERO)
+
+		if _clamp_ring_t > 0.0 and _clamp_ring_mesh != null:
+			_clamp_ring_t = maxf(0.0, _clamp_ring_t - 0.016)
+			var p := 1.0 - (_clamp_ring_t / 0.42)
+			_clamp_ring_mesh.scale = Vector3.ONE * lerpf(0.65, 2.35, p)
+			var cm := _clamp_ring_mesh.material_override as StandardMaterial3D
+			if cm != null:
+				cm.albedo_color.a = clampf(1.0 - p, 0.0, 1.0)
+			if _clamp_ring_t <= 0.0:
+				_clamp_ring_mesh.visible = false
+
+		var show_laser := has_laser and aiming_now
 		laser_beam.visible = show_laser
 		laser_dot.visible = show_laser
 		if show_laser:
-			var from := claw_hub.global_position - Vector3(0, 0.10, 0)
-			var to := from + Vector3(0, -4.0, 0)
-			var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 2)
-			var hit := get_world_3d().direct_space_state.intersect_ray(q)
-			var hit_y := 0.16
-			if not hit.is_empty():
-				hit_y = float(hit["position"].y)
-			var beam_len := maxf(0.10, from.y - hit_y)
 			laser_beam.global_position = Vector3(from.x, hit_y + beam_len * 0.5, from.z)
 			laser_beam.scale.y = beam_len
 			laser_dot.global_position = Vector3(from.x, hit_y + 0.02, from.z)

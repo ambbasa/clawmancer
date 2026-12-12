@@ -136,6 +136,20 @@ var menu_overlay: TitlePauseModal
 var _caption_panel: PanelContainer
 var _boss_panel: PanelContainer
 var _caption_t := 0.0
+var _ribbon_root: Control
+var _ribbon_title: Label
+var _ribbon_sub: Label
+var _ribbon_t: float = 0.0
+var _chain_panel: PanelContainer
+var _chain_lbl: Label
+var _chain_t: float = 0.0
+var _target_tag_panel: PanelContainer
+var _target_tag_lbl: Label
+var _fever_box: HBoxContainer
+var _fever_bar: ProgressBar
+var _fever_lbl: Label
+var _btn_claw_drop_quick: Button
+var _focus_vignette: ColorRect
 var lbl_wave_rule: Label
 var dps_panel: PanelContainer
 var dps_list: VBoxContainer
@@ -387,6 +401,96 @@ func _build_ui() -> void:
 	lbl_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_caption_panel.add_child(lbl_caption)
 
+	# 2B. Subtle Warm Edge Focus Vignette during Claw Phase (mouse_filter IGNORE)
+	_focus_vignette = ColorRect.new()
+	_focus_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_focus_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_focus_vignette.color = Color(0.10, 0.06, 0.03, 0.14)
+	_focus_vignette.visible = false
+	add_child(_focus_vignette)
+	move_child(_focus_vignette, 0)
+
+	# 2C. Papercraft Celebration Ribbon Banner (DOUBLE GRAB!, PERFECT CLAMP!, GOLDEN FEVER!)
+	_ribbon_root = Control.new()
+	_ribbon_root.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_ribbon_root.offset_left = -240
+	_ribbon_root.offset_right = 240
+	_ribbon_root.offset_top = 56
+	_ribbon_root.offset_bottom = 206
+	_ribbon_root.pivot_offset = Vector2(240, 75)
+	_ribbon_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ribbon_root.visible = false
+	add_child(_ribbon_root)
+
+	var r_tex_rect := TextureRect.new()
+	r_tex_rect.texture = load("res://assets/pc_v2/banner_ribbon_crimson.png") as Texture2D
+	r_tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r_tex_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r_tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ribbon_root.add_child(r_tex_rect)
+
+	_ribbon_title = _make_ink_label("DOUBLE GRAB!", Color("#fff4cc"))
+	_ribbon_title.add_theme_font_size_override("font_size", 28)
+	_ribbon_title.add_theme_color_override("font_outline_color", Color("#3a120c"))
+	_ribbon_title.add_theme_constant_override("outline_size", 7)
+	_ribbon_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ribbon_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_ribbon_title.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ribbon_title.offset_top = -14
+	_ribbon_title.offset_bottom = -14
+	_ribbon_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ribbon_root.add_child(_ribbon_title)
+
+	_ribbon_sub = _make_ink_label("", Color("#ffe7a6"))
+	_ribbon_sub.add_theme_font_size_override("font_size", 13)
+	_ribbon_sub.add_theme_color_override("font_outline_color", Color("#2b170d"))
+	_ribbon_sub.add_theme_constant_override("outline_size", 4)
+	_ribbon_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ribbon_sub.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_ribbon_sub.offset_left = -200
+	_ribbon_sub.offset_right = 200
+	_ribbon_sub.offset_top = -22
+	_ribbon_sub.offset_bottom = 4
+	_ribbon_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ribbon_root.add_child(_ribbon_sub)
+
+	# 2D. Pusher Chain Combo Badge (CHAIN x2, x3, x4!)
+	_chain_panel = PanelContainer.new()
+	_chain_panel.add_theme_stylebox_override("panel", _style_paper_slim(Color("#fff2cc"), 16, 6))
+	_chain_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_chain_panel.offset_left = 26
+	_chain_panel.offset_right = 216
+	_chain_panel.offset_top = -132
+	_chain_panel.offset_bottom = -82
+	_chain_panel.pivot_offset = Vector2(95, 25)
+	_chain_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chain_panel.visible = false
+	add_child(_chain_panel)
+	_chain_lbl = _make_ink_label("CHAIN ×2!", Color("#b83024"))
+	_chain_lbl.add_theme_font_size_override("font_size", 20)
+	_chain_lbl.add_theme_color_override("font_outline_color", Color("#fff7de"))
+	_chain_lbl.add_theme_constant_override("outline_size", 4)
+	_chain_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_chain_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chain_panel.add_child(_chain_lbl)
+
+	# 2E. Hanging Parchment Target Prize Tag beside Claw Cabinet
+	_target_tag_panel = PanelContainer.new()
+	_target_tag_panel.add_theme_stylebox_override("panel", _style_paper_slim(Color("#f7ebd0"), 14, 7))
+	_target_tag_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_target_tag_panel.offset_left = 18
+	_target_tag_panel.offset_top = 64
+	_target_tag_panel.offset_right = 238
+	_target_tag_panel.offset_bottom = 114
+	_target_tag_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_target_tag_panel.visible = false
+	add_child(_target_tag_panel)
+	_target_tag_lbl = _make_ink_label("", COL_INK)
+	_target_tag_lbl.add_theme_font_size_override("font_size", 13)
+	_target_tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_target_tag_panel.add_child(_target_tag_lbl)
+
 	# 3. Boss Red Stamp Banner
 	_boss_panel = PanelContainer.new()
 	_boss_panel.add_theme_stylebox_override("panel", _style_paper(Color("#fde8e8"), COL_RED, 6, 6, 4))
@@ -485,6 +589,46 @@ func _build_ui() -> void:
 	bottom_bench_row.add_theme_constant_override("separation", 4)
 	bottom_bench_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	qh.add_child(bottom_bench_row)
+
+	# Focused Claw Phase Brass Fever Gauge Bar
+	_fever_box = HBoxContainer.new()
+	_fever_box.add_theme_constant_override("separation", 8)
+	_fever_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fever_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_fever_box.visible = false
+	qh.add_child(_fever_box)
+
+	_fever_lbl = _make_ink_label("⚙ 피버 0%", Color("#784815"))
+	_fever_lbl.add_theme_font_size_override("font_size", 13)
+	_fever_box.add_child(_fever_lbl)
+
+	_fever_bar = ProgressBar.new()
+	_fever_bar.min_value = 0.0
+	_fever_bar.max_value = 100.0
+	_fever_bar.value = 0.0
+	_fever_bar.show_percentage = false
+	_fever_bar.custom_minimum_size = Vector2(210, 20)
+	_fever_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fever_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var fbg := StyleBoxFlat.new()
+	fbg.bg_color = Color("#4a331d")
+	fbg.border_color = Color("#8f672b")
+	fbg.set_border_width_all(2)
+	fbg.set_corner_radius_all(6)
+	var ffill := StyleBoxFlat.new()
+	ffill.bg_color = Color("#e8a832")
+	ffill.set_corner_radius_all(4)
+	_fever_bar.add_theme_stylebox_override("background", fbg)
+	_fever_bar.add_theme_stylebox_override("fill", ffill)
+	_fever_box.add_child(_fever_bar)
+
+	_btn_claw_drop_quick = Button.new()
+	_btn_claw_drop_quick.text = "집게 내리기"
+	_btn_claw_drop_quick.custom_minimum_size = Vector2(114, 42)
+	_style_btn(_btn_claw_drop_quick, COL_GOLD, Color("#241409"))
+	_btn_claw_drop_quick.pressed.connect(func(): drop_claw_pressed.emit())
+	_btn_claw_drop_quick.visible = false
+	qh.add_child(_btn_claw_drop_quick)
 	btn_quick_phase = Button.new()
 	btn_quick_phase.text = "배치로 ▶"
 	btn_quick_phase.custom_minimum_size = Vector2(118, 42)
@@ -976,15 +1120,40 @@ func _on_joy_pad_gui_input(event: InputEvent) -> void:
 		_update_joy_from_local(event.position)
 
 func show_caption(msg: String) -> void:
+	if _ribbon_t > 0.15:
+		return
 	lbl_caption.text = msg
 	_caption_panel.visible = true
 	_caption_t = 2.6
 
 func _process(delta: float) -> void:
+	var rdt := delta / maxf(Engine.time_scale, 0.0001)
 	if _caption_t > 0.0:
-		_caption_t -= delta / maxf(Engine.time_scale, 0.0001)
+		_caption_t -= rdt
 		if _caption_t <= 0.0:
 			_caption_panel.visible = false
+	if _ribbon_t > 0.0 and _ribbon_root != null:
+		_ribbon_t -= rdt
+		if _ribbon_t <= 0.0:
+			_ribbon_root.visible = false
+		else:
+			var elapsed := 1.65 - _ribbon_t
+			var sc := 1.0
+			if elapsed < 0.14:
+				sc = lerpf(0.35, 1.10, elapsed / 0.14)
+			elif elapsed < 0.24:
+				sc = lerpf(1.10, 1.0, (elapsed - 0.14) / 0.10)
+			_ribbon_root.scale = Vector2(sc, sc)
+			_ribbon_root.modulate.a = clampf(_ribbon_t / 0.30, 0.0, 1.0)
+	if _chain_t > 0.0 and _chain_panel != null:
+		_chain_t -= rdt
+		if _chain_t <= 0.0:
+			_chain_panel.visible = false
+		else:
+			var cel := 1.45 - _chain_t
+			var csc := lerpf(1.24, 1.0, clampf(cel / 0.18, 0.0, 1.0))
+			_chain_panel.scale = Vector2(csc, csc)
+			_chain_panel.modulate.a = clampf(_chain_t / 0.25, 0.0, 1.0)
 	_boss_panel.visible = false
 
 func set_touch_pad(_enabled: bool) -> void:
@@ -1157,6 +1326,21 @@ func refresh(state: Dictionary) -> void:
 
 	# Refresh compact bottom-center Bench & Quick-Phase Strip
 	var qsig := "%s|%d|" % [ph, sel_b] + bsig
+	var in_claw_ph := (ph == "claw" or ph == "emergency_claw")
+	if _focus_vignette != null:
+		_focus_vignette.visible = in_claw_ph
+	if _target_tag_panel != null and not in_claw_ph:
+		_target_tag_panel.visible = false
+	if bottom_bench_row != null and _fever_box != null:
+		bottom_bench_row.visible = not in_claw_ph
+		_fever_box.visible = in_claw_ph
+	if _btn_claw_drop_quick != null:
+		_btn_claw_drop_quick.visible = in_claw_ph
+	if _fever_bar != null and state.has("claw_fever"):
+		var fv := float(state["claw_fever"])
+		_fever_bar.value = fv
+		if _fever_lbl != null:
+			_fever_lbl.text = "★ 황금 피버 발동!" if bool(state.get("fever_active", false)) else ("⚙ 피버 %d%%" % int(round(fv)))
 	if bottom_quick_bar != null:
 		bottom_quick_bar.visible = (ph != "shop" and ph != "ended")
 		var f_cred := int(state.get("free_credits", 0))
@@ -1398,3 +1582,47 @@ func update_chapter_label(chapter_idx: int) -> void:
 		3: btn_chapter.text = "맵:3막 잉크운하"
 		4: btn_chapter.text = "맵:4막 검수실"
 		_: btn_chapter.text = "맵:1막 공방"
+
+func show_ribbon_banner(title: String, subtitle: String = "", accent_col: Color = Color("#fff4cc")) -> void:
+	if _ribbon_root == null:
+		return
+	_ribbon_title.text = title
+	_ribbon_title.add_theme_color_override("font_color", accent_col)
+	_ribbon_sub.text = subtitle
+	_ribbon_sub.visible = (subtitle != "")
+	if _caption_panel != null:
+		_caption_panel.visible = false
+		_caption_t = 0.0
+	if _target_tag_panel != null:
+		_target_tag_panel.visible = false
+	_ribbon_root.visible = true
+	_ribbon_root.scale = Vector2(0.35, 0.35)
+	_ribbon_root.modulate.a = 1.0
+	_ribbon_t = 1.65
+
+func show_chain_badge(text: String) -> void:
+	if _chain_panel == null:
+		return
+	_chain_lbl.text = text
+	_chain_panel.visible = true
+	_chain_panel.scale = Vector2(1.24, 1.24)
+	_chain_panel.modulate.a = 1.0
+	_chain_t = 1.45
+
+func set_target_prize_tag(text: String, screen_pos: Vector2 = Vector2(-1, -1)) -> void:
+	if _target_tag_panel == null:
+		return
+	if text == "" or _ribbon_t > 0.05:
+		_target_tag_panel.visible = false
+		return
+	_target_tag_lbl.text = text
+	_target_tag_panel.visible = true
+	if screen_pos.x > 0.0:
+		var vp := get_viewport().get_visible_rect().size
+		var tx := clampf(screen_pos.x + 28.0, 16.0, vp.x - 240.0)
+		var ty := clampf(screen_pos.y - 36.0, 56.0, vp.y - 130.0)
+		_target_tag_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_target_tag_panel.offset_left = tx
+		_target_tag_panel.offset_top = ty
+		_target_tag_panel.offset_right = tx + 210.0
+		_target_tag_panel.offset_bottom = ty + 46.0
