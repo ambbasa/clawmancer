@@ -23,6 +23,12 @@ var _hit_cd := 0.0
 var _melody_queue: Array[Dictionary] = []
 var _melody_timer := 0.0
 var _gen_idle_t := 0.0
+var _motor_move := 0.0
+var _motor_winch := 0.0
+var _motor_carrying := false
+var _motor_phase_xy := 0.0
+var _motor_phase_w := 0.0
+var _motor_lfo := 0.0
 
 func _ready() -> void:
 	_player = AudioStreamPlayer.new()
@@ -131,8 +137,14 @@ func ensure_bgm_started() -> void:
 		_bgm_player.play()
 	_bgm_started = true
 
-func set_motor_state(_move_ratio: float, _winch_ratio: float) -> void:
-	pass
+func set_motor_state(move_ratio: float, winch_ratio: float, carrying: bool = false) -> void:
+	_motor_move = clampf(move_ratio, 0.0, 1.0)
+	_motor_winch = clampf(winch_ratio, 0.0, 1.0)
+	_motor_carrying = carrying
+	if not muted and sfx_volume > 0.001 and (_motor_move > 0.03 or _motor_winch > 0.03):
+		_gen_idle_t = 0.18
+		if _player != null and _player.stream_paused:
+			_player.stream_paused = false
 
 func _spawn_voice(wave: String, freq: float, end_freq: float, env: float, decay: float) -> void:
 	if muted or sfx_volume <= 0.001:
@@ -250,7 +262,18 @@ func sfx_solenoid_clamp() -> void:
 	_spawn_voice("triangle", 840.0, 960.0, 0.07, 22.0)
 
 func sfx_vr2_drop() -> void:
-	_spawn_voice("sine", 660.0, 520.0, 0.08, 28.0)
+	# Authentic arcade solenoid relay click (VR1 -> VR2 voltage drop)
+	_spawn_voice("triangle", 1520.0, 680.0, 0.13, 46.0)
+	_spawn_voice("sine", 420.0, 260.0, 0.09, 26.0)
+
+func sfx_claw_open() -> void:
+	_spawn_voice("triangle", 520.0, 340.0, 0.09, 24.0)
+	_spawn_voice("sine", 880.0, 620.0, 0.05, 30.0)
+
+func sfx_chute_ir_beep() -> void:
+	# Arcade optical IR beam break double-chime
+	_spawn_voice("sine", 1318.5, 1760.0, 0.14, 18.0)
+	_spawn_voice("triangle", 2637.0, 2637.0, 0.05, 22.0)
 
 func sfx_ceiling_thud(intensity: float = 1.0) -> void:
 	var amp := clampf(0.11 + 0.10 * intensity, 0.09, 0.21)
@@ -315,7 +338,8 @@ func _process(delta: float) -> void:
 			_spawn_voice("sine", nf, nf * 1.01, 0.16, 11.0)
 			_spawn_voice("triangle", nf * 2.0, nf * 2.0, 0.05, 14.0)
 
-	if _voices.is_empty() and _melody_queue.is_empty():
+	var motor_active := (_motor_move > 0.03 or _motor_winch > 0.03) and not muted and sfx_volume > 0.001
+	if _voices.is_empty() and _melody_queue.is_empty() and not motor_active:
 		if _gen_idle_t > 0.0:
 			_gen_idle_t = maxf(0.0, _gen_idle_t - real_dt)
 		else:
@@ -345,6 +369,16 @@ func _process(delta: float) -> void:
 				v["phase"] = ph
 				mix += _osc(v["wave"], ph) * env
 				v["env"] = maxf(0.0, env - float(v["decay"]) * dt)
+			if _motor_move > 0.03:
+				_motor_lfo = fmod(_motor_lfo + 26.0 * dt, 1.0)
+				var xy_f := lerpf(118.0, 154.0, _motor_move)
+				_motor_phase_xy = fmod(_motor_phase_xy + xy_f * dt, 1.0)
+				var chatter := 0.78 + 0.22 * sin(_motor_lfo * TAU)
+				mix += _osc("triangle", _motor_phase_xy) * (0.042 * _motor_move * sfx_volume * chatter)
+			if _motor_winch > 0.03:
+				var w_f := (218.0 if _motor_carrying else 276.0) + _motor_winch * (42.0 if _motor_carrying else 24.0)
+				_motor_phase_w = fmod(_motor_phase_w + w_f * dt, 1.0)
+				mix += (_osc("sine", _motor_phase_w) * 0.65 + _osc("triangle", fmod(_motor_phase_w * 2.0, 1.0)) * 0.35) * (0.048 * _motor_winch * sfx_volume)
 
 		mix = clampf(mix, -0.70, 0.70)
 		_pb.push_frame(Vector2(mix, mix))

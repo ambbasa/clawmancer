@@ -13,6 +13,9 @@ signal chute_flashed()
 signal pusher_feed_dropped(spec: Dictionary)
 signal perfect_clamp_scored(world_pos: Vector3)
 signal target_prize_changed(spec: Dictionary, world_pos: Vector3)
+signal prize_grabbed_bite(world_pos: Vector3)
+signal claw_released()
+signal prize_slipped_midair(world_pos: Vector3)
 
 const BIN_W := 2.45
 const BIN_D := 2.20
@@ -72,6 +75,19 @@ var _last_hover_rb_id: int = -1
 var fever_claw_active: bool = false
 var _clamp_ring_mesh: MeshInstance3D
 var _clamp_ring_t: float = 0.0
+var carrying_prize: bool = false
+var _had_carry_this_drop: bool = false
+var _slip_emitted: bool = false
+var _bite_emitted: bool = false
+var _auto_return: bool = false
+var _ceiling_led_mat: StandardMaterial3D
+var _rail_ptr_x: MeshInstance3D
+var _rail_ptr_z: MeshInstance3D
+var _console_stick_pivot: Node3D
+var _console_btn: MeshInstance3D
+var _console_btn_press: float = 0.0
+var _chute_ir_beam: MeshInstance3D
+var _chute_ir_mat: StandardMaterial3D
 var chute_led: MeshInstance3D
 var chute_led_mat: StandardMaterial3D
 var _chute_led_timer := 0.0
@@ -205,6 +221,7 @@ func _build_cabinet() -> void:
 	var chute_mat := _make_std_mat(Color("#e8d9be"), 0.88, 0.0, 0.38)
 	var chute_edge_mat := _make_std_mat(Color("#c9a566"), 0.85, 0.05, 0.92)
 	var led_mat := _make_std_mat(Color("#fff4cc"), 0.2, 0.0, 1.0, Color("#ffe39f"))
+	_ceiling_led_mat = led_mat
 	var tick_mat := _make_std_mat(Color("#d8d0e8"), 0.35, 0.6)
 
 	# Floor (Option A: Single unified front-right chute; front-left+center is a wide 1.64m open bin!)
@@ -213,6 +230,16 @@ func _build_cabinet() -> void:
 	# Temporary settling cover over the front-right chute during initial spawn/reroll (prevents free bounce-outs!)
 	_chute_cover_body = _add_static_box(cabinet_visual, Vector3(0.82, 0.14, 0.80), Vector3(0.82, 0.09, 0.70), floor_mat, 1, false, false)
 	_chute_cover_body.collision_layer = 0
+	# Subtle invisible 45-deg floor perimeter kickers (away from chute) so boxes don't wedge dead flat against glass corners
+	var wedge_specs := [
+		{"sz": Vector3(0.14, 0.14, BIN_D - 0.12), "pos": Vector3(-BIN_W * 0.5 + 0.05, 0.14, 0.0), "rot": Vector3(0.0, 0.0, deg_to_rad(45.0))},
+		{"sz": Vector3(BIN_W - 0.12, 0.14, 0.14), "pos": Vector3(0.0, 0.14, -BIN_D * 0.5 + 0.05), "rot": Vector3(deg_to_rad(-45.0), 0.0, 0.0)},
+		{"sz": Vector3(1.56, 0.14, 0.14), "pos": Vector3(-0.42, 0.14, BIN_D * 0.5 - 0.05), "rot": Vector3(deg_to_rad(45.0), 0.0, 0.0)},
+		{"sz": Vector3(0.14, 0.14, 1.32), "pos": Vector3(BIN_W * 0.5 - 0.05, 0.14, -0.42), "rot": Vector3(0.0, 0.0, deg_to_rad(-45.0))},
+	]
+	for ws in wedge_specs:
+		var wb := _add_static_box(cabinet_visual, ws["sz"], ws["pos"], floor_mat, 1, false, false)
+		wb.rotation = ws["rot"]
 
 	# @papercraft Architectural Materials (dead-matte fibrous cardstock, zero plastic/tape!)
 	var _leak := Color("#7a7066")
@@ -463,6 +490,92 @@ func _build_cabinet() -> void:
 	chute_led.material_override = chute_led_mat
 	chute_led.position = Vector3(0.40, 1.21, 0.28)
 	cabinet_visual.add_child(chute_led)
+
+	# Optical IR sensor beam spanning across the chute throat (amber idle -> bright emerald on prize drop!)
+	_chute_ir_mat = StandardMaterial3D.new()
+	_chute_ir_mat.albedo_color = Color(0.95, 0.68, 0.24, 0.32)
+	_chute_ir_mat.emission_enabled = true
+	_chute_ir_mat.emission = Color("#f5a623")
+	_chute_ir_mat.emission_energy_multiplier = 0.65
+	_chute_ir_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_chute_ir_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_chute_ir_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_chute_ir_beam = MeshInstance3D.new()
+	var ir_cm := CylinderMesh.new()
+	ir_cm.top_radius = 0.008
+	ir_cm.bottom_radius = 0.008
+	ir_cm.height = 0.78
+	_chute_ir_beam.mesh = ir_cm
+	_chute_ir_beam.material_override = _chute_ir_mat
+	_chute_ir_beam.position = Vector3(0.82, 0.16, 0.70)
+	_chute_ir_beam.rotation.z = PI * 0.5
+	_chute_ir_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cabinet_visual.add_child(_chute_ir_beam)
+
+	# Diegetic 2-Axis Brass Alignment Pointers sliding along Front (X) & Left (Z) top rails
+	var ptr_mat := _make_std_mat(Color("#f2c14e"), 0.78, 0.08, 1.0, Color("#d49b2a"))
+	_rail_ptr_x = MeshInstance3D.new()
+	var pxm := PrismMesh.new()
+	pxm.size = Vector3(0.11, 0.13, 0.06)
+	_rail_ptr_x.mesh = pxm
+	_rail_ptr_x.material_override = ptr_mat
+	_rail_ptr_x.rotation.z = PI
+	_rail_ptr_x.position = Vector3(trolley_pos.x, CEILING_Y + 0.04, BIN_D * 0.5 + 0.09)
+	cabinet_visual.add_child(_rail_ptr_x)
+
+	_rail_ptr_z = MeshInstance3D.new()
+	var pzm := PrismMesh.new()
+	pzm.size = Vector3(0.11, 0.13, 0.06)
+	_rail_ptr_z.mesh = pzm
+	_rail_ptr_z.material_override = ptr_mat
+	_rail_ptr_z.rotation = Vector3(0.0, PI * 0.5, PI)
+	_rail_ptr_z.position = Vector3(-BIN_W * 0.5 - 0.09, CEILING_Y + 0.04, trolley_pos.z)
+	cabinet_visual.add_child(_rail_ptr_z)
+
+	# Diegetic 3D Arcade Control Ledge on Front Pedestal (physical tilting joystick + crimson drop button!)
+	var ledge := MeshInstance3D.new()
+	ledge.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(1.18, 0.10, 0.28))
+	ledge.material_override = crown_mat
+	ledge.position = Vector3(-0.26, -0.02, BIN_D * 0.5 + 0.18)
+	cabinet_visual.add_child(ledge)
+	var stick_base := MeshInstance3D.new()
+	var sbm := CylinderMesh.new()
+	sbm.top_radius = 0.085; sbm.bottom_radius = 0.095; sbm.height = 0.035; sbm.radial_segments = 14
+	stick_base.mesh = sbm
+	stick_base.material_override = brass_card_mat
+	stick_base.position = Vector3(-0.52, 0.04, BIN_D * 0.5 + 0.19)
+	cabinet_visual.add_child(stick_base)
+	_console_stick_pivot = Node3D.new()
+	_console_stick_pivot.position = Vector3(-0.52, 0.05, BIN_D * 0.5 + 0.19)
+	cabinet_visual.add_child(_console_stick_pivot)
+	var shaft := MeshInstance3D.new()
+	var sh_m := CylinderMesh.new()
+	sh_m.top_radius = 0.016; sh_m.bottom_radius = 0.018; sh_m.height = 0.14; sh_m.radial_segments = 10
+	shaft.mesh = sh_m
+	shaft.material_override = brass_card_mat
+	shaft.position = Vector3(0.0, 0.07, 0.0)
+	_console_stick_pivot.add_child(shaft)
+	var knob := MeshInstance3D.new()
+	var kn_m := SphereMesh.new()
+	kn_m.radius = 0.052; kn_m.height = 0.104; kn_m.radial_segments = 12; kn_m.rings = 6
+	knob.mesh = kn_m
+	knob.material_override = _make_std_mat(Color("#c44536"), 0.86, 0.0)
+	knob.position = Vector3(0.0, 0.155, 0.0)
+	_console_stick_pivot.add_child(knob)
+	var btn_bezel := MeshInstance3D.new()
+	var bzm := CylinderMesh.new()
+	bzm.top_radius = 0.082; bzm.bottom_radius = 0.090; bzm.height = 0.032; bzm.radial_segments = 14
+	btn_bezel.mesh = bzm
+	btn_bezel.material_override = brass_card_mat
+	btn_bezel.position = Vector3(-0.04, 0.04, BIN_D * 0.5 + 0.19)
+	cabinet_visual.add_child(btn_bezel)
+	_console_btn = MeshInstance3D.new()
+	var btm := CylinderMesh.new()
+	btm.top_radius = 0.062; btm.bottom_radius = 0.066; btm.height = 0.045; btm.radial_segments = 14
+	_console_btn.mesh = btm
+	_console_btn.material_override = _make_std_mat(Color("#d94a38"), 0.85, 0.0, 1.0, Color("#a82c1e"))
+	_console_btn.position = Vector3(-0.04, 0.065, BIN_D * 0.5 + 0.19)
+	cabinet_visual.add_child(_console_btn)
 
 	# Chute Sensor Area3D below the open chute hole
 	var chute_area := Area3D.new()
@@ -841,7 +954,15 @@ func reset_claw(keep_position: bool = false) -> void:
 
 func request_drop_or_brake() -> bool:
 	if claw_state == "idle":
+		if trolley_pos.x > 0.42 and trolley_pos.z > 0.30:
+			caption_requested.emit("출구 위입니다! 경품 위로 집게를 이동해 주세요!")
+			return false
 		claw_state = "descending"
+		_console_btn_press = 1.0
+		carrying_prize = false
+		_had_carry_this_drop = false
+		_slip_emitted = false
+		_bite_emitted = false
 		_descend_elapsed = 0.0
 		_slack_timer = 0.0
 		_vr2_switched = false
@@ -852,6 +973,7 @@ func request_drop_or_brake() -> bool:
 			claw_hub.linear_velocity.y = minf(claw_hub.linear_velocity.y, -1.6)
 		return true
 	elif claw_state == "descending" and _descend_elapsed >= 0.14:
+		_console_btn_press = 1.0
 		var is_perfect := false
 		if claw_hub != null:
 			var from := claw_hub.global_position - Vector3(0.0, 0.10, 0.0)
@@ -1477,6 +1599,23 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 		_chute_led_timer = maxf(0.0, _chute_led_timer - delta)
 		chute_led_mat.albedo_color = Color("#51cf66") if _chute_led_timer > 0.0 else Color("#2a6f68")
 		chute_led_mat.emission = Color("#51cf66") if _chute_led_timer > 0.0 else Color("#103c38")
+		if _chute_ir_mat != null:
+			_chute_ir_mat.albedo_color = Color(0.32, 0.96, 0.54, 0.85) if _chute_led_timer > 0.0 else Color(0.95, 0.68, 0.24, 0.28)
+			_chute_ir_mat.emission = Color("#51cf66") if _chute_led_timer > 0.0 else Color("#f5a623")
+			_chute_ir_mat.emission_energy_multiplier = 1.8 if _chute_led_timer > 0.0 else 0.55
+		if _ceiling_led_mat != null:
+			var blink := (int(Time.get_ticks_msec() / 90) % 2 == 0) if _chute_led_timer > 0.0 else false
+			_ceiling_led_mat.emission = Color("#ffe066") if blink else Color("#ffe39f")
+			_ceiling_led_mat.emission_energy_multiplier = 2.4 if blink else 1.3
+
+	if _console_btn != null:
+		_console_btn_press = maxf(0.0, _console_btn_press - delta * 4.5)
+		_console_btn.position.y = lerpf(0.065, 0.044, _console_btn_press)
+	if _console_stick_pivot != null:
+		var tx_tilt := clampf(trolley_vel.z * 0.10, -0.34, 0.34)
+		var tz_tilt := clampf(-trolley_vel.x * 0.10, -0.34, 0.34)
+		_console_stick_pivot.rotation.x = lerpf(_console_stick_pivot.rotation.x, tx_tilt, minf(1.0, delta * 14.0))
+		_console_stick_pivot.rotation.z = lerpf(_console_stick_pivot.rotation.z, tz_tilt, minf(1.0, delta * 14.0))
 
 	_step_prize_effects(delta)
 	_step_claw_head_forces(delta)
@@ -1491,6 +1630,8 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 			var spd := 4.2 * speed_mult * (0.38 if fine else 1.0)
 			var accel := 14.0 if has_swivel else 11.0
 			var eff_dir := move_dir
+			if eff_dir.length_squared() > 0.001 or has_mouse_target:
+				_auto_return = false
 			if eff_dir.length_squared() < 0.001 and has_mouse_target:
 				var tx := clampf(mouse_local_xz.x, -0.96, 0.96)
 				var tz := clampf(mouse_local_xz.y, -0.84, 0.84)
@@ -1498,6 +1639,13 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 				var dist_xz := delta_xz.length()
 				if dist_xz > 0.02:
 					eff_dir = (delta_xz / dist_xz) * minf(1.0, dist_xz * 3.8)
+			elif _auto_return:
+				var home_d := Vector2(-0.18 - trolley_pos.x, 0.0 - trolley_pos.z)
+				var hd_len := home_d.length()
+				if hd_len > 0.08:
+					eff_dir = (home_d / hd_len) * minf(0.76, hd_len * 1.8)
+				else:
+					_auto_return = false
 			trolley_vel.x = move_toward(trolley_vel.x, eff_dir.x * spd, accel * delta)
 			trolley_vel.z = move_toward(trolley_vel.z, eff_dir.y * spd, accel * delta)
 			trolley_pos.x = clampf(trolley_pos.x + trolley_vel.x * delta, -0.96, 0.96)
@@ -1519,17 +1667,32 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 				_enter_closing_state()
 		"closing":
 			state_timer -= delta
+			carrying_prize = _check_carrying_prize()
+			if carrying_prize and not _bite_emitted and state_timer <= 0.22:
+				_bite_emitted = true
+				if claw_hub != null:
+					prize_grabbed_bite.emit(claw_hub.global_position - Vector3(0.0, 0.34, 0.0))
 			if state_timer <= 0.0:
 				claw_state = "ascending"
 				_descend_elapsed = 0.0
 		"ascending":
 			_descend_elapsed += delta
+			var now_c := _check_carrying_prize()
+			if now_c:
+				_had_carry_this_drop = true
+			elif _had_carry_this_drop and not _slip_emitted and _descend_elapsed > 0.22:
+				_slip_emitted = true
+				if claw_hub != null:
+					prize_slipped_midair.emit(claw_hub.global_position)
+			carrying_prize = now_c
 			if not _vr2_switched and _descend_elapsed >= 0.20:
 				_vr2_switched = true
 				var vr2_ratio := 1.05 if fever_claw_active else (0.86 if has_vr2_hold else 0.52)
 				_set_prongs_motor(true, claw_torque * vr2_ratio)
+				if carrying_prize and not fever_claw_active and not has_vr2_hold and claw_hub != null:
+					claw_hub.apply_central_impulse(Vector3(randf_range(-0.16, 0.16), -0.26, randf_range(-0.16, 0.16)))
 				vr2_dropped.emit()
-			var asc_spd := 1.62 if _descend_elapsed < 0.42 else 2.35
+			var asc_spd := (1.42 if _descend_elapsed < 0.48 else 2.12) if carrying_prize else (1.76 if _descend_elapsed < 0.40 else 2.55)
 			cable_len = maxf(MIN_CABLE_LEN, cable_len - asc_spd * speed_mult * delta)
 			winch_ratio = 1.0
 			if cable_len <= MIN_CABLE_LEN + 0.005:
@@ -1541,6 +1704,14 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 				_target_chute_pos = _pick_target_chute_for_held_prize()
 				claw_state = "to_chute"
 		"to_chute":
+			var now_tc := _check_carrying_prize()
+			if now_tc:
+				_had_carry_this_drop = true
+			elif _had_carry_this_drop and not _slip_emitted:
+				_slip_emitted = true
+				if claw_hub != null:
+					prize_slipped_midair.emit(claw_hub.global_position)
+			carrying_prize = now_tc
 			var target := _target_chute_pos
 			var diff := target - trolley_pos
 			diff.y = 0.0
@@ -1555,11 +1726,14 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 				trolley_vel = Vector3.ZERO
 				claw_state = "releasing"
 				state_timer = 0.48
+				carrying_prize = false
 				_set_prongs_motor(false)
+				claw_released.emit()
 		"releasing":
 			state_timer -= delta
 			if state_timer <= 0.0:
 				claw_state = "idle"
+				_auto_return = true
 				if _drop_collect_count >= 2:
 					multi_grab_scored.emit(_drop_collect_count)
 				grab_attempt_finished.emit(collected_this_drop)
@@ -1574,6 +1748,10 @@ func _sync_cable_and_laser_visuals() -> void:
 		return
 	gantry_bar.position.z = trolley_pos.z
 	trolley_box.position = trolley_pos
+	if _rail_ptr_x != null:
+		_rail_ptr_x.position.x = trolley_pos.x
+	if _rail_ptr_z != null:
+		_rail_ptr_z.position.z = trolley_pos.z
 	if claw_hub:
 		var eyebolt := claw_hub.to_global(Vector3(0.0, 0.14, 0.0))
 		var anchor := cabinet_visual.to_global(trolley_pos)
@@ -1739,3 +1917,12 @@ func spawn_prism_capsule() -> void:
 
 	boxes_root.add_child(rb)
 	prize_boxes.append(rb)
+
+func _check_carrying_prize() -> bool:
+	if claw_hub == null:
+		return false
+	var grip_center := claw_hub.global_position + Vector3(0.0, -0.38, 0.0)
+	for b: RigidBody3D in prize_boxes:
+		if is_instance_valid(b) and b.global_position.distance_to(grip_center) < 0.50:
+			return true
+	return false

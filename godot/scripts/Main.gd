@@ -239,10 +239,13 @@ func _setup_nodes() -> void:
 	claw_rig.vr2_dropped.connect(func(): audio.sfx_vr2_drop())
 	claw_rig.ceiling_thud.connect(func(intensity): audio.sfx_ceiling_thud(intensity); _add_trauma(0.18 * intensity))
 	claw_rig.prize_impacted.connect(func(mk, st): audio.sfx_impact(mk, st))
-	claw_rig.chute_flashed.connect(func(): _add_trauma(0.14); audio.sfx_pop())
+	claw_rig.chute_flashed.connect(func(): _add_trauma(0.14); audio.sfx_chute_ir_beep())
 	claw_rig.pusher_feed_dropped.connect(_on_claw_pusher_feed_dropped)
 	claw_rig.perfect_clamp_scored.connect(_on_perfect_clamp_scored)
 	claw_rig.target_prize_changed.connect(_on_target_prize_changed)
+	claw_rig.prize_grabbed_bite.connect(func(_wp): _add_trauma(0.10); cam_zoom_punch = maxf(cam_zoom_punch, 0.16))
+	claw_rig.claw_released.connect(func(): audio.sfx_claw_open())
+	claw_rig.prize_slipped_midair.connect(_on_prize_slipped_midair)
 	sub_vp.add_child(claw_rig)
 
 	pusher_rig = PusherRig.new()
@@ -1889,7 +1892,7 @@ func _on_claw_pusher_feed_dropped(_spec: Dictionary) -> void:
 		pusher_rig.feed_from_left_chute()
 	audio.sfx_coin()
 	_add_trauma(0.10)
-	hud.show_caption("🪙 좌측 하단 출구 → 푸셔 머신으로 직행 투입!")
+	hud.show_caption("🪙 출구 낙하 → 푸셔 머신으로 직행 투입!")
 
 func _on_perfect_clamp_scored(_wpos: Vector3) -> void:
 	audio.sfx_merge()
@@ -1897,7 +1900,13 @@ func _on_perfect_clamp_scored(_wpos: Vector3) -> void:
 	cam_zoom_punch = maxf(cam_zoom_punch, 0.55)
 	_hitstop_t = 0.045
 	_add_claw_fever(25.0)
-	hud.show_ribbon_banner("PERFECT CLAMP!", "타이밍 포획! 집게 악력 +32%", Color("#ffe799"))
+	hud.show_ribbon_banner("PERFECT CLAMP!", "타이밍 포획! 집게 악력 +16%", Color("#ffe799"))
+
+func _on_prize_slipped_midair(_wpos: Vector3) -> void:
+	audio.sfx_fail()
+	_add_trauma(0.12)
+	_add_claw_fever(14.0)
+	hud.show_caption("앗! 들어올리다 미끄러졌다! 아깝다! (피버 +14%)")
 
 func _on_target_prize_changed(spec: Dictionary, world_pos: Vector3) -> void:
 	if hud == null:
@@ -2179,7 +2188,7 @@ func _physics_process(delta: float) -> void:
 		var m_aim := _raycast_claw_bin_plane(aim_screen)
 		var use_mouse := (tilt_lock_timer <= 0.0 and not overtime_active and raw_dir == Vector2.ZERO and bool(m_aim["inside"]))
 		claw_rig.step_claw(delta, move_dir, fine, use_mouse, m_aim["local_xz"])
-		audio.set_motor_state(claw_rig.current_move_ratio, claw_rig.current_winch_ratio)
+		audio.set_motor_state(claw_rig.current_move_ratio, claw_rig.current_winch_ratio, claw_rig.carrying_prize)
 		var t_txt := "%.1fs" % aim_timer
 		if t_txt != _last_timer_txt:
 			_last_timer_txt = t_txt
@@ -2288,8 +2297,10 @@ func _process(delta: float) -> void:
 				cam_pitch = lerpf(cam_pitch, 0.40, clampf(10.0 * delta, 0.0, 1.0))
 			elif in_claw:
 				var grabbing_now := (claw_rig != null and (claw_rig.claw_state == "closing" or claw_rig.claw_state == "ascending"))
+				var carrying_now := (claw_rig != null and claw_rig.carrying_prize and (claw_rig.claw_state == "ascending" or claw_rig.claw_state == "to_chute"))
 				want_x = BIN_CX + 1.05; want_y = 1.52; want_z = 0.22
-				want_dist = (12.2 if grabbing_now else 13.8) + battle_zoom_offset * 0.35
+				var base_d := 11.45 if carrying_now else (12.2 if grabbing_now else 13.8)
+				want_dist = base_d + battle_zoom_offset * 0.35
 				cam_yaw = lerpf(cam_yaw, 0.14, clampf(7.5 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.54, clampf(7.5 * delta, 0.0, 1.0))
 			else:
