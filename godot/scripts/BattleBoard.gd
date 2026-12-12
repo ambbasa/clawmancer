@@ -128,37 +128,119 @@ func _ready() -> void:
 	_init_fx_pools()
 	_init_tell_marker()
 
+func _make_checkerboard_tex() -> ImageTexture:
+	var cols := 10
+	var rows := 6
+	var tile_px := 64
+	var w := cols * tile_px
+	var h := rows * tile_px
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	var c_mint := Color("#cde5d0")
+	var c_cream := Color("#f6eedc")
+	var c_grout := Color("#b5c7b8")
+	for y in range(h):
+		var r := y / tile_px
+		var ly := y % tile_px
+		for x in range(w):
+			var c := x / tile_px
+			var lx := x % tile_px
+			var is_border := (lx < 2 or ly < 2 or lx >= tile_px - 2 or ly >= tile_px - 2)
+			var base_col := c_mint if ((r + c) % 2 == 0) else c_cream
+			img.set_pixel(x, y, base_col.lerp(c_grout, 0.45) if is_border else base_col)
+	return ImageTexture.create_from_image(img)
+
 func _build_cutting_mat_arena() -> void:
-	# Clean Low Folded Kraft-Cardboard Arena Board (1-to-1 with concept image)
-	var sub_mat := StandardMaterial3D.new()
-	sub_mat.albedo_color = Color("#dceaf7")
-	sub_mat.roughness = 0.28
-	sub_mat.clearcoat_enabled = true
-	sub_mat.clearcoat = 0.55
+	# Toy & Figurine Arcade Board-Game Tray (Candy-Red Enamel Skirt + Gold Trim + Walnut Handrails + Mint/Cream Checkerboard)
+	var m_red := StandardMaterial3D.new()
+	m_red.albedo_color = Color("#c82333")
+	m_red.roughness = 0.20
+	m_red.metallic = 0.06
+	m_red.clearcoat_enabled = true
+	m_red.clearcoat = 0.95
+	m_red.clearcoat_roughness = 0.10
+
+	var m_gold := StandardMaterial3D.new()
+	m_gold.albedo_color = Color("#f0c450")
+	m_gold.roughness = 0.18
+	m_gold.metallic = 0.88
+	m_gold.clearcoat_enabled = true
+	m_gold.clearcoat = 0.55
+
+	var m_walnut := StandardMaterial3D.new()
+	m_walnut.albedo_color = Color("#8f5a30")
+	m_walnut.roughness = 0.34
+	m_walnut.metallic = 0.02
+	m_walnut.clearcoat_enabled = true
+	m_walnut.clearcoat = 0.32
+
+	var cx := 5.72
+	# Gold lower trim lip
+	var gold_lip := MeshInstance3D.new()
+	var glm := BoxMesh.new()
+	glm.size = Vector3(10.86, 0.06, 7.46)
+	gold_lip.mesh = glm
+	gold_lip.material_override = m_gold
+	gold_lip.position = Vector3(cx, 0.03, 0.0)
+	add_child(gold_lip)
+
+	# Candy-red enamel outer tray skirt
 	var sub_base := MeshInstance3D.new()
-	sub_base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(10.58, 0.14, 7.18))
-	sub_base.material_override = sub_mat
-	sub_base.position = Vector3(5.72, 0.07, 0.0)
+	var sbm := BoxMesh.new()
+	sbm.size = Vector3(10.76, 0.18, 7.36)
+	sub_base.mesh = sbm
+	sub_base.material_override = m_red
+	sub_base.position = Vector3(cx, 0.14, 0.0)
 	sub_base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(sub_base)
 
-	var trim_mat := StandardMaterial3D.new()
-	trim_mat.albedo_color = Color("#fff7ea")
-	trim_mat.roughness = 0.24
-	trim_mat.clearcoat_enabled = true
-	trim_mat.clearcoat = 0.65
+	# Warm walnut beveled tabletop board rim
 	var base := MeshInstance3D.new()
-	base.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(10.36, 0.12, 6.96))
-	base.material_override = trim_mat
-	base.position = Vector3(5.72, 0.18, 0.0)
+	var bbm := BoxMesh.new()
+	bbm.size = Vector3(10.66, 0.10, 7.26)
+	base.mesh = bbm
+	base.material_override = m_walnut
+	base.position = Vector3(cx, 0.25, 0.0)
 	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(base)
 
-	# Clean Matte Cream-Kraft Ruled Grid Arena Mat (no compass rose, zero glare)
+	# Rounded Walnut Wooden Handrails on Brass Posts (North, East, South-left, South-right)
+	var rail_y := 0.54
+	var post_y := 0.41
+	var rail_segs := [
+		[Vector3(cx, rail_y, -3.50), Vector3(9.6, 0.11, 0.11)],
+		[Vector3(cx + 5.20, rail_y, 0.0), Vector3(0.11, 0.11, 6.2)],
+		[Vector3(cx - 2.6, rail_y, 3.50), Vector3(4.2, 0.11, 0.11)],
+		[Vector3(cx + 2.8, rail_y, 3.50), Vector3(4.2, 0.11, 0.11)],
+	]
+	for rs in rail_segs:
+		var rmi := MeshInstance3D.new()
+		var rbm := BoxMesh.new()
+		rbm.size = rs[1]
+		rmi.mesh = rbm
+		rmi.material_override = m_walnut
+		rmi.position = rs[0]
+		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(rmi)
+	var post_pts := [
+		Vector3(cx - 4.7, post_y, -3.50), Vector3(cx, post_y, -3.50), Vector3(cx + 4.7, post_y, -3.50),
+		Vector3(cx + 5.20, post_y, -3.0), Vector3(cx + 5.20, post_y, 0.0), Vector3(cx + 5.20, post_y, 3.0),
+		Vector3(cx - 4.6, post_y, 3.50), Vector3(cx - 0.6, post_y, 3.50),
+		Vector3(cx + 0.8, post_y, 3.50), Vector3(cx + 4.8, post_y, 3.50),
+	]
+	for pp: Vector3 in post_pts:
+		var pmi := MeshInstance3D.new()
+		var pcm := CylinderMesh.new()
+		pcm.top_radius = 0.055; pcm.bottom_radius = 0.065; pcm.height = 0.24; pcm.radial_segments = 12
+		pmi.mesh = pcm
+		pmi.material_override = m_gold
+		pmi.position = pp
+		add_child(pmi)
+
+	# Pastel Mint x Warm Cream Checkerboard Playfield (zero parchment compass!)
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 8
 	sb.collision_mask = 0
-	sb.position = Vector3(5.72, 0.24, 0.0)
+	sb.position = Vector3(cx, 0.26, 0.0)
 	var cs := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
 	sh.size = Vector3(10.20, 0.06, 6.8)
@@ -169,14 +251,18 @@ func _build_cutting_mat_arena() -> void:
 	var mm := PlaneMesh.new()
 	mm.size = Vector2(10.20, 6.8)
 	mat_mesh.mesh = mm
-	mat_material = PapercraftBuilder.make_ground_shader_mat(PapercraftStructures.get_pc_tex("arena_blueprint_mat.png"), Vector2.ONE, _current_leak, Color(0.96, 0.95, 0.90, 1.0))
-	mat_mesh.material_override = mat_material
-	mat_mesh.position.y = 0.024
+	var check_mat := StandardMaterial3D.new()
+	check_mat.albedo_texture = _make_checkerboard_tex()
+	check_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	check_mat.roughness = 0.34
+	check_mat.metallic = 0.02
+	check_mat.clearcoat_enabled = true
+	check_mat.clearcoat = 0.35
+	check_mat.clearcoat_roughness = 0.22
+	mat_mesh.material_override = check_mat
+	mat_mesh.position.y = 0.048
 	sb.add_child(mat_mesh)
 	add_child(sb)
-
-	# Outer 3-sided castle fortress walls & East Gatehouse are built cleanly in WorkshopDiorama.gd
-	PapercraftBuilder.collect_paper_mats(self, _arena_paper_mats)
 
 	# Boss Wave 10 Lane-Sweep Warning Strip (hidden until tell_t active)
 	_lane_tell_strip = MeshInstance3D.new()
@@ -403,7 +489,16 @@ func _setup_wave_terrain(wave_num: int) -> void:
 			var pm := PlaneMesh.new()
 			pm.size = Vector2(r * 2.0, r * 2.0)
 			disc.mesh = pm
-			disc.material_override = PapercraftBuilder.make_card_shader_mat(PapercraftStructures.get_prop_tex("terrain_glue_pad.png"), _current_leak, Color.WHITE)
+			var slime_m := StandardMaterial3D.new()
+			slime_m.albedo_color = Color(0.28, 0.85, 0.38, 0.82)
+			slime_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			slime_m.roughness = 0.08
+			slime_m.clearcoat_enabled = true
+			slime_m.clearcoat = 1.0
+			slime_m.emission_enabled = true
+			slime_m.emission = Color("#22c55e")
+			slime_m.emission_energy_multiplier = 0.15
+			disc.material_override = slime_m
 			disc.position.y = 0.008
 			disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(disc)
@@ -423,7 +518,15 @@ func _setup_wave_terrain(wave_num: int) -> void:
 			var pm := PlaneMesh.new()
 			pm.size = Vector2(r * 2.0, r * 2.0)
 			disc.mesh = pm
-			disc.material_override = PapercraftBuilder.make_card_shader_mat(PapercraftStructures.get_prop_tex("terrain_magnet_pad.png"), _current_leak, Color.WHITE)
+			var mag_m := StandardMaterial3D.new()
+			mag_m.albedo_color = Color("#38bdf8")
+			mag_m.roughness = 0.14
+			mag_m.clearcoat_enabled = true
+			mag_m.clearcoat = 1.0
+			mag_m.emission_enabled = true
+			mag_m.emission = Color("#38bdf8")
+			mag_m.emission_energy_multiplier = 0.42
+			disc.material_override = mag_m
 			disc.position.y = 0.008
 			disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(disc)
@@ -447,62 +550,37 @@ func _setup_wave_terrain(wave_num: int) -> void:
 			bsh.position.y = 0.006
 			root.add_child(bsh)
 
-			var wall_tex := PapercraftStructures.get_pc_tex("castle_wall_paper.png")
-			var m_bstone := StandardMaterial3D.new()
-			m_bstone.albedo_color = Color("#f7f1e5")
-			m_bstone.roughness = 0.34
-			m_bstone.metallic = 0.02
-			m_bstone.clearcoat_enabled = true
-			m_bstone.clearcoat = 0.45
-
-			var m_btrim := StandardMaterial3D.new()
-			m_btrim.albedo_color = Color("#d9e6f2")
-			m_btrim.roughness = 0.30
-			m_btrim.metallic = 0.04
-			m_btrim.clearcoat_enabled = true
-			m_btrim.clearcoat = 0.50
-
-			var m_bkraft := StandardMaterial3D.new()
-			m_bkraft.albedo_texture = load("res://assets/claw/box_side_kraft.png") as Texture2D
-			m_bkraft.albedo_color = Color("#e8d6b8")
-			m_bkraft.roughness = 0.93
-			m_bkraft.metallic = 0.0
-			m_bkraft.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-			m_bkraft.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-
-			# Stepped sandstone masonry parapet wall
-			var base_m := MeshInstance3D.new()
-			base_m.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(bw, 0.42, bd))
-			base_m.material_override = m_bstone
-			base_m.position = Vector3(0.0, 0.21, 0.0)
-			root.add_child(base_m)
-
-			# Coping ledge + 3 miniature crenellated merlons along its longer axis
-			var ledge_m := MeshInstance3D.new()
-			ledge_m.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(bw + 0.06, 0.07, bd + 0.06))
-			ledge_m.material_override = m_btrim
-			ledge_m.position = Vector3(0.0, 0.45, 0.0)
-			root.add_child(ledge_m)
-
-			for mi_idx in range(-1, 2):
-				var merl := MeshInstance3D.new()
-				if bd >= bw:
-					merl.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(bw * 0.82, 0.14, bd * 0.24))
-					merl.position = Vector3(0.0, 0.55, float(mi_idx) * (bd * 0.34))
-				else:
-					merl.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(bw * 0.24, 0.14, bd * 0.82))
-					merl.position = Vector3(float(mi_idx) * (bw * 0.34), 0.55, 0.0)
-				merl.material_override = m_bstone
-				root.add_child(merl)
-
-			# Angled kraft timber reinforcement buttress beam on front/back
-			var brace := MeshInstance3D.new()
-			brace.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(bw * 0.26, 0.34, bd * 0.86))
-			brace.material_override = m_bkraft
-			brace.position = Vector3(bw * 0.48, 0.17, 0.0)
-			brace.rotation_degrees = Vector3(0.0, 0.0, -14.0)
-			root.add_child(brace)
-
+			# Colorful Glossy LEGO-Style Studded Toy Bricks!
+			var lego_cols := [Color("#ef4444"), Color("#3b82f6"), Color("#facc15"), Color("#22c55e")]
+			var layers := 3
+			var brick_h := 0.16
+			for ly in range(layers):
+				var lm := StandardMaterial3D.new()
+				lm.albedo_color = lego_cols[ly % lego_cols.size()]
+				lm.roughness = 0.14
+				lm.clearcoat_enabled = true
+				lm.clearcoat = 1.0
+				lm.clearcoat_roughness = 0.08
+				var b_mi := MeshInstance3D.new()
+				var b_bm := BoxMesh.new()
+				b_bm.size = Vector3(bw * (1.0 - float(ly) * 0.08), brick_h, bd * (1.0 - float(ly) * 0.06))
+				b_mi.mesh = b_bm
+				b_mi.material_override = lm
+				b_mi.position = Vector3(0.0, brick_h * 0.5 + float(ly) * brick_h, 0.0)
+				b_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				root.add_child(b_mi)
+				if ly == layers - 1:
+					for si in range(-1, 2):
+						var stud := MeshInstance3D.new()
+						var scm := CylinderMesh.new()
+						scm.top_radius = 0.055; scm.bottom_radius = 0.055; scm.height = 0.05; scm.radial_segments = 12
+						stud.mesh = scm
+						stud.material_override = lm
+						if bd >= bw:
+							stud.position = Vector3(0.0, float(layers) * brick_h + 0.025, float(si) * (bd * 0.28))
+						else:
+							stud.position = Vector3(float(si) * (bw * 0.28), float(layers) * brick_h + 0.025, 0.0)
+						root.add_child(stud)
 		terrain_root.add_child(root)
 		terrain_features.append(feat)
 

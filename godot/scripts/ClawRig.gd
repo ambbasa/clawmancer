@@ -317,45 +317,82 @@ func _build_cabinet() -> void:
 			cap.position = Vector3(cx_p, BIN_H + 0.05, cz_p)
 			cabinet_visual.add_child(cap)
 
-	# Crisp Solid 3D Sandstone Castle Battlements & Brass Cornice on Top Rim (zero white alpha-cutout fringe!)
-	for sz in [-1.0, 1.0]:
-		var cornice_fb := MeshInstance3D.new()
-		cornice_fb.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.34, 0.10, 0.22))
-		cornice_fb.material_override = stone_crown_mat
-		cornice_fb.position = Vector3(0.0, BIN_H + 0.12, sz * (BIN_D * 0.5))
-		cornice_fb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		cabinet_visual.add_child(cornice_fb)
-		for mi_x in range(-2, 3):
-			var merlon := MeshInstance3D.new()
-			merlon.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.32, 0.18, 0.18))
-			merlon.material_override = stone_crown_mat
-			merlon.position = Vector3(float(mi_x) * 0.52, BIN_H + 0.26, sz * (BIN_D * 0.5))
-			merlon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			cabinet_visual.add_child(merlon)
-			var mcap := MeshInstance3D.new()
-			mcap.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.35, 0.035, 0.21))
-			mcap.material_override = brass_card_mat
-			mcap.position = Vector3(float(mi_x) * 0.52, BIN_H + 0.36, sz * (BIN_D * 0.5))
-			cabinet_visual.add_child(mcap)
-	for sx in [-1.0, 1.0]:
-		var cornice_lr := MeshInstance3D.new()
-		cornice_lr.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.22, 0.10, BIN_D + 0.34))
-		cornice_lr.material_override = stone_crown_mat
-		cornice_lr.position = Vector3(sx * (BIN_W * 0.5), BIN_H + 0.12, 0.0)
-		cornice_lr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		cabinet_visual.add_child(cornice_lr)
-		for mi_z in range(-2, 3):
-			var merlon_lr := MeshInstance3D.new()
-			merlon_lr.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.18, 0.18, 0.30))
-			merlon_lr.material_override = stone_crown_mat
-			merlon_lr.position = Vector3(sx * (BIN_W * 0.5), BIN_H + 0.26, float(mi_z) * 0.48)
-			merlon_lr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			cabinet_visual.add_child(merlon_lr)
-			var mcap_lr := MeshInstance3D.new()
-			mcap_lr.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.21, 0.035, 0.33))
-			mcap_lr.material_override = brass_card_mat
-			mcap_lr.position = Vector3(sx * (BIN_W * 0.5), BIN_H + 0.36, float(mi_z) * 0.48)
-			cabinet_visual.add_child(mcap_lr)
+	# Sleek Rounded Candy-Red Arcade Roof Canopy + Gold-Trimmed CLAWMANCER Marquee Sign + 4 Vertical Corner LEDs!
+	var roof_base := MeshInstance3D.new()
+	var rbm := BoxMesh.new()
+	rbm.size = Vector3(BIN_W + 0.30, 0.26, BIN_D + 0.30)
+	roof_base.mesh = rbm
+	roof_base.material_override = pil_mat
+	roof_base.position = Vector3(0.0, BIN_H + 0.16, 0.0)
+	roof_base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	cabinet_visual.add_child(roof_base)
+
+	var roof_cap := MeshInstance3D.new()
+	var rcm := BoxMesh.new()
+	rcm.size = Vector3(BIN_W + 0.12, 0.12, BIN_D + 0.12)
+	roof_cap.mesh = rcm
+	roof_cap.material_override = pil_mat
+	roof_cap.position = Vector3(0.0, BIN_H + 0.34, 0.0)
+	cabinet_visual.add_child(roof_cap)
+
+	var roof_cream := MeshInstance3D.new()
+	var rcr := BoxMesh.new()
+	rcr.size = Vector3(BIN_W + 0.34, 0.06, BIN_D + 0.34)
+	roof_cream.mesh = rcr
+	roof_cream.material_override = stone_crown_mat
+	roof_cream.position = Vector3(0.0, BIN_H + 0.02, 0.0)
+	cabinet_visual.add_child(roof_cream)
+
+	# 3D Beveled Gold-Trimmed CLAWMANCER Marquee Sign on Top Front!
+	var marq_frame := MeshInstance3D.new()
+	var mfm := BoxMesh.new()
+	mfm.size = Vector3(BIN_W * 0.86, 0.44, 0.18)
+	marq_frame.mesh = mfm
+	marq_frame.material_override = brass_card_mat
+	marq_frame.position = Vector3(0.0, BIN_H + 0.56, BIN_D * 0.36)
+	cabinet_visual.add_child(marq_frame)
+
+	var marq_face := MeshInstance3D.new()
+	var mfa := BoxMesh.new()
+	mfa.size = Vector3(BIN_W * 0.80, 0.34, 0.20)
+	marq_face.mesh = mfa
+	var marq_mat := StandardMaterial3D.new()
+	marq_mat.albedo_color = Color("#fff6e0")
+	marq_mat.roughness = 0.20
+	marq_mat.emission_enabled = true
+	marq_mat.emission = Color("#ffe9b8")
+	marq_mat.emission_energy_multiplier = 0.35
+	marq_face.material_override = marq_mat
+	marq_face.position = Vector3(0.0, BIN_H + 0.56, BIN_D * 0.36)
+	cabinet_visual.add_child(marq_face)
+
+	var marq_lbl := Label3D.new()
+	marq_lbl.text = "CLAWMANCER"
+	marq_lbl.font_size = 56
+	marq_lbl.pixel_size = 0.0042
+	marq_lbl.modulate = Color("#c82333")
+	marq_lbl.outline_modulate = Color("#5a1218")
+	marq_lbl.outline_size = 6
+	marq_lbl.position = Vector3(0.0, BIN_H + 0.56, BIN_D * 0.36 + 0.108)
+	cabinet_visual.add_child(marq_lbl)
+
+	# 4 Cool-White/Cyan Vertical Corner LED Strips Inside the Glass Cabinet!
+	var vled_mat := StandardMaterial3D.new()
+	vled_mat.albedo_color = Color("#e0f7ff")
+	vled_mat.emission_enabled = true
+	vled_mat.emission = Color("#bae6fd")
+	vled_mat.emission_energy_multiplier = 1.65
+	vled_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for sx_l in [-1.0, 1.0]:
+		for sz_l in [-1.0, 1.0]:
+			var vled := MeshInstance3D.new()
+			var vlm := BoxMesh.new()
+			vlm.size = Vector3(0.045, BIN_H - 0.24, 0.045)
+			vled.mesh = vlm
+			vled.material_override = vled_mat
+			vled.position = Vector3(sx_l * (BIN_W * 0.5 - 0.13), BIN_H * 0.5, sz_l * (BIN_D * 0.5 - 0.13))
+			vled.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			cabinet_visual.add_child(vled)
 
 	# 4 Containment Glass Walls (Layer 1, visible on all 4 sides, no shadow cast)
 	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(-BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)
@@ -1254,80 +1291,62 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	col.shape = sh
 	rb.add_child(col)
 
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-
-	var kraft_tex := PixelHeroArt.get_claw_asset("box_side_kraft")
-	var body_mat := StandardMaterial3D.new()
-	body_mat.roughness = 0.94
-	body_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	body_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	if kraft_tex != null:
-		body_mat.albedo_texture = kraft_tex
-		body_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-
-	var front_tex: Texture2D
+	# Glossy 2-Tone Translucent Gacha Capsule Visual (keeping exact physics BoxShape3D collider untouched!)
+	var cap_r := minf(size.x, size.y) * 0.62
+	var cap_palette := [
+		Color("#a855f7"), Color("#34d399"), Color("#fb7185"),
+		Color("#38bdf8"), Color("#facc15"), Color("#f97316")
+	]
+	var col_idx := absi(str(sp.get("unit_id", "warrior")).hash()) % cap_palette.size()
+	var top_c: Color = cap_palette[col_idx]
 	if sp["kind"] == "tag_hazard":
-		body_mat.albedo_color = Color("#d94e4e")
-		front_tex = PixelHeroArt.get_special_box_texture("hazard", "#c92a2a", "#ffd93d")
+		top_c = Color("#ef4444")
 	elif rarity == "epic" or bool(sp.get("gold_special", false)):
-		var gold_tex := load("res://assets/claw/gold_box_foil.png") as Texture2D
-		if gold_tex != null:
-			body_mat.albedo_texture = gold_tex
-		body_mat.albedo_color = Color("#f5d98a")
-		body_mat.emission_enabled = true
-		body_mat.emission = Color("#d9a83c")
-		body_mat.emission_energy_multiplier = 0.14
-		front_tex = PixelHeroArt.get_box_front_texture(str(sp["unit_id"]), bool(sp.get("is_merge", false)))
-	else:
-		body_mat.albedo_color = Color("#bdd1d9") if rarity == "rare" else Color("#d9be94")
-		front_tex = PixelHeroArt.get_box_front_texture(str(sp["unit_id"]), bool(sp.get("is_merge", false)))
+		top_c = Color("#fbbf24")
 
-	mi.material_override = body_mat
-	rb.add_child(mi)
+	var top_m := _make_std_mat(top_c, 0.12, 0.35 if rarity == "epic" else 0.04)
+	top_m.clearcoat_enabled = true
+	top_m.clearcoat = 1.0
+	top_m.clearcoat_roughness = 0.06
+	var bot_m := _make_std_mat(Color(0.95, 0.98, 1.0, 0.55), 0.06, 0.02, 0.55)
+	bot_m.clearcoat_enabled = true
+	bot_m.clearcoat = 1.0
 
-	var win_mat := StandardMaterial3D.new()
-	win_mat.albedo_texture = front_tex
-	win_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	win_mat.roughness = 0.94
-	win_mat.metallic = 0.0
-	win_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	win_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	win_mat.emission_enabled = true
-	win_mat.emission_texture = front_tex
-	win_mat.albedo_color = Color("#eadcc2")
-	win_mat.emission_energy_multiplier = 0.05
-	var qm := QuadMesh.new()
-	qm.size = Vector2(size.x * 0.96, size.y * 0.96)
+	var hemi := SphereMesh.new()
+	hemi.radius = cap_r
+	hemi.height = cap_r
+	hemi.is_hemisphere = true
+	hemi.radial_segments = 18
+	hemi.rings = 8
 
-	var front_quad := MeshInstance3D.new()
-	front_quad.mesh = qm
-	front_quad.material_override = win_mat
-	front_quad.position = Vector3(0, 0, size.z * 0.5 + 0.002)
-	front_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rb.add_child(front_quad)
+	var top_mi := MeshInstance3D.new()
+	top_mi.mesh = hemi
+	top_mi.material_override = top_m
+	top_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	rb.add_child(top_mi)
 
-	var back_quad := MeshInstance3D.new()
-	back_quad.mesh = qm
-	back_quad.material_override = win_mat
-	back_quad.position = Vector3(0, 0, -size.z * 0.5 - 0.002)
-	back_quad.rotation.y = PI
-	back_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rb.add_child(back_quad)
+	var bot_mi := MeshInstance3D.new()
+	bot_mi.mesh = hemi
+	bot_mi.rotation.x = PI
+	bot_mi.material_override = bot_m
+	bot_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	rb.add_child(bot_mi)
 
-	# Top papercraft portrait face so boxes stay legible even from high isometric claw camera
-	var top_qm := QuadMesh.new()
-	top_qm.size = Vector2(size.x * 0.96, size.z * 0.96)
-	var top_quad := MeshInstance3D.new()
-	top_quad.mesh = top_qm
-	top_quad.material_override = win_mat
-	top_quad.position = Vector3(0, size.y * 0.5 + 0.002, 0)
-	top_quad.rotation.x = -PI * 0.5
-	top_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rb.add_child(top_quad)
+	var seam_mi := MeshInstance3D.new()
+	var srm := TorusMesh.new()
+	srm.inner_radius = cap_r * 0.90; srm.outer_radius = cap_r * 1.03; srm.rings = 16; srm.ring_segments = 6
+	seam_mi.mesh = srm
+	seam_mi.material_override = _make_std_mat(Color("#fff8ec"), 0.22, 0.15)
+	rb.add_child(seam_mi)
+
+	# Mini cute figurine silhouette visible inside the clear lower dome!
+	var mini_mi := MeshInstance3D.new()
+	var msm := SphereMesh.new()
+	msm.radius = cap_r * 0.44; msm.height = cap_r * 0.95; msm.radial_segments = 10; msm.rings = 6
+	mini_mi.mesh = msm
+	mini_mi.position = Vector3(0.0, -cap_r * 0.18, 0.0)
+	mini_mi.material_override = _make_std_mat(Color("#fde2c4"), 0.30, 0.0)
+	rb.add_child(mini_mi)
 
 func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	var r := 0.21

@@ -246,7 +246,7 @@ func _setup_world() -> void:
 	studio_mat.clearcoat_roughness = 0.35
 	table.material_override = studio_mat
 	_table_mat = null
-	table.position = Vector3(3.8, 0.0, 0.0)
+	table.position = Vector3(3.8, -0.42, 0.0)
 	sub_vp.add_child(table)
 
 	diorama = WorkshopDiorama.new()

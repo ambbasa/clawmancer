@@ -110,9 +110,9 @@ func _build_coin_cap_mesh(radius: float, segs: int = 18) -> ArrayMesh:
 
 func _init_materials() -> void:
 	var deck_m := StandardMaterial3D.new()
-	deck_m.albedo_color = Color("#1d4f91")
-	deck_m.roughness = 0.22
-	deck_m.metallic = 0.08
+	deck_m.albedo_color = Color("#c8d3e0")
+	deck_m.roughness = 0.24
+	deck_m.metallic = 0.88
 	deck_m.clearcoat_enabled = true
 	deck_m.clearcoat = 0.88
 	deck_m.clearcoat_roughness = 0.10
@@ -128,9 +128,9 @@ func _init_materials() -> void:
 	_mat_wall = wall_m
 
 	var bar_m := StandardMaterial3D.new()
-	bar_m.albedo_color = Color("#e8d7b8")
+	bar_m.albedo_color = Color("#dce4ee")
 	bar_m.roughness = 0.18
-	bar_m.metallic = 0.05
+	bar_m.metallic = 0.92
 	bar_m.clearcoat_enabled = true
 	bar_m.clearcoat = 0.90
 	_mat_bar = bar_m
