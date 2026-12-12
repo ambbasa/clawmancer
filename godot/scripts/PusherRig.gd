@@ -721,3 +721,11 @@ func _spawn_hopper_confetti(local_pos: Vector3, count: int) -> void:
 			"t": 0.0,
 			"dur": randf_range(0.45, 0.72),
 		})
+
+func get_cliff_ready_count() -> int:
+	var n := 0
+	for it: Dictionary in _active_items:
+		var rb: RigidBody3D = it["rb"]
+		if is_instance_valid(rb) and rb.position.z >= DROP_Z - 0.34 and rb.position.y < 1.15:
+			n += 1
+	return n

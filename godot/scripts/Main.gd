@@ -107,6 +107,15 @@ var cam_zoom_punch := 0.0
 var _claw_focus_spot: SpotLight3D = null
 var _hitstop_t: float = 0.0
 var claw_fever: float = 0.0
+var miss_streak: int = 0
+var _emergency_wave_rescue_used: bool = false
+var cam_focus_zone: String = "auto" # auto, all, claw, pusher, battle
+var _wave_pusher_skills: int = 0
+var _guide_dismissed: bool = false
+var _guide_s1_claw: bool = false
+var _guide_s2_deploy: bool = false
+var _guide_s3_battle: bool = false
+var _first_pusher_chain_shown: bool = false
 var _pusher_chain_count: int = 0
 var _pusher_chain_timer: float = 0.0
 var shake_strength := 0.85
@@ -294,6 +303,8 @@ func _setup_nodes() -> void:
 	hud.drop_claw_pressed.connect(_on_drop_claw_btn)
 	hud.side_view_pressed.connect(_on_side_view_btn)
 	hud.pusher_nudge_pressed.connect(_on_pusher_nudge_btn)
+	hud.cam_zone_selected.connect(_set_cam_focus_zone)
+	hud.guide_dismissed.connect(_on_guide_dismissed)
 	hud.unit_return_bench_pressed.connect(_on_unit_return_bench)
 	hud.unit_sell_pressed.connect(_on_unit_sell)
 	hud.auto_deploy_pressed.connect(_on_auto_deploy_pressed)
@@ -367,6 +378,15 @@ func _start_new_run(show_title_after: bool = false) -> void:
 	cam_trauma = 0.0
 	cam_zoom_punch = 0.0
 	claw_fever = 0.0
+	miss_streak = 0
+	_emergency_wave_rescue_used = false
+	cam_focus_zone = "auto"
+	_wave_pusher_skills = 0
+	_guide_dismissed = false
+	_guide_s1_claw = false
+	_guide_s2_deploy = false
+	_guide_s3_battle = false
+	_first_pusher_chain_shown = false
 	_pusher_chain_count = 0
 	_pusher_chain_timer = 0.0
 	if claw_rig != null:
@@ -591,6 +611,8 @@ func _start_claw_phase(save_now: bool = true) -> void:
 	aim_timer = 45.0
 	overtime_active = false
 	shake_count_wave = 0
+	cam_focus_zone = "auto"
+	_emergency_wave_rescue_used = false
 	tilt_lock_timer = 0.0
 	_last_countdown_sec = -1
 	_sync_claw_stats()
@@ -702,13 +724,30 @@ func _on_grab_finished(collected_any: bool) -> void:
 		audio.sfx_merge_3star()
 		_add_trauma(0.45)
 		hud.show_caption("★ 프리즘 피버! 홀로그램 프리즘 캡슐이 통에 투하되었습니다!")
-	if not collected_any:
+	if collected_any:
+		miss_streak = 0
+	else:
+		miss_streak += 1
 		var refund := 10 if cores.has("safety_net") else 4
 		coins += refund
 		if cores.has("safety_net"):
 			prism_pity += 2
 		audio.sfx_fail()
-		hud.show_caption("아쉽게 미끄러짐! (+%dG%s)" % [refund, " · 프리즘 +2" if cores.has("safety_net") else ""])
+		if miss_streak >= 3 and claw_rig != null and not claw_rig.fever_claw_active:
+			miss_streak = 0
+			_add_claw_fever(100.0)
+			hud.show_ribbon_banner("⚡ 솔레노이드 과전압!", "3연속 미스 보정 — 황금 피버 즉시 발동!", Color("#ffe875"))
+		else:
+			if miss_streak == 2:
+				_add_claw_fever(18.0)
+			hud.show_caption("아쉽게 미끄러짐! (+%dG%s%s)" % [refund, " · 프리즘 +2" if cores.has("safety_net") else "", " · 다음 미스 시 황금 피버!" if miss_streak == 2 else ""])
+	# Pillar 3: Wave 1-2 zero-new-unit emergency rescue (prevents early dead-end)
+	if wave <= 2 and not _emergency_wave_rescue_used and free_credits <= 0 and (battle_board.board_units.size() + bench.size()) <= 1 and not collected_any:
+		_emergency_wave_rescue_used = true
+		free_credits += 1
+		aim_timer = maxf(aim_timer, 20.0)
+		_add_claw_fever(100.0)
+		hud.show_ribbon_banner("🛟 공방 긴급 지원!", "초반 영입 보정 — 무료 크레딧 +1 & 황금 피버!", Color("#90ffba"))
 	if overtime_active or aim_timer <= 0.0 or (free_credits <= 0 and coins < _extra_credit_cost()):
 		_finish_claw_phase()
 	_refresh_hud()
@@ -760,6 +799,9 @@ func _finish_claw_phase() -> void:
 		_refresh_hud()
 		return
 	phase = "deploy"
+	cam_focus_zone = "auto"
+	if battle_board.board_units.size() >= 2:
+		_guide_s2_deploy = true
 	Engine.physics_ticks_per_second = 60
 	battle_pan = Vector2.ZERO
 	PapercraftActor.preload_units_from_dicts(bench, battle_board.board_units)
@@ -789,6 +831,9 @@ func _start_battle_phase() -> void:
 		get_tree().create_timer(0.85).timeout.connect(func():
 			if phase == "battle":
 				for sk: String in q_copy:
+					_wave_pusher_skills += 1
+					if pusher_rig != null:
+						battle_board.spawn_pusher_skill_arc(pusher_rig.global_position + Vector3(0.0, 0.5, 1.05), sk)
 					var m: String = battle_board.trigger_pusher_skill(sk)
 					if m != "":
 						hud.show_caption(m)
@@ -797,6 +842,9 @@ func _start_battle_phase() -> void:
 		hud.show_caption("진열대에 영웅을 최소 1기 배치하세요!")
 		return
 	phase = "battle"
+	cam_focus_zone = "auto"
+	_wave_pusher_skills = 0
+	_guide_s3_battle = true
 	Engine.physics_ticks_per_second = 60
 	PapercraftActor.preload_units_from_dicts(bench, battle_board.board_units)
 	selected_bench_uid = -1; selected_junk_idx = -1; dragging_unit_uid = -1; battle_board.set_drop_preview(false)
@@ -853,6 +901,19 @@ func _on_wave_cleared(is_boss_wave: bool) -> void:
 
 	var out: Dictionary = meta.award_stage_outcome(wdef, stars, fams) if meta != null else {"stage_tag": str(wdef.get("stage_tag", "")), "stage_name": str(wdef.get("name", "")), "stars": stars}
 	out["coins_gain"] = coins_gain
+	var dps_rows := battle_board.get_dps_report()
+	if not dps_rows.is_empty():
+		var top_u: Dictionary = dps_rows[0]
+		out["mvp_line"] = "%s%s (%d 딜 · %.0f%%)" % ["★".repeat(int(top_u.get("star", 1))), str(top_u.get("name", "영웅")), int(top_u.get("dmg", 0)), float(top_u.get("pct", 0.0)) * 100.0]
+	var syn_c := _get_synergy_counts()
+	var active_syns: Array[String] = []
+	for sdef in GameData.SYNERGIES:
+		var stag := str(sdef["tag"])
+		var scnt := int(syn_c.get(stag, 0))
+		if scnt >= 2:
+			active_syns.append("%s(%d)" % [str(sdef["name"]), scnt])
+	out["synergy_line"] = ", ".join(active_syns) if not active_syns.is_empty() else "없음"
+	out["pusher_skills"] = _wave_pusher_skills
 
 	if wave >= GameData.WAVES.size():
 		phase = "victory"
@@ -1244,6 +1305,7 @@ func _on_unit_sell(uid: int) -> void:
 		_refresh_hud()
 
 func _on_auto_deploy_pressed() -> void:
+	_guide_s2_deploy = true
 	if phase != "deploy" and phase != "claw":
 		return
 	var max_board := 10 if relics.has("shelf") else 8
@@ -1470,6 +1532,7 @@ func _extra_credit_cost() -> int:
 	return 9 if cores.has("discount_coupon") else 12
 
 func _try_claw_drop_or_brake() -> bool:
+	_guide_s1_claw = true
 	if claw_rig.claw_state == "descending":
 		if claw_rig.request_drop_or_brake():
 			audio.sfx_joystick_click()
@@ -1600,9 +1663,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.ctrl_pressed or event.meta_pressed or event.alt_pressed:
 			return
 		if event.keycode == KEY_R:
+			cam_focus_zone = "auto"
 			_reset_quarter_camera()
 			hud.show_caption("📷 정면 팝업북 시점으로 초기화")
 			return
+		if event.keycode == KEY_1:
+			_set_cam_focus_zone("all"); return
+		if event.keycode == KEY_2:
+			_set_cam_focus_zone("claw"); return
+		if event.keycode == KEY_3:
+			_set_cam_focus_zone("pusher"); return
+		if event.keycode == KEY_4:
+			_set_cam_focus_zone("battle"); return
 		if in_claw and event.keycode == KEY_SPACE:
 			if tilt_lock_timer <= 0.0 and not overtime_active:
 				_try_claw_drop_or_brake()
@@ -2014,6 +2086,11 @@ func _on_pusher_item_dropped(kind: String, _world_pos: Vector3) -> void:
 		hud.refresh_fast(coins, shop_hp)
 		return
 	_register_pusher_chain(true)
+	if not _first_pusher_chain_shown:
+		_first_pusher_chain_shown = true
+		hud.show_ribbon_banner("3단 연쇄 발동!", "뽑기 → 푸셔 낙하 → 전장 지원!", Color("#80f0ff"))
+	if battle_board != null and battle_board.has_method("spawn_pusher_skill_arc"):
+		battle_board.spawn_pusher_skill_arc(_world_pos, kind)
 	if kind == "jackpot_gear":
 		var it: Dictionary = GameData.ITEMS[randi() % GameData.ITEMS.size()]
 		item_bag.append(String(it["id"]))
@@ -2023,6 +2100,7 @@ func _on_pusher_item_dropped(kind: String, _world_pos: Vector3) -> void:
 		_refresh_hud()
 		return
 	if phase == "battle":
+		_wave_pusher_skills += 1
 		var msg: String = battle_board.trigger_pusher_skill(kind)
 		audio.sfx_pop()
 		_add_trauma(0.18)
@@ -2218,6 +2296,7 @@ func _physics_process(delta: float) -> void:
 		if _dps_refresh_t <= 0.0:
 			_dps_refresh_t = 0.25
 			hud.update_dps_meter(battle_board.get_dps_report())
+			hud.update_pusher_nudge_badge(pusher_nudge_cd, pusher_rig.get_cliff_ready_count() if pusher_rig != null else 0)
 		hud.lbl_boss.visible = false
 	else:
 		if _last_timer_txt != "배치":
@@ -2280,7 +2359,28 @@ func _process(delta: float) -> void:
 		var want_y := 0.72
 		var want_z := -0.25
 		var want_dist := 20.5
-		if cam_mode == "quarter":
+		if cam_focus_zone == "all":
+			want_x = 3.85 + battle_pan.x * 0.5; want_y = 0.92; want_z = 0.05 + battle_pan.y * 0.5
+			want_dist = clampf(21.8 + battle_zoom_offset, 6.5, 34.0)
+			cam_yaw = lerpf(cam_yaw, 0.02, clampf(8.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.76, clampf(8.0 * delta, 0.0, 1.0))
+		elif cam_focus_zone == "claw":
+			want_x = BIN_CX + 0.95; want_y = 1.50; want_z = 0.22
+			want_dist = clampf(12.6 + battle_zoom_offset * 0.4, 6.5, 22.0)
+			cam_yaw = lerpf(cam_yaw, 0.14, clampf(8.5 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.54, clampf(8.5 * delta, 0.0, 1.0))
+		elif cam_focus_zone == "pusher":
+			var pp := pusher_rig.global_position if pusher_rig != null else Vector3(-0.2, 0.45, 0.4)
+			want_x = pp.x; want_y = pp.y + 0.72; want_z = pp.z + 0.35
+			want_dist = clampf(7.6 + battle_zoom_offset * 0.35, 4.5, 16.0)
+			cam_yaw = lerpf(cam_yaw, 0.08, clampf(8.5 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.62, clampf(8.5 * delta, 0.0, 1.0))
+		elif cam_focus_zone == "battle":
+			want_x = 5.15 + battle_pan.x * 0.5; want_y = 0.72; want_z = 0.0 + battle_pan.y * 0.5
+			want_dist = clampf(16.5 + battle_zoom_offset, 6.5, 30.0)
+			cam_yaw = lerpf(cam_yaw, 0.0, clampf(8.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.74, clampf(8.0 * delta, 0.0, 1.0))
+		elif cam_mode == "quarter":
 			if in_claw and cam_side_view:
 				want_x = BIN_CX; want_y = CLAW_BASE_Y + 1.38; want_z = CLAW_CZ; want_dist = 9.8
 				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
@@ -2385,8 +2485,14 @@ func _refresh_hud() -> void:
 		"insp_on_board": battle_board.board_units.any(func(bu): return int(bu["uid"]) == inspected_uid),
 		"insp_sell_val": _get_unit_sell_value(_find_unit_by_uid(inspected_uid)),
 		"board_count": battle_board.board_units.size(),
-		"boss_info": ({"name": str(battle_board.boss.get("name", "보스")), "hp": int(battle_board.boss.get("hp", 0)), "max_hp": int(battle_board.boss.get("max_hp", 1)), "tell_t": float(battle_board.boss.get("tell_t", 0.0))} if (not battle_board.boss.is_empty() and int(battle_board.boss.get("hp", 0)) > 0) else {}), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag, "meta": meta, "claw_head": claw_head_id, "unlocked_heads": _get_unlocked_heads(), "prism_pity": prism_pity
+		"boss_info": ({"name": str(battle_board.boss.get("name", "보스")), "hp": int(battle_board.boss.get("hp", 0)), "max_hp": int(battle_board.boss.get("max_hp", 1)), "tell_t": float(battle_board.boss.get("tell_t", 0.0))} if (not battle_board.boss.is_empty() and int(battle_board.boss.get("hp", 0)) > 0) else {}), "absorb_mode": absorb_mode, "cores": cores, "item_bag": item_bag, "meta": meta, "claw_head": claw_head_id, "unlocked_heads": _get_unlocked_heads(), "prism_pity": prism_pity,
+		"claw_fever": claw_fever, "fever_active": (claw_rig != null and claw_rig.fever_claw_active), "miss_streak": miss_streak,
+		"pusher_cliff_ready": (pusher_rig.get_cliff_ready_count() if pusher_rig != null else 0),
+		"cam_focus_zone": cam_focus_zone
 	})
+	if hud != null and hud.has_method("update_guide_state"):
+		var show_g := (wave == 1 and not _guide_dismissed and phase != "shop" and phase != "outcome" and phase != "ended" and phase != "gameover" and phase != "victory")
+		hud.update_guide_state(show_g, _guide_s1_claw, _guide_s2_deploy, _guide_s3_battle)
 
 func _get_inspected_screen_pos() -> Vector2:
 	var vp_sz := get_viewport().get_visible_rect().size
@@ -2397,3 +2503,19 @@ func _get_inspected_screen_pos() -> Vector2:
 		var wp := Vector3(float(iu.get("x", 2.0)), 0.85, float(iu.get("z", 0.0)))
 		return camera.unproject_position(wp)
 	return Vector2(vp_sz.x * 0.5, vp_sz.y - 260.0)
+
+func _set_cam_focus_zone(zone: String) -> void:
+	cam_focus_zone = zone
+	cam_mode = "front"
+	cam_side_view = false
+	battle_pan = Vector2.ZERO
+	battle_zoom_offset = 0.0
+	if audio != null:
+		audio.sfx_joystick_click()
+	var zlabels := {"all": "전체 공방", "claw": "뽑기 기계", "pusher": "코인 푸셔", "battle": "전투 보드"}
+	hud.show_caption("📷 시점 전환: %s" % str(zlabels.get(zone, zone)))
+	_refresh_hud()
+
+func _on_guide_dismissed() -> void:
+	_guide_dismissed = true
+	_refresh_hud()

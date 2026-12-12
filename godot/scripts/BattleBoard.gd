@@ -1929,3 +1929,78 @@ func sync_bench_balcony_units(bench_arr: Array) -> void:
 		var tz := -2.05 + float(i) * 0.82
 		node.position = Vector3(0.16, 0.91, tz)
 		_balcony_bench_root.add_child(node)
+
+var _pusher_arcs: Array[Dictionary] = []
+
+func spawn_pusher_skill_arc(from_world: Vector3, kind: String) -> void:
+	var col := Color("#ffe066")
+	match kind:
+		"fire": col = Color("#ff5b2e")
+		"lightning": col = Color("#4da3ff")
+		"frost": col = Color("#7ce8ff")
+		"heal": col = Color("#4be889")
+		"jackpot_gear": col = Color("#ffd447")
+	var to_world := Vector3(5.6, 0.75, 0.0)
+	if kind == "heal":
+		for u in board_units:
+			if float(u.get("hp", 0.0)) > 0.0:
+				to_world = Vector3(float(u.get("x", 2.4)), 0.85, float(u.get("z", 0.0)))
+				break
+	elif kind == "jackpot_gear":
+		to_world = Vector3(2.2, 0.9, 0.0)
+	else:
+		for e in enemies:
+			if float(e.get("hp", 0.0)) > 0.0:
+				to_world = Vector3(float(e.get("x", 5.8)), 0.85, float(e.get("z", 0.0)))
+				break
+	var orb := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.24
+	sm.height = 0.48
+	sm.radial_segments = 12
+	sm.rings = 8
+	orb.mesh = sm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col.lightened(0.35)
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.6
+	orb.material_override = mat
+	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var glow := OmniLight3D.new()
+	glow.light_color = col
+	glow.light_energy = 2.2
+	glow.omni_range = 3.4
+	orb.add_child(glow)
+	add_child(orb)
+	orb.global_position = from_world
+	_pusher_arcs.append({
+		"node": orb,
+		"from": from_world,
+		"to": to_world,
+		"t": 0.0,
+		"dur": 0.56,
+		"col": col,
+	})
+
+func _process(delta: float) -> void:
+	if _pusher_arcs.is_empty():
+		return
+	for i in range(_pusher_arcs.size() - 1, -1, -1):
+		var a: Dictionary = _pusher_arcs[i]
+		var nd: Node3D = a["node"]
+		a["t"] = float(a["t"]) + delta / maxf(0.05, float(a["dur"]))
+		var u := clampf(float(a["t"]), 0.0, 1.0)
+		if is_instance_valid(nd):
+			var p: Vector3 = (a["from"] as Vector3).lerp(a["to"] as Vector3, u)
+			p.y += sin(u * PI) * 2.55
+			nd.global_position = p
+			var sc := lerpf(0.75, 1.35, sin(u * PI))
+			nd.scale = Vector3(sc, sc, sc)
+		if u >= 1.0:
+			if vfx_pool != null:
+				vfx_pool.spawn_burst(a["to"] as Vector3, a["col"] as Color, 10)
+			if is_instance_valid(nd):
+				nd.queue_free()
+			_pusher_arcs.remove_at(i)

@@ -47,6 +47,8 @@ signal title_new_run_pressed()
 signal title_continue_pressed()
 signal pause_resume_pressed()
 signal settings_changed(muted: bool, bgm_vol: float, sfx_vol: float, reduce_motion: bool)
+signal cam_zone_selected(zone: String)
+signal guide_dismissed()
 
 const COL_CREAM := Color("#f5ecd9")
 const COL_KRAFT := Color("#e7d7ba")
@@ -147,6 +149,12 @@ var _target_tag_panel: PanelContainer
 var _target_tag_lbl: Label
 var _fever_box: HBoxContainer
 var _fever_bar: ProgressBar
+var _guide_panel: PanelContainer
+var _guide_lbls: Array[Label] = []
+var _cam_zone_bar: PanelContainer
+var _cam_zone_btns: Dictionary = {}
+var _nudge_pulse_on: bool = false
+var _nudge_pulse_t: float = 0.0
 var _fever_lbl: Label
 var _btn_claw_drop_quick: Button
 var _focus_vignette: ColorRect
@@ -658,6 +666,72 @@ func _build_ui() -> void:
 	btn_pusher_nudge.custom_minimum_size = Vector2(118, 42)
 	_style_btn(btn_pusher_nudge, COL_GOLD, COL_INK)
 	btn_pusher_nudge.pressed.connect(func(): pusher_nudge_pressed.emit())
+
+	# Pillar 1: Wave 1 Non-Blocking Interactive Coach Guide Card (Top-Left)
+	_guide_panel = PanelContainer.new()
+	_guide_panel.add_theme_stylebox_override("panel", _style_paper(COL_CREAM, COL_GOLD, 8, 8, 4))
+	_guide_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_guide_panel.offset_left = 14
+	_guide_panel.offset_top = 56
+	_guide_panel.offset_right = 326
+	_guide_panel.offset_bottom = 176
+	_guide_panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	_guide_panel.visible = false
+	add_child(_guide_panel)
+	var gv := VBoxContainer.new()
+	gv.add_theme_constant_override("separation", 4)
+	_guide_panel.add_child(gv)
+	var gh := HBoxContainer.new()
+	gv.add_child(gh)
+	var gtitle := _make_ink_label("📖 첫 1분 공방 가이드", Color("#6b3c0a"))
+	gtitle.add_theme_font_size_override("font_size", 13)
+	gtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gh.add_child(gtitle)
+	var gskip := Button.new()
+	gskip.text = "닫기"
+	gskip.custom_minimum_size = Vector2(48, 24)
+	_style_btn(gskip, COL_CARD, COL_INK_MUTED)
+	gskip.pressed.connect(func(): guide_dismissed.emit())
+	gh.add_child(gskip)
+	_guide_lbls.clear()
+	for step_txt in [
+		"[ ] 1. 집게 조준 & 내리기 (WASD / 스페이스)",
+		"[ ] 2. 영웅 배치 또는 자동 배치 (배치로 ▶)",
+		"[ ] 3. 전투 시작 & 푸셔 연쇄·강타 발동!"
+	]:
+		var sl := _make_ink_label(step_txt, COL_INK, true)
+		sl.add_theme_font_size_override("font_size", 12)
+		gv.add_child(sl)
+		_guide_lbls.append(sl)
+
+	# Pillar 2: 4-Zone Quick Camera Focus Pills (Top-Right below header)
+	_cam_zone_bar = PanelContainer.new()
+	_cam_zone_bar.add_theme_stylebox_override("panel", _style_paper_slim(COL_CREAM, 6, 4))
+	_cam_zone_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_cam_zone_bar.offset_left = -312
+	_cam_zone_bar.offset_right = -14
+	_cam_zone_bar.offset_top = 54
+	_cam_zone_bar.offset_bottom = 90
+	add_child(_cam_zone_bar)
+	var czh := HBoxContainer.new()
+	czh.add_theme_constant_override("separation", 4)
+	_cam_zone_bar.add_child(czh)
+	_cam_zone_btns.clear()
+	for zd in [
+		{"id": "all", "label": "1:전체"},
+		{"id": "claw", "label": "2:뽑기"},
+		{"id": "pusher", "label": "3:푸셔"},
+		{"id": "battle", "label": "4:전투"},
+	]:
+		var zb := Button.new()
+		zb.text = str(zd["label"])
+		zb.custom_minimum_size = Vector2(68, 26)
+		zb.add_theme_font_size_override("font_size", 12)
+		_style_btn(zb, COL_CARD, COL_INK)
+		var zid := str(zd["id"])
+		zb.pressed.connect(func(): cam_zone_selected.emit(zid))
+		czh.add_child(zb)
+		_cam_zone_btns[zid] = zb
 	btn_pusher_nudge.visible = false
 	qh.add_child(btn_pusher_nudge)
 
@@ -1154,6 +1228,13 @@ func _process(delta: float) -> void:
 			var csc := lerpf(1.24, 1.0, clampf(cel / 0.18, 0.0, 1.0))
 			_chain_panel.scale = Vector2(csc, csc)
 			_chain_panel.modulate.a = clampf(_chain_t / 0.25, 0.0, 1.0)
+	if _nudge_pulse_on and btn_pusher_nudge != null and btn_pusher_nudge.visible and not btn_pusher_nudge.disabled:
+		_nudge_pulse_t += rdt * 6.5
+		var ps := 1.0 + 0.055 * sin(_nudge_pulse_t)
+		btn_pusher_nudge.pivot_offset = btn_pusher_nudge.size * 0.5
+		btn_pusher_nudge.scale = Vector2(ps, ps)
+	elif btn_pusher_nudge != null and btn_pusher_nudge.scale != Vector2.ONE:
+		btn_pusher_nudge.scale = Vector2.ONE
 	_boss_panel.visible = false
 
 func set_touch_pad(_enabled: bool) -> void:
@@ -1340,7 +1421,13 @@ func refresh(state: Dictionary) -> void:
 		var fv := float(state["claw_fever"])
 		_fever_bar.value = fv
 		if _fever_lbl != null:
-			_fever_lbl.text = "★ 황금 피버 발동!" if bool(state.get("fever_active", false)) else ("⚙ 피버 %d%%" % int(round(fv)))
+			var ms := int(state.get("miss_streak", 0))
+			if bool(state.get("fever_active", false)):
+				_fever_lbl.text = "★ 황금 피버 발동! (과전압)"
+			elif ms >= 2:
+				_fever_lbl.text = "⚡ 다음 미스 시 황금 피버! (%d%%)" % int(round(fv))
+			else:
+				_fever_lbl.text = "⚙ 피버 %d%%" % int(round(fv))
 	if bottom_quick_bar != null:
 		bottom_quick_bar.visible = (ph != "shop" and ph != "ended")
 		var f_cred := int(state.get("free_credits", 0))
@@ -1364,16 +1451,15 @@ func refresh(state: Dictionary) -> void:
 			bottom_quick_bar.offset_bottom = -8
 		if btn_side_quick != null:
 			btn_side_quick.visible = (ph == "claw" or ph == "emergency_claw") and (not touch_on)
+		if _cam_zone_bar != null:
+			_cam_zone_bar.visible = (ph != "shop" and ph != "outcome" and ph != "ended")
+			update_cam_zone_ui(str(state.get("cam_focus_zone", "auto")), ph)
 		if btn_pusher_nudge != null:
 			btn_pusher_nudge.visible = (ph == "battle")
 			if ph == "battle":
-				btn_pusher_nudge.disabled = (n_cd > 0.05)
-				if n_cd > 0.05:
-					btn_pusher_nudge.text = "푸셔 충전 %ds" % int(ceil(n_cd))
-					_style_btn(btn_pusher_nudge, COL_CARD, COL_INK_MUTED)
-				else:
-					btn_pusher_nudge.text = "푸셔 강타!"
-					_style_btn(btn_pusher_nudge, COL_GOLD, COL_INK)
+				update_pusher_nudge_badge(n_cd, int(state.get("pusher_cliff_ready", 0)))
+			else:
+				_nudge_pulse_on = false
 		if btn_auto_deploy != null:
 			var max_b := 10 if state.get("relics", []).has("shelf") else 8
 			var cur_b := int(state.get("board_count", 0))
@@ -1570,8 +1656,17 @@ func show_stage_outcome(out: Dictionary) -> void:
 		"4. 별 보석: +%d %s" % [int(out.get("gems", 0)), ("(최초 3성 보너스 포함!)" if bool(out.get("first_3star", false)) else "")],
 		"런 코인 획득: +%dG" % int(out.get("coins_gain", 0)),
 	]
-	outcome_body_lbl.text = "
-".join(lines)
+	var mvp_line := str(out.get("mvp_line", ""))
+	var syn_line := str(out.get("synergy_line", ""))
+	var p_skills := int(out.get("pusher_skills", 0))
+	if mvp_line != "" or syn_line != "" or p_skills > 0:
+		lines.append("─── 전투 리포트 ───")
+		if mvp_line != "":
+			lines.append("MVP 영웅: %s" % mvp_line)
+		if syn_line != "":
+			lines.append("활성 시너지: %s" % syn_line)
+		lines.append("푸셔 연쇄 스킬 지원: %d회" % p_skills)
+	outcome_body_lbl.text = "\n".join(lines)
 
 
 func update_chapter_label(chapter_idx: int) -> void:
@@ -1626,3 +1721,52 @@ func set_target_prize_tag(text: String, screen_pos: Vector2 = Vector2(-1, -1)) -
 		_target_tag_panel.offset_top = ty
 		_target_tag_panel.offset_right = tx + 210.0
 		_target_tag_panel.offset_bottom = ty + 46.0
+
+func update_guide_state(visible_on: bool, s1: bool, s2: bool, s3: bool) -> void:
+	if _guide_panel == null:
+		return
+	_guide_panel.visible = visible_on
+	if not visible_on or _guide_lbls.size() < 3:
+		return
+	var steps := [
+		{"done": s1, "txt": "1. 집게 조준 & 내리기 (WASD / 스페이스)"},
+		{"done": s2, "txt": "2. 영웅 배치 또는 자동 배치 (배치로 ▶)"},
+		{"done": s3, "txt": "3. 전투 시작 & 푸셔 연쇄·강타 발동!"},
+	]
+	for i in range(3):
+		var done: bool = bool(steps[i]["done"])
+		_guide_lbls[i].text = ("%s %s" % ["[✓]" if done else "[ ]", str(steps[i]["txt"])])
+		_guide_lbls[i].add_theme_color_override("font_color", Color("#1b6e42") if done else COL_INK)
+
+func update_cam_zone_ui(active_zone: String, ph: String = "") -> void:
+	if _cam_zone_btns.is_empty():
+		return
+	var eff := active_zone
+	if eff == "auto":
+		eff = "claw" if (ph == "claw" or ph == "emergency_claw") else "all"
+	for zid in _cam_zone_btns.keys():
+		var b: Button = _cam_zone_btns[zid]
+		if is_instance_valid(b):
+			_style_btn(b, COL_GOLD if zid == eff else COL_CARD, COL_INK)
+
+func update_pusher_nudge_badge(n_cd: float, cliff_ready: int) -> void:
+	if btn_pusher_nudge == null or not btn_pusher_nudge.visible:
+		_nudge_pulse_on = false
+		return
+	btn_pusher_nudge.disabled = (n_cd > 0.05)
+	if n_cd > 0.05:
+		btn_pusher_nudge.text = "푸셔 충전 %ds" % int(ceil(n_cd))
+		_style_btn(btn_pusher_nudge, COL_CARD, COL_INK_MUTED)
+		_nudge_pulse_on = false
+	elif cliff_ready >= 3:
+		btn_pusher_nudge.text = "⚡ 지금 강타! (%d개)" % cliff_ready
+		_style_btn(btn_pusher_nudge, COL_RED, Color.WHITE)
+		_nudge_pulse_on = true
+	elif cliff_ready >= 1:
+		btn_pusher_nudge.text = "푸셔 강타! (대기 %d)" % cliff_ready
+		_style_btn(btn_pusher_nudge, COL_GOLD, COL_INK)
+		_nudge_pulse_on = false
+	else:
+		btn_pusher_nudge.text = "푸셔 강타!"
+		_style_btn(btn_pusher_nudge, COL_GOLD, COL_INK)
+		_nudge_pulse_on = false
