@@ -86,6 +86,8 @@ var _touch_prev_dist := 0.0
 var _touch_prev_center := Vector2.ZERO
 var _touch_prev_angle := 0.0
 var dragging_unit_uid := -1
+var _tactical_drag_slow := false
+var _tactical_drop_xz := Vector2.ZERO
 var _unit_drag_start_screen := Vector2.ZERO
 var _unit_drag_moved := false
 var _drag_orig_pos := Vector2.ZERO
@@ -303,6 +305,7 @@ func _setup_nodes() -> void:
 	hud.drop_claw_pressed.connect(_on_drop_claw_btn)
 	hud.side_view_pressed.connect(_on_side_view_btn)
 	hud.pusher_nudge_pressed.connect(_on_pusher_nudge_btn)
+	hud.early_call_pressed.connect(_on_early_call_btn)
 	hud.cam_zone_selected.connect(_set_cam_focus_zone)
 	hud.guide_dismissed.connect(_on_guide_dismissed)
 	hud.unit_return_bench_pressed.connect(_on_unit_return_bench)
@@ -895,6 +898,16 @@ func _on_shop_damaged(dmg: int) -> void:
 		audio.set_boss_bgm(false)
 		RunState.clear_saved_run()
 		hud.show_end(false, wave)
+
+func _on_early_call_btn() -> void:
+	if phase != "battle":
+		return
+	var bonus := battle_board.trigger_early_call()
+	if bonus > 0:
+		coins += bonus
+		audio.sfx_coin()
+		hud.show_caption("[조기 호출] 다음 편대 즉시 돌격! (+%dG · 스킬 쿨 -1.2초)" % bonus)
+		_refresh_hud()
 
 func _on_wave_cleared(is_boss_wave: bool) -> void:
 	audio.set_boss_bgm(false)
@@ -1831,17 +1844,22 @@ func _handle_active_drag_motion(screen_pos: Vector2) -> void:
 				var du := _find_unit_by_uid(dragging_unit_uid)
 				if not du.is_empty():
 					var p := battle_board.clamp_arena_pos(mpos["pos_xz"])
-					du["x"] = p.x; du["z"] = p.y
-					du["home_x"] = p.x; du["home_z"] = p.y
-					var mtgt := battle_board.find_unit_near(p, 0.78, dragging_unit_uid)
-					if not mtgt.is_empty() and not bool(du.get("locked", false)):
-						_drag_merge_target_uid = int(mtgt["uid"])
-						battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
-						battle_board.set_drop_preview(false)
-					else:
-						_drag_merge_target_uid = -1
+					if phase == "battle":
+						_tactical_drop_xz = p
 						battle_board.set_merge_preview(false)
 						battle_board.set_drop_preview(true, p)
+					else:
+						du["x"] = p.x; du["z"] = p.y
+						du["home_x"] = p.x; du["home_z"] = p.y
+						var mtgt := battle_board.find_unit_near(p, 0.78, dragging_unit_uid)
+						if not mtgt.is_empty() and not bool(du.get("locked", false)):
+							_drag_merge_target_uid = int(mtgt["uid"])
+							battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
+							battle_board.set_drop_preview(false)
+						else:
+							_drag_merge_target_uid = -1
+							battle_board.set_merge_preview(false)
+							battle_board.set_drop_preview(true, p)
 	elif bench_drag_uid != -1:
 		if not _bench_drag_moved and screen_pos.distance_to(_bench_drag_start_screen) > 7.0:
 			_bench_drag_moved = true
@@ -1877,7 +1895,11 @@ func _handle_active_drag_release(screen_pos: Vector2) -> bool:
 		var was_drag := _unit_drag_moved
 		if was_drag:
 			did_drag = true
-			if _drag_merge_target_uid != -1 and not du.is_empty():
+			if phase == "battle" and not du.is_empty():
+				if battle_board.execute_tactical_redeploy(du, _tactical_drop_xz):
+					audio.sfx_joystick_click()
+					hud.show_caption("[전술 이동] %s 재배치 완료! (쿨타임 6초)" % str(du.get("name", "영웅")))
+			elif _drag_merge_target_uid != -1 and not du.is_empty():
 				var tgt := _find_unit_by_uid(_drag_merge_target_uid)
 				if not tgt.is_empty() and _absorb_sacrifice(tgt, du):
 					inspected_uid = -1
@@ -1897,6 +1919,7 @@ func _handle_active_drag_release(screen_pos: Vector2) -> bool:
 			# Clean tap without dragging -> toggle unit inspector popup
 			inspected_uid = -1 if inspected_uid == released_uid else released_uid
 		dragging_unit_uid = -1
+		_tactical_drag_slow = false
 		battle_board.dragged_unit_uid = -1
 		_unit_drag_moved = false
 		_drag_merge_target_uid = -1
@@ -2183,6 +2206,16 @@ func _try_raycast_deploy(screen_pos: Vector2) -> bool:
 
 	if phase != "deploy" and phase != "claw":
 		if not existing.is_empty():
+			if phase == "battle" and battle_board.redeploy_cd <= 0.0 and int(existing.get("hp", 0)) > 0:
+				dragging_unit_uid = int(existing["uid"])
+				_tactical_drag_slow = true
+				_unit_drag_start_screen = screen_pos
+				_unit_drag_moved = false
+				_drag_orig_pos = Vector2(float(existing["x"]), float(existing["z"]))
+				_tactical_drop_xz = _drag_orig_pos
+				_drag_merge_target_uid = -1
+				battle_board.set_drop_preview(true, _drag_orig_pos)
+				return true
 			var clicked_uid := int(existing["uid"])
 			inspected_uid = -1 if inspected_uid == clicked_uid else clicked_uid
 			_refresh_hud()
@@ -2328,7 +2361,8 @@ func _physics_process(delta: float) -> void:
 			pusher_nudge_cd = maxf(0.0, pusher_nudge_cd - delta)
 			if int(ceil(pusher_nudge_cd)) != prev_s:
 				_refresh_hud()
-		battle_board.step_battle(delta, _get_synergy_counts(), speed_mult)
+		var eff_spd := speed_mult * (0.35 if _tactical_drag_slow else 1.0)
+		battle_board.step_battle(delta, _get_synergy_counts(), eff_spd)
 		var bt_txt := "%ds" % int(battle_board.battle_timer)
 		if bt_txt != _last_timer_txt:
 			_last_timer_txt = bt_txt
@@ -2337,7 +2371,12 @@ func _physics_process(delta: float) -> void:
 		if _dps_refresh_t <= 0.0:
 			_dps_refresh_t = 0.25
 			hud.update_dps_meter(battle_board.get_dps_report())
-			hud.update_pusher_nudge_badge(pusher_nudge_cd, pusher_rig.get_cliff_ready_count() if pusher_rig != null else 0)
+			hud.update_battle_tactics_ui(
+				battle_board.get_squad_progress(),
+				battle_board.can_early_call(),
+				pusher_nudge_cd,
+				pusher_rig.get_cliff_ready_count() if pusher_rig != null else 0
+			)
 		hud.lbl_boss.visible = false
 	else:
 		if _last_timer_txt != "배치":

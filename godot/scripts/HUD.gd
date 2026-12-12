@@ -49,6 +49,7 @@ signal pause_resume_pressed()
 signal settings_changed(muted: bool, bgm_vol: float, sfx_vol: float, reduce_motion: bool)
 signal cam_zone_selected(zone: String)
 signal guide_dismissed()
+signal early_call_pressed()
 
 const COL_CREAM := Color("#f5ecd9")
 const COL_KRAFT := Color("#e7d7ba")
@@ -84,6 +85,8 @@ var bottom_bench_row: HBoxContainer
 var btn_quick_phase: Button
 var btn_side_quick: Button
 var btn_pusher_nudge: Button
+var btn_early_call: Button
+var lbl_squad_prog: Label
 var _q_sig := ""
 var btn_feel: Button
 var btn_speed: Button
@@ -737,6 +740,19 @@ func _build_ui() -> void:
 			cam_zone_selected.emit(zid))
 		czh.add_child(zb)
 		_cam_zone_btns[zid] = zb
+	lbl_squad_prog = _make_ink_label("", COL_INK)
+	lbl_squad_prog.add_theme_font_size_override("font_size", 12)
+	lbl_squad_prog.visible = false
+	qh.add_child(lbl_squad_prog)
+
+	btn_early_call = Button.new()
+	btn_early_call.text = "⚡ 다음 편대 +5G"
+	btn_early_call.custom_minimum_size = Vector2(126, 42)
+	_style_btn(btn_early_call, Color("#d4edda"), Color("#1b4d3e"), COL_TEAL)
+	btn_early_call.pressed.connect(func(): early_call_pressed.emit())
+	btn_early_call.visible = false
+	qh.add_child(btn_early_call)
+
 	btn_pusher_nudge.visible = false
 	qh.add_child(btn_pusher_nudge)
 
@@ -1460,6 +1476,10 @@ func refresh(state: Dictionary) -> void:
 		if _cam_zone_bar != null:
 			_cam_zone_bar.visible = (ph != "shop" and ph != "outcome" and ph != "ended")
 			update_cam_zone_ui(str(state.get("cam_focus_zone", "auto")), ph)
+		if btn_early_call != null and ph != "battle":
+			btn_early_call.visible = false
+		if lbl_squad_prog != null and ph != "battle":
+			lbl_squad_prog.visible = false
 		if btn_pusher_nudge != null:
 			btn_pusher_nudge.visible = (ph == "battle")
 			if ph == "battle":
@@ -1783,7 +1803,7 @@ func update_cam_zone_ui(active_zone: String, ph: String = "") -> void:
 		if is_instance_valid(b):
 			_style_btn(b, COL_GOLD if zid == eff else COL_CARD, COL_INK)
 
-func update_pusher_nudge_badge(n_cd: float, cliff_ready: int) -> void:
+func update_pusher_nudge_badge(n_cd: float, cliff_ready: int, frontline_crisis: bool = false) -> void:
 	if btn_pusher_nudge == null or not btn_pusher_nudge.visible:
 		_nudge_pulse_on = false
 		return
@@ -1792,6 +1812,10 @@ func update_pusher_nudge_badge(n_cd: float, cliff_ready: int) -> void:
 		btn_pusher_nudge.text = "푸셔 충전 %ds" % int(ceil(n_cd))
 		_style_btn(btn_pusher_nudge, COL_CARD, COL_INK_MUTED)
 		_nudge_pulse_on = false
+	elif frontline_crisis and cliff_ready >= 1:
+		btn_pusher_nudge.text = "🔥 지금 밀어내기! (%d)" % cliff_ready
+		_style_btn(btn_pusher_nudge, COL_RED, Color.WHITE)
+		_nudge_pulse_on = true
 	elif cliff_ready >= 3:
 		btn_pusher_nudge.text = "⚡ 지금 강타! (%d개)" % cliff_ready
 		_style_btn(btn_pusher_nudge, COL_RED, Color.WHITE)
@@ -1804,3 +1828,18 @@ func update_pusher_nudge_badge(n_cd: float, cliff_ready: int) -> void:
 		btn_pusher_nudge.text = "푸셔 강타!"
 		_style_btn(btn_pusher_nudge, COL_GOLD, COL_INK)
 		_nudge_pulse_on = false
+
+func update_battle_tactics_ui(sq: Dictionary, can_early: bool, n_cd: float, cliff_ready: int) -> void:
+	if btn_early_call != null:
+		btn_early_call.visible = can_early
+	if lbl_squad_prog != null:
+		lbl_squad_prog.visible = true
+		var done := int(sq.get("done", 0))
+		var tot := maxi(1, int(sq.get("total", 3)))
+		var dots := ""
+		for i in range(1, tot + 1):
+			dots += "●" if i <= done else "○"
+		var rcd := float(sq.get("redeploy_cd", 0.0))
+		var rtxt := "드래그 이동 가능" if rcd <= 0.05 else ("재배치 %ds" % int(ceil(rcd)))
+		lbl_squad_prog.text = "%d/%d파 %s · %s" % [done, tot, dots, rtxt]
+	update_pusher_nudge_badge(n_cd, cliff_ready, bool(sq.get("frontline_crisis", false)))
