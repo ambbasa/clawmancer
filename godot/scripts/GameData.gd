@@ -187,11 +187,11 @@ const CLAW_HEADS: Array[Dictionary] = [
 ]
 
 const CLAW_LEVELS: Array[Dictionary] = [
-	{"lv": 1, "torque": 2.15, "kg": 1.05, "cost": 0},
-	{"lv": 2, "torque": 2.75, "kg": 1.35, "cost": 35},
-	{"lv": 3, "torque": 3.45, "kg": 1.75, "cost": 45},
-	{"lv": 4, "torque": 4.30, "kg": 2.20, "cost": 55},
-	{"lv": 5, "torque": 5.40, "kg": 2.75, "cost": 65},
+	{"lv": 1, "torque": 2.65, "kg": 1.25, "cost": 0},
+	{"lv": 2, "torque": 3.25, "kg": 1.55, "cost": 35},
+	{"lv": 3, "torque": 3.95, "kg": 1.95, "cost": 45},
+	{"lv": 4, "torque": 4.75, "kg": 2.40, "cost": 55},
+	{"lv": 5, "torque": 5.70, "kg": 2.95, "cost": 65},
 ]
 
 const CLAW_MODS: Array[Dictionary] = [

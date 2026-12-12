@@ -78,6 +78,7 @@ var _clamp_ring_t: float = 0.0
 var carrying_prize: bool = false
 var _had_carry_this_drop: bool = false
 var _slip_emitted: bool = false
+var _slip_grace_t: float = 0.0
 var _bite_emitted: bool = false
 var _auto_return: bool = false
 var _ceiling_led_mat: StandardMaterial3D
@@ -579,7 +580,7 @@ func _build_cabinet() -> void:
 
 	# Chute Sensor Area3D below the open chute hole
 	var chute_area := Area3D.new()
-	chute_area.position = Vector3(0.82, -0.30, 0.70)
+	chute_area.position = Vector3(0.82, -0.04, 0.70)
 	chute_area.collision_layer = 0
 	chute_area.collision_mask = 2
 	var cshape := CollisionShape3D.new()
@@ -962,6 +963,7 @@ func request_drop_or_brake() -> bool:
 		carrying_prize = false
 		_had_carry_this_drop = false
 		_slip_emitted = false
+		_slip_grace_t = 0.0
 		_bite_emitted = false
 		_descend_elapsed = 0.0
 		_slack_timer = 0.0
@@ -970,6 +972,9 @@ func request_drop_or_brake() -> bool:
 		_drop_collect_count = 0
 		trolley_vel = Vector3.ZERO
 		if claw_hub:
+			var keep_sway := 0.68 if has_swivel else 0.28
+			claw_hub.linear_velocity.x *= keep_sway
+			claw_hub.linear_velocity.z *= keep_sway
 			claw_hub.linear_velocity.y = minf(claw_hub.linear_velocity.y, -1.6)
 		return true
 	elif claw_state == "descending" and _descend_elapsed >= 0.14:
@@ -977,11 +982,11 @@ func request_drop_or_brake() -> bool:
 		var is_perfect := false
 		if claw_hub != null:
 			var from := claw_hub.global_position - Vector3(0.0, 0.10, 0.0)
-			var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, -0.85, 0.0), 2)
+			var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, -1.05, 0.0), 2)
 			var hit := get_world_3d().direct_space_state.intersect_ray(q)
 			if not hit.is_empty():
 				var d := from.y - float(hit["position"].y)
-				if d >= 0.06 and d <= 0.72:
+				if d >= 0.14 and d <= 0.92:
 					is_perfect = true
 			claw_hub.linear_velocity *= 0.42
 		var t_mult := 1.16 if is_perfect else (1.12 if has_drop_brake else 1.04)
@@ -998,7 +1003,7 @@ func request_drop_or_brake() -> bool:
 
 func _enter_closing_state(torque_mult: float = 1.0) -> void:
 	claw_state = "closing"
-	state_timer = 0.34
+	state_timer = 0.28
 	_vr2_switched = false
 	var eff_mult := maxf(torque_mult, 1.24) if fever_claw_active else torque_mult
 	_set_prongs_motor(true, claw_torque * eff_mult)
@@ -1429,7 +1434,9 @@ func _on_chute_body_entered(body: Node3D) -> void:
 		body.queue_free()
 		collected_this_drop = true
 		_drop_collect_count += 1
-		_chute_led_timer = 0.50
+		_chute_led_timer = 0.60
+		if claw_state == "releasing" and state_timer > 0.22:
+			state_timer = 0.22
 		chute_flashed.emit()
 		var k := String(spec.get("kind", ""))
 		if k == "unit" or k == "prism":
@@ -1493,9 +1500,9 @@ func _apply_cable_pendulum(delta: float) -> float:
 	# Horizontal (XZ) sway damping only (preserves full vertical freefall)
 	var sway_damp := 0.0
 	if cable_len < 0.45:
-		sway_damp = 10.5 if has_damper else (3.5 if has_swivel else 7.0)
+		sway_damp = 12.0 if has_damper else (4.0 if has_swivel else 8.8)
 	else:
-		sway_damp = 6.0 if has_damper else (1.6 if has_swivel else 3.2)
+		sway_damp = 8.0 if has_damper else (2.2 if has_swivel else 5.4)
 	var sway_x := claw_hub.linear_velocity.x - trolley_vel.x
 	var sway_z := claw_hub.linear_velocity.z - trolley_vel.z
 	var k_sway := clampf(sway_damp * delta, 0.0, 0.45)
@@ -1627,7 +1634,7 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 	match claw_state:
 		"idle":
 			_set_prongs_motor(false)
-			var spd := 4.2 * speed_mult * (0.38 if fine else 1.0)
+			var spd := 2.65 * speed_mult * (0.42 if fine else 1.0)
 			var accel := 14.0 if has_swivel else 11.0
 			var eff_dir := move_dir
 			if eff_dir.length_squared() > 0.001 or has_mouse_target:
@@ -1655,20 +1662,20 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 			move_ratio = clampf(Vector2(trolley_vel.x, trolley_vel.z).length() / 3.1, 0.0, 1.0)
 		"descending":
 			_descend_elapsed += delta
-			cable_len = minf(MAX_CABLE_LEN, cable_len + 3.25 * delta)
+			cable_len = minf(MAX_CABLE_LEN, cable_len + 3.85 * delta)
 			winch_ratio = 0.85
 			var dist := _last_cable_dist
-			if _descend_elapsed >= 0.25 and claw_hub.linear_velocity.y > -0.18 and cable_len > dist + 0.10:
+			if _descend_elapsed >= 0.22 and claw_hub.linear_velocity.y > -0.18 and cable_len > dist + 0.08:
 				_slack_timer += delta
 			else:
 				_slack_timer = 0.0
 			var reached_bottom := cable_len >= MAX_CABLE_LEN - 0.01 or claw_hub.position.y <= 0.62
-			if _slack_timer >= 0.09 or reached_bottom:
+			if _slack_timer >= 0.07 or reached_bottom:
 				_enter_closing_state()
 		"closing":
 			state_timer -= delta
 			carrying_prize = _check_carrying_prize()
-			if carrying_prize and not _bite_emitted and state_timer <= 0.22:
+			if carrying_prize and not _bite_emitted and state_timer <= 0.18:
 				_bite_emitted = true
 				if claw_hub != null:
 					prize_grabbed_bite.emit(claw_hub.global_position - Vector3(0.0, 0.34, 0.0))
@@ -1679,53 +1686,58 @@ func step_claw(delta: float, move_dir: Vector2, fine: bool, has_mouse_target: bo
 			_descend_elapsed += delta
 			var now_c := _check_carrying_prize()
 			if now_c:
-				_had_carry_this_drop = true
-			elif _had_carry_this_drop and not _slip_emitted and _descend_elapsed > 0.22:
-				_slip_emitted = true
-				if claw_hub != null:
-					prize_slipped_midair.emit(claw_hub.global_position)
+				_slip_grace_t = 0.0
+				if claw_hub != null and claw_hub.position.y > 1.28:
+					_had_carry_this_drop = true
+			elif _had_carry_this_drop and not _slip_emitted and not collected_this_drop:
+				_slip_grace_t += delta
+				if _slip_grace_t >= 0.18 and not (trolley_pos.x > 0.36 and trolley_pos.z > 0.24):
+					_slip_emitted = true
+					if claw_hub != null:
+						prize_slipped_midair.emit(claw_hub.global_position)
 			carrying_prize = now_c
-			if not _vr2_switched and _descend_elapsed >= 0.20:
+			if not _vr2_switched and _descend_elapsed >= 0.24:
 				_vr2_switched = true
-				var vr2_ratio := 1.05 if fever_claw_active else (0.86 if has_vr2_hold else 0.52)
+				var vr2_ratio := 1.12 if fever_claw_active else (0.94 if has_vr2_hold else 0.74)
 				_set_prongs_motor(true, claw_torque * vr2_ratio)
-				if carrying_prize and not fever_claw_active and not has_vr2_hold and claw_hub != null:
-					claw_hub.apply_central_impulse(Vector3(randf_range(-0.16, 0.16), -0.26, randf_range(-0.16, 0.16)))
 				vr2_dropped.emit()
-			var asc_spd := (1.42 if _descend_elapsed < 0.48 else 2.12) if carrying_prize else (1.76 if _descend_elapsed < 0.40 else 2.55)
+			var asc_spd := (1.68 if _descend_elapsed < 0.38 else 2.52) if carrying_prize else (2.15 if _descend_elapsed < 0.32 else 2.95)
 			cable_len = maxf(MIN_CABLE_LEN, cable_len - asc_spd * speed_mult * delta)
 			winch_ratio = 1.0
 			if cable_len <= MIN_CABLE_LEN + 0.005:
 				cable_len = MIN_CABLE_LEN
-				var shock := 0.08 if fever_claw_active else (0.20 if has_stopper else 1.0)
+				var shock := 0.06 if fever_claw_active else (0.16 if has_stopper else 0.58)
 				if claw_hub:
-					claw_hub.apply_central_impulse(Vector3(randf_range(-0.35, 0.35), -1.35, randf_range(-0.35, 0.35)) * shock)
+					claw_hub.apply_central_impulse(Vector3(randf_range(-0.22, 0.22), -0.68, randf_range(-0.22, 0.22)) * shock)
 				ceiling_thud.emit(shock)
 				_target_chute_pos = _pick_target_chute_for_held_prize()
 				claw_state = "to_chute"
 		"to_chute":
 			var now_tc := _check_carrying_prize()
 			if now_tc:
+				_slip_grace_t = 0.0
 				_had_carry_this_drop = true
-			elif _had_carry_this_drop and not _slip_emitted:
-				_slip_emitted = true
-				if claw_hub != null:
-					prize_slipped_midair.emit(claw_hub.global_position)
+			elif _had_carry_this_drop and not _slip_emitted and not collected_this_drop:
+				_slip_grace_t += delta
+				if _slip_grace_t >= 0.18 and not (trolley_pos.x > 0.36 and trolley_pos.z > 0.24):
+					_slip_emitted = true
+					if claw_hub != null:
+						prize_slipped_midair.emit(claw_hub.global_position)
 			carrying_prize = now_tc
 			var target := _target_chute_pos
 			var diff := target - trolley_pos
 			diff.y = 0.0
 			var dist_to_chute := diff.length()
 			if dist_to_chute > 0.06:
-				var want_spd := clampf(dist_to_chute * 6.0, 0.9, 3.6)
+				var want_spd := clampf(dist_to_chute * 6.8, 1.0, 4.0)
 				var step_v := diff.normalized() * minf(dist_to_chute, want_spd * delta)
 				trolley_vel = step_v / maxf(delta, 0.001)
 				trolley_pos += step_v
-				move_ratio = clampf(want_spd / 3.6, 0.2, 0.85)
+				move_ratio = clampf(want_spd / 4.0, 0.2, 0.85)
 			else:
 				trolley_vel = Vector3.ZERO
 				claw_state = "releasing"
-				state_timer = 0.48
+				state_timer = 0.78 if (carrying_prize or _had_carry_this_drop) else 0.22
 				carrying_prize = false
 				_set_prongs_motor(false)
 				claw_released.emit()
@@ -1800,8 +1812,12 @@ func _sync_cable_and_laser_visuals() -> void:
 				_reticle_spin += 0.014
 				surface_reticle.global_position = Vector3(from.x, hit_y + 0.024, from.z)
 				surface_reticle.rotation.y = _reticle_spin
-				var pulse := 1.0 + sin(_reticle_spin * 4.0) * 0.055
-				var rsc := (0.94 if hit_col is RigidBody3D else 0.72) * pulse
+				var in_sweet := (claw_state == "descending" and hit_col is RigidBody3D and beam_len >= 0.14 and beam_len <= 0.92)
+				var rmat_s := surface_reticle.material_override as StandardMaterial3D
+				if rmat_s != null:
+					rmat_s.albedo_color = Color("#7dffb3") if in_sweet else Color("#ffe7a3")
+				var pulse := 1.0 + sin(_reticle_spin * (9.0 if in_sweet else 4.0)) * (0.11 if in_sweet else 0.055)
+				var rsc := (1.18 if in_sweet else (0.94 if hit_col is RigidBody3D else 0.72)) * pulse
 				surface_reticle.scale = Vector3(rsc, rsc, rsc)
 		if plumb_beam != null:
 			plumb_beam.visible = aiming_now
