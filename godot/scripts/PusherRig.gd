@@ -162,16 +162,16 @@ func _init_materials() -> void:
 	var coin_tex := PapercraftStructures.get_pc_tex("coin_brass_paper.png")
 	var coin_m := StandardMaterial3D.new()
 	coin_m.albedo_texture = coin_tex
-	coin_m.albedo_color = Color("#ffe066")
-	coin_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	coin_m.roughness = 0.16
-	coin_m.metallic = 0.88
+	coin_m.albedo_color = Color("#ffea80")
+	coin_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	coin_m.roughness = 0.24
+	coin_m.metallic = 0.32
 	coin_m.clearcoat_enabled = true
-	coin_m.clearcoat = 0.50
+	coin_m.clearcoat = 0.65
 	coin_m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	coin_m.emission_enabled = true
-	coin_m.emission = Color("#d99a1e")
-	coin_m.emission_energy_multiplier = 0.12
+	coin_m.emission = Color("#f5b82e")
+	coin_m.emission_energy_multiplier = 0.24
 	_mat_token = coin_m
 
 	var rim_m := StandardMaterial3D.new()

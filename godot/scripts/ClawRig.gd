@@ -323,7 +323,7 @@ func _build_cabinet() -> void:
 	if mq_tex != null:
 		var mq_quad := MeshInstance3D.new()
 		var qm := QuadMesh.new()
-		qm.size = Vector2(1.90, 0.35)
+		qm.size = Vector2(1.90, 0.36)
 		mq_quad.mesh = qm
 		var mq_mat := StandardMaterial3D.new()
 		mq_mat.albedo_texture = mq_tex
@@ -332,7 +332,9 @@ func _build_cabinet() -> void:
 		mq_mat.emission_texture = mq_tex
 		mq_mat.emission_energy_multiplier = 0.32
 		mq_quad.material_override = mq_mat
-		mq_quad.position = Vector3(0.0, BIN_H + 0.545, BIN_D * 0.36 + 0.125)
+		mq_quad.position = Vector3(0.0, BIN_H + 0.568, BIN_D * 0.36 + 0.095)
+		mq_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mq_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 		mq_quad.rotation_degrees.x = -12.0
 		mq_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cabinet_visual.add_child(mq_quad)
