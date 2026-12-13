@@ -340,14 +340,13 @@ func _build_cabinet() -> void:
 		mq_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cabinet_visual.add_child(mq_quad)
 
-	# 4 Cool-White/Cyan Vertical Corner LED Strips Inside the Glass Cabinet!
-	var vled_mat := StandardMaterial3D.new()
-	vled_mat.albedo_color = Color("#a5f3fc")
-	vled_mat.emission_enabled = true
-	vled_mat.emission = Color("#38bdf8")
-	vled_mat.emission_energy_multiplier = 1.35
-	vled_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if not canopy_v3:
+		var vled_mat := StandardMaterial3D.new()
+		vled_mat.albedo_color = Color("#a5f3fc")
+		vled_mat.emission_enabled = true
+		vled_mat.emission = Color("#38bdf8")
+		vled_mat.emission_energy_multiplier = 1.35
+		vled_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		for sx_l in [-1.0, 1.0]:
 			for sz_l in [-1.0, 1.0]:
 				var vled := MeshInstance3D.new()
@@ -358,6 +357,7 @@ func _build_cabinet() -> void:
 				vled.position = Vector3(sx_l * (BIN_W * 0.5 - 0.13), BIN_H * 0.5, sz_l * (BIN_D * 0.5 - 0.13))
 				vled.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				cabinet_visual.add_child(vled)
+
 	var cab_cyan_light := OmniLight3D.new()
 	cab_cyan_light.name = "CabinetInteriorCyanLight"
 	cab_cyan_light.light_color = Color("#ccf4ff")
@@ -414,25 +414,26 @@ func _build_cabinet() -> void:
 			cabinet_visual.add_child(side_bot)
 
 	# Subtle Glass Sheen Highlights (front & left viewing windows)
-	var front_sheen := MeshInstance3D.new()
-	var fsm := BoxMesh.new()
-	fsm.size = Vector3(0.18, BIN_H * 0.85, 0.01)
-	front_sheen.mesh = fsm
-	front_sheen.material_override = glass_sheen_mat
-	front_sheen.position = Vector3(-0.75, BIN_H * 0.5, BIN_D * 0.5 - 0.03)
-	front_sheen.rotation.z = deg_to_rad(14.0)
-	front_sheen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	cabinet_visual.add_child(front_sheen)
+	if not canopy_v3:
+		var front_sheen := MeshInstance3D.new()
+		var fsm := BoxMesh.new()
+		fsm.size = Vector3(0.18, BIN_H * 0.85, 0.01)
+		front_sheen.mesh = fsm
+		front_sheen.material_override = glass_sheen_mat
+		front_sheen.position = Vector3(-0.75, BIN_H * 0.5, BIN_D * 0.5 - 0.03)
+		front_sheen.rotation.z = deg_to_rad(14.0)
+		front_sheen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cabinet_visual.add_child(front_sheen)
 
-	var left_sheen := MeshInstance3D.new()
-	var lsm := BoxMesh.new()
-	lsm.size = Vector3(0.01, BIN_H * 0.85, 0.18)
-	left_sheen.mesh = lsm
-	left_sheen.material_override = glass_sheen_mat
-	left_sheen.position = Vector3(-BIN_W * 0.5 + 0.03, BIN_H * 0.5, 0.45)
-	left_sheen.rotation.x = deg_to_rad(-14.0)
-	left_sheen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	cabinet_visual.add_child(left_sheen)
+		var left_sheen := MeshInstance3D.new()
+		var lsm := BoxMesh.new()
+		lsm.size = Vector3(0.01, BIN_H * 0.85, 0.18)
+		left_sheen.mesh = lsm
+		left_sheen.material_override = glass_sheen_mat
+		left_sheen.position = Vector3(-BIN_W * 0.5 + 0.03, BIN_H * 0.5, 0.45)
+		left_sheen.rotation.x = deg_to_rad(-14.0)
+		left_sheen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cabinet_visual.add_child(left_sheen)
 
 	var tape_mat := brass_card_mat
 

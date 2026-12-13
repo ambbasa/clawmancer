@@ -3,6 +3,11 @@ extends RefCounted
 
 const V3_ROOT := "res://assets/pc_v3/"
 const V2_ROOT := "res://assets/pc_v2/"
+const CLEARCOAT_BY_FAMILY := {
+	"candy_red": Vector2(1.0, 0.08),
+	"cream_enamel": Vector2(0.4, 0.15),
+}
+const MARQUEE_EMISSION_ENERGY := 0.35
 
 static func is_v3(rel: String) -> bool:
 	return ResourceLoader.exists(V3_ROOT + rel)
@@ -22,15 +27,24 @@ static func instantiate_stage(rel: String, legacy_mat: Material) -> Node3D:
 		if cur is MeshInstance3D:
 			var mi := cur as MeshInstance3D
 			if keep_embedded:
-				_tint_by_vertex_color(mi.mesh)
+				_finish_embedded_pbr(mi.mesh)
 			else:
 				mi.material_override = legacy_mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		nodes.append_array(cur.get_children())
 	return inst
 
-static func _tint_by_vertex_color(mesh: Mesh) -> void:
+static func _finish_embedded_pbr(mesh: Mesh) -> void:
 	for i in mesh.get_surface_count():
 		var mat := mesh.surface_get_material(i) as BaseMaterial3D
-		if mat != null:
-			mat.vertex_color_use_as_albedo = true
+		if mat == null:
+			continue
+		mat.vertex_color_use_as_albedo = true
+		for family: String in CLEARCOAT_BY_FAMILY:
+			if mat.resource_name.begins_with(family):
+				var cc: Vector2 = CLEARCOAT_BY_FAMILY[family]
+				mat.clearcoat_enabled = true
+				mat.clearcoat = cc.x
+				mat.clearcoat_roughness = cc.y
+		if mat.resource_name == "marquee_face":
+			mat.emission_energy_multiplier = MARQUEE_EMISSION_ENERGY
