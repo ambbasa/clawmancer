@@ -282,18 +282,27 @@ func _build_cabinet() -> void:
 	stone_crown_mat.clearcoat = 0.85
 	stone_crown_mat.clearcoat_roughness = 0.12
 
-	# Elevated @papercraft Concept 2 Sandstone-Arch & Crimson-Banner Pedestal Base (0.88m tall, flush with Balcony Queue!)
-	var ped_body := MeshInstance3D.new()
-	ped_body.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.14, 0.86, BIN_D + 0.14))
-	ped_body.material_override = ped_mat
-	ped_body.position = Vector3(0.0, -0.43, 0.0)
-	ped_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	cabinet_visual.add_child(ped_body)
-	var ped_collar := MeshInstance3D.new()
-	ped_collar.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.22, 0.09, BIN_D + 0.22))
-	ped_collar.material_override = brass_card_mat
-	ped_collar.position = Vector3(0.0, 0.01, 0.0)
-	cabinet_visual.add_child(ped_collar)
+	# Sculpted Rounded Candy-Red & Gold Lower Cabinet Base GLB (with side louver vents)
+	var ped_ps := load("res://assets/pc_v2/stage_3d/claw_pedestal_base.glb") as PackedScene
+	if ped_ps != null:
+		var ped_inst := ped_ps.instantiate() as Node3D
+		var ped_vmat := StandardMaterial3D.new()
+		ped_vmat.vertex_color_use_as_albedo = true
+		ped_vmat.roughness = 0.22
+		ped_vmat.metallic = 0.14
+		ped_vmat.clearcoat_enabled = true
+		ped_vmat.clearcoat = 0.90
+		ped_vmat.clearcoat_roughness = 0.10
+		var pq: Array[Node] = [ped_inst]
+		while not pq.is_empty():
+			var cur: Node = pq.pop_back()
+			if cur is MeshInstance3D:
+				var mi := cur as MeshInstance3D
+				mi.material_override = ped_vmat
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			for ch in cur.get_children():
+				pq.append(ch)
+		cabinet_visual.add_child(ped_inst)
 
 	# Sculpted Rounded-Bevel Candy-Red Arcade Canopy + Corner Columns + 3D Gold Marquee GLB
 	var canopy_ps := load("res://assets/pc_v2/stage_3d/claw_canopy_marquee.glb") as PackedScene
@@ -318,24 +327,25 @@ func _build_cabinet() -> void:
 				q_nodes.append(ch)
 		cabinet_visual.add_child(canopy_inst)
 
-	# Crisp Baked Power-of-Two CLAWMANCER Marquee Plaque (zero Label3D z-fighting!)
+	# Crisp Baked Power-of-Two CLAWMANCER Marquee Plaque (alpha pill seated cleanly on gold bezel!)
 	var mq_tex := load("res://assets/pc_v2/stage_3d/marquee_clawmancer.png") as Texture2D
 	if mq_tex != null:
 		var mq_quad := MeshInstance3D.new()
 		var qm := QuadMesh.new()
-		qm.size = Vector2(1.90, 0.36)
+		qm.size = Vector2(1.96, 0.44)
 		mq_quad.mesh = qm
 		var mq_mat := StandardMaterial3D.new()
 		mq_mat.albedo_texture = mq_tex
-		mq_mat.roughness = 0.20
+		mq_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mq_mat.roughness = 0.18
 		mq_mat.emission_enabled = true
 		mq_mat.emission_texture = mq_tex
-		mq_mat.emission_energy_multiplier = 0.32
-		mq_quad.material_override = mq_mat
-		mq_quad.position = Vector3(0.0, BIN_H + 0.568, BIN_D * 0.36 + 0.095)
+		mq_mat.emission_energy_multiplier = 0.36
 		mq_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mq_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-		mq_quad.rotation_degrees.x = -12.0
+		mq_quad.material_override = mq_mat
+		mq_quad.position = Vector3(0.0, BIN_H + 0.62, BIN_D * 0.36 + 0.112)
+		mq_quad.rotation_degrees.x = -10.0
 		mq_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cabinet_visual.add_child(mq_quad)
 
@@ -1267,13 +1277,17 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	elif rarity == "epic" or bool(sp.get("gold_special", false)):
 		top_c = Color("#fbbf24")
 
-	var top_m := _make_std_mat(top_c, 0.12, 0.35 if rarity == "epic" else 0.04)
-	top_m.clearcoat_enabled = true
-	top_m.clearcoat = 1.0
-	top_m.clearcoat_roughness = 0.06
-	var bot_m := _make_std_mat(Color(0.95, 0.98, 1.0, 0.55), 0.06, 0.02, 0.55)
-	bot_m.clearcoat_enabled = true
-	bot_m.clearcoat = 1.0
+	# Concept-Art 1:1 Gacha Capsule: Crystal-Clear Glossy TOP Dome + Vivid Pastel BOTTOM Cup + Chibi Figurine Inside!
+	var clear_top_m := _make_std_mat(Color(0.95, 0.98, 1.0, 0.30), 0.05, 0.05, 0.30)
+	clear_top_m.clearcoat_enabled = true
+	clear_top_m.clearcoat = 1.0
+	clear_top_m.clearcoat_roughness = 0.04
+	clear_top_m.rim_enabled = true
+	clear_top_m.rim = 0.65
+	var color_bot_m := _make_std_mat(top_c, 0.14, 0.28 if rarity == "epic" else 0.06)
+	color_bot_m.clearcoat_enabled = true
+	color_bot_m.clearcoat = 1.0
+	color_bot_m.clearcoat_roughness = 0.06
 
 	var hemi := SphereMesh.new()
 	hemi.radius = cap_r
@@ -1282,34 +1296,53 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	hemi.radial_segments = 18
 	hemi.rings = 8
 
-	var top_mi := MeshInstance3D.new()
-	top_mi.mesh = hemi
-	top_mi.material_override = top_m
-	top_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	rb.add_child(top_mi)
-
+	# Bottom vivid pastel cup
 	var bot_mi := MeshInstance3D.new()
 	bot_mi.mesh = hemi
 	bot_mi.rotation.x = PI
-	bot_mi.material_override = bot_m
+	bot_mi.material_override = color_bot_m
 	bot_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	rb.add_child(bot_mi)
 
+	# Center glossy rim seam
 	var seam_mi := MeshInstance3D.new()
 	var srm := TorusMesh.new()
-	srm.inner_radius = cap_r * 0.90; srm.outer_radius = cap_r * 1.03; srm.rings = 16; srm.ring_segments = 6
+	srm.inner_radius = cap_r * 0.91; srm.outer_radius = cap_r * 1.02; srm.rings = 16; srm.ring_segments = 6
 	seam_mi.mesh = srm
-	seam_mi.material_override = _make_std_mat(Color("#fff8ec"), 0.22, 0.15)
+	seam_mi.material_override = _make_std_mat(Color("#fff8ec"), 0.18, 0.12)
 	rb.add_child(seam_mi)
 
-	# Mini cute figurine silhouette visible inside the clear lower dome!
-	var mini_mi := MeshInstance3D.new()
-	var msm := SphereMesh.new()
-	msm.radius = cap_r * 0.44; msm.height = cap_r * 0.95; msm.radial_segments = 10; msm.rings = 6
-	mini_mi.mesh = msm
-	mini_mi.position = Vector3(0.0, -cap_r * 0.18, 0.0)
-	mini_mi.material_override = _make_std_mat(Color("#fde2c4"), 0.30, 0.0)
-	rb.add_child(mini_mi)
+	# Cute chibi mini-figurine sitting inside the clear top dome!
+	var mini_head := MeshInstance3D.new()
+	var mhm := SphereMesh.new()
+	mhm.radius = cap_r * 0.34; mhm.height = cap_r * 0.68; mhm.radial_segments = 10; mhm.rings = 6
+	mini_head.mesh = mhm
+	mini_head.position = Vector3(0.0, cap_r * 0.22, 0.0)
+	mini_head.material_override = _make_std_mat(Color("#fde2c4"), 0.28, 0.0)
+	rb.add_child(mini_head)
+	var eye_mat := _make_std_mat(Color("#1f1612"), 0.15, 0.0)
+	for ex in [-1.0, 1.0]:
+		var eye := MeshInstance3D.new()
+		var em := SphereMesh.new()
+		em.radius = cap_r * 0.055; em.height = cap_r * 0.11; em.radial_segments = 6; em.rings = 4
+		eye.mesh = em
+		eye.position = Vector3(ex * cap_r * 0.11, cap_r * 0.24, cap_r * 0.30)
+		eye.material_override = eye_mat
+		rb.add_child(eye)
+	var mini_body := MeshInstance3D.new()
+	var mbm := CylinderMesh.new()
+	mbm.top_radius = cap_r * 0.18; mbm.bottom_radius = cap_r * 0.28; mbm.height = cap_r * 0.36; mbm.radial_segments = 10
+	mini_body.mesh = mbm
+	mini_body.position = Vector3(0.0, -cap_r * 0.06, 0.0)
+	mini_body.material_override = _make_std_mat(top_c.lightened(0.20), 0.28, 0.0)
+	rb.add_child(mini_body)
+
+	# Top crystal-clear glass dome (added last for clean alpha sorting!)
+	var top_mi := MeshInstance3D.new()
+	top_mi.mesh = hemi
+	top_mi.material_override = clear_top_m
+	top_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rb.add_child(top_mi)
 
 func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	var r := 0.21
