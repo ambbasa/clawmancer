@@ -176,7 +176,18 @@ static func _has_glb_part(pack_dir: String, part_name: String) -> bool:
 	return ex
 
 static func preload_unit_glbs(pack_dir: String) -> void:
-	if pack_dir == "" or not _has_glb_part(pack_dir, "head"):
+	if pack_dir == "":
+		return
+	if TOY_2MV_HERO_UNITS.has(pack_dir):
+		var cfg: Dictionary = TOY_2MV_HERO_UNITS[pack_dir]
+		for k: String in ["body", "weapon", "offhand"]:
+			var nm := str(cfg.get(k, ""))
+			if nm != "":
+				var p2 := "res://assets/pc_v2/toy_2mv/%s.glb" % nm
+				if not _glb_part_cache.has(p2) and ResourceLoader.exists(p2):
+					_glb_part_cache[p2] = ResourceLoader.load(p2) as PackedScene
+		return
+	if not _has_glb_part(pack_dir, "head"):
 		return
 	for part_name: String in ["head", "torso", "arm", "leg", "arm_l", "arm_r", "leg_l", "leg_r", "weapon", "shield", "offhand", "mount", "wings", "cape", "jetpack", "accessory"]:
 		var path := "res://assets/pc_v2/parts3d/%s/%s.glb" % [pack_dir, part_name]
@@ -305,7 +316,161 @@ const TOY_FIGURINE_UNITS: Dictionary = {
 		"offhand_preset": "shield_round",
 		"metal_parts": ["head", "weapon", "shield"],
 	},
+	"archer": {
+		"weapon_preset": "bow_1h",
+		"offhand_preset": "quiver_back",
+		"metal_parts": [],
+	},
 }
+
+const TOY_2MV_HERO_UNITS: Dictionary = {
+	"spearman": {
+		"body": "hero_spearman",
+		"weapon": "weapon_spear",
+		"offhand": "",
+		"scale": 0.96,
+		"wp_scale": 0.64,
+		"wp_pos": Vector3(-0.25, 0.34, 0.14),
+		"wp_rot": Vector3(12.0, 0.0, -8.0),
+	},
+	"mage": {
+		"body": "hero_mage",
+		"weapon": "weapon_staff",
+		"offhand": "",
+		"scale": 0.96,
+		"wp_scale": 0.56,
+		"wp_pos": Vector3(-0.25, 0.32, 0.12),
+		"wp_rot": Vector3(8.0, 0.0, -10.0),
+	},
+	"cavalry": {
+		"body": "hero_cavalry",
+		"weapon": "weapon_mace",
+		"offhand": "weapon_shield",
+		"scale": 0.98,
+		"wp_scale": 0.44,
+		"wp_pos": Vector3(-0.25, 0.34, 0.14),
+		"wp_rot": Vector3(18.0, 0.0, -12.0),
+		"sh_scale": 0.34,
+		"sh_pos": Vector3(0.24, 0.34, 0.14),
+		"sh_rot": Vector3(4.0, 28.0, 4.0),
+	},
+	"duelist": {
+		"body": "hero_duelist",
+		"weapon": "weapon_rapier",
+		"offhand": "",
+		"scale": 0.96,
+		"wp_scale": 0.52,
+		"wp_pos": Vector3(-0.25, 0.32, 0.16),
+		"wp_rot": Vector3(42.0, 0.0, -12.0),
+	},
+}
+
+const TOY_2MV_ENEMY_UNITS: Dictionary = {
+	"enemy_dust": {"body": "enemy_dust", "weapon": "", "offhand": "", "scale": 0.88},
+	"enemy_mold": {"body": "enemy_mold", "weapon": "", "offhand": "", "scale": 0.96},
+	"enemy_screw": {"body": "enemy_screw", "weapon": "weapon_mace", "offhand": "", "scale": 0.94, "wp_scale": 0.38, "wp_pos": Vector3(-0.24, 0.32, 0.12), "wp_rot": Vector3(16.0, 0.0, -10.0)},
+	"enemy_vac": {"body": "enemy_vac", "weapon": "weapon_sword", "offhand": "", "scale": 0.98, "wp_scale": 0.44, "wp_pos": Vector3(-0.24, 0.34, 0.14), "wp_rot": Vector3(24.0, 0.0, -10.0)},
+	"enemy_collector": {"body": "enemy_collector", "weapon": "weapon_sword", "offhand": "weapon_shield", "scale": 1.02, "wp_scale": 0.44, "wp_pos": Vector3(-0.25, 0.35, 0.14), "wp_rot": Vector3(24.0, 0.0, -10.0), "sh_scale": 0.32, "sh_pos": Vector3(0.24, 0.34, 0.14), "sh_rot": Vector3(4.0, 28.0, 4.0)},
+	"boss_red_stamp": {"body": "boss_red_stamp", "weapon": "weapon_sword", "offhand": "weapon_shield", "scale": 1.38, "wp_scale": 0.50, "wp_pos": Vector3(-0.26, 0.36, 0.15), "wp_rot": Vector3(22.0, 0.0, -10.0), "sh_scale": 0.38, "sh_pos": Vector3(0.25, 0.35, 0.15), "sh_rot": Vector3(4.0, 28.0, 4.0)},
+	"boss_shred_roller": {"body": "boss_shred_roller", "weapon": "weapon_mace", "offhand": "", "scale": 1.40, "wp_scale": 0.54, "wp_pos": Vector3(-0.28, 0.36, 0.15), "wp_rot": Vector3(18.0, 0.0, -10.0)},
+}
+
+static func _spawn_toy_2mv_glb(asset_name: String, is_metal: bool, toy_mats: Array[StandardMaterial3D]) -> Node3D:
+	var path := "res://assets/pc_v2/toy_2mv/%s.glb" % asset_name
+	var scene: PackedScene = null
+	if _glb_part_cache.has(path):
+		scene = _glb_part_cache[path] as PackedScene
+	elif ResourceLoader.exists(path):
+		scene = ResourceLoader.load(path) as PackedScene
+		_glb_part_cache[path] = scene
+	if scene == null:
+		return Node3D.new()
+	var inst := scene.instantiate() as Node3D
+	if inst == null:
+		return Node3D.new()
+	_configure_toy_glb_node(inst, is_metal, toy_mats)
+	return inst
+
+static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String, base_yaw: float, show_pedestal: bool = false) -> void:
+	var sc := float(cfg.get("scale", 0.96))
+	var toy_mats: Array[StandardMaterial3D] = []
+
+	var model_root := Node3D.new()
+	model_root.name = "ModelRoot"
+	model_root.rotation.y = base_yaw
+	hinge.add_child(model_root)
+
+	if show_pedestal:
+		var ped := MeshInstance3D.new()
+		var pcm := CylinderMesh.new()
+		pcm.top_radius = 0.24; pcm.bottom_radius = 0.27; pcm.height = 0.04; pcm.radial_segments = 24
+		ped.mesh = pcm
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_color = Color("#4a3320")
+		pmat.roughness = 0.28
+		pmat.clearcoat_enabled = true
+		pmat.clearcoat = 0.75
+		ped.material_override = pmat
+		ped.position.y = 0.02
+		ped.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		model_root.add_child(ped)
+
+	var rig := Node3D.new()
+	rig.name = "Toy2mvRig"
+	rig.position.y = 0.04 if show_pedestal else 0.0
+	rig.scale = Vector3.ONE * sc
+	model_root.add_child(rig)
+
+	var leg_l := Node3D.new(); leg_l.name = "LegL"
+	var leg_r := Node3D.new(); leg_r.name = "LegR"
+	var head := Node3D.new(); head.name = "HeadPivot"
+	var torso := Node3D.new(); torso.name = "Torso"
+	var body_inst := _spawn_toy_2mv_glb(str(cfg.get("body", "")), false, toy_mats)
+	torso.add_child(body_inst)
+
+	var arm_r := Node3D.new(); arm_r.name = "ArmR"
+	arm_r.position = cfg.get("wp_pos", Vector3(-0.24, 0.34, 0.14))
+	var wp_name := str(cfg.get("weapon", ""))
+	if wp_name != "":
+		var wp_inst := _spawn_toy_2mv_glb(wp_name, true, toy_mats)
+		var wp_sc := float(cfg.get("wp_scale", 0.50))
+		wp_inst.scale = Vector3.ONE * wp_sc
+		var wp_rot: Vector3 = cfg.get("wp_rot", Vector3(18.0, 0.0, -10.0))
+		wp_inst.rotation = Vector3(deg_to_rad(wp_rot.x), deg_to_rad(wp_rot.y), deg_to_rad(wp_rot.z))
+		wp_inst.position = Vector3(0.0, -wp_sc * 0.18, 0.0)
+		arm_r.add_child(wp_inst)
+
+	var arm_l := Node3D.new(); arm_l.name = "ArmL"
+	arm_l.position = cfg.get("sh_pos", Vector3(0.24, 0.34, 0.14))
+	var sh_name := str(cfg.get("offhand", ""))
+	if sh_name != "":
+		var sh_inst := _spawn_toy_2mv_glb(sh_name, true, toy_mats)
+		var sh_sc := float(cfg.get("sh_scale", 0.34))
+		sh_inst.scale = Vector3.ONE * sh_sc
+		var sh_rot: Vector3 = cfg.get("sh_rot", Vector3(4.0, 28.0, 4.0))
+		sh_inst.rotation = Vector3(deg_to_rad(sh_rot.x), deg_to_rad(sh_rot.y), deg_to_rad(sh_rot.z))
+		sh_inst.position = Vector3(0.0, -sh_sc * 0.48, 0.0)
+		arm_l.add_child(sh_inst)
+
+	rig.add_child(leg_l)
+	rig.add_child(leg_r)
+	rig.add_child(torso)
+	rig.add_child(head)
+	rig.add_child(arm_l)
+	rig.add_child(arm_r)
+
+	hinge.set_meta("is_volumetric", true)
+	hinge.set_meta("is_toy_2mv", true)
+	hinge.set_meta("toy_mats", toy_mats)
+	hinge.set_meta("family", family)
+	hinge.set_meta("base_yaw", base_yaw)
+	hinge.set_meta("model_root", model_root)
+	hinge.set_meta("leg_l", leg_l)
+	hinge.set_meta("leg_r", leg_r)
+	hinge.set_meta("arm_l", arm_l)
+	hinge.set_meta("arm_r", arm_r)
+	hinge.set_meta("torso", torso)
+	hinge.set_meta("head", head)
 
 static func _spawn_toy_glb_raw(pack_dir: String, part_name: String, is_metal: bool, toy_mats: Array[StandardMaterial3D]) -> Node3D:
 	var path := "res://assets/pc_v2/parts3d/%s/%s.glb" % [pack_dir, part_name]
@@ -496,6 +661,9 @@ static func _build_toy_figurine_hero(hinge: Node3D, pack_dir: String, family: St
 static func _build_glb_8part_hero(hinge: Node3D, pack_dir: String, family: String, _star_tier: int, leak: Color, show_pedestal: bool = false) -> void:
 	if TOY_FIGURINE_UNITS.has(pack_dir):
 		_build_toy_figurine_hero(hinge, pack_dir, family, _star_tier, show_pedestal)
+		return
+	if TOY_2MV_HERO_UNITS.has(pack_dir):
+		_build_toy_2mv_actor(hinge, TOY_2MV_HERO_UNITS[pack_dir], family, 0.52, show_pedestal)
 		return
 	var model_root := Node3D.new()
 	model_root.name = "ModelRoot"
@@ -1127,6 +1295,9 @@ static func _build_enemy_origami(hinge: Node3D, unit_id: String, leak: Color) ->
 	var is_boss := unit_id.begins_with("boss:")
 	var key := unit_id.replace("enemy:", "").replace("boss:", "")
 	var pack_dir := ("boss_%s" % key) if is_boss else ("enemy_%s" % key)
+	if TOY_2MV_ENEMY_UNITS.has(pack_dir):
+		_build_toy_2mv_actor(hinge, TOY_2MV_ENEMY_UNITS[pack_dir], "enemy", -0.52, false)
+		return
 	var sc := 1.38 if is_boss else 1.0
 
 	var model_root := Node3D.new()
@@ -1404,6 +1575,11 @@ static func step_actor_anim(hinge: Node3D, ent: Dictionary, real_dt: float, base
 
 	var breath_fold := sin(bt) * 0.015
 	hinge.rotation.x = flap_fold + lean_res.x + hpitch + atk_pitch + breath_fold
-	hinge.rotation.z = sin(wp) * 0.045 if walking else sin(bt * 0.7) * 0.018
-	hinge.scale = Vector3.ONE
+	hinge.rotation.z = sin(wp) * (0.075 if hinge.has_meta("is_toy_2mv") else 0.045) if walking else sin(bt * 0.7) * 0.018
+	if hinge.has_meta("is_toy_2mv"):
+		var sq := 1.0 + (absf(sin(wp)) * 0.055 if walking else sin(bt) * 0.014) + (0.04 if is_attacking else 0.0)
+		var inv_sq := 1.0 / sqrt(maxf(sq, 0.85))
+		hinge.scale = Vector3(inv_sq, sq, inv_sq)
+	else:
+		hinge.scale = Vector3.ONE
 	return w_bob + skill_y + cheer_y

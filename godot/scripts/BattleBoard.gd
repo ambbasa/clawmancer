@@ -545,42 +545,43 @@ func _setup_wave_terrain(wave_num: int) -> void:
 			var hz: float = float(feat["hz"])
 			var bw: float = hx * 2.0
 			var bd: float = hz * 2.0
-			# Grounded contact shadow so barricade sits firmly on the parchment board
 			var bsh := PapercraftStructures.make_soft_contact_shadow(maxf(bw, bd) * 0.68)
 			bsh.position.y = 0.006
 			root.add_child(bsh)
 
-			# Colorful Glossy LEGO-Style Studded Toy Bricks!
-			var lego_cols := [Color("#ef4444"), Color("#3b82f6"), Color("#facc15"), Color("#22c55e")]
-			var layers := 3
-			var brick_h := 0.16
-			for ly in range(layers):
-				var lm := StandardMaterial3D.new()
-				lm.albedo_color = lego_cols[ly % lego_cols.size()]
-				lm.roughness = 0.14
-				lm.clearcoat_enabled = true
-				lm.clearcoat = 1.0
-				lm.clearcoat_roughness = 0.08
-				var b_mi := MeshInstance3D.new()
-				var b_bm := BoxMesh.new()
-				b_bm.size = Vector3(bw * (1.0 - float(ly) * 0.08), brick_h, bd * (1.0 - float(ly) * 0.06))
-				b_mi.mesh = b_bm
-				b_mi.material_override = lm
-				b_mi.position = Vector3(0.0, brick_h * 0.5 + float(ly) * brick_h, 0.0)
-				b_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				root.add_child(b_mi)
-				if ly == layers - 1:
-					for si in range(-1, 2):
-						var stud := MeshInstance3D.new()
-						var scm := CylinderMesh.new()
-						scm.top_radius = 0.055; scm.bottom_radius = 0.055; scm.height = 0.05; scm.radial_segments = 12
-						stud.mesh = scm
-						stud.material_override = lm
+			var lego_path := "res://assets/pc_v2/toy_2mv/prop_lego_barricade.glb"
+			if ResourceLoader.exists(lego_path):
+				var lego_scn := ResourceLoader.load(lego_path) as PackedScene
+				if lego_scn != null:
+					var lego_inst := lego_scn.instantiate() as Node3D
+					if lego_inst != null:
+						var tmats: Array[StandardMaterial3D] = []
+						PapercraftActor._configure_toy_glb_node(lego_inst, false, tmats)
+						var long_span := maxf(bw, bd)
+						var short_span := minf(bw, bd)
 						if bd >= bw:
-							stud.position = Vector3(0.0, float(layers) * brick_h + 0.025, float(si) * (bd * 0.28))
-						else:
-							stud.position = Vector3(float(si) * (bw * 0.28), float(layers) * brick_h + 0.025, 0.0)
-						root.add_child(stud)
+							lego_inst.rotation.y = PI * 0.5
+						lego_inst.scale = Vector3(long_span / 2.168, 0.52, short_span / 0.988)
+						root.add_child(lego_inst)
+			else:
+				var lego_cols := [Color("#ef4444"), Color("#3b82f6"), Color("#facc15"), Color("#22c55e")]
+				var layers := 3
+				var brick_h := 0.16
+				for ly in range(layers):
+					var lm := StandardMaterial3D.new()
+					lm.albedo_color = lego_cols[ly % lego_cols.size()]
+					lm.roughness = 0.14
+					lm.clearcoat_enabled = true
+					lm.clearcoat = 1.0
+					lm.clearcoat_roughness = 0.08
+					var b_mi := MeshInstance3D.new()
+					var b_bm := BoxMesh.new()
+					b_bm.size = Vector3(bw * (1.0 - float(ly) * 0.08), brick_h, bd * (1.0 - float(ly) * 0.06))
+					b_mi.mesh = b_bm
+					b_mi.material_override = lm
+					b_mi.position = Vector3(0.0, brick_h * 0.5 + float(ly) * brick_h, 0.0)
+					b_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+					root.add_child(b_mi)
 		terrain_root.add_child(root)
 		terrain_features.append(feat)
 
