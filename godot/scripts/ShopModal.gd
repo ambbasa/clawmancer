@@ -26,7 +26,7 @@ func setup(hud_ref: HUD) -> void:
 	var shop_v := VBoxContainer.new()
 	shop_v.add_theme_constant_override("separation", 10)
 	sp.add_child(shop_v)
-	_coin_lbl = _hud._make_ink_label("밤의 종이 공방 — 0G", HUD.COL_INK)
+	_coin_lbl = _hud._make_ink_label("심야 캡슐 자판기 — 0G", HUD.COL_INK)
 	_coin_lbl.add_theme_font_size_override("font_size", 17)
 	shop_v.add_child(_coin_lbl)
 	var sc := ScrollContainer.new()
@@ -56,7 +56,7 @@ func show_offers(coins: int, offers: Array[Dictionary], reroll_cost: int = 10) -
 	visible = true
 	if not was_vis and _hud != null and get_child_count() > 0:
 		_hud.animate_paper_open(get_child(0) as Control)
-	_coin_lbl.text = "밤의 종이 공방 — 보유 %dG ([유지] 선택 시 다음 웨이브 유지)" % coins
+	_coin_lbl.text = "심야 캡슐 자판기 — 보유 %dG ([유지] 선택 시 다음 웨이브 유지)" % coins
 	_btn_reroll.text = "상점 리롤 (%dG)" % reroll_cost
 	_btn_reroll.disabled = coins < reroll_cost
 	for c in _items_box.get_children():

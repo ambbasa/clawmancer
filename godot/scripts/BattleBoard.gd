@@ -944,12 +944,12 @@ func spawn_merge_effect_at(pos_xz: Vector2, star: int, unit_name: String) -> voi
 		spawn_ring_fx(Vector3(cx, 0.30, cz), Color(1.0, 0.90, 0.32, 0.92), 0.4, 3.2, 0.55, 0.35)
 		spawn_ring_fx(Vector3(cx, 0.55, cz), Color(1.0, 0.98, 0.80, 0.85), 0.3, 2.4, 0.42, 1.1)
 		spawn_particle_burst(pos, 26, Color("#ffd93d"), Color("#fff8d6"), 1.6, 4.0, 2.6, 5.2, 0.85)
-		spawn_damage_popup(Vector3(cx, 0.65, cz), "★★★ %s 금박 각성!" % unit_name, Color("#ffd93d"), true)
+		spawn_damage_popup(Vector3(cx, 0.65, cz), "★★★ %s 골드 크롬 각성!" % unit_name, Color("#ffd93d"), true)
 		feedback_requested.emit("large", pos, "merge3")
 	else:
 		spawn_ring_fx(Vector3(cx, 0.30, cz), Color(1.0, 0.85, 0.30, 0.85), 0.35, 2.1, 0.38, 0.4)
 		spawn_particle_burst(pos, 14, Color("#ffd93d"), Color("#ffe8a3"), 1.3, 2.8, 2.0, 3.8, 0.60)
-		spawn_damage_popup(Vector3(cx, 0.55, cz), "★★ %s 전개도 완성!" % unit_name, Color("#ffe66d"), true)
+		spawn_damage_popup(Vector3(cx, 0.55, cz), "★★ %s 2성 진화!" % unit_name, Color("#ffe66d"), true)
 		feedback_requested.emit("medium", pos, "merge2")
 
 func create_standee_node(tex: Texture2D, scale_val: float = 1.0, star_tier: int = 1, unit_id: String = "", tier3_id: String = "", fold_ratio: float = 0.0, fold_patches: Array = [], show_pedestal: bool = false) -> Node3D:

@@ -77,12 +77,12 @@ static func inherit_imprints(target: Dictionary, sac: Dictionary) -> String:
 			if str(ti["id"]) == sid:
 				if int(ti.get("lv", 1)) < 3:
 					ti["lv"] = int(ti.get("lv", 1)) + 1
-					msg = "각인 강화 [%s Lv.%d]" % [str(ti["name"]), int(ti["lv"])]
+					msg = "데칼 강화 [%s Lv.%d]" % [str(ti["name"]), int(ti["lv"])]
 				merged_imp = true
 				break
 		if not merged_imp and t_imps.size() < max_slots:
 			t_imps.append(s_imp.duplicate())
-			msg = "각인 계승 [%s]" % str(s_imp["name"])
+			msg = "데칼 계승 [%s]" % str(s_imp["name"])
 	target["imprints"] = t_imps
 	return msg
 

@@ -10,7 +10,6 @@ func _init() -> void:
 	board._ready()
 	board.reduce_flash = true
 
-	var meta := MetaState.new()
 	print("=== CLAWMANCER 10-STAGE BALANCE SIMULATION ===")
 	print("Stage | Result | TTK(s) | Breach | Alive/Total | BossHP")
 	print("------+--------+--------+--------+-------------+-------")
@@ -39,7 +38,7 @@ func _init() -> void:
 		board.shop_damaged.connect(on_dmg)
 
 		var syn := _calc_syn(board.board_units)
-		board.start_wave(w, syn, meta.get_rune_bonuses())
+		board.start_wave(w, syn)
 		var elapsed := 0.0
 		var dt := 0.05
 		var max_t := float(wdef.get("time", 140.0)) + 25.0

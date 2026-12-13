@@ -1,0 +1,126 @@
+class_name WorldSetup
+extends RefCounted
+
+static func setup_world(main: Variant, bin_cx: float) -> void:
+	var bg_layer := CanvasLayer.new()
+	bg_layer.layer = 0
+	main.add_child(bg_layer)
+
+	main.vp_container = SubViewportContainer.new()
+	main.vp_container.set_anchors_preset(Control.PRESET_FULL_RECT)
+	main.vp_container.stretch = true
+	main.vp_container.stretch_shrink = 1
+	main.vp_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	main.vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main.vp_container.material = null
+	bg_layer.add_child(main.vp_container)
+
+	main.sub_vp = SubViewport.new()
+	main.sub_vp.own_world_3d = true
+	main.sub_vp.handle_input_locally = false
+	var is_mobile_web := OS.has_feature("web") and DisplayServer.is_touchscreen_available()
+	main.sub_vp.msaa_3d = Viewport.MSAA_2X if is_mobile_web else Viewport.MSAA_4X
+	main.sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	main.vp_container.add_child(main.sub_vp)
+
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#7a5a40")
+	sky_mat.sky_horizon_color = Color("#e8be8e")
+	sky_mat.ground_bottom_color = Color("#26170e")
+	sky_mat.ground_horizon_color = Color("#7d5638")
+	sky_mat.sky_energy_multiplier = 0.42
+	sky.sky_material = sky_mat
+	e.background_mode = Environment.BG_SKY
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.ambient_light_sky_contribution = 0.45
+	e.ambient_light_color = Color("#fff3df")
+	e.ambient_light_energy = 0.34
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	e.tonemap_exposure = 0.85
+	e.adjustment_enabled = true
+	e.adjustment_brightness = 0.97
+	e.adjustment_contrast = 1.04
+	e.adjustment_saturation = 1.03
+	e.glow_enabled = false
+	e.glow_intensity = 0.24
+	e.glow_bloom = 0.12
+	e.glow_hdr_threshold = 1.05
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	e.fog_enabled = false
+	env.environment = e
+	main._env = e
+	main.sub_vp.add_child(env)
+
+	var key_light := DirectionalLight3D.new()
+	key_light.light_color = Color("#ffd9a3")
+	key_light.light_energy = 1.38
+	key_light.shadow_enabled = true
+	key_light.light_angular_distance = 2.2
+	key_light.shadow_blur = 1.4 if OS.has_feature("web") else 2.2
+	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	key_light.directional_shadow_max_distance = 19.0
+	key_light.shadow_bias = 0.035
+	key_light.shadow_normal_bias = 1.2
+	key_light.directional_shadow_blend_splits = false
+	main._key_light = key_light
+	main.sub_vp.add_child(key_light)
+	key_light.look_at_from_position(Vector3(3.2, 13.5, 13.5), Vector3(3.2, 0.0, -1.5))
+
+	var fill_light := DirectionalLight3D.new()
+	fill_light.light_color = Color("#cfe3ff")
+	fill_light.light_energy = 0.28
+	fill_light.shadow_enabled = false
+	main._fill_light = fill_light
+	main.sub_vp.add_child(fill_light)
+	fill_light.look_at_from_position(Vector3(-4.0, 9.0, 10.5), Vector3(3.2, 0.0, 0.0))
+
+	var shelf_fill := OmniLight3D.new()
+	shelf_fill.light_color = Color("#ffe7c2")
+	shelf_fill.light_energy = 0.65
+	shelf_fill.omni_range = 15.0
+	shelf_fill.shadow_enabled = false
+	shelf_fill.position = Vector3(3.8, 3.8, -4.3)
+	main.sub_vp.add_child(shelf_fill)
+
+	var rim_light := DirectionalLight3D.new()
+	rim_light.light_color = Color("#ffe4ad")
+	rim_light.light_energy = 0.32
+	rim_light.shadow_enabled = false
+	main.sub_vp.add_child(rim_light)
+	rim_light.look_at_from_position(Vector3(-3.0, 8.5, -11.5), Vector3(3.5, 0.5, 0.0))
+
+	main._claw_focus_spot = SpotLight3D.new()
+	main._claw_focus_spot.light_color = Color("#ffebc4")
+	main._claw_focus_spot.light_energy = 0.0
+	main._claw_focus_spot.spot_range = 16.0
+	main._claw_focus_spot.spot_angle = 36.0
+	main._claw_focus_spot.spot_attenuation = 0.85
+	main._claw_focus_spot.shadow_enabled = false
+	main.sub_vp.add_child(main._claw_focus_spot)
+	main._claw_focus_spot.look_at_from_position(Vector3(bin_cx + 0.6, 8.2, 3.2), Vector3(bin_cx, 1.0, 0.1))
+
+	var table := MeshInstance3D.new()
+	var tm := PlaneMesh.new()
+	tm.size = Vector2(84.0, 64.0)
+	table.mesh = tm
+	var studio_mat := StandardMaterial3D.new()
+	studio_mat.albedo_color = Color("#f2e9da")
+	studio_mat.roughness = 0.52
+	studio_mat.clearcoat_enabled = true
+	studio_mat.clearcoat = 0.18
+	studio_mat.clearcoat_roughness = 0.35
+	table.material_override = studio_mat
+	table.position = Vector3(3.8, -0.42, 0.0)
+	main.sub_vp.add_child(table)
+
+	main.diorama = WorkshopDiorama.new()
+	main.sub_vp.add_child(main.diorama)
+
+	main.camera = Camera3D.new()
+	main.camera.fov = 26.0
+	main.sub_vp.add_child(main.camera)

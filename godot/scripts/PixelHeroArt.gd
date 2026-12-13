@@ -439,10 +439,6 @@ static func _draw_papercraft_enemy(img: Image, enemy_type: String, is_boss: bool
 			_fill_tri(img, Vector2(64 + lunge, 14 + bob), Vector2(44 + lunge, 44 + bob), Vector2(84 + lunge, 44 + bob), Color("#cbd5e1"))
 
 
-# ============================================================================
-# 2B. LIVING ORIGAMI FOLD-MERGE (덧접기) 2★/3★ MODULAR LAYER DEFINITIONS
-# ============================================================================
-
 const EVO2_LAYER_CONFIG: Dictionary = {
 	"paladin":       {"mode": "attach", "ox": 0.16,  "oy": 0.48, "z": 0.022,  "sc": 0.64, "spin": 0.0},
 	"berserker":     {"mode": "attach", "ox": 0.02,  "oy": 0.72, "z": 0.020,  "sc": 0.68, "spin": 0.0},
@@ -573,23 +569,6 @@ static func get_box_front_texture(unit_id: String, is_merge: bool = false) -> Te
 
 	for i in range(18):
 		_fill_rect(img, 12 + i, 22, 1, 18 - i, Color(1, 1, 1, 0.28))
-	var tex := ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
-
-static func get_special_box_texture(kind: String, bg_hex: String, accent_hex: String) -> ImageTexture:
-	var key := "spec128_%s_%s" % [kind, bg_hex]
-	if _cache.has(key):
-		return _cache[key]
-	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	var bg := Color(bg_hex)
-	img.fill(bg)
-	_fill_rect(img, 8, 8, 112, 48, bg.lightened(0.14))
-	_stroke_rect(img, 4, 4, 120, 120, 8, Color(accent_hex))
-	_fill_rect(img, 56, 12, 16, 104, Color(accent_hex))
-	_fill_rect(img, 12, 56, 104, 16, Color(accent_hex))
-	_fill_rect(img, 44, 44, 40, 40, Color("#fff7e8"))
-	_stroke_rect(img, 44, 44, 40, 40, 4, Color("#23192d"))
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex

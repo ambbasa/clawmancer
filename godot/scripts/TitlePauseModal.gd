@@ -97,7 +97,7 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 	_title_lbl.add_theme_font_size_override("font_size", 22)
 	vbox.add_child(_title_lbl)
 
-	_sub_lbl = _make_label_cb.call("3D 물리 집게 × 페이퍼크래프트 오토배틀러 로그라이트", HUD.COL_INK_MUTED)
+	_sub_lbl = _make_label_cb.call("3D 물리 집게 × 피규어 오토배틀러 로그라이트", HUD.COL_INK_MUTED)
 	_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(_sub_lbl)
 
@@ -107,7 +107,7 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 	_guide_lbl = _make_label_cb.call(
 		"조작: [WASD/방향키/스틱] 집게 이동 · [SPACE/클릭/A] 투하 및 브레이크\n" +
 		"시점: [Q/E/우클릭/RB] 측면 조준 · [R/Y] 본체 흔들기 · [ESC/Start] 메뉴\n" +
-		"전투: 대기석 영웅을 커팅매트에 배치하고 3기 합성으로 2·3성 전개도 진화!",
+		"전투: 대기석 영웅을 진열대에 배치하고 3기 합성으로 2·3성 진화!",
 		HUD.COL_INK
 	)
 	_guide_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -186,7 +186,7 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 	btn_box.add_child(_btn_new)
 
 	_btn_hub = Button.new()
-	_btn_hub.text = "공방 성장 허브 (룬 · 도면 · 퀘스트)"
+	_btn_hub.text = "영웅 유대 · 기록"
 	_btn_hub.add_theme_font_size_override("font_size", 15)
 	_btn_hub.custom_minimum_size = Vector2(0, 36)
 	_style_btn_cb.call(_btn_hub, HUD.COL_CARD, HUD.COL_INK)
@@ -214,8 +214,8 @@ func show_title(has_save: bool, saved_wave: int, meta: MetaState) -> void:
 	_mode = "title"
 	visible = true
 	_title_lbl.text = "★ CLAWMANCER : 클로맨서 ★"
-	_sub_lbl.text = "장인 Lv.%d | 클리어 기록 %d개 | 가루 %d · 별 %d" % [
-		meta.player_lv, meta.stage_stars.size(), meta.paper_dust, meta.star_gems
+	_sub_lbl.text = "장인 Lv.%d | 클리어 기록 %d개 | 나사 %d" % [
+		meta.player_lv, meta.stage_stars.size(), meta.paper_dust
 	]
 	_btn_resume.visible = false
 	_btn_continue.visible = has_save

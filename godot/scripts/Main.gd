@@ -7,11 +7,9 @@ const PUSHER_CZ := 1.72
 
 var vp_container: SubViewportContainer
 var sub_vp: SubViewport
-var _ts_mat: ShaderMaterial = null
 var _env: Environment = null
 var _key_light: DirectionalLight3D = null
 var _fill_light: DirectionalLight3D = null
-var _table_mat: ShaderMaterial = null
 var camera: Camera3D
 var claw_rig: ClawRig
 var pusher_rig: PusherRig
@@ -131,140 +129,10 @@ var diorama: WorkshopDiorama
 var current_chapter: int = 1
 
 func _ready() -> void:
-	_setup_world()
+	WorldSetup.setup_world(self, BIN_CX)
 	_setup_nodes()
 	_apply_saved_settings()
 	_start_new_run(true)
-
-func _setup_world() -> void:
-	var bg_layer := CanvasLayer.new()
-	bg_layer.layer = 0
-	add_child(bg_layer)
-
-	vp_container = SubViewportContainer.new()
-	vp_container.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vp_container.stretch = true
-	vp_container.stretch_shrink = 1
-	vp_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Tilt-shift distance blur disabled for razor-sharp full-screen visibility
-	_ts_mat = null
-	vp_container.material = null
-	bg_layer.add_child(vp_container)
-
-	sub_vp = SubViewport.new()
-	sub_vp.own_world_3d = true
-	sub_vp.handle_input_locally = false
-	var is_mobile_web := OS.has_feature("web") and DisplayServer.is_touchscreen_available()
-	sub_vp.msaa_3d = Viewport.MSAA_2X if is_mobile_web else Viewport.MSAA_4X
-	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	vp_container.add_child(sub_vp)
-
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	var sky := Sky.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#7a5a40")
-	sky_mat.sky_horizon_color = Color("#e8be8e")
-	sky_mat.ground_bottom_color = Color("#26170e")
-	sky_mat.ground_horizon_color = Color("#7d5638")
-	sky_mat.sky_energy_multiplier = 0.42
-	sky.sky_material = sky_mat
-	e.background_mode = Environment.BG_SKY
-	e.sky = sky
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_sky_contribution = 0.45
-	e.ambient_light_color = Color("#fff3df")
-	e.ambient_light_energy = 0.34
-	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.85
-	e.adjustment_enabled = true
-	e.adjustment_brightness = 0.97
-	e.adjustment_contrast = 1.04
-	e.adjustment_saturation = 1.03
-	e.glow_enabled = false
-	e.glow_intensity = 0.24
-	e.glow_bloom = 0.12
-	e.glow_hdr_threshold = 1.05
-	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	e.fog_enabled = false
-	env.environment = e
-	_env = e
-	sub_vp.add_child(env)
-
-	# Studio 3-Point Toy Lighting: Warm Softbox Key + Cool Sky Fill + Golden Rim
-	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#ffd9a3")
-	key_light.light_energy = 1.38
-	key_light.shadow_enabled = true
-	key_light.light_angular_distance = 2.2
-	key_light.shadow_blur = 1.4 if OS.has_feature("web") else 2.2
-	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	key_light.directional_shadow_max_distance = 19.0
-	key_light.shadow_bias = 0.035
-	key_light.shadow_normal_bias = 1.2
-	key_light.directional_shadow_blend_splits = false
-	_key_light = key_light
-	sub_vp.add_child(key_light)
-	key_light.look_at_from_position(Vector3(3.2, 13.5, 13.5), Vector3(3.2, 0.0, -1.5))
-
-	var fill_light := DirectionalLight3D.new()
-	fill_light.light_color = Color("#cfe3ff")
-	fill_light.light_energy = 0.28
-	fill_light.shadow_enabled = false
-	_fill_light = fill_light
-	sub_vp.add_child(fill_light)
-	fill_light.look_at_from_position(Vector3(-4.0, 9.0, 10.5), Vector3(3.2, 0.0, 0.0))
-
-	var shelf_fill := OmniLight3D.new()
-	shelf_fill.light_color = Color("#ffe7c2")
-	shelf_fill.light_energy = 0.65
-	shelf_fill.omni_range = 15.0
-	shelf_fill.shadow_enabled = false
-	shelf_fill.position = Vector3(3.8, 3.8, -4.3)
-	sub_vp.add_child(shelf_fill)
-
-	var rim_light := DirectionalLight3D.new()
-	rim_light.light_color = Color("#ffe4ad")
-	rim_light.light_energy = 0.32
-	rim_light.shadow_enabled = false
-	sub_vp.add_child(rim_light)
-	rim_light.look_at_from_position(Vector3(-3.0, 8.5, -11.5), Vector3(3.5, 0.5, 0.0))
-
-	# Dedicated warm Claw+Pusher Focus Spotlight (brightens smoothly during claw phase while battlefield dims!)
-	_claw_focus_spot = SpotLight3D.new()
-	_claw_focus_spot.light_color = Color("#ffebc4")
-	_claw_focus_spot.light_energy = 0.0
-	_claw_focus_spot.spot_range = 16.0
-	_claw_focus_spot.spot_angle = 36.0
-	_claw_focus_spot.spot_attenuation = 0.85
-	_claw_focus_spot.shadow_enabled = false
-	sub_vp.add_child(_claw_focus_spot)
-	_claw_focus_spot.look_at_from_position(Vector3(BIN_CX + 0.6, 8.2, 3.2), Vector3(BIN_CX, 1.0, 0.1))
-
-	# Matte printed cobblestone courtyard floor (neutral tint, zero glare)
-	var table := MeshInstance3D.new()
-	var tm := PlaneMesh.new()
-	tm.size = Vector2(84.0, 64.0)
-	table.mesh = tm
-	var studio_mat := StandardMaterial3D.new()
-	studio_mat.albedo_color = Color("#f2e9da")
-	studio_mat.roughness = 0.52
-	studio_mat.clearcoat_enabled = true
-	studio_mat.clearcoat = 0.18
-	studio_mat.clearcoat_roughness = 0.35
-	table.material_override = studio_mat
-	_table_mat = null
-	table.position = Vector3(3.8, -0.42, 0.0)
-	sub_vp.add_child(table)
-
-	diorama = WorkshopDiorama.new()
-	sub_vp.add_child(diorama)
-
-	camera = Camera3D.new()
-	camera.fov = 26.0
-	sub_vp.add_child(camera)
 
 func _setup_nodes() -> void:
 	audio = AudioSynth.new()
@@ -342,11 +210,6 @@ func _setup_nodes() -> void:
 	hud.unit_sell_pressed.connect(_on_unit_sell)
 	hud.auto_deploy_pressed.connect(_on_auto_deploy_pressed)
 	hud.hub_opened.connect(func(): hud.show_workshop_hub(meta))
-	hud.hub_rune_upgrade.connect(_on_hub_rune_upgrade)
-	hud.hub_gacha_pull.connect(_on_hub_gacha_pull)
-	hud.hub_essence_fuse.connect(_on_hub_essence_fuse)
-	hud.hub_quest_claim.connect(_on_hub_quest_claim)
-	hud.hub_glory_buy.connect(_on_hub_glory_buy)
 	hud.outcome_continue_pressed.connect(_on_outcome_continue)
 	hud.claw_head_selected.connect(_on_claw_head_selected)
 	hud.menu_pressed.connect(_toggle_pause_menu)
@@ -512,13 +375,8 @@ func _apply_saved_settings() -> void:
 
 func _apply_feel_mode(enabled: bool, show_toast: bool = true) -> void:
 	reduce_motion = enabled
-	if _ts_mat != null:
-		_ts_mat.set_shader_parameter("max_blur_px", 5.5 if enabled else 9.0)
-		_ts_mat.set_shader_parameter("grain_strength", 0.0 if enabled else 0.006)
 	shake_strength = 0.25 if reduce_motion else 0.85
 	battle_board.reduce_flash = reduce_motion
-	if vp_container != null:
-		vp_container.material = _ts_mat
 	if sub_vp != null:
 		var is_mobile_web := OS.has_feature("web") and DisplayServer.is_touchscreen_available()
 		if is_mobile_web:
@@ -606,7 +464,7 @@ func _cycle_chapter_theme() -> void:
 		diorama.set_chapter(current_chapter, true)
 	if hud != null:
 		hud.update_chapter_label(current_chapter)
-		var names := ["", "1막: 하늘 종이 공방", "2막: 파쇄단 물류장 & 제련소", "3막: 잉크 운하 & 고서 인쇄소", "4막: 문구 제국 중앙 검수실"]
+		var names := ["", "1막: 오락실 경품 코너", "2막: 불량품 창고", "3막: 태엽 공장", "4막: 토이컴퍼니 중앙 검수실"]
 		hud.show_caption("[맵] 맵 테마 전환 — %s" % names[current_chapter])
 	_apply_wave_mood(wave)
 	if audio != null:
@@ -622,13 +480,6 @@ func _apply_wave_mood(wave_num: int) -> void:
 		_key_light.light_color = preset.get("key", Color("#ffe2b8"))
 	if _fill_light != null:
 		_fill_light.light_color = preset.get("fill", Color("#f5dcba"))
-	if _table_mat != null:
-		var lk: Color = preset["leak"]
-		_table_mat.set_shader_parameter("leak_color", Vector3(lk.r, lk.g, lk.b))
-		var ft: Color = preset.get("floor_tint", Color(0.96, 0.95, 0.90, 1.0))
-		_table_mat.set_shader_parameter("tint_color", ft)
-	if _ts_mat != null:
-		_ts_mat.set_shader_parameter("shadow_lift", 0.0)
 	if diorama != null:
 		diorama.apply_mood(preset)
 	if battle_board != null:
@@ -672,13 +523,11 @@ func _start_emergency_claw() -> void:
 	_refresh_hud()
 
 func _on_prize_collected(sp: Dictionary) -> void:
-	if meta != null:
-		meta.record_quest_progress("grab_6", 1)
 	if sp["kind"] == "prism":
 		var prism_pool: Array[String] = ["mage", "cavalry", "duelist", "archer"]
 		var ek: String = prism_pool[randi() % prism_pool.size()]
 		var pu := _create_unit(ek, 2)
-		var p_imp := {"id": "prism_aura", "name": "홀로그램 특급 인장", "desc": "모든 스탯 +15%", "lv": 1, "color": "#e879f9"}
+		var p_imp := {"id": "prism_aura", "name": "홀로그램 특급 데칼", "desc": "모든 스탯 +15%", "lv": 1, "color": "#e879f9"}
 		(pu["imprints"] as Array).append(p_imp)
 		pu["max_hp"] = int(round(float(pu["max_hp"]) * 1.15))
 		pu["hp"] = pu["max_hp"]
@@ -687,9 +536,9 @@ func _on_prize_collected(sp: Dictionary) -> void:
 		_deploy_or_bench_from_chute(pu, "epic")
 		audio.sfx_merge_3star()
 		_add_trauma(0.55)
-		hud.show_caption("★ 프리즘 잭팟! 2성 [%s] 전장 출격 + 특급 인장 + 25G!" % str(pu["name"]))
+		hud.show_caption("★ 프리즘 잭팟! 2성 [%s] 전장 출격 + 특급 데칼 + 25G!" % str(pu["name"]))
 		_rain_pusher_coins(6)
-		hud.show_ribbon_banner("PRISM JACKPOT!", "2성 %s + 특급 인장 + 코인 폭포!" % str(pu["name"]), Color("#ffe885"))
+		hud.show_ribbon_banner("PRISM JACKPOT!", "2성 %s + 특급 데칼 + 코인 폭포!" % str(pu["name"]), Color("#ffe885"))
 		_refresh_hud()
 		return
 	elif sp["kind"] == "tag_hazard":
@@ -700,7 +549,7 @@ func _on_prize_collected(sp: Dictionary) -> void:
 	elif sp["kind"] == "junk":
 		junk_bag.append(sp["junk_id"])
 		audio.sfx_chute_melody()
-		hud.show_caption("꽝 획득: %s (전장 영웅에 보강 테이프로 부착 가능)" % GameData.JUNK_TYPES[sp["junk_id"]]["name"])
+		hud.show_caption("꽝 획득: %s (전장 영웅에 부품 장착 가능)" % GameData.JUNK_TYPES[sp["junk_id"]]["name"])
 	elif sp["kind"] == "unit":
 		var nu := _create_unit(str(sp["unit_id"]), 1)
 		var is_gold := (str(sp.get("rarity", "")) == "epic" or bool(sp.get("gold_special", false)))
@@ -709,8 +558,8 @@ func _on_prize_collected(sp: Dictionary) -> void:
 		if is_gold:
 			hud.show_ribbon_banner("GOLD PRIZE!", "특수 금박 상자 획득 · 푸셔 코인 +4!", Color("#ffe885"))
 		audio.sfx_chute_melody()
-		var kind_lbl := "비닐 포장 에픽 박스" if str(sp.get("rarity", "")) == "epic" else ("코팅 레어 박스" if str(sp.get("rarity", "")) == "rare" else "골판지 박스")
-		hud.show_caption("[출격] %s %s 개봉 → 종이접기 변신 배치!" % [str(nu["name"]), kind_lbl])
+		var kind_lbl := "에픽 블리스터팩" if str(sp.get("rarity", "")) == "epic" else ("레어 캡슐" if str(sp.get("rarity", "")) == "rare" else "일반 캡슐")
+		hud.show_caption("[출격] %s %s 개봉 → 언박싱 출동!" % [str(nu["name"]), kind_lbl])
 	elif sp["kind"] == "capsule":
 		var ch: Dictionary = GameData.UNITS[randi() % GameData.UNITS.size()]
 		var cu := _create_unit(str(ch["id"]), 1)
@@ -849,7 +698,7 @@ func _finish_claw_phase() -> void:
 	PapercraftActor.preload_units_from_dicts(bench, battle_board.board_units)
 	battle_board.preview_wave(wave)
 	audio.sfx_pop()
-	hud.show_caption("[배치] 11m 대형 커팅매트 배치! 우측 진입 화살표를 보고 진형을 짜세요!")
+	hud.show_caption("[배치] 11m 대형 진열대 배치! 우측 진입 화살표를 보고 진형을 짜세요!")
 	_refresh_hud()
 
 func _get_synergy_counts() -> Dictionary:
@@ -902,12 +751,11 @@ func _start_battle_phase() -> void:
 	PapercraftActor.preload_units_from_dicts(bench, battle_board.board_units)
 	selected_bench_uid = -1; selected_junk_idx = -1; dragging_unit_uid = -1; battle_board.set_drop_preview(false)
 	battle_board.highlight_tiles(false)
-	var m_bon := meta.get_rune_bonuses() if meta != null else {"dps_mult": 1.0, "hp_mult": 1.0, "aspd_mult": 1.0, "reward_mult": 1.0}
 	var b_map: Dictionary = {}
 	if meta != null:
 		for fam: String in ["warrior", "archer", "spearman", "mage", "cavalry", "duelist"]:
 			b_map[fam] = meta.get_bond_mult(fam)
-	m_bon["bond_mults"] = b_map
+	var m_bon := {"bond_mults": b_map}
 	pusher_nudge_cd = 0.0
 	battle_board.start_wave(wave, _get_synergy_counts(), m_bon)
 	_apply_wave_mood(wave)
@@ -956,8 +804,7 @@ func _on_wave_cleared(is_boss_wave: bool) -> void:
 		stars += 1
 
 	var interest := mini(10, int(coins / 10) * 2) if cores.has("golden_gear") else 0
-	var r_mult := float(meta.get_rune_bonuses()["reward_mult"]) if meta != null else 1.0
-	var base_c := int(round(float(wdef.get("coins", 30 + 5 * wave)) * r_mult))
+	var base_c := int(wdef.get("coins", 30 + 5 * wave))
 	var coins_gain := base_c + interest + (35 if is_boss_wave else 0)
 	coins += coins_gain
 	audio.sfx_coin()
@@ -996,41 +843,6 @@ func _on_outcome_continue() -> void:
 		_open_core_selection(true)
 	else:
 		_open_shop(true)
-
-func _on_hub_rune_upgrade(rune_id: String) -> void:
-	var res := meta.upgrade_rune(rune_id)
-	hud.show_caption(str(res["msg"]))
-	if bool(res["ok"]): audio.sfx_coin()
-	hud.show_workshop_hub(meta)
-	_refresh_hud()
-
-func _on_hub_gacha_pull() -> void:
-	var res := meta.pull_special_box()
-	hud.show_caption(str(res["msg"]))
-	if bool(res["ok"]): audio.sfx_pop()
-	hud.show_workshop_hub(meta)
-	_refresh_hud()
-
-func _on_hub_essence_fuse() -> void:
-	var res := meta.fuse_essence()
-	hud.show_caption(str(res["msg"]))
-	if bool(res["ok"]): audio.sfx_coin()
-	hud.show_workshop_hub(meta)
-	_refresh_hud()
-
-func _on_hub_quest_claim(q_id: String) -> void:
-	var res := meta.claim_quest(q_id)
-	hud.show_caption(str(res["msg"]))
-	if bool(res["ok"]): audio.sfx_coin()
-	hud.show_workshop_hub(meta)
-	_refresh_hud()
-
-func _on_hub_glory_buy(offer_id: String) -> void:
-	var res := meta.buy_glory_shop(offer_id)
-	hud.show_caption(str(res["msg"]))
-	if bool(res["ok"]): audio.sfx_coin()
-	hud.show_workshop_hub(meta)
-	_refresh_hud()
 
 func _shop_price(base_cost: int) -> int:
 	return maxi(5, int(round(float(base_cost) * (0.75 if cores.has("discount_coupon") else 1.0))))
@@ -1229,7 +1041,7 @@ func _on_absorb_mode_toggled() -> void:
 		selected_bench_uid = -1
 		selected_junk_idx = -1
 		battle_board.highlight_tiles(false)
-		hud.show_caption("[덧접기] 덧접기 모드! 대기석에서 합칠 제물 유닛을 클릭하세요 (1회 후 자동 해제)")
+		hud.show_caption("[파츠 합체] 파츠 합체 모드! 대기석에서 합칠 제물 유닛을 클릭하세요 (1회 후 자동 해제)")
 	_refresh_hud()
 
 func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
@@ -1238,7 +1050,7 @@ func _grant_xp_and_check_evo(target: Dictionary, raw_xp: int) -> void:
 	var tpos := Vector3(float(target.get("x", 1.8)), 0.50, float(target.get("z", 0.0)))
 	if battle_board.board_units.has(target):
 		battle_board.spawn_ring_fx(Vector3(tpos.x, 0.32, tpos.z), Color(0.65, 0.92, 1.0, 0.85), 0.3, 1.5, 0.30, 0.4)
-		battle_board.spawn_damage_popup(tpos, "덧접기 +%d겹!" % gain, Color("#ffe66d"), false)
+		battle_board.spawn_damage_popup(tpos, "파츠 합체 +%d파츠!" % gain, Color("#ffe66d"), false)
 		target["sq_scale"] = Vector3(1.26, 0.76, 1.0)
 	audio.sfx_pop()
 
@@ -1272,7 +1084,7 @@ func _absorb_sacrifice(target: Dictionary, sac: Dictionary) -> bool:
 	if target.is_empty() or sac.is_empty() or int(target["uid"]) == int(sac["uid"]):
 		return false
 	if bool(sac.get("locked", false)):
-		hud.show_caption("[잠금] 잠긴 유닛은 제물로 덧접기할 수 없습니다!")
+		hud.show_caption("[잠금] 잠긴 유닛은 제물로 파츠 합체할 수 없습니다!")
 		return false
 	bench.erase(sac)
 	battle_board.board_units.erase(sac)
@@ -1300,7 +1112,7 @@ func _absorb_sacrifice(target: Dictionary, sac: Dictionary) -> bool:
 	var extra := (" · " + trait_msg) if trait_msg != "" else ""
 	if imp_msg != "":
 		extra += " · " + imp_msg
-	hud.show_caption("[덧접기] %s + %s (+%d겹%s)" % [str(target["name"]), str(sac["name"]), real_fold, extra])
+	hud.show_caption("[파츠 합체] %s + %s (+%d파츠%s)" % [str(target["name"]), str(sac["name"]), real_fold, extra])
 	return true
 
 func _get_unit_sell_value(u: Dictionary) -> int:
@@ -1417,7 +1229,7 @@ func _on_absorb_all_pressed(target_uid: int) -> void:
 		if int(u["uid"]) != target_uid and int(u["star"]) == 1 and not bool(u.get("locked", false)):
 			sacs.append(u)
 	if sacs.is_empty():
-		hud.show_caption("대기석에 덧접기할 잠금 해제된 1성 유닛이 없습니다.")
+		hud.show_caption("대기석에 파츠 합체할 잠금 해제된 1성 유닛이 없습니다.")
 		return
 	var total_xp := 0
 	var last_imp := ""
@@ -1439,7 +1251,7 @@ func _on_absorb_all_pressed(target_uid: int) -> void:
 			last_imp = im
 	_grant_xp_and_check_evo(target, total_xp)
 	var extra := (" · " + last_imp) if last_imp != "" else ""
-	hud.show_caption("[일괄 덧접기] 1성 %d기 합침! (+%d겹%s)" % [sacs.size(), UnitOps.calc_xp_gain(target, total_xp, cores), extra])
+	hud.show_caption("[일괄 합체] 1성 %d기 합침! (+%d파츠%s)" % [sacs.size(), UnitOps.calc_xp_gain(target, total_xp, cores), extra])
 	_refresh_hud()
 
 func _open_evolution_modal(target: Dictionary, next_star: int) -> void:
@@ -1735,7 +1547,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_R:
 			cam_focus_zone = "auto"
 			_reset_quarter_camera()
-			hud.show_caption("[시점] 정면 팝업북 시점으로 초기화")
+			hud.show_caption("[시점] 정면 아케이드 시점으로 초기화")
 			return
 		if event.keycode == KEY_1:
 			_set_cam_focus_zone("all"); return
@@ -1906,7 +1718,7 @@ func _handle_active_drag_motion(screen_pos: Vector2) -> void:
 				if not mtgt.is_empty():
 					battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
 					battle_board.set_drop_preview(false)
-					hud.set_drag_ghost(true, "★ " + b_label + " → 덧접기!", screen_pos, true)
+					hud.set_drag_ghost(true, "★ " + b_label + " → 파츠 합체!", screen_pos, true)
 				elif can_arrange:
 					battle_board.set_merge_preview(false)
 					battle_board.set_drop_preview(true, p)
@@ -2301,7 +2113,7 @@ func _try_raycast_deploy(screen_pos: Vector2) -> bool:
 		battle_board.set_drop_preview(false)
 		audio.sfx_pop()
 		battle_board.spawn_unbox_burst_at(Vector2(float(u["x"]), float(u["z"])))
-		hud.show_caption("[배치] %s 언박싱! 종이 인형 팝업!" % u["name"])
+		hud.show_caption("[배치] %s 언박싱! 피규어 출동!" % u["name"])
 		battle_board.rebuild_unit_meshes()
 		_refresh_hud()
 		return true

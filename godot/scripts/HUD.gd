@@ -35,11 +35,6 @@ signal unit_return_bench_pressed(uid: int)
 signal unit_sell_pressed(uid: int)
 signal auto_deploy_pressed()
 signal hub_opened()
-signal hub_rune_upgrade(rune_id: String)
-signal hub_gacha_pull()
-signal hub_essence_fuse()
-signal hub_quest_claim(quest_id: String)
-signal hub_glory_buy(offer_id: String)
 signal outcome_continue_pressed()
 signal claw_head_selected(head_id: String)
 signal menu_pressed()
@@ -389,7 +384,7 @@ func _build_ui() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	th.add_child(spacer)
 
-	btn_hub = Button.new(); btn_hub.text = "공방 성장"
+	btn_hub = Button.new(); btn_hub.text = "영웅 유대"
 	_style_btn(btn_hub, COL_GOLD, COL_INK)
 	btn_hub.pressed.connect(func(): hub_opened.emit())
 	th.add_child(btn_hub)
@@ -412,7 +407,7 @@ func _build_ui() -> void:
 	btn_cam.visible = false
 	th.add_child(btn_cam)
 
-	btn_chapter = Button.new(); btn_chapter.text = "맵:1막 공방"
+	btn_chapter = Button.new(); btn_chapter.text = "맵:1막 오락실"
 	_style_btn(btn_chapter, COL_TEAL, Color.WHITE)
 	btn_chapter.pressed.connect(func(): chapter_theme_pressed.emit())
 	btn_chapter.visible = false
@@ -830,7 +825,7 @@ func _build_ui() -> void:
 	scroll.add_child(sv)
 
 	var phase_row := HBoxContainer.new()
-	var pl := _make_ink_label("오리가미 뽑기 공방", COL_INK); pl.add_theme_font_size_override("font_size", 15)
+	var pl := _make_ink_label("캡슐 뽑기 코너", COL_INK); pl.add_theme_font_size_override("font_size", 15)
 	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl_timer = _make_ink_label("45.0s", COL_RED); lbl_timer.add_theme_font_size_override("font_size", 15)
 	var btn_close_right := Button.new(); btn_close_right.text = "닫기"; btn_close_right.custom_minimum_size = Vector2(58, 36)
@@ -859,7 +854,7 @@ func _build_ui() -> void:
 	btn_reroll.pressed.connect(func(): reroll_pressed.emit())
 	crow.add_child(btn_shake); crow.add_child(btn_reroll)
 	claw_box.add_child(crow)
-	btn_skip_claw = Button.new(); btn_skip_claw.text = "커팅매트 배치로 ▶"; btn_skip_claw.custom_minimum_size = Vector2(0, 40)
+	btn_skip_claw = Button.new(); btn_skip_claw.text = "진열대 배치로 ▶"; btn_skip_claw.custom_minimum_size = Vector2(0, 40)
 	_style_btn(btn_skip_claw, COL_TEAL, Color.WHITE)
 	btn_skip_claw.pressed.connect(func(): skip_claw_pressed.emit())
 	claw_box.add_child(btn_skip_claw)
@@ -901,7 +896,7 @@ func _build_ui() -> void:
 	deploy_box.add_theme_constant_override("separation", 5)
 	lbl_wave_rule = _make_ink_label("다음 스테이지 예고", Color("#8c2d19"), true)
 	deploy_box.add_child(lbl_wave_rule)
-	var dl := _make_ink_label("대기석 클릭 → 넓은 커팅매트 자유 배치!\n배치된 영웅은 드래그로 전열·후열·측면 이동!", COL_INK_MUTED, true)
+	var dl := _make_ink_label("대기석 클릭 → 넓은 진열대 자유 배치!\n배치된 영웅은 드래그로 전열·후열·측면 이동!", COL_INK_MUTED, true)
 	deploy_box.add_child(dl)
 	btn_start_battle = Button.new(); btn_start_battle.text = "파쇄단 방어 시작!"; btn_start_battle.custom_minimum_size = Vector2(0, 42)
 	_style_btn(btn_start_battle, COL_RED, Color.WHITE)
@@ -911,7 +906,7 @@ func _build_ui() -> void:
 
 	battle_box = VBoxContainer.new(); battle_box.visible = false
 	battle_box.add_theme_constant_override("separation", 5)
-	var bl := _make_ink_label("종이 영웅들이 대형 커팅매트에서 방어 중!", COL_TEAL, true)
+	var bl := _make_ink_label("피규어들이 진열대에서 방어 중!", COL_TEAL, true)
 	battle_box.add_child(bl)
 
 	dps_panel = PanelContainer.new()
@@ -932,7 +927,7 @@ func _build_ui() -> void:
 	bench_grid.add_theme_constant_override("v_separation", 4)
 	sv.add_child(bench_grid)
 
-	sv.add_child(_make_ink_label("잡동사니 (클릭→덧대기)", COL_INK))
+	sv.add_child(_make_ink_label("잡동사니 (클릭→부품 장착)", COL_INK))
 	junk_grid = GridContainer.new(); junk_grid.columns = 3
 	junk_grid.add_theme_constant_override("h_separation", 4)
 	sv.add_child(junk_grid)
@@ -980,7 +975,7 @@ func _build_ui() -> void:
 	iv.add_child(insp_stats); iv.add_child(insp_opts); iv.add_child(insp_imprint); iv.add_child(insp_items); iv.add_child(insp_branch)
 	var arow := HBoxContainer.new()
 	arow.add_theme_constant_override("separation", 5)
-	btn_absorb_one = Button.new(); btn_absorb_one.text = "덧접기"
+	btn_absorb_one = Button.new(); btn_absorb_one.text = "파츠 합체"
 	btn_absorb_one.size_flags_horizontal = Control.SIZE_EXPAND_FILL; btn_absorb_one.custom_minimum_size = Vector2(0, 38)
 	_style_btn(btn_absorb_one, Color("#f7dfba"))
 	btn_absorb_one.pressed.connect(func(): absorb_mode_toggled.emit())
@@ -1125,11 +1120,6 @@ func _build_ui() -> void:
 
 	hub_overlay = WorkshopHubModal.new()
 	hub_overlay.setup(self)
-	hub_overlay.rune_upgrade_pressed.connect(func(rid: String): hub_rune_upgrade.emit(rid))
-	hub_overlay.gacha_pull_pressed.connect(func(): hub_gacha_pull.emit())
-	hub_overlay.essence_fuse_pressed.connect(func(): hub_essence_fuse.emit())
-	hub_overlay.quest_claim_pressed.connect(func(qid: String): hub_quest_claim.emit(qid))
-	hub_overlay.glory_buy_pressed.connect(func(oid: String): hub_glory_buy.emit(oid))
 	add_child(hub_overlay)
 
 	# 11. Post-Stage 3-Star + 4-Track Outcome Modal
@@ -1159,7 +1149,7 @@ func _build_ui() -> void:
 
 	var obtn_row := HBoxContainer.new()
 	obtn_row.add_theme_constant_override("separation", 8)
-	var ob_hub := Button.new(); ob_hub.text = "공방 성장 (룬/퀘스트)"
+	var ob_hub := Button.new(); ob_hub.text = "영웅 유대"
 	ob_hub.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ob_hub.custom_minimum_size = Vector2(0, 42)
 	_style_btn(ob_hub, COL_GOLD, COL_INK)
 	ob_hub.pressed.connect(func(): hub_opened.emit())
@@ -1180,7 +1170,6 @@ func _build_ui() -> void:
 	btn_er.pressed.connect(func(): restart_pressed.emit())
 	ev.add_child(end_title_lbl); ev.add_child(end_desc_lbl); ev.add_child(btn_er)
 
-	# 9. Blueprint Evolution Modal (전개도 2택1)
 	evo_overlay = ColorRect.new()
 	evo_overlay.color = Color(0.08, 0.06, 0.05, 0.76)
 	evo_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1240,7 +1229,7 @@ func show_evolution(unit_name: String, target_star: int, choices: Array[Dictiona
 	evo_overlay.visible = true
 	if evo_overlay.get_child_count() > 0:
 		animate_paper_open(evo_overlay.get_child(0) as Control)
-	evo_title_lbl.text = "[전개도] %s → %d성 선택!" % [unit_name, target_star]
+	evo_title_lbl.text = "[진화] %s → %d성 선택!" % [unit_name, target_star]
 	for c in evo_choices_box.get_children():
 		c.queue_free()
 	for ch: Dictionary in choices:
@@ -1373,9 +1362,9 @@ func refresh(state: Dictionary) -> void:
 	if lbl_wave_rule != null:
 		lbl_wave_rule.text = str(wdef.get("rule", "파쇄단 진입"))
 	var pnames := {
-		"claw": "공방 뽑기", "emergency_claw": "긴급 뽑기!",
+		"claw": "캡슐 뽑기", "emergency_claw": "긴급 뽑기!",
 		"deploy": "전술 배치", "battle": "전투 방어",
-		"shop": "밤의 공방", "core_select": "코어 선택", "outcome": "스테이지 결산"
+		"shop": "심야 자판기", "core_select": "코어 선택", "outcome": "스테이지 결산"
 	}
 	lbl_phase.text = pnames.get(state["phase"], state["phase"])
 	var hp := int(state["shop_hp"])
@@ -1384,7 +1373,7 @@ func refresh(state: Dictionary) -> void:
 	var meta_obj: MetaState = state.get("meta") as MetaState
 	if meta_obj != null:
 		_last_meta = meta_obj
-		lbl_meta.text = "장인 Lv.%d | 가루 %d | 별 %d | 사탕 %d" % [meta_obj.player_lv, meta_obj.paper_dust, meta_obj.star_gems, meta_obj.sugar_stars]
+		lbl_meta.text = "장인 Lv.%d | 나사 %d" % [meta_obj.player_lv, meta_obj.paper_dust]
 	lbl_claw.text = "집게 Lv.%d" % int(state["claw_lv"])
 	if bool(state.get("overtime", false)):
 		lbl_grabs.text = "오버타임 인양 중!"
@@ -1452,7 +1441,7 @@ func refresh(state: Dictionary) -> void:
 				if abs_on_b and insp_uid_b != -1 and uid != insp_uid_b and not is_lck:
 					var same_f := str(u.get("family", "")) == insp_fam_b
 					var fv := UnitOps.calc_base_fold_value(insp_u_b, u)
-					var tag_txt := ("동종+%d겹" % fv) if same_f else ("+%d겹" % fv)
+					var tag_txt := ("동종+%d파츠" % fv) if same_f else ("+%d파츠" % fv)
 					b.text = "%s %s\n%s" % ["★".repeat(int(u["star"])), tag_txt, u["name"]]
 					if same_f:
 						card_bg = Color("#ffe39e")
@@ -1598,7 +1587,7 @@ func refresh(state: Dictionary) -> void:
 			for c in bottom_bench_row.get_children():
 				c.queue_free()
 			if bench.is_empty():
-				bottom_bench_row.add_child(_make_ink_label("대기석 비어있음 (뽑기로 영입 · 드래그로 덧접기!)", COL_INK_MUTED))
+				bottom_bench_row.add_child(_make_ink_label("대기석 비어있음 (뽑기로 영입 · 드래그로 파츠 합체!)", COL_INK_MUTED))
 			else:
 				var b_cnt := mini(6, bench.size())
 				var qb_w := 102 if b_cnt <= 4 else (88 if b_cnt == 5 else 78)
@@ -1654,7 +1643,7 @@ func refresh(state: Dictionary) -> void:
 		var cdr_p := int(round(float(iu.get("cdr", 0.0)) * 100.0))
 		var sh_v := int(iu.get("start_shield", 0))
 		var sf_mod := int(iu.get("same_folds", 0)) % 3
-		insp_stats.text = "HP %d | DPS %d | 공속 %.2f | 방어 %d | 실드 %d\n치명 %d%%(%d%%) | 흡혈 %d%% | 쿨감 %d%% | 덧접기 %d/%d겹 (공명 %d/3)" % [int(iu["max_hp"]), int(iu["dps"]), aspd_v, arm_v, sh_v, crit_p, crit_d, ls_p, cdr_p, int(iu.get("xp", 0)), int(iu.get("xp_next", 10)), sf_mod]
+		insp_stats.text = "HP %d | DPS %d | 공속 %.2f | 방어 %d | 실드 %d\n치명 %d%%(%d%%) | 흡혈 %d%% | 쿨감 %d%% | 파츠 합체 %d/%d파츠 (공명 %d/3)" % [int(iu["max_hp"]), int(iu["dps"]), aspd_v, arm_v, sh_v, crit_p, crit_d, ls_p, cdr_p, int(iu.get("xp", 0)), int(iu.get("xp_next", 10)), sf_mod]
 		var opt_strs: Array[String] = []
 		for rs: Dictionary in iu.get("random_stats", []):
 			opt_strs.append("• " + str(rs["text"]))
@@ -1663,14 +1652,14 @@ func refresh(state: Dictionary) -> void:
 		for im: Dictionary in iu.get("imprints", []):
 			var lv := int(im.get("lv", 1))
 			imp_strs.append("[%s Lv.%d]" % [str(im["name"]), lv])
-		insp_imprint.text = "실링(%d): %s" % [imp_strs.size(), (" ".join(imp_strs) if not imp_strs.is_empty() else "없음")]
+		insp_imprint.text = "데칼(%d): %s" % [imp_strs.size(), (" ".join(imp_strs) if not imp_strs.is_empty() else "없음")]
 		var eq_names: Array[String] = []
 		for iid: String in iu.get("items", []):
 			eq_names.append(str(GameData.get_item(iid)["name"]))
 		insp_items.text = "장비(%d/3): %s" % [eq_names.size(), (", ".join(eq_names) if not eq_names.is_empty() else "없음")]
 		insp_branch.text = GameData.get_branch_preview(str(iu["id"]))
 		var abs_on := bool(state.get("absorb_mode", false))
-		btn_absorb_one.text = "대기석 클릭(취소)" if abs_on else "덧접기"
+		btn_absorb_one.text = "대기석 클릭(취소)" if abs_on else "파츠 합체"
 		_style_btn(btn_absorb_one, Color("#f4c2c2") if abs_on else Color("#f7dfba"))
 		var can_abs := (ph == "deploy" or ph == "claw")
 		btn_absorb_one.disabled = not can_abs
@@ -1720,8 +1709,8 @@ func show_end(won: bool, wave: int) -> void:
 	end_overlay.visible = true
 	if end_overlay.get_child_count() > 0:
 		animate_paper_open(end_overlay.get_child(0) as Control)
-	end_title_lbl.text = "★ 오리가미 공방을 지켜냈습니다! ★" if won else "파쇄단이 공방을 돌파했습니다..."
-	end_desc_lbl.text = "3D 물리 집게 & 페이퍼크래프트 영웅들과 파쇄단을 막아냈습니다!" if won else ("웨이브 %d에서 패배했습니다." % wave)
+	end_title_lbl.text = "★ 오락실을 지켜냈습니다! ★" if won else "고장난 태엽단이 오락실을 돌파했습니다..."
+	end_desc_lbl.text = "집게와 피규어 군단으로 고장난 태엽단을 막아냈습니다!" if won else ("웨이브 %d에서 패배했습니다." % wave)
 
 var _dps_sb_bg: StyleBoxFlat = null
 var _dps_sb_fg: Array[StyleBoxFlat] = []
@@ -1768,10 +1757,9 @@ func show_stage_outcome(out: Dictionary) -> void:
 	outcome_title_lbl.text = "[%s] %s 클리어!" % [str(out.get("stage_tag", "")), str(out.get("stage_name", ""))]
 	outcome_stars_lbl.text = "★ ".repeat(stars) + "☆ ".repeat(maxi(0, 3 - stars))
 	var lines: Array[String] = [
-		"1. 장인 XP: +%d %s" % [int(out.get("xp", 0)), ("(레벨업 Lv.%d! 가루+20 · 별+5!)" % int(out.get("player_lv", 1)) if bool(out.get("leveled_up", false)) else "")],
+		"1. 장인 XP: +%d %s" % [int(out.get("xp", 0)), ("(레벨업 Lv.%d! 나사+20!)" % int(out.get("player_lv", 1)) if bool(out.get("leveled_up", false)) else "")],
 		"2. 출전 영웅 유대 XP: +%d %s" % [int(out.get("bond_xp", 0)), ("(" + ", ".join(out.get("bond_ups", [])) + ")" if not (out.get("bond_ups", []) as Array).is_empty() else "")],
-		"3. 종이 가루: +%d (룬 항아리 강화 재료)" % int(out.get("dust", 0)),
-		"4. 별 보석: +%d %s" % [int(out.get("gems", 0)), ("(최초 3성 보너스 포함!)" if bool(out.get("first_3star", false)) else "")],
+		"3. 나사: +%d" % int(out.get("dust", 0)),
 		"런 코인 획득: +%dG" % int(out.get("coins_gain", 0)),
 	]
 	var mvp_line := str(out.get("mvp_line", ""))
@@ -1791,10 +1779,10 @@ func update_chapter_label(chapter_idx: int) -> void:
 	if btn_chapter == null:
 		return
 	match chapter_idx:
-		2: btn_chapter.text = "맵:2막 제련소"
-		3: btn_chapter.text = "맵:3막 잉크운하"
+		2: btn_chapter.text = "맵:2막 창고"
+		3: btn_chapter.text = "맵:3막 태엽공장"
 		4: btn_chapter.text = "맵:4막 검수실"
-		_: btn_chapter.text = "맵:1막 공방"
+		_: btn_chapter.text = "맵:1막 오락실"
 
 func show_ribbon_banner(title: String, subtitle: String = "", accent_col: Color = Color("#fff4cc")) -> void:
 	if _ribbon_root == null:
