@@ -452,7 +452,7 @@ func _build_ui() -> void:
 	_caption_panel = PanelContainer.new()
 	_caption_panel.add_theme_stylebox_override("panel", _style_paper_slim(Color("#fff6dc"), 14, 5))
 	_caption_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_caption_panel.offset_top = 54
+	_caption_panel.offset_top = 64
 	_caption_panel.offset_left = -280
 	_caption_panel.offset_right = 280
 	_caption_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -662,7 +662,7 @@ func _build_ui() -> void:
 	_fever_box.visible = false
 	qh.add_child(_fever_box)
 
-	_fever_lbl = _make_ink_label("⚙ 피버 0%", Color("#784815"))
+	_fever_lbl = _make_ink_label("피버 0%", Color("#784815"))
 	_fever_lbl.add_theme_font_size_override("font_size", 13)
 	_fever_box.add_child(_fever_lbl)
 
@@ -739,7 +739,7 @@ func _build_ui() -> void:
 	_guide_panel.add_child(gv)
 	var gh := HBoxContainer.new()
 	gv.add_child(gh)
-	var gtitle := _make_ink_label("📖 첫 1분 공방 가이드", Color("#6b3c0a"))
+	var gtitle := _make_ink_label("[가이드] 첫 1분 공방 가이드", Color("#6b3c0a"))
 	gtitle.add_theme_font_size_override("font_size", 13)
 	gtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gh.add_child(gtitle)
@@ -796,7 +796,7 @@ func _build_ui() -> void:
 	qh.add_child(lbl_squad_prog)
 
 	btn_early_call = Button.new()
-	btn_early_call.text = "⚡ 다음 편대 +5G"
+	btn_early_call.text = "다음 편대 +5G"
 	btn_early_call.custom_minimum_size = Vector2(126, 42)
 	_style_btn(btn_early_call, Color("#d4edda"), Color("#1b4d3e"), COL_TEAL)
 	btn_early_call.pressed.connect(func(): early_call_pressed.emit())
@@ -1539,9 +1539,9 @@ func refresh(state: Dictionary) -> void:
 			if bool(state.get("fever_active", false)):
 				_fever_lbl.text = "★ 황금 피버 발동! (과전압)"
 			elif ms >= 2:
-				_fever_lbl.text = "⚡ 다음 미스 시 황금 피버! (%d%%)" % int(round(fv))
+				_fever_lbl.text = "★ 다음 미스 시 황금 피버! (%d%%)" % int(round(fv))
 			else:
-				_fever_lbl.text = "⚙ 피버 %d%%" % int(round(fv))
+				_fever_lbl.text = "피버 %d%%" % int(round(fv))
 	if bottom_quick_bar != null:
 		bottom_quick_bar.visible = (ph != "shop" and ph != "ended")
 		var f_cred := int(state.get("free_credits", 0))
@@ -1696,7 +1696,7 @@ func refresh(state: Dictionary) -> void:
 			boss_bar_prog.max_value = float(bmhp)
 			boss_bar_prog.value = float(bhp)
 		if _caption_panel != null:
-			_caption_panel.offset_top = 110 if boss_bar_panel.visible else 54
+			_caption_panel.offset_top = 114 if boss_bar_panel.visible else 64
 
 func set_drag_ghost(active: bool, text: String = "", screen_pos: Vector2 = Vector2.ZERO, is_merge: bool = false) -> void:
 	if drag_ghost_panel == null:
@@ -1872,14 +1872,14 @@ func update_guide_state(visible_on: bool, s1: bool, s2: bool, s3: bool) -> void:
 	]
 	for i in range(3):
 		var done: bool = bool(steps[i]["done"])
-		_guide_lbls[i].text = ("%s %s" % ["[✓]" if done else "[ ]", str(steps[i]["txt"])])
+		_guide_lbls[i].text = ("%s %s" % ["[OK]" if done else "[ ]", str(steps[i]["txt"])])
 		_guide_lbls[i].add_theme_color_override("font_color", Color("#1b6e42") if done else COL_INK)
 		if done and not _guide_prev_done[i]:
 			_guide_prev_done[i] = true
 			_pop_paper_tab(_guide_lbls[i])
 	if s1 and s2 and s3 and not _guide_complete_banner_shown:
 		_guide_complete_banner_shown = true
-		show_caption("✨ 공방 기본 루프 마스터! 이제 본격적으로 파쇄단을 막아보세요!")
+		show_caption("★ 공방 기본 루프 마스터! 이제 본격적으로 파쇄단을 막아보세요!")
 		get_tree().create_timer(2.4, true, false, true).timeout.connect(func():
 			if is_instance_valid(_guide_panel) and _guide_panel.visible:
 				guide_dismissed.emit())
@@ -1905,11 +1905,11 @@ func update_pusher_nudge_badge(n_cd: float, cliff_ready: int, frontline_crisis: 
 		_style_btn(btn_pusher_nudge, COL_CARD, COL_INK_MUTED)
 		_nudge_pulse_on = false
 	elif frontline_crisis and cliff_ready >= 1:
-		btn_pusher_nudge.text = "🔥 지금 밀어내기! (%d)" % cliff_ready
+		btn_pusher_nudge.text = "[위험] 지금 밀어내기! (%d)" % cliff_ready
 		_style_btn(btn_pusher_nudge, COL_RED, Color.WHITE)
 		_nudge_pulse_on = true
 	elif cliff_ready >= 3:
-		btn_pusher_nudge.text = "⚡ 지금 강타! (%d개)" % cliff_ready
+		btn_pusher_nudge.text = "[강타] 지금 강타! (%d개)" % cliff_ready
 		_style_btn(btn_pusher_nudge, COL_RED, Color.WHITE)
 		_nudge_pulse_on = true
 	elif cliff_ready >= 1:

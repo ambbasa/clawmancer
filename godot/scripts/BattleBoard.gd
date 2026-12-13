@@ -192,8 +192,9 @@ func _build_cutting_mat_arena() -> void:
 	var check_mat := StandardMaterial3D.new()
 	var chk_png := load("res://assets/pc_v2/stage_3d/board_checker_mint_cream.png") as Texture2D
 	check_mat.albedo_texture = chk_png if chk_png != null else _make_checkerboard_tex()
+	check_mat.albedo_color = Color("#cddad0")
 	check_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	check_mat.roughness = 0.72
+	check_mat.roughness = 0.82
 	check_mat.metallic = 0.0
 	check_mat.clearcoat_enabled = false
 	mat_mesh.material_override = check_mat
@@ -2119,7 +2120,7 @@ func trigger_pusher_skill(kind: String) -> String:
 	match kind:
 		"fire":
 			if live_enemies.is_empty():
-				return "🔥 화염 구슬 발사! (대상 없음)"
+				return "[화염] 화염 구슬 발사! (대상 없음)"
 			var target: Dictionary = live_enemies[0]
 			var cx: float = float(target.get("x", 5.5))
 			var cz: float = float(target.get("z", 0.0))
@@ -2134,12 +2135,12 @@ func trigger_pusher_skill(kind: String) -> String:
 						e["x"] = minf(9.6, float(e.get("x", cx)) + 1.15)
 					hits += 1
 					if vfx_pool != null:
-						vfx_pool.spawn_damage_popup(Vector3(float(e.get("x", cx)), 1.05, float(e.get("z", cz))), "-%d 🔥밀쳐냄!" % int(round(dmg)), Color("#ff6b2b"), true)
+						vfx_pool.spawn_damage_popup(Vector3(float(e.get("x", cx)), 1.05, float(e.get("z", cz))), "-%d [밀침]" % int(round(dmg)), Color("#ff6b2b"), true)
 			_spawn_elemental_impact(Vector3(cx, 0.25, cz), "fire", [])
-			return "🔥 화염 역전 폭격! 적 %d체 넉백!" % hits
+			return "[화염] 화염 역전 폭격! 적 %d체 넉백!" % hits
 		"lightning":
 			if live_enemies.is_empty():
-				return "⚡ 번개 구슬 발사! (대상 없음)"
+				return "[번개] 번개 구슬 발사! (대상 없음)"
 			live_enemies.shuffle()
 			var count := mini(5, live_enemies.size())
 			var dmg := 34.0 + float(current_wave) * 11.0
@@ -2152,13 +2153,13 @@ func trigger_pusher_skill(kind: String) -> String:
 				var ep := Vector3(float(e.get("x", 5.0)), 0.72, float(e.get("z", 0.0)))
 				bolt_targets.append(ep)
 				if vfx_pool != null:
-					vfx_pool.spawn_damage_popup(ep + Vector3(0.0, 0.45, 0.0), "-%d ⚡기절" % int(round(dmg)), Color("#7ec4ff"), true)
+					vfx_pool.spawn_damage_popup(ep + Vector3(0.0, 0.45, 0.0), "-%d [기절]" % int(round(dmg)), Color("#7ec4ff"), true)
 			var origin_p: Vector3 = bolt_targets[0] + Vector3(-0.4, 2.8, 0.0)
 			_spawn_elemental_impact(bolt_targets[0], "lightning", bolt_targets)
 			_spawn_lightning_bolt_tree(origin_p, bolt_targets[0], Color("#2e5bff"), 1.0)
 			for j in range(1, bolt_targets.size()):
 				_spawn_lightning_bolt_tree(bolt_targets[j - 1], bolt_targets[j], Color("#4585ff"), 0.85)
-			return "⚡ 연쇄 감전! 적 %d체 1.1초 기절!" % count
+			return "[번개] 연쇄 감전! 적 %d체 1.1초 기절!" % count
 		"frost":
 			var dmg := 18.0 + float(current_wave) * 6.0
 			var avg_x := 5.8
@@ -2172,14 +2173,14 @@ func trigger_pusher_skill(kind: String) -> String:
 					avg_x += float(e.get("x", 5.8))
 					avg_z += float(e.get("z", 0.0))
 					if vfx_pool != null:
-						vfx_pool.spawn_damage_popup(Vector3(float(e.get("x", 5.8)), 1.0, float(e.get("z", 0.0))), "❄️둔화", Color("#8beeff"), false)
+						vfx_pool.spawn_damage_popup(Vector3(float(e.get("x", 5.8)), 1.0, float(e.get("z", 0.0))), "[빙결] 둔화", Color("#8beeff"), false)
 				avg_x /= float(live_enemies.size())
 				avg_z /= float(live_enemies.size())
 			for u in board_units:
 				if int(u.get("hp", 0)) > 0:
 					u["shield"] = int(u.get("shield", 0)) + 45
 			_spawn_elemental_impact(Vector3(avg_x, 0.25, avg_z), "frost", [])
-			return "❄️ 빙결 방벽! 적 둔화 + 아군 실드 +45!"
+			return "[빙결] 빙결 방벽! 적 둔화 + 아군 실드 +45!"
 		"heal":
 			var healed := 0
 			var center_p := Vector3(2.4, 0.4, 0.0)
@@ -2196,9 +2197,9 @@ func trigger_pusher_skill(kind: String) -> String:
 					if vfx_pool != null:
 						vfx_pool.spawn_paper_vfx("vfx_aura", up + Vector3(0.0, 0.12, 0.06), 1.15, 0.45, 1.25, 0.42, 1.6, 0.35, Color("#6ef5a4"), true)
 						vfx_pool.spawn_particle_burst(up + Vector3(0.0, 0.2, 0.0), 8, Color("#3ce882"), Color("#fff7c2"), 0.8, 1.8, 1.8, 3.2, 0.52)
-						vfx_pool.spawn_damage_popup(up + Vector3(0.0, 0.55, 0.0), "+%d 💚가속" % int(round(gain)), Color("#58f093"), false)
+						vfx_pool.spawn_damage_popup(up + Vector3(0.0, 0.55, 0.0), "+%d [치유]" % int(round(gain)), Color("#58f093"), false)
 			_spawn_elemental_impact(center_p, "heal", [])
-			return "💚 성광 역전! 아군 %d체 회복·가속·봉인해제!" % healed
+			return "[치유] 성광 역전! 아군 %d체 회복·가속·봉인해제!" % healed
 	return ""
 
 

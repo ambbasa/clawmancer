@@ -174,15 +174,15 @@ func _setup_world() -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_sky_contribution = 0.45
-	e.ambient_light_color = Color("#fffaf0")
-	e.ambient_light_energy = 0.15
+	e.ambient_light_color = Color("#fff3df")
+	e.ambient_light_energy = 0.34
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.92
+	e.tonemap_exposure = 0.85
 	e.adjustment_enabled = true
-	e.adjustment_brightness = 0.98
-	e.adjustment_contrast = 1.12
-	e.adjustment_saturation = 1.18
+	e.adjustment_brightness = 0.97
+	e.adjustment_contrast = 1.04
+	e.adjustment_saturation = 1.03
 	e.glow_enabled = false
 	e.glow_intensity = 0.24
 	e.glow_bloom = 0.12
@@ -211,11 +211,19 @@ func _setup_world() -> void:
 
 	var fill_light := DirectionalLight3D.new()
 	fill_light.light_color = Color("#cfe3ff")
-	fill_light.light_energy = 0.16
+	fill_light.light_energy = 0.28
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
 	fill_light.look_at_from_position(Vector3(-4.0, 9.0, 10.5), Vector3(3.2, 0.0, 0.0))
+
+	var shelf_fill := OmniLight3D.new()
+	shelf_fill.light_color = Color("#ffe7c2")
+	shelf_fill.light_energy = 0.65
+	shelf_fill.omni_range = 15.0
+	shelf_fill.shadow_enabled = false
+	shelf_fill.position = Vector3(3.8, 3.8, -4.3)
+	sub_vp.add_child(shelf_fill)
 
 	var rim_light := DirectionalLight3D.new()
 	rim_light.light_color = Color("#ffe4ad")
@@ -599,7 +607,7 @@ func _cycle_chapter_theme() -> void:
 	if hud != null:
 		hud.update_chapter_label(current_chapter)
 		var names := ["", "1막: 하늘 종이 공방", "2막: 파쇄단 물류장 & 제련소", "3막: 잉크 운하 & 고서 인쇄소", "4막: 문구 제국 중앙 검수실"]
-		hud.show_caption("🗺️ 맵 테마 전환 — %s" % names[current_chapter])
+		hud.show_caption("[맵] 맵 테마 전환 — %s" % names[current_chapter])
 	_apply_wave_mood(wave)
 	if audio != null:
 		audio.sfx_pop()
@@ -766,7 +774,7 @@ func _on_grab_finished(collected_any: bool) -> void:
 			_trigger_hit_stop(0.075, 0.06)
 			if battle_board != null and battle_board.has_method("spawn_overcharge_burst"):
 				battle_board.spawn_overcharge_burst(Vector3(BIN_CX, CLAW_BASE_Y + 1.8, CLAW_CZ), Color("#ffe066"))
-			hud.show_ribbon_banner("⚡ 솔레노이드 과전압!", "3연속 미스 보정 — 황금 피버 즉시 발동!", Color("#ffe875"))
+			hud.show_ribbon_banner("★ 솔레노이드 과전압!", "3연속 미스 보정 — 황금 피버 즉시 발동!", Color("#ffe875"))
 		else:
 			if miss_streak == 2:
 				_add_claw_fever(18.0)
@@ -781,7 +789,7 @@ func _on_grab_finished(collected_any: bool) -> void:
 		cam_zoom_punch = maxf(cam_zoom_punch, 0.35)
 		if battle_board != null and battle_board.has_method("spawn_overcharge_burst"):
 			battle_board.spawn_overcharge_burst(Vector3(BIN_CX, CLAW_BASE_Y + 1.8, CLAW_CZ), Color("#6ef5a4"))
-		hud.show_ribbon_banner("🛟 공방 긴급 지원!", "초반 영입 보정 — 무료 크레딧 +1 & 황금 피버!", Color("#90ffba"))
+		hud.show_ribbon_banner("[지원] 공방 긴급 지원!", "초반 영입 보정 — 무료 크레딧 +1 & 황금 피버!", Color("#90ffba"))
 	if overtime_active or aim_timer <= 0.0 or (free_credits <= 0 and coins < _extra_credit_cost()):
 		_finish_claw_phase()
 	_refresh_hud()
@@ -1154,7 +1162,7 @@ func _on_shop_buy(idx: int) -> void:
 			if pusher_rig != null:
 				pusher_rig.set_pusher_level(pusher_lv)
 			audio.sfx_merge()
-			hud.show_caption("⚙ 푸셔 확장 개조 Lv.%d! 미는 폭 %d%%로 확대!" % [pusher_lv, pusher_rig.get_pusher_width_ratio()])
+			hud.show_caption("[개조] 푸셔 확장 개조 Lv.%d! 미는 폭 %d%%로 확대!" % [pusher_lv, pusher_rig.get_pusher_width_ratio()])
 		"mod": mods.append(o["id"]); audio.sfx_coin()
 		"relic": relics.append(o["id"]); audio.sfx_coin()
 		"item": item_bag.append(o["id"]); audio.sfx_coin()
@@ -1356,7 +1364,7 @@ func _on_unit_sell(uid: int) -> void:
 		absorb_mode = false
 		audio.sfx_coin()
 		battle_board.rebuild_unit_meshes()
-		hud.show_caption("💰 %s 매각! +%dG 획득 (장비는 가방으로 반환)" % [str(u["name"]), val])
+		hud.show_caption("[골드] %s 매각! +%dG 획득 (장비는 가방으로 반환)" % [str(u["name"]), val])
 		_refresh_hud()
 
 func _on_auto_deploy_pressed() -> void:
@@ -1396,7 +1404,7 @@ func _on_auto_deploy_pressed() -> void:
 		inspected_uid = -1
 		audio.sfx_pop()
 		battle_board.rebuild_unit_meshes()
-		hud.show_caption("⚡ 자동 배치 완료! %d기 전열/후열 포진" % deployed)
+		hud.show_caption("[배치] 자동 배치 완료! %d기 전열/후열 포진" % deployed)
 		_refresh_hud()
 
 func _on_absorb_all_pressed(target_uid: int) -> void:
@@ -1506,7 +1514,7 @@ func _cycle_cam_mode() -> void:
 		"front":
 			cam_mode = "free"
 			hud.btn_cam.text = "시점:자유"
-			hud.show_caption("📷 자유 카메라 — 우클릭:회전 · 중클릭/빈바닥:이동 · 휠:줌 · R:초기화")
+			hud.show_caption("[시점] 자유 카메라 — 우클릭:회전 · 중클릭/빈바닥:이동 · 휠:줌 · R:초기화")
 		"free":
 			cam_mode = "auto"
 			hud.btn_cam.text = "시점:집중"
@@ -1642,7 +1650,7 @@ func _on_pusher_nudge_btn() -> void:
 	pusher_nudge_cd = 10.0
 	_add_trauma(0.18)
 	audio.sfx_ceiling_thud(0.85)
-	hud.show_caption("⚡ 푸셔 강타! 앞줄 스킬 구슬·상자를 강하게 밀어냅니다!")
+	hud.show_caption("[강타] 푸셔 강타! 앞줄 스킬 구슬·상자를 강하게 밀어냅니다!")
 	_refresh_hud()
 
 func _on_drop_claw_btn() -> void:
@@ -1727,7 +1735,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_R:
 			cam_focus_zone = "auto"
 			_reset_quarter_camera()
-			hud.show_caption("📷 정면 팝업북 시점으로 초기화")
+			hud.show_caption("[시점] 정면 팝업북 시점으로 초기화")
 			return
 		if event.keycode == KEY_1:
 			_set_cam_focus_zone("all"); return
@@ -1898,7 +1906,7 @@ func _handle_active_drag_motion(screen_pos: Vector2) -> void:
 				if not mtgt.is_empty():
 					battle_board.set_merge_preview(true, Vector2(float(mtgt["x"]), float(mtgt["z"])))
 					battle_board.set_drop_preview(false)
-					hud.set_drag_ghost(true, "✨ " + b_label + " → 덧접기!", screen_pos, true)
+					hud.set_drag_ghost(true, "★ " + b_label + " → 덧접기!", screen_pos, true)
 				elif can_arrange:
 					battle_board.set_merge_preview(false)
 					battle_board.set_drop_preview(true, p)
@@ -2021,14 +2029,14 @@ func _try_tap_pusher(screen_pos: Vector2) -> bool:
 	if pusher_free_tokens > 0:
 		pusher_free_tokens -= 1
 		pusher_rig.drop_pusher_token(float(phit["local_x"]), 1)
-		hud.show_caption("🪙 무료 푸셔 추 투하! (남은 무료 %d개)" % pusher_free_tokens)
+		hud.show_caption("[코인] 무료 푸셔 추 투하! (남은 무료 %d개)" % pusher_free_tokens)
 		return true
 	if coins >= 5:
 		coins -= 5
 		pusher_rig.drop_pusher_token(float(phit["local_x"]), 1)
 		hud.refresh_fast(coins, shop_hp)
 		return true
-	hud.show_caption("🪙 푸셔 투하에는 5G가 필요합니다!")
+	hud.show_caption("[코인] 푸셔 투하에는 5G가 필요합니다!")
 	return true
 
 func _on_claw_pusher_feed_dropped(_spec: Dictionary) -> void:
@@ -2036,7 +2044,7 @@ func _on_claw_pusher_feed_dropped(_spec: Dictionary) -> void:
 		pusher_rig.feed_from_left_chute()
 	audio.sfx_coin()
 	_add_trauma(0.10)
-	hud.show_caption("🪙 출구 낙하 → 푸셔 머신으로 직행 투입!")
+	hud.show_caption("[코인] 출구 낙하 → 푸셔 머신으로 직행 투입!")
 
 func _on_perfect_clamp_scored(_wpos: Vector3) -> void:
 	audio.sfx_merge()
@@ -2067,9 +2075,9 @@ func _on_target_prize_changed(spec: Dictionary, world_pos: Vector3) -> void:
 		txt = "⚠ 검수 태그 (피하세요!)"
 	elif kind == "junk":
 		var jn: String = str(GameData.JUNK_TYPES.get(str(spec.get("junk_id", "")), {}).get("name", "보강 부품"))
-		txt = "🔧 %s · 강화 부품" % jn
+		txt = "[부품] %s · 강화 부품" % jn
 	elif kind == "capsule":
-		txt = "🔮 가챠 캡슐 · 랜덤 영웅"
+		txt = "[캡슐] 가챠 캡슐 · 랜덤 영웅"
 	elif kind == "unit":
 		var uid: String = str(spec.get("unit_id", "warrior"))
 		var uname := uid
@@ -2081,7 +2089,7 @@ func _on_target_prize_changed(spec: Dictionary, world_pos: Vector3) -> void:
 		if rar == "epic" or bool(spec.get("gold_special", false)):
 			txt = "★ 금박 %s · 코인 +4" % uname
 		else:
-			txt = "⚔ %s ★1 · 코인 +2" % uname
+			txt = "[영웅] %s ★1 · 코인 +2" % uname
 	var spos := Vector2(-1, -1)
 	if camera != null and not camera.is_position_behind(world_pos):
 		spos = camera.unproject_position(world_pos + Vector3(0.45, 0.25, 0.0))
@@ -2170,7 +2178,7 @@ func _on_pusher_item_dropped(kind: String, _world_pos: Vector3) -> void:
 		_add_trauma(0.42)
 		cam_zoom_punch = maxf(cam_zoom_punch, 0.34)
 		_trigger_hit_stop(0.055, 0.08)
-		hud.show_caption("👑 푸셔 잭팟! 황금 장비 [%s] 획득!" % String(it["name"]))
+		hud.show_caption("★ 푸셔 잭팟! 황금 장비 [%s] 획득!" % String(it["name"]))
 		_refresh_hud()
 		return
 	if phase == "battle":
@@ -2196,12 +2204,12 @@ func _on_pusher_item_dropped(kind: String, _world_pos: Vector3) -> void:
 		if pusher_skill_queue.size() < 3:
 			pusher_skill_queue.append(kind)
 			audio.sfx_coin()
-			hud.show_caption("✨ 전투 스킬 충전 (%d/3)! 전투 시작 시 자동 발동!" % pusher_skill_queue.size())
+			hud.show_caption("★ 전투 스킬 충전 (%d/3)! 전투 시작 시 자동 발동!" % pusher_skill_queue.size())
 		else:
 			coins += 4
 			audio.sfx_coin()
 			hud.refresh_fast(coins, shop_hp)
-			hud.show_caption("✨ 스킬 슬롯 가득 참 → +4G 환전!")
+			hud.show_caption("★ 스킬 슬롯 가득 참 → +4G 환전!")
 
 func _raycast_cutting_mat(screen_pos: Vector2) -> Dictionary:
 	var from := camera.project_ray_origin(screen_pos)
@@ -2478,20 +2486,20 @@ func _process(delta: float) -> void:
 			cam_yaw = lerpf(cam_yaw, 0.08, clampf(8.5 * delta, 0.0, 1.0))
 			cam_pitch = lerpf(cam_pitch, 0.62, clampf(8.5 * delta, 0.0, 1.0))
 		elif cam_focus_zone == "battle":
-			want_x = 5.15 + battle_pan.x * 0.5; want_y = 0.72; want_z = 0.0 + battle_pan.y * 0.5
-			want_dist = clampf(16.5 + battle_zoom_offset, 6.5, 30.0)
-			cam_yaw = lerpf(cam_yaw, 0.0, clampf(8.0 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.74, clampf(8.0 * delta, 0.0, 1.0))
+			want_x = 4.55 + battle_pan.x * 0.5; want_y = 0.82; want_z = -0.05 + battle_pan.y * 0.5
+			want_dist = clampf(16.8 + battle_zoom_offset, 6.5, 30.0)
+			cam_yaw = lerpf(cam_yaw, -0.24, clampf(8.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.54, clampf(8.0 * delta, 0.0, 1.0))
 		elif cam_mode == "quarter":
 			if in_claw and cam_side_view:
 				want_x = BIN_CX; want_y = CLAW_BASE_Y + 1.38; want_z = CLAW_CZ; want_dist = 9.8
 				cam_yaw = lerpf(cam_yaw, -PI * 0.5, clampf(14.0 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.25, clampf(12.0 * delta, 0.0, 1.0))
 			else:
-				want_x = 4.65 + battle_pan.x * 0.5; want_y = 0.50; want_z = -0.55 + battle_pan.y * 0.5
-				want_dist = clampf(22.8 + battle_zoom_offset, 7.0, 38.0)
-				cam_yaw = lerpf(cam_yaw, 0.24, clampf(7.0 * delta, 0.0, 1.0))
-				cam_pitch = lerpf(cam_pitch, 0.70, clampf(7.0 * delta, 0.0, 1.0))
+				want_x = 3.20 + battle_pan.x * 0.5; want_y = 0.95; want_z = -0.15 + battle_pan.y * 0.5
+				want_dist = clampf(19.5 + battle_zoom_offset, 7.0, 38.0)
+				cam_yaw = lerpf(cam_yaw, -0.38, clampf(7.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.46, clampf(7.0 * delta, 0.0, 1.0))
 		elif cam_mode == "front":
 			if in_claw and cam_side_view:
 				want_x = BIN_CX + 0.55; want_y = CLAW_BASE_Y + 1.15; want_z = -0.30; want_dist = 10.6
@@ -2506,10 +2514,10 @@ func _process(delta: float) -> void:
 				cam_yaw = lerpf(cam_yaw, 0.14, clampf(7.5 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.54, clampf(7.5 * delta, 0.0, 1.0))
 			else:
-				want_x = 3.92 + battle_pan.x * 0.5; want_y = 0.92; want_z = 0.04 + battle_pan.y * 0.5
-				want_dist = clampf(15.2 + battle_zoom_offset, 6.5, 34.0)
-				cam_yaw = lerpf(cam_yaw, -0.24, clampf(7.0 * delta, -0.24, 1.0))
-				cam_pitch = lerpf(cam_pitch, 0.54, clampf(7.0 * delta, 0.0, 1.0))
+				want_x = 3.35 + battle_pan.x * 0.5; want_y = 0.95; want_z = -0.10 + battle_pan.y * 0.5
+				want_dist = clampf(18.6 + battle_zoom_offset, 6.5, 34.0)
+				cam_yaw = lerpf(cam_yaw, -0.34, clampf(7.0 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.48, clampf(7.0 * delta, 0.0, 1.0))
 		elif in_claw:
 			want_x = BIN_CX; want_y = CLAW_BASE_Y + 1.42; want_z = CLAW_CZ; want_dist = 9.6
 			var target_yaw := -PI * 0.5 if cam_side_view else 0.28
@@ -2517,10 +2525,10 @@ func _process(delta: float) -> void:
 			cam_yaw = lerpf(cam_yaw, target_yaw, clampf(14.0 * delta, 0.0, 1.0))
 			cam_pitch = lerpf(cam_pitch, target_pitch, clampf(12.0 * delta, 0.0, 1.0))
 		else:
-			want_x = 5.25 + battle_pan.x; want_y = 0.55; want_z = battle_pan.y
-			want_dist = clampf(15.8 + battle_zoom_offset, 7.0, 36.0)
-			cam_yaw = lerpf(cam_yaw, -0.20, clampf(6.0 * delta, -0.20, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.56, clampf(6.0 * delta, 0.0, 1.0))
+			want_x = 3.35 + battle_pan.x; want_y = 0.95; want_z = -0.10 + battle_pan.y
+			want_dist = clampf(18.6 + battle_zoom_offset, 7.0, 36.0)
+			cam_yaw = lerpf(cam_yaw, -0.34, clampf(6.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.48, clampf(6.0 * delta, 0.0, 1.0))
 
 		cam_target_x = lerpf(cam_target_x, want_x, clampf(7.5 * delta, 0.0, 1.0))
 		cam_target_y = lerpf(cam_target_y, want_y, clampf(7.5 * delta, 0.0, 1.0))
@@ -2537,7 +2545,7 @@ func _process(delta: float) -> void:
 			_pusher_chain_count = 0
 	if _claw_focus_spot != null and _key_light != null:
 		var want_spot := 0.24 if in_claw else 0.0
-		var want_key := 0.64 if in_claw else 0.76
+		var want_key := 0.74 if in_claw else 0.82
 		_claw_focus_spot.light_energy = lerpf(_claw_focus_spot.light_energy, want_spot, clampf(6.0 * real_dt, 0.0, 1.0))
 		_key_light.light_energy = lerpf(_key_light.light_energy, want_key, clampf(6.0 * real_dt, 0.0, 1.0))
 	var shake_off := Vector3.ZERO
@@ -2615,7 +2623,7 @@ func _set_cam_focus_zone(zone: String) -> void:
 	if audio != null:
 		audio.sfx_joystick_click()
 	var zlabels := {"all": "전체 공방", "claw": "뽑기 기계", "pusher": "코인 푸셔", "battle": "전투 보드"}
-	hud.show_caption("📷 시점 전환: %s" % str(zlabels.get(zone, zone)))
+	hud.show_caption("[시점] 시점 전환: %s" % str(zlabels.get(zone, zone)))
 	_refresh_hud()
 
 func _on_guide_dismissed() -> void:

@@ -104,26 +104,26 @@ func _build_hobby_desk_diorama() -> void:
 	var oak_rgh := load("res://assets/pc_v2/stage_3d/desk_oak_rough.png") as Texture2D
 	if oak_alb != null:
 		m_oak_desk.albedo_texture = oak_alb
-		m_oak_desk.albedo_color = Color("#f0d8be")
+		m_oak_desk.albedo_color = Color("#b89372")
 	else:
 		m_oak_desk.albedo_color = Color("#9a6034")
 	if oak_nrm != null:
 		m_oak_desk.normal_enabled = true
 		m_oak_desk.normal_texture = oak_nrm
-		m_oak_desk.normal_scale = 0.72
+		m_oak_desk.normal_scale = 0.52
 	if oak_rgh != null:
 		m_oak_desk.roughness_texture = oak_rgh
-		m_oak_desk.roughness = 0.88
+		m_oak_desk.roughness = 0.62
 	else:
-		m_oak_desk.roughness = 0.36
-	m_oak_desk.metallic = 0.04
+		m_oak_desk.roughness = 0.62
+	m_oak_desk.metallic = 0.02
 	m_oak_desk.clearcoat_enabled = true
-	m_oak_desk.clearcoat = 0.42
-	m_oak_desk.clearcoat_roughness = 0.22
-	m_oak_desk.uv1_scale = Vector3(4.5, 2.8, 1.0)
+	m_oak_desk.clearcoat = 0.16
+	m_oak_desk.clearcoat_roughness = 0.32
+	m_oak_desk.uv1_scale = Vector3(2.8, 1.8, 1.0)
 	m_oak_desk.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	var m_walnut_shelf := _make_oak_wood_mat(Color("#6b4122"), Color("#3e2210"), 0.44, 4, 0.28)
-	var m_shelf_back := _make_pbr_mat(Color("#23140b"), 0.86, 0.0)
+	var m_walnut_shelf := _make_oak_wood_mat(Color("#7d502e"), Color("#4d2d16"), 0.48, 4, 0.22)
+	var m_shelf_back := _make_pbr_mat(Color("#422918"), 0.88, 0.0)
 	var m_glass := _make_pbr_mat(Color(0.92, 0.97, 1.0, 1.0), 0.06, 0.05, 1.0, 0.24)
 	var m_cream_wall := _make_pbr_mat(Color("#d4bfa2"), 0.82, 0.0)
 	var m_gold := _make_pbr_mat(Color("#ffd166"), 0.18, 0.88, 0.55)

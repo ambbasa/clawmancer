@@ -324,11 +324,35 @@ const TOY_FIGURINE_UNITS: Dictionary = {
 }
 
 const TOY_2MV_HERO_UNITS: Dictionary = {
+	"warrior": {
+		"body": "hero_warrior",
+		"weapon": "weapon_sword",
+		"offhand": "weapon_shield",
+		"scale": 1.12,
+		"wp_scale": 0.48,
+		"wp_pos": Vector3(-0.25, 0.34, 0.14),
+		"wp_rot": Vector3(24.0, 0.0, -10.0),
+		"sh_scale": 0.36,
+		"sh_pos": Vector3(0.24, 0.34, 0.14),
+		"sh_rot": Vector3(4.0, 28.0, 4.0),
+	},
+	"archer": {
+		"body": "hero_archer",
+		"weapon": "weapon_bow",
+		"offhand": "weapon_quiver",
+		"scale": 1.12,
+		"wp_scale": 0.56,
+		"wp_pos": Vector3(-0.24, 0.36, 0.16),
+		"wp_rot": Vector3(8.0, -12.0, -8.0),
+		"sh_scale": 0.40,
+		"sh_pos": Vector3(0.0, 0.42, -0.22),
+		"sh_rot": Vector3(0.0, 0.0, 14.0),
+	},
 	"spearman": {
 		"body": "hero_spearman",
 		"weapon": "weapon_spear",
 		"offhand": "",
-		"scale": 0.96,
+		"scale": 1.12,
 		"wp_scale": 0.64,
 		"wp_pos": Vector3(-0.25, 0.34, 0.14),
 		"wp_rot": Vector3(12.0, 0.0, -8.0),
@@ -337,7 +361,7 @@ const TOY_2MV_HERO_UNITS: Dictionary = {
 		"body": "hero_mage",
 		"weapon": "weapon_staff",
 		"offhand": "",
-		"scale": 0.96,
+		"scale": 1.12,
 		"wp_scale": 0.56,
 		"wp_pos": Vector3(-0.25, 0.32, 0.12),
 		"wp_rot": Vector3(8.0, 0.0, -10.0),
@@ -346,7 +370,7 @@ const TOY_2MV_HERO_UNITS: Dictionary = {
 		"body": "hero_cavalry",
 		"weapon": "weapon_mace",
 		"offhand": "weapon_shield",
-		"scale": 0.98,
+		"scale": 1.15,
 		"wp_scale": 0.44,
 		"wp_pos": Vector3(-0.25, 0.34, 0.14),
 		"wp_rot": Vector3(18.0, 0.0, -12.0),
@@ -358,7 +382,7 @@ const TOY_2MV_HERO_UNITS: Dictionary = {
 		"body": "hero_duelist",
 		"weapon": "weapon_rapier",
 		"offhand": "",
-		"scale": 0.96,
+		"scale": 1.12,
 		"wp_scale": 0.52,
 		"wp_pos": Vector3(-0.25, 0.32, 0.16),
 		"wp_rot": Vector3(42.0, 0.0, -12.0),
@@ -391,8 +415,9 @@ static func _spawn_toy_2mv_glb(asset_name: String, is_metal: bool, toy_mats: Arr
 	_configure_toy_glb_node(inst, is_metal, toy_mats)
 	return inst
 
-static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String, base_yaw: float, show_pedestal: bool = false) -> void:
-	var sc := float(cfg.get("scale", 0.96))
+static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String, base_yaw: float, show_pedestal: bool = false, star_tier: int = 1) -> void:
+	var tier_mult := 1.0 if star_tier <= 1 else (1.08 if star_tier == 2 else 1.18)
+	var sc := float(cfg.get("scale", 1.12)) * tier_mult
 	var toy_mats: Array[StandardMaterial3D] = []
 
 	var model_root := Node3D.new()
@@ -400,24 +425,31 @@ static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String,
 	model_root.rotation.y = base_yaw
 	hinge.add_child(model_root)
 
-	if show_pedestal:
+	# Concept-art thick Amiibo circular pedestal disc (heroes always show tier disc; enemies keep optional)
+	var want_disc := (family != "enemy" or show_pedestal)
+	if want_disc:
 		var ped := MeshInstance3D.new()
 		var pcm := CylinderMesh.new()
-		pcm.top_radius = 0.24; pcm.bottom_radius = 0.27; pcm.height = 0.04; pcm.radial_segments = 24
+		pcm.top_radius = 0.28; pcm.bottom_radius = 0.31; pcm.height = 0.065; pcm.radial_segments = 24
 		ped.mesh = pcm
 		var pmat := StandardMaterial3D.new()
-		pmat.albedo_color = Color("#4a3320")
-		pmat.roughness = 0.28
+		pmat.albedo_color = Color("#e5e7eb") if star_tier <= 1 else (Color("#f5c242") if star_tier == 2 else Color("#ffe066"))
+		pmat.metallic = 0.55 if star_tier <= 1 else 0.72
+		pmat.roughness = 0.22 if star_tier <= 1 else 0.16
 		pmat.clearcoat_enabled = true
-		pmat.clearcoat = 0.75
+		pmat.clearcoat = 0.85
+		if star_tier >= 3:
+			pmat.emission_enabled = true
+			pmat.emission = Color("#ffd166")
+			pmat.emission_energy_multiplier = 0.45
 		ped.material_override = pmat
-		ped.position.y = 0.02
+		ped.position.y = 0.0325
 		ped.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		model_root.add_child(ped)
 
 	var rig := Node3D.new()
 	rig.name = "Toy2mvRig"
-	rig.position.y = 0.04 if show_pedestal else 0.0
+	rig.position.y = 0.065 if want_disc else 0.0
 	rig.scale = Vector3.ONE * sc
 	model_root.add_child(rig)
 
@@ -458,6 +490,21 @@ static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String,
 	rig.add_child(head)
 	rig.add_child(arm_l)
 	rig.add_child(arm_r)
+
+	if star_tier >= 3 and want_disc:
+		var halo := MeshInstance3D.new()
+		var hm := TorusMesh.new()
+		hm.inner_radius = 0.16; hm.outer_radius = 0.20; hm.rings = 18; hm.ring_segments = 8
+		halo.mesh = hm
+		var hmat := StandardMaterial3D.new()
+		hmat.albedo_color = Color("#ffe066")
+		hmat.metallic = 0.78; hmat.roughness = 0.18
+		hmat.emission_enabled = true; hmat.emission = Color("#ffd166"); hmat.emission_energy_multiplier = 0.55
+		halo.material_override = hmat
+		halo.position = Vector3(0.0, 0.88, -0.02)
+		halo.rotation.x = deg_to_rad(18.0)
+		halo.name = "SpinProp"
+		rig.add_child(halo)
 
 	hinge.set_meta("is_volumetric", true)
 	hinge.set_meta("is_toy_2mv", true)
@@ -659,11 +706,11 @@ static func _build_toy_figurine_hero(hinge: Node3D, pack_dir: String, family: St
 	hinge.set_meta("head", head)
 
 static func _build_glb_8part_hero(hinge: Node3D, pack_dir: String, family: String, _star_tier: int, leak: Color, show_pedestal: bool = false) -> void:
+	if TOY_2MV_HERO_UNITS.has(pack_dir):
+		_build_toy_2mv_actor(hinge, TOY_2MV_HERO_UNITS[pack_dir], family, 0.52, show_pedestal, _star_tier)
+		return
 	if TOY_FIGURINE_UNITS.has(pack_dir):
 		_build_toy_figurine_hero(hinge, pack_dir, family, _star_tier, show_pedestal)
-		return
-	if TOY_2MV_HERO_UNITS.has(pack_dir):
-		_build_toy_2mv_actor(hinge, TOY_2MV_HERO_UNITS[pack_dir], family, 0.52, show_pedestal)
 		return
 	var model_root := Node3D.new()
 	model_root.name = "ModelRoot"
@@ -821,6 +868,9 @@ static func _build_hero_origami(hinge: Node3D, unit_id: String, tier3_id: String
 		return
 	elif _has_glb_part(unit_id, "head"):
 		_build_glb_8part_hero(hinge, unit_id, family, star_tier, leak, show_pedestal)
+		return
+	elif TOY_2MV_HERO_UNITS.has(family):
+		_build_toy_2mv_actor(hinge, TOY_2MV_HERO_UNITS[family], family, 0.52, show_pedestal, star_tier)
 		return
 	var head_tex := _net_or_fallback(visual_id, "head", family, unit_id)
 	var torso_tex := _net_or_fallback(visual_id, "torso", family, unit_id)
@@ -1548,7 +1598,7 @@ static func step_actor_anim(hinge: Node3D, ent: Dictionary, real_dt: float, base
 		var base_yaw := float(hinge.get_meta("base_yaw", 0.52))
 
 		if walking:
-			w_bob += absf(sin(wp)) * (0.072 if fam == "cavalry" else 0.048)
+			w_bob += absf(sin(wp)) * (0.09 if hinge.has_meta("is_toy_2mv") else (0.072 if fam == "cavalry" else 0.048))
 			leg_l.rotation.x = _linear_leg_angle(wp, 0.52)
 			leg_r.rotation.x = _linear_leg_angle(wp + PI, 0.52)
 			arm_l.rotation.x = (-cos(wp) * 0.42) + arm_l_atk

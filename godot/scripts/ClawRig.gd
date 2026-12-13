@@ -1361,29 +1361,35 @@ func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	col.shape = sh
 	rb.add_child(col)
 
-	# Glossy 2-Tone Toy Gacha Capsule (Vivid Candy Top + Frosty Clear Bottom + Gold Seam)
+	# Crystal-Clear Top Dome + Vivid Glossy Bottom + Mini Figurine Inside
 	var is_leg: bool = (sp.get("rarity") == "legendary")
-	var cap_cols2 := [Color("#7c3aed"), Color("#16a34a"), Color("#2563eb"), Color("#ef4444"), Color("#eab308"), Color("#ec4899")]
-	var top_col: Color = Color("#fbbf24") if is_leg else cap_cols2[rb.get_instance_id() % cap_cols2.size()]
-	var top_mat := _make_std_mat(top_col, 0.12, 0.35 if is_leg else 0.04)
+	var cap_cols2 := [Color("#8b5cf6"), Color("#22c55e"), Color("#3b82f6"), Color("#f43f5e"), Color("#eab308"), Color("#ec4899")]
+	var bot_col: Color = Color("#f59e0b") if is_leg else cap_cols2[rb.get_instance_id() % cap_cols2.size()]
+	var bot_mat := _make_std_mat(bot_col, 0.14, 0.35 if is_leg else 0.04)
+	bot_mat.clearcoat_enabled = true
+	bot_mat.clearcoat = 0.95
+	bot_mat.clearcoat_roughness = 0.08
+	bot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var top_mat := StandardMaterial3D.new()
+	top_mat.albedo_color = Color(0.92, 0.97, 1.0, 0.28)
+	top_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	top_mat.roughness = 0.04
+	top_mat.metallic = 0.05
 	top_mat.clearcoat_enabled = true
 	top_mat.clearcoat = 1.0
-	top_mat.clearcoat_roughness = 0.06
-	top_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var bot_mat := _make_std_mat(Color(0.95, 0.98, 1.0, 0.78), 0.08, 0.02, 0.78)
-	bot_mat.clearcoat_enabled = true
-	bot_mat.clearcoat = 1.0
-	var top_mi := MeshInstance3D.new()
+	top_mat.clearcoat_roughness = 0.04
+	top_mat.rim_enabled = true
+	top_mat.rim = 0.55
+	top_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+
 	var top_sm := SphereMesh.new()
 	top_sm.radius = r
 	top_sm.height = r
 	top_sm.is_hemisphere = true
 	top_sm.radial_segments = 20
 	top_sm.rings = 10
-	top_mi.mesh = top_sm
-	top_mi.material_override = top_mat
-	top_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	rb.add_child(top_mi)
+
 	var bot_mi := MeshInstance3D.new()
 	bot_mi.mesh = top_sm
 	bot_mi.rotation.x = PI
@@ -1391,11 +1397,56 @@ func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	bot_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	rb.add_child(bot_mi)
 
-	var ring_mat := _make_std_mat(Color("#ffd166"), 0.18, 0.85)
+	# Mini cute chibi figurine peeking through the clear top dome
+	var fig_root := Node3D.new()
+	var body_mi := MeshInstance3D.new()
+	var bcm := CylinderMesh.new()
+	bcm.top_radius = r * 0.24
+	bcm.bottom_radius = r * 0.30
+	bcm.height = r * 0.42
+	bcm.radial_segments = 10
+	body_mi.mesh = bcm
+	body_mi.material_override = _make_std_mat(bot_col.lightened(0.15), 0.55, 0.0)
+	body_mi.position.y = -r * 0.14
+	body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fig_root.add_child(body_mi)
+	var head_mi := MeshInstance3D.new()
+	var hsm := SphereMesh.new()
+	hsm.radius = r * 0.34
+	hsm.height = r * 0.68
+	hsm.radial_segments = 12
+	hsm.rings = 8
+	head_mi.mesh = hsm
+	head_mi.material_override = _make_std_mat(Color("#f6e0c2"), 0.52, 0.0)
+	head_mi.position.y = r * 0.26
+	head_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fig_root.add_child(head_mi)
+	var eye_mat := _make_std_mat(Color("#2a1e18"), 0.4, 0.0)
+	for sx: float in [-1.0, 1.0]:
+		var eye_mi := MeshInstance3D.new()
+		var esm := SphereMesh.new()
+		esm.radius = r * 0.06
+		esm.height = r * 0.12
+		esm.radial_segments = 6
+		esm.rings = 4
+		eye_mi.mesh = esm
+		eye_mi.material_override = eye_mat
+		eye_mi.position = Vector3(sx * r * 0.12, r * 0.27, r * 0.29)
+		eye_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fig_root.add_child(eye_mi)
+	rb.add_child(fig_root)
+
+	var top_mi := MeshInstance3D.new()
+	top_mi.mesh = top_sm
+	top_mi.material_override = top_mat
+	top_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rb.add_child(top_mi)
+
+	var ring_mat := _make_std_mat(Color("#ffd166") if is_leg else Color("#e8edf5"), 0.18, 0.85)
 	var ring_mi := MeshInstance3D.new()
 	var rm := TorusMesh.new()
-	rm.inner_radius = r * 0.92
-	rm.outer_radius = r * 1.04
+	rm.inner_radius = r * 0.94
+	rm.outer_radius = r * 1.03
 	rm.rings = 18
 	rm.ring_segments = 8
 	ring_mi.mesh = rm

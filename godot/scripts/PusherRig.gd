@@ -77,19 +77,19 @@ func _make_paper_mat(tex_name: String, fallback_col: Color, tint: Color = Color.
 
 func _make_orb_mat(_tex_name: String, col: Color, emit_e: float = 0.28) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(col.r, col.g, col.b, 0.88)
+	m.albedo_color = Color(col.r, col.g, col.b, 0.74)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.08
-	m.metallic = 0.08
+	m.roughness = 0.05
+	m.metallic = 0.12
 	m.clearcoat_enabled = true
 	m.clearcoat = 1.0
-	m.clearcoat_roughness = 0.05
+	m.clearcoat_roughness = 0.04
 	m.rim_enabled = true
-	m.rim = 0.72
-	m.rim_tint = 0.35
+	m.rim = 0.90
+	m.rim_tint = 0.55
 	m.emission_enabled = true
-	m.emission = col.lightened(0.18)
-	m.emission_energy_multiplier = maxf(0.45, emit_e * 2.2)
+	m.emission = col.lightened(0.28)
+	m.emission_energy_multiplier = maxf(0.85, emit_e * 3.2)
 	return m
 
 func _build_coin_cap_mesh(radius: float, segs: int = 18) -> ArrayMesh:
