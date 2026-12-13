@@ -315,26 +315,78 @@ func _make_ink_label(txt: String, col: Color = COL_INK, wrap: bool = false) -> L
 	return l
 
 func _build_ui() -> void:
-	# 1. Top Papercraft Kraft Ribbon Header Bar (Zero broken emojis, high contrast!)
-	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", _style_paper_slim(COL_CREAM, 20, 4))
+	# 1. Concept-Art Floating Arcade Top HUD (NO full-width white bar!)
+	var top := MarginContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_bottom = 48
+	top.offset_bottom = 58
+	top.add_theme_constant_override("margin_left", 14)
+	top.add_theme_constant_override("margin_right", 14)
+	top.add_theme_constant_override("margin_top", 10)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(top)
 
 	var th := HBoxContainer.new()
-	th.add_theme_constant_override("separation", 6)
+	th.add_theme_constant_override("separation", 8)
+	th.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(th)
 
-	lbl_wave = _make_ink_label("[1-1] 공방 정문", COL_INK); lbl_wave.add_theme_font_size_override("font_size", 14); th.add_child(lbl_wave)
-	lbl_phase = _make_ink_label("뽑기", Color("#175e57")); lbl_phase.add_theme_font_size_override("font_size", 14); th.add_child(lbl_phase)
-	lbl_hp = _make_ink_label("HP 3/3", Color("#9c221e")); lbl_hp.add_theme_font_size_override("font_size", 14); th.add_child(lbl_hp)
-	lbl_coin = _make_ink_label("45G", Color("#7d4d06")); lbl_coin.add_theme_font_size_override("font_size", 14); th.add_child(lbl_coin)
-	lbl_claw = _make_ink_label("집게 Lv.1", COL_INK_MUTED); lbl_claw.add_theme_font_size_override("font_size", 13); th.add_child(lbl_claw)
-	lbl_meta = _make_ink_label("장인 Lv.1", Color("#3b281c")); lbl_meta.visible = false; th.add_child(lbl_meta)
+	# Top-Left: Concept-Art Gold Coin Pill (240G) + Compact HP/Claw Tag
+	var coin_pill := PanelContainer.new()
+	var coin_sb := StyleBoxFlat.new()
+	coin_sb.bg_color = Color("#fff8e6")
+	coin_sb.border_color = Color("#d4962a")
+	coin_sb.set_border_width_all(3)
+	coin_sb.border_width_bottom = 5
+	coin_sb.set_corner_radius_all(18)
+	coin_sb.content_margin_left = 12; coin_sb.content_margin_right = 14
+	coin_sb.content_margin_top = 4; coin_sb.content_margin_bottom = 4
+	coin_sb.shadow_color = Color(0.12, 0.07, 0.03, 0.30); coin_sb.shadow_size = 5
+	coin_pill.add_theme_stylebox_override("panel", coin_sb)
+	th.add_child(coin_pill)
+	var coin_h := HBoxContainer.new()
+	coin_h.add_theme_constant_override("separation", 8)
+	coin_pill.add_child(coin_h)
+	var coin_dot := PanelContainer.new()
+	var dot_sb := StyleBoxFlat.new()
+	dot_sb.bg_color = Color("#f6bd36"); dot_sb.border_color = Color("#b87414"); dot_sb.set_border_width_all(2); dot_sb.set_corner_radius_all(12)
+	dot_sb.content_margin_left = 7; dot_sb.content_margin_right = 7; dot_sb.content_margin_top = 1; dot_sb.content_margin_bottom = 1
+	coin_dot.add_theme_stylebox_override("panel", dot_sb)
+	var dot_l := _make_ink_label("G", Color("#6b3b06")); dot_l.add_theme_font_size_override("font_size", 13)
+	coin_dot.add_child(dot_l)
+	coin_h.add_child(coin_dot)
+	lbl_coin = _make_ink_label("45G", Color("#5e3508")); lbl_coin.add_theme_font_size_override("font_size", 16); coin_h.add_child(lbl_coin)
+	lbl_hp = _make_ink_label("HP 3/3", Color("#b82924")); lbl_hp.add_theme_font_size_override("font_size", 13); coin_h.add_child(lbl_hp)
+	lbl_claw = _make_ink_label("Lv.1", COL_INK_MUTED); lbl_claw.add_theme_font_size_override("font_size", 12); coin_h.add_child(lbl_claw)
+	lbl_phase = _make_ink_label("뽑기", Color("#175e57")); lbl_phase.visible = false; coin_h.add_child(lbl_phase)
+	lbl_meta = _make_ink_label("장인 Lv.1", Color("#3b281c")); lbl_meta.visible = false; coin_h.add_child(lbl_meta)
+
+	var spacer_l := Control.new()
+	spacer_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	th.add_child(spacer_l)
+
+	# Top-Center: Concept-Art Candy-Red & Gold ★ WAVE ★ Pill Badge
+	var wave_pill := PanelContainer.new()
+	var wave_sb := StyleBoxFlat.new()
+	wave_sb.bg_color = Color("#cf2c36")
+	wave_sb.border_color = Color("#f5c242")
+	wave_sb.set_border_width_all(3)
+	wave_sb.border_width_bottom = 5
+	wave_sb.set_corner_radius_all(20)
+	wave_sb.content_margin_left = 18; wave_sb.content_margin_right = 18
+	wave_sb.content_margin_top = 5; wave_sb.content_margin_bottom = 5
+	wave_sb.shadow_color = Color(0.10, 0.05, 0.03, 0.35); wave_sb.shadow_size = 6
+	wave_pill.add_theme_stylebox_override("panel", wave_sb)
+	th.add_child(wave_pill)
+	lbl_wave = _make_ink_label("★ WAVE 1-1 ★", Color("#fff9ea"))
+	lbl_wave.add_theme_font_size_override("font_size", 16)
+	lbl_wave.add_theme_color_override("font_outline_color", Color("#5e1418"))
+	lbl_wave.add_theme_constant_override("outline_size", 3)
+	wave_pill.add_child(lbl_wave)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	th.add_child(spacer)
 
 	btn_hub = Button.new(); btn_hub.text = "공방 성장"
@@ -1007,6 +1059,48 @@ func _build_ui() -> void:
 	drag_ghost_lbl = _make_ink_label("", COL_INK)
 	drag_ghost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	drag_ghost_panel.add_child(drag_ghost_lbl)
+
+	# 6Z. Concept-Art Bottom-Right Big 3D Red Round SMASH! Arcade Button
+	var smash_ring := PanelContainer.new()
+	var ring_sb := StyleBoxFlat.new()
+	ring_sb.bg_color = Color("#e5ae3c")
+	ring_sb.border_color = Color("#9b6414")
+	ring_sb.set_border_width_all(3)
+	ring_sb.border_width_bottom = 7
+	ring_sb.set_corner_radius_all(48)
+	ring_sb.content_margin_left = 7; ring_sb.content_margin_right = 7
+	ring_sb.content_margin_top = 6; ring_sb.content_margin_bottom = 8
+	ring_sb.shadow_color = Color(0.10, 0.05, 0.02, 0.42); ring_sb.shadow_size = 10; ring_sb.shadow_offset = Vector2(0, 5)
+	smash_ring.add_theme_stylebox_override("panel", ring_sb)
+	smash_ring.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	smash_ring.offset_left = -114
+	smash_ring.offset_right = -18
+	smash_ring.offset_top = -112
+	smash_ring.offset_bottom = -16
+	add_child(smash_ring)
+	var btn_smash := Button.new()
+	btn_smash.text = "SMASH!"
+	btn_smash.focus_mode = Control.FOCUS_NONE
+	btn_smash.add_theme_font_size_override("font_size", 16)
+	btn_smash.add_theme_color_override("font_color", Color("#fffaf0"))
+	btn_smash.add_theme_color_override("font_hover_color", Color("#ffffff"))
+	btn_smash.add_theme_color_override("font_pressed_color", Color("#ffe8b0"))
+	btn_smash.add_theme_color_override("font_outline_color", Color("#6b1014"))
+	btn_smash.add_theme_constant_override("outline_size", 4)
+	var _mk_smash := func(bg: Color, bbot: int) -> StyleBoxFlat:
+		var s := StyleBoxFlat.new()
+		s.bg_color = bg; s.border_color = Color("#8c161c")
+		s.set_border_width_all(2); s.border_width_bottom = bbot; s.set_corner_radius_all(42)
+		return s
+	btn_smash.add_theme_stylebox_override("normal", _mk_smash.call(Color("#e63338"), 7))
+	btn_smash.add_theme_stylebox_override("hover", _mk_smash.call(Color("#f24449"), 7))
+	btn_smash.add_theme_stylebox_override("pressed", _mk_smash.call(Color("#bd2226"), 2))
+	btn_smash.pressed.connect(func():
+		if _btn_claw_drop_quick != null and _btn_claw_drop_quick.visible:
+			drop_claw_pressed.emit()
+		else:
+			pusher_nudge_pressed.emit())
+	smash_ring.add_child(btn_smash)
 
 	shop_overlay = ShopModal.new()
 	shop_overlay.setup(self)

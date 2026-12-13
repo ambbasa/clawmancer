@@ -193,11 +193,9 @@ func _build_cutting_mat_arena() -> void:
 	var chk_png := load("res://assets/pc_v2/stage_3d/board_checker_mint_cream.png") as Texture2D
 	check_mat.albedo_texture = chk_png if chk_png != null else _make_checkerboard_tex()
 	check_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	check_mat.roughness = 0.34
-	check_mat.metallic = 0.02
-	check_mat.clearcoat_enabled = true
-	check_mat.clearcoat = 0.35
-	check_mat.clearcoat_roughness = 0.22
+	check_mat.roughness = 0.72
+	check_mat.metallic = 0.0
+	check_mat.clearcoat_enabled = false
 	mat_mesh.material_override = check_mat
 	mat_mesh.position.y = 0.048
 	sb.add_child(mat_mesh)

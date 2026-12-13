@@ -175,10 +175,10 @@ func _setup_world() -> void:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_sky_contribution = 0.45
 	e.ambient_light_color = Color("#fffaf0")
-	e.ambient_light_energy = 0.26
+	e.ambient_light_energy = 0.20
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.78
+	e.tonemap_exposure = 0.80
 	e.adjustment_enabled = true
 	e.adjustment_brightness = 0.98
 	e.adjustment_contrast = 1.12
@@ -195,8 +195,8 @@ func _setup_world() -> void:
 
 	# Studio 3-Point Toy Lighting: Warm Softbox Key + Cool Sky Fill + Golden Rim
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#fff8ee")
-	key_light.light_energy = 0.76
+	key_light.light_color = Color("#ffe7c2")
+	key_light.light_energy = 0.88
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 2.2
 	key_light.shadow_blur = 1.4 if OS.has_feature("web") else 2.2
@@ -2460,15 +2460,15 @@ func _process(delta: float) -> void:
 		var want_z := -0.25
 		var want_dist := 20.5
 		if cam_focus_zone == "all":
-			want_x = 3.85 + battle_pan.x * 0.5; want_y = 0.92; want_z = 0.05 + battle_pan.y * 0.5
-			want_dist = clampf(21.8 + battle_zoom_offset, 6.5, 34.0)
-			cam_yaw = lerpf(cam_yaw, 0.02, clampf(8.0 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.76, clampf(8.0 * delta, 0.0, 1.0))
+			want_x = 3.15 + battle_pan.x * 0.5; want_y = 0.82; want_z = 0.35 + battle_pan.y * 0.5
+			want_dist = clampf(16.2 + battle_zoom_offset, 6.5, 32.0)
+			cam_yaw = lerpf(cam_yaw, -0.22, clampf(8.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.62, clampf(8.0 * delta, 0.0, 1.0))
 		elif cam_focus_zone == "claw":
-			want_x = BIN_CX + 0.95; want_y = 1.50; want_z = 0.22
-			want_dist = clampf(12.6 + battle_zoom_offset * 0.4, 6.5, 22.0)
-			cam_yaw = lerpf(cam_yaw, 0.14, clampf(8.5 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.54, clampf(8.5 * delta, 0.0, 1.0))
+			want_x = BIN_CX + 0.75; want_y = 1.42; want_z = 0.32
+			want_dist = clampf(11.4 + battle_zoom_offset * 0.4, 6.5, 22.0)
+			cam_yaw = lerpf(cam_yaw, -0.18, clampf(8.5 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.52, clampf(8.5 * delta, 0.0, 1.0))
 		elif cam_focus_zone == "pusher":
 			var pp := pusher_rig.global_position if pusher_rig != null else Vector3(-0.2, 0.45, 0.4)
 			want_x = pp.x; want_y = pp.y + 0.72; want_z = pp.z + 0.35
