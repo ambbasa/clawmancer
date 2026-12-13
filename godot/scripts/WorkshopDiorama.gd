@@ -172,59 +172,62 @@ func _build_hobby_desk_diorama() -> void:
 			sph.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(sph)
 
-	# Glass Cloche Figurine Domes on shelves
-	var dome_spots := [
-		Vector3(7.2, 2.34, shelf_z + 0.08),
-		Vector3(-1.5, 2.34, shelf_z + 0.08),
-		Vector3(2.8, 4.44, shelf_z + 0.08),
+	# Helper to spawn real toy_2mv GLB display figurines on the collector shelf!
+	var spawn_shelf_fig := func(glb_name: String, pos: Vector3, yaw_deg: float, sc: float) -> void:
+		var ps := load("res://assets/pc_v2/toy_2mv/%s.glb" % glb_name) as PackedScene
+		if ps == null:
+			return
+		var inst := ps.instantiate() as Node3D
+		inst.position = pos
+		inst.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
+		inst.scale = Vector3(sc, sc, sc)
+		root.add_child(inst)
+
+	# Glass Cloche Figurine Domes with REAL Toy Figurines inside!
+	var dome_specs := [
+		{"pos": Vector3(7.2, 2.34, shelf_z + 0.10), "glb": "hero_mage", "yaw": -18.0, "sc": 0.62},
+		{"pos": Vector3(-1.5, 2.34, shelf_z + 0.10), "glb": "hero_cavalry", "yaw": 14.0, "sc": 0.62},
+		{"pos": Vector3(2.8, 4.44, shelf_z + 0.10), "glb": "hero_duelist", "yaw": -10.0, "sc": 0.62},
 	]
-	for di in range(dome_spots.size()):
-		var dp: Vector3 = dome_spots[di]
-		_add_cyl(root, 0.52, 0.56, 0.12, dp + Vector3(0, 0.06, 0), m_walnut_shelf, 18, false)
-		# Mini glossy figurine silhouette inside dome
-		var f_mat := _make_pbr_mat(toy_cols[(di * 2 + 1) % toy_cols.size()], 0.22, 0.05, 0.85)
-		_add_cyl(root, 0.18, 0.22, 0.42, dp + Vector3(0, 0.33, 0), f_mat, 14, false)
-		var head_m := MeshInstance3D.new()
-		var hsm := SphereMesh.new()
-		hsm.radius = 0.22
-		hsm.height = 0.44
-		head_m.mesh = hsm
-		head_m.material_override = _make_pbr_mat(Color("#fde2c4"), 0.28, 0.0, 0.6)
-		head_m.position = dp + Vector3(0, 0.72, 0)
-		root.add_child(head_m)
-		# Glass cloche cylinder + dome cap
-		_add_cyl(root, 0.46, 0.46, 0.95, dp + Vector3(0, 0.58, 0), m_glass, 18, false)
+	for ds: Dictionary in dome_specs:
+		var dp: Vector3 = ds["pos"]
+		_add_cyl(root, 0.54, 0.58, 0.12, dp + Vector3(0, 0.06, 0), m_walnut_shelf, 20, false)
+		_add_cyl(root, 0.55, 0.56, 0.03, dp + Vector3(0, 0.12, 0), m_gold, 20, false)
+		spawn_shelf_fig.call(str(ds["glb"]), dp + Vector3(0, 0.56, 0), float(ds["yaw"]), float(ds["sc"]))
+		_add_cyl(root, 0.48, 0.48, 1.05, dp + Vector3(0, 0.64, 0), m_glass, 20, false)
 		var cap := MeshInstance3D.new()
 		var csm := SphereMesh.new()
-		csm.radius = 0.46
-		csm.height = 0.46
+		csm.radius = 0.48
+		csm.height = 0.48
 		csm.is_hemisphere = true
 		cap.mesh = csm
 		cap.material_override = m_glass
-		cap.position = dp + Vector3(0, 1.05, 0)
+		cap.position = dp + Vector3(0, 1.16, 0)
 		root.add_child(cap)
 
-	# Colorful stacked hobby books & collectible boxes on upper-left/mid shelves
-	var book_xs := [-5.6, -5.25, -4.9, -4.55, 1.4, 1.75, 2.1, 5.4, 5.75]
+	# Muted vintage collector hobby books with gold spine trim (replacing neon cubes!)
+	var book_pal := [
+		Color("#2c3e50"), Color("#7b2d26"), Color("#2d5a3c"),
+		Color("#8c5e2a"), Color("#4a3b5c"), Color("#c9b99b"), Color("#364f6b")
+	]
+	var book_xs := [-5.6, -5.28, -4.96, -4.64, 1.35, 1.68, 2.01, 5.35, 5.68]
 	for bi in range(book_xs.size()):
-		var bcol: Color = toy_cols[bi % toy_cols.size()].darkened(0.12)
-		var bh := 0.95 + fmod(float(bi) * 0.23, 0.45)
-		_add_box(root, Vector3(0.28, bh, 0.82), Vector3(book_xs[bi], 2.34 + bh * 0.5, shelf_z + 0.05), _make_pbr_mat(bcol, 0.45, 0.0, 0.25), Vector3.ZERO, false)
+		var bcol: Color = book_pal[bi % book_pal.size()]
+		var bh := 0.92 + fmod(float(bi) * 0.21, 0.38)
+		var bx: float = book_xs[bi]
+		var by: float = 2.34 + bh * 0.5
+		_add_box(root, Vector3(0.26, bh, 0.80), Vector3(bx, by, shelf_z + 0.05), _make_pbr_mat(bcol, 0.52, 0.0, 0.18), Vector3.ZERO, false)
+		# Gold spine band on front of book
+		_add_box(root, Vector3(0.27, 0.05, 0.04), Vector3(bx, by + bh * 0.28, shelf_z + 0.45), m_gold, Vector3.ZERO, false)
+		_add_box(root, Vector3(0.27, 0.04, 0.04), Vector3(bx, by - bh * 0.30, shelf_z + 0.45), m_gold, Vector3.ZERO, false)
 
-	# Small row of mini display figurines on left shelf (matching concept art!)
-	for fi in range(3):
-		var fx := -6.2 + float(fi) * 0.72
+	# Row of real mini Toy Figurines on left display shelf!
+	var left_figs := ["hero_spearman", "enemy_screw", "enemy_vac"]
+	for fi in range(left_figs.size()):
+		var fx := -6.2 + float(fi) * 0.85
 		var fy := 0.24
-		_add_cyl(root, 0.20, 0.22, 0.06, Vector3(fx, fy + 0.03, shelf_z + 0.15), m_gold, 14, false)
-		_add_cyl(root, 0.14, 0.16, 0.34, Vector3(fx, fy + 0.23, shelf_z + 0.15), _make_pbr_mat(toy_cols[(fi + 3) % toy_cols.size()], 0.24, 0.05, 0.8), 12, false)
-		var fh := MeshInstance3D.new()
-		var fh_s := SphereMesh.new()
-		fh_s.radius = 0.17
-		fh_s.height = 0.34
-		fh.mesh = fh_s
-		fh.material_override = _make_pbr_mat(Color("#fde2c4"), 0.28, 0.0, 0.5)
-		fh.position = Vector3(fx, fy + 0.52, shelf_z + 0.15)
-		root.add_child(fh)
+		_add_cyl(root, 0.26, 0.29, 0.06, Vector3(fx, fy + 0.03, shelf_z + 0.16), m_gold, 16, false)
+		spawn_shelf_fig.call(left_figs[fi], Vector3(fx, fy + 0.44, shelf_z + 0.16), 18.0 - float(fi) * 14.0, 0.52)
 
 func set_chapter(ch: int, _animate: bool = false) -> void:
 	current_chapter = ch

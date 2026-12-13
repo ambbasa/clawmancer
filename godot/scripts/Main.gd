@@ -2462,15 +2462,15 @@ func _process(delta: float) -> void:
 		var want_z := -0.25
 		var want_dist := 20.5
 		if cam_focus_zone == "all":
-			want_x = 3.15 + battle_pan.x * 0.5; want_y = 0.82; want_z = 0.35 + battle_pan.y * 0.5
-			want_dist = clampf(13.8 + battle_zoom_offset, 6.5, 32.0)
-			cam_yaw = lerpf(cam_yaw, -0.22, clampf(8.0 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.52, clampf(8.0 * delta, 0.0, 1.0))
+			want_x = 1.85 + battle_pan.x * 0.5; want_y = 1.62; want_z = 0.05 + battle_pan.y * 0.5
+			want_dist = clampf(18.6 + battle_zoom_offset, 6.5, 32.0)
+			cam_yaw = lerpf(cam_yaw, -0.24, clampf(8.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.48, clampf(8.0 * delta, 0.0, 1.0))
 		elif cam_focus_zone == "claw":
-			want_x = BIN_CX + 0.75; want_y = 1.42; want_z = 0.32
-			want_dist = clampf(11.4 + battle_zoom_offset * 0.4, 6.5, 22.0)
+			want_x = BIN_CX + 0.35; want_y = 2.15; want_z = 0.08
+			want_dist = clampf(15.2 + battle_zoom_offset * 0.4, 6.5, 22.0)
 			cam_yaw = lerpf(cam_yaw, -0.18, clampf(8.5 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.52, clampf(8.5 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.42, clampf(8.5 * delta, 0.0, 1.0))
 		elif cam_focus_zone == "pusher":
 			var pp := pusher_rig.global_position if pusher_rig != null else Vector3(-0.2, 0.45, 0.4)
 			want_x = pp.x; want_y = pp.y + 0.72; want_z = pp.z + 0.35

@@ -1858,7 +1858,7 @@ func update_guide_state(visible_on: bool, s1: bool, s2: bool, s3: bool) -> void:
 	if _guide_panel == null:
 		return
 	var was_vis := _guide_panel.visible
-	_guide_panel.visible = visible_on
+	_guide_panel.visible = false # Keep diorama uncluttered by default (Unit 9)
 	if visible_on and not was_vis:
 		_guide_prev_done = [s1, s2, s3]
 		_guide_complete_banner_shown = false

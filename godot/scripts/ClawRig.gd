@@ -366,6 +366,14 @@ func _build_cabinet() -> void:
 			vled.position = Vector3(sx_l * (BIN_W * 0.5 - 0.13), BIN_H * 0.5, sz_l * (BIN_D * 0.5 - 0.13))
 			vled.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			cabinet_visual.add_child(vled)
+	var cab_cyan_light := OmniLight3D.new()
+	cab_cyan_light.name = "CabinetInteriorCyanLight"
+	cab_cyan_light.light_color = Color("#ccf4ff")
+	cab_cyan_light.light_energy = 0.36
+	cab_cyan_light.omni_range = 4.2
+	cab_cyan_light.omni_attenuation = 1.15
+	cab_cyan_light.position = Vector3(0.0, BIN_H * 0.56, 0.15)
+	cabinet_visual.add_child(cab_cyan_light)
 
 	# 4 Containment Glass Walls (Layer 1, visible on all 4 sides, no shadow cast)
 	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(-BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)
@@ -1267,10 +1275,10 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	# Glossy 2-Tone Translucent Gacha Capsule Visual (keeping exact physics BoxShape3D collider untouched!)
 	var cap_r := minf(size.x, size.y) * 0.62
 	var cap_palette := [
-		Color("#a855f7"), Color("#34d399"), Color("#fb7185"),
-		Color("#38bdf8"), Color("#facc15"), Color("#f97316")
+		Color("#7c3aed"), Color("#16a34a"), Color("#2563eb"),
+		Color("#ef4444"), Color("#eab308"), Color("#ec4899")
 	]
-	var col_idx := absi(str(sp.get("unit_id", "warrior")).hash()) % cap_palette.size()
+	var col_idx := (rb.get_instance_id() + absi(str(sp.get("unit_id", "warrior")).hash())) % cap_palette.size()
 	var top_c: Color = cap_palette[col_idx]
 	if sp["kind"] == "tag_hazard":
 		top_c = Color("#ef4444")
@@ -1278,7 +1286,7 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 		top_c = Color("#fbbf24")
 
 	# Concept-Art 1:1 Gacha Capsule: Crystal-Clear Glossy TOP Dome + Vivid Pastel BOTTOM Cup + Chibi Figurine Inside!
-	var clear_top_m := _make_std_mat(Color(0.95, 0.98, 1.0, 0.30), 0.05, 0.05, 0.30)
+	var clear_top_m := _make_std_mat(Color(0.92, 0.97, 1.0, 0.24), 0.05, 0.05, 0.30)
 	clear_top_m.clearcoat_enabled = true
 	clear_top_m.clearcoat = 1.0
 	clear_top_m.clearcoat_roughness = 0.04
@@ -1288,6 +1296,7 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	color_bot_m.clearcoat_enabled = true
 	color_bot_m.clearcoat = 1.0
 	color_bot_m.clearcoat_roughness = 0.06
+	color_bot_m.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var hemi := SphereMesh.new()
 	hemi.radius = cap_r
@@ -1354,11 +1363,13 @@ func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 
 	# Glossy 2-Tone Toy Gacha Capsule (Vivid Candy Top + Frosty Clear Bottom + Gold Seam)
 	var is_leg: bool = (sp.get("rarity") == "legendary")
-	var top_col := Color("#ffd166") if is_leg else Color("#ff5964")
+	var cap_cols2 := [Color("#7c3aed"), Color("#16a34a"), Color("#2563eb"), Color("#ef4444"), Color("#eab308"), Color("#ec4899")]
+	var top_col: Color = Color("#fbbf24") if is_leg else cap_cols2[rb.get_instance_id() % cap_cols2.size()]
 	var top_mat := _make_std_mat(top_col, 0.12, 0.35 if is_leg else 0.04)
 	top_mat.clearcoat_enabled = true
 	top_mat.clearcoat = 1.0
 	top_mat.clearcoat_roughness = 0.06
+	top_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var bot_mat := _make_std_mat(Color(0.95, 0.98, 1.0, 0.78), 0.08, 0.02, 0.78)
 	bot_mat.clearcoat_enabled = true
 	bot_mat.clearcoat = 1.0

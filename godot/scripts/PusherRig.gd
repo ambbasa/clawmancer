@@ -75,18 +75,21 @@ func _make_paper_mat(tex_name: String, fallback_col: Color, tint: Color = Color.
 		tex = PixelHeroArt.get_washi_paper_texture(fallback_col)
 	return PapercraftBuilder.make_glb_shader_mat(tex, _current_leak, tint)
 
-func _make_orb_mat(_tex_name: String, vivid_tint: Color, emit_power: float = 0.45) -> StandardMaterial3D:
+func _make_orb_mat(_tex_name: String, col: Color, emit_e: float = 0.28) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(vivid_tint.r, vivid_tint.g, vivid_tint.b, 0.94)
+	m.albedo_color = Color(col.r, col.g, col.b, 0.88)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.roughness = 0.08
 	m.metallic = 0.08
 	m.clearcoat_enabled = true
 	m.clearcoat = 1.0
 	m.clearcoat_roughness = 0.05
+	m.rim_enabled = true
+	m.rim = 0.72
+	m.rim_tint = 0.35
 	m.emission_enabled = true
-	m.emission = vivid_tint
-	m.emission_energy_multiplier = emit_power
+	m.emission = col.lightened(0.18)
+	m.emission_energy_multiplier = maxf(0.45, emit_e * 2.2)
 	return m
 
 func _build_coin_cap_mesh(radius: float, segs: int = 18) -> ArrayMesh:
@@ -219,41 +222,42 @@ func _build_frame() -> void:
 	frame.name = "PapercraftPusherFrame"
 	add_child(frame)
 
-	# Approved Option 2: 3D Sandstone Arch Treasure Hopper lined with crimson & die-cut brass diamond lattice
-	var grate_tex := PapercraftStructures.get_pc_tex("hopper_grate_paper.png")
+	# Unit 2: Sleek Candy-Red Enamel & Brushed Gold Arcade Coin Chute (zero sandstone/cardboard!)
 	_trough_glow_mat = StandardMaterial3D.new()
-	_trough_glow_mat.albedo_texture = grate_tex
-	_trough_glow_mat.albedo_color = Color("#fff6e8")
-	_trough_glow_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	_trough_glow_mat.roughness = 0.94
-	_trough_glow_mat.metallic = 0.0
-	_trough_glow_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	_trough_glow_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_trough_glow_mat.albedo_color = Color("#4a1820")
+	_trough_glow_mat.roughness = 0.35
+	_trough_glow_mat.metallic = 0.18
+	_trough_glow_mat.clearcoat_enabled = true
+	_trough_glow_mat.clearcoat = 0.45
 	_trough_glow_mat.emission_enabled = true
-	_trough_glow_mat.emission_texture = grate_tex
-	_trough_glow_mat.emission = Color("#e3a849")
-	_trough_glow_mat.emission_energy_multiplier = 0.12
-
-	var wall_paper_tex := PapercraftStructures.get_pc_tex("castle_wall_paper.png")
-	var m_hopper_stone := StandardMaterial3D.new()
-	m_hopper_stone.albedo_texture = wall_paper_tex
-	m_hopper_stone.albedo_color = Color("#f0e4ce")
-	m_hopper_stone.roughness = 0.94
-	m_hopper_stone.metallic = 0.0
-	m_hopper_stone.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	m_hopper_stone.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	m_hopper_stone.uv1_triplanar = true
-	m_hopper_stone.uv1_scale = Vector3(0.55, 0.55, 0.55)
+	_trough_glow_mat.emission = Color("#b83333")
+	_trough_glow_mat.emission_energy_multiplier = 0.14
 
 	var m_hopper_trim := StandardMaterial3D.new()
-	m_hopper_trim.albedo_texture = wall_paper_tex
-	m_hopper_trim.albedo_color = Color("#d8c6a8")
-	m_hopper_trim.roughness = 0.95
-	m_hopper_trim.metallic = 0.0
-	m_hopper_trim.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	m_hopper_trim.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	m_hopper_trim.uv1_triplanar = true
-	m_hopper_trim.uv1_scale = Vector3(0.62, 0.62, 0.62)
+	m_hopper_trim.albedo_color = Color("#f2c44e")
+	m_hopper_trim.roughness = 0.22
+	m_hopper_trim.metallic = 0.48
+	m_hopper_trim.clearcoat_enabled = true
+	m_hopper_trim.clearcoat = 0.65
+
+	# Apply baked brushed stainless silver texture to pusher deck & bar
+	var silver_tex := load("res://assets/pc_v2/stage_3d/pusher_brushed_silver.png") as Texture2D
+	if silver_tex != null:
+		if _mat_deck != null:
+			_mat_deck.albedo_texture = silver_tex
+			_mat_deck.albedo_color = Color("#e8eff6")
+			_mat_deck.metallic = 0.42
+			_mat_deck.roughness = 0.24
+			_mat_deck.clearcoat_enabled = true
+			_mat_deck.clearcoat = 0.55
+			_mat_deck.uv1_scale = Vector3(2.0, 2.0, 1.0)
+		if _mat_bar != null:
+			_mat_bar.albedo_texture = silver_tex
+			_mat_bar.albedo_color = Color("#f0f5fa")
+			_mat_bar.metallic = 0.46
+			_mat_bar.roughness = 0.20
+			_mat_bar.clearcoat_enabled = true
+			_mat_bar.clearcoat = 0.60
 
 	_confetti_mat_gold = StandardMaterial3D.new()
 	_confetti_mat_gold.albedo_color = Color("#e8b948")
@@ -270,11 +274,13 @@ func _build_frame() -> void:
 	var shelf_d: float = 2.22
 	var shelf_cz: float = DROP_Z - shelf_d * 0.5
 	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.18, shelf_d), Vector3(0.0, FLOOR_Y - 0.09, shelf_cz), _mat_deck, Vector3(2.6, 0.0, 0.0), true)
+	# Brushed stainless silver lower deck visual plate sitting cleanly on top of housing base
+	_add_static_card(frame, Vector3(DECK_W - 0.18, 0.03, shelf_d + 0.08), Vector3(0.0, FLOOR_Y + 0.035, shelf_cz + 0.04), _mat_deck, Vector3(1.2, 0.0, 0.0), false)
 	# Crisp sandstone bevel sill along the front cliff edge so the drop reads like a sculpted masonry lip
 	_add_static_card(frame, Vector3(DECK_W - 0.14, 0.055, 0.08), Vector3(0.0, FLOOR_Y - 0.03, DROP_Z + 0.01), m_hopper_trim, Vector3.ZERO, false)
 
 	# Recessed crimson-carpet & die-cut brass diamond lattice hopper bed (extended forward & gently angled toward camera so it reads clearly!)
-	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.10, 0.78), Vector3(0.0, 0.14, DROP_Z + 0.39), _trough_glow_mat, Vector3(-5.0, 0.0, 0.0), false)
+	_add_static_card(frame, Vector3(DECK_W - 0.20, 0.08, 0.44), Vector3(0.0, 0.18, DROP_Z + 0.20), _trough_glow_mat, Vector3(-4.0, 0.0, 0.0), false)
 	# Sculpted Rounded-Bevel Candy-Red & Gold Coin Pusher Housing GLB (replaces sandstone battlements & cardboard walls!)
 	var ph_ps := load("res://assets/pc_v2/stage_3d/pusher_housing.glb") as PackedScene
 	if ph_ps != null:
@@ -346,7 +352,7 @@ func _build_pusher_bar() -> void:
 	# Front printed brass-card bumper lip at the leading edge of the long sliding tray
 	_pusher_trim_mesh = MeshInstance3D.new()
 	_pusher_trim_mesh.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(WIDTH_BY_LV[0] + 0.05, SHELF_H + 0.02, 0.09))
-	_pusher_trim_mesh.material_override = _mat_brass_card
+	_pusher_trim_mesh.material_override = _mat_bar
 	_pusher_trim_mesh.position = Vector3(0.0, 0.01, SHELF_D * 0.5 - 0.02)
 	_pusher_body.add_child(_pusher_trim_mesh)
 
