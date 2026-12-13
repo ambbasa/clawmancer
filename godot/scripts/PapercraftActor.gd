@@ -61,11 +61,11 @@ static func _make_wedge(size: Vector3, tex: Texture2D, leak: Color, tint: Color 
 	return mi
 
 static func _net_or_fallback(unit_id: String, part: String, family: String, base_unit_id: String = "") -> Texture2D:
-	var p1 := "res://assets/pc_v2/nets/%s_%s.png" % [unit_id, part]
+	var p1 := AssetPaths.resolve("nets/%s_%s.png" % [unit_id, part])
 	if ResourceLoader.exists(p1):
 		return PapercraftStructures.get_net_tex("%s_%s.png" % [unit_id, part])
 	if base_unit_id != "" and base_unit_id != unit_id:
-		var p2 := "res://assets/pc_v2/nets/%s_%s.png" % [base_unit_id, part]
+		var p2 := AssetPaths.resolve("nets/%s_%s.png" % [base_unit_id, part])
 		if ResourceLoader.exists(p2):
 			return PapercraftStructures.get_net_tex("%s_%s.png" % [base_unit_id, part])
 	return PapercraftStructures.get_net_tex("%s_%s.png" % [family, part])
@@ -166,7 +166,7 @@ const UNIT_MOUNT_OVERRIDES: Dictionary = {
 }
 
 static func _has_glb_part(pack_dir: String, part_name: String) -> bool:
-	var path := "res://assets/pc_v2/parts3d/%s/%s.glb" % [pack_dir, part_name]
+	var path := AssetPaths.resolve("parts3d/%s/%s.glb" % [pack_dir, part_name])
 	if _glb_part_cache.has(path):
 		return true
 	if _glb_exists_cache.has(path):
@@ -183,14 +183,14 @@ static func preload_unit_glbs(pack_dir: String) -> void:
 		for k: String in ["body", "weapon", "offhand"]:
 			var nm := str(cfg.get(k, ""))
 			if nm != "":
-				var p2 := "res://assets/pc_v2/toy_2mv/%s.glb" % nm
+				var p2 := AssetPaths.resolve("toy_2mv/%s.glb" % nm)
 				if not _glb_part_cache.has(p2) and ResourceLoader.exists(p2):
 					_glb_part_cache[p2] = ResourceLoader.load(p2) as PackedScene
 		return
 	if not _has_glb_part(pack_dir, "head"):
 		return
 	for part_name: String in ["head", "torso", "arm", "leg", "arm_l", "arm_r", "leg_l", "leg_r", "weapon", "shield", "offhand", "mount", "wings", "cape", "jetpack", "accessory"]:
-		var path := "res://assets/pc_v2/parts3d/%s/%s.glb" % [pack_dir, part_name]
+		var path := AssetPaths.resolve("parts3d/%s/%s.glb" % [pack_dir, part_name])
 		if not _glb_part_cache.has(path) and _has_glb_part(pack_dir, part_name):
 			_glb_part_cache[path] = ResourceLoader.load(path) as PackedScene
 
@@ -209,7 +209,7 @@ static func preload_units_from_dicts(list_a: Array, list_b: Array = []) -> void:
 					preload_unit_glbs(t3)
 
 static func _spawn_glb_part(pack_dir: String, part_name: String, scale_val: float, leak: Color, mirror_x: bool = false) -> Node3D:
-	var path := "res://assets/pc_v2/parts3d/%s/%s.glb" % [pack_dir, part_name]
+	var path := AssetPaths.resolve("parts3d/%s/%s.glb" % [pack_dir, part_name])
 	var scene: PackedScene = null
 	if _glb_part_cache.has(path):
 		scene = _glb_part_cache[path] as PackedScene
@@ -400,7 +400,7 @@ const TOY_2MV_ENEMY_UNITS: Dictionary = {
 }
 
 static func _spawn_toy_2mv_glb(asset_name: String, is_metal: bool, toy_mats: Array[StandardMaterial3D]) -> Node3D:
-	var path := "res://assets/pc_v2/toy_2mv/%s.glb" % asset_name
+	var path := AssetPaths.resolve("toy_2mv/%s.glb" % asset_name)
 	var scene: PackedScene = null
 	if _glb_part_cache.has(path):
 		scene = _glb_part_cache[path] as PackedScene
@@ -535,7 +535,7 @@ static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String,
 	hinge.set_meta("head", head)
 
 static func _spawn_toy_glb_raw(pack_dir: String, part_name: String, is_metal: bool, toy_mats: Array[StandardMaterial3D]) -> Node3D:
-	var path := "res://assets/pc_v2/parts3d/%s/%s.glb" % [pack_dir, part_name]
+	var path := AssetPaths.resolve("parts3d/%s/%s.glb" % [pack_dir, part_name])
 	var scene: PackedScene = null
 	if _glb_part_cache.has(path):
 		scene = _glb_part_cache[path] as PackedScene

@@ -99,9 +99,9 @@ func _build_hobby_desk_diorama() -> void:
 
 	# 1. Warm Sunlit Oiled Oak Tabletop (expansive hobby desk surface)
 	var m_oak_desk := StandardMaterial3D.new()
-	var oak_alb := load("res://assets/pc_v2/stage_3d/desk_oak_albedo.png") as Texture2D
-	var oak_nrm := load("res://assets/pc_v2/stage_3d/desk_oak_normal.png") as Texture2D
-	var oak_rgh := load("res://assets/pc_v2/stage_3d/desk_oak_rough.png") as Texture2D
+	var oak_alb := load(AssetPaths.resolve("stage_3d/desk_oak_albedo.png")) as Texture2D
+	var oak_nrm := load(AssetPaths.resolve("stage_3d/desk_oak_normal.png")) as Texture2D
+	var oak_rgh := load(AssetPaths.resolve("stage_3d/desk_oak_rough.png")) as Texture2D
 	if oak_alb != null:
 		m_oak_desk.albedo_texture = oak_alb
 		m_oak_desk.albedo_color = Color("#e8d5c0")
@@ -174,7 +174,7 @@ func _build_hobby_desk_diorama() -> void:
 
 	# Helper to spawn real toy_2mv GLB display figurines on the collector shelf!
 	var spawn_shelf_fig := func(glb_name: String, pos: Vector3, yaw_deg: float, sc: float) -> void:
-		var ps := load("res://assets/pc_v2/toy_2mv/%s.glb" % glb_name) as PackedScene
+		var ps := load(AssetPaths.resolve("toy_2mv/%s.glb" % glb_name)) as PackedScene
 		if ps == null:
 			return
 		var inst := ps.instantiate() as Node3D

@@ -502,7 +502,7 @@ func _build_ui() -> void:
 	add_child(_ribbon_root)
 
 	var r_tex_rect := TextureRect.new()
-	r_tex_rect.texture = load("res://assets/pc_v2/banner_ribbon_crimson.png") as Texture2D
+	r_tex_rect.texture = load(AssetPaths.resolve("banner_ribbon_crimson.png")) as Texture2D
 	r_tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	r_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	r_tex_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -540,8 +540,8 @@ func _build_ui() -> void:
 	_chain_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_chain_panel.offset_left = 26
 	_chain_panel.offset_right = 216
-	_chain_panel.offset_top = -132
-	_chain_panel.offset_bottom = -82
+	_chain_panel.offset_top = -164
+	_chain_panel.offset_bottom = -114
 	_chain_panel.pivot_offset = Vector2(95, 25)
 	_chain_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_chain_panel.visible = false

@@ -25,6 +25,12 @@ if [[ -n "$hits_c" ]]; then
 	fail=1
 fi
 
+hits_d="$(grep -rnE '딱풀|지우개|포장밴드|스테이플|문진|불독클립|박스테이프' godot/scripts --include='*.gd' || true)"
+if [[ -n "$hits_d" ]]; then
+	printf '%s\n' "$hits_d"
+	fail=1
+fi
+
 if [[ "$fail" -ne 0 ]]; then
 	exit 1
 fi

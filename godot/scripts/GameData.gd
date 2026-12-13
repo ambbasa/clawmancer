@@ -189,13 +189,13 @@ const IMPRINTS: Array[Dictionary] = [
 	{"id": "soul_harvest", "name": "먹물 수집 데칼", "desc": "적 처치 시 이번 웨이브 공격력 +3", "color": "#a78bfa"},
 	{"id": "thorns", "name": "압정 가시 데칼", "desc": "피격 시 공격자에게 25% 피해 반사", "color": "#51cf66"},
 	{"id": "swift_cast", "name": "바람개비 데칼", "desc": "스킬 쿨다운 -18% 단축", "color": "#ffe66d"},
-	{"id": "heavy_blow", "name": "문진 파쇄 데칼", "desc": "공격 시 20% 확률로 적 0.5m 넉백", "color": "#ff9f43"},
+	{"id": "heavy_blow", "name": "양철 파쇄 데칼", "desc": "공격 시 20% 확률로 적 0.5m 넉백", "color": "#ff9f43"},
 	{"id": "gold_touch", "name": "금박 우표 데칼", "desc": "적 처치 시 35% 확률로 코인 +2", "color": "#ffd93d"},
 	{"id": "prism_aura", "name": "홀로그램 특급 데칼", "desc": "모든 스탯 +15% (전설 데칼)", "color": "#e879f9"},
 ]
 
 const JUNK_TYPES: Dictionary = {
-	"rock": {"id": "rock", "name": "지우개 블록", "mass": 2.1, "friction": 0.65, "stat_text": "부품: HP +55"},
+	"rock": {"id": "rock", "name": "고무 블록", "mass": 2.1, "friction": 0.65, "stat_text": "부품: HP +55"},
 	"can": {"id": "can", "name": "빈 건전지", "mass": 0.75, "friction": 0.30, "stat_text": "부품: 방어 +4"},
 	"rubberduck": {"id": "rubberduck", "name": "고무오리", "mass": 0.85, "friction": 0.85, "stat_text": "부품: 공속 +6%"},
 }
@@ -250,9 +250,9 @@ const BOSSES: Dictionary = {
 
 const WAVES: Array[Dictionary] = [
 	{"wave": 1, "stage_tag": "1-1", "name": "오락실 정문 정찰", "count": 12, "squads": 3, "squad_gap": 6.4, "hp": 112, "dmg_mult": 0.85, "spd_mult": 1.05, "time": 70.0, "types": ["dust", "mold"], "lanes": [1], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-1] 3파 정찰 편대 · 중앙 전선 교전", "coins": 30, "dust": 18, "xp": 25, "bond_xp": 20},
-	{"wave": 2, "stage_tag": "1-2", "name": "양측면 포위 행군", "count": 15, "squads": 3, "squad_gap": 6.0, "hp": 145, "dmg_mult": 1.12, "spd_mult": 1.08, "time": 70.0, "types": ["dust", "mold", "screw"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-2] 상·하단 양면 편대 + 후열 스테이플러", "coins": 35, "dust": 24, "xp": 32, "bond_xp": 26},
+	{"wave": 2, "stage_tag": "1-2", "name": "양측면 포위 행군", "count": 15, "squads": 3, "squad_gap": 6.0, "hp": 145, "dmg_mult": 1.12, "spd_mult": 1.08, "time": 70.0, "types": ["dust", "mold", "screw"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-2] 상·하단 양면 편대 + 후열 태엽 궁수", "coins": 35, "dust": 24, "xp": 32, "bond_xp": 26},
 	{"wave": 3, "stage_tag": "1-3", "name": "심판: 고속 돌격", "count": 18, "squads": 3, "squad_gap": 5.5, "hp": 170, "dmg_mult": 1.25, "spd_mult": 1.24, "time": 70.0, "types": ["dust", "screw", "mold"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[1-3 심판] 3파 고속 편대 강행군 (푸셔 강타 추천!)", "coins": 45, "dust": 34, "xp": 42, "bond_xp": 34},
-	{"wave": 4, "stage_tag": "1-4", "name": "문진·스테이플 협공", "count": 17, "squads": 3, "squad_gap": 5.8, "hp": 215, "dmg_mult": 1.30, "spd_mult": 1.10, "time": 75.0, "types": ["mold", "vac", "screw"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-4] 문진 넉백 전열 + 후열 스테이플러 협공", "coins": 48, "dust": 40, "xp": 50, "bond_xp": 40},
+	{"wave": 4, "stage_tag": "1-4", "name": "양철·태엽 협공", "count": 17, "squads": 3, "squad_gap": 5.8, "hp": 215, "dmg_mult": 1.30, "spd_mult": 1.10, "time": 75.0, "types": ["mold", "vac", "screw"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-4] 양철 넉백 전열 + 후열 태엽 궁수 협공", "coins": 48, "dust": 40, "xp": 50, "bond_xp": 40},
 	{"wave": 5, "stage_tag": "1-5", "name": "보스: 붉은 검수 도장", "count": 14, "squads": 3, "squad_gap": 6.2, "hp": 255, "dmg_mult": 1.50, "spd_mult": 1.08, "time": 90.0, "types": ["dust", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "red_stamp", "mini_boss": false, "judgement": false, "rule": "[1-5 챕터 보스] 붉은 검수 도장 + 호위 편대", "coins": 80, "dust": 65, "xp": 80, "bond_xp": 65},
 	{"wave": 6, "stage_tag": "2-1", "name": "3레인 전면 압박", "count": 22, "squads": 4, "squad_gap": 5.6, "hp": 320, "dmg_mult": 1.65, "spd_mult": 1.12, "time": 75.0, "types": ["mold", "screw", "vac"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[2-1] 4파 3레인 전면 물량 압박", "coins": 58, "dust": 52, "xp": 65, "bond_xp": 52},
 	{"wave": 7, "stage_tag": "2-2", "name": "심판: 양면 기습", "count": 22, "squads": 4, "squad_gap": 5.4, "hp": 440, "dmg_mult": 1.80, "spd_mult": 1.20, "time": 75.0, "types": ["dust", "screw", "collector"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[2-2 심판] 4파 양면 기습 & 봉인 수거원", "coins": 68, "dust": 64, "xp": 78, "bond_xp": 62},
@@ -263,11 +263,11 @@ const WAVES: Array[Dictionary] = [
 
 # Shredder Corp (파쇄단) Enemies
 const ENEMY_DEFS: Dictionary = {
-	"dust": {"name": "지우개 찌꺼기", "hp_mult": 1.0, "spd": 1.18, "dmg": 10, "range": 0.78, "color": "#d8d2e1", "skill": "none"},
-	"mold": {"name": "포장밴드 병정", "hp_mult": 2.35, "spd": 0.72, "dmg": 14, "range": 0.82, "color": "#b07d4f", "skill": "tank"},
-	"screw": {"name": "스테이플러 궁수", "hp_mult": 1.12, "spd": 0.94, "dmg": 13, "range": 3.35, "color": "#d64550", "skill": "ranged"},
-	"vac": {"name": "쇠 문진 기사", "hp_mult": 2.6, "spd": 0.84, "dmg": 19, "range": 0.90, "color": "#4a5568", "skill": "knockback"},
-	"collector": {"name": "불독클립 수거원", "hp_mult": 1.65, "spd": 1.06, "dmg": 16, "range": 0.85, "color": "#2d3748", "skill": "grab"},
+	"dust": {"name": "젤리 슬라임", "hp_mult": 1.0, "spd": 1.18, "dmg": 10, "range": 0.78, "color": "#d8d2e1", "skill": "none"},
+	"mold": {"name": "고무 블롭 병정", "hp_mult": 2.35, "spd": 0.72, "dmg": 14, "range": 0.82, "color": "#b07d4f", "skill": "tank"},
+	"screw": {"name": "태엽 궁수 로봇", "hp_mult": 1.12, "spd": 0.94, "dmg": 13, "range": 3.35, "color": "#d64550", "skill": "ranged"},
+	"vac": {"name": "양철 중장갑 기사", "hp_mult": 2.6, "spd": 0.84, "dmg": 19, "range": 0.90, "color": "#4a5568", "skill": "knockback"},
+	"collector": {"name": "집게손 수거 로봇", "hp_mult": 1.65, "spd": 1.06, "dmg": 16, "range": 0.85, "color": "#2d3748", "skill": "grab"},
 }
 
 const TIER3_DEFS: Dictionary = {
@@ -375,7 +375,7 @@ const ITEMS: Array[Dictionary] = [
 	{"id": "thick_board", "name": "두꺼운 아크릴판", "cost": 24, "desc": "개전실드 +220 · HP +120", "shield": 220, "hp": 120},
 	{"id": "glue_stick", "name": "강력 본드", "cost": 20, "desc": "합체 효율 +35% · HP +100", "xp_gain": 35, "hp": 100},
 	{"id": "origami_star", "name": "별빛 홀로 스티커", "cost": 28, "desc": "HP +120 · DPS +12 · 공속 +12%", "hp": 120, "dps": 12, "aspd": 0.12},
-	{"id": "staple_clip", "name": "강철 스테이플", "cost": 22, "desc": "방어 +12 · DPS +10", "armor": 12, "dps": 10},
+	{"id": "staple_clip", "name": "강철 리벳", "cost": 22, "desc": "방어 +12 · DPS +10", "armor": 12, "dps": 10},
 	{"id": "lucky_stamp", "name": "행운의 우표", "cost": 26, "desc": "치명 +15% · DPS +8", "crit": 0.15, "dps": 8},
 ]
 

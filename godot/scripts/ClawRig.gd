@@ -229,14 +229,8 @@ func _build_cabinet() -> void:
 	var floor_mat := _make_std_mat(Color("#c4a880"), 0.95)
 	floor_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#9e7d52"))
 	floor_mat.uv1_triplanar = true
-	var glass_mat := StandardMaterial3D.new()
-	glass_mat.albedo_color = Color(0.96, 0.94, 0.89, 0.10)
-	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass_mat.roughness = 0.04
-	glass_mat.metallic = 0.0
-	glass_mat.metallic_specular = 0.8
-	glass_mat.refraction_enabled = false
-	glass_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var glass_mat := ShaderMaterial.new()
+	glass_mat.shader = load("res://scripts/glass_fresnel.gdshader") as Shader
 	var glass_sheen_mat := _make_std_mat(Color("#fff6e4"), 0.14, 0.0, 0.028)
 	var chute_mat := _make_std_mat(Color("#e8d9be"), 0.88, 0.0, 0.38)
 	var chute_edge_mat := _make_std_mat(Color("#c9a566"), 0.85, 0.05, 0.92)
@@ -299,7 +293,7 @@ func _build_cabinet() -> void:
 	stone_crown_mat.clearcoat_roughness = 0.12
 
 	# Sculpted Rounded Candy-Red & Gold Lower Cabinet Base GLB (with side louver vents)
-	var ped_ps := load("res://assets/pc_v2/stage_3d/claw_pedestal_base.glb") as PackedScene
+	var ped_ps := load(AssetPaths.resolve("stage_3d/claw_pedestal_base.glb")) as PackedScene
 	if ped_ps != null:
 		var ped_inst := ped_ps.instantiate() as Node3D
 		var ped_vmat := StandardMaterial3D.new()
@@ -321,7 +315,7 @@ func _build_cabinet() -> void:
 		cabinet_visual.add_child(ped_inst)
 
 	# Sculpted Rounded-Bevel Candy-Red Arcade Canopy + Corner Columns + 3D Gold Marquee GLB
-	var canopy_ps := load("res://assets/pc_v2/stage_3d/claw_canopy_marquee.glb") as PackedScene
+	var canopy_ps := load(AssetPaths.resolve("stage_3d/claw_canopy_marquee.glb")) as PackedScene
 	if canopy_ps != null:
 		var canopy_inst := canopy_ps.instantiate() as Node3D
 		canopy_inst.position = Vector3(0.0, BIN_H, 0.0)
@@ -344,7 +338,7 @@ func _build_cabinet() -> void:
 		cabinet_visual.add_child(canopy_inst)
 
 	# Crisp Baked Power-of-Two CLAWMANCER Marquee Plaque (alpha pill seated cleanly on gold bezel!)
-	var mq_tex := load("res://assets/pc_v2/stage_3d/marquee_clawmancer.png") as Texture2D
+	var mq_tex := load(AssetPaths.resolve("stage_3d/marquee_clawmancer.png")) as Texture2D
 	if mq_tex != null:
 		var mq_quad := MeshInstance3D.new()
 		var qm := QuadMesh.new()

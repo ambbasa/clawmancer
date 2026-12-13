@@ -5,7 +5,7 @@ const CLAW_BASE_Y := 0.88
 const CLAW_CZ := -1.62
 const PUSHER_CZ := 1.72
 
-var vp_container: SubViewportContainer
+var vp_view: TextureRect
 var sub_vp: SubViewport
 var _env: Environment = null
 var _key_light: DirectionalLight3D = null
@@ -215,6 +215,28 @@ func _setup_nodes() -> void:
 	hud.pause_resume_pressed.connect(_on_pause_resume)
 	hud.settings_changed.connect(_on_settings_changed)
 	add_child(hud)
+
+func _sync_sub_vp_size() -> void:
+	if sub_vp == null:
+		return
+	var vp := get_viewport()
+	var win := vp as Window
+	var base_sz := vp.get_visible_rect().size
+	if _high_quality and win != null and win.size.x > 0 and win.size.y > 0 and base_sz.x > 0.0 and base_sz.y > 0.0:
+		var scale_f := minf(float(win.size.x) / base_sz.x, float(win.size.y) / base_sz.y)
+		sub_vp.size = Vector2i(maxi(1, int(roundf(base_sz.x * scale_f))), maxi(1, int(roundf(base_sz.y * scale_f))))
+	else:
+		sub_vp.size = Vector2i(1280, 720)
+
+func _canvas_to_sub_vp(canvas_pos: Vector2) -> Vector2:
+	var view_rect := vp_view.get_rect() if (vp_view != null and vp_view.size.x > 0.0 and vp_view.size.y > 0.0) else get_viewport().get_visible_rect()
+	var vp_sz := Vector2(sub_vp.size) if sub_vp != null else view_rect.size
+	return (canvas_pos - view_rect.position) * Vector2(vp_sz.x / maxf(1.0, view_rect.size.x), vp_sz.y / maxf(1.0, view_rect.size.y))
+
+func _sub_vp_to_canvas(vp_pos: Vector2) -> Vector2:
+	var view_rect := vp_view.get_rect() if (vp_view != null and vp_view.size.x > 0.0 and vp_view.size.y > 0.0) else get_viewport().get_visible_rect()
+	var vp_sz := Vector2(sub_vp.size) if sub_vp != null else view_rect.size
+	return view_rect.position + vp_pos * Vector2(view_rect.size.x / maxf(1.0, vp_sz.x), view_rect.size.y / maxf(1.0, vp_sz.y))
 
 func _get_claw_torque() -> float:
 	return float(GameData.CLAW_LEVELS[clampi(claw_lv - 1, 0, 4)]["torque"])
@@ -1759,7 +1781,7 @@ func _handle_active_drag_release(screen_pos: Vector2) -> bool:
 	return did_drag
 
 func _raycast_claw_bin_plane(screen_pos: Vector2) -> Dictionary:
-	var vp_pos := screen_pos
+	var vp_pos := _canvas_to_sub_vp(screen_pos)
 	var from := camera.project_ray_origin(vp_pos)
 	var dir := camera.project_ray_normal(vp_pos)
 	if absf(dir.y) < 0.001:
@@ -1775,8 +1797,9 @@ func _raycast_claw_bin_plane(screen_pos: Vector2) -> Dictionary:
 	return {"inside": inside, "local_xz": Vector2(lx, lz)}
 
 func _raycast_pusher_plane(screen_pos: Vector2) -> Dictionary:
-	var from := camera.project_ray_origin(screen_pos)
-	var dir := camera.project_ray_normal(screen_pos)
+	var vp_pos := _canvas_to_sub_vp(screen_pos)
+	var from := camera.project_ray_origin(vp_pos)
+	var dir := camera.project_ray_normal(vp_pos)
 	if absf(dir.y) < 0.001:
 		return {"inside": false, "local_x": 0.0}
 	var t := (0.45 - from.y) / dir.y
@@ -1860,7 +1883,7 @@ func _on_target_prize_changed(spec: Dictionary, world_pos: Vector3) -> void:
 			txt = "[영웅] %s ★1 · 코인 +2" % uname
 	var spos := Vector2(-1, -1)
 	if camera != null and not camera.is_position_behind(world_pos):
-		spos = camera.unproject_position(world_pos + Vector3(0.45, 0.25, 0.0))
+		spos = _sub_vp_to_canvas(camera.unproject_position(world_pos + Vector3(0.45, 0.25, 0.0)))
 	hud.set_target_prize_tag(txt, spos)
 
 func _add_claw_fever(amount: float) -> void:
@@ -1980,8 +2003,9 @@ func _on_pusher_item_dropped(kind: String, _world_pos: Vector3) -> void:
 			hud.show_caption("★ 스킬 슬롯 가득 참 → +4G 환전!")
 
 func _raycast_cutting_mat(screen_pos: Vector2) -> Dictionary:
-	var from := camera.project_ray_origin(screen_pos)
-	var dir := camera.project_ray_normal(screen_pos)
+	var vp_pos := _canvas_to_sub_vp(screen_pos)
+	var from := camera.project_ray_origin(vp_pos)
+	var dir := camera.project_ray_normal(vp_pos)
 	if absf(dir.y) < 0.001:
 		return {"hit": false, "pos_xz": Vector2.ZERO}
 	var t := (0.27 - from.y) / dir.y
@@ -2233,9 +2257,9 @@ func _process(delta: float) -> void:
 		var want_y := 0.72
 		var want_z := -0.25
 		var want_dist := 20.5
-		if cam_focus_zone == "all":
-			want_x = 3.05 + battle_pan.x * 0.5; want_y = 1.30; want_z = 0.08 + battle_pan.y * 0.5
-			want_dist = clampf(19.4 + battle_zoom_offset, 6.5, 32.0)
+		if cam_focus_zone == "all" or (cam_focus_zone == "auto" and cam_mode == "front" and not in_claw):
+			want_x = 3.25 + battle_pan.x * 0.5; want_y = 1.36; want_z = 0.06 + battle_pan.y * 0.5
+			want_dist = clampf(20.4 + battle_zoom_offset, 6.5, 34.0)
 			cam_yaw = lerpf(cam_yaw, -0.35, clampf(8.0 * delta, 0.0, 1.0))
 			cam_pitch = lerpf(cam_pitch, 0.46, clampf(8.0 * delta, 0.0, 1.0))
 		elif cam_focus_zone == "claw":
@@ -2277,11 +2301,6 @@ func _process(delta: float) -> void:
 				want_dist = base_d + battle_zoom_offset * 0.35
 				cam_yaw = lerpf(cam_yaw, -0.34, clampf(7.5 * delta, 0.0, 1.0))
 				cam_pitch = lerpf(cam_pitch, 0.44, clampf(7.5 * delta, 0.0, 1.0))
-			else:
-				want_x = 3.35 + battle_pan.x * 0.5; want_y = 0.95; want_z = -0.10 + battle_pan.y * 0.5
-				want_dist = clampf(18.6 + battle_zoom_offset, 6.5, 34.0)
-				cam_yaw = lerpf(cam_yaw, -0.34, clampf(7.0 * delta, 0.0, 1.0))
-				cam_pitch = lerpf(cam_pitch, 0.48, clampf(7.0 * delta, 0.0, 1.0))
 		elif in_claw:
 			want_x = BIN_CX; want_y = CLAW_BASE_Y + 1.42; want_z = CLAW_CZ; want_dist = 9.6
 			var target_yaw := -PI * 0.5 if cam_side_view else 0.28
@@ -2379,7 +2398,7 @@ func _get_inspected_screen_pos() -> Vector2:
 		return Vector2(vp_sz.x * 0.5, vp_sz.y * 0.45)
 	if battle_board.board_units.has(iu):
 		var wp := Vector3(float(iu.get("x", 2.0)), 0.85, float(iu.get("z", 0.0)))
-		return camera.unproject_position(wp)
+		return _sub_vp_to_canvas(camera.unproject_position(wp))
 	return Vector2(vp_sz.x * 0.5, vp_sz.y - 260.0)
 
 func _set_cam_focus_zone(zone: String) -> void:

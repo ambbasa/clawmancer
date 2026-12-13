@@ -12,28 +12,32 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 	bg_layer.layer = 0
 	main.add_child(bg_layer)
 
-	main.vp_container = SubViewportContainer.new()
-	main.vp_container.set_anchors_preset(Control.PRESET_FULL_RECT)
-	main.vp_container.stretch = true
-	main.vp_container.stretch_shrink = 1
-	main.vp_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	main.vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	main.vp_container.material = null
-	if high:
-		var ts_shader := load("res://scripts/tilt_shift.gdshader") as Shader
-		if ts_shader != null:
-			var ts_mat := ShaderMaterial.new()
-			ts_mat.shader = ts_shader
-			main.vp_container.material = ts_mat
-	bg_layer.add_child(main.vp_container)
-
 	main.sub_vp = SubViewport.new()
 	main.sub_vp.own_world_3d = true
 	main.sub_vp.handle_input_locally = false
 	var is_mobile_web := OS.has_feature("web") and DisplayServer.is_touchscreen_available()
 	main.sub_vp.msaa_3d = Viewport.MSAA_2X if is_mobile_web else Viewport.MSAA_4X
 	main.sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	main.vp_container.add_child(main.sub_vp)
+	bg_layer.add_child(main.sub_vp)
+	main._sync_sub_vp_size()
+	if high:
+		main.get_viewport().size_changed.connect(main._sync_sub_vp_size)
+
+	main.vp_view = TextureRect.new()
+	main.vp_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	main.vp_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	main.vp_view.stretch_mode = TextureRect.STRETCH_SCALE
+	main.vp_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	main.vp_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main.vp_view.texture = main.sub_vp.get_texture()
+	main.vp_view.material = null
+	if high:
+		var ts_shader := load("res://scripts/tilt_shift.gdshader") as Shader
+		if ts_shader != null:
+			var ts_mat := ShaderMaterial.new()
+			ts_mat.shader = ts_shader
+			main.vp_view.material = ts_mat
+	bg_layer.add_child(main.vp_view)
 
 	var env := WorldEnvironment.new()
 	var e := Environment.new()

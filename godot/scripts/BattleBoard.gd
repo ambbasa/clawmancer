@@ -155,7 +155,7 @@ func _make_checkerboard_tex() -> ImageTexture:
 func _build_cutting_mat_arena() -> void:
 	# Sculpted Rounded-Corner Tabletop Board-Game Tray GLB (Gold Trim + Riveted Red Skirt + Walnut Corner Handrails)
 	var cx := 5.72
-	var tray_ps := load("res://assets/pc_v2/stage_3d/battle_tray_frame.glb") as PackedScene
+	var tray_ps := load(AssetPaths.resolve("stage_3d/battle_tray_frame.glb")) as PackedScene
 	if tray_ps != null:
 		var tray_inst := tray_ps.instantiate() as Node3D
 		tray_inst.position = Vector3(cx, 0.0, 0.0)
@@ -193,7 +193,7 @@ func _build_cutting_mat_arena() -> void:
 	mm.size = Vector2(10.20, 6.8)
 	mat_mesh.mesh = mm
 	var check_mat := StandardMaterial3D.new()
-	var chk_png := load("res://assets/pc_v2/stage_3d/board_checker_mint_cream.png") as Texture2D
+	var chk_png := load(AssetPaths.resolve("stage_3d/board_checker_mint_cream.png")) as Texture2D
 	check_mat.albedo_texture = chk_png if chk_png != null else _make_checkerboard_tex()
 	check_mat.albedo_color = Color("#cddad0")
 	check_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -434,7 +434,7 @@ func _setup_wave_terrain(wave_num: int) -> void:
 
 		if kind == "glue":
 			var r: float = float(feat["r"])
-			var sl_ps := load("res://assets/pc_v2/stage_3d/prop_slime_puddle.glb") as PackedScene
+			var sl_ps := load(AssetPaths.resolve("stage_3d/prop_slime_puddle.glb")) as PackedScene
 			if sl_ps != null:
 				var sl_inst := sl_ps.instantiate() as Node3D
 				sl_inst.scale = Vector3(r * 1.9, r * 1.6, r * 1.9)
@@ -455,7 +455,7 @@ func _setup_wave_terrain(wave_num: int) -> void:
 				root.add_child(sl_inst)
 
 			var lbl := Label3D.new()
-			lbl.text = "딱풀 -42%"
+			lbl.text = "슬라임 점액 -42%"
 			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			lbl.shaded = false; lbl.font_size = 13; lbl.outline_size = 4
 			lbl.outline_modulate = Color("#f5ebd4"); lbl.modulate = Color("#14532d")
@@ -465,7 +465,7 @@ func _setup_wave_terrain(wave_num: int) -> void:
 			root.add_child(lbl)
 		elif kind == "magnet":
 			var r: float = float(feat["r"])
-			var ar_ps := load("res://assets/pc_v2/stage_3d/prop_arrow_tile.glb") as PackedScene
+			var ar_ps := load(AssetPaths.resolve("stage_3d/prop_arrow_tile.glb")) as PackedScene
 			if ar_ps != null:
 				var ar_inst := ar_ps.instantiate() as Node3D
 				ar_inst.scale = Vector3(r * 1.45, 1.0, r * 1.45)

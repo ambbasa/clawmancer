@@ -153,24 +153,17 @@ func _init_materials() -> void:
 	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#0284c7"), 0.20)
 	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#16a34a"), 0.20)
 
-	var coin_tex := PapercraftStructures.get_pc_tex("coin_brass_paper.png")
 	var coin_m := StandardMaterial3D.new()
-	coin_m.albedo_texture = coin_tex
-	coin_m.albedo_color = Color("#ffea80")
-	coin_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	coin_m.roughness = 0.3
+	coin_m.albedo_color = Color("#f5c842")
+	coin_m.roughness = 0.28
 	coin_m.metallic = 1.0
-	coin_m.clearcoat_enabled = true
-	coin_m.clearcoat = 0.65
 	coin_m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_mat_token = coin_m
 
 	var rim_m := StandardMaterial3D.new()
-	rim_m.albedo_color = Color("#ffca3a")
-	rim_m.roughness = 0.3
+	rim_m.albedo_color = Color("#e8b22c")
+	rim_m.roughness = 0.28
 	rim_m.metallic = 1.0
-	rim_m.clearcoat_enabled = true
-	rim_m.clearcoat = 0.50
 	_mat_token_rim = rim_m
 	_coin_cap_mesh = _build_coin_cap_mesh(0.184, 18)
 
@@ -229,7 +222,7 @@ func _build_frame() -> void:
 	m_hopper_trim.clearcoat = 0.65
 
 	# Apply baked brushed stainless silver texture to pusher deck & bar
-	var silver_tex := load("res://assets/pc_v2/stage_3d/pusher_brushed_silver.png") as Texture2D
+	var silver_tex := load(AssetPaths.resolve("stage_3d/pusher_brushed_silver.png")) as Texture2D
 	if silver_tex != null:
 		if _mat_deck != null:
 			_mat_deck.albedo_texture = silver_tex
@@ -270,7 +263,7 @@ func _build_frame() -> void:
 	# Recessed crimson-carpet & die-cut brass diamond lattice hopper bed (extended forward & gently angled toward camera so it reads clearly!)
 	_add_static_card(frame, Vector3(DECK_W - 0.20, 0.08, 0.44), Vector3(0.0, 0.18, DROP_Z + 0.20), _trough_glow_mat, Vector3(-4.0, 0.0, 0.0), false)
 	# Sculpted Rounded-Bevel Candy-Red & Gold Coin Pusher Housing GLB (replaces sandstone battlements & cardboard walls!)
-	var ph_ps := load("res://assets/pc_v2/stage_3d/pusher_housing.glb") as PackedScene
+	var ph_ps := load(AssetPaths.resolve("stage_3d/pusher_housing.glb")) as PackedScene
 	if ph_ps != null:
 		var ph_inst := ph_ps.instantiate() as Node3D
 		var ph_mat := StandardMaterial3D.new()
@@ -290,6 +283,27 @@ func _build_frame() -> void:
 			for ch in cur.get_children():
 				p_nodes.append(ch)
 		frame.add_child(ph_inst)
+
+	var pusher_probe := ReflectionProbe.new()
+	pusher_probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	pusher_probe.box_projection = true
+	pusher_probe.interior = true
+	pusher_probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+	pusher_probe.ambient_color = Color("#fff0c8")
+	pusher_probe.ambient_color_energy = 1.8
+	pusher_probe.intensity = 1.6
+	pusher_probe.size = Vector3(DECK_W + 1.4, 3.0, DECK_D + 2.0)
+	pusher_probe.position = Vector3(0.0, FLOOR_Y + 1.15, -0.25)
+	frame.add_child(pusher_probe)
+
+	var pusher_light := OmniLight3D.new()
+	pusher_light.light_color = Color("#fff3cf")
+	pusher_light.light_energy = 1.8
+	pusher_light.omni_range = 5.5
+	pusher_light.omni_attenuation = 0.85
+	pusher_light.shadow_enabled = false
+	pusher_light.position = Vector3(0.35, FLOOR_Y + 2.1, -1.15)
+	frame.add_child(pusher_light)
 
 	# Seamless upper rear deck extension bridging PusherRig flush against ClawRig's front pedestal (world z = -0.46, zero gap!)
 	var ext_d: float = 1.12

@@ -6,7 +6,7 @@ static var _pc_tex_cache: Dictionary = {}
 static func get_pc_tex(file_name: String) -> Texture2D:
 	if _pc_tex_cache.has(file_name):
 		return _pc_tex_cache[file_name] as Texture2D
-	var path := "res://assets/pc_v2/%s" % file_name
+	var path := AssetPaths.resolve(file_name)
 	var tex: Texture2D = null
 	if ResourceLoader.exists(path):
 		tex = ResourceLoader.load(path) as Texture2D
@@ -19,7 +19,7 @@ static func get_prop_tex(file_name: String) -> Texture2D:
 	var rel := file_name if file_name.contains("/") else ("props/" + file_name)
 	if _pc_tex_cache.has(rel):
 		return _pc_tex_cache[rel] as Texture2D
-	var path := "res://assets/pc_v2/%s" % rel
+	var path := AssetPaths.resolve(rel)
 	var tex: Texture2D = null
 	if ResourceLoader.exists(path):
 		tex = ResourceLoader.load(path) as Texture2D
@@ -47,7 +47,7 @@ static func get_net_tex(file_name: String) -> Texture2D:
 	var key := "nets/" + file_name
 	if _pc_tex_cache.has(key):
 		return _pc_tex_cache[key] as Texture2D
-	var path := "res://assets/pc_v2/nets/%s" % file_name
+	var path := AssetPaths.resolve("nets/%s" % file_name)
 	var tex: Texture2D = null
 	if ResourceLoader.exists(path):
 		tex = ResourceLoader.load(path) as Texture2D
