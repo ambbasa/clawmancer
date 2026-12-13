@@ -77,19 +77,19 @@ func _make_paper_mat(tex_name: String, fallback_col: Color, tint: Color = Color.
 
 func _make_orb_mat(_tex_name: String, col: Color, emit_e: float = 0.28) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(col.r, col.g, col.b, 0.74)
+	m.albedo_color = Color(col.r * 0.85, col.g * 0.85, col.b * 0.85, 0.68)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.05
-	m.metallic = 0.12
+	m.roughness = 0.03
+	m.metallic = 0.14
 	m.clearcoat_enabled = true
 	m.clearcoat = 1.0
-	m.clearcoat_roughness = 0.04
+	m.clearcoat_roughness = 0.03
 	m.rim_enabled = true
-	m.rim = 0.90
-	m.rim_tint = 0.55
+	m.rim = 0.95
+	m.rim_tint = 0.25
 	m.emission_enabled = true
-	m.emission = col.lightened(0.28)
-	m.emission_energy_multiplier = maxf(0.85, emit_e * 3.2)
+	m.emission = col
+	m.emission_energy_multiplier = maxf(0.45, emit_e * 2.2)
 	return m
 
 func _build_coin_cap_mesh(radius: float, segs: int = 18) -> ArrayMesh:
@@ -157,10 +157,10 @@ func _init_materials() -> void:
 	brass_m.clearcoat = 0.60
 	_mat_brass_card = brass_m
 
-	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#e62e1b"), 0.16)
-	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#f5b800"), 0.16)
-	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#0ea5e9"), 0.16)
-	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#16a34a"), 0.16)
+	_mat_fire = _make_orb_mat("orb_fire_paper.png", Color("#dc1f1f"), 0.20)
+	_mat_lightning = _make_orb_mat("orb_lightning_paper.png", Color("#f59e0b"), 0.20)
+	_mat_frost = _make_orb_mat("orb_frost_paper.png", Color("#0284c7"), 0.20)
+	_mat_heal = _make_orb_mat("orb_heal_paper.png", Color("#16a34a"), 0.20)
 
 	var coin_tex := PapercraftStructures.get_pc_tex("coin_brass_paper.png")
 	var coin_m := StandardMaterial3D.new()
@@ -486,14 +486,23 @@ func _build_flying_visual(kind: String) -> Node3D:
 		var sm := SphereMesh.new()
 		sm.radius = 0.165
 		sm.height = 0.33
-		sm.radial_segments = 8
-		sm.rings = 4
+		sm.radial_segments = 24
+		sm.rings = 12
 		om.mesh = sm
 		match kind:
 			"fire": om.material_override = _mat_fire
 			"lightning": om.material_override = _mat_lightning
 			"frost": om.material_override = _mat_frost
 			_: om.material_override = _mat_heal
+		var core_mi := MeshInstance3D.new()
+		var csm := SphereMesh.new()
+		csm.radius = 0.068; csm.height = 0.136; csm.radial_segments = 12; csm.rings = 6
+		core_mi.mesh = csm
+		var cm := StandardMaterial3D.new()
+		cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		cm.albedo_color = Color("#ffffff")
+		core_mi.material_override = cm
+		om.add_child(core_mi)
 		root.add_child(om)
 	return root
 
@@ -611,14 +620,23 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> RigidBody3D:
 		var sm := SphereMesh.new()
 		sm.radius = 0.175
 		sm.height = 0.350
-		sm.radial_segments = 8
-		sm.rings = 4
+		sm.radial_segments = 24
+		sm.rings = 12
 		om.mesh = sm
 		match kind:
 			"fire": om.material_override = _mat_fire
 			"lightning": om.material_override = _mat_lightning
 			"frost": om.material_override = _mat_frost
 			_: om.material_override = _mat_heal
+		var core_mi := MeshInstance3D.new()
+		var csm := SphereMesh.new()
+		csm.radius = 0.068; csm.height = 0.136; csm.radial_segments = 12; csm.rings = 6
+		core_mi.mesh = csm
+		var cm := StandardMaterial3D.new()
+		cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		cm.albedo_color = Color("#ffffff")
+		core_mi.material_override = cm
+		om.add_child(core_mi)
 		om.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		rb.add_child(om)
 

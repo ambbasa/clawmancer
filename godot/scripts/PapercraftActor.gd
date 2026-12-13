@@ -328,7 +328,7 @@ const TOY_2MV_HERO_UNITS: Dictionary = {
 		"body": "hero_warrior",
 		"weapon": "weapon_sword",
 		"offhand": "weapon_shield",
-		"scale": 1.12,
+		"scale": 1.22,
 		"wp_scale": 0.48,
 		"wp_pos": Vector3(-0.25, 0.34, 0.14),
 		"wp_rot": Vector3(24.0, 0.0, -10.0),
@@ -340,7 +340,7 @@ const TOY_2MV_HERO_UNITS: Dictionary = {
 		"body": "hero_archer",
 		"weapon": "weapon_bow",
 		"offhand": "weapon_quiver",
-		"scale": 1.12,
+		"scale": 1.22,
 		"wp_scale": 0.56,
 		"wp_pos": Vector3(-0.24, 0.36, 0.16),
 		"wp_rot": Vector3(8.0, -12.0, -8.0),
@@ -352,7 +352,7 @@ const TOY_2MV_HERO_UNITS: Dictionary = {
 		"body": "hero_spearman",
 		"weapon": "weapon_spear",
 		"offhand": "",
-		"scale": 1.12,
+		"scale": 1.22,
 		"wp_scale": 0.64,
 		"wp_pos": Vector3(-0.25, 0.34, 0.14),
 		"wp_rot": Vector3(12.0, 0.0, -8.0),
@@ -361,7 +361,7 @@ const TOY_2MV_HERO_UNITS: Dictionary = {
 		"body": "hero_mage",
 		"weapon": "weapon_staff",
 		"offhand": "",
-		"scale": 1.12,
+		"scale": 1.22,
 		"wp_scale": 0.56,
 		"wp_pos": Vector3(-0.25, 0.32, 0.12),
 		"wp_rot": Vector3(8.0, 0.0, -10.0),
@@ -370,7 +370,7 @@ const TOY_2MV_HERO_UNITS: Dictionary = {
 		"body": "hero_cavalry",
 		"weapon": "weapon_mace",
 		"offhand": "weapon_shield",
-		"scale": 1.15,
+		"scale": 1.25,
 		"wp_scale": 0.44,
 		"wp_pos": Vector3(-0.25, 0.34, 0.14),
 		"wp_rot": Vector3(18.0, 0.0, -12.0),
@@ -382,7 +382,7 @@ const TOY_2MV_HERO_UNITS: Dictionary = {
 		"body": "hero_duelist",
 		"weapon": "weapon_rapier",
 		"offhand": "",
-		"scale": 1.12,
+		"scale": 1.22,
 		"wp_scale": 0.52,
 		"wp_pos": Vector3(-0.25, 0.32, 0.16),
 		"wp_rot": Vector3(42.0, 0.0, -12.0),
@@ -425,31 +425,46 @@ static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String,
 	model_root.rotation.y = base_yaw
 	hinge.add_child(model_root)
 
-	# Concept-art thick Amiibo circular pedestal disc (heroes always show tier disc; enemies keep optional)
+	# Two-tone concept-art metallic Amiibo miniature pedestal (dark rim + bright inner disc)
 	var want_disc := (family != "enemy" or show_pedestal)
 	if want_disc:
+		var ped_rim := MeshInstance3D.new()
+		var prm := CylinderMesh.new()
+		prm.top_radius = 0.32; prm.bottom_radius = 0.35; prm.height = 0.055; prm.radial_segments = 24
+		ped_rim.mesh = prm
+		var rmat := StandardMaterial3D.new()
+		rmat.albedo_color = Color("#475569") if star_tier <= 1 else (Color("#b45309") if star_tier == 2 else Color("#ca8a04"))
+		rmat.metallic = 0.72
+		rmat.roughness = 0.24
+		rmat.clearcoat_enabled = true
+		rmat.clearcoat = 0.85
+		ped_rim.material_override = rmat
+		ped_rim.position.y = 0.0275
+		ped_rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		model_root.add_child(ped_rim)
+
 		var ped := MeshInstance3D.new()
 		var pcm := CylinderMesh.new()
-		pcm.top_radius = 0.28; pcm.bottom_radius = 0.31; pcm.height = 0.065; pcm.radial_segments = 24
+		pcm.top_radius = 0.27; pcm.bottom_radius = 0.28; pcm.height = 0.025; pcm.radial_segments = 24
 		ped.mesh = pcm
 		var pmat := StandardMaterial3D.new()
-		pmat.albedo_color = Color("#e5e7eb") if star_tier <= 1 else (Color("#f5c242") if star_tier == 2 else Color("#ffe066"))
-		pmat.metallic = 0.55 if star_tier <= 1 else 0.72
-		pmat.roughness = 0.22 if star_tier <= 1 else 0.16
+		pmat.albedo_color = Color("#e2e8f0") if star_tier <= 1 else (Color("#fbbf24") if star_tier == 2 else Color("#fde047"))
+		pmat.metallic = 0.65 if star_tier <= 1 else 0.78
+		pmat.roughness = 0.20 if star_tier <= 1 else 0.14
 		pmat.clearcoat_enabled = true
-		pmat.clearcoat = 0.85
+		pmat.clearcoat = 0.90
 		if star_tier >= 3:
 			pmat.emission_enabled = true
 			pmat.emission = Color("#ffd166")
 			pmat.emission_energy_multiplier = 0.45
 		ped.material_override = pmat
-		ped.position.y = 0.0325
+		ped.position.y = 0.058
 		ped.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		model_root.add_child(ped)
 
 	var rig := Node3D.new()
 	rig.name = "Toy2mvRig"
-	rig.position.y = 0.065 if want_disc else 0.0
+	rig.position.y = 0.070 if want_disc else 0.0
 	rig.scale = Vector3.ONE * sc
 	model_root.add_child(rig)
 

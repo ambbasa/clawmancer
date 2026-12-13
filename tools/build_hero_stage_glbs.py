@@ -135,18 +135,18 @@ marq_inner.apply_transform(trimesh.transformations.rotation_matrix(math.radians(
 marq_inner.apply_translation([0, 0.545, BIN_D * 0.36 + 0.04])
 c_parts.append(marq_inner)
 
-# 4 Rounded Corner Columns descending from Y=0 down to Y=-BIN_H (local origin is Y=BIN_H!)
+# 4 Sleek Rounded Corner Columns descending from Y=0 down to Y=-BIN_H (local origin is Y=BIN_H!)
 for sx in [-1.0, 1.0]:
     for sz in [-1.0, 1.0]:
-        col_x = sx * (BIN_W * 0.5 + 0.055)
-        col_z = sz * (BIN_D * 0.5 + 0.055)
-        col = trimesh.creation.cylinder(radius=0.095, height=BIN_H + 0.08, sections=16)
+        col_x = sx * (BIN_W * 0.5 + 0.028)
+        col_z = sz * (BIN_D * 0.5 + 0.028)
+        col = trimesh.creation.cylinder(radius=0.052, height=BIN_H + 0.06, sections=16)
         col.apply_translation([col_x, -BIN_H * 0.5, col_z])
         c_parts.append(paint(col, RED_CANDY))
-        # Cream inner trim strip along corner
-        c_in = trimesh.creation.cylinder(radius=0.055, height=BIN_H + 0.04, sections=12)
-        c_in.apply_translation([sx * (BIN_W * 0.5 - 0.01), -BIN_H * 0.5, sz * (BIN_D * 0.5 - 0.01)])
-        c_parts.append(paint(c_in, CREAM_TRIM))
+        # Thin brushed-silver inner corner bead
+        c_in = trimesh.creation.cylinder(radius=0.022, height=BIN_H + 0.03, sections=12)
+        c_in.apply_translation([sx * (BIN_W * 0.5 - 0.008), -BIN_H * 0.5, sz * (BIN_D * 0.5 - 0.008)])
+        c_parts.append(paint(c_in, SILVER_BRUSH))
 
 canopy_all = trimesh.util.concatenate(c_parts)
 canopy_all.export(f"{OUT_DIR}/claw_canopy_marquee.glb")

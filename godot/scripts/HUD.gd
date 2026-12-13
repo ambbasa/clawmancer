@@ -453,8 +453,8 @@ func _build_ui() -> void:
 	_caption_panel.add_theme_stylebox_override("panel", _style_paper_slim(Color("#fff6dc"), 14, 5))
 	_caption_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_caption_panel.offset_top = 64
-	_caption_panel.offset_left = -280
-	_caption_panel.offset_right = 280
+	_caption_panel.offset_left = -220
+	_caption_panel.offset_right = 220
 	_caption_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_caption_panel.visible = false
 	add_child(_caption_panel)

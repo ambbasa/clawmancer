@@ -344,23 +344,23 @@ func _build_cabinet() -> void:
 		mq_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mq_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 		mq_quad.material_override = mq_mat
-		mq_quad.position = Vector3(0.0, BIN_H + 0.62, BIN_D * 0.36 + 0.112)
-		mq_quad.rotation_degrees.x = -10.0
+		mq_quad.position = Vector3(0.0, BIN_H + 0.555, BIN_D * 0.36 + 0.185)
+		mq_quad.rotation_degrees.x = -12.0
 		mq_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cabinet_visual.add_child(mq_quad)
 
 	# 4 Cool-White/Cyan Vertical Corner LED Strips Inside the Glass Cabinet!
 	var vled_mat := StandardMaterial3D.new()
-	vled_mat.albedo_color = Color("#e0f7ff")
+	vled_mat.albedo_color = Color("#a5f3fc")
 	vled_mat.emission_enabled = true
-	vled_mat.emission = Color("#bae6fd")
-	vled_mat.emission_energy_multiplier = 1.65
+	vled_mat.emission = Color("#38bdf8")
+	vled_mat.emission_energy_multiplier = 1.35
 	vled_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for sx_l in [-1.0, 1.0]:
 		for sz_l in [-1.0, 1.0]:
 			var vled := MeshInstance3D.new()
 			var vlm := BoxMesh.new()
-			vlm.size = Vector3(0.045, BIN_H - 0.24, 0.045)
+			vlm.size = Vector3(0.026, BIN_H - 0.22, 0.026)
 			vled.mesh = vlm
 			vled.material_override = vled_mat
 			vled.position = Vector3(sx_l * (BIN_W * 0.5 - 0.13), BIN_H * 0.5, sz_l * (BIN_D * 0.5 - 0.13))
@@ -369,7 +369,7 @@ func _build_cabinet() -> void:
 	var cab_cyan_light := OmniLight3D.new()
 	cab_cyan_light.name = "CabinetInteriorCyanLight"
 	cab_cyan_light.light_color = Color("#ccf4ff")
-	cab_cyan_light.light_energy = 0.36
+	cab_cyan_light.light_energy = 0.55
 	cab_cyan_light.omni_range = 4.2
 	cab_cyan_light.omni_attenuation = 1.15
 	cab_cyan_light.position = Vector3(0.0, BIN_H * 0.56, 0.15)

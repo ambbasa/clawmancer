@@ -2470,15 +2470,15 @@ func _process(delta: float) -> void:
 		var want_z := -0.25
 		var want_dist := 20.5
 		if cam_focus_zone == "all":
-			want_x = 1.85 + battle_pan.x * 0.5; want_y = 1.62; want_z = 0.05 + battle_pan.y * 0.5
-			want_dist = clampf(18.6 + battle_zoom_offset, 6.5, 32.0)
-			cam_yaw = lerpf(cam_yaw, -0.24, clampf(8.0 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.48, clampf(8.0 * delta, 0.0, 1.0))
+			want_x = 3.05 + battle_pan.x * 0.5; want_y = 1.30; want_z = 0.08 + battle_pan.y * 0.5
+			want_dist = clampf(19.4 + battle_zoom_offset, 6.5, 32.0)
+			cam_yaw = lerpf(cam_yaw, -0.35, clampf(8.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.46, clampf(8.0 * delta, 0.0, 1.0))
 		elif cam_focus_zone == "claw":
-			want_x = BIN_CX + 0.35; want_y = 2.15; want_z = 0.08
-			want_dist = clampf(15.2 + battle_zoom_offset * 0.4, 6.5, 22.0)
-			cam_yaw = lerpf(cam_yaw, -0.18, clampf(8.5 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.42, clampf(8.5 * delta, 0.0, 1.0))
+			want_x = BIN_CX + 2.55; want_y = 1.45; want_z = 0.20
+			want_dist = clampf(17.6 + battle_zoom_offset * 0.4, 6.5, 24.0)
+			cam_yaw = lerpf(cam_yaw, -0.34, clampf(8.5 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.44, clampf(8.5 * delta, 0.0, 1.0))
 		elif cam_focus_zone == "pusher":
 			var pp := pusher_rig.global_position if pusher_rig != null else Vector3(-0.2, 0.45, 0.4)
 			want_x = pp.x; want_y = pp.y + 0.72; want_z = pp.z + 0.35
@@ -2508,11 +2508,11 @@ func _process(delta: float) -> void:
 			elif in_claw:
 				var grabbing_now := (claw_rig != null and (claw_rig.claw_state == "closing" or claw_rig.claw_state == "ascending"))
 				var carrying_now := (claw_rig != null and claw_rig.carrying_prize and (claw_rig.claw_state == "ascending" or claw_rig.claw_state == "to_chute"))
-				want_x = BIN_CX + 1.05; want_y = 1.52; want_z = 0.22
-				var base_d := 11.45 if carrying_now else (12.2 if grabbing_now else 13.8)
+				want_x = BIN_CX + 2.55; want_y = 1.45; want_z = 0.20
+				var base_d := 15.6 if carrying_now else (16.4 if grabbing_now else 17.6)
 				want_dist = base_d + battle_zoom_offset * 0.35
-				cam_yaw = lerpf(cam_yaw, 0.14, clampf(7.5 * delta, 0.0, 1.0))
-				cam_pitch = lerpf(cam_pitch, 0.54, clampf(7.5 * delta, 0.0, 1.0))
+				cam_yaw = lerpf(cam_yaw, -0.34, clampf(7.5 * delta, 0.0, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.44, clampf(7.5 * delta, 0.0, 1.0))
 			else:
 				want_x = 3.35 + battle_pan.x * 0.5; want_y = 0.95; want_z = -0.10 + battle_pan.y * 0.5
 				want_dist = clampf(18.6 + battle_zoom_offset, 6.5, 34.0)

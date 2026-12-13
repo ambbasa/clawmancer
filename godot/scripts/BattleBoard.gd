@@ -127,6 +127,7 @@ func _ready() -> void:
 	add_child(vfx_pool)
 	_init_fx_pools()
 	_init_tell_marker()
+	_setup_wave_terrain(1)
 
 func _make_checkerboard_tex() -> ImageTexture:
 	var cols := 10
@@ -404,12 +405,20 @@ func _setup_wave_terrain(wave_num: int) -> void:
 
 	# Deterministic wave-varied papercraft tactical terrain on center skirmish mat
 	var layouts: Array[Array] = [
-		[],
 		[
-			{"kind": "barricade", "x": 6.1, "z": -1.95, "hx": 0.28, "hz": 0.72},
+			{"kind": "barricade", "x": 5.85, "z": -0.15, "hx": 0.28, "hz": 0.85},
+			{"kind": "glue", "x": 7.45, "z": 1.15, "r": 0.78},
+			{"kind": "magnet", "x": 3.35, "z": 1.35, "r": 0.62},
 		],
 		[
-			{"kind": "barricade", "x": 6.3, "z": 0.0, "hx": 0.28, "hz": 0.85},
+			{"kind": "barricade", "x": 6.1, "z": -1.45, "hx": 0.28, "hz": 0.78},
+			{"kind": "glue", "x": 7.2, "z": 0.85, "r": 0.78},
+			{"kind": "magnet", "x": 3.45, "z": -0.65, "r": 0.62},
+		],
+		[
+			{"kind": "barricade", "x": 6.2, "z": 0.0, "hx": 0.28, "hz": 0.85},
+			{"kind": "glue", "x": 7.5, "z": -1.15, "r": 0.78},
+			{"kind": "magnet", "x": 3.40, "z": 1.05, "r": 0.62},
 		],
 	]
 	var chosen: Array = layouts[(wave_num - 1) % layouts.size()]
@@ -419,7 +428,7 @@ func _setup_wave_terrain(wave_num: int) -> void:
 		var fx: float = float(feat["x"])
 		var fz: float = float(feat["z"])
 		var root := Node3D.new()
-		root.position = Vector3(fx, 0.268, fz)
+		root.position = Vector3(fx, 0.35, fz)
 
 		if kind == "glue":
 			var r: float = float(feat["r"])
@@ -430,14 +439,14 @@ func _setup_wave_terrain(wave_num: int) -> void:
 				sl_inst.position.y = 0.02
 				var sl_m := StandardMaterial3D.new()
 				sl_m.vertex_color_use_as_albedo = true
-				sl_m.albedo_color = Color(1.0, 1.0, 1.0, 0.86)
+				sl_m.albedo_color = Color("#22c55e", 0.82)
 				sl_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				sl_m.roughness = 0.08
+				sl_m.roughness = 0.05
 				sl_m.clearcoat_enabled = true
 				sl_m.clearcoat = 1.0
 				sl_m.emission_enabled = true
-				sl_m.emission = Color("#22c55e")
-				sl_m.emission_energy_multiplier = 0.14
+				sl_m.emission = Color("#16a34a")
+				sl_m.emission_energy_multiplier = 0.25
 				for ch in sl_inst.get_children():
 					if ch is MeshInstance3D:
 						(ch as MeshInstance3D).material_override = sl_m
@@ -446,11 +455,11 @@ func _setup_wave_terrain(wave_num: int) -> void:
 			var lbl := Label3D.new()
 			lbl.text = "딱풀 -42%"
 			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			lbl.shaded = false; lbl.font_size = 18; lbl.outline_size = 5
-			lbl.outline_modulate = Color("#f5ebd4"); lbl.modulate = Color("#3d2415")
+			lbl.shaded = false; lbl.font_size = 13; lbl.outline_size = 4
+			lbl.outline_modulate = Color("#f5ebd4"); lbl.modulate = Color("#14532d")
 			lbl.pixel_size = 0.008
 			if _pixel_font != null: lbl.font = _pixel_font
-			lbl.position = Vector3(0.0, 0.24, 0.0)
+			lbl.position = Vector3(0.0, 0.22, 0.0)
 			root.add_child(lbl)
 		elif kind == "magnet":
 			var r: float = float(feat["r"])
@@ -467,7 +476,7 @@ func _setup_wave_terrain(wave_num: int) -> void:
 				ar_m.clearcoat = 0.90
 				ar_m.emission_enabled = true
 				ar_m.emission = Color("#38bdf8")
-				ar_m.emission_energy_multiplier = 0.22
+				ar_m.emission_energy_multiplier = 0.45
 				for ch in ar_inst.get_children():
 					if ch is MeshInstance3D:
 						(ch as MeshInstance3D).material_override = ar_m
@@ -476,11 +485,11 @@ func _setup_wave_terrain(wave_num: int) -> void:
 			var lbl := Label3D.new()
 			lbl.text = "자석 공속+25%"
 			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			lbl.shaded = false; lbl.font_size = 18; lbl.outline_size = 5
-			lbl.outline_modulate = Color("#f5ebd4"); lbl.modulate = Color("#3d2415")
+			lbl.shaded = false; lbl.font_size = 13; lbl.outline_size = 4
+			lbl.outline_modulate = Color("#f5ebd4"); lbl.modulate = Color("#0c4a6e")
 			lbl.pixel_size = 0.008
 			if _pixel_font != null: lbl.font = _pixel_font
-			lbl.position = Vector3(0.0, 0.24, 0.0)
+			lbl.position = Vector3(0.0, 0.26, 0.0)
 			root.add_child(lbl)
 		elif kind == "barricade":
 			var hx: float = float(feat["hx"])
@@ -491,39 +500,47 @@ func _setup_wave_terrain(wave_num: int) -> void:
 			bsh.position.y = 0.006
 			root.add_child(bsh)
 
-			var lego_path := "res://assets/pc_v2/toy_2mv/prop_lego_barricade.glb"
-			if ResourceLoader.exists(lego_path):
-				var lego_scn := ResourceLoader.load(lego_path) as PackedScene
-				if lego_scn != null:
-					var lego_inst := lego_scn.instantiate() as Node3D
-					if lego_inst != null:
-						var tmats: Array[StandardMaterial3D] = []
-						PapercraftActor._configure_toy_glb_node(lego_inst, false, tmats)
-						var long_span := maxf(bw, bd)
-						var short_span := minf(bw, bd)
-						if bd >= bw:
-							lego_inst.rotation.y = PI * 0.5
-						lego_inst.scale = Vector3(long_span / 2.168, 0.52, short_span / 0.988)
-						root.add_child(lego_inst)
-			else:
-				var lego_cols := [Color("#ef4444"), Color("#3b82f6"), Color("#facc15"), Color("#22c55e")]
-				var layers := 3
-				var brick_h := 0.16
-				for ly in range(layers):
+			# Vibrant glossy multi-color 3D Lego brick barricade with real circular studs
+			var lego_cols := [Color("#ef4444"), Color("#facc15"), Color("#3b82f6"), Color("#22c55e")]
+			var brick_h := 0.165
+			var brick_w := maxf(0.32, bw * 0.88)
+			var brick_len := maxf(0.40, bd * 0.34)
+			var rows := 3
+			var stud_m := CylinderMesh.new()
+			stud_m.top_radius = 0.048
+			stud_m.bottom_radius = 0.048
+			stud_m.height = 0.036
+			stud_m.radial_segments = 12
+			for ly in range(rows):
+				var n_bricks := 3 if (ly % 2 == 0) else 2
+				var total_span := float(n_bricks) * brick_len + float(n_bricks - 1) * 0.016
+				for bi in range(n_bricks):
+					var col: Color = lego_cols[(ly * 2 + bi) % lego_cols.size()]
 					var lm := StandardMaterial3D.new()
-					lm.albedo_color = lego_cols[ly % lego_cols.size()]
-					lm.roughness = 0.14
+					lm.albedo_color = col
+					lm.roughness = 0.12
+					lm.metallic = 0.02
 					lm.clearcoat_enabled = true
 					lm.clearcoat = 1.0
-					lm.clearcoat_roughness = 0.08
+					lm.clearcoat_roughness = 0.06
+					var cz := -total_span * 0.5 + brick_len * 0.5 + float(bi) * (brick_len + 0.016)
+					var by := brick_h * 0.5 + float(ly) * brick_h
 					var b_mi := MeshInstance3D.new()
 					var b_bm := BoxMesh.new()
-					b_bm.size = Vector3(bw * (1.0 - float(ly) * 0.08), brick_h, bd * (1.0 - float(ly) * 0.06))
+					b_bm.size = Vector3(brick_w, brick_h - 0.008, brick_len)
 					b_mi.mesh = b_bm
 					b_mi.material_override = lm
-					b_mi.position = Vector3(0.0, brick_h * 0.5 + float(ly) * brick_h, 0.0)
+					b_mi.position = Vector3(0.0, by, cz)
 					b_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 					root.add_child(b_mi)
+					for sx_s: float in [-0.08, 0.08]:
+						for sz_s: float in [-brick_len * 0.25, brick_len * 0.25]:
+							var st_mi := MeshInstance3D.new()
+							st_mi.mesh = stud_m
+							st_mi.material_override = lm
+							st_mi.position = Vector3(sx_s, by + brick_h * 0.5 + 0.012, cz + sz_s)
+							st_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+							root.add_child(st_mi)
 		terrain_root.add_child(root)
 		terrain_features.append(feat)
 
@@ -1048,7 +1065,7 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 			hinge.scale.y * (1.0 - absf(cr) * 1.15),
 			hinge.scale.z * (1.0 - cr * 0.65)
 		)
-	node.position = Vector3(base_x + kbx + lx, 0.27 + w_bob, base_z + lz)
+	node.position = Vector3(base_x + kbx + lx, 0.35 + w_bob, base_z + lz)
 
 func rebuild_unit_meshes() -> void:
 	# Keep existing unit nodes if id & star unchanged (prevents Web/WASM freeze on deploy!)
@@ -1075,7 +1092,7 @@ func rebuild_unit_meshes() -> void:
 		var hz := float(u.get("home_z", u.get("z", 0.0)))
 		u["x"] = hx; u["z"] = hz
 		u["home_x"] = hx; u["home_z"] = hz
-		node.position = Vector3(hx, 0.27, hz)
+		node.position = Vector3(hx, 0.35, hz)
 		var hinge: Node3D = node.get_node("Hinge")
 		hinge.rotation.x = float(u["pop_angle"])
 		units_root.add_child(node)
@@ -1202,7 +1219,7 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 		var b_idle := PixelHeroArt.get_enemy_anim_frames(b_id, true, "idle")
 		var b_atk := PixelHeroArt.get_enemy_anim_frames(b_id, true, "attack")
 		var bnode := create_standee_node(b_idle[0], 1.75 if is_roller else 1.55, 1, "boss:" + b_id)
-		bnode.position = Vector3(9.85, 0.27, 0.0)
+		bnode.position = Vector3(9.85, 0.35, 0.0)
 		enemies_root.add_child(bnode)
 		var b_hp := 11500 if is_roller else 3800
 		boss = {
@@ -1530,7 +1547,7 @@ func _step_spawn_queue(dt: float) -> void:
 		var e_idle := PixelHeroArt.get_enemy_anim_frames(etype, false, "idle")
 		var e_atk := PixelHeroArt.get_enemy_anim_frames(etype, false, "attack")
 		var enode := create_standee_node(e_idle[0], 1.32 if is_elite else 0.92, 1, "enemy:" + etype)
-		enode.position = Vector3(spawn_x, 0.27, ez)
+		enode.position = Vector3(spawn_x, 0.35, ez)
 		enemies_root.add_child(enode)
 		var ehp := int(round(float(wdef["hp"]) * float(ed["hp_mult"]) * (3.8 if is_elite else 1.0)))
 		var edmg := int(round(float(ed["dmg"]) * _wave_dmg_mult * (1.42 if is_elite else 1.0)))
