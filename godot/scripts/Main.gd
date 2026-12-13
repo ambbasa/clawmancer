@@ -10,6 +10,7 @@ var sub_vp: SubViewport
 var _env: Environment = null
 var _key_light: DirectionalLight3D = null
 var _fill_light: DirectionalLight3D = null
+var _high_quality := false
 var camera: Camera3D
 var claw_rig: ClawRig
 var pusher_rig: PusherRig
@@ -40,7 +41,7 @@ var speed_mult := 1.0
 var warranty_used := false
 
 var aim_timer := 45.0
-var free_credits := 3
+var free_credits := GameData.FREE_CREDITS_PER_WAVE
 var pusher_nudge_cd := 0.0
 var overtime_active := false
 var shake_count_wave := 0
@@ -178,11 +179,7 @@ func _setup_nodes() -> void:
 	hud.reroll_pressed.connect(_trigger_reroll)
 	hud.skip_claw_pressed.connect(_finish_claw_phase)
 	hud.start_battle_pressed.connect(_start_battle_phase)
-	hud.cam_mode_pressed.connect(_cycle_cam_mode)
-	hud.chapter_theme_pressed.connect(_cycle_chapter_theme)
-	hud.feel_mode_pressed.connect(_toggle_feel_mode)
 	hud.speed_pressed.connect(_toggle_speed)
-	hud.mute_pressed.connect(_toggle_mute)
 	hud.restart_pressed.connect(_start_new_run)
 	hud.bench_selected.connect(_on_bench_selected)
 	hud.junk_selected.connect(_on_junk_selected)
@@ -369,7 +366,6 @@ func _apply_saved_settings() -> void:
 	speed_mult = 2.0 if float(s.get("speed_mult", 1.0)) >= 1.5 else 1.0
 	audio.set_volumes(bv, sv)
 	audio.set_muted(m)
-	hud.btn_mute.text = "음소거" if m else "소리 ON"
 	hud.btn_speed.text = "%dx 배속" % int(speed_mult)
 	_apply_feel_mode(rm, false)
 
@@ -383,7 +379,6 @@ func _apply_feel_mode(enabled: bool, show_toast: bool = true) -> void:
 			sub_vp.msaa_3d = Viewport.MSAA_DISABLED if reduce_motion else Viewport.MSAA_2X
 		else:
 			sub_vp.msaa_3d = Viewport.MSAA_2X if reduce_motion else Viewport.MSAA_4X
-	hud.btn_feel.text = "연출:약" if reduce_motion else "연출:강"
 	if meta != null:
 		meta.set_setting("reduce_motion", reduce_motion)
 	if show_toast:
@@ -411,7 +406,6 @@ func _on_pause_resume() -> void:
 func _on_settings_changed(m: bool, bv: float, sv: float, rm: bool) -> void:
 	audio.set_volumes(bv, sv)
 	audio.set_muted(m)
-	hud.btn_mute.text = "음소거" if m else "소리 ON"
 	if meta != null:
 		meta.settings["muted"] = m
 		meta.settings["bgm_vol"] = bv
@@ -458,28 +452,17 @@ func _build_bin_specs() -> Array[Dictionary]:
 
 	return specs
 
-func _cycle_chapter_theme() -> void:
-	current_chapter = (current_chapter % 4) + 1
-	if diorama != null:
-		diorama.set_chapter(current_chapter, true)
-	if hud != null:
-		hud.update_chapter_label(current_chapter)
-		var names := ["", "1막: 오락실 경품 코너", "2막: 불량품 창고", "3막: 태엽 공장", "4막: 토이컴퍼니 중앙 검수실"]
-		hud.show_caption("[맵] 맵 테마 전환 — %s" % names[current_chapter])
-	_apply_wave_mood(wave)
-	if audio != null:
-		audio.sfx_pop()
-
 func _apply_wave_mood(wave_num: int) -> void:
 	var preset := PaperMotion.get_mood_for_chapter(current_chapter, wave_num)
-	if _env != null:
-		_env.background_color = preset.get("bg", Color("#d8c8a8"))
-		_env.ambient_light_color = preset.get("ambient", Color("#f2e4c8"))
-		_env.fog_light_color = preset.get("bg", Color("#d8c8a8"))
-	if _key_light != null:
-		_key_light.light_color = preset.get("key", Color("#ffe2b8"))
-	if _fill_light != null:
-		_fill_light.light_color = preset.get("fill", Color("#f5dcba"))
+	if not (_high_quality and current_chapter == 1):
+		if _env != null:
+			_env.background_color = preset.get("bg", Color("#d8c8a8"))
+			_env.ambient_light_color = preset.get("ambient", Color("#f2e4c8"))
+			_env.fog_light_color = preset.get("bg", Color("#d8c8a8"))
+		if _key_light != null:
+			_key_light.light_color = preset.get("key", Color("#ffe2b8"))
+		if _fill_light != null:
+			_fill_light.light_color = preset.get("fill", Color("#f5dcba"))
 	if diorama != null:
 		diorama.apply_mood(preset)
 	if battle_board != null:
@@ -491,7 +474,7 @@ func _start_claw_phase(save_now: bool = true) -> void:
 	_apply_wave_mood(wave)
 	if relics.has("piggy") and wave > 1:
 		coins += 15
-	free_credits = 3 + (1 if relics.has("rail") else 0)
+	free_credits = GameData.FREE_CREDITS_PER_WAVE + (1 if relics.has("rail") else 0)
 	aim_timer = 45.0
 	overtime_active = false
 	shake_count_wave = 0
@@ -638,7 +621,7 @@ func _on_grab_finished(collected_any: bool) -> void:
 		cam_zoom_punch = maxf(cam_zoom_punch, 0.35)
 		if battle_board != null and battle_board.has_method("spawn_overcharge_burst"):
 			battle_board.spawn_overcharge_burst(Vector3(BIN_CX, CLAW_BASE_Y + 1.8, CLAW_CZ), Color("#6ef5a4"))
-		hud.show_ribbon_banner("[지원] 공방 긴급 지원!", "초반 영입 보정 — 무료 크레딧 +1 & 황금 피버!", Color("#90ffba"))
+		hud.show_ribbon_banner("[지원] 오락실 긴급 지원!", "초반 영입 보정 — 무료 크레딧 +1 & 황금 피버!", Color("#90ffba"))
 	if overtime_active or aim_timer <= 0.0 or (free_credits <= 0 and coins < _extra_credit_cost()):
 		_finish_claw_phase()
 	_refresh_hud()
@@ -821,7 +804,7 @@ func _on_wave_cleared(is_boss_wave: bool) -> void:
 		var stag := str(sdef["tag"])
 		var scnt := int(syn_c.get(stag, 0))
 		if scnt >= 2:
-			active_syns.append("%s(%d)" % [str(sdef["name"]), scnt])
+			active_syns.append("%s(%d)" % [str(sdef["tag"]), scnt])
 	out["synergy_line"] = ", ".join(active_syns) if not active_syns.is_empty() else "없음"
 	out["pusher_skills"] = _wave_pusher_skills
 
@@ -1311,30 +1294,11 @@ func _reset_quarter_camera() -> void:
 	cam_target_z = -0.55
 	battle_pan = Vector2.ZERO
 	battle_zoom_offset = 0.0
-	if hud != null and hud.btn_cam != null:
-		hud.btn_cam.text = "시점:정면"
 
 func _enter_free_cam() -> void:
 	if cam_mode != "free":
 		cam_mode = "free"
 		cam_side_view = false
-		if hud != null and hud.btn_cam != null:
-			hud.btn_cam.text = "시점:자유"
-
-func _cycle_cam_mode() -> void:
-	match cam_mode:
-		"front":
-			cam_mode = "free"
-			hud.btn_cam.text = "시점:자유"
-			hud.show_caption("[시점] 자유 카메라 — 우클릭:회전 · 중클릭/빈바닥:이동 · 휠:줌 · R:초기화")
-		"free":
-			cam_mode = "auto"
-			hud.btn_cam.text = "시점:집중"
-		_:
-			_reset_quarter_camera()
-
-func _toggle_feel_mode() -> void:
-	_apply_feel_mode(not reduce_motion, true)
 
 func _add_trauma(amount: float) -> void:
 	cam_trauma = clampf(cam_trauma + amount, 0.0, 1.0)
@@ -1403,12 +1367,6 @@ func _toggle_speed() -> void:
 	hud.btn_speed.text = "%dx 배속" % int(speed_mult)
 	if meta != null:
 		meta.set_setting("speed_mult", speed_mult)
-
-func _toggle_mute() -> void:
-	audio.set_muted(not audio.muted)
-	hud.btn_mute.text = "음소거" if audio.muted else "소리 ON"
-	if meta != null:
-		meta.set_setting("muted", audio.muted)
 
 func _extra_credit_cost() -> int:
 	return 9 if cores.has("discount_coupon") else 12
@@ -1479,8 +1437,6 @@ func _on_side_view_btn() -> void:
 		audio.sfx_joystick_click()
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch and hud != null and not hud.show_touch_pad:
-		hud.set_touch_pad(true)
 	if audio != null and not audio.is_bgm_started():
 		if event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey or event is InputEventJoypadButton:
 			audio.ensure_bgm_started()
@@ -2080,7 +2036,7 @@ func _try_raycast_deploy(screen_pos: Vector2) -> bool:
 			var bonus_imp := GameData.roll_imprint("rare")
 			var im_msg := _inherit_imprints(existing, {"imprints": [bonus_imp]})
 			if im_msg != "":
-				hud.show_caption("[연금] 연금술 공방 발동! %s" % im_msg)
+				hud.show_caption("[연금] 연금술 부스 발동! %s" % im_msg)
 		if relics.has("sawdust"):
 			existing["max_hp"] = int(existing["max_hp"]) + 35
 			existing["hp"] = existing["max_hp"]
@@ -2158,9 +2114,6 @@ func _physics_process(delta: float) -> void:
 		var act_vec := Input.get_vector("claw_left", "claw_right", "claw_up", "claw_down")
 		var raw_x := act_vec.x
 		var raw_z := act_vec.y
-		if hud.joy_vec.length() > 0.08:
-			raw_x = clampf(raw_x + hud.joy_vec.x, -1.0, 1.0)
-			raw_z = clampf(raw_z + hud.joy_vec.y, -1.0, 1.0)
 		var raw_dir := Vector2(raw_x, raw_z)
 		if tilt_lock_timer <= 0.0 and raw_dir != Vector2.ZERO and _was_moving_dir == Vector2.ZERO and claw_rig.claw_state == "idle":
 			audio.sfx_joystick_click()
@@ -2219,7 +2172,6 @@ func _physics_process(delta: float) -> void:
 				pusher_nudge_cd,
 				pusher_rig.get_cliff_ready_count() if pusher_rig != null else 0
 			)
-		hud.lbl_boss.visible = false
 	else:
 		if _last_timer_txt != "배치":
 			_last_timer_txt = "배치"
@@ -2357,7 +2309,7 @@ func _process(delta: float) -> void:
 			_pusher_chain_count = 0
 	if _claw_focus_spot != null and _key_light != null:
 		var want_spot := 0.24 if in_claw else 0.0
-		var want_key := 0.74 if in_claw else 0.82
+		var want_key := (1.22 if in_claw else 1.30) if _high_quality else (0.74 if in_claw else 0.82)
 		_claw_focus_spot.light_energy = lerpf(_claw_focus_spot.light_energy, want_spot, clampf(6.0 * real_dt, 0.0, 1.0))
 		_key_light.light_energy = lerpf(_key_light.light_energy, want_key, clampf(6.0 * real_dt, 0.0, 1.0))
 	var shake_off := Vector3.ZERO
@@ -2377,6 +2329,10 @@ func _process(delta: float) -> void:
 		cam_zoom_punch = maxf(0.0, cam_zoom_punch - 3.2 * real_dt)
 
 	var eff_dist := maxf(3.8, cam_dist - cam_zoom_punch)
+	if _high_quality and camera.attributes is CameraAttributesPractical:
+		var ca := camera.attributes as CameraAttributesPractical
+		ca.dof_blur_far_distance = eff_dist + 3.0
+		ca.dof_blur_near_distance = maxf(1.0, eff_dist - 7.0)
 	var eff_yaw := cam_yaw + cam_parallax_yaw
 	var eff_pitch := clampf(cam_pitch + cam_parallax_pitch, 0.12, 1.25)
 	camera.position = Vector3(
@@ -2434,7 +2390,7 @@ func _set_cam_focus_zone(zone: String) -> void:
 	battle_zoom_offset = 0.0
 	if audio != null:
 		audio.sfx_joystick_click()
-	var zlabels := {"all": "전체 공방", "claw": "뽑기 기계", "pusher": "코인 푸셔", "battle": "전투 보드"}
+	var zlabels := {"all": "전체 오락실", "claw": "뽑기 기계", "pusher": "코인 푸셔", "battle": "전투 보드"}
 	hud.show_caption("[시점] 시점 전환: %s" % str(zlabels.get(zone, zone)))
 	_refresh_hud()
 

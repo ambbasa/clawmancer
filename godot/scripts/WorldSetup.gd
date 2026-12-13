@@ -1,7 +1,13 @@
 class_name WorldSetup
 extends RefCounted
 
+static func is_high_quality() -> bool:
+	return RenderingServer.get_current_rendering_method() == "forward_plus"
+
 static func setup_world(main: Variant, bin_cx: float) -> void:
+	var high := is_high_quality()
+	main._high_quality = high
+
 	var bg_layer := CanvasLayer.new()
 	bg_layer.layer = 0
 	main.add_child(bg_layer)
@@ -13,6 +19,12 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 	main.vp_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	main.vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	main.vp_container.material = null
+	if high:
+		var ts_shader := load("res://scripts/tilt_shift.gdshader") as Shader
+		if ts_shader != null:
+			var ts_mat := ShaderMaterial.new()
+			ts_mat.shader = ts_shader
+			main.vp_container.material = ts_mat
 	bg_layer.add_child(main.vp_container)
 
 	main.sub_vp = SubViewport.new()
@@ -36,32 +48,65 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_sky_contribution = 0.45
-	e.ambient_light_color = Color("#fff3df")
-	e.ambient_light_energy = 0.34
-	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.85
+	if high:
+		e.ambient_light_sky_contribution = 0.30
+		e.ambient_light_color = Color("#d9b48c")
+		e.ambient_light_energy = 0.32
+		e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+		e.tonemap_mode = Environment.TONE_MAPPER_AGX
+		e.tonemap_exposure = 0.95
+		e.tonemap_white = 6.0
+		e.ssao_enabled = true
+		e.ssao_radius = 0.6
+		e.ssao_intensity = 1.8
+		e.ssao_power = 1.5
+		e.ssao_detail = 0.5
+		e.ssao_horizon = 0.06
+		e.ssil_enabled = true
+		e.ssil_radius = 2.5
+		e.ssil_intensity = 0.7
+		e.ssil_normal_rejection = 1.0
+		e.glow_enabled = true
+		e.glow_intensity = 0.25
+		e.glow_bloom = 0.04
+		e.glow_hdr_threshold = 1.2
+		e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+		for gi in range(7):
+			e.set_glow_level(gi, 1.0 if (gi >= 1 and gi <= 3) else 0.0)
+		e.fog_enabled = true
+		e.fog_mode = Environment.FOG_MODE_DEPTH
+		e.fog_density = 0.003
+		e.fog_light_color = Color("#d8b48a")
+		e.fog_sky_affect = 0.0
+		e.fog_depth_begin = 14.0
+		e.fog_depth_end = 42.0
+	else:
+		e.ambient_light_sky_contribution = 0.45
+		e.ambient_light_color = Color("#fff3df")
+		e.ambient_light_energy = 0.34
+		e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+		e.tonemap_mode = Environment.TONE_MAPPER_ACES
+		e.tonemap_exposure = 0.85
+		e.glow_enabled = false
+		e.glow_intensity = 0.24
+		e.glow_bloom = 0.12
+		e.glow_hdr_threshold = 1.05
+		e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+		e.fog_enabled = false
 	e.adjustment_enabled = true
 	e.adjustment_brightness = 0.97
 	e.adjustment_contrast = 1.04
 	e.adjustment_saturation = 1.03
-	e.glow_enabled = false
-	e.glow_intensity = 0.24
-	e.glow_bloom = 0.12
-	e.glow_hdr_threshold = 1.05
-	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	e.fog_enabled = false
 	env.environment = e
 	main._env = e
 	main.sub_vp.add_child(env)
 
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#ffd9a3")
-	key_light.light_energy = 1.38
+	key_light.light_color = Color("#ffc98a") if high else Color("#ffd9a3")
+	key_light.light_energy = 1.30 if high else 1.38
 	key_light.shadow_enabled = true
-	key_light.light_angular_distance = 2.2
-	key_light.shadow_blur = 1.4 if OS.has_feature("web") else 2.2
+	key_light.light_angular_distance = 1.5 if high else 2.2
+	key_light.shadow_blur = 1.6 if high else (1.4 if OS.has_feature("web") else 2.2)
 	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	key_light.directional_shadow_max_distance = 19.0
 	key_light.shadow_bias = 0.035
@@ -88,11 +133,14 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 	main.sub_vp.add_child(shelf_fill)
 
 	var rim_light := DirectionalLight3D.new()
-	rim_light.light_color = Color("#ffe4ad")
-	rim_light.light_energy = 0.32
+	rim_light.light_color = Color("#6fd3dc") if high else Color("#ffe4ad")
+	rim_light.light_energy = 0.6 if high else 0.32
 	rim_light.shadow_enabled = false
 	main.sub_vp.add_child(rim_light)
-	rim_light.look_at_from_position(Vector3(-3.0, 8.5, -11.5), Vector3(3.5, 0.5, 0.0))
+	if high:
+		rim_light.look_at_from_position(Vector3(9.5, 9.0, -12.5), Vector3(3.2, 0.5, 0.0))
+	else:
+		rim_light.look_at_from_position(Vector3(-3.0, 8.5, -11.5), Vector3(3.5, 0.5, 0.0))
 
 	main._claw_focus_spot = SpotLight3D.new()
 	main._claw_focus_spot.light_color = Color("#ffebc4")
@@ -123,4 +171,15 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 
 	main.camera = Camera3D.new()
 	main.camera.fov = 26.0
+	if high:
+		var ca := CameraAttributesPractical.new()
+		var d := 18.6
+		ca.dof_blur_far_enabled = true
+		ca.dof_blur_far_distance = d + 3.0
+		ca.dof_blur_far_transition = 4.0
+		ca.dof_blur_near_enabled = true
+		ca.dof_blur_near_distance = maxf(1.0, d - 7.0)
+		ca.dof_blur_near_transition = 2.0
+		ca.dof_blur_amount = 0.05
+		main.camera.attributes = ca
 	main.sub_vp.add_child(main.camera)

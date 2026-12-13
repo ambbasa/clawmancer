@@ -7,11 +7,7 @@ signal shake_pressed()
 signal reroll_pressed()
 signal skip_claw_pressed()
 signal start_battle_pressed()
-signal cam_mode_pressed()
-signal chapter_theme_pressed()
-signal feel_mode_pressed()
 signal speed_pressed()
-signal mute_pressed()
 signal restart_pressed()
 signal bench_selected(uid: int)
 signal junk_selected(idx: int)
@@ -58,8 +54,8 @@ const COL_GOLD := Color("#d99b26")
 const COL_BLUE := Color("#3b6e9c")
 
 var lbl_wave: Label
-var lbl_phase: Label
 var lbl_hp: Label
+var hp_bar: ProgressBar
 var lbl_coin: Label
 var lbl_claw: Label
 var lbl_timer: Label
@@ -68,10 +64,7 @@ var lbl_prism_pity: Label
 var prism_pity_bar: ProgressBar
 var head_btns: Dictionary = {}
 var lbl_caption: Label
-var lbl_boss: Label
 
-var btn_cam: Button
-var btn_chapter: Button
 var btn_right_toggle: Button
 var right_panel: PanelContainer
 var _right_panel_manual := false
@@ -83,9 +76,7 @@ var btn_pusher_nudge: Button
 var btn_early_call: Button
 var lbl_squad_prog: Label
 var _q_sig := ""
-var btn_feel: Button
 var btn_speed: Button
-var btn_mute: Button
 var btn_shake: Button
 var btn_reroll: Button
 var btn_skip_claw: Button
@@ -134,8 +125,10 @@ var core_choices_box: VBoxContainer
 var menu_overlay: TitlePauseModal
 
 var _caption_panel: PanelContainer
-var _boss_panel: PanelContainer
 var _caption_t := 0.0
+var _syn_bar: VBoxContainer
+var _syn_sig := ""
+var _syn_icon_cache: Dictionary = {}
 var _ribbon_root: Control
 var _ribbon_title: Label
 var _ribbon_sub: Label
@@ -172,32 +165,69 @@ var outcome_title_lbl: Label
 var outcome_stars_lbl: Label
 var outcome_body_lbl: Label
 
-var _ui_tex: Dictionary = {}
-var _btn_sb_cache: Dictionary = {}
 var _bench_sig := ""
 var _junk_sig := ""
 var _item_sig := ""
-var show_touch_pad := false
-var btn_pad: Button
-var touch_bar: HBoxContainer
-var joy_pad: Panel
-var joy_knob: Control
-var joy_vec := Vector2.ZERO
-var _joy_touch_idx := -1
+
+const SYN_VISUALS: Dictionary = {
+	"성광": {"shape": "star", "col": "#ffd166"},
+	"철벽": {"shape": "shield", "col": "#cbd5e1"},
+	"화염": {"shape": "triangle", "col": "#ff595e"},
+	"빙결": {"shape": "diamond", "col": "#38bdf8"},
+	"질풍": {"shape": "chevron", "col": "#4ade80"},
+	"암흑": {"shape": "crescent", "col": "#a78bfa"},
+	"비전": {"shape": "hex", "col": "#f472b6"},
+	"기계": {"shape": "square", "col": "#f59e0b"},
+}
 
 func _ready() -> void:
-	show_touch_pad = false
 	_build_ui()
 
-func _get_ui_tex(name: String) -> Texture2D:
-	if _ui_tex.has(name):
-		return _ui_tex[name]
-	var path := "res://assets/ui/%s.png" % name
-	var t: Texture2D = null
-	if ResourceLoader.exists(path):
-		t = ResourceLoader.load(path) as Texture2D
-	_ui_tex[name] = t
-	return t
+func _make_synergy_icon_tex(shape: String, col: Color) -> ImageTexture:
+	var key := "%s_%s" % [shape, col.to_html(false)]
+	if _syn_icon_cache.has(key):
+		return _syn_icon_cache[key] as ImageTexture
+	var sz := 28
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var bg := Color("#2a1b12")
+	var rim := col.darkened(0.25)
+	for py in range(sz):
+		for px in range(sz):
+			var nx := (float(px) + 0.5) / float(sz) * 2.0 - 1.0
+			var ny := (float(py) + 0.5) / float(sz) * 2.0 - 1.0
+			var r := sqrt(nx * nx + ny * ny)
+			if r > 0.96:
+				img.set_pixel(px, py, Color(0, 0, 0, 0))
+				continue
+			var out_c := rim if r >= 0.78 else bg
+			var inside := false
+			match shape:
+				"star":
+					var ang := atan2(ny, nx) + PI * 0.5
+					var spike := pow(0.5 + 0.5 * cos(5.0 * ang), 1.4)
+					inside = r <= lerpf(0.26, 0.62, spike)
+				"shield":
+					if ny >= -0.48 and ny <= 0.56:
+						var w := 0.44 if ny < 0.08 else 0.44 * maxf(0.0, 1.0 - (ny - 0.08) / 0.50)
+						inside = absf(nx) <= w
+				"triangle":
+					inside = ny >= -0.50 and ny <= 0.44 and absf(nx) <= (ny + 0.50) * 0.56
+				"diamond":
+					inside = (absf(nx) + absf(ny)) <= 0.58
+				"chevron":
+					var band1 := absf(nx) <= 0.48 and ny >= -0.14 + absf(nx) * 0.65 and ny <= 0.14 + absf(nx) * 0.65
+					var band2 := absf(nx) <= 0.48 and ny >= -0.50 + absf(nx) * 0.65 and ny <= -0.22 + absf(nx) * 0.65
+					inside = band1 or band2
+				"crescent":
+					inside = r <= 0.54 and Vector2(nx - 0.24, ny + 0.06).length() >= 0.38
+				"hex":
+					inside = absf(ny) <= 0.48 and (absf(nx) * 0.866 + absf(ny) * 0.5) <= 0.50
+				_:
+					inside = maxf(absf(nx), absf(ny)) <= 0.44
+			img.set_pixel(px, py, col if inside else out_c)
+	var tex := ImageTexture.create_from_image(img)
+	_syn_icon_cache[key] = tex
+	return tex
 
 func _style_paper(bg: Color, border: Color = COL_BORDER, radius: int = 10, pad: int = 10, shadow: int = 4) -> StyleBox:
 	var is_kraft := (bg == COL_KRAFT or (bg.r < 0.92 and bg.g < 0.87))
@@ -246,26 +276,10 @@ func _pick_btn_tex_name(bg: Color) -> String:
 		return "ui_btn_gold"
 	return "ui_btn_cream"
 
-func _make_btn_sb(tex: Texture2D, tint: Color, pad_v: int = 6, pressed_shift: int = 0) -> StyleBoxTexture:
-	var key := "%d_%s_%d_%d" % [tex.get_instance_id(), tint.to_html(true), pad_v, pressed_shift]
-	if _btn_sb_cache.has(key):
-		return _btn_sb_cache[key] as StyleBoxTexture
-	var sb := StyleBoxTexture.new()
-	sb.texture = tex
-	sb.texture_margin_left = 12
-	sb.texture_margin_right = 12
-	sb.texture_margin_top = 8
-	sb.texture_margin_bottom = 8
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = pad_v + pressed_shift
-	sb.content_margin_bottom = maxi(2, pad_v - pressed_shift)
-	sb.modulate_color = tint
-	_btn_sb_cache[key] = sb
-	return sb
-
 func _style_btn(btn: Button, bg: Color = COL_CARD, txt_col: Color = COL_INK, border: Color = COL_BORDER) -> void:
 	btn.focus_mode = Control.FOCUS_NONE
+	if not btn.has_theme_font_size_override("font_size"):
+		btn.add_theme_font_size_override("font_size", 13)
 	var tname := _pick_btn_tex_name(bg)
 	var is_dark_btn := (tname == "ui_btn_red" or tname == "ui_btn_teal")
 	var final_txt := Color("#fffaf0") if is_dark_btn else txt_col
@@ -305,62 +319,83 @@ func _make_ink_label(txt: String, col: Color = COL_INK, wrap: bool = false) -> L
 	var l := Label.new()
 	l.text = txt
 	l.add_theme_color_override("font_color", col)
+	l.add_theme_font_size_override("font_size", 13)
 	if wrap:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD
 	return l
 
 func _build_ui() -> void:
-	# 1. Concept-Art Floating Arcade Top HUD (NO full-width white bar!)
-	var top := MarginContainer.new()
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_bottom = 58
-	top.add_theme_constant_override("margin_left", 14)
-	top.add_theme_constant_override("margin_right", 14)
-	top.add_theme_constant_override("margin_top", 10)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(top)
+	var top_left_v := VBoxContainer.new()
+	top_left_v.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	top_left_v.offset_left = 14
+	top_left_v.offset_top = 10
+	top_left_v.add_theme_constant_override("separation", 6)
+	top_left_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(top_left_v)
 
-	var th := HBoxContainer.new()
-	th.add_theme_constant_override("separation", 8)
-	th.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(th)
-
-	# Top-Left: Concept-Art Gold Coin Pill (240G) + Compact HP/Claw Tag
 	var coin_pill := PanelContainer.new()
 	var coin_sb := StyleBoxFlat.new()
-	coin_sb.bg_color = Color("#fff8e6")
-	coin_sb.border_color = Color("#d4962a")
+	coin_sb.bg_color = Color("#3a2214", 0.92)
+	coin_sb.border_color = Color("#f5c242")
 	coin_sb.set_border_width_all(3)
 	coin_sb.border_width_bottom = 5
 	coin_sb.set_corner_radius_all(18)
-	coin_sb.content_margin_left = 12; coin_sb.content_margin_right = 14
+	coin_sb.content_margin_left = 10; coin_sb.content_margin_right = 14
 	coin_sb.content_margin_top = 4; coin_sb.content_margin_bottom = 4
-	coin_sb.shadow_color = Color(0.12, 0.07, 0.03, 0.30); coin_sb.shadow_size = 5
+	coin_sb.shadow_color = Color(0.08, 0.04, 0.02, 0.42); coin_sb.shadow_size = 5
 	coin_pill.add_theme_stylebox_override("panel", coin_sb)
-	th.add_child(coin_pill)
+	coin_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_left_v.add_child(coin_pill)
 	var coin_h := HBoxContainer.new()
 	coin_h.add_theme_constant_override("separation", 8)
+	coin_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	coin_pill.add_child(coin_h)
 	var coin_dot := PanelContainer.new()
 	var dot_sb := StyleBoxFlat.new()
-	dot_sb.bg_color = Color("#f6bd36"); dot_sb.border_color = Color("#b87414"); dot_sb.set_border_width_all(2); dot_sb.set_corner_radius_all(12)
-	dot_sb.content_margin_left = 7; dot_sb.content_margin_right = 7; dot_sb.content_margin_top = 1; dot_sb.content_margin_bottom = 1
+	dot_sb.bg_color = Color("#f6bd36"); dot_sb.border_color = Color("#9b600e"); dot_sb.set_border_width_all(2); dot_sb.set_corner_radius_all(14)
+	dot_sb.content_margin_left = 8; dot_sb.content_margin_right = 8; dot_sb.content_margin_top = 1; dot_sb.content_margin_bottom = 1
 	coin_dot.add_theme_stylebox_override("panel", dot_sb)
-	var dot_l := _make_ink_label("G", Color("#6b3b06")); dot_l.add_theme_font_size_override("font_size", 13)
+	var dot_l := _make_ink_label("G", Color("#5e3204")); dot_l.add_theme_font_size_override("font_size", 14)
 	coin_dot.add_child(dot_l)
 	coin_h.add_child(coin_dot)
-	lbl_coin = _make_ink_label("45G", Color("#5e3508")); lbl_coin.add_theme_font_size_override("font_size", 16); coin_h.add_child(lbl_coin)
-	lbl_hp = _make_ink_label("HP 3/3", Color("#b82924")); lbl_hp.add_theme_font_size_override("font_size", 13); coin_h.add_child(lbl_hp)
-	lbl_claw = _make_ink_label("Lv.1", COL_INK_MUTED); lbl_claw.add_theme_font_size_override("font_size", 12); coin_h.add_child(lbl_claw)
-	lbl_phase = _make_ink_label("뽑기", Color("#175e57")); lbl_phase.visible = false; coin_h.add_child(lbl_phase)
-	lbl_meta = _make_ink_label("장인 Lv.1", Color("#3b281c")); lbl_meta.visible = false; coin_h.add_child(lbl_meta)
+	lbl_coin = _make_ink_label("45G", Color("#fff6d6"))
+	lbl_coin.add_theme_font_size_override("font_size", 20)
+	lbl_coin.add_theme_color_override("font_outline_color", Color("#2a1508"))
+	lbl_coin.add_theme_constant_override("outline_size", 3)
+	coin_h.add_child(lbl_coin)
+	lbl_claw = _make_ink_label("Lv.1", Color("#f3d8a2"))
+	lbl_claw.add_theme_font_size_override("font_size", 12)
+	coin_h.add_child(lbl_claw)
 
-	var spacer_l := Control.new()
-	spacer_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	th.add_child(spacer_l)
+	var hp_row := HBoxContainer.new()
+	hp_row.add_theme_constant_override("separation", 8)
+	hp_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_left_v.add_child(hp_row)
+	hp_bar = ProgressBar.new()
+	hp_bar.min_value = 0.0
+	hp_bar.max_value = 3.0
+	hp_bar.value = 3.0
+	hp_bar.show_percentage = false
+	hp_bar.custom_minimum_size = Vector2(150, 22)
+	hp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hbg := StyleBoxFlat.new()
+	hbg.bg_color = Color("#2b1610", 0.90)
+	hbg.border_color = Color("#f5c242")
+	hbg.set_border_width_all(2)
+	hbg.set_corner_radius_all(8)
+	var hfill := StyleBoxFlat.new()
+	hfill.bg_color = Color("#e63946")
+	hfill.set_corner_radius_all(6)
+	hp_bar.add_theme_stylebox_override("background", hbg)
+	hp_bar.add_theme_stylebox_override("fill", hfill)
+	hp_row.add_child(hp_bar)
+	lbl_hp = _make_ink_label("부스 HP 3/3", Color("#fff7ea"))
+	lbl_hp.add_theme_font_size_override("font_size", 18)
+	lbl_hp.add_theme_color_override("font_outline_color", Color("#3a120c"))
+	lbl_hp.add_theme_constant_override("outline_size", 4)
+	hp_row.add_child(lbl_hp)
 
-	# Top-Center: Concept-Art Candy-Red & Gold ★ WAVE ★ Pill Badge
 	var wave_pill := PanelContainer.new()
 	var wave_sb := StyleBoxFlat.new()
 	wave_sb.bg_color = Color("#cf2c36")
@@ -368,80 +403,64 @@ func _build_ui() -> void:
 	wave_sb.set_border_width_all(3)
 	wave_sb.border_width_bottom = 5
 	wave_sb.set_corner_radius_all(20)
-	wave_sb.content_margin_left = 18; wave_sb.content_margin_right = 18
-	wave_sb.content_margin_top = 5; wave_sb.content_margin_bottom = 5
+	wave_sb.content_margin_left = 20; wave_sb.content_margin_right = 20
+	wave_sb.content_margin_top = 4; wave_sb.content_margin_bottom = 4
 	wave_sb.shadow_color = Color(0.10, 0.05, 0.03, 0.35); wave_sb.shadow_size = 6
 	wave_pill.add_theme_stylebox_override("panel", wave_sb)
-	th.add_child(wave_pill)
-	lbl_wave = _make_ink_label("★ WAVE 1-1 ★", Color("#fff9ea"))
-	lbl_wave.add_theme_font_size_override("font_size", 16)
+	wave_pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	wave_pill.offset_top = 10
+	wave_pill.offset_left = -110
+	wave_pill.offset_right = 110
+	wave_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(wave_pill)
+	lbl_wave = _make_ink_label("WAVE 1-1", Color("#fff9ea"))
+	lbl_wave.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_wave.add_theme_font_size_override("font_size", 22)
 	lbl_wave.add_theme_color_override("font_outline_color", Color("#5e1418"))
-	lbl_wave.add_theme_constant_override("outline_size", 3)
+	lbl_wave.add_theme_constant_override("outline_size", 4)
 	wave_pill.add_child(lbl_wave)
 
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	th.add_child(spacer)
+	var top_right_h := HBoxContainer.new()
+	top_right_h.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	top_right_h.offset_top = 10
+	top_right_h.offset_right = -14
+	top_right_h.offset_left = -360
+	top_right_h.alignment = BoxContainer.ALIGNMENT_END
+	top_right_h.add_theme_constant_override("separation", 6)
+	top_right_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(top_right_h)
 
 	btn_hub = Button.new(); btn_hub.text = "영웅 유대"
+	btn_hub.add_theme_font_size_override("font_size", 12)
 	_style_btn(btn_hub, COL_GOLD, COL_INK)
 	btn_hub.pressed.connect(func(): hub_opened.emit())
-	th.add_child(btn_hub)
+	top_right_h.add_child(btn_hub)
 
-	btn_pad = Button.new(); btn_pad.text = "패드:ON" if show_touch_pad else "패드:OFF"
-	_style_btn(btn_pad, COL_CARD)
-	btn_pad.pressed.connect(func(): set_touch_pad(not show_touch_pad))
-	btn_pad.visible = false
-	th.add_child(btn_pad)
-
-	btn_feel = Button.new(); btn_feel.text = "연출:강"
-	_style_btn(btn_feel, COL_CARD)
-	btn_feel.pressed.connect(func(): feel_mode_pressed.emit())
-	btn_feel.visible = false
-	th.add_child(btn_feel)
-
-	btn_cam = Button.new(); btn_cam.text = "시점:정면"
-	_style_btn(btn_cam, COL_CARD)
-	btn_cam.pressed.connect(func(): cam_mode_pressed.emit())
-	btn_cam.visible = false
-	th.add_child(btn_cam)
-
-	btn_chapter = Button.new(); btn_chapter.text = "맵:1막 오락실"
-	_style_btn(btn_chapter, COL_TEAL, Color.WHITE)
-	btn_chapter.pressed.connect(func(): chapter_theme_pressed.emit())
-	btn_chapter.visible = false
-	th.add_child(btn_chapter)
-
-	btn_right_toggle = Button.new(); btn_right_toggle.text = "공방/가방"
+	btn_right_toggle = Button.new(); btn_right_toggle.text = "진열장/가방"
+	btn_right_toggle.add_theme_font_size_override("font_size", 12)
 	_style_btn(btn_right_toggle, COL_CARD)
 	btn_right_toggle.pressed.connect(func():
 		_right_panel_manual = not _right_panel_manual
 		if right_panel != null:
-			right_panel.visible = _right_panel_manual)
-	th.add_child(btn_right_toggle)
-
-	btn_speed = Button.new(); btn_speed.text = "1x 배속"
-	_style_btn(btn_speed, COL_CARD)
-	btn_speed.pressed.connect(func(): speed_pressed.emit())
-	th.add_child(btn_speed)
-
-	btn_mute = Button.new(); btn_mute.text = "소리 ON"
-	_style_btn(btn_mute, COL_CARD)
-	btn_mute.pressed.connect(func(): mute_pressed.emit())
-	btn_mute.visible = false
-	th.add_child(btn_mute)
+			right_panel.visible = _right_panel_manual
+		if _syn_bar != null:
+			_syn_bar.visible = not _right_panel_manual)
+	top_right_h.add_child(btn_right_toggle)
 
 	var btn_menu := Button.new(); btn_menu.text = "메뉴"
+	btn_menu.add_theme_font_size_override("font_size", 12)
 	_style_btn(btn_menu, COL_BLUE, Color.WHITE)
 	btn_menu.pressed.connect(func(): menu_pressed.emit())
-	th.add_child(btn_menu)
+	top_right_h.add_child(btn_menu)
 
-	var btn_rst := Button.new(); btn_rst.text = "새 런"
-	_style_btn(btn_rst, COL_RED, Color.WHITE)
-	btn_rst.pressed.connect(func(): restart_pressed.emit())
-	btn_rst.visible = false
-	th.add_child(btn_rst)
+	_syn_bar = VBoxContainer.new()
+	_syn_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_syn_bar.offset_top = 56
+	_syn_bar.offset_right = -14
+	_syn_bar.offset_left = -196
+	_syn_bar.add_theme_constant_override("separation", 6)
+	_syn_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_syn_bar)
 
 	# 2. Paper Tape Caption Toast
 	_caption_panel = PanelContainer.new()
@@ -550,94 +569,14 @@ func _build_ui() -> void:
 	_target_tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_target_tag_panel.add_child(_target_tag_lbl)
 
-	# 3. Boss Red Stamp Banner
-	_boss_panel = PanelContainer.new()
-	_boss_panel.add_theme_stylebox_override("panel", _style_paper(Color("#fde8e8"), COL_RED, 6, 6, 4))
-	_boss_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_boss_panel.offset_left = -560
-	_boss_panel.offset_right = -295
-	_boss_panel.offset_top = 54
-	_boss_panel.visible = false
-	add_child(_boss_panel)
-
-	lbl_boss = _make_ink_label("", Color("#8c1d18"))
-	lbl_boss.visible = false
-	lbl_boss.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_boss_panel.add_child(lbl_boss)
-
-	# 4. Bottom Paper Note Control Hint
-	var hint_p := PanelContainer.new()
-	hint_p.add_theme_stylebox_override("panel", _style_paper(Color(0.96, 0.92, 0.85, 0.90), COL_BORDER, 4, 4, 2))
-	hint_p.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	hint_p.offset_left = 10
-	hint_p.offset_top = -34
-	add_child(hint_p)
-	var hint := _make_ink_label("PC: 마우스·WASD·Space·휠 줌 | 모바일: 통 드래그 조준·패드 이동", COL_INK_MUTED)
-	hint_p.add_child(hint)
-	hint_p.visible = false
-
-	# 4b. Handcrafted Papercraft Mobile Arcade Controls (Textured Joypad + Big Gold DROP + Teal Side View)
-	touch_bar = HBoxContainer.new()
-	touch_bar.add_theme_constant_override("separation", 10)
-	touch_bar.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	touch_bar.offset_left = 12
-	touch_bar.offset_top = -146
-	touch_bar.offset_bottom = -12
-	touch_bar.offset_right = 286
-	touch_bar.visible = false
-	add_child(touch_bar)
-
-	joy_pad = Panel.new()
-	joy_pad.custom_minimum_size = Vector2(106, 106)
-	var empty_sb := StyleBoxEmpty.new()
-	joy_pad.add_theme_stylebox_override("panel", empty_sb)
-	joy_pad.mouse_filter = Control.MOUSE_FILTER_STOP
-	joy_pad.gui_input.connect(_on_joy_pad_gui_input)
-	touch_bar.add_child(joy_pad)
-
-	var joy_bg := TextureRect.new()
-	joy_bg.texture = _get_ui_tex("ui_joy_base")
-	joy_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	joy_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	joy_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	joy_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	joy_pad.add_child(joy_bg)
-
-	var knob_tr := TextureRect.new()
-	knob_tr.texture = _get_ui_tex("ui_joy_knob")
-	knob_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	knob_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	knob_tr.custom_minimum_size = Vector2(46, 46)
-	knob_tr.size = Vector2(46, 46)
-	knob_tr.position = Vector2(34, 34)
-	knob_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	joy_pad.add_child(knob_tr)
-	joy_knob = knob_tr
-
-	var tcol := VBoxContainer.new()
-	tcol.add_theme_constant_override("separation", 8)
-	touch_bar.add_child(tcol)
-
-	var btn_drop := Button.new()
-	btn_drop.text = "▼ 집게 내리기"
-	btn_drop.custom_minimum_size = Vector2(142, 56)
-	_style_btn(btn_drop, COL_GOLD, COL_INK)
-	btn_drop.pressed.connect(func(): drop_claw_pressed.emit())
-	tcol.add_child(btn_drop)
-
-	var btn_side := Button.new()
-	btn_side.text = "◀ 정면 / 측면"
-	btn_side.custom_minimum_size = Vector2(142, 44)
-	_style_btn(btn_side, COL_TEAL, Color.WHITE)
-	btn_side.pressed.connect(func(): side_view_pressed.emit())
-	tcol.add_child(btn_side)
-
-	# 4B. Compact Bottom-Center Bench & Phase Bar (visible when Right Panel is closed!)
 	bottom_quick_bar = PanelContainer.new()
-	bottom_quick_bar.add_theme_stylebox_override("panel", _style_paper_slim(Color(0.97, 0.94, 0.87, 0.95), 18, 5))
-	bottom_quick_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bottom_quick_bar.offset_left = -430
-	bottom_quick_bar.offset_right = 430
+	bottom_quick_bar.add_theme_stylebox_override("panel", _style_paper_slim(Color(0.97, 0.94, 0.87, 0.95), 14, 5))
+	bottom_quick_bar.anchor_left = 0.0
+	bottom_quick_bar.anchor_right = 1.0
+	bottom_quick_bar.anchor_top = 1.0
+	bottom_quick_bar.anchor_bottom = 1.0
+	bottom_quick_bar.offset_left = 14
+	bottom_quick_bar.offset_right = -240
 	bottom_quick_bar.offset_top = -62
 	bottom_quick_bar.offset_bottom = -8
 	add_child(bottom_quick_bar)
@@ -681,13 +620,6 @@ func _build_ui() -> void:
 	_fever_bar.add_theme_stylebox_override("fill", ffill)
 	_fever_box.add_child(_fever_bar)
 
-	_btn_claw_drop_quick = Button.new()
-	_btn_claw_drop_quick.text = "집게 내리기"
-	_btn_claw_drop_quick.custom_minimum_size = Vector2(114, 42)
-	_style_btn(_btn_claw_drop_quick, COL_GOLD, Color("#241409"))
-	_btn_claw_drop_quick.pressed.connect(func(): drop_claw_pressed.emit())
-	_btn_claw_drop_quick.visible = false
-	qh.add_child(_btn_claw_drop_quick)
 	btn_quick_phase = Button.new()
 	btn_quick_phase.text = "배치로 ▶"
 	btn_quick_phase.custom_minimum_size = Vector2(118, 42)
@@ -734,7 +666,7 @@ func _build_ui() -> void:
 	_guide_panel.add_child(gv)
 	var gh := HBoxContainer.new()
 	gv.add_child(gh)
-	var gtitle := _make_ink_label("[가이드] 첫 1분 공방 가이드", Color("#6b3c0a"))
+	var gtitle := _make_ink_label("[가이드] 첫 1분 오락실 가이드", Color("#6b3c0a"))
 	gtitle.add_theme_font_size_override("font_size", 13)
 	gtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gh.add_child(gtitle)
@@ -755,14 +687,13 @@ func _build_ui() -> void:
 		gv.add_child(sl)
 		_guide_lbls.append(sl)
 
-	# Pillar 2: 4-Zone Quick Camera Focus Pills (Top-Right below header)
 	_cam_zone_bar = PanelContainer.new()
 	_cam_zone_bar.add_theme_stylebox_override("panel", _style_paper_slim(COL_CREAM, 6, 4))
-	_cam_zone_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_cam_zone_bar.offset_left = -312
-	_cam_zone_bar.offset_right = -14
-	_cam_zone_bar.offset_top = 54
-	_cam_zone_bar.offset_bottom = 90
+	_cam_zone_bar.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_cam_zone_bar.offset_left = 14
+	_cam_zone_bar.offset_right = 304
+	_cam_zone_bar.offset_top = -104
+	_cam_zone_bar.offset_bottom = -68
 	add_child(_cam_zone_bar)
 	var czh := HBoxContainer.new()
 	czh.add_theme_constant_override("separation", 4)
@@ -834,6 +765,8 @@ func _build_ui() -> void:
 		_right_panel_manual = false
 		if right_panel != null:
 			right_panel.visible = false
+		if _syn_bar != null:
+			_syn_bar.visible = true
 		inspector_closed.emit())
 	phase_row.add_child(pl); phase_row.add_child(lbl_timer); phase_row.add_child(btn_close_right)
 	sv.add_child(phase_row)
@@ -1055,47 +988,56 @@ func _build_ui() -> void:
 	drag_ghost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	drag_ghost_panel.add_child(drag_ghost_lbl)
 
-	# 6Z. Concept-Art Bottom-Right Big 3D Red Round SMASH! Arcade Button
-	var smash_ring := PanelContainer.new()
+	btn_speed = Button.new()
+	btn_speed.text = "1x 배속"
+	btn_speed.add_theme_font_size_override("font_size", 14)
+	_style_btn(btn_speed, COL_CARD)
+	btn_speed.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	btn_speed.offset_left = -226
+	btn_speed.offset_right = -134
+	btn_speed.offset_top = -76
+	btn_speed.offset_bottom = -28
+	btn_speed.pressed.connect(func(): speed_pressed.emit())
+	add_child(btn_speed)
+
+	var drop_ring := PanelContainer.new()
 	var ring_sb := StyleBoxFlat.new()
 	ring_sb.bg_color = Color("#e5ae3c")
 	ring_sb.border_color = Color("#9b6414")
 	ring_sb.set_border_width_all(3)
 	ring_sb.border_width_bottom = 7
-	ring_sb.set_corner_radius_all(48)
+	ring_sb.set_corner_radius_all(54)
 	ring_sb.content_margin_left = 7; ring_sb.content_margin_right = 7
 	ring_sb.content_margin_top = 6; ring_sb.content_margin_bottom = 8
 	ring_sb.shadow_color = Color(0.10, 0.05, 0.02, 0.42); ring_sb.shadow_size = 10; ring_sb.shadow_offset = Vector2(0, 5)
-	smash_ring.add_theme_stylebox_override("panel", ring_sb)
-	smash_ring.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	smash_ring.offset_left = -114
-	smash_ring.offset_right = -18
-	smash_ring.offset_top = -112
-	smash_ring.offset_bottom = -16
-	add_child(smash_ring)
-	var btn_smash := Button.new()
-	btn_smash.text = "SMASH!"
-	btn_smash.focus_mode = Control.FOCUS_NONE
-	btn_smash.add_theme_font_size_override("font_size", 16)
-	btn_smash.add_theme_color_override("font_color", Color("#fffaf0"))
-	btn_smash.add_theme_color_override("font_hover_color", Color("#ffffff"))
-	btn_smash.add_theme_color_override("font_pressed_color", Color("#ffe8b0"))
-	btn_smash.add_theme_color_override("font_outline_color", Color("#6b1014"))
-	btn_smash.add_theme_constant_override("outline_size", 4)
-	var _mk_smash := func(bg: Color, bbot: int) -> StyleBoxFlat:
+	drop_ring.add_theme_stylebox_override("panel", ring_sb)
+	drop_ring.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	drop_ring.offset_left = -124
+	drop_ring.offset_right = -16
+	drop_ring.offset_top = -124
+	drop_ring.offset_bottom = -16
+	add_child(drop_ring)
+	_btn_claw_drop_quick = Button.new()
+	_btn_claw_drop_quick.text = "DROP"
+	_btn_claw_drop_quick.focus_mode = Control.FOCUS_NONE
+	_btn_claw_drop_quick.add_theme_font_size_override("font_size", 20)
+	_btn_claw_drop_quick.add_theme_color_override("font_color", Color("#fffaf0"))
+	_btn_claw_drop_quick.add_theme_color_override("font_hover_color", Color("#ffffff"))
+	_btn_claw_drop_quick.add_theme_color_override("font_pressed_color", Color("#ffe8b0"))
+	_btn_claw_drop_quick.add_theme_color_override("font_disabled_color", Color(0.95, 0.90, 0.85, 0.48))
+	_btn_claw_drop_quick.add_theme_color_override("font_outline_color", Color("#6b1014"))
+	_btn_claw_drop_quick.add_theme_constant_override("outline_size", 4)
+	var _mk_drop := func(bg: Color, bbot: int) -> StyleBoxFlat:
 		var s := StyleBoxFlat.new()
 		s.bg_color = bg; s.border_color = Color("#8c161c")
-		s.set_border_width_all(2); s.border_width_bottom = bbot; s.set_corner_radius_all(42)
+		s.set_border_width_all(2); s.border_width_bottom = bbot; s.set_corner_radius_all(48)
 		return s
-	btn_smash.add_theme_stylebox_override("normal", _mk_smash.call(Color("#e63338"), 7))
-	btn_smash.add_theme_stylebox_override("hover", _mk_smash.call(Color("#f24449"), 7))
-	btn_smash.add_theme_stylebox_override("pressed", _mk_smash.call(Color("#bd2226"), 2))
-	btn_smash.pressed.connect(func():
-		if _btn_claw_drop_quick != null and _btn_claw_drop_quick.visible:
-			drop_claw_pressed.emit()
-		else:
-			pusher_nudge_pressed.emit())
-	smash_ring.add_child(btn_smash)
+	_btn_claw_drop_quick.add_theme_stylebox_override("normal", _mk_drop.call(Color("#e63338"), 7))
+	_btn_claw_drop_quick.add_theme_stylebox_override("hover", _mk_drop.call(Color("#f24449"), 7))
+	_btn_claw_drop_quick.add_theme_stylebox_override("pressed", _mk_drop.call(Color("#bd2226"), 2))
+	_btn_claw_drop_quick.add_theme_stylebox_override("disabled", _mk_drop.call(Color("#8c4a48"), 4))
+	_btn_claw_drop_quick.pressed.connect(func(): drop_claw_pressed.emit())
+	drop_ring.add_child(_btn_claw_drop_quick)
 
 	shop_overlay = ShopModal.new()
 	shop_overlay.setup(self)
@@ -1208,7 +1150,7 @@ func _build_ui() -> void:
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 10)
 	cp.add_child(cv)
-	var ctitle := _make_ink_label("[코어] 공방 마스터 도구 3택1 — 런의 룰을 선택하세요!", COL_TEAL); ctitle.add_theme_font_size_override("font_size", 17)
+	var ctitle := _make_ink_label("[코어] 오락실 마스터 도구 3택1 — 런의 룰을 선택하세요!", COL_TEAL); ctitle.add_theme_font_size_override("font_size", 17)
 	ctitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cv.add_child(ctitle)
 	core_choices_box = VBoxContainer.new()
@@ -1262,39 +1204,6 @@ func show_core_choices(choices: Array[Dictionary]) -> void:
 func hide_core_choices() -> void:
 	core_overlay.visible = false
 
-func _update_joy_from_local(local_pos: Vector2) -> void:
-	var center := joy_pad.size * 0.5
-	var delta := local_pos - center
-	var max_r := 36.0
-	if delta.length() > max_r:
-		delta = delta.normalized() * max_r
-	joy_vec = delta / max_r
-	joy_knob.position = center + delta - joy_knob.size * 0.5
-
-func _reset_joy() -> void:
-	joy_vec = Vector2.ZERO
-	_joy_touch_idx = -1
-	if joy_knob != null and joy_pad != null:
-		joy_knob.position = joy_pad.size * 0.5 - joy_knob.size * 0.5
-
-func _on_joy_pad_gui_input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch:
-		if event.pressed:
-			_joy_touch_idx = event.index
-			_update_joy_from_local(event.position)
-		elif event.index == _joy_touch_idx:
-			_reset_joy()
-	elif event is InputEventScreenDrag and event.index == _joy_touch_idx:
-		_update_joy_from_local(event.position)
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			_joy_touch_idx = 99
-			_update_joy_from_local(event.position)
-		else:
-			_reset_joy()
-	elif event is InputEventMouseMotion and _joy_touch_idx == 99:
-		_update_joy_from_local(event.position)
-
 func show_caption(msg: String) -> void:
 	if _ribbon_t > 0.15:
 		return
@@ -1338,43 +1247,30 @@ func _process(delta: float) -> void:
 		btn_pusher_nudge.scale = Vector2(ps, ps)
 	elif btn_pusher_nudge != null and btn_pusher_nudge.scale != Vector2.ONE:
 		btn_pusher_nudge.scale = Vector2.ONE
-	_boss_panel.visible = false
-
-func set_touch_pad(_enabled: bool) -> void:
-	show_touch_pad = false
-	if btn_pad != null:
-		btn_pad.text = "패드:ON" if show_touch_pad else "패드:OFF"
-	if touch_bar != null:
-		touch_bar.visible = show_touch_pad and claw_box.visible
-		if not touch_bar.visible:
-			_reset_joy()
 
 func refresh_fast(coins_val: int, shop_hp_val: int) -> void:
 	if lbl_coin != null:
 		lbl_coin.text = "%dG" % coins_val
 	if lbl_hp != null:
-		lbl_hp.text = "공방 HP %d/3" % shop_hp_val
+		lbl_hp.text = "부스 HP %d/3" % shop_hp_val
+	if hp_bar != null:
+		hp_bar.value = float(shop_hp_val)
 
 func refresh(state: Dictionary) -> void:
 	var wv_n := int(state["wave"])
 	var wdef: Dictionary = GameData.WAVES[clampi(wv_n - 1, 0, GameData.WAVES.size() - 1)]
-	lbl_wave.text = "[%s] %s" % [str(wdef.get("stage_tag", "%d" % wv_n)), str(wdef.get("name", ""))]
+	lbl_wave.text = "WAVE %s" % str(wdef.get("stage_tag", "%d" % wv_n))
 	if lbl_wave_rule != null:
 		lbl_wave_rule.text = str(wdef.get("rule", "파쇄단 진입"))
-	var pnames := {
-		"claw": "캡슐 뽑기", "emergency_claw": "긴급 뽑기!",
-		"deploy": "전술 배치", "battle": "전투 방어",
-		"shop": "심야 자판기", "core_select": "코어 선택", "outcome": "스테이지 결산"
-	}
-	lbl_phase.text = pnames.get(state["phase"], state["phase"])
 	var hp := int(state["shop_hp"])
-	lbl_hp.text = "공방 HP %d/3" % hp
+	lbl_hp.text = "부스 HP %d/3" % hp
+	if hp_bar != null:
+		hp_bar.value = float(hp)
 	lbl_coin.text = "%dG" % int(state["coins"])
 	var meta_obj: MetaState = state.get("meta") as MetaState
 	if meta_obj != null:
 		_last_meta = meta_obj
-		lbl_meta.text = "장인 Lv.%d | 나사 %d" % [meta_obj.player_lv, meta_obj.paper_dust]
-	lbl_claw.text = "집게 Lv.%d" % int(state["claw_lv"])
+	lbl_claw.text = "Lv.%d" % int(state["claw_lv"])
 	if bool(state.get("overtime", false)):
 		lbl_grabs.text = "오버타임 인양 중!"
 	elif bool(state.get("tilt_locked", false)):
@@ -1407,10 +1303,6 @@ func refresh(state: Dictionary) -> void:
 	var ph: String = state["phase"]
 	var is_claw_ph := (ph == "claw" or ph == "emergency_claw")
 	claw_box.visible = is_claw_ph
-	if touch_bar != null:
-		touch_bar.visible = is_claw_ph and show_touch_pad
-	if not (is_claw_ph and show_touch_pad):
-		_reset_joy()
 	deploy_box.visible = (ph == "deploy")
 	battle_box.visible = (ph == "battle")
 	btn_shake.disabled = bool(state.get("tilt_locked", false)) or ph == "emergency_claw"
@@ -1494,12 +1386,58 @@ func refresh(state: Dictionary) -> void:
 
 	var syn: Dictionary = state["syn_counts"]
 	var sparts: Array[String] = []
+	var syn_entries: Array[Dictionary] = []
+	var syn_sig_parts: Array[String] = []
 	for s: Dictionary in GameData.SYNERGIES:
 		var t: String = s["tag"]
 		var cnt := int(syn.get(t, 0))
 		if cnt > 0:
 			sparts.append("%s(%d)" % [t, cnt])
+			syn_entries.append({"tag": t, "cnt": cnt, "desc": str(s["desc"])})
+			syn_sig_parts.append("%s:%d" % [t, cnt])
 	syn_label.text = "진영: " + (" ".join(sparts) if not sparts.is_empty() else "없음")
+	if _syn_bar != null:
+		_syn_bar.visible = (not _right_panel_manual) and (ph != "shop" and ph != "outcome" and ph != "ended")
+		var ssig := "|".join(syn_sig_parts)
+		if ssig != _syn_sig:
+			_syn_sig = ssig
+			for c in _syn_bar.get_children():
+				c.queue_free()
+			syn_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				var aa := int(a["cnt"]) >= 2
+				var ba := int(b["cnt"]) >= 2
+				if aa != ba:
+					return aa
+				return int(a["cnt"]) > int(b["cnt"]))
+			for se: Dictionary in syn_entries:
+				var t: String = str(se["tag"])
+				var cnt: int = int(se["cnt"])
+				var is_act := cnt >= 2
+				var vis: Dictionary = SYN_VISUALS.get(t, {"shape": "square", "col": "#cbd5e1"})
+				var col := Color(str(vis["col"]))
+				var pill := PanelContainer.new()
+				var sb := StyleBoxFlat.new()
+				sb.bg_color = Color("#2a1b12", 0.88 if is_act else 0.62)
+				sb.border_color = col if is_act else Color("#6e5846")
+				sb.set_border_width_all(2)
+				sb.set_corner_radius_all(12)
+				sb.content_margin_left = 7; sb.content_margin_right = 10
+				sb.content_margin_top = 4; sb.content_margin_bottom = 4
+				pill.add_theme_stylebox_override("panel", sb)
+				pill.tooltip_text = "%s (%d) - %s" % [t, cnt, str(se["desc"])]
+				var rh := HBoxContainer.new()
+				rh.add_theme_constant_override("separation", 6)
+				var ico := TextureRect.new()
+				ico.texture = _make_synergy_icon_tex(str(vis["shape"]), col if is_act else col.darkened(0.30))
+				ico.custom_minimum_size = Vector2(26, 26)
+				ico.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+				rh.add_child(ico)
+				var lbl := _make_ink_label("%s %d" % [t, cnt], Color("#fff7e2") if is_act else Color("#d2c4b0"))
+				lbl.add_theme_font_size_override("font_size", 13)
+				lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				rh.add_child(lbl)
+				pill.add_child(rh)
+				_syn_bar.add_child(pill)
 	relic_label.text = "개조/유물: " + (", ".join(state["upgrades"]) if not state["upgrades"].is_empty() else "없음")
 
 	var c_names: Array[String] = []
@@ -1519,7 +1457,7 @@ func refresh(state: Dictionary) -> void:
 		bottom_bench_row.visible = not in_claw_ph
 		_fever_box.visible = in_claw_ph
 	if _btn_claw_drop_quick != null:
-		_btn_claw_drop_quick.visible = in_claw_ph
+		_btn_claw_drop_quick.disabled = not in_claw_ph
 	if _fever_bar != null and state.has("claw_fever"):
 		var fv := float(state["claw_fever"])
 		_fever_bar.value = fv
@@ -1537,23 +1475,9 @@ func refresh(state: Dictionary) -> void:
 		var ex_cost := int(state.get("extra_credit_cost", 12))
 		var n_cd := float(state.get("pusher_nudge_cd", 0.0))
 		if ph == "claw" or ph == "emergency_claw":
-			lbl_phase.text = ("뽑기 · 무료 %d회" % f_cred) if f_cred > 0 else ("뽑기 · 추가 %dG" % ex_cost)
 			lbl_grabs.text = ("무료 크레딧 %d회 남음 (추가 1회 %dG)" % [f_cred, ex_cost]) if f_cred > 0 else ("추가 크레딧 %dG · 원할 때 배치로 이동" % ex_cost)
-		var touch_on := (touch_bar != null and touch_bar.visible)
-		if touch_on:
-			bottom_quick_bar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-			bottom_quick_bar.offset_right = -12
-			bottom_quick_bar.offset_left = -890
-			bottom_quick_bar.offset_top = -62
-			bottom_quick_bar.offset_bottom = -8
-		else:
-			bottom_quick_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-			bottom_quick_bar.offset_left = -430
-			bottom_quick_bar.offset_right = 430
-			bottom_quick_bar.offset_top = -62
-			bottom_quick_bar.offset_bottom = -8
 		if btn_side_quick != null:
-			btn_side_quick.visible = (ph == "claw" or ph == "emergency_claw") and (not touch_on)
+			btn_side_quick.visible = (ph == "claw" or ph == "emergency_claw")
 		if _cam_zone_bar != null:
 			_cam_zone_bar.visible = (ph != "shop" and ph != "outcome" and ph != "ended")
 			update_cam_zone_ui(str(state.get("cam_focus_zone", "auto")), ph)
@@ -1774,16 +1698,6 @@ func show_stage_outcome(out: Dictionary) -> void:
 		lines.append("푸셔 연쇄 스킬 지원: %d회" % p_skills)
 	outcome_body_lbl.text = "\n".join(lines)
 
-
-func update_chapter_label(chapter_idx: int) -> void:
-	if btn_chapter == null:
-		return
-	match chapter_idx:
-		2: btn_chapter.text = "맵:2막 창고"
-		3: btn_chapter.text = "맵:3막 태엽공장"
-		4: btn_chapter.text = "맵:4막 검수실"
-		_: btn_chapter.text = "맵:1막 오락실"
-
 func show_ribbon_banner(title: String, subtitle: String = "", accent_col: Color = Color("#fff4cc")) -> void:
 	if _ribbon_root == null:
 		return
@@ -1867,7 +1781,7 @@ func update_guide_state(visible_on: bool, s1: bool, s2: bool, s3: bool) -> void:
 			_pop_paper_tab(_guide_lbls[i])
 	if s1 and s2 and s3 and not _guide_complete_banner_shown:
 		_guide_complete_banner_shown = true
-		show_caption("★ 공방 기본 루프 마스터! 이제 본격적으로 파쇄단을 막아보세요!")
+		show_caption("★ 오락실 기본 루프 마스터! 이제 본격적으로 파쇄단을 막아보세요!")
 		get_tree().create_timer(2.4, true, false, true).timeout.connect(func():
 			if is_instance_valid(_guide_panel) and _guide_panel.visible:
 				guide_dismissed.emit())

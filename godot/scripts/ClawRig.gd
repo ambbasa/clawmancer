@@ -172,6 +172,15 @@ func _build_focus_reticle() -> void:
 	_clamp_ring_mesh.visible = false
 	add_child(_clamp_ring_mesh)
 
+func _make_pbr_metal_mat(col: Color, rough: float = 0.22, metal: float = 1.0, aniso: float = 0.3) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	m.metallic = metal
+	m.anisotropy_enabled = true
+	m.anisotropy = aniso
+	return m
+
 func _make_std_mat(col: Color, rough: float = 1.0, metal: float = 0.0, alpha: float = 1.0, emit: Color = Color.BLACK) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
@@ -220,7 +229,14 @@ func _build_cabinet() -> void:
 	var floor_mat := _make_std_mat(Color("#c4a880"), 0.95)
 	floor_mat.albedo_texture = PixelHeroArt.get_washi_paper_texture(Color("#9e7d52"))
 	floor_mat.uv1_triplanar = true
-	var glass_mat := _make_std_mat(Color("#f4ead6"), 0.16, 0.0, 0.052)
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.96, 0.94, 0.89, 0.10)
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_mat.roughness = 0.04
+	glass_mat.metallic = 0.0
+	glass_mat.metallic_specular = 0.8
+	glass_mat.refraction_enabled = false
+	glass_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	var glass_sheen_mat := _make_std_mat(Color("#fff6e4"), 0.14, 0.0, 0.028)
 	var chute_mat := _make_std_mat(Color("#e8d9be"), 0.88, 0.0, 0.38)
 	var chute_edge_mat := _make_std_mat(Color("#c9a566"), 0.85, 0.05, 0.92)
@@ -374,6 +390,13 @@ func _build_cabinet() -> void:
 	cab_cyan_light.omni_attenuation = 1.15
 	cab_cyan_light.position = Vector3(0.0, BIN_H * 0.56, 0.15)
 	cabinet_visual.add_child(cab_cyan_light)
+
+	var cab_probe := ReflectionProbe.new()
+	cab_probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	cab_probe.box_projection = true
+	cab_probe.size = Vector3(BIN_W + 0.6, BIN_H + 0.6, BIN_D + 0.6)
+	cab_probe.position = Vector3(0.0, BIN_H * 0.5, 0.0)
+	cabinet_visual.add_child(cab_probe)
 
 	# 4 Containment Glass Walls (Layer 1, visible on all 4 sides, no shadow cast)
 	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(-BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)
@@ -624,7 +647,7 @@ func _build_cabinet() -> void:
 	var gm := BoxMesh.new()
 	gm.size = Vector3(BIN_W - 0.12, 0.07, 0.07)
 	gantry_bar.mesh = gm
-	gantry_bar.material_override = _make_std_mat(Color("#dbe5f4"), 0.16, 0.88)
+	gantry_bar.material_override = _make_pbr_metal_mat(Color("#dbe5f4"), 0.22, 1.0, 0.3)
 	gantry_bar.position = Vector3(0.0, CEILING_Y + 0.05, 0.0)
 	cabinet_visual.add_child(gantry_bar)
 
@@ -711,9 +734,7 @@ func _build_claw_assembly() -> void:
 
 	# Handcrafted Riveted Brass Papercraft Gear Hub Cutout (matches marquee emblem!)
 	# Gleaming 3D Chrome & Candy-Red Toy Arcade Claw Hub
-	var hub_chrome := _make_std_mat(Color("#eef4ff"), 0.12, 0.94)
-	hub_chrome.clearcoat_enabled = true
-	hub_chrome.clearcoat = 1.0
+	var hub_chrome := _make_pbr_metal_mat(Color("#eef4ff"), 0.22, 1.0, 0.3)
 	var hub_red := _make_std_mat(Color("#e63946"), 0.16, 0.08)
 	hub_red.clearcoat_enabled = true
 	hub_red.clearcoat = 1.0
@@ -755,10 +776,8 @@ func _build_claw_assembly() -> void:
 	rubber_mat_phys.rough = true
 	rubber_mat_phys.bounce = 0.03
 
-	var metal_mat := _make_std_mat(Color("#edf3ff"), 0.12, 0.94)
-	metal_mat.clearcoat_enabled = true
-	metal_mat.clearcoat = 1.0
-	stock_tip_mat = _make_std_mat(Color("#d0d9e8"), 0.16, 0.90)
+	var metal_mat := _make_pbr_metal_mat(Color("#edf3ff"), 0.22, 1.0, 0.3)
+	stock_tip_mat = _make_pbr_metal_mat(Color("#d0d9e8"), 0.22, 1.0, 0.3)
 	rubber_tip_mat = _make_std_mat(Color("#ff4757"), 0.32, 0.04)
 	rubber_tip_mat.clearcoat_enabled = true
 	rubber_tip_mat.clearcoat = 0.65
@@ -2050,11 +2069,8 @@ func spawn_prism_capsule() -> void:
 	ring.mesh = tm
 	var rmat := StandardMaterial3D.new()
 	rmat.albedo_color = Color("#d9a441")
-	rmat.emission_enabled = true
-	rmat.emission = Color("#d9a441")
-	rmat.emission_energy_multiplier = 0.30
-	rmat.roughness = 0.95
-	rmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	rmat.metallic = 1.0
+	rmat.roughness = 0.3
 	ring.material_override = rmat
 	rb.add_child(ring)
 
@@ -2106,7 +2122,7 @@ func _step_cradle_grip(delta: float) -> void:
 	var close_ramp := 0.72 if (claw_state == "closing" and state_timer > 0.14) else 1.0
 	var vr2_f := 1.08
 	if _vr2_switched:
-		vr2_f = 1.40 if fever_claw_active else (0.90 if has_vr2_hold else 0.50)
+		vr2_f = 1.40 if fever_claw_active else (GameData.VR2_MOD_HOLD if has_vr2_hold else GameData.VR2_BASE_HOLD)
 	var fever_f := 2.10 if fever_claw_active else 1.0
 	for idx in range(count):
 		var cd := cands[idx]

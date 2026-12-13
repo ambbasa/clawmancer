@@ -18,7 +18,7 @@ static func _get_ground_shader() -> Shader:
 
 static func _get_glb_shader() -> Shader:
 	if _glb_shader == null:
-		_glb_shader = load("res://scripts/paper_glb.gdshader") as Shader
+		_glb_shader = load("res://scripts/toy_vinyl.gdshader") as Shader
 	return _glb_shader
 
 static func _get_white_fallback_tex() -> Texture2D:
@@ -60,12 +60,14 @@ static func make_ground_shader_mat(tex: Texture2D, uv_scale: Vector2, leak: Colo
 	sm.set_shader_parameter("tint_color", tint)
 	return sm
 
-static func make_glb_shader_mat(tex: Texture2D, leak: Color, tint: Color = Color.WHITE) -> ShaderMaterial:
+static func make_glb_shader_mat(tex: Texture2D, leak: Color, tint: Color = Color.WHITE, use_vertex_color: bool = false) -> ShaderMaterial:
 	var sm := ShaderMaterial.new()
 	sm.shader = _get_glb_shader()
 	sm.set_shader_parameter("albedo_tex", tex if tex != null else _get_white_fallback_tex())
 	sm.set_shader_parameter("leak_color", Vector3(leak.r, leak.g, leak.b))
-	sm.set_shader_parameter("tint_color", tint)
+	sm.set_shader_parameter("base_tint", tint)
+	sm.set_shader_parameter("tint_color", Color.WHITE)
+	sm.set_shader_parameter("use_vertex_color", use_vertex_color)
 	return sm
 
 static func collect_paper_mats(root: Node, out_mats: Array[ShaderMaterial]) -> void:

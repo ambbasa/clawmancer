@@ -19,7 +19,7 @@ const UNITS: Array[Dictionary] = [
 	},
 	{
 		"id": "spearman", "name": "연필 창병", "family": "spearman", "rarity": "common",
-		"tags": ["철벽", "질풍"], "hp": 450, "dps": 14, "range": 2.20, "cd": 4.2, "skill": "reflect", "mass": 0.98,
+		"tags": ["철벽", "빙결"], "hp": 450, "dps": 14, "range": 2.20, "cd": 4.2, "skill": "reflect", "mass": 0.98,
 		"art_base": "pencil_lancer",
 		"pal": {"armor": "#4a78a8", "trim": "#ffd166", "skin": "#f6efe2", "hair": "#2b3a67", "cape": "#2d527c"},
 		"branches_2": ["dragoon", "sentinel"]
@@ -71,7 +71,7 @@ const CLASS_EVOLUTIONS: Dictionary = {
 	},
 	"trapper": {
 		"id": "trapper", "name": "태엽새 사냥꾼", "family": "archer", "tier": 2,
-		"tags": ["질풍", "빙결"], "skill": "triple", "desc": "태엽새 3연사 부채꼴 + 빙결 둔화",
+		"tags": ["질풍", "빙결"], "skill": "triple", "frost_slow_t": 1.5, "desc": "태엽새 3연사 부채꼴 + 빙결 둔화",
 		"hp_mult": 2.2, "dps_mult": 2.3, "art_base": "glider_archer",
 		"pal": {"armor": "#2c6e73", "trim": "#90e0ef", "skin": "#f6efe2", "hair": "#4895ef", "cape": "#1d4e56"},
 		"branches_3": ["frost_ranger", "tempest_hunter"]
@@ -113,7 +113,7 @@ const CLASS_EVOLUTIONS: Dictionary = {
 	},
 	"clockwork": {
 		"id": "clockwork", "name": "태엽 양철탱크", "family": "cavalry", "tier": 2,
-		"tags": ["기계", "철벽"], "skill": "buff", "desc": "고무 궤도 + 아군 전체 가속",
+		"tags": ["기계", "빙결"], "skill": "buff", "desc": "냉각 태엽 궤도 + 아군 전체 가속",
 		"hp_mult": 2.35, "dps_mult": 2.25, "art_base": "origami_rider",
 		"pal": {"armor": "#5c677d", "trim": "#ffd166", "skin": "#f6efe2", "hair": "#33415c", "cape": "#33415c"},
 		"branches_3": ["iron_chariot", "chrono_knight"]
@@ -135,15 +135,37 @@ const CLASS_EVOLUTIONS: Dictionary = {
 }
 
 const SYNERGIES: Array[Dictionary] = [
-	{"tag": "성광", "desc": "2:쿨감14% 3:쿨감25% 4:개전가속+실드"},
+	{"tag": "성광", "desc": "2:쿨감14% 3:쿨감25% 4:개전실드120+가속5s"},
 	{"tag": "철벽", "desc": "2:HP+16% 3:HP+30% 4:HP+46%"},
-	{"tag": "화염", "desc": "2:피해+14% 3:피해+28% 4:폭발+45%"},
-	{"tag": "빙결", "desc": "2:적둔화15% 3:적둔화28% 4:빙결강화"},
+	{"tag": "화염", "desc": "2:피해+12% 3:피해+22% 4:피해+32%"},
+	{"tag": "빙결", "desc": "2:적둔화18% 3:적둔화30% 4:둔화38%+3초마다1초빙결"},
 	{"tag": "질풍", "desc": "2:공속+14% 3:공속+26% 4:공속+40%"},
-	{"tag": "암흑", "desc": "2:치명+10% 3:치명+20% 4:흡혈+12%"},
-	{"tag": "비전", "desc": "2:스킬+18% 3:스킬+36% 4:연쇄폭발"},
+	{"tag": "암흑", "desc": "2:치명+10% 3:치명+20% 4:치명+20%+흡혈12%"},
+	{"tag": "비전", "desc": "2:스킬+18% 3:스킬+36% 4:스킬+36%"},
 	{"tag": "기계", "desc": "2:방어+14% 3:방어+26% 4:방어+40%"},
 ]
+
+const SYNERGY_TIERS: Dictionary = {
+	"철벽_hp": [1.0, 1.0, 1.16, 1.30, 1.46],
+	"질풍_aspd": [1.0, 1.0, 1.14, 1.26, 1.40],
+	"기계_arm": [0.0, 0.0, 0.14, 0.26, 0.40],
+	"화염_dmg": [1.0, 1.0, 1.12, 1.22, 1.32],
+	"암흑_crit": [0.0, 0.0, 0.10, 0.20, 0.20],
+	"암흑4_ls": 0.12,
+	"빙결_slow": [1.0, 1.0, 0.82, 0.70, 0.62],
+	"빙결4_freeze": {"every": 3.0, "dur": 1.0},
+	"비전_skill": [1.0, 1.0, 1.18, 1.36, 1.36],
+	"성광_cdr": [1.0, 1.0, 0.86, 0.75, 0.75],
+	"성광4": {"shield": 120, "buff": 5.0},
+}
+
+static func syn_tier(key: String, count: int) -> float:
+	var arr: Array = SYNERGY_TIERS[key]
+	return float(arr[clampi(count, 0, arr.size() - 1)])
+
+const VR2_BASE_HOLD := 0.62
+const VR2_MOD_HOLD := 0.88
+const FREE_CREDITS_PER_WAVE := 4
 
 const RANDOM_STATS: Array[Dictionary] = [
 	{"id": "atk_pct", "label": "공격력 +%d%%", "min": 12, "max": 28, "rarity": "common"},
@@ -194,7 +216,7 @@ const CLAW_LEVELS: Array[Dictionary] = [
 ]
 
 const CLAW_MODS: Array[Dictionary] = [
-	{"id": "vr2_hold", "name": "홀드 전압 유지기 (VR2)", "cost": 45, "desc": "상승 중 유지 토크 0.62 → 0.88", "trade": "대가: 전력 과부하 없음"},
+	{"id": "vr2_hold", "name": "홀드 전압 유지기 (VR2)", "cost": 35, "desc": "상승 중 유지 토크 0.62 → 0.88", "trade": "대가: 전력 과부하 없음"},
 	{"id": "rubber", "name": "고마찰 실리콘 골무", "cost": 40, "desc": "발 끝 마찰력 1.35 → 2.15", "trade": "대가: 문구 잡동사니도 잘 붙음"},
 	{"id": "l_hook", "name": "L자 갈고리 팁", "cost": 45, "desc": "블리스터팩 모서리·태그 걸기 특화", "trade": "대가: 구형 캡슐 미끄러짐 주의"},
 	{"id": "stopper", "name": "천장 완충 스토퍼", "cost": 40, "desc": "상승 완료 '쿵' 충격 80% 감쇄", "trade": "대가: 감속 미세 증가"},
@@ -210,20 +232,33 @@ const RELICS: Array[Dictionary] = [
 	{"id": "sawdust", "name": "고급 접착제", "cost": 40, "desc": "잡동사니 파츠 합체 시 추가 보너스"},
 	{"id": "piggy", "name": "양철 저금통", "cost": 50, "desc": "매 웨이브 시작 시 코인 +15"},
 	{"id": "shelf", "name": "진열대 확장", "cost": 40, "desc": "최대 배치 슬롯 8 → 10"},
-	{"id": "warranty", "name": "공방 보증서", "cost": 55, "desc": "공방 치명타 1회 무효 + 부활"},
+	{"id": "warranty", "name": "오락실 보증서", "cost": 55, "desc": "부스 치명타 1회 무효 + 부활"},
 ]
 
+const BOSSES: Dictionary = {
+	"red_stamp": {
+		"hp": 6000, "spd": 0.42, "stop_x": 7.8, "skill_cd": 5.2, "tell": 0.85,
+		"seal": 3.5, "dmg": 40, "adds": {"type": "dust", "n": 2, "every": 12.0},
+		"enrage_at": 0.60, "enrage_cd_mult": 0.75,
+	},
+	"shred_roller": {
+		"hp": 14000, "spd": 0.48, "stop_x": 7.4, "skill_cd": 5.0, "tell": 0.95,
+		"dmg": 65, "adds": {"type": "mold", "n": 2, "every": 16.0},
+		"enrage_at": 0.60, "enrage_cd_mult": 0.75,
+	},
+}
+
 const WAVES: Array[Dictionary] = [
-	{"wave": 1, "stage_tag": "1-1", "name": "공방 정문 정찰", "count": 12, "squads": 3, "squad_gap": 6.4, "hp": 96, "dmg_mult": 0.85, "spd_mult": 1.05, "time": 95.0, "types": ["dust", "mold"], "lanes": [1], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-1] 3파 정찰 편대 · 중앙 전선 교전", "coins": 30, "dust": 18, "xp": 25, "bond_xp": 20},
-	{"wave": 2, "stage_tag": "1-2", "name": "양측면 포위 행군", "count": 15, "squads": 3, "squad_gap": 6.0, "hp": 132, "dmg_mult": 1.12, "spd_mult": 1.08, "time": 100.0, "types": ["dust", "mold", "screw"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-2] 상·하단 양면 편대 + 후열 스테이플러", "coins": 35, "dust": 24, "xp": 32, "bond_xp": 26},
-	{"wave": 3, "stage_tag": "1-3", "name": "심판: 고속 돌격", "count": 18, "squads": 3, "squad_gap": 5.5, "hp": 160, "dmg_mult": 1.25, "spd_mult": 1.24, "time": 105.0, "types": ["dust", "screw", "mold"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[1-3 심판] 3파 고속 편대 강행군 (푸셔 강타 추천!)", "coins": 45, "dust": 34, "xp": 42, "bond_xp": 34},
-	{"wave": 4, "stage_tag": "1-4", "name": "문진·스테이플 협공", "count": 17, "squads": 3, "squad_gap": 5.8, "hp": 225, "dmg_mult": 1.38, "spd_mult": 1.10, "time": 110.0, "types": ["mold", "vac", "screw"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-4] 문진 넉백 전열 + 후열 스테이플러 협공", "coins": 48, "dust": 40, "xp": 50, "bond_xp": 40},
-	{"wave": 5, "stage_tag": "1-5", "name": "보스: 붉은 검수 도장", "count": 14, "squads": 3, "squad_gap": 6.2, "hp": 255, "dmg_mult": 1.50, "spd_mult": 1.08, "time": 135.0, "types": ["dust", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "red_stamp", "mini_boss": false, "judgement": false, "rule": "[1-5 챕터 보스] 붉은 검수 도장 + 호위 편대", "coins": 80, "dust": 65, "xp": 80, "bond_xp": 65},
-	{"wave": 6, "stage_tag": "2-1", "name": "3레인 전면 압박", "count": 20, "squads": 4, "squad_gap": 5.6, "hp": 310, "dmg_mult": 1.65, "spd_mult": 1.12, "time": 115.0, "types": ["mold", "screw", "vac"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[2-1] 4파 3레인 전면 물량 압박", "coins": 58, "dust": 52, "xp": 65, "bond_xp": 52},
-	{"wave": 7, "stage_tag": "2-2", "name": "심판: 양면 기습", "count": 22, "squads": 4, "squad_gap": 5.4, "hp": 360, "dmg_mult": 1.80, "spd_mult": 1.20, "time": 120.0, "types": ["dust", "screw", "collector"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[2-2 심판] 4파 양면 기습 & 봉인 수거원", "coins": 68, "dust": 64, "xp": 78, "bond_xp": 62},
-	{"wave": 8, "stage_tag": "2-3", "name": "정예 파쇄 혼성대", "count": 22, "squads": 4, "squad_gap": 5.5, "hp": 425, "dmg_mult": 1.92, "spd_mult": 1.14, "time": 125.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[2-3] 4파 파쇄단 정예 4종 혼합 편대", "coins": 72, "dust": 72, "xp": 90, "bond_xp": 72},
-	{"wave": 9, "stage_tag": "2-4", "name": "최종 심판: 총공세", "count": 26, "squads": 4, "squad_gap": 5.2, "hp": 540, "dmg_mult": 2.15, "spd_mult": 1.18, "time": 130.0, "types": ["dust", "mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[2-4 최종 심판] 4파 전 레인 파쇄단 총공세", "coins": 85, "dust": 88, "xp": 108, "bond_xp": 86},
-	{"wave": 10, "stage_tag": "2-5", "name": "최종 보스: 대형 파쇄 롤러", "count": 20, "squads": 4, "squad_gap": 5.8, "hp": 600, "dmg_mult": 2.35, "spd_mult": 1.12, "time": 150.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "shred_roller", "mini_boss": false, "judgement": false, "rule": "[2-5 최종 보스] 대형 파쇄 롤러 + 4파 호위 편대", "coins": 140, "dust": 130, "xp": 160, "bond_xp": 130},
+	{"wave": 1, "stage_tag": "1-1", "name": "오락실 정문 정찰", "count": 12, "squads": 3, "squad_gap": 6.4, "hp": 112, "dmg_mult": 0.85, "spd_mult": 1.05, "time": 70.0, "types": ["dust", "mold"], "lanes": [1], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-1] 3파 정찰 편대 · 중앙 전선 교전", "coins": 30, "dust": 18, "xp": 25, "bond_xp": 20},
+	{"wave": 2, "stage_tag": "1-2", "name": "양측면 포위 행군", "count": 15, "squads": 3, "squad_gap": 6.0, "hp": 145, "dmg_mult": 1.12, "spd_mult": 1.08, "time": 70.0, "types": ["dust", "mold", "screw"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-2] 상·하단 양면 편대 + 후열 스테이플러", "coins": 35, "dust": 24, "xp": 32, "bond_xp": 26},
+	{"wave": 3, "stage_tag": "1-3", "name": "심판: 고속 돌격", "count": 18, "squads": 3, "squad_gap": 5.5, "hp": 170, "dmg_mult": 1.25, "spd_mult": 1.24, "time": 70.0, "types": ["dust", "screw", "mold"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[1-3 심판] 3파 고속 편대 강행군 (푸셔 강타 추천!)", "coins": 45, "dust": 34, "xp": 42, "bond_xp": 34},
+	{"wave": 4, "stage_tag": "1-4", "name": "문진·스테이플 협공", "count": 17, "squads": 3, "squad_gap": 5.8, "hp": 215, "dmg_mult": 1.30, "spd_mult": 1.10, "time": 75.0, "types": ["mold", "vac", "screw"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[1-4] 문진 넉백 전열 + 후열 스테이플러 협공", "coins": 48, "dust": 40, "xp": 50, "bond_xp": 40},
+	{"wave": 5, "stage_tag": "1-5", "name": "보스: 붉은 검수 도장", "count": 14, "squads": 3, "squad_gap": 6.2, "hp": 255, "dmg_mult": 1.50, "spd_mult": 1.08, "time": 90.0, "types": ["dust", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "red_stamp", "mini_boss": false, "judgement": false, "rule": "[1-5 챕터 보스] 붉은 검수 도장 + 호위 편대", "coins": 80, "dust": 65, "xp": 80, "bond_xp": 65},
+	{"wave": 6, "stage_tag": "2-1", "name": "3레인 전면 압박", "count": 22, "squads": 4, "squad_gap": 5.6, "hp": 320, "dmg_mult": 1.65, "spd_mult": 1.12, "time": 75.0, "types": ["mold", "screw", "vac"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[2-1] 4파 3레인 전면 물량 압박", "coins": 58, "dust": 52, "xp": 65, "bond_xp": 52},
+	{"wave": 7, "stage_tag": "2-2", "name": "심판: 양면 기습", "count": 22, "squads": 4, "squad_gap": 5.4, "hp": 440, "dmg_mult": 1.80, "spd_mult": 1.20, "time": 75.0, "types": ["dust", "screw", "collector"], "lanes": [0, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[2-2 심판] 4파 양면 기습 & 봉인 수거원", "coins": 68, "dust": 64, "xp": 78, "bond_xp": 62},
+	{"wave": 8, "stage_tag": "2-3", "name": "정예 파쇄 혼성대", "count": 22, "squads": 4, "squad_gap": 5.5, "hp": 360, "dmg_mult": 1.85, "spd_mult": 1.14, "time": 80.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": false, "rule": "[2-3] 4파 파쇄단 정예 4종 혼합 편대", "coins": 72, "dust": 72, "xp": 90, "bond_xp": 72},
+	{"wave": 9, "stage_tag": "2-4", "name": "최종 심판: 총공세", "count": 24, "squads": 4, "squad_gap": 5.2, "hp": 500, "dmg_mult": 2.15, "spd_mult": 1.18, "time": 80.0, "types": ["dust", "mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": false, "mini_boss": true, "judgement": true, "rule": "[2-4 최종 심판] 4파 전 레인 파쇄단 총공세", "coins": 85, "dust": 88, "xp": 108, "bond_xp": 86},
+	{"wave": 10, "stage_tag": "2-5", "name": "최종 보스: 대형 파쇄 롤러", "count": 20, "squads": 4, "squad_gap": 5.8, "hp": 620, "dmg_mult": 2.35, "spd_mult": 1.12, "time": 100.0, "types": ["mold", "vac", "screw", "collector"], "lanes": [0, 1, 2], "boss": true, "boss_id": "shred_roller", "mini_boss": false, "judgement": false, "rule": "[2-5 최종 보스] 대형 파쇄 롤러 + 4파 호위 편대", "coins": 140, "dust": 130, "xp": 160, "bond_xp": 130},
 ]
 
 # Shredder Corp (파쇄단) Enemies
@@ -322,12 +357,12 @@ const CORES: Array[Dictionary] = [
 	{"id": "magnet_coil", "name": "자석 자", "icon": "[자석]", "desc": "집게 마찰력 +35% · 레어/에픽 경품 비중 증가"},
 	{"id": "golden_gear", "name": "황금 톱니", "icon": "[톱니]", "desc": "웨이브 클리어 시 보유 코인 10당 이자 +2G (최대 +10)"},
 	{"id": "prism_resonance", "name": "홀로그램 공명", "icon": "[빛]", "desc": "활성 진영 시너지(2단+) 1개당 공속 +14% · 피해 +12%"},
-	{"id": "alchemy_bin", "name": "연금술 공방", "icon": "[연금]", "desc": "잡동사니 부품 장착 시 45% 확률로 희귀 데칼 추가"},
+	{"id": "alchemy_bin", "name": "연금술 부스", "icon": "[연금]", "desc": "잡동사니 부품 장착 시 45% 확률로 희귀 데칼 추가"},
 	{"id": "double_fold", "name": "더블 파츠 칩", "icon": "[칩]", "desc": "모든 합체 효율 +40% 증가"},
 	{"id": "wax_master", "name": "마스터 데칼", "icon": "[데칼]", "desc": "아군 전원 치명타 확률 +15% · 치명타 피해 +35%"},
 	{"id": "paper_fortress", "name": "블록 요새", "icon": "[요새]", "desc": "전투 시작 시 아군 전원 최대 HP의 25% 보호막 획득"},
 	{"id": "scissor_frenzy", "name": "광란의 터보 모터", "icon": "[모터]", "desc": "적 처치 시 아군 전원 2.5초간 공격속도 가속"},
-	{"id": "discount_coupon", "name": "공방 단골 쿠폰", "icon": "[쿠폰]", "desc": "상점 모든 상품 25% 할인 · 통 리롤 20→10G"},
+	{"id": "discount_coupon", "name": "오락실 단골 쿠폰", "icon": "[쿠폰]", "desc": "상점 모든 상품 25% 할인 · 통 리롤 20→10G"},
 	{"id": "safety_net", "name": "쿠션 매트", "icon": "[매트]", "desc": "뽑기 실패 시 환급 +10G · 프리즘 피티 +2 추가 충전"},
 ]
 

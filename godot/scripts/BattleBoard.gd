@@ -102,6 +102,8 @@ var next_uid := 1
 
 var reduce_flash := false
 var active_cores: Array[String] = []
+var _frost_freeze_t := 0.0
+var _dark_ls := 0.0
 
 var _pixel_font: Font
 var vfx_pool: BattleVfxPool
@@ -1068,7 +1070,6 @@ func _update_entity_visual(ent: Dictionary, real_dt: float, base_x: float, base_
 	node.position = Vector3(base_x + kbx + lx, 0.35 + w_bob, base_z + lz)
 
 func rebuild_unit_meshes() -> void:
-	# Keep existing unit nodes if id & star unchanged (prevents Web/WASM freeze on deploy!)
 	var alive_nodes: Dictionary = {}
 	for u: Dictionary in board_units:
 		var nd: Node3D = u.get("node")
@@ -1128,13 +1129,15 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 	_reset_pools()
 	_pending_strikes.clear()
 	_status_vfx_t = 0.0
+	_frost_freeze_t = float((GameData.SYNERGY_TIERS["빙결4_freeze"] as Dictionary)["every"])
+	_dark_ls = 0.0
 
 	var wdef: Dictionary = GameData.WAVES[clampi(wave_num - 1, 0, GameData.WAVES.size() - 1)]
 	_wave_spd_mult = float(wdef.get("spd_mult", 1.0))
 	_wave_dmg_mult = float(wdef.get("dmg_mult", 1.0))
-	_meta_dps_mult = float(meta_bonuses.get("dps_mult", 1.0))
-	_meta_aspd_mult = float(meta_bonuses.get("aspd_mult", 1.0))
-	var meta_hp_mult := float(meta_bonuses.get("hp_mult", 1.0))
+	_meta_dps_mult = 1.0
+	_meta_aspd_mult = 1.0
+	var meta_hp_mult := 1.0
 	var bond_map: Dictionary = meta_bonuses.get("bond_mults", {})
 	current_subphase = 1
 	breaches_this_wave = 0
@@ -1142,8 +1145,10 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 	_lane_tell_strip.visible = false
 	if terrain_features.is_empty():
 		_setup_wave_terrain(wave_num)
-	var hp_mult := 1.46 if syn_counts.get("철벽", 0) >= 4 else (1.30 if syn_counts.get("철벽", 0) >= 3 else (1.16 if syn_counts.get("철벽", 0) >= 2 else 1.0))
-	var light_shield := 120 if syn_counts.get("성광", 0) >= 4 else 0
+	var hp_mult := GameData.syn_tier("철벽_hp", int(syn_counts.get("철벽", 0)))
+	var light4: Dictionary = GameData.SYNERGY_TIERS["성광4"]
+	var light_on := int(syn_counts.get("성광", 0)) >= 4
+	var light_shield := int(light4["shield"]) if light_on else 0
 
 	for u: Dictionary in board_units:
 		u["x"] = float(u.get("home_x", u["x"]))
@@ -1165,7 +1170,7 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 		u["wave_tank"] = 0
 		u["taunt_t"] = 0.0
 		u["sealed_t"] = 0.0
-		u["buff_t"] = 5.0 if syn_counts.get("성광", 0) >= 4 else 0.0
+		u["buff_t"] = float(light4["buff"]) if light_on else 0.0
 		u["atk_t"] = 0.2
 		u["flash_t"] = 0.0
 		u["kb_x"] = 0.0
@@ -1221,13 +1226,16 @@ func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary 
 		var bnode := create_standee_node(b_idle[0], 1.75 if is_roller else 1.55, 1, "boss:" + b_id)
 		bnode.position = Vector3(9.85, 0.35, 0.0)
 		enemies_root.add_child(bnode)
-		var b_hp := 11500 if is_roller else 3800
+		var bdef: Dictionary = GameData.BOSSES.get(b_id, GameData.BOSSES["red_stamp"])
+		var adds_cfg: Dictionary = bdef.get("adds", {})
+		var b_hp := int(bdef["hp"])
 		boss = {
 			"boss_id": b_id,
 			"name": "대형 파쇄 롤러" if is_roller else "붉은 검수 도장",
 			"max_hp": b_hp, "hp": b_hp,
-			"x": 9.85, "z": 0.0, "spd": 0.48 if is_roller else 0.42,
+			"x": 9.85, "z": 0.0, "spd": float(bdef["spd"]),
 			"ec_done": false, "skill_t": 4.2, "tell_t": 0.0, "tell_uid": -1, "tell_lane_z": 0.0,
+			"adds_t": float(adds_cfg.get("every", 12.0)), "adds_lane": 0,
 			"node": bnode
 		}
 		_init_anim_fields(boss, b_idle, b_atk)
@@ -1314,7 +1322,7 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 			final_dmg = int(round(float(final_dmg) * 1.35))
 		var vamp_lv := _imprint_lv(attacker, "vampire")
 		var lone_on := active_cores.has("lone_crown") and board_units.size() <= 3
-		var ls := float(attacker.get("lifesteal", 0.0)) + (0.05 + 0.05 * float(vamp_lv) if vamp_lv > 0 else 0.0) + (0.12 if lone_on else 0.0)
+		var ls := float(attacker.get("lifesteal", 0.0)) + (0.05 + 0.05 * float(vamp_lv) if vamp_lv > 0 else 0.0) + (0.12 if lone_on else 0.0) + _dark_ls
 		if ls > 0.0 and int(attacker.get("hp", 0)) > 0:
 			var heal := maxi(1, int(round(float(final_dmg) * ls)))
 			attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + heal)
@@ -1386,6 +1394,7 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 	_step_spawn_queue(dt)
 
 	var mods_ctx := _compute_synergy_mods(syn)
+	_dark_ls = float(mods_ctx["dark_ls"])
 	var alive: Array[Dictionary] = []
 	for u in board_units:
 		if int(u["hp"]) > 0:
@@ -1400,6 +1409,15 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 
 	_step_allies(dt, alive, targets, syn, mods_ctx)
 	_step_pending_strikes(dt, targets)
+	if bool(mods_ctx["frost_freeze"]):
+		var fcfg: Dictionary = GameData.SYNERGY_TIERS["빙결4_freeze"]
+		_frost_freeze_t -= dt
+		if _frost_freeze_t <= 0.0:
+			_frost_freeze_t += float(fcfg["every"])
+			var fdur: float = float(fcfg["dur"])
+			for fe: Dictionary in enemies:
+				if int(fe["hp"]) > 0:
+					fe["stun_t"] = maxf(float(fe.get("stun_t", 0.0)), fdur)
 	_step_enemies(dt, alive, targets, mods_ctx)
 	if _step_boss(dt, alive):
 		return
@@ -1433,11 +1451,15 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		wave_cleared.emit(not boss.is_empty())
 
 func _compute_synergy_mods(syn: Dictionary) -> Dictionary:
-	var atk_syn := 1.40 if syn.get("질풍", 0) >= 4 else (1.26 if syn.get("질풍", 0) >= 3 else (1.14 if syn.get("질풍", 0) >= 2 else 1.0))
-	var arm_syn := 0.40 if syn.get("기계", 0) >= 4 else (0.26 if syn.get("기계", 0) >= 3 else (0.14 if syn.get("기계", 0) >= 2 else 0.0))
-	var mag_syn := 1.45 if syn.get("화염", 0) >= 4 else (1.28 if syn.get("화염", 0) >= 3 else (1.14 if syn.get("화염", 0) >= 2 else 1.0))
-	var crit_syn := 0.20 if syn.get("암흑", 0) >= 3 else (0.10 if syn.get("암흑", 0) >= 2 else 0.0)
-	var frost_slow := 0.72 if syn.get("빙결", 0) >= 3 else (0.85 if syn.get("빙결", 0) >= 2 else 1.0)
+	var atk_syn := GameData.syn_tier("질풍_aspd", int(syn.get("질풍", 0)))
+	var arm_syn := GameData.syn_tier("기계_arm", int(syn.get("기계", 0)))
+	var mag_syn := GameData.syn_tier("화염_dmg", int(syn.get("화염", 0)))
+	var crit_syn := GameData.syn_tier("암흑_crit", int(syn.get("암흑", 0)))
+	var dark_ls := float(GameData.SYNERGY_TIERS["암흑4_ls"]) if int(syn.get("암흑", 0)) >= 4 else 0.0
+	var frost_slow := GameData.syn_tier("빙결_slow", int(syn.get("빙결", 0)))
+	var frost_freeze := int(syn.get("빙결", 0)) >= 4
+	var arcane_skill := GameData.syn_tier("비전_skill", int(syn.get("비전", 0)))
+	var light_cdr := GameData.syn_tier("성광_cdr", int(syn.get("성광", 0)))
 	var lone_add := 0.45 if (active_cores.has("lone_crown") and board_units.size() <= 3) else 0.0
 	var prism_add := 0.0
 	var core_crit_add := 0.15 if active_cores.has("wax_master") else 0.0
@@ -1449,12 +1471,12 @@ func _compute_synergy_mods(syn: Dictionary) -> Dictionary:
 				active_syn_n += 1
 		atk_syn *= (1.0 + 0.14 * float(active_syn_n))
 		prism_add = minf(0.60, 0.12 * float(active_syn_n))
-	# Experience Engine P1: Additive conditional damage bucket (cap 2.35x) prevents multiplicative runaway
 	var core_dmg_mult := minf(2.35, 1.0 + lone_add + prism_add + (mag_syn - 1.0))
 	return {
 		"atk_syn": atk_syn, "arm_syn": arm_syn, "mag_syn": mag_syn, "crit_syn": crit_syn,
-		"frost_slow": frost_slow, "core_dmg_mult": core_dmg_mult,
-		"core_crit_add": core_crit_add, "core_crit_dmg_add": core_crit_dmg_add,
+		"dark_ls": dark_ls, "frost_slow": frost_slow, "frost_freeze": frost_freeze,
+		"arcane_skill": arcane_skill, "light_cdr": light_cdr,
+		"core_dmg_mult": core_dmg_mult, "core_crit_add": core_crit_add, "core_crit_dmg_add": core_crit_dmg_add,
 	}
 
 func can_early_call() -> bool:
@@ -1544,22 +1566,25 @@ func _step_spawn_queue(dt: float) -> void:
 		var spread_z := (0.0 if slot_in_lane == 0 else ((-1.0 if slot_in_lane % 2 == 1 else 1.0) * 0.58 * float(int((slot_in_lane + 1) / 2))))
 		var ez := clampf(LANE_ZS[lane_i] + spread_z + randf_range(-0.18, 0.18), ARENA_MIN_Z, ARENA_MAX_Z)
 		var spawn_x := row_x + randf_range(-0.18, 0.22)
-		var e_idle := PixelHeroArt.get_enemy_anim_frames(etype, false, "idle")
-		var e_atk := PixelHeroArt.get_enemy_anim_frames(etype, false, "attack")
-		var enode := create_standee_node(e_idle[0], 1.32 if is_elite else 0.92, 1, "enemy:" + etype)
-		enode.position = Vector3(spawn_x, 0.35, ez)
-		enemies_root.add_child(enode)
-		var ehp := int(round(float(wdef["hp"]) * float(ed["hp_mult"]) * (3.8 if is_elite else 1.0)))
-		var edmg := int(round(float(ed["dmg"]) * _wave_dmg_mult * (1.42 if is_elite else 1.0)))
-		var enemy_dict := {
-			"type": etype, "max_hp": ehp, "hp": ehp, "elite": is_elite,
-			"spd": float(ed["spd"]) * _wave_spd_mult * (0.90 if is_elite else 1.0), "dmg": edmg, "range": float(ed["range"]),
-			"skill": sk, "x": spawn_x, "z": ez,
-			"atk_t": 0.55, "wobble": randf() * TAU, "node": enode
-		}
-		_init_anim_fields(enemy_dict, e_idle, e_atk)
-		enemies.append(enemy_dict)
+		_spawn_enemy_unit(etype, ed, wdef, spawn_x, ez, is_elite)
 	spawn_timer = float(sq.get("delay", 5.8))
+
+func _spawn_enemy_unit(etype: String, ed: Dictionary, wdef: Dictionary, spawn_x: float, ez: float, is_elite: bool) -> void:
+	var e_idle := PixelHeroArt.get_enemy_anim_frames(etype, false, "idle")
+	var e_atk := PixelHeroArt.get_enemy_anim_frames(etype, false, "attack")
+	var enode := create_standee_node(e_idle[0], 1.32 if is_elite else 0.92, 1, "enemy:" + etype)
+	enode.position = Vector3(spawn_x, 0.35, ez)
+	enemies_root.add_child(enode)
+	var ehp := int(round(float(wdef["hp"]) * float(ed["hp_mult"]) * (3.8 if is_elite else 1.0)))
+	var edmg := int(round(float(ed["dmg"]) * _wave_dmg_mult * (1.42 if is_elite else 1.0)))
+	var enemy_dict := {
+		"type": etype, "max_hp": ehp, "hp": ehp, "elite": is_elite,
+		"spd": float(ed["spd"]) * _wave_spd_mult * (0.90 if is_elite else 1.0), "dmg": edmg, "range": float(ed["range"]),
+		"skill": str(ed["skill"]), "x": spawn_x, "z": ez,
+		"atk_t": 0.55, "wobble": randf() * TAU, "node": enode
+	}
+	_init_anim_fields(enemy_dict, e_idle, e_atk)
+	enemies.append(enemy_dict)
 
 func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary], syn: Dictionary, m: Dictionary) -> void:
 	var atk_syn: float = m["atk_syn"]
@@ -1681,13 +1706,14 @@ func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary
 
 		u["skill_t"] -= dt
 		if float(u["skill_t"]) <= 0.0:
-			var cdr_m := (0.75 if syn.get("성광", 0) >= 3 else (0.86 if syn.get("성광", 0) >= 2 else 1.0)) * (1.0 - float(u.get("cdr", 0.0))) * (0.82 if _has_imprint(u, "swift_cast") else 1.0)
+			var cdr_m := float(m["light_cdr"]) * (1.0 - float(u.get("cdr", 0.0))) * (0.82 if _has_imprint(u, "swift_cast") else 1.0)
 			u["skill_t"] = maxf(0.9, float(u["cd"]) * cdr_m)
+			var arcane_m := float(m["arcane_skill"])
 			var upos := Vector3(float(u["x"]), 0.34, float(u["z"]))
 			_trigger_skill_anim(u)
 			match u["skill"]:
 				"shield":
-					var sh_amt := 90 * int(u["star"])
+					var sh_amt := int(round(90.0 * float(int(u["star"])) * arcane_m))
 					u["shield"] = int(u["shield"]) + sh_amt
 					u["sq_scale"] = Vector3(1.18, 0.86, 1.0)
 					spawn_ring_fx(upos, Color(0.30, 0.80, 0.95, 0.90), 0.35, 1.75, 0.38, 0.6)
@@ -1711,7 +1737,7 @@ func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary
 				"reflect":
 					if not tgt.is_empty():
 						_trigger_attack_anim(u, Vector3(1.30, 0.76, 1.0))
-						var rdmg := int(round(float(u["dps"]) * 1.45))
+						var rdmg := int(round(float(u["dps"]) * 1.45 * arcane_m))
 						_apply_damage_to_enemy(tgt, rdmg, false, true, u, targets)
 						spawn_ring_fx(Vector3(float(tgt["x"]), 0.42, float(tgt["z"])), Color(0.30, 0.88, 0.82, 0.90), 0.3, 1.6, 0.28, 0.0)
 						feedback_requested.emit("medium", upos, "skill_reflect")
@@ -1720,15 +1746,16 @@ func _step_allies(dt: float, alive: Array[Dictionary], targets: Array[Dictionary
 						_trigger_attack_anim(u, Vector3(1.18, 0.85, 1.0))
 						var ux := float(u["x"]) + 0.22
 						var uz := float(u["z"])
-						var tdmg := int(round(float(u["dps"]) * 0.82))
+						var tdmg := int(round(float(u["dps"]) * 0.82 * arcane_m))
+						var slow_dur := float(GameData.get_unit(str(u.get("id", ""))).get("frost_slow_t", 0.0))
 						for dz: float in [-0.42, 0.0, 0.42]:
-							_spawn_projectile(ux, 0.75, uz, float(tgt["x"]), float(tgt["z"]) + dz, tdmg, 0, 0.0, false, u)
+							_spawn_projectile(ux, 0.75, uz, float(tgt["x"]), float(tgt["z"]) + dz, tdmg, 0, 0.0, false, u, slow_dur)
 						spawn_damage_popup(upos, "3연사!", Color("#a5d6a7"), false)
 						feedback_requested.emit("small", upos, "skill_triple")
 				"knockback":
 					if not tgt.is_empty():
 						_trigger_attack_anim(u, Vector3(1.32, 0.75, 1.0))
-						var kdmg := int(round(float(u["dps"]) * 1.65))
+						var kdmg := int(round(float(u["dps"]) * 1.65 * arcane_m))
 						_apply_damage_to_enemy(tgt, kdmg, true, true, u, targets)
 						if tgt != boss:
 							tgt["x"] = minf(10.2, float(tgt["x"]) + 1.15)
@@ -1887,21 +1914,40 @@ func _step_enemies(dt: float, alive: Array[Dictionary], targets: Array[Dictionar
 func _step_boss(dt: float, alive: Array[Dictionary]) -> bool:
 	if boss.is_empty() or int(boss["hp"]) <= 0:
 		return false
-	if float(boss["hp"]) / float(boss["max_hp"]) <= 0.60 and not bool(boss["ec_done"]):
+	var b_id := str(boss.get("boss_id", "red_stamp"))
+	var bdef: Dictionary = GameData.BOSSES.get(b_id, GameData.BOSSES["red_stamp"])
+	var enrage_at: float = float(bdef.get("enrage_at", 0.60))
+	var enraged := float(boss["hp"]) / float(boss["max_hp"]) <= enrage_at
+	if enraged and not bool(boss["ec_done"]):
 		boss["ec_done"] = true
 		_tell_marker.visible = false
 		_lane_tell_strip.visible = false
 		boss["tell_t"] = 0.0
 		boss_emergency_claw.emit()
 		return true
-	var stop_x := 7.4 if str(boss.get("boss_id", "")) == "shred_roller" else 7.8
+	var stop_x := float(bdef["stop_x"])
 	boss["is_walking"] = false
 	if float(boss["x"]) > stop_x:
 		boss["x"] = float(boss["x"]) - float(boss["spd"]) * dt
 		boss["is_walking"] = true
 		boss["walk_phase"] = float(boss.get("walk_phase", 0.0)) + dt * 5.2
 
-	var is_roller := str(boss.get("boss_id", "")) == "shred_roller"
+	var adds_cfg: Dictionary = bdef.get("adds", {})
+	if not adds_cfg.is_empty():
+		boss["adds_t"] = float(boss.get("adds_t", float(adds_cfg["every"]))) - dt
+		if float(boss["adds_t"]) <= 0.0:
+			boss["adds_t"] = float(boss["adds_t"]) + float(adds_cfg["every"])
+			var atype := str(adds_cfg["type"])
+			var aed: Dictionary = GameData.ENEMY_DEFS[atype]
+			var awdef: Dictionary = GameData.get_wave(current_wave)
+			var alane := int(boss.get("adds_lane", 0))
+			for _ai in range(int(adds_cfg["n"])):
+				_spawn_enemy_unit(atype, aed, awdef, 9.3, LANE_ZS[alane % 3], false)
+				alane = (alane + 1) % 3
+			boss["adds_lane"] = alane
+
+	var is_roller := (b_id == "shred_roller")
+	var eff_cd := float(bdef["skill_cd"]) * (float(bdef.get("enrage_cd_mult", 0.75)) if enraged else 1.0)
 	if float(boss.get("tell_t", 0.0)) > 0.0:
 		boss["tell_t"] = float(boss["tell_t"]) - dt
 		boss["sq_scale"] = Vector3(1.16, 0.88, 1.0)
@@ -1914,7 +1960,7 @@ func _step_boss(dt: float, alive: Array[Dictionary]) -> bool:
 				var hit_any := false
 				for u: Dictionary in alive:
 					if absf(float(u["z"]) - lz) <= 1.25:
-						_damage_unit(u, 65)
+						_damage_unit(u, int(bdef["dmg"]))
 						hit_any = true
 				var bpos := Vector3(4.5, 0.45, lz)
 				spawn_ring_fx(bpos, Color(0.95, 0.22, 0.28, 0.95), 0.6, 3.4, 0.45, 0.1)
@@ -1923,7 +1969,7 @@ func _step_boss(dt: float, alive: Array[Dictionary]) -> bool:
 				feedback_requested.emit("large", bpos, "skill_aoe")
 				if hit_any:
 					caption_requested.emit("[!] 대형 파쇄 롤러 레인 강타!")
-				boss["skill_t"] = 5.0
+				boss["skill_t"] = eff_cd
 			else:
 				var victim: Dictionary = {}
 				var target_uid := int(boss.get("tell_uid", -1))
@@ -1934,15 +1980,15 @@ func _step_boss(dt: float, alive: Array[Dictionary]) -> bool:
 				if victim.is_empty() and not alive.is_empty():
 					victim = alive[0]
 				if not victim.is_empty():
-					victim["sealed_t"] = 3.5
-					_damage_unit(victim, 40)
+					victim["sealed_t"] = float(bdef.get("seal", 3.5))
+					_damage_unit(victim, int(bdef["dmg"]))
 					var vpos := Vector3(float(victim["x"]), 0.42, float(victim["z"]))
 					spawn_ring_fx(vpos, Color(0.95, 0.22, 0.28, 0.95), 0.35, 2.2, 0.42, 0.1)
 					spawn_particle_burst(vpos, 14, Color("#ff4757"), Color("#ffd93d"), 1.4, 3.0, 1.8, 3.4, 0.48)
 					spawn_damage_popup(vpos, "후열 불합격 도장!", Color("#ff4757"), true)
 					feedback_requested.emit("large", vpos, "skill_aoe")
 					caption_requested.emit("[!] 보스 후열 불합격 도장 봉인!")
-				boss["skill_t"] = 5.2
+				boss["skill_t"] = eff_cd
 	else:
 		boss["skill_t"] = float(boss["skill_t"]) - dt
 		if float(boss["skill_t"]) <= 0.0 and not alive.is_empty():
@@ -1958,7 +2004,7 @@ func _step_boss(dt: float, alive: Array[Dictionary]) -> bool:
 						best_cnt = cnt
 						best_lz = lz
 				boss["tell_lane_z"] = best_lz
-				boss["tell_t"] = 0.95
+				boss["tell_t"] = float(bdef["tell"])
 				_lane_tell_strip.position = Vector3(5.30, 0.275, best_lz)
 				_lane_tell_strip.visible = true
 				spawn_damage_popup(Vector3(5.30, 0.55, best_lz), "[!] 레인 파쇄 예고!", Color("#ffd93d"), true)
@@ -1969,7 +2015,7 @@ func _step_boss(dt: float, alive: Array[Dictionary]) -> bool:
 					if float(u["x"]) < float(chosen["x"]):
 						chosen = u
 				boss["tell_uid"] = int(chosen["uid"])
-				boss["tell_t"] = 0.85
+				boss["tell_t"] = float(bdef["tell"])
 				_tell_t = 0.0
 				var tpos := Vector3(float(chosen["x"]), 0.30, float(chosen["z"]))
 				_tell_marker.position = tpos
@@ -2016,6 +2062,7 @@ func _step_projectiles(dt: float, alive: Array[Dictionary], targets: Array[Dicti
 					continue
 				if Vector2(float(e["x"]) - float(p["x"]), float(e["z"]) - float(p["z"])).length() < 0.52:
 					var ppos := Vector3(float(p["x"]), 0.45, float(p["z"]))
+					var pslow := float(p.get("slow_t", 0.0))
 					if float(p["aoe"]) > 0.0:
 						spawn_paper_vfx("vfx_explosion", Vector3(ppos.x, 0.72, ppos.z + 0.10), 1.85, 0.42, 1.42, 0.40, 1.4, 0.26, Color.WHITE, true)
 						spawn_scorch_decal(Vector2(ppos.x, ppos.z), 1.65, Color(0.14, 0.09, 0.07, 0.54))
@@ -2025,9 +2072,13 @@ func _step_projectiles(dt: float, alive: Array[Dictionary], targets: Array[Dicti
 						for o in targets:
 							if int(o["hp"]) > 0 and Vector2(float(o["x"]) - float(p["x"]), float(o["z"]) - float(p["z"])).length() <= float(p["aoe"]):
 								_apply_damage_to_enemy(o, int(p["dmg"]), bool(p.get("crit", false)), true, p.get("attacker", {}), targets)
+								if pslow > 0.0 and o != boss:
+									o["slow_t"] = maxf(float(o.get("slow_t", 0.0)), pslow)
 						rm = true
 					else:
 						_apply_damage_to_enemy(e, int(p["dmg"]), bool(p.get("crit", false)), false, p.get("attacker", {}), targets)
+						if pslow > 0.0 and e != boss:
+							e["slow_t"] = maxf(float(e.get("slow_t", 0.0)), pslow)
 						if int(p["pierce"]) > 0:
 							p["pierce"] = int(p["pierce"]) - 1
 						else:
@@ -2038,7 +2089,7 @@ func _step_projectiles(dt: float, alive: Array[Dictionary], targets: Array[Dicti
 				p["mesh"].queue_free()
 			projectiles.remove_at(i)
 
-func _spawn_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: int, pierce: int, aoe: float, is_crit: bool = false, attacker: Dictionary = {}) -> void:
+func _spawn_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: int, pierce: int, aoe: float, is_crit: bool = false, attacker: Dictionary = {}, slow_t: float = 0.0) -> void:
 	var ang := atan2(tz - z, tx - x)
 	var p_key := "proj_fireball" if aoe > 0.0 else ("proj_pierce_dart" if pierce > 0 else "proj_paper_plane")
 	var p_tex := PixelHeroArt.get_vfx_asset(p_key)
@@ -2070,7 +2121,7 @@ func _spawn_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: 
 		"x": x, "y": y, "z": z, "sx": x, "sz": z, "d_tot": dist_tot, "arc_h": arc_h, "trail_t": 0.04,
 		"is_enemy": false,
 		"vx": cos(ang) * spd, "vz": sin(ang) * spd,
-		"dmg": dmg, "pierce": pierce, "aoe": aoe, "crit": is_crit, "attacker": attacker, "mesh": p_node
+		"dmg": dmg, "pierce": pierce, "aoe": aoe, "crit": is_crit, "attacker": attacker, "slow_t": slow_t, "mesh": p_node
 	})
 
 func _spawn_enemy_projectile(x: float, y: float, z: float, tx: float, tz: float, dmg: int, _tgt: Dictionary) -> void:

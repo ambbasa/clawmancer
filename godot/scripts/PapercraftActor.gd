@@ -433,11 +433,11 @@ static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String,
 		prm.top_radius = 0.32; prm.bottom_radius = 0.35; prm.height = 0.055; prm.radial_segments = 24
 		ped_rim.mesh = prm
 		var rmat := StandardMaterial3D.new()
-		rmat.albedo_color = Color("#475569") if star_tier <= 1 else (Color("#b45309") if star_tier == 2 else Color("#ca8a04"))
-		rmat.metallic = 0.72
-		rmat.roughness = 0.24
-		rmat.clearcoat_enabled = true
-		rmat.clearcoat = 0.85
+		rmat.albedo_color = Color("#2e3440") if star_tier <= 1 else (Color("#b45309") if star_tier == 2 else Color("#ca8a04"))
+		rmat.metallic = 0.0
+		rmat.roughness = 0.7
+		rmat.clearcoat_enabled = false
+		rmat.clearcoat = 0.0
 		ped_rim.material_override = rmat
 		ped_rim.position.y = 0.0275
 		ped_rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -448,11 +448,11 @@ static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String,
 		pcm.top_radius = 0.27; pcm.bottom_radius = 0.28; pcm.height = 0.025; pcm.radial_segments = 24
 		ped.mesh = pcm
 		var pmat := StandardMaterial3D.new()
-		pmat.albedo_color = Color("#e2e8f0") if star_tier <= 1 else (Color("#fbbf24") if star_tier == 2 else Color("#fde047"))
-		pmat.metallic = 0.65 if star_tier <= 1 else 0.78
-		pmat.roughness = 0.20 if star_tier <= 1 else 0.14
-		pmat.clearcoat_enabled = true
-		pmat.clearcoat = 0.90
+		pmat.albedo_color = Color("#434c5e") if star_tier <= 1 else (Color("#d97706") if star_tier == 2 else Color("#eab308"))
+		pmat.metallic = 0.0
+		pmat.roughness = 0.7
+		pmat.clearcoat_enabled = false
+		pmat.clearcoat = 0.0
 		if star_tier >= 3:
 			pmat.emission_enabled = true
 			pmat.emission = Color("#ffd166")
@@ -563,19 +563,23 @@ static func _configure_toy_glb_node(node: Node, is_metal: bool, toy_mats: Array[
 					var bm := mat as BaseMaterial3D
 					albedo_tex = bm.albedo_texture
 					tint = bm.albedo_color
-				var sm := StandardMaterial3D.new()
-				sm.albedo_texture = albedo_tex
-				sm.albedo_color = tint
-				if albedo_tex == null:
-					sm.vertex_color_use_as_albedo = true
-				sm.roughness = 0.24 if is_metal else 0.34
-				sm.metallic = 0.28 if is_metal else 0.05
-				sm.clearcoat_enabled = true
-				sm.clearcoat = 0.65
-				sm.clearcoat_roughness = 0.16
-				sm.cull_mode = BaseMaterial3D.CULL_DISABLED
-				mi.set_surface_override_material(si, sm)
-				toy_mats.append(sm)
+				if is_metal:
+					var sm := StandardMaterial3D.new()
+					sm.albedo_texture = albedo_tex
+					sm.albedo_color = tint
+					if albedo_tex == null:
+						sm.vertex_color_use_as_albedo = true
+					sm.roughness = 0.24
+					sm.metallic = 0.28
+					sm.clearcoat_enabled = true
+					sm.clearcoat = 0.65
+					sm.clearcoat_roughness = 0.16
+					sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+					mi.set_surface_override_material(si, sm)
+					toy_mats.append(sm)
+				else:
+					var vmat := PapercraftBuilder.make_glb_shader_mat(albedo_tex, Color("#7a7066"), tint, albedo_tex == null)
+					mi.set_surface_override_material(si, vmat)
 	for c in node.get_children():
 		_configure_toy_glb_node(c, is_metal, toy_mats)
 
@@ -615,13 +619,11 @@ static func _build_toy_figurine_hero(hinge: Node3D, pack_dir: String, family: St
 		base_mi.position = Vector3(0.0, 0.018, 0.0)
 		base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var base_mat := StandardMaterial3D.new()
-		base_mat.albedo_color = Color(0.96, 0.98, 1.0, 0.42)
-		base_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		base_mat.roughness = 0.08
-		base_mat.metallic = 0.05
-		base_mat.clearcoat_enabled = true
-		base_mat.clearcoat = 1.0
-		base_mat.clearcoat_roughness = 0.06
+		base_mat.albedo_color = Color(0.26, 0.30, 0.37, 1.0)
+		base_mat.roughness = 0.7
+		base_mat.metallic = 0.0
+		base_mat.clearcoat_enabled = false
+		base_mat.clearcoat = 0.0
 		base_mi.material_override = base_mat
 		model_root.add_child(base_mi)
 		y_base = 0.036

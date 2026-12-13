@@ -69,27 +69,18 @@ func _ready() -> void:
 	set_pusher_level(1)
 	populate_initial_pile()
 
-func _make_paper_mat(tex_name: String, fallback_col: Color, tint: Color = Color.WHITE) -> Material:
-	var tex := PapercraftStructures.get_pc_tex(tex_name)
-	if tex == null:
-		tex = PixelHeroArt.get_washi_paper_texture(fallback_col)
-	return PapercraftBuilder.make_glb_shader_mat(tex, _current_leak, tint)
-
-func _make_orb_mat(_tex_name: String, col: Color, emit_e: float = 0.28) -> StandardMaterial3D:
+func _make_orb_mat(_tex_name: String, col: Color, _emit_e: float = 0.28) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(col.r * 0.85, col.g * 0.85, col.b * 0.85, 0.68)
+	m.albedo_color = Color(col.r * 0.92, col.g * 0.92, col.b * 0.92, 0.78)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.03
-	m.metallic = 0.14
+	m.roughness = 0.3
+	m.metallic = 1.0
 	m.clearcoat_enabled = true
-	m.clearcoat = 1.0
-	m.clearcoat_roughness = 0.03
+	m.clearcoat = 0.85
+	m.clearcoat_roughness = 0.08
 	m.rim_enabled = true
-	m.rim = 0.95
+	m.rim = 0.75
 	m.rim_tint = 0.25
-	m.emission_enabled = true
-	m.emission = col
-	m.emission_energy_multiplier = maxf(0.45, emit_e * 2.2)
 	return m
 
 func _build_coin_cap_mesh(radius: float, segs: int = 18) -> ArrayMesh:
@@ -167,20 +158,17 @@ func _init_materials() -> void:
 	coin_m.albedo_texture = coin_tex
 	coin_m.albedo_color = Color("#ffea80")
 	coin_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	coin_m.roughness = 0.24
-	coin_m.metallic = 0.32
+	coin_m.roughness = 0.3
+	coin_m.metallic = 1.0
 	coin_m.clearcoat_enabled = true
 	coin_m.clearcoat = 0.65
 	coin_m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	coin_m.emission_enabled = true
-	coin_m.emission = Color("#f5b82e")
-	coin_m.emission_energy_multiplier = 0.24
 	_mat_token = coin_m
 
 	var rim_m := StandardMaterial3D.new()
 	rim_m.albedo_color = Color("#ffca3a")
-	rim_m.roughness = 0.18
-	rim_m.metallic = 0.90
+	rim_m.roughness = 0.3
+	rim_m.metallic = 1.0
 	rim_m.clearcoat_enabled = true
 	rim_m.clearcoat = 0.50
 	_mat_token_rim = rim_m
