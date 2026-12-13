@@ -1305,13 +1305,13 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 		top_c = Color("#fbbf24")
 
 	# Concept-Art 1:1 Gacha Capsule: Crystal-Clear Glossy TOP Dome + Vivid Pastel BOTTOM Cup + Chibi Figurine Inside!
-	var clear_top_m := _make_std_mat(Color(0.92, 0.97, 1.0, 0.24), 0.05, 0.05, 0.30)
+	var clear_top_m := _make_std_mat(Color(0.92, 0.97, 1.0), 0.05, 0.05, 0.08)
 	clear_top_m.clearcoat_enabled = true
 	clear_top_m.clearcoat = 1.0
 	clear_top_m.clearcoat_roughness = 0.04
-	clear_top_m.rim_enabled = true
-	clear_top_m.rim = 0.65
 	var color_bot_m := _make_std_mat(top_c, 0.14, 0.28 if rarity == "epic" else 0.06)
+	color_bot_m.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+	color_bot_m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	color_bot_m.clearcoat_enabled = true
 	color_bot_m.clearcoat = 1.0
 	color_bot_m.clearcoat_roughness = 0.06
@@ -1385,21 +1385,21 @@ func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	var cap_cols2 := [Color("#8b5cf6"), Color("#22c55e"), Color("#3b82f6"), Color("#f43f5e"), Color("#eab308"), Color("#ec4899")]
 	var bot_col: Color = Color("#f59e0b") if is_leg else cap_cols2[rb.get_instance_id() % cap_cols2.size()]
 	var bot_mat := _make_std_mat(bot_col, 0.14, 0.35 if is_leg else 0.04)
+	bot_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+	bot_mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	bot_mat.clearcoat_enabled = true
 	bot_mat.clearcoat = 0.95
 	bot_mat.clearcoat_roughness = 0.08
 	bot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var top_mat := StandardMaterial3D.new()
-	top_mat.albedo_color = Color(0.92, 0.97, 1.0, 0.28)
+	top_mat.albedo_color = Color(0.92, 0.97, 1.0, 0.08)
 	top_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	top_mat.roughness = 0.04
 	top_mat.metallic = 0.05
 	top_mat.clearcoat_enabled = true
 	top_mat.clearcoat = 1.0
 	top_mat.clearcoat_roughness = 0.04
-	top_mat.rim_enabled = true
-	top_mat.rim = 0.55
 	top_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 
 	var top_sm := SphereMesh.new()

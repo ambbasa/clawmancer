@@ -325,13 +325,13 @@ func _make_ink_label(txt: String, col: Color = COL_INK, wrap: bool = false) -> L
 	return l
 
 func _build_ui() -> void:
-	var top_left_v := VBoxContainer.new()
-	top_left_v.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	top_left_v.offset_left = 14
-	top_left_v.offset_top = 10
-	top_left_v.add_theme_constant_override("separation", 6)
-	top_left_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(top_left_v)
+	var top_left_row := HBoxContainer.new()
+	top_left_row.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	top_left_row.offset_left = 14
+	top_left_row.offset_top = 10
+	top_left_row.add_theme_constant_override("separation", 12)
+	top_left_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(top_left_row)
 
 	var coin_pill := PanelContainer.new()
 	var coin_sb := StyleBoxFlat.new()
@@ -345,7 +345,7 @@ func _build_ui() -> void:
 	coin_sb.shadow_color = Color(0.08, 0.04, 0.02, 0.42); coin_sb.shadow_size = 5
 	coin_pill.add_theme_stylebox_override("panel", coin_sb)
 	coin_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_left_v.add_child(coin_pill)
+	top_left_row.add_child(coin_pill)
 	var coin_h := HBoxContainer.new()
 	coin_h.add_theme_constant_override("separation", 8)
 	coin_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -370,7 +370,8 @@ func _build_ui() -> void:
 	var hp_row := HBoxContainer.new()
 	hp_row.add_theme_constant_override("separation", 8)
 	hp_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_left_v.add_child(hp_row)
+	hp_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top_left_row.add_child(hp_row)
 	hp_bar = ProgressBar.new()
 	hp_bar.min_value = 0.0
 	hp_bar.max_value = 3.0
