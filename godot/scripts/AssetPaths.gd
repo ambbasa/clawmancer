@@ -7,7 +7,10 @@ const CLEARCOAT_BY_FAMILY := {
 	"candy_red": Vector2(1.0, 0.08),
 	"cream_enamel": Vector2(0.4, 0.15),
 }
-const MARQUEE_EMISSION_ENERGY := 0.35
+const EMISSION_BY_MATERIAL := {
+	"marquee_face": {"energy": 0.35},
+	"led_ice_blue": {"color": Color("#ffc2dc"), "energy": 1.6},
+}
 
 static func is_v3(rel: String) -> bool:
 	return ResourceLoader.exists(V3_ROOT + rel)
@@ -46,5 +49,8 @@ static func _finish_embedded_pbr(mesh: Mesh) -> void:
 				mat.clearcoat_enabled = true
 				mat.clearcoat = cc.x
 				mat.clearcoat_roughness = cc.y
-		if mat.resource_name == "marquee_face":
-			mat.emission_energy_multiplier = MARQUEE_EMISSION_ENERGY
+		var emission: Dictionary = EMISSION_BY_MATERIAL.get(mat.resource_name, {})
+		if emission.has("color"):
+			mat.emission = emission["color"]
+		if emission.has("energy"):
+			mat.emission_energy_multiplier = emission["energy"]

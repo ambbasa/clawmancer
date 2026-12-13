@@ -256,13 +256,6 @@ func _build_cabinet() -> void:
 		wb.rotation = ws["rot"]
 
 	# Toy & Figurine Arcade Cabinet Materials (Candy-Red Enamel + Polished Gold + Glossy Cream)
-	var pil_mat := StandardMaterial3D.new()
-	pil_mat.albedo_color = Color("#c82333")
-	pil_mat.roughness = 0.18
-	pil_mat.metallic = 0.06
-	pil_mat.clearcoat_enabled = true
-	pil_mat.clearcoat = 1.0
-	pil_mat.clearcoat_roughness = 0.08
 	var crown_mat := StandardMaterial3D.new()
 	crown_mat.albedo_color = Color("#b81d2c")
 	crown_mat.roughness = 0.20
@@ -270,13 +263,6 @@ func _build_cabinet() -> void:
 	crown_mat.clearcoat_enabled = true
 	crown_mat.clearcoat = 1.0
 	crown_mat.clearcoat_roughness = 0.10
-	var ped_mat := StandardMaterial3D.new()
-	ped_mat.albedo_color = Color("#a81828")
-	ped_mat.roughness = 0.22
-	ped_mat.metallic = 0.05
-	ped_mat.clearcoat_enabled = true
-	ped_mat.clearcoat = 0.92
-	ped_mat.clearcoat_roughness = 0.12
 	var brass_card_mat := StandardMaterial3D.new()
 	brass_card_mat.albedo_color = Color("#ffd166")
 	brass_card_mat.roughness = 0.20
@@ -284,13 +270,6 @@ func _build_cabinet() -> void:
 	brass_card_mat.clearcoat_enabled = true
 	brass_card_mat.clearcoat = 0.65
 	brass_card_mat.clearcoat_roughness = 0.12
-	var stone_crown_mat := StandardMaterial3D.new()
-	stone_crown_mat.albedo_color = Color("#eadbc2")
-	stone_crown_mat.roughness = 0.22
-	stone_crown_mat.metallic = 0.02
-	stone_crown_mat.clearcoat_enabled = true
-	stone_crown_mat.clearcoat = 0.85
-	stone_crown_mat.clearcoat_roughness = 0.12
 
 	# Sculpted Rounded Candy-Red & Gold Lower Cabinet Base GLB (with side louver vents)
 	var ped_vmat := StandardMaterial3D.new()
