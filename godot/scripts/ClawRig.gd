@@ -293,53 +293,34 @@ func _build_cabinet() -> void:
 	stone_crown_mat.clearcoat_roughness = 0.12
 
 	# Sculpted Rounded Candy-Red & Gold Lower Cabinet Base GLB (with side louver vents)
-	var ped_ps := load(AssetPaths.resolve("stage_3d/claw_pedestal_base.glb")) as PackedScene
-	if ped_ps != null:
-		var ped_inst := ped_ps.instantiate() as Node3D
-		var ped_vmat := StandardMaterial3D.new()
-		ped_vmat.vertex_color_use_as_albedo = true
-		ped_vmat.roughness = 0.22
-		ped_vmat.metallic = 0.14
-		ped_vmat.clearcoat_enabled = true
-		ped_vmat.clearcoat = 0.90
-		ped_vmat.clearcoat_roughness = 0.10
-		var pq: Array[Node] = [ped_inst]
-		while not pq.is_empty():
-			var cur: Node = pq.pop_back()
-			if cur is MeshInstance3D:
-				var mi := cur as MeshInstance3D
-				mi.material_override = ped_vmat
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			for ch in cur.get_children():
-				pq.append(ch)
+	var ped_vmat := StandardMaterial3D.new()
+	ped_vmat.vertex_color_use_as_albedo = true
+	ped_vmat.roughness = 0.22
+	ped_vmat.metallic = 0.14
+	ped_vmat.clearcoat_enabled = true
+	ped_vmat.clearcoat = 0.90
+	ped_vmat.clearcoat_roughness = 0.10
+	var ped_inst := AssetPaths.instantiate_stage("stage_3d/claw_pedestal_base.glb", ped_vmat)
+	if ped_inst != null:
 		cabinet_visual.add_child(ped_inst)
 
 	# Sculpted Rounded-Bevel Candy-Red Arcade Canopy + Corner Columns + 3D Gold Marquee GLB
-	var canopy_ps := load(AssetPaths.resolve("stage_3d/claw_canopy_marquee.glb")) as PackedScene
-	if canopy_ps != null:
-		var canopy_inst := canopy_ps.instantiate() as Node3D
+	var canopy_mat := StandardMaterial3D.new()
+	canopy_mat.vertex_color_use_as_albedo = true
+	canopy_mat.roughness = 0.22
+	canopy_mat.metallic = 0.14
+	canopy_mat.clearcoat_enabled = true
+	canopy_mat.clearcoat = 0.88
+	canopy_mat.clearcoat_roughness = 0.12
+	var canopy_v3 := AssetPaths.is_v3("stage_3d/claw_canopy_marquee.glb")
+	var canopy_inst := AssetPaths.instantiate_stage("stage_3d/claw_canopy_marquee.glb", canopy_mat)
+	if canopy_inst != null:
 		canopy_inst.position = Vector3(0.0, BIN_H, 0.0)
-		var canopy_mat := StandardMaterial3D.new()
-		canopy_mat.vertex_color_use_as_albedo = true
-		canopy_mat.roughness = 0.22
-		canopy_mat.metallic = 0.14
-		canopy_mat.clearcoat_enabled = true
-		canopy_mat.clearcoat = 0.88
-		canopy_mat.clearcoat_roughness = 0.12
-		var q_nodes: Array[Node] = [canopy_inst]
-		while not q_nodes.is_empty():
-			var cur: Node = q_nodes.pop_back()
-			if cur is MeshInstance3D:
-				var mi := cur as MeshInstance3D
-				mi.material_override = canopy_mat
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			for ch in cur.get_children():
-				q_nodes.append(ch)
 		cabinet_visual.add_child(canopy_inst)
 
 	# Crisp Baked Power-of-Two CLAWMANCER Marquee Plaque (alpha pill seated cleanly on gold bezel!)
 	var mq_tex := load(AssetPaths.resolve("stage_3d/marquee_clawmancer.png")) as Texture2D
-	if mq_tex != null:
+	if mq_tex != null and not canopy_v3:
 		var mq_quad := MeshInstance3D.new()
 		var qm := QuadMesh.new()
 		qm.size = Vector2(1.96, 0.44)
@@ -366,16 +347,17 @@ func _build_cabinet() -> void:
 	vled_mat.emission = Color("#38bdf8")
 	vled_mat.emission_energy_multiplier = 1.35
 	vled_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for sx_l in [-1.0, 1.0]:
-		for sz_l in [-1.0, 1.0]:
-			var vled := MeshInstance3D.new()
-			var vlm := BoxMesh.new()
-			vlm.size = Vector3(0.026, BIN_H - 0.22, 0.026)
-			vled.mesh = vlm
-			vled.material_override = vled_mat
-			vled.position = Vector3(sx_l * (BIN_W * 0.5 - 0.13), BIN_H * 0.5, sz_l * (BIN_D * 0.5 - 0.13))
-			vled.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			cabinet_visual.add_child(vled)
+	if not canopy_v3:
+		for sx_l in [-1.0, 1.0]:
+			for sz_l in [-1.0, 1.0]:
+				var vled := MeshInstance3D.new()
+				var vlm := BoxMesh.new()
+				vlm.size = Vector3(0.026, BIN_H - 0.22, 0.026)
+				vled.mesh = vlm
+				vled.material_override = vled_mat
+				vled.position = Vector3(sx_l * (BIN_W * 0.5 - 0.13), BIN_H * 0.5, sz_l * (BIN_D * 0.5 - 0.13))
+				vled.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				cabinet_visual.add_child(vled)
 	var cab_cyan_light := OmniLight3D.new()
 	cab_cyan_light.name = "CabinetInteriorCyanLight"
 	cab_cyan_light.light_color = Color("#ccf4ff")
@@ -407,28 +389,29 @@ func _build_cabinet() -> void:
 	_add_static_box(cabinet_visual, Vector3(BIN_W + 1.00, 0.50, BIN_D + 1.00), Vector3(0.0, BIN_H + 0.25, 0.0), glass_mat, 1, false, false)
 
 	# Substantial @papercraft Walnut & Brass Crown Frame Rails (top & bottom, zero tacky tape!)
-	for sz in [-1.0, 1.0]:
-		var top_r := MeshInstance3D.new()
-		top_r.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.18, 0.18, 0.16))
-		top_r.material_override = crown_mat
-		top_r.position = Vector3(0.0, BIN_H - 0.02, sz * (BIN_D * 0.5))
-		cabinet_visual.add_child(top_r)
-		var bot_r := MeshInstance3D.new()
-		bot_r.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.16, 0.12, 0.14))
-		bot_r.material_override = crown_mat
-		bot_r.position = Vector3(0.0, 0.14, sz * (BIN_D * 0.5))
-		cabinet_visual.add_child(bot_r)
-	for sx in [-1.0, 1.0]:
-		var side_top := MeshInstance3D.new()
-		side_top.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.16, 0.18, BIN_D + 0.18))
-		side_top.material_override = crown_mat
-		side_top.position = Vector3(sx * (BIN_W * 0.5), BIN_H - 0.02, 0.0)
-		cabinet_visual.add_child(side_top)
-		var side_bot := MeshInstance3D.new()
-		side_bot.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.14, 0.12, BIN_D + 0.16))
-		side_bot.material_override = crown_mat
-		side_bot.position = Vector3(sx * (BIN_W * 0.5), 0.14, 0.0)
-		cabinet_visual.add_child(side_bot)
+	if not canopy_v3:
+		for sz in [-1.0, 1.0]:
+			var top_r := MeshInstance3D.new()
+			top_r.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.18, 0.18, 0.16))
+			top_r.material_override = crown_mat
+			top_r.position = Vector3(0.0, BIN_H - 0.02, sz * (BIN_D * 0.5))
+			cabinet_visual.add_child(top_r)
+			var bot_r := MeshInstance3D.new()
+			bot_r.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(BIN_W + 0.16, 0.12, 0.14))
+			bot_r.material_override = crown_mat
+			bot_r.position = Vector3(0.0, 0.14, sz * (BIN_D * 0.5))
+			cabinet_visual.add_child(bot_r)
+		for sx in [-1.0, 1.0]:
+			var side_top := MeshInstance3D.new()
+			side_top.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.16, 0.18, BIN_D + 0.18))
+			side_top.material_override = crown_mat
+			side_top.position = Vector3(sx * (BIN_W * 0.5), BIN_H - 0.02, 0.0)
+			cabinet_visual.add_child(side_top)
+			var side_bot := MeshInstance3D.new()
+			side_bot.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.14, 0.12, BIN_D + 0.16))
+			side_bot.material_override = crown_mat
+			side_bot.position = Vector3(sx * (BIN_W * 0.5), 0.14, 0.0)
+			cabinet_visual.add_child(side_bot)
 
 	# Subtle Glass Sheen Highlights (front & left viewing windows)
 	var front_sheen := MeshInstance3D.new()

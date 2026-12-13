@@ -263,11 +263,11 @@ const WAVES: Array[Dictionary] = [
 
 # Shredder Corp (파쇄단) Enemies
 const ENEMY_DEFS: Dictionary = {
-	"dust": {"name": "젤리 슬라임", "hp_mult": 1.0, "spd": 1.18, "dmg": 10, "range": 0.78, "color": "#d8d2e1", "skill": "none"},
-	"mold": {"name": "고무 블롭 병정", "hp_mult": 2.35, "spd": 0.72, "dmg": 14, "range": 0.82, "color": "#b07d4f", "skill": "tank"},
-	"screw": {"name": "태엽 궁수 로봇", "hp_mult": 1.12, "spd": 0.94, "dmg": 13, "range": 3.35, "color": "#d64550", "skill": "ranged"},
-	"vac": {"name": "양철 중장갑 기사", "hp_mult": 2.6, "spd": 0.84, "dmg": 19, "range": 0.90, "color": "#4a5568", "skill": "knockback"},
-	"collector": {"name": "집게손 수거 로봇", "hp_mult": 1.65, "spd": 1.06, "dmg": 16, "range": 0.85, "color": "#2d3748", "skill": "grab"},
+	"dust": {"name": "젤리 슬라임", "short": "슬라임", "hp_mult": 1.0, "spd": 1.18, "dmg": 10, "range": 0.78, "color": "#d8d2e1", "skill": "none"},
+	"mold": {"name": "고무 블롭 병정", "short": "블롭", "hp_mult": 2.35, "spd": 0.72, "dmg": 14, "range": 0.82, "color": "#b07d4f", "skill": "tank"},
+	"screw": {"name": "태엽 궁수 로봇", "short": "태엽궁수", "hp_mult": 1.12, "spd": 0.94, "dmg": 13, "range": 3.35, "color": "#d64550", "skill": "ranged"},
+	"vac": {"name": "양철 중장갑 기사", "short": "양철기사", "hp_mult": 2.6, "spd": 0.84, "dmg": 19, "range": 0.90, "color": "#4a5568", "skill": "knockback"},
+	"collector": {"name": "집게손 수거 로봇", "short": "집게로봇", "hp_mult": 1.65, "spd": 1.06, "dmg": 16, "range": 0.85, "color": "#2d3748", "skill": "grab"},
 }
 
 const TIER3_DEFS: Dictionary = {

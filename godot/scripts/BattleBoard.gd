@@ -155,26 +155,16 @@ func _make_checkerboard_tex() -> ImageTexture:
 func _build_cutting_mat_arena() -> void:
 	# Sculpted Rounded-Corner Tabletop Board-Game Tray GLB (Gold Trim + Riveted Red Skirt + Walnut Corner Handrails)
 	var cx := 5.72
-	var tray_ps := load(AssetPaths.resolve("stage_3d/battle_tray_frame.glb")) as PackedScene
-	if tray_ps != null:
-		var tray_inst := tray_ps.instantiate() as Node3D
+	var tray_mat := StandardMaterial3D.new()
+	tray_mat.vertex_color_use_as_albedo = true
+	tray_mat.roughness = 0.28
+	tray_mat.metallic = 0.12
+	tray_mat.clearcoat_enabled = true
+	tray_mat.clearcoat = 0.65
+	tray_mat.clearcoat_roughness = 0.18
+	var tray_inst := AssetPaths.instantiate_stage("stage_3d/battle_tray_frame.glb", tray_mat)
+	if tray_inst != null:
 		tray_inst.position = Vector3(cx, 0.0, 0.0)
-		var tray_mat := StandardMaterial3D.new()
-		tray_mat.vertex_color_use_as_albedo = true
-		tray_mat.roughness = 0.28
-		tray_mat.metallic = 0.12
-		tray_mat.clearcoat_enabled = true
-		tray_mat.clearcoat = 0.65
-		tray_mat.clearcoat_roughness = 0.18
-		var t_nodes: Array[Node] = [tray_inst]
-		while not t_nodes.is_empty():
-			var cur: Node = t_nodes.pop_back()
-			if cur is MeshInstance3D:
-				var mi := cur as MeshInstance3D
-				mi.material_override = tray_mat
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			for ch in cur.get_children():
-				t_nodes.append(ch)
 		add_child(tray_inst)
 
 	# Pastel Mint x Warm Cream Checkerboard Playfield (zero parchment compass!)
@@ -196,6 +186,7 @@ func _build_cutting_mat_arena() -> void:
 	var chk_png := load(AssetPaths.resolve("stage_3d/board_checker_mint_cream.png")) as Texture2D
 	check_mat.albedo_texture = chk_png if chk_png != null else _make_checkerboard_tex()
 	check_mat.albedo_color = Color("#cddad0")
+	check_mat.uv1_scale = Vector3(0.8, 1.0, 1.0)
 	check_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	check_mat.roughness = 0.82
 	check_mat.metallic = 0.0
@@ -315,8 +306,7 @@ func preview_wave(wave_num: int) -> void:
 	var types: Array = wdef["types"]
 	var tnames: Array[String] = []
 	for t_id in types:
-		var ed: Dictionary = GameData.ENEMY_DEFS.get(str(t_id), {})
-		tnames.append(str(ed.get("name", t_id)).substr(0, 4))
+		tnames.append(str(GameData.ENEMY_DEFS[str(t_id)]["short"]))
 	var summary := "·".join(tnames.slice(0, 3))
 
 	var arr_mat := StandardMaterial3D.new()

@@ -263,25 +263,15 @@ func _build_frame() -> void:
 	# Recessed crimson-carpet & die-cut brass diamond lattice hopper bed (extended forward & gently angled toward camera so it reads clearly!)
 	_add_static_card(frame, Vector3(DECK_W - 0.20, 0.08, 0.44), Vector3(0.0, 0.18, DROP_Z + 0.20), _trough_glow_mat, Vector3(-4.0, 0.0, 0.0), false)
 	# Sculpted Rounded-Bevel Candy-Red & Gold Coin Pusher Housing GLB (replaces sandstone battlements & cardboard walls!)
-	var ph_ps := load(AssetPaths.resolve("stage_3d/pusher_housing.glb")) as PackedScene
-	if ph_ps != null:
-		var ph_inst := ph_ps.instantiate() as Node3D
-		var ph_mat := StandardMaterial3D.new()
-		ph_mat.vertex_color_use_as_albedo = true
-		ph_mat.roughness = 0.22
-		ph_mat.metallic = 0.18
-		ph_mat.clearcoat_enabled = true
-		ph_mat.clearcoat = 0.85
-		ph_mat.clearcoat_roughness = 0.12
-		var p_nodes: Array[Node] = [ph_inst]
-		while not p_nodes.is_empty():
-			var cur: Node = p_nodes.pop_back()
-			if cur is MeshInstance3D:
-				var mi := cur as MeshInstance3D
-				mi.material_override = ph_mat
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			for ch in cur.get_children():
-				p_nodes.append(ch)
+	var ph_mat := StandardMaterial3D.new()
+	ph_mat.vertex_color_use_as_albedo = true
+	ph_mat.roughness = 0.22
+	ph_mat.metallic = 0.18
+	ph_mat.clearcoat_enabled = true
+	ph_mat.clearcoat = 0.85
+	ph_mat.clearcoat_roughness = 0.12
+	var ph_inst := AssetPaths.instantiate_stage("stage_3d/pusher_housing.glb", ph_mat)
+	if ph_inst != null:
 		frame.add_child(ph_inst)
 
 	var pusher_probe := ReflectionProbe.new()
