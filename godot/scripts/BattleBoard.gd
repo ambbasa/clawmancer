@@ -150,97 +150,35 @@ func _make_checkerboard_tex() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 func _build_cutting_mat_arena() -> void:
-	# Toy & Figurine Arcade Board-Game Tray (Candy-Red Enamel Skirt + Gold Trim + Walnut Handrails + Mint/Cream Checkerboard)
-	var m_red := StandardMaterial3D.new()
-	m_red.albedo_color = Color("#c82333")
-	m_red.roughness = 0.20
-	m_red.metallic = 0.06
-	m_red.clearcoat_enabled = true
-	m_red.clearcoat = 0.95
-	m_red.clearcoat_roughness = 0.10
-
-	var m_gold := StandardMaterial3D.new()
-	m_gold.albedo_color = Color("#f0c450")
-	m_gold.roughness = 0.18
-	m_gold.metallic = 0.88
-	m_gold.clearcoat_enabled = true
-	m_gold.clearcoat = 0.55
-
-	var m_walnut := StandardMaterial3D.new()
-	m_walnut.albedo_color = Color("#8f5a30")
-	m_walnut.roughness = 0.34
-	m_walnut.metallic = 0.02
-	m_walnut.clearcoat_enabled = true
-	m_walnut.clearcoat = 0.32
-
+	# Sculpted Rounded-Corner Tabletop Board-Game Tray GLB (Gold Trim + Riveted Red Skirt + Walnut Corner Handrails)
 	var cx := 5.72
-	# Gold lower trim lip
-	var gold_lip := MeshInstance3D.new()
-	var glm := BoxMesh.new()
-	glm.size = Vector3(10.86, 0.06, 7.46)
-	gold_lip.mesh = glm
-	gold_lip.material_override = m_gold
-	gold_lip.position = Vector3(cx, 0.03, 0.0)
-	add_child(gold_lip)
-
-	# Candy-red enamel outer tray skirt
-	var sub_base := MeshInstance3D.new()
-	var sbm := BoxMesh.new()
-	sbm.size = Vector3(10.76, 0.18, 7.36)
-	sub_base.mesh = sbm
-	sub_base.material_override = m_red
-	sub_base.position = Vector3(cx, 0.14, 0.0)
-	sub_base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(sub_base)
-
-	# Warm walnut beveled tabletop board rim
-	var base := MeshInstance3D.new()
-	var bbm := BoxMesh.new()
-	bbm.size = Vector3(10.66, 0.10, 7.26)
-	base.mesh = bbm
-	base.material_override = m_walnut
-	base.position = Vector3(cx, 0.25, 0.0)
-	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(base)
-
-	# Rounded Walnut Wooden Handrails on Brass Posts (North, East, South-left, South-right)
-	var rail_y := 0.54
-	var post_y := 0.41
-	var rail_segs := [
-		[Vector3(cx, rail_y, -3.50), Vector3(9.6, 0.11, 0.11)],
-		[Vector3(cx + 5.20, rail_y, 0.0), Vector3(0.11, 0.11, 6.2)],
-		[Vector3(cx - 2.6, rail_y, 3.50), Vector3(4.2, 0.11, 0.11)],
-		[Vector3(cx + 2.8, rail_y, 3.50), Vector3(4.2, 0.11, 0.11)],
-	]
-	for rs in rail_segs:
-		var rmi := MeshInstance3D.new()
-		var rbm := BoxMesh.new()
-		rbm.size = rs[1]
-		rmi.mesh = rbm
-		rmi.material_override = m_walnut
-		rmi.position = rs[0]
-		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		add_child(rmi)
-	var post_pts := [
-		Vector3(cx - 4.7, post_y, -3.50), Vector3(cx, post_y, -3.50), Vector3(cx + 4.7, post_y, -3.50),
-		Vector3(cx + 5.20, post_y, -3.0), Vector3(cx + 5.20, post_y, 0.0), Vector3(cx + 5.20, post_y, 3.0),
-		Vector3(cx - 4.6, post_y, 3.50), Vector3(cx - 0.6, post_y, 3.50),
-		Vector3(cx + 0.8, post_y, 3.50), Vector3(cx + 4.8, post_y, 3.50),
-	]
-	for pp: Vector3 in post_pts:
-		var pmi := MeshInstance3D.new()
-		var pcm := CylinderMesh.new()
-		pcm.top_radius = 0.055; pcm.bottom_radius = 0.065; pcm.height = 0.24; pcm.radial_segments = 12
-		pmi.mesh = pcm
-		pmi.material_override = m_gold
-		pmi.position = pp
-		add_child(pmi)
+	var tray_ps := load("res://assets/pc_v2/stage_3d/battle_tray_frame.glb") as PackedScene
+	if tray_ps != null:
+		var tray_inst := tray_ps.instantiate() as Node3D
+		tray_inst.position = Vector3(cx, 0.0, 0.0)
+		var tray_mat := StandardMaterial3D.new()
+		tray_mat.vertex_color_use_as_albedo = true
+		tray_mat.roughness = 0.28
+		tray_mat.metallic = 0.12
+		tray_mat.clearcoat_enabled = true
+		tray_mat.clearcoat = 0.65
+		tray_mat.clearcoat_roughness = 0.18
+		var t_nodes: Array[Node] = [tray_inst]
+		while not t_nodes.is_empty():
+			var cur: Node = t_nodes.pop_back()
+			if cur is MeshInstance3D:
+				var mi := cur as MeshInstance3D
+				mi.material_override = tray_mat
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			for ch in cur.get_children():
+				t_nodes.append(ch)
+		add_child(tray_inst)
 
 	# Pastel Mint x Warm Cream Checkerboard Playfield (zero parchment compass!)
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 8
 	sb.collision_mask = 0
-	sb.position = Vector3(cx, 0.26, 0.0)
+	sb.position = Vector3(cx, 0.30, 0.0)
 	var cs := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
 	sh.size = Vector3(10.20, 0.06, 6.8)
@@ -252,7 +190,8 @@ func _build_cutting_mat_arena() -> void:
 	mm.size = Vector2(10.20, 6.8)
 	mat_mesh.mesh = mm
 	var check_mat := StandardMaterial3D.new()
-	check_mat.albedo_texture = _make_checkerboard_tex()
+	var chk_png := load("res://assets/pc_v2/stage_3d/board_checker_mint_cream.png") as Texture2D
+	check_mat.albedo_texture = chk_png if chk_png != null else _make_checkerboard_tex()
 	check_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	check_mat.roughness = 0.34
 	check_mat.metallic = 0.02
@@ -485,23 +424,25 @@ func _setup_wave_terrain(wave_num: int) -> void:
 
 		if kind == "glue":
 			var r: float = float(feat["r"])
-			var disc := MeshInstance3D.new()
-			var pm := PlaneMesh.new()
-			pm.size = Vector2(r * 2.0, r * 2.0)
-			disc.mesh = pm
-			var slime_m := StandardMaterial3D.new()
-			slime_m.albedo_color = Color(0.28, 0.85, 0.38, 0.82)
-			slime_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			slime_m.roughness = 0.08
-			slime_m.clearcoat_enabled = true
-			slime_m.clearcoat = 1.0
-			slime_m.emission_enabled = true
-			slime_m.emission = Color("#22c55e")
-			slime_m.emission_energy_multiplier = 0.15
-			disc.material_override = slime_m
-			disc.position.y = 0.008
-			disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(disc)
+			var sl_ps := load("res://assets/pc_v2/stage_3d/prop_slime_puddle.glb") as PackedScene
+			if sl_ps != null:
+				var sl_inst := sl_ps.instantiate() as Node3D
+				sl_inst.scale = Vector3(r * 1.9, r * 1.6, r * 1.9)
+				sl_inst.position.y = 0.02
+				var sl_m := StandardMaterial3D.new()
+				sl_m.vertex_color_use_as_albedo = true
+				sl_m.albedo_color = Color(1.0, 1.0, 1.0, 0.86)
+				sl_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				sl_m.roughness = 0.08
+				sl_m.clearcoat_enabled = true
+				sl_m.clearcoat = 1.0
+				sl_m.emission_enabled = true
+				sl_m.emission = Color("#22c55e")
+				sl_m.emission_energy_multiplier = 0.14
+				for ch in sl_inst.get_children():
+					if ch is MeshInstance3D:
+						(ch as MeshInstance3D).material_override = sl_m
+				root.add_child(sl_inst)
 
 			var lbl := Label3D.new()
 			lbl.text = "딱풀 -42%"
@@ -514,22 +455,24 @@ func _setup_wave_terrain(wave_num: int) -> void:
 			root.add_child(lbl)
 		elif kind == "magnet":
 			var r: float = float(feat["r"])
-			var disc := MeshInstance3D.new()
-			var pm := PlaneMesh.new()
-			pm.size = Vector2(r * 2.0, r * 2.0)
-			disc.mesh = pm
-			var mag_m := StandardMaterial3D.new()
-			mag_m.albedo_color = Color("#38bdf8")
-			mag_m.roughness = 0.14
-			mag_m.clearcoat_enabled = true
-			mag_m.clearcoat = 1.0
-			mag_m.emission_enabled = true
-			mag_m.emission = Color("#38bdf8")
-			mag_m.emission_energy_multiplier = 0.42
-			disc.material_override = mag_m
-			disc.position.y = 0.008
-			disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(disc)
+			var ar_ps := load("res://assets/pc_v2/stage_3d/prop_arrow_tile.glb") as PackedScene
+			if ar_ps != null:
+				var ar_inst := ar_ps.instantiate() as Node3D
+				ar_inst.scale = Vector3(r * 1.45, 1.0, r * 1.45)
+				ar_inst.position.y = 0.02
+				var ar_m := StandardMaterial3D.new()
+				ar_m.vertex_color_use_as_albedo = true
+				ar_m.roughness = 0.16
+				ar_m.metallic = 0.25
+				ar_m.clearcoat_enabled = true
+				ar_m.clearcoat = 0.90
+				ar_m.emission_enabled = true
+				ar_m.emission = Color("#38bdf8")
+				ar_m.emission_energy_multiplier = 0.22
+				for ch in ar_inst.get_children():
+					if ch is MeshInstance3D:
+						(ch as MeshInstance3D).material_override = ar_m
+				root.add_child(ar_inst)
 
 			var lbl := Label3D.new()
 			lbl.text = "자석 공속+25%"

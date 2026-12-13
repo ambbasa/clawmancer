@@ -295,86 +295,47 @@ func _build_cabinet() -> void:
 	ped_collar.position = Vector3(0.0, 0.01, 0.0)
 	cabinet_visual.add_child(ped_collar)
 
-	# 4 Architectural @papercraft Concept 2 Sandstone Ashlar Turret Corner Columns
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var cx_p: float = sx * (BIN_W * 0.5)
-			var cz_p: float = sz * (BIN_D * 0.5)
-			var pil := MeshInstance3D.new()
-			pil.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.24, BIN_H + 0.08, 0.24))
-			pil.material_override = pil_mat
-			pil.position = Vector3(cx_p, BIN_H * 0.5, cz_p)
-			pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			cabinet_visual.add_child(pil)
-			var bpl := MeshInstance3D.new()
-			bpl.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.30, 0.16, 0.30))
-			bpl.material_override = brass_card_mat
-			bpl.position = Vector3(cx_p, 0.10, cz_p)
-			cabinet_visual.add_child(bpl)
-			var cap := MeshInstance3D.new()
-			cap.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.32, 0.14, 0.32))
-			cap.material_override = brass_card_mat
-			cap.position = Vector3(cx_p, BIN_H + 0.05, cz_p)
-			cabinet_visual.add_child(cap)
+	# Sculpted Rounded-Bevel Candy-Red Arcade Canopy + Corner Columns + 3D Gold Marquee GLB
+	var canopy_ps := load("res://assets/pc_v2/stage_3d/claw_canopy_marquee.glb") as PackedScene
+	if canopy_ps != null:
+		var canopy_inst := canopy_ps.instantiate() as Node3D
+		canopy_inst.position = Vector3(0.0, BIN_H, 0.0)
+		var canopy_mat := StandardMaterial3D.new()
+		canopy_mat.vertex_color_use_as_albedo = true
+		canopy_mat.roughness = 0.22
+		canopy_mat.metallic = 0.14
+		canopy_mat.clearcoat_enabled = true
+		canopy_mat.clearcoat = 0.88
+		canopy_mat.clearcoat_roughness = 0.12
+		var q_nodes: Array[Node] = [canopy_inst]
+		while not q_nodes.is_empty():
+			var cur: Node = q_nodes.pop_back()
+			if cur is MeshInstance3D:
+				var mi := cur as MeshInstance3D
+				mi.material_override = canopy_mat
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			for ch in cur.get_children():
+				q_nodes.append(ch)
+		cabinet_visual.add_child(canopy_inst)
 
-	# Sleek Rounded Candy-Red Arcade Roof Canopy + Gold-Trimmed CLAWMANCER Marquee Sign + 4 Vertical Corner LEDs!
-	var roof_base := MeshInstance3D.new()
-	var rbm := BoxMesh.new()
-	rbm.size = Vector3(BIN_W + 0.30, 0.26, BIN_D + 0.30)
-	roof_base.mesh = rbm
-	roof_base.material_override = pil_mat
-	roof_base.position = Vector3(0.0, BIN_H + 0.16, 0.0)
-	roof_base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	cabinet_visual.add_child(roof_base)
-
-	var roof_cap := MeshInstance3D.new()
-	var rcm := BoxMesh.new()
-	rcm.size = Vector3(BIN_W + 0.12, 0.12, BIN_D + 0.12)
-	roof_cap.mesh = rcm
-	roof_cap.material_override = pil_mat
-	roof_cap.position = Vector3(0.0, BIN_H + 0.34, 0.0)
-	cabinet_visual.add_child(roof_cap)
-
-	var roof_cream := MeshInstance3D.new()
-	var rcr := BoxMesh.new()
-	rcr.size = Vector3(BIN_W + 0.34, 0.06, BIN_D + 0.34)
-	roof_cream.mesh = rcr
-	roof_cream.material_override = stone_crown_mat
-	roof_cream.position = Vector3(0.0, BIN_H + 0.02, 0.0)
-	cabinet_visual.add_child(roof_cream)
-
-	# 3D Beveled Gold-Trimmed CLAWMANCER Marquee Sign on Top Front!
-	var marq_frame := MeshInstance3D.new()
-	var mfm := BoxMesh.new()
-	mfm.size = Vector3(BIN_W * 0.86, 0.44, 0.18)
-	marq_frame.mesh = mfm
-	marq_frame.material_override = brass_card_mat
-	marq_frame.position = Vector3(0.0, BIN_H + 0.56, BIN_D * 0.36)
-	cabinet_visual.add_child(marq_frame)
-
-	var marq_face := MeshInstance3D.new()
-	var mfa := BoxMesh.new()
-	mfa.size = Vector3(BIN_W * 0.80, 0.34, 0.20)
-	marq_face.mesh = mfa
-	var marq_mat := StandardMaterial3D.new()
-	marq_mat.albedo_color = Color("#fff6e0")
-	marq_mat.roughness = 0.20
-	marq_mat.emission_enabled = true
-	marq_mat.emission = Color("#ffe9b8")
-	marq_mat.emission_energy_multiplier = 0.35
-	marq_face.material_override = marq_mat
-	marq_face.position = Vector3(0.0, BIN_H + 0.56, BIN_D * 0.36)
-	cabinet_visual.add_child(marq_face)
-
-	var marq_lbl := Label3D.new()
-	marq_lbl.text = "CLAWMANCER"
-	marq_lbl.font_size = 56
-	marq_lbl.pixel_size = 0.0042
-	marq_lbl.modulate = Color("#c82333")
-	marq_lbl.outline_modulate = Color("#5a1218")
-	marq_lbl.outline_size = 6
-	marq_lbl.position = Vector3(0.0, BIN_H + 0.56, BIN_D * 0.36 + 0.108)
-	cabinet_visual.add_child(marq_lbl)
+	# Crisp Baked Power-of-Two CLAWMANCER Marquee Plaque (zero Label3D z-fighting!)
+	var mq_tex := load("res://assets/pc_v2/stage_3d/marquee_clawmancer.png") as Texture2D
+	if mq_tex != null:
+		var mq_quad := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(1.90, 0.35)
+		mq_quad.mesh = qm
+		var mq_mat := StandardMaterial3D.new()
+		mq_mat.albedo_texture = mq_tex
+		mq_mat.roughness = 0.20
+		mq_mat.emission_enabled = true
+		mq_mat.emission_texture = mq_tex
+		mq_mat.emission_energy_multiplier = 0.32
+		mq_quad.material_override = mq_mat
+		mq_quad.position = Vector3(0.0, BIN_H + 0.545, BIN_D * 0.36 + 0.125)
+		mq_quad.rotation_degrees.x = -12.0
+		mq_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cabinet_visual.add_child(mq_quad)
 
 	# 4 Cool-White/Cyan Vertical Corner LED Strips Inside the Glass Cabinet!
 	var vled_mat := StandardMaterial3D.new()

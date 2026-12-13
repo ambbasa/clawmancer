@@ -275,27 +275,27 @@ func _build_frame() -> void:
 
 	# Recessed crimson-carpet & die-cut brass diamond lattice hopper bed (extended forward & gently angled toward camera so it reads clearly!)
 	_add_static_card(frame, Vector3(DECK_W - 0.16, 0.10, 0.78), Vector3(0.0, 0.14, DROP_Z + 0.39), _trough_glow_mat, Vector3(-5.0, 0.0, 0.0), false)
-	# Side sandstone cheek walls enclosing the extended treasure hopper pit
-	for sx_c: float in [-1.0, 1.0]:
-		var cx_w: float = sx_c * (DECK_W * 0.5 - 0.02)
-		_add_static_card(frame, Vector3(0.18, 0.36, 0.82), Vector3(cx_w, 0.18, DROP_Z + 0.41), m_hopper_stone, Vector3.ZERO, false)
-		_add_static_card(frame, Vector3(0.22, 0.055, 0.84), Vector3(cx_w, 0.38, DROP_Z + 0.41), m_hopper_trim, Vector3.ZERO, false)
-
-	# Sandstone Arch Treasure Hopper front parapet wall, corner arch piers, and keystone merlons
-	var front_z: float = DROP_Z + 0.82
-	_add_static_card(frame, Vector3(DECK_W + 0.16, 0.30, 0.18), Vector3(0.0, 0.15, front_z), m_hopper_stone, Vector3.ZERO, false)
-	_add_static_card(frame, Vector3(DECK_W + 0.20, 0.055, 0.22), Vector3(0.0, 0.31, front_z), m_hopper_trim, Vector3.ZERO, false)
-	# Left & Right sandstone arch piers framing the hopper entrance
-	for sx_h: float in [-1.0, 1.0]:
-		var hx: float = sx_h * (DECK_W * 0.5 - 0.02)
-		_add_static_card(frame, Vector3(0.26, 0.54, 0.26), Vector3(hx, 0.27, front_z), m_hopper_stone, Vector3.ZERO, false)
-		_add_static_card(frame, Vector3(0.30, 0.06, 0.30), Vector3(hx, 0.56, front_z), m_hopper_trim, Vector3.ZERO, false)
-		# Stepped arch shoulder blocks curving inward from each pier
-		_add_static_card(frame, Vector3(0.24, 0.12, 0.20), Vector3(hx - sx_h * 0.17, 0.39, front_z), m_hopper_stone, Vector3.ZERO, false)
-	# Center brass keystone plaque & flanked mini sandstone battlements along front hopper rim
-	_add_static_card(frame, Vector3(0.28, 0.11, 0.20), Vector3(0.0, 0.37, front_z), _mat_brass_card, Vector3.ZERO, false)
-	for mx_h: float in [-0.62, 0.62]:
-		_add_static_card(frame, Vector3(0.22, 0.09, 0.18), Vector3(mx_h, 0.36, front_z), m_hopper_stone, Vector3.ZERO, false)
+	# Sculpted Rounded-Bevel Candy-Red & Gold Coin Pusher Housing GLB (replaces sandstone battlements & cardboard walls!)
+	var ph_ps := load("res://assets/pc_v2/stage_3d/pusher_housing.glb") as PackedScene
+	if ph_ps != null:
+		var ph_inst := ph_ps.instantiate() as Node3D
+		var ph_mat := StandardMaterial3D.new()
+		ph_mat.vertex_color_use_as_albedo = true
+		ph_mat.roughness = 0.22
+		ph_mat.metallic = 0.18
+		ph_mat.clearcoat_enabled = true
+		ph_mat.clearcoat = 0.85
+		ph_mat.clearcoat_roughness = 0.12
+		var p_nodes: Array[Node] = [ph_inst]
+		while not p_nodes.is_empty():
+			var cur: Node = p_nodes.pop_back()
+			if cur is MeshInstance3D:
+				var mi := cur as MeshInstance3D
+				mi.material_override = ph_mat
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			for ch in cur.get_children():
+				p_nodes.append(ch)
+		frame.add_child(ph_inst)
 
 	# Seamless upper rear deck extension bridging PusherRig flush against ClawRig's front pedestal (world z = -0.46, zero gap!)
 	var ext_d: float = 1.12
@@ -312,31 +312,21 @@ func _build_frame() -> void:
 	_add_static_card(frame, Vector3(DECK_W + 0.14, 0.44, 0.22), Vector3(0.0, FLOOR_Y + 0.56, -2.08), _mat_wall, Vector3.ZERO, true)
 	_add_static_card(frame, Vector3(DECK_W + 0.08, 0.06, 0.09), Vector3(0.0, FLOOR_Y + 0.80, -2.08), _mat_brass_card, Vector3.ZERO, false)
 
-	# Left & Right Concept 2 Sandstone Battlement Walls + Die-Cut Crenellation Cutout Strips (extended flush to ClawRig!)
-	var pcut_tex := PapercraftStructures.get_pc_tex("pusher_wall_cutout.png")
-	var pcut_mat := StandardMaterial3D.new()
-	pcut_mat.albedo_texture = pcut_tex
-	pcut_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	pcut_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	pcut_mat.alpha_scissor_threshold = 0.5
-	pcut_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	pcut_mat.roughness = 0.94
-	pcut_mat.metallic = 0.0
-	pcut_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-	pcut_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	# Invisible Jolt Physics Side Containment Walls (visuals handled by sculpted pusher_housing.glb!)
 	var wall_full_d: float = DECK_D + 0.94
 	var wall_cz: float = -0.41
 	for sx: float in [-1.0, 1.0]:
 		var gx: float = sx * (DECK_W * 0.5 - 0.02)
-		_add_static_card(frame, Vector3(0.14, 0.62, wall_full_d), Vector3(gx, FLOOR_Y + 0.18, wall_cz), _mat_wall, Vector3.ZERO, true)
-		var wcut := MeshInstance3D.new()
-		var wq := QuadMesh.new()
-		wq.size = Vector2(wall_full_d + 0.06, 0.96)
-		wcut.mesh = wq
-		wcut.material_override = pcut_mat
-		wcut.position = Vector3(gx + sx * 0.08, FLOOR_Y + 0.34, wall_cz)
-		wcut.rotation_degrees.y = 90.0
-		frame.add_child(wcut)
+		var sb := StaticBody3D.new()
+		sb.collision_layer = 2
+		sb.collision_mask = 2
+		sb.position = Vector3(gx, FLOOR_Y + 0.18, wall_cz)
+		var cs := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = Vector3(0.14, 0.62, wall_full_d)
+		cs.shape = bx
+		sb.add_child(cs)
+		frame.add_child(sb)
 
 func _build_pusher_bar() -> void:
 	_pusher_body = AnimatableBody3D.new()
