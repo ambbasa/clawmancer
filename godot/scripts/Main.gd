@@ -63,9 +63,9 @@ var next_uid := 1
 # Camera state (Quarter-View default + Free Orbit/Pan/Zoom for dev & gameplay)
 var cam_mode := "front" # front (정면), free (자유), auto (집중)
 var cam_side_view := false
-var cam_yaw := 0.0
-var cam_pitch := 0.78
-var cam_dist := 21.0
+var cam_yaw := -0.24
+var cam_pitch := 0.54
+var cam_dist := 15.2
 var cam_target_x := 3.92
 var cam_target_y := 0.92
 var cam_target_z := -0.10
@@ -164,21 +164,21 @@ func _setup_world() -> void:
 	var e := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#c8e4ff")
-	sky_mat.sky_horizon_color = Color("#fff6e8")
-	sky_mat.ground_bottom_color = Color("#e6d8c3")
-	sky_mat.ground_horizon_color = Color("#f7efe0")
-	sky_mat.sky_energy_multiplier = 0.52
+	sky_mat.sky_top_color = Color("#7a5a40")
+	sky_mat.sky_horizon_color = Color("#e8be8e")
+	sky_mat.ground_bottom_color = Color("#26170e")
+	sky_mat.ground_horizon_color = Color("#7d5638")
+	sky_mat.sky_energy_multiplier = 0.42
 	sky.sky_material = sky_mat
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_sky_contribution = 0.45
 	e.ambient_light_color = Color("#fffaf0")
-	e.ambient_light_energy = 0.20
+	e.ambient_light_energy = 0.15
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.80
+	e.tonemap_exposure = 0.92
 	e.adjustment_enabled = true
 	e.adjustment_brightness = 0.98
 	e.adjustment_contrast = 1.12
@@ -195,13 +195,15 @@ func _setup_world() -> void:
 
 	# Studio 3-Point Toy Lighting: Warm Softbox Key + Cool Sky Fill + Golden Rim
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#ffe7c2")
-	key_light.light_energy = 0.88
+	key_light.light_color = Color("#ffd9a3")
+	key_light.light_energy = 1.38
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 2.2
 	key_light.shadow_blur = 1.4 if OS.has_feature("web") else 2.2
 	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	key_light.directional_shadow_max_distance = 28.0
+	key_light.directional_shadow_max_distance = 19.0
+	key_light.shadow_bias = 0.035
+	key_light.shadow_normal_bias = 1.2
 	key_light.directional_shadow_blend_splits = false
 	_key_light = key_light
 	sub_vp.add_child(key_light)
@@ -209,7 +211,7 @@ func _setup_world() -> void:
 
 	var fill_light := DirectionalLight3D.new()
 	fill_light.light_color = Color("#cfe3ff")
-	fill_light.light_energy = 0.22
+	fill_light.light_energy = 0.16
 	fill_light.shadow_enabled = false
 	_fill_light = fill_light
 	sub_vp.add_child(fill_light)
@@ -217,7 +219,7 @@ func _setup_world() -> void:
 
 	var rim_light := DirectionalLight3D.new()
 	rim_light.light_color = Color("#ffe4ad")
-	rim_light.light_energy = 0.26
+	rim_light.light_energy = 0.32
 	rim_light.shadow_enabled = false
 	sub_vp.add_child(rim_light)
 	rim_light.look_at_from_position(Vector3(-3.0, 8.5, -11.5), Vector3(3.5, 0.5, 0.0))
@@ -618,7 +620,7 @@ func _apply_wave_mood(wave_num: int) -> void:
 		var ft: Color = preset.get("floor_tint", Color(0.96, 0.95, 0.90, 1.0))
 		_table_mat.set_shader_parameter("tint_color", ft)
 	if _ts_mat != null:
-		_ts_mat.set_shader_parameter("shadow_lift", preset["shadow_lift"])
+		_ts_mat.set_shader_parameter("shadow_lift", 0.0)
 	if diorama != null:
 		diorama.apply_mood(preset)
 	if battle_board != null:
@@ -2461,9 +2463,9 @@ func _process(delta: float) -> void:
 		var want_dist := 20.5
 		if cam_focus_zone == "all":
 			want_x = 3.15 + battle_pan.x * 0.5; want_y = 0.82; want_z = 0.35 + battle_pan.y * 0.5
-			want_dist = clampf(16.2 + battle_zoom_offset, 6.5, 32.0)
+			want_dist = clampf(13.8 + battle_zoom_offset, 6.5, 32.0)
 			cam_yaw = lerpf(cam_yaw, -0.22, clampf(8.0 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.62, clampf(8.0 * delta, 0.0, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.52, clampf(8.0 * delta, 0.0, 1.0))
 		elif cam_focus_zone == "claw":
 			want_x = BIN_CX + 0.75; want_y = 1.42; want_z = 0.32
 			want_dist = clampf(11.4 + battle_zoom_offset * 0.4, 6.5, 22.0)
@@ -2505,9 +2507,9 @@ func _process(delta: float) -> void:
 				cam_pitch = lerpf(cam_pitch, 0.54, clampf(7.5 * delta, 0.0, 1.0))
 			else:
 				want_x = 3.92 + battle_pan.x * 0.5; want_y = 0.92; want_z = 0.04 + battle_pan.y * 0.5
-				want_dist = clampf(21.0 + battle_zoom_offset, 6.5, 34.0)
-				cam_yaw = lerpf(cam_yaw, 0.0, clampf(7.0 * delta, 0.0, 1.0))
-				cam_pitch = lerpf(cam_pitch, 0.78, clampf(7.0 * delta, 0.0, 1.0))
+				want_dist = clampf(15.2 + battle_zoom_offset, 6.5, 34.0)
+				cam_yaw = lerpf(cam_yaw, -0.24, clampf(7.0 * delta, -0.24, 1.0))
+				cam_pitch = lerpf(cam_pitch, 0.54, clampf(7.0 * delta, 0.0, 1.0))
 		elif in_claw:
 			want_x = BIN_CX; want_y = CLAW_BASE_Y + 1.42; want_z = CLAW_CZ; want_dist = 9.6
 			var target_yaw := -PI * 0.5 if cam_side_view else 0.28
@@ -2516,9 +2518,9 @@ func _process(delta: float) -> void:
 			cam_pitch = lerpf(cam_pitch, target_pitch, clampf(12.0 * delta, 0.0, 1.0))
 		else:
 			want_x = 5.25 + battle_pan.x; want_y = 0.55; want_z = battle_pan.y
-			want_dist = clampf(21.2 + battle_zoom_offset, 7.0, 36.0)
-			cam_yaw = lerpf(cam_yaw, 0.0, clampf(6.0 * delta, 0.0, 1.0))
-			cam_pitch = lerpf(cam_pitch, 0.78, clampf(6.0 * delta, 0.0, 1.0))
+			want_dist = clampf(15.8 + battle_zoom_offset, 7.0, 36.0)
+			cam_yaw = lerpf(cam_yaw, -0.20, clampf(6.0 * delta, -0.20, 1.0))
+			cam_pitch = lerpf(cam_pitch, 0.56, clampf(6.0 * delta, 0.0, 1.0))
 
 		cam_target_x = lerpf(cam_target_x, want_x, clampf(7.5 * delta, 0.0, 1.0))
 		cam_target_y = lerpf(cam_target_y, want_y, clampf(7.5 * delta, 0.0, 1.0))

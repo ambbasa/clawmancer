@@ -98,11 +98,34 @@ func _build_hobby_desk_diorama() -> void:
 	add_child(root)
 
 	# 1. Warm Sunlit Oiled Oak Tabletop (expansive hobby desk surface)
-	var m_oak_desk := _make_oak_wood_mat(Color("#c48f5a"), Color("#8b5a2e"), 0.42, 8, 0.22)
-	var m_walnut_shelf := _make_oak_wood_mat(Color("#9e6b3e"), Color("#633d1e"), 0.46, 4, 0.18)
-	var m_shelf_back := _make_pbr_mat(Color("#4f3422"), 0.72, 0.0)
+	var m_oak_desk := StandardMaterial3D.new()
+	var oak_alb := load("res://assets/pc_v2/stage_3d/desk_oak_albedo.png") as Texture2D
+	var oak_nrm := load("res://assets/pc_v2/stage_3d/desk_oak_normal.png") as Texture2D
+	var oak_rgh := load("res://assets/pc_v2/stage_3d/desk_oak_rough.png") as Texture2D
+	if oak_alb != null:
+		m_oak_desk.albedo_texture = oak_alb
+		m_oak_desk.albedo_color = Color("#f0d8be")
+	else:
+		m_oak_desk.albedo_color = Color("#9a6034")
+	if oak_nrm != null:
+		m_oak_desk.normal_enabled = true
+		m_oak_desk.normal_texture = oak_nrm
+		m_oak_desk.normal_scale = 0.72
+	if oak_rgh != null:
+		m_oak_desk.roughness_texture = oak_rgh
+		m_oak_desk.roughness = 0.88
+	else:
+		m_oak_desk.roughness = 0.36
+	m_oak_desk.metallic = 0.04
+	m_oak_desk.clearcoat_enabled = true
+	m_oak_desk.clearcoat = 0.42
+	m_oak_desk.clearcoat_roughness = 0.22
+	m_oak_desk.uv1_scale = Vector3(4.5, 2.8, 1.0)
+	m_oak_desk.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var m_walnut_shelf := _make_oak_wood_mat(Color("#6b4122"), Color("#3e2210"), 0.44, 4, 0.28)
+	var m_shelf_back := _make_pbr_mat(Color("#23140b"), 0.86, 0.0)
 	var m_glass := _make_pbr_mat(Color(0.92, 0.97, 1.0, 1.0), 0.06, 0.05, 1.0, 0.24)
-	var m_cream_wall := _make_pbr_mat(Color("#e8dbc6"), 0.78, 0.0)
+	var m_cream_wall := _make_pbr_mat(Color("#d4bfa2"), 0.82, 0.0)
 	var m_gold := _make_pbr_mat(Color("#ffd166"), 0.18, 0.88, 0.55)
 
 	# Main expansive oak desk slab
