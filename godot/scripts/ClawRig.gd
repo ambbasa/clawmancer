@@ -56,6 +56,13 @@ var claw_head_id := "standard"
 var _head_aura: MeshInstance3D
 var _head_aura_mat: StandardMaterial3D
 var _hub_sprite: Sprite3D = null
+var _capsule_dome_mat: ShaderMaterial = null
+var _capsule_dome_gold_mat: ShaderMaterial = null
+var _capsule_seam_mat: StandardMaterial3D = null
+var _capsule_seam_gold_mat: StandardMaterial3D = null
+var _capsule_hemi_cache: Dictionary = {}
+var _capsule_seam_cache: Dictionary = {}
+var _capsule_fig_scene_cache: Dictionary = {}
 
 # Live telemetry for AudioSynth
 var current_move_ratio := 0.0
@@ -777,13 +784,13 @@ func _build_claw_assembly() -> void:
 		lower_col.rotation.z = deg_to_rad(-28.0)
 		prong.add_child(lower_col)
 
-		# Gleaming 3D Chrome Arcade Prongs (matching exact physics collider geometry!)
+		# Gleaming 3D Chrome Arcade Prongs (visual gauge tuned to match collider footprint cleanly!)
 		var upper_mi := MeshInstance3D.new()
 		var upper_cm := CylinderMesh.new()
-		upper_cm.top_radius = 0.024
-		upper_cm.bottom_radius = 0.028
+		upper_cm.top_radius = 0.028
+		upper_cm.bottom_radius = 0.032
 		upper_cm.height = 0.36
-		upper_cm.radial_segments = 12
+		upper_cm.radial_segments = 16
 		upper_mi.mesh = upper_cm
 		upper_mi.material_override = metal_mat
 		upper_mi.transform = upper_col.transform
@@ -791,18 +798,20 @@ func _build_claw_assembly() -> void:
 		prong.add_child(upper_mi)
 		var elbow_mi := MeshInstance3D.new()
 		var elbow_sm := SphereMesh.new()
-		elbow_sm.radius = 0.032
-		elbow_sm.height = 0.064
+		elbow_sm.radius = 0.036
+		elbow_sm.height = 0.072
+		elbow_sm.radial_segments = 16
+		elbow_sm.rings = 8
 		elbow_mi.mesh = elbow_sm
 		elbow_mi.material_override = metal_mat
 		elbow_mi.position = Vector3(0.22, -0.285, 0.0)
 		prong.add_child(elbow_mi)
 		var lower_mi := MeshInstance3D.new()
 		var lower_cm := CylinderMesh.new()
-		lower_cm.top_radius = 0.025
-		lower_cm.bottom_radius = 0.018
+		lower_cm.top_radius = 0.028
+		lower_cm.bottom_radius = 0.022
 		lower_cm.height = 0.30
-		lower_cm.radial_segments = 12
+		lower_cm.radial_segments = 16
 		lower_mi.mesh = lower_cm
 		lower_mi.material_override = metal_mat
 		lower_mi.transform = lower_col.transform
@@ -1248,86 +1257,20 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	col.shape = sh
 	rb.add_child(col)
 
-	# Glossy 2-Tone Translucent Gacha Capsule Visual (keeping exact physics BoxShape3D collider untouched!)
-	var cap_r := minf(size.x, size.y) * 0.62
+	# Concept-Art 1:1 Gacha Capsule Visual: cap_r = 0.50 * min(size.x, size.y) matches physics BoxShape3D collider 1:1!
+	var cap_r := minf(size.x, size.y) * 0.50
 	var cap_palette := [
-		Color("#7c3aed"), Color("#16a34a"), Color("#2563eb"),
-		Color("#ef4444"), Color("#eab308"), Color("#ec4899")
+		Color("#a78bfa"), Color("#34d399"), Color("#38bdf8"),
+		Color("#fb7185"), Color("#facc15"), Color("#fb923c")
 	]
 	var col_idx := (rb.get_instance_id() + absi(str(sp.get("unit_id", "warrior")).hash())) % cap_palette.size()
-	var top_c: Color = cap_palette[col_idx]
+	var bot_c: Color = cap_palette[col_idx]
+	var is_gold := (rarity == "epic" or rarity == "legendary" or bool(sp.get("gold_special", false)))
 	if sp["kind"] == "tag_hazard":
-		top_c = Color("#ef4444")
-	elif rarity == "epic" or bool(sp.get("gold_special", false)):
-		top_c = Color("#fbbf24")
-
-	# Concept-Art 1:1 Gacha Capsule: Crystal-Clear Glossy TOP Dome + Vivid Pastel BOTTOM Cup + Chibi Figurine Inside!
-	var clear_top_m := _make_std_mat(Color(0.92, 0.97, 1.0), 0.05, 0.05, 0.08)
-	clear_top_m.clearcoat_enabled = true
-	clear_top_m.clearcoat = 1.0
-	clear_top_m.clearcoat_roughness = 0.04
-	var color_bot_m := _make_std_mat(top_c, 0.14, 0.28 if rarity == "epic" else 0.06)
-	color_bot_m.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
-	color_bot_m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-	color_bot_m.clearcoat_enabled = true
-	color_bot_m.clearcoat = 1.0
-	color_bot_m.clearcoat_roughness = 0.06
-	color_bot_m.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-	var hemi := SphereMesh.new()
-	hemi.radius = cap_r
-	hemi.height = cap_r
-	hemi.is_hemisphere = true
-	hemi.radial_segments = 18
-	hemi.rings = 8
-
-	# Bottom vivid pastel cup
-	var bot_mi := MeshInstance3D.new()
-	bot_mi.mesh = hemi
-	bot_mi.rotation.x = PI
-	bot_mi.material_override = color_bot_m
-	bot_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	rb.add_child(bot_mi)
-
-	# Center glossy rim seam
-	var seam_mi := MeshInstance3D.new()
-	var srm := TorusMesh.new()
-	srm.inner_radius = cap_r * 0.91; srm.outer_radius = cap_r * 1.02; srm.rings = 16; srm.ring_segments = 6
-	seam_mi.mesh = srm
-	seam_mi.material_override = _make_std_mat(Color("#fff8ec"), 0.18, 0.12)
-	rb.add_child(seam_mi)
-
-	# Cute chibi mini-figurine sitting inside the clear top dome!
-	var mini_head := MeshInstance3D.new()
-	var mhm := SphereMesh.new()
-	mhm.radius = cap_r * 0.34; mhm.height = cap_r * 0.68; mhm.radial_segments = 10; mhm.rings = 6
-	mini_head.mesh = mhm
-	mini_head.position = Vector3(0.0, cap_r * 0.22, 0.0)
-	mini_head.material_override = _make_std_mat(Color("#fde2c4"), 0.28, 0.0)
-	rb.add_child(mini_head)
-	var eye_mat := _make_std_mat(Color("#1f1612"), 0.15, 0.0)
-	for ex in [-1.0, 1.0]:
-		var eye := MeshInstance3D.new()
-		var em := SphereMesh.new()
-		em.radius = cap_r * 0.055; em.height = cap_r * 0.11; em.radial_segments = 6; em.rings = 4
-		eye.mesh = em
-		eye.position = Vector3(ex * cap_r * 0.11, cap_r * 0.24, cap_r * 0.30)
-		eye.material_override = eye_mat
-		rb.add_child(eye)
-	var mini_body := MeshInstance3D.new()
-	var mbm := CylinderMesh.new()
-	mbm.top_radius = cap_r * 0.18; mbm.bottom_radius = cap_r * 0.28; mbm.height = cap_r * 0.36; mbm.radial_segments = 10
-	mini_body.mesh = mbm
-	mini_body.position = Vector3(0.0, -cap_r * 0.06, 0.0)
-	mini_body.material_override = _make_std_mat(top_c.lightened(0.20), 0.28, 0.0)
-	rb.add_child(mini_body)
-
-	# Top crystal-clear glass dome (added last for clean alpha sorting!)
-	var top_mi := MeshInstance3D.new()
-	top_mi.mesh = hemi
-	top_mi.material_override = clear_top_m
-	top_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rb.add_child(top_mi)
+		bot_c = Color("#ef4444")
+	elif is_gold:
+		bot_c = Color("#fbbf24")
+	_add_gacha_capsule_visual(rb, cap_r, bot_c, sp, is_gold)
 
 func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	var r := 0.21
@@ -1337,98 +1280,195 @@ func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	col.shape = sh
 	rb.add_child(col)
 
-	# Crystal-Clear Top Dome + Vivid Glossy Bottom + Mini Figurine Inside
-	var is_leg: bool = (sp.get("rarity") == "legendary")
-	var cap_cols2 := [Color("#8b5cf6"), Color("#22c55e"), Color("#3b82f6"), Color("#f43f5e"), Color("#eab308"), Color("#ec4899")]
-	var bot_col: Color = Color("#f59e0b") if is_leg else cap_cols2[rb.get_instance_id() % cap_cols2.size()]
-	var bot_mat := _make_std_mat(bot_col, 0.14, 0.35 if is_leg else 0.04)
+	var is_leg: bool = (sp.get("rarity") == "legendary" or bool(sp.get("gold_special", false)))
+	var cap_palette := [
+		Color("#a78bfa"), Color("#34d399"), Color("#38bdf8"),
+		Color("#fb7185"), Color("#facc15"), Color("#fb923c")
+	]
+	var bot_col: Color = Color("#fbbf24") if is_leg else cap_palette[rb.get_instance_id() % cap_palette.size()]
+	_add_gacha_capsule_visual(rb, r, bot_col, sp, is_leg)
+
+func _ensure_capsule_shared_mats() -> void:
+	if _capsule_dome_mat == null:
+		var dome_sh := load("res://scripts/capsule_dome.gdshader") as Shader
+		if dome_sh != null:
+			_capsule_dome_mat = ShaderMaterial.new()
+			_capsule_dome_mat.shader = dome_sh
+			_capsule_dome_mat.set_shader_parameter("tint_color", Color(0.95, 0.98, 1.0))
+			_capsule_dome_mat.set_shader_parameter("base_alpha", 0.04)
+			_capsule_dome_mat.set_shader_parameter("edge_alpha", 0.52)
+			_capsule_dome_mat.set_shader_parameter("fresnel_power", 2.8)
+			_capsule_dome_mat.set_shader_parameter("glass_roughness", 0.03)
+			_capsule_dome_mat.set_shader_parameter("glass_specular", 0.95)
+			_capsule_dome_mat.set_shader_parameter("highlight_strength", 0.78)
+			_capsule_dome_gold_mat = _capsule_dome_mat.duplicate() as ShaderMaterial
+			_capsule_dome_gold_mat.set_shader_parameter("tint_color", Color(1.0, 0.96, 0.84))
+			_capsule_dome_gold_mat.set_shader_parameter("edge_alpha", 0.68)
+	if _capsule_seam_mat == null:
+		_capsule_seam_mat = _make_std_mat(Color("#fff8ec"), 0.14, 0.08)
+		_capsule_seam_mat.clearcoat_enabled = true
+		_capsule_seam_mat.clearcoat = 1.0
+		_capsule_seam_mat.clearcoat_roughness = 0.06
+	if _capsule_seam_gold_mat == null:
+		_capsule_seam_gold_mat = _make_std_mat(Color("#ffd97d"), 0.16, 0.85)
+		_capsule_seam_gold_mat.clearcoat_enabled = true
+		_capsule_seam_gold_mat.clearcoat = 1.0
+		_capsule_seam_gold_mat.clearcoat_roughness = 0.05
+
+func _get_capsule_hemi_mesh(r: float) -> ArrayMesh:
+	var key := int(round(r * 1000.0))
+	if _capsule_hemi_cache.has(key):
+		return _capsule_hemi_cache[key] as ArrayMesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 28
+	var rings := 12
+	for j in range(rings):
+		var phi0 := (float(j) / float(rings)) * (PI * 0.5)
+		var phi1 := (float(j + 1) / float(rings)) * (PI * 0.5)
+		var y0 := sin(phi0) * r
+		var r0 := cos(phi0) * r
+		var y1 := sin(phi1) * r
+		var r1 := cos(phi1) * r
+		for i in range(segs):
+			var th0 := (float(i) / float(segs)) * TAU
+			var th1 := (float(i + 1) / float(segs)) * TAU
+			var p00 := Vector3(cos(th0) * r0, y0, sin(th0) * r0)
+			var p10 := Vector3(cos(th1) * r0, y0, sin(th1) * r0)
+			var p01 := Vector3(cos(th0) * r1, y1, sin(th0) * r1)
+			var p11 := Vector3(cos(th1) * r1, y1, sin(th1) * r1)
+			# Outward-facing normals & Godot CW front-face winding viewed from outside
+			st.set_normal(p00.normalized()); st.add_vertex(p00)
+			st.set_normal(p10.normalized()); st.add_vertex(p10)
+			st.set_normal(p01.normalized()); st.add_vertex(p01)
+			st.set_normal(p10.normalized()); st.add_vertex(p10)
+			st.set_normal(p11.normalized()); st.add_vertex(p11)
+			st.set_normal(p01.normalized()); st.add_vertex(p01)
+	var mesh := st.commit()
+	_capsule_hemi_cache[key] = mesh
+	return mesh
+
+func _get_capsule_seam_mesh(r: float) -> TorusMesh:
+	var key := int(round(r * 1000.0))
+	if _capsule_seam_cache.has(key):
+		return _capsule_seam_cache[key] as TorusMesh
+	var srm := TorusMesh.new()
+	srm.inner_radius = r * 0.93
+	srm.outer_radius = r * 1.03
+	srm.rings = 28
+	srm.ring_segments = 10
+	_capsule_seam_cache[key] = srm
+	return srm
+
+func _spawn_capsule_figurine(rb: RigidBody3D, r: float, bot_col: Color, sp: Dictionary) -> void:
+	var heroes: Array[String] = ["warrior", "archer", "spearman", "mage", "cavalry", "duelist"]
+	var fam := ""
+	var uid := str(sp.get("unit_id", ""))
+	if uid != "":
+		var ud := GameData.get_unit(uid)
+		var cand := str(ud.get("family", ""))
+		if heroes.has(cand):
+			fam = cand
+	if fam == "":
+		fam = heroes[absi(rb.get_instance_id() + uid.hash()) % heroes.size()]
+
+	var asset_name := "hero_" + fam
+	var scene: PackedScene = null
+	if _capsule_fig_scene_cache.has(asset_name):
+		scene = _capsule_fig_scene_cache[asset_name] as PackedScene
+	else:
+		var path := AssetPaths.resolve_character(asset_name)
+		if ResourceLoader.exists(path):
+			scene = ResourceLoader.load(path) as PackedScene
+		_capsule_fig_scene_cache[asset_name] = scene
+
+	if scene != null:
+		var inst := scene.instantiate() as Node3D
+		if inst != null:
+			var fig_holder := Node3D.new()
+			fig_holder.position = Vector3(0.0, -r * 0.62, 0.0)
+			fig_holder.rotation.y = randf_range(-0.42, 0.42)
+			var sc := r * 1.32
+			inst.scale = Vector3.ONE * sc
+			fig_holder.add_child(inst)
+			# Freeze pose at idle frame 0 & disable inner shadow casting for WebGL2 speed
+			var stack: Array[Node] = [inst]
+			while not stack.is_empty():
+				var cur: Node = stack.pop_back()
+				if cur is MeshInstance3D:
+					(cur as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				elif cur is AnimationPlayer:
+					var ap := cur as AnimationPlayer
+					if ap.has_animation("idle"):
+						ap.play("idle")
+						ap.seek(0.0, true)
+						ap.pause()
+					else:
+						ap.stop()
+				stack.append_array(cur.get_children())
+			rb.add_child(fig_holder)
+			return
+
+	# Fallback chibi figurine if GLB unavailable
+	var mini_head := MeshInstance3D.new()
+	var mhm := SphereMesh.new()
+	mhm.radius = r * 0.34; mhm.height = r * 0.68; mhm.radial_segments = 14; mhm.rings = 8
+	mini_head.mesh = mhm
+	mini_head.position = Vector3(0.0, r * 0.22, 0.0)
+	mini_head.material_override = _make_std_mat(Color("#fde2c4"), 0.28, 0.0)
+	mini_head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rb.add_child(mini_head)
+	var mini_body := MeshInstance3D.new()
+	var mbm := CylinderMesh.new()
+	mbm.top_radius = r * 0.18; mbm.bottom_radius = r * 0.28; mbm.height = r * 0.36; mbm.radial_segments = 12
+	mini_body.mesh = mbm
+	mini_body.position = Vector3(0.0, -r * 0.08, 0.0)
+	mini_body.material_override = _make_std_mat(bot_col.lightened(0.20), 0.28, 0.0)
+	mini_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rb.add_child(mini_body)
+
+func _add_gacha_capsule_visual(rb: RigidBody3D, r: float, bot_col: Color, sp: Dictionary, is_gold: bool) -> void:
+	_ensure_capsule_shared_mats()
+	var hemi := _get_capsule_hemi_mesh(r)
+
+	# 1. Candy-pastel glossy bottom cup (CULL_DISABLED so inner bowl shows through clear dome)
+	var bot_mat := _make_std_mat(bot_col, 0.10, 0.32 if is_gold else 0.04)
 	bot_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
 	bot_mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	bot_mat.clearcoat_enabled = true
-	bot_mat.clearcoat = 0.95
-	bot_mat.clearcoat_roughness = 0.08
+	bot_mat.clearcoat = 1.0
+	bot_mat.clearcoat_roughness = 0.04
 	bot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	var top_mat := StandardMaterial3D.new()
-	top_mat.albedo_color = Color(0.92, 0.97, 1.0, 0.08)
-	top_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	top_mat.roughness = 0.04
-	top_mat.metallic = 0.05
-	top_mat.clearcoat_enabled = true
-	top_mat.clearcoat = 1.0
-	top_mat.clearcoat_roughness = 0.04
-	top_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-
-	var top_sm := SphereMesh.new()
-	top_sm.radius = r
-	top_sm.height = r
-	top_sm.is_hemisphere = true
-	top_sm.radial_segments = 20
-	top_sm.rings = 10
-
 	var bot_mi := MeshInstance3D.new()
-	bot_mi.mesh = top_sm
+	bot_mi.mesh = hemi
 	bot_mi.rotation.x = PI
 	bot_mi.material_override = bot_mat
 	bot_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	rb.add_child(bot_mi)
 
-	# Mini cute chibi figurine peeking through the clear top dome
-	var fig_root := Node3D.new()
-	var body_mi := MeshInstance3D.new()
-	var bcm := CylinderMesh.new()
-	bcm.top_radius = r * 0.24
-	bcm.bottom_radius = r * 0.30
-	bcm.height = r * 0.42
-	bcm.radial_segments = 10
-	body_mi.mesh = bcm
-	body_mi.material_override = _make_std_mat(bot_col.lightened(0.15), 0.55, 0.0)
-	body_mi.position.y = -r * 0.14
-	body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	fig_root.add_child(body_mi)
-	var head_mi := MeshInstance3D.new()
-	var hsm := SphereMesh.new()
-	hsm.radius = r * 0.34
-	hsm.height = r * 0.68
-	hsm.radial_segments = 12
-	hsm.rings = 8
-	head_mi.mesh = hsm
-	head_mi.material_override = _make_std_mat(Color("#f6e0c2"), 0.52, 0.0)
-	head_mi.position.y = r * 0.26
-	head_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	fig_root.add_child(head_mi)
-	var eye_mat := _make_std_mat(Color("#2a1e18"), 0.4, 0.0)
-	for sx: float in [-1.0, 1.0]:
-		var eye_mi := MeshInstance3D.new()
-		var esm := SphereMesh.new()
-		esm.radius = r * 0.06
-		esm.height = r * 0.12
-		esm.radial_segments = 6
-		esm.rings = 4
-		eye_mi.mesh = esm
-		eye_mi.material_override = eye_mat
-		eye_mi.position = Vector3(sx * r * 0.12, r * 0.27, r * 0.29)
-		eye_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		fig_root.add_child(eye_mi)
-	rb.add_child(fig_root)
+	# 2. Glossy interlocking cream/gold equatorial rim seam
+	var seam_mi := MeshInstance3D.new()
+	seam_mi.mesh = _get_capsule_seam_mesh(r)
+	seam_mi.material_override = _capsule_seam_gold_mat if is_gold else _capsule_seam_mat
+	seam_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rb.add_child(seam_mi)
 
+	# 3. Real 3D vinyl toy hero figurine nested inside the capsule
+	_spawn_capsule_figurine(rb, r, bot_col, sp)
+
+	# 4. Crystal-clear Fresnel + Studio Softbox top dome (added last for clean alpha sorting!)
 	var top_mi := MeshInstance3D.new()
-	top_mi.mesh = top_sm
-	top_mi.material_override = top_mat
+	top_mi.mesh = hemi
+	if _capsule_dome_mat != null:
+		top_mi.material_override = _capsule_dome_gold_mat if is_gold else _capsule_dome_mat
+	else:
+		var fb_m := _make_std_mat(Color(0.95, 0.98, 1.0), 0.03, 0.0, 0.12)
+		fb_m.clearcoat_enabled = true
+		fb_m.clearcoat = 1.0
+		top_mi.material_override = fb_m
 	top_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rb.add_child(top_mi)
-
-	var ring_mat := _make_std_mat(Color("#ffd166") if is_leg else Color("#e8edf5"), 0.18, 0.85)
-	var ring_mi := MeshInstance3D.new()
-	var rm := TorusMesh.new()
-	rm.inner_radius = r * 0.94
-	rm.outer_radius = r * 1.03
-	rm.rings = 18
-	rm.ring_segments = 8
-	ring_mi.mesh = rm
-	ring_mi.material_override = ring_mat
-	rb.add_child(ring_mi)
-
 func _build_junk_prize(rb: RigidBody3D, junk_id: String) -> void:
 	if junk_id == "can":
 		var col := CollisionShape3D.new()
