@@ -174,7 +174,7 @@ func _build_hobby_desk_diorama() -> void:
 
 	# Helper to spawn real toy_2mv GLB display figurines on the collector shelf!
 	var spawn_shelf_fig := func(glb_name: String, pos: Vector3, yaw_deg: float, sc: float) -> void:
-		var ps := load(AssetPaths.resolve("toy_2mv/%s.glb" % glb_name)) as PackedScene
+		var ps := load(AssetPaths.resolve_character(glb_name)) as PackedScene
 		if ps == null:
 			return
 		var inst := ps.instantiate() as Node3D

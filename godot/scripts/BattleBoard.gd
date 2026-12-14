@@ -91,6 +91,7 @@ var board_units: Array[Dictionary] = []
 var enemies: Array[Dictionary] = []
 var boss: Dictionary = {}
 var projectiles: Array[Dictionary] = []
+var _dying_rigs: Array[Dictionary] = []
 
 var spawn_queue: Array[Dictionary] = []
 var spawn_timer := 0.0
@@ -1098,17 +1099,38 @@ func rebuild_unit_meshes() -> void:
 		if not alive_nodes.has(c.get_instance_id()):
 			c.queue_free()
 
+func _queue_dying_rig(ent: Dictionary, free_on_done: bool) -> void:
+	var nd: Node3D = ent.get("node")
+	if not is_instance_valid(nd):
+		return
+	PapercraftActor.rig_event(ent, "death")
+	var dur := clampf(PapercraftActor.rig_death_duration(ent), 0.35, 1.80)
+	_dying_rigs.append({"node": nd, "t": dur, "free_on_done": free_on_done})
+
+func _flush_dying_rigs() -> void:
+	for dr: Dictionary in _dying_rigs:
+		var dnd: Node3D = dr.get("node")
+		if is_instance_valid(dnd) and bool(dr.get("free_on_done", true)):
+			dnd.queue_free()
+	_dying_rigs.clear()
+
 func return_units_home() -> void:
+	_flush_dying_rigs()
 	for u: Dictionary in board_units:
 		u["is_walking"] = false
+		u["_dying_queued"] = false
 		u["x"] = float(u.get("home_x", u["x"]))
 		u["z"] = float(u.get("home_z", u["z"]))
 		u["hop_y"] = 0.0
+		u["_dying_queued"] = false
 		if is_instance_valid(u.get("node")):
 			u["node"].visible = true
+		PapercraftActor.rig_reset(u)
+		PapercraftActor.rig_reset(u)
 
 func start_wave(wave_num: int, syn_counts: Dictionary, meta_bonuses: Dictionary = {}) -> void:
 	current_wave = wave_num
+	_flush_dying_rigs()
 	enemies.clear()
 	boss = {}
 	projectiles.clear()
@@ -1428,7 +1450,10 @@ func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 		spawn_ring_fx(Vector3(bpos.x, 0.34, bpos.z), Color(1.0, 0.85, 0.25, 0.95), 0.5, 3.8, 0.60, 0.2)
 		feedback_requested.emit("large", bpos, "boss_die")
 		if is_instance_valid(boss.get("node")):
-			boss["node"].visible = false
+			if PapercraftActor.has_rig(boss):
+				_queue_dying_rig(boss, true)
+			else:
+				boss["node"].visible = false
 
 	if spawn_queue.is_empty() and enemies.is_empty() and boss_dead:
 		wave_active = false
@@ -1822,10 +1847,13 @@ func _step_enemies(dt: float, alive: Array[Dictionary], targets: Array[Dictionar
 			spawn_ring_fx(Vector3(dpos.x, 0.30, dpos.z), Color(1.0, 0.86, 0.32, 0.8), 0.3, 1.4, 0.28, 0.1)
 			feedback_requested.emit("small", dpos, "enemy_die")
 			if is_instance_valid(e.get("node")):
-				var ef: Array = e.get("idle_frames", [])
-				if not ef.is_empty():
-					spawn_death_collapse_fx(Vector2(float(e["x"]), float(e["z"])), ef[0] as Texture2D, float(e["node"].scale.x))
-				e["node"].queue_free()
+				if PapercraftActor.has_rig(e):
+					_queue_dying_rig(e, true)
+				else:
+					var ef: Array = e.get("idle_frames", [])
+					if not ef.is_empty():
+						spawn_death_collapse_fx(Vector2(float(e["x"]), float(e["z"])), ef[0] as Texture2D, float(e["node"].scale.x))
+					e["node"].queue_free()
 			enemies.remove_at(i)
 			coins_earned.emit(2)
 			continue
@@ -2164,11 +2192,16 @@ func _damage_unit(u: Dictionary, dmg: int) -> void:
 		spawn_damage_popup(pos, "-%d" % rem, Color("#ff6b6b"), rem >= 30)
 		feedback_requested.emit("small", pos, "hit")
 	if int(u["hp"]) <= 0 and is_instance_valid(u.get("node")):
-		var h_frames: Array = u.get("idle_frames", [])
-		if not h_frames.is_empty():
-			spawn_death_collapse_fx(Vector2(float(u["x"]), float(u["z"])), h_frames[0] as Texture2D, float(u["node"].scale.x))
 		spawn_particle_burst(pos, 10, Color("#f6efe2"), Color("#ff6b6b"), 1.0, 2.2, 1.4, 2.8, 0.45)
-		u["node"].visible = false
+		if PapercraftActor.has_rig(u):
+			if not bool(u.get("_dying_queued", false)):
+				u["_dying_queued"] = true
+				_queue_dying_rig(u, false)
+		else:
+			var h_frames: Array = u.get("idle_frames", [])
+			if not h_frames.is_empty():
+				spawn_death_collapse_fx(Vector2(float(u["x"]), float(u["z"])), h_frames[0] as Texture2D, float(u["node"].scale.x))
+			u["node"].visible = false
 
 func trigger_pusher_skill(kind: String) -> String:
 	var live_enemies: Array[Dictionary] = []
@@ -2576,6 +2609,20 @@ func _process(delta: float) -> void:
 				else:
 					var frac := (age - hold) / maxf(0.01, life - hold)
 					mat.albedo_color.a = 0.55 if frac < 0.35 else (0.25 if frac < 0.70 else 0.08)
+
+	# 2.5. Step rigged death clips before hiding/freeing
+	if not _dying_rigs.is_empty():
+		for i in range(_dying_rigs.size() - 1, -1, -1):
+			var dr: Dictionary = _dying_rigs[i]
+			dr["t"] = float(dr["t"]) - rdt
+			if float(dr["t"]) <= 0.0:
+				var dnd: Node3D = dr.get("node")
+				if is_instance_valid(dnd):
+					if bool(dr.get("free_on_done", true)):
+						dnd.queue_free()
+					else:
+						dnd.visible = false
+				_dying_rigs.remove_at(i)
 
 	# 3. Step parabolic origami-energy projectiles & trigger arrival-synced impact!
 	if _pusher_arcs.is_empty():

@@ -414,6 +414,8 @@ static func _spawn_toy_2mv_glb(asset_name: String, is_metal: bool, toy_mats: Arr
 		return Node3D.new()
 	if not path.begins_with(AssetPaths.RIGGED_ROOT):
 		_configure_toy_glb_node(inst, is_metal, toy_mats)
+	else:
+		_register_rigged_materials(inst, toy_mats)
 	return inst
 
 static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String, base_yaw: float, show_pedestal: bool = false, star_tier: int = 1) -> void:
@@ -426,46 +428,9 @@ static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String,
 	model_root.rotation.y = base_yaw
 	hinge.add_child(model_root)
 
-	# Two-tone concept-art metallic Amiibo miniature pedestal (dark rim + bright inner disc)
-	var want_disc := (family != "enemy" or show_pedestal)
-	if want_disc:
-		var ped_rim := MeshInstance3D.new()
-		var prm := CylinderMesh.new()
-		prm.top_radius = 0.32; prm.bottom_radius = 0.35; prm.height = 0.055; prm.radial_segments = 24
-		ped_rim.mesh = prm
-		var rmat := StandardMaterial3D.new()
-		rmat.albedo_color = Color("#2e3440") if star_tier <= 1 else (Color("#b45309") if star_tier == 2 else Color("#ca8a04"))
-		rmat.metallic = 0.0
-		rmat.roughness = 0.7
-		rmat.clearcoat_enabled = false
-		rmat.clearcoat = 0.0
-		ped_rim.material_override = rmat
-		ped_rim.position.y = 0.0275
-		ped_rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		model_root.add_child(ped_rim)
-
-		var ped := MeshInstance3D.new()
-		var pcm := CylinderMesh.new()
-		pcm.top_radius = 0.27; pcm.bottom_radius = 0.28; pcm.height = 0.025; pcm.radial_segments = 24
-		ped.mesh = pcm
-		var pmat := StandardMaterial3D.new()
-		pmat.albedo_color = Color("#434c5e") if star_tier <= 1 else (Color("#d97706") if star_tier == 2 else Color("#eab308"))
-		pmat.metallic = 0.0
-		pmat.roughness = 0.7
-		pmat.clearcoat_enabled = false
-		pmat.clearcoat = 0.0
-		if star_tier >= 3:
-			pmat.emission_enabled = true
-			pmat.emission = Color("#ffd166")
-			pmat.emission_energy_multiplier = 0.45
-		ped.material_override = pmat
-		ped.position.y = 0.058
-		ped.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		model_root.add_child(ped)
-
 	var rig := Node3D.new()
 	rig.name = "Toy2mvRig"
-	rig.position.y = 0.070 if want_disc else 0.0
+	rig.position.y = 0.0
 	rig.scale = Vector3.ONE * sc
 	model_root.add_child(rig)
 
@@ -476,6 +441,8 @@ static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String,
 	var body_inst := _spawn_toy_2mv_glb(str(cfg.get("body", "")), false, toy_mats)
 	torso.add_child(body_inst)
 	var rigged := _attach_rig(hinge, body_inst)
+	if rigged:
+		_attach_rigged_sockets(body_inst, cfg, toy_mats)
 
 	var arm_r := Node3D.new(); arm_r.name = "ArmR"
 	arm_r.position = cfg.get("wp_pos", Vector3(-0.24, 0.34, 0.14))
@@ -508,7 +475,7 @@ static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String,
 	rig.add_child(arm_l)
 	rig.add_child(arm_r)
 
-	if star_tier >= 3 and want_disc:
+	if star_tier >= 3 and family != "enemy":
 		var halo := MeshInstance3D.new()
 		var hm := TorusMesh.new()
 		hm.inner_radius = 0.16; hm.outer_radius = 0.20; hm.rings = 18; hm.ring_segments = 8
@@ -578,6 +545,138 @@ static func _step_rig_locomotion(ap: AnimationPlayer, walking: bool) -> void:
 	var want := "walk" if walking else "idle"
 	if cur != want:
 		ap.play(want, RIG_BLEND)
+
+static func has_rig(ent: Dictionary) -> bool:
+	var node: Node3D = ent.get("node")
+	if not is_instance_valid(node):
+		return false
+	var hinge := node.get_node_or_null("Hinge")
+	return hinge != null and hinge.has_meta("anim_player")
+
+static func rig_death_duration(ent: Dictionary) -> float:
+	var node: Node3D = ent.get("node")
+	if not is_instance_valid(node):
+		return 0.75
+	var hinge := node.get_node_or_null("Hinge")
+	if hinge == null or not hinge.has_meta("anim_player"):
+		return 0.75
+	var ap := hinge.get_meta("anim_player") as AnimationPlayer
+	if is_instance_valid(ap) and ap.has_animation("death"):
+		return ap.get_animation("death").length
+	return 0.75
+
+static func rig_reset(ent: Dictionary) -> void:
+	var node: Node3D = ent.get("node")
+	if not is_instance_valid(node):
+		return
+	var hinge := node.get_node_or_null("Hinge")
+	if hinge == null or not hinge.has_meta("anim_player"):
+		return
+	var ap := hinge.get_meta("anim_player") as AnimationPlayer
+	if is_instance_valid(ap):
+		ap.stop()
+		ap.play("idle", 0.0)
+
+static func _register_rigged_materials(node: Node, toy_mats: Array[StandardMaterial3D]) -> void:
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			if mi.mesh != null:
+				for si in range(mi.mesh.get_surface_count()):
+					var src_mat := mi.get_active_material(si)
+					if src_mat is StandardMaterial3D:
+						var dup := src_mat.duplicate() as StandardMaterial3D
+						dup.set_meta("base_albedo", dup.albedo_color)
+						dup.set_meta("base_emission_enabled", dup.emission_enabled)
+						dup.set_meta("base_emission", dup.emission)
+						dup.set_meta("base_emission_energy", dup.emission_energy_multiplier)
+						mi.set_surface_override_material(si, dup)
+						toy_mats.append(dup)
+		stack.append_array(cur.get_children())
+
+# Per-body rigged socket overrides (bone, pos, rot(YXZ deg), scale)
+const RIGGED_SOCKET_CFG: Dictionary = {
+	"hero_warrior": {
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.48},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 28.0, 0.0), "scale": 0.36},
+	},
+	"hero_archer": {
+		"weapon": {"bone": "weapon_grip.L", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.56},
+		"offhand": {"bone": "chest", "pos": Vector3(0.0, 0.04, -0.18), "rot": Vector3(0.0, 0.0, 14.0), "scale": 0.40},
+	},
+	"hero_spearman": {
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.64},
+	},
+	"hero_mage": {
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.56},
+	},
+	"hero_cavalry": {
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.44},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 28.0, 0.0), "scale": 0.34},
+	},
+	"hero_duelist": {
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.52},
+	},
+	"enemy_screw": {
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.38},
+	},
+	"enemy_vac": {
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.44},
+	},
+	"enemy_collector": {
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.44},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 28.0, 0.0), "scale": 0.32},
+	},
+	"boss_red_stamp": {
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.50},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 28.0, 0.0), "scale": 0.38},
+	},
+}
+
+static func _pick_socket_bone(skel: Skeleton3D, preferred: String, fallbacks: Array[String]) -> String:
+	if preferred != "" and skel.find_bone(preferred) >= 0:
+		return preferred
+	for fb: String in fallbacks:
+		if skel.find_bone(fb) >= 0:
+			return fb
+	return ""
+
+static func _attach_rigged_sockets(body: Node3D, cfg: Dictionary, toy_mats: Array[StandardMaterial3D]) -> void:
+	var skels := body.find_children("*", "Skeleton3D", true, false)
+	if skels.is_empty():
+		return
+	var skel := skels[0] as Skeleton3D
+	var body_id := str(cfg.get("body", ""))
+	var unit_socks: Dictionary = RIGGED_SOCKET_CFG.get(body_id, {})
+	var slots := [
+		{"key": "weapon", "asset": str(cfg.get("weapon", "")), "fallbacks": ["weapon_grip.R", "weapon_grip.L", "hand.R", "hand.L"] as Array[String], "default_scale": float(cfg.get("wp_scale", 0.48))},
+		{"key": "offhand", "asset": str(cfg.get("offhand", "")), "fallbacks": ["hand.L", "chest", "hand.R"] as Array[String], "default_scale": float(cfg.get("sh_scale", 0.36))},
+	]
+	for slot: Dictionary in slots:
+		var asset_name := str(slot["asset"])
+		if asset_name == "":
+			continue
+		var key := str(slot["key"])
+		var scfg: Dictionary = unit_socks.get(key, {})
+		var pref_bone := str(scfg.get("bone", "chest" if asset_name == "weapon_quiver" else ""))
+		var bone_name := _pick_socket_bone(skel, pref_bone, slot["fallbacks"] as Array[String])
+		if bone_name == "":
+			continue
+		var ba := BoneAttachment3D.new()
+		ba.name = "Socket_" + key
+		ba.bone_name = bone_name
+		skel.add_child(ba)
+		var item_inst := _spawn_toy_2mv_glb(asset_name, true, toy_mats)
+		var item_sc := float(scfg.get("scale", slot["default_scale"]))
+		item_inst.scale = Vector3.ONE * item_sc
+		item_inst.position = scfg.get("pos", Vector3.ZERO) as Vector3
+		var rot_deg: Vector3 = scfg.get("rot", Vector3.ZERO) as Vector3
+		item_inst.rotation_order = EULER_ORDER_YXZ
+		item_inst.rotation = Vector3(deg_to_rad(rot_deg.x), deg_to_rad(rot_deg.y), deg_to_rad(rot_deg.z))
+		ba.add_child(item_inst)
 
 static func _spawn_toy_glb_raw(pack_dir: String, part_name: String, is_metal: bool, toy_mats: Array[StandardMaterial3D]) -> Node3D:
 	var path := AssetPaths.resolve("parts3d/%s/%s.glb" % [pack_dir, part_name])
@@ -650,28 +749,7 @@ static func _build_toy_figurine_hero(hinge: Node3D, pack_dir: String, family: St
 	model_root.rotation.y = 0.52
 	hinge.add_child(model_root)
 
-	# Translucent circular acrylic pedestal (shown on bench / unbox showcase only; omitted in active battle so boots walk cleanly)
 	var y_base := 0.0
-	if show_pedestal:
-		var base_mesh := CylinderMesh.new()
-		base_mesh.top_radius = 0.34
-		base_mesh.bottom_radius = 0.355
-		base_mesh.height = 0.036
-		base_mesh.radial_segments = 32
-		var base_mi := MeshInstance3D.new()
-		base_mi.name = "AcrylicBase"
-		base_mi.mesh = base_mesh
-		base_mi.position = Vector3(0.0, 0.018, 0.0)
-		base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var base_mat := StandardMaterial3D.new()
-		base_mat.albedo_color = Color(0.26, 0.30, 0.37, 1.0)
-		base_mat.roughness = 0.7
-		base_mat.metallic = 0.0
-		base_mat.clearcoat_enabled = false
-		base_mat.clearcoat = 0.0
-		base_mi.material_override = base_mat
-		model_root.add_child(base_mi)
-		y_base = 0.036
 
 	# Helper to resolve per-unit overrides on top of common humanoid base
 	var _part_spec := func(slot: String) -> Dictionary:
@@ -1592,11 +1670,16 @@ static func step_actor_anim(hinge: Node3D, ent: Dictionary, real_dt: float, base
 	if hinge.has_meta("toy_mats"):
 		for tm: StandardMaterial3D in hinge.get_meta("toy_mats"):
 			if is_instance_valid(tm):
-				tm.albedo_color = tint
-				tm.emission_enabled = flash_v > 0.01
+				var base_c: Color = tm.get_meta("base_albedo", Color.WHITE)
+				tm.albedo_color = Color(base_c.r * tint.r, base_c.g * tint.g, base_c.b * tint.b, base_c.a * tint.a)
 				if flash_v > 0.01:
+					tm.emission_enabled = true
 					tm.emission = Color.WHITE
 					tm.emission_energy_multiplier = flash_v * 1.4
+				else:
+					tm.emission_enabled = bool(tm.get_meta("base_emission_enabled", false))
+					tm.emission = tm.get_meta("base_emission", Color.BLACK)
+					tm.emission_energy_multiplier = float(tm.get_meta("base_emission_energy", 1.0))
 
 	var px := float(ent.get("prev_x", base_x))
 	var pz := float(ent.get("prev_z", base_z))
