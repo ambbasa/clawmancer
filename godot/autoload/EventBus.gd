@@ -1,0 +1,36 @@
+extends Node
+
+## Global decoupled signal bus connecting ClawStage, PusherStage, BattleStage, CameraRig, and HUD.
+
+# Phase lifecycle
+signal phase_requested(phase_name: String)
+signal phase_changed(new_phase: String, prev_phase: String)
+
+# Claw arcade events
+signal claw_drop_started()
+signal claw_grab_feedback(strength: float, world_pos: Vector3)
+signal prize_captured(capsule_spec: Dictionary)
+signal claw_turn_finished(captured: bool)
+signal claw_side_view_toggled(is_side: bool)
+
+# Pusher arcade events
+signal pusher_drop_requested(coin_count: int, orb_types: Array)
+signal pusher_coin_scored(gold_amount: int)
+signal pusher_orb_scored(orb_type: String)
+signal pusher_fever_changed(active: bool, gauge: float)
+
+# Battle & Run events
+signal unit_acquired(unit_id: String, star_merged: bool)
+signal roster_changed()
+signal battle_start_requested()
+signal battle_finished(victory: bool, damage_dealt: int)
+signal wave_changed(wave_num: int)
+signal gold_changed(gold: int)
+signal hp_changed(hp: int, max_hp: int)
+signal mods_changed()
+signal run_over(victory: bool)
+
+# Feel & FX
+signal camera_shake_requested(trauma: float)
+signal toast_requested(message: String, accent: Color)
+signal profile_changed(profile: RenderProfile)

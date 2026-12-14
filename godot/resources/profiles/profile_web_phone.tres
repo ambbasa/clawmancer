@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="RenderProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/RenderProfile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+profile_id = "web_phone"
+display_label = "Web Phone Test (60fps Light)"
+viewport_size = Vector2i(800, 450)
+use_native_window_size = false
+msaa_3d = 0
+enable_postfx = false
+enable_shadows = false
+shadow_atlas_size = 512
+enable_clearcoat = false
+enable_custom_glass_shader = false
+show_workshop_backdrop = false
+cull_inactive_stages = true
+max_active_lights = 2
+physics_hz = 60
+max_pusher_coins = 20
+max_capsules = 14
+capsule_radial_segments = 12
+capsule_rings = 6
+enable_capsule_contact_sfx = false
+max_draw_calls_budget = 35
+max_triangles_budget = 55000
+max_skeletons_budget = 6

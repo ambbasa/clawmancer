@@ -1,0 +1,318 @@
+class_name HUD
+extends Control
+
+## Clean responsive Control-based HUD (desktop + phone touch):
+## - Top bar: Gold, Booth HP, Wave, Grabs Left, Live FPS + RenderProfile dev badge
+## - Synergy & Pusher Elemental Orb Buff readout
+## - Bottom bar: Phase switcher (1:뽑기 / 2:푸셔 / 3:배치 / 4:전투), Claw D-pad + Action button, Mod Shop
+
+signal drop_pressed()
+signal coin_drop_pressed()
+signal side_view_toggled(is_side: bool)
+signal virtual_move_changed(vec: Vector2)
+signal speed_toggled(mult: float)
+
+var _lbl_gold: Label
+var _lbl_hp: Label
+var _lbl_wave: Label
+var _lbl_grabs: Label
+var _lbl_perf: Label
+var _lbl_synergy: Label
+var _lbl_toast: Label
+var _toast_timer: float = 0.0
+
+var _phase_btns: Dictionary = {}
+var _btn_action: Button
+var _btn_side: Button
+var _btn_speed: Button
+var _btn_mod_shop: Button
+var _dpad_box: GridContainer
+var _mod_modal: ModShopModal
+
+var _current_phase: String = "CLAW"
+var _side_view: bool = false
+var _speed_2x: bool = false
+var _held_dirs := {"L": false, "R": false, "U": false, "D": false}
+var _perf_accum: float = 0.0
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_top_bar()
+	_build_side_panel()
+	_build_bottom_bar()
+	_build_toast()
+
+	_mod_modal = ModShopModal.new()
+	add_child(_mod_modal)
+
+	EventBus.gold_changed.connect(func(_g): _refresh_labels())
+	EventBus.hp_changed.connect(func(_h, _m): _refresh_labels())
+	EventBus.wave_changed.connect(func(_w): _refresh_labels())
+	EventBus.roster_changed.connect(_refresh_labels)
+	EventBus.claw_drop_started.connect(_refresh_labels)
+	EventBus.pusher_orb_scored.connect(func(_o): _refresh_labels())
+	EventBus.phase_changed.connect(_on_phase_changed)
+	EventBus.toast_requested.connect(_show_toast)
+	_refresh_labels()
+	_on_phase_changed("CLAW", "")
+
+
+func _build_top_bar() -> void:
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	margin.add_theme_constant_override("margin_left", 12)
+	margin.add_theme_constant_override("margin_right", 12)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(margin)
+
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 10)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(hbox)
+
+	_lbl_gold = _make_pill(hbox, "30G", Color("#f5d482"))
+	_lbl_hp = _make_pill(hbox, "부스 HP 3/3", Color("#ff8a7a"))
+	_lbl_wave = _make_pill(hbox, "WAVE 1/5", Color("#ffffff"))
+	_lbl_grabs = _make_pill(hbox, "뽑기 2회", Color("#8fe4ff"))
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(spacer)
+
+	_lbl_perf = _make_pill(hbox, "60 FPS | --", Color("#a8f0b2"))
+
+	_btn_mod_shop = Button.new()
+	_btn_mod_shop.text = "기계 개조"
+	_btn_mod_shop.custom_minimum_size = Vector2(96, 36)
+	_btn_mod_shop.pressed.connect(func(): _mod_modal.open_modal())
+	hbox.add_child(_btn_mod_shop)
+
+	var btn_mute := Button.new()
+	btn_mute.text = "음소거"
+	btn_mute.custom_minimum_size = Vector2(72, 36)
+	btn_mute.pressed.connect(func():
+		var m := AudioManager.toggle_mute()
+		btn_mute.text = "소리켬" if m else "음소거"
+	)
+	hbox.add_child(btn_mute)
+
+
+func _build_side_panel() -> void:
+	var panel := PanelContainer.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	panel.offset_left = -220
+	panel.offset_right = -12
+	panel.offset_top = 58
+	panel.offset_bottom = 200
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#1c130dcc")
+	sb.border_color = Color("#6e4c36")
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(10)
+	panel.add_theme_stylebox_override("panel", sb)
+	add_child(panel)
+
+	_lbl_synergy = Label.new()
+	_lbl_synergy.add_theme_font_size_override("font_size", 13)
+	_lbl_synergy.add_theme_color_override("font_color", Color("#f2e6cf"))
+	_lbl_synergy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(_lbl_synergy)
+
+
+func _build_bottom_bar() -> void:
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	margin.add_theme_constant_override("margin_left", 12)
+	margin.add_theme_constant_override("margin_right", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(margin)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(row)
+
+	# Touch D-Pad for phone testing
+	_dpad_box = GridContainer.new()
+	_dpad_box.columns = 3
+	_dpad_box.add_theme_constant_override("h_separation", 4)
+	_dpad_box.add_theme_constant_override("v_separation", 4)
+	row.add_child(_dpad_box)
+	_dpad_box.add_child(Control.new())
+	_add_dir_btn("▲", "U")
+	_dpad_box.add_child(Control.new())
+	_add_dir_btn("◀", "L")
+	_add_dir_btn("▼", "D")
+	_add_dir_btn("▶", "R")
+
+	# Phase switcher
+	var phases := [["CLAW", "1:뽑기"], ["PUSHER", "2:푸셔"], ["PREP", "3:배치"], ["BATTLE", "4:전투"]]
+	for p in phases:
+		var b := Button.new()
+		b.text = p[1]
+		b.custom_minimum_size = Vector2(76, 48)
+		b.pressed.connect(func(): EventBus.phase_requested.emit(p[0]))
+		row.add_child(b)
+		_phase_btns[p[0]] = b
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+
+	_btn_side = Button.new()
+	_btn_side.text = "측면 조준"
+	_btn_side.custom_minimum_size = Vector2(92, 48)
+	_btn_side.pressed.connect(func():
+		_side_view = not _side_view
+		_btn_side.text = "정면 보기" if _side_view else "측면 조준"
+		side_view_toggled.emit(_side_view)
+	)
+	row.add_child(_btn_side)
+
+	_btn_speed = Button.new()
+	_btn_speed.text = "1x 배속"
+	_btn_speed.custom_minimum_size = Vector2(82, 48)
+	_btn_speed.pressed.connect(func():
+		_speed_2x = not _speed_2x
+		_btn_speed.text = "2x 배속" if _speed_2x else "1x 배속"
+		speed_toggled.emit(2.0 if _speed_2x else 1.0)
+	)
+	row.add_child(_btn_speed)
+
+	_btn_action = Button.new()
+	_btn_action.text = "DROP!"
+	_btn_action.custom_minimum_size = Vector2(126, 56)
+	var ab := StyleBoxFlat.new()
+	ab.bg_color = Color("#d93d32")
+	ab.border_color = Color("#f5d482")
+	ab.set_border_width_all(3)
+	ab.set_corner_radius_all(12)
+	_btn_action.add_theme_stylebox_override("normal", ab)
+	_btn_action.add_theme_font_size_override("font_size", 18)
+	_btn_action.pressed.connect(_on_action_pressed)
+	row.add_child(_btn_action)
+
+
+func _add_dir_btn(txt: String, key: String) -> void:
+	var b := Button.new()
+	b.text = txt
+	b.custom_minimum_size = Vector2(44, 42)
+	b.button_down.connect(func(): _set_dir(key, true))
+	b.button_up.connect(func(): _set_dir(key, false))
+	_dpad_box.add_child(b)
+
+
+func _set_dir(key: String, down: bool) -> void:
+	_held_dirs[key] = down
+	var vx := (1.0 if _held_dirs["R"] else 0.0) - (1.0 if _held_dirs["L"] else 0.0)
+	var vy := (1.0 if _held_dirs["D"] else 0.0) - (1.0 if _held_dirs["U"] else 0.0)
+	virtual_move_changed.emit(Vector2(vx, vy))
+
+
+func _build_toast() -> void:
+	_lbl_toast = Label.new()
+	_lbl_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_lbl_toast.offset_top = 62
+	_lbl_toast.offset_left = -240
+	_lbl_toast.offset_right = 240
+	_lbl_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_toast.add_theme_font_size_override("font_size", 16)
+	_lbl_toast.visible = false
+	_lbl_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_lbl_toast)
+
+
+func _make_pill(parent: Control, txt: String, col: Color) -> Label:
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#241913d8")
+	sb.border_color = Color("#7a5538")
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(6)
+	pc.add_theme_stylebox_override("panel", sb)
+	parent.add_child(pc)
+
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", col)
+	pc.add_child(l)
+	return l
+
+
+func _on_phase_changed(new_phase: String, _prev: String) -> void:
+	_current_phase = new_phase
+	_dpad_box.visible = (new_phase == "CLAW")
+	_btn_side.visible = (new_phase == "CLAW")
+	_btn_speed.visible = (new_phase == "BATTLE")
+	match new_phase:
+		"CLAW":
+			_btn_action.text = "DROP!"
+			_btn_action.disabled = false
+		"PUSHER":
+			_btn_action.text = "코인 투하\n(2G)"
+			_btn_action.disabled = false
+		"PREP":
+			_btn_action.text = "전투 시작!"
+			_btn_action.disabled = false
+		"BATTLE":
+			_btn_action.text = "전투 중..."
+			_btn_action.disabled = true
+	_refresh_labels()
+
+
+func _on_action_pressed() -> void:
+	match _current_phase:
+		"CLAW":
+			drop_pressed.emit()
+		"PUSHER":
+			coin_drop_pressed.emit()
+		"PREP":
+			EventBus.phase_requested.emit("BATTLE")
+
+
+func _refresh_labels() -> void:
+	if _lbl_gold == null:
+		return
+	_lbl_gold.text = "%dG" % RunState.gold
+	_lbl_hp.text = "부스 HP %d/%d" % [RunState.booth_hp, RunState.max_booth_hp]
+	_lbl_wave.text = "WAVE %d/%d" % [RunState.wave, RunState.max_waves]
+	_lbl_grabs.text = "뽑기 %d회" % RunState.grabs_left
+
+	var syn := RunState.compute_active_synergies()
+	var orbs := RunState.pending_orbs
+	_lbl_synergy.text = (
+		"배치 영웅: %d/%d\n" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots]
+		+ "철벽 %d · 화염 %d\n빙결 %d · 번개 %d\n" % [syn["iron"], syn["fire"], syn["frost"], syn["volt"]]
+		+ "푸셔 오브: 화%d 빙%d 번%d 치%d" % [orbs["fire"], orbs["frost"], orbs["volt"], orbs["heal"]]
+	)
+
+
+func _show_toast(message: String, accent: Color) -> void:
+	_lbl_toast.text = message
+	_lbl_toast.add_theme_color_override("font_color", accent)
+	_lbl_toast.visible = true
+	_toast_timer = 2.6
+
+
+func _process(delta: float) -> void:
+	if _toast_timer > 0.0:
+		_toast_timer = maxf(0.0, _toast_timer - delta)
+		if _toast_timer <= 0.0:
+			_lbl_toast.visible = false
+	_perf_accum += delta
+	if _perf_accum >= 0.4:
+		_perf_accum = 0.0
+		var fps := Engine.get_frames_per_second()
+		var pid := ProfileManager.profile.profile_id if ProfileManager.profile != null else "?"
+		_lbl_perf.text = "%d FPS | %s" % [fps, pid]

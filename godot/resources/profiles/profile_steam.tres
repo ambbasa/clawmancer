@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="RenderProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/RenderProfile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+profile_id = "steam"
+display_label = "Steam Ultra (forward_plus)"
+viewport_size = Vector2i(1280, 720)
+use_native_window_size = true
+msaa_3d = 2
+enable_postfx = true
+enable_shadows = true
+shadow_atlas_size = 2048
+enable_clearcoat = true
+enable_custom_glass_shader = true
+show_workshop_backdrop = true
+cull_inactive_stages = false
+max_active_lights = 4
+physics_hz = 120
+max_pusher_coins = 36
+max_capsules = 24
+capsule_radial_segments = 20
+capsule_rings = 10
+enable_capsule_contact_sfx = true
+max_draw_calls_budget = 80
+max_triangles_budget = 150000
+max_skeletons_budget = 6

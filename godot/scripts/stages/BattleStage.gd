@@ -1,0 +1,352 @@
+class_name BattleStage
+extends StageBase
+
+## Independent 5x4 Tactical Auto-Battler stage:
+## - Clean checkerboard board batched with MultiMeshInstance3D (1 draw call for all 20 tiles!)
+## - Rigged 3D heroes & enemies (using battle_rigged/*.glb) with squash-and-stretch attack lunge + hit-stop
+## - 4 core synergies (철벽/화염/빙결/번개) + Pusher Elemental Orb start-of-battle bursts
+## - 30-second punchy wave resolution + Boss waves (Red Stamp, Shred Roller)
+
+const COLS := 5
+const ROWS := 4
+const TILE_SIZE := 1.08
+
+var _tiles_mm: MultiMeshInstance3D
+var _units_root: Node3D
+var _vfx_root: Node3D
+var _model_cache: Dictionary = {}
+
+var _actors: Array[Dictionary] = []  # Runtime combat actors
+var _in_battle: bool = false
+var _battle_timer: float = 0.0
+var _hitstop_timer: float = 0.0
+var _speed_mult: float = 1.0
+
+
+func _ready() -> void:
+	_build_board()
+	_units_root = Node3D.new()
+	_units_root.name = "BattleUnits"
+	add_child(_units_root)
+	_vfx_root = Node3D.new()
+	_vfx_root.name = "BattleVFX"
+	add_child(_vfx_root)
+
+	EventBus.roster_changed.connect(_on_roster_changed)
+	EventBus.wave_changed.connect(func(_w): _refresh_prep_preview())
+	EventBus.battle_start_requested.connect(start_battle)
+	_refresh_prep_preview()
+
+
+func _build_board() -> void:
+	# Wooden tray rim (1 draw call)
+	var tray := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(float(COLS) * TILE_SIZE + 0.42, 0.14, float(ROWS) * TILE_SIZE + 0.42)
+	tray.mesh = tm
+	var tray_mat := StandardMaterial3D.new()
+	tray_mat.albedo_color = Color("#7a4d32")
+	tray_mat.roughness = 0.52
+	tray.material_override = tray_mat
+	tray.position = Vector3(0.0, -0.09, 0.0)
+	tray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(tray)
+
+	# 20 checkerboard tiles in 1 MultiMeshInstance3D (1 draw call!)
+	var tile_mesh := BoxMesh.new()
+	tile_mesh.size = Vector3(TILE_SIZE - 0.04, 0.05, TILE_SIZE - 0.04)
+	var tile_mat := StandardMaterial3D.new()
+	tile_mat.roughness = 0.62
+	tile_mesh.material = tile_mat
+
+	_tiles_mm = MultiMeshInstance3D.new()
+	_tiles_mm.name = "BoardTilesMultiMesh"
+	_tiles_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = tile_mesh
+	mm.instance_count = COLS * ROWS
+	var idx := 0
+	for c in range(COLS):
+		for r in range(ROWS):
+			var pos := grid_to_local(Vector2i(c, r))
+			mm.set_instance_transform(idx, Transform3D(Basis(), Vector3(pos.x, -0.02, pos.z)))
+			var is_light := (c + r) % 2 == 0
+			var col := Color("#b8d9be") if (c < 2 and is_light) else (Color("#f0e8d4") if is_light else Color("#d9ceb6"))
+			mm.set_instance_color(idx, col)
+			idx += 1
+	_tiles_mm.multimesh = mm
+	add_child(_tiles_mm)
+
+
+func grid_to_local(gp: Vector2i) -> Vector3:
+	var ox := (float(gp.x) - float(COLS - 1) * 0.5) * TILE_SIZE
+	var oz := (float(gp.y) - float(ROWS - 1) * 0.5) * TILE_SIZE
+	return Vector3(ox, 0.0, oz)
+
+
+func set_speed_multiplier(mult: float) -> void:
+	_speed_mult = clampf(mult, 1.0, 2.0)
+
+
+func _on_roster_changed() -> void:
+	if not _in_battle:
+		_refresh_prep_preview()
+
+
+func _clear_actors() -> void:
+	for a in _actors:
+		var root_node: Node3D = a["node"]
+		if is_instance_valid(root_node):
+			root_node.queue_free()
+	_actors.clear()
+
+
+func _refresh_prep_preview() -> void:
+	_clear_actors()
+	# Spawn deployed heroes on left side (cols 0-1)
+	for u in RunState.get_deployed_units():
+		var uid_key: String = u["unit_id"]
+		var star: int = int(u["star"])
+		var gp: Vector2i = u["grid_pos"]
+		_spawn_actor(true, uid_key, star, grid_to_local(gp))
+
+	# Spawn wave enemies preview on right side (cols 3-4)
+	var enemies := GameCatalog.get_wave_enemies(RunState.wave)
+	for i in range(enemies.size()):
+		var eid: String = enemies[i]
+		var col := 4 if i % 2 == 0 else 3
+		var row := i % ROWS
+		_spawn_actor(false, eid, 1, grid_to_local(Vector2i(col, row)))
+
+
+func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dictionary:
+	var def: Dictionary = GameCatalog.UNITS[def_id] if is_ally else GameCatalog.ENEMIES[def_id]
+	var holder := Node3D.new()
+	holder.position = pos
+	holder.rotation.y = PI * 0.5 if is_ally else -PI * 0.5
+	_units_root.add_child(holder)
+
+	var glb_path: String = String(def["battle_glb"])
+	# On lightweight Web profile, prefer unskinned LOD for non-bosses if available to keep skeletons low
+	if ProfileManager.is_lightweight() and def.has("lod_glb"):
+		glb_path = String(def["lod_glb"])
+	var model := _instantiate_model(glb_path)
+	var base_scale := float(def.get("scale", 0.85)) * (1.0 + float(star - 1) * 0.16)
+	if model != null:
+		model.scale = Vector3.ONE * base_scale
+		holder.add_child(model)
+	else:
+		var fb := MeshInstance3D.new()
+		var cm := CapsuleMesh.new()
+		cm.radius = 0.24
+		cm.height = 0.72
+		fb.mesh = cm
+		fb.position.y = 0.36
+		holder.add_child(fb)
+
+	# Simple HP bar quad above head (1 mesh per actor)
+	var hp_bar := MeshInstance3D.new()
+	var qm := BoxMesh.new()
+	qm.size = Vector3(0.58, 0.06, 0.04)
+	hp_bar.mesh = qm
+	var hm := StandardMaterial3D.new()
+	hm.albedo_color = Color("#46e078") if is_ally else Color("#e64c4c")
+	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hp_bar.material_override = hm
+	hp_bar.position = Vector3(0.0, 1.05 * base_scale + 0.18, 0.0)
+	hp_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(hp_bar)
+
+	var star_mult := 1.0 + float(star - 1) * 0.65
+	var max_hp := int(roundf(float(def["hp"]) * star_mult))
+	var atk := int(roundf(float(def["atk"]) * star_mult))
+	var actor := {
+		"ally": is_ally,
+		"id": def_id,
+		"star": star,
+		"node": holder,
+		"model": model,
+		"hp_bar": hp_bar,
+		"max_hp": max_hp,
+		"hp": max_hp,
+		"shield": 0,
+		"atk": atk,
+		"range": float(def["range"]),
+		"aps": float(def["aps"]),
+		"cd": randf_range(0.05, 0.25),
+		"slow_t": 0.0,
+		"lunge_t": 0.0,
+		"alive": true,
+	}
+	_actors.append(actor)
+	return actor
+
+
+func _instantiate_model(path: String) -> Node3D:
+	if not _model_cache.has(path):
+		_model_cache[path] = load(path) if ResourceLoader.exists(path) else null
+	var ps: PackedScene = _model_cache[path]
+	if ps == null:
+		return null
+	var inst := ps.instantiate() as Node3D
+	if inst != null and ProfileManager.profile != null and not ProfileManager.profile.enable_shadows:
+		_strip_shadows(inst)
+	return inst
+
+
+func _strip_shadows(node: Node) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in node.get_children():
+		_strip_shadows(c)
+
+
+func start_battle() -> void:
+	_refresh_prep_preview()
+	_in_battle = true
+	_battle_timer = 0.0
+	_hitstop_timer = 0.0
+
+	# Apply 4 core synergies
+	var syn := RunState.compute_active_synergies()
+	var iron_lv: int = int(syn.get("iron", 0))
+	var volt_lv: int = int(syn.get("volt", 0))
+	for a in _actors:
+		if a["ally"]:
+			if iron_lv >= 2:
+				a["max_hp"] = int(roundf(float(a["max_hp"]) * (1.25 if iron_lv < 4 else 1.55)))
+				a["hp"] = a["max_hp"]
+			if volt_lv >= 2:
+				a["aps"] = float(a["aps"]) * (1.20 if volt_lv < 4 else 1.45)
+
+	# Trigger Pusher Elemental Orb Start-of-Battle Bursts!
+	var orbs := RunState.consume_pending_orbs()
+	var fire_n := int(orbs.get("fire", 0))
+	var frost_n := int(orbs.get("frost", 0))
+	var volt_n := int(orbs.get("volt", 0))
+	var heal_n := int(orbs.get("heal", 0))
+	if fire_n + frost_n + volt_n + heal_n > 0:
+		for a in _actors:
+			if a["ally"]:
+				if volt_n > 0:
+					a["aps"] = float(a["aps"]) * (1.0 + 0.25 * float(volt_n))
+				if heal_n > 0:
+					a["shield"] = int(a["shield"]) + 35 * heal_n
+			else:
+				if fire_n > 0:
+					_damage_actor(a, 38 * fire_n)
+				if frost_n > 0:
+					a["slow_t"] = 4.0 * float(frost_n)
+		EventBus.camera_shake_requested.emit(0.32)
+		AudioManager.play_sfx("crit", 1.0)
+		EventBus.toast_requested.emit("푸셔 원소 오브 버프 발동! (화%d/빙%d/번%d/치%d)" % [fire_n, frost_n, volt_n, heal_n], Color("#ff9840"))
+
+	AudioManager.play_bgm("bgm_boss" if RunState.wave in [3, 5] else "bgm_workshop")
+
+
+func _process(delta: float) -> void:
+	if not stage_active or not _in_battle:
+		return
+	if _hitstop_timer > 0.0:
+		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
+		return
+	var dt := delta * _speed_mult
+	_battle_timer += dt
+
+	var allies_alive := 0
+	var enemies_alive := 0
+	var syn := RunState.compute_active_synergies()
+
+	for a in _actors:
+		if not bool(a["alive"]):
+			continue
+		if a["ally"]:
+			allies_alive += 1
+		else:
+			enemies_alive += 1
+
+		# Squash-and-stretch lunge recovery (game-feel)
+		if float(a["lunge_t"]) > 0.0:
+			a["lunge_t"] = maxf(0.0, float(a["lunge_t"]) - dt * 5.0)
+			var n: Node3D = a["node"]
+			var s := 1.0 + sin(float(a["lunge_t"]) * PI) * 0.16
+			n.scale = Vector3(1.0 / sqrt(s), s, 1.0 / sqrt(s))
+		else:
+			(a["node"] as Node3D).scale = Vector3.ONE
+
+		if float(a["slow_t"]) > 0.0:
+			a["slow_t"] = maxf(0.0, float(a["slow_t"]) - dt)
+
+		var target := _find_nearest_enemy(a)
+		if target.is_empty():
+			continue
+
+		var my_node: Node3D = a["node"]
+		var tgt_node: Node3D = target["node"]
+		var diff := tgt_node.position - my_node.position
+		diff.y = 0.0
+		var dist := diff.length()
+		var slow_factor := 0.55 if float(a["slow_t"]) > 0.0 else 1.0
+
+		if dist > float(a["range"]):
+			my_node.position += diff.normalized() * 1.45 * slow_factor * dt
+			my_node.rotation.y = atan2(diff.x, diff.z)
+		else:
+			my_node.rotation.y = atan2(diff.x, diff.z)
+			a["cd"] = float(a["cd"]) - dt * float(a["aps"]) * slow_factor
+			if float(a["cd"]) <= 0.0:
+				a["cd"] = 1.0
+				a["lunge_t"] = 1.0
+				var dmg := int(a["atk"])
+				if a["ally"] and int(syn.get("fire", 0)) >= 2:
+					dmg += 12
+				if a["ally"] and int(syn.get("frost", 0)) >= 2:
+					target["slow_t"] = maxf(float(target["slow_t"]), 1.8)
+				_damage_actor(target, dmg)
+				AudioManager.play_sfx("crit" if dmg >= 36 else "hit", randf_range(0.92, 1.12))
+				if dmg >= 40:
+					_hitstop_timer = 0.035
+					EventBus.camera_shake_requested.emit(0.14)
+
+	if enemies_alive == 0 or allies_alive == 0 or _battle_timer >= 32.0:
+		_in_battle = false
+		var victory := enemies_alive == 0 and allies_alive > 0
+		RunState.resolve_wave(victory)
+		EventBus.battle_finished.emit(victory, 0)
+		AudioManager.play_bgm("bgm_workshop")
+
+
+func _find_nearest_enemy(actor: Dictionary) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 999.0
+	var p := (actor["node"] as Node3D).position
+	for other in _actors:
+		if not bool(other["alive"]) or other["ally"] == actor["ally"]:
+			continue
+		var d := p.distance_to((other["node"] as Node3D).position)
+		if d < best_d:
+			best_d = d
+			best = other
+	return best
+
+
+func _damage_actor(target: Dictionary, amount: int) -> void:
+	if not bool(target["alive"]):
+		return
+	var rem := amount
+	if int(target["shield"]) > 0:
+		var absorbed := mini(int(target["shield"]), rem)
+		target["shield"] = int(target["shield"]) - absorbed
+		rem -= absorbed
+	target["hp"] = maxi(0, int(target["hp"]) - rem)
+	var ratio := clampf(float(target["hp"]) / maxf(1.0, float(target["max_hp"])), 0.0, 1.0)
+	var bar: MeshInstance3D = target["hp_bar"]
+	if is_instance_valid(bar):
+		bar.scale.x = maxf(0.02, ratio)
+	if int(target["hp"]) <= 0:
+		target["alive"] = false
+		var n: Node3D = target["node"]
+		if is_instance_valid(n):
+			n.visible = false

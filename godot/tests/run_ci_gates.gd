@@ -1,0 +1,197 @@
+extends SceneTree
+
+## Clawmancer 2.0 Headless CI Gate Suite (godot-gdscript-headless-testing + godot-3d-essentials + godot-ui-control)
+## Exits 0 only if ALL architecture, performance, physics, phase-freezing, save, and UI checks pass.
+
+var passed: int = 0
+var failed: int = 0
+
+
+func _initialize() -> void:
+	await process_frame
+	for t in [
+		"test_no_web_feature_leaks",
+		"test_main_line_budget",
+		"test_profiles_and_budgets",
+		"test_phase_freezing_and_rendering",
+		"test_claw_mods_and_drop",
+		"test_roster_merge_and_synergies",
+		"test_save_atomic_and_recovery",
+	]:
+		var ok: Variant = await call(t)
+		if ok != true:
+			failed += 1
+			push_error("FAIL %s: did not finish cleanly" % t)
+	print("CLAWMANCER_V2_CI: %d passed, %d failed" % [passed, failed])
+	quit(1 if failed > 0 else 0)
+
+
+func check(cond: bool, label: String, detail: String = "") -> void:
+	if cond:
+		passed += 1
+		print("  [PASS] %s %s" % [label, ("(" + detail + ")" if detail != "" else "")])
+	else:
+		failed += 1
+		push_error("  [FAIL] %s %s" % [label, detail])
+
+
+func test_no_web_feature_leaks() -> bool:
+	var dirs := ["res://scripts/stages", "res://scripts/ui", "res://scripts"]
+	var leaks: Array[String] = []
+	for d in dirs:
+		var da := DirAccess.open(d)
+		if da == null:
+			continue
+		da.list_dir_begin()
+		var fn := da.get_next()
+		while fn != "":
+			if fn.ends_with(".gd"):
+				var f := FileAccess.open(d + "/" + fn, FileAccess.READ)
+				if f != null:
+					var txt := f.get_as_text()
+					f.close()
+					if txt.find('OS.has_feature("web")') != -1:
+						leaks.append(d + "/" + fn)
+			fn = da.get_next()
+	check(leaks.is_empty(), "zero_web_feature_leaks", "leaks=%s" % str(leaks))
+	return true
+
+
+func test_main_line_budget() -> bool:
+	var f := FileAccess.open("res://scripts/Main.gd", FileAccess.READ)
+	var lines := f.get_as_text().split("\n").size() if f != null else 9999
+	if f != null:
+		f.close()
+	check(lines <= 210, "main_gd_line_budget", "%d lines <= 210" % lines)
+	return true
+
+
+func test_profiles_and_budgets() -> bool:
+	var p_steam := load("res://resources/profiles/profile_steam.tres") as RenderProfile
+	var p_web := load("res://resources/profiles/profile_web_phone.tres") as RenderProfile
+	check(p_steam != null and p_web != null, "render_profiles_load")
+	check(p_web.msaa_3d == Viewport.MSAA_DISABLED, "web_msaa_disabled", "msaa=%d" % p_web.msaa_3d)
+	check(not p_web.enable_shadows and not p_web.show_workshop_backdrop, "web_ultra_light_flags")
+	check(p_steam.enable_postfx and p_steam.enable_shadows and p_steam.show_workshop_backdrop, "steam_full_quality_flags")
+	return true
+
+
+func _measure_visible_3d(node: Node, out: Dictionary) -> void:
+	if node is Node3D and not (node as Node3D).is_visible_in_tree():
+		return
+	if node is MultiMeshInstance3D:
+		var mmi := node as MultiMeshInstance3D
+		if mmi.multimesh != null and mmi.multimesh.mesh != null:
+			out["draws"] = int(out["draws"]) + 1
+			out["tris"] = int(out["tris"]) + _mesh_tris(mmi.multimesh.mesh) * mmi.multimesh.instance_count
+	elif node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			out["draws"] = int(out["draws"]) + 1
+			out["tris"] = int(out["tris"]) + _mesh_tris(mi.mesh)
+	elif node is Skeleton3D:
+		out["skels"] = int(out["skels"]) + 1
+	for c in node.get_children():
+		_measure_visible_3d(c, out)
+
+
+func _mesh_tris(mesh: Mesh) -> int:
+	var tris := 0
+	for s in range(mesh.get_surface_count()):
+		var arr := mesh.surface_get_arrays(s)
+		if arr.size() > Mesh.ARRAY_INDEX and arr[Mesh.ARRAY_INDEX] != null and arr[Mesh.ARRAY_INDEX].size() > 0:
+			tris += arr[Mesh.ARRAY_INDEX].size() / 3
+		elif arr.size() > Mesh.ARRAY_VERTEX and arr[Mesh.ARRAY_VERTEX] != null:
+			tris += arr[Mesh.ARRAY_VERTEX].size() / 3
+	return tris
+
+
+func test_phase_freezing_and_rendering() -> bool:
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	check(packed != null, "main_scene_loads")
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	# 1. Verify camera & warm AgX environment
+	check(main.camera_rig.camera.current, "single_current_camera")
+	check(main.world_env.environment.tonemap_mode == Environment.TONE_MAPPER_AGX, "agx_tonemap_active")
+
+	# 2. Verify Steam budget on CLAW phase
+	root.get_node("/root/ProfileManager").select_by_id("steam")
+	main.set_phase("CLAW")
+	await process_frame
+	var m_steam := {"draws": 0, "tris": 0, "skels": 0}
+	_measure_visible_3d(main.sub_vp, m_steam)
+	check(int(m_steam["draws"]) <= 80, "steam_draw_call_budget", "draws=%d <= 80" % m_steam["draws"])
+	check(int(m_steam["tris"]) <= 150000, "steam_triangle_budget", "tris=%d <= 150000" % m_steam["tris"])
+	check(int(m_steam["skels"]) <= 6, "steam_skeleton_budget", "skels=%d <= 6" % m_steam["skels"])
+
+	# 3. Verify Web Phone budget + culling + MSAA=0
+	root.get_node("/root/ProfileManager").select_by_id("web_phone")
+	main.set_phase("CLAW")
+	await process_frame
+	check(main.sub_vp.msaa_3d == Viewport.MSAA_DISABLED, "web_subvp_msaa_stays_off")
+	check(not main.workshop_stage.visible, "web_workshop_backdrop_hidden")
+	check(not main.pusher_stage.visible and not main.battle_stage.visible, "web_inactive_stages_culled")
+	var m_web := {"draws": 0, "tris": 0, "skels": 0}
+	_measure_visible_3d(main.sub_vp, m_web)
+	check(int(m_web["draws"]) <= 42, "web_draw_call_budget", "draws=%d <= 42" % m_web["draws"])
+	check(int(m_web["tris"]) <= 55000, "web_triangle_budget", "tris=%d <= 55000" % m_web["tris"])
+	check(int(m_web["skels"]) == 0, "web_claw_zero_skeletons", "skels=%d" % m_web["skels"])
+
+	# 4. Verify Phase Freezing across CLAW -> PUSHER -> BATTLE
+	check(main.pusher_stage.process_mode == Node.PROCESS_MODE_DISABLED, "pusher_frozen_during_claw")
+	main.set_phase("PUSHER")
+	await process_frame
+	check(main.claw_stage.process_mode == Node.PROCESS_MODE_DISABLED, "claw_frozen_during_pusher")
+	check(main.pusher_stage.process_mode == Node.PROCESS_MODE_INHERIT, "pusher_active_during_pusher")
+	main.set_phase("BATTLE")
+	await process_frame
+	check(main.claw_stage.process_mode == Node.PROCESS_MODE_DISABLED and main.pusher_stage.process_mode == Node.PROCESS_MODE_DISABLED, "arcade_machines_frozen_during_battle")
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_claw_mods_and_drop() -> bool:
+	root.get_node("/root/RunState").start_new_run(4242)
+	root.get_node("/root/RunState").add_gold(200)
+	check(root.get_node("/root/RunState").buy_mod("power_grip"), "buy_power_grip")
+	check(root.get_node("/root/RunState").buy_mod("magnet_coil"), "buy_magnet_coil")
+	check(root.get_node("/root/RunState").buy_mod("precision_laser"), "buy_precision_laser")
+	check(root.get_node("/root/RunState").buy_mod("chaos_shockwave"), "buy_chaos_shockwave")
+	check(root.get_node("/root/RunState").get_grabs_per_round() == 3, "precision_adds_extra_grab")
+	return true
+
+
+func test_roster_merge_and_synergies() -> bool:
+	root.get_node("/root/RunState").start_new_run(777)
+	# Starter is 1x hero_warrior; adding 2 more should auto-merge into 2-star!
+	root.get_node("/root/RunState").add_unit("hero_warrior")
+	var merged: bool = root.get_node("/root/RunState").add_unit("hero_warrior")
+	check(merged, "auto_merge_3_to_2star")
+	root.get_node("/root/RunState").add_unit("hero_spearman")
+	var syn: Dictionary = root.get_node("/root/RunState").compute_active_synergies()
+	check(int(syn["iron"]) == 2, "iron_synergy_2_active", "iron=%d" % syn["iron"])
+	return true
+
+
+func test_save_atomic_and_recovery() -> bool:
+	var test_path := "user://ci_test_save.json"
+	root.get_node("/root/SaveManager").meta["best_wave"] = 4
+	check(root.get_node("/root/SaveManager").save_meta(test_path), "atomic_save_write")
+	root.get_node("/root/SaveManager").meta["best_wave"] = 1
+	var loaded: Dictionary = root.get_node("/root/SaveManager").load_meta(test_path)
+	check(int(loaded["best_wave"]) == 4, "atomic_save_roundtrip")
+	# Corrupt file test
+	var f := FileAccess.open(test_path, FileAccess.WRITE)
+	f.store_string("{corrupted_json!!")
+	f.close()
+	var recovered: Dictionary = root.get_node("/root/SaveManager").load_meta(test_path)
+	check(typeof(recovered) == TYPE_DICTIONARY and int(recovered["version"]) == root.get_node("/root/SaveManager").SAVE_VERSION, "corrupt_save_graceful_recovery")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+	return true

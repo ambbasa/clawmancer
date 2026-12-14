@@ -1,0 +1,222 @@
+extends Node
+
+## Authoritative run state (gold, wave, HP, claw mods, roster with 1->2->3★ auto-merge, pusher battle buffs).
+
+var seed_value: int = 0
+var rng := RandomNumberGenerator.new()
+
+var wave: int = 1
+var max_waves: int = 5
+var gold: int = 30
+var booth_hp: int = 3
+var max_booth_hp: int = 3
+var grabs_left: int = 2
+var max_deploy_slots: int = 4
+
+# Claw mod levels: {"power_grip": 0..3, "magnet_coil": 0..3, "precision_laser": 0..3, "chaos_shockwave": 0..3}
+var claw_mods: Dictionary = {
+	"power_grip": 0,
+	"magnet_coil": 0,
+	"precision_laser": 0,
+	"chaos_shockwave": 0,
+}
+
+# Owned units: Array of {uid: int, unit_id: String, star: int (1..3), grid_pos: Vector2i (-1,-1 = bench)}
+var roster: Array[Dictionary] = []
+var _next_uid: int = 1
+
+# Elemental orb buffs earned from PusherStage for the upcoming battle
+var pending_orbs: Dictionary = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+var fever_gauge: float = 0.0
+var fever_active: bool = false
+
+
+func start_new_run(custom_seed: int = 0) -> void:
+	seed_value = custom_seed if custom_seed != 0 else int(Time.get_unix_time_from_system()) % 1000000
+	rng.seed = seed_value
+	wave = 1
+	gold = 30
+	booth_hp = max_booth_hp
+	claw_mods = {"power_grip": 0, "magnet_coil": 0, "precision_laser": 0, "chaos_shockwave": 0}
+	roster.clear()
+	_next_uid = 1
+	pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+	fever_gauge = 0.0
+	fever_active = false
+	grabs_left = get_grabs_per_round()
+	# Starter hero on board so battle is immediately playable
+	add_unit("hero_warrior", Vector2i(1, 1))
+	EventBus.gold_changed.emit(gold)
+	EventBus.hp_changed.emit(booth_hp, max_booth_hp)
+	EventBus.wave_changed.emit(wave)
+	EventBus.mods_changed.emit()
+	EventBus.roster_changed.emit()
+
+
+func get_grabs_per_round() -> int:
+	return 2 + int(claw_mods.get("precision_laser", 0))
+
+
+func get_mod_level(mod_id: String) -> int:
+	return int(claw_mods.get(mod_id, 0))
+
+
+func buy_mod(mod_id: String) -> bool:
+	if not GameCatalog.CLAW_MODS.has(mod_id):
+		return false
+	var def: Dictionary = GameCatalog.CLAW_MODS[mod_id]
+	var cur_lv: int = get_mod_level(mod_id)
+	if cur_lv >= int(def["max_lv"]):
+		return false
+	var cost: int = int(def["cost"]) + cur_lv * 10
+	if gold < cost:
+		return false
+	gold -= cost
+	claw_mods[mod_id] = cur_lv + 1
+	if mod_id == "precision_laser":
+		grabs_left += 1
+	EventBus.gold_changed.emit(gold)
+	EventBus.mods_changed.emit()
+	return true
+
+
+func add_gold(amount: int) -> void:
+	gold = maxi(0, gold + amount)
+	EventBus.gold_changed.emit(gold)
+
+
+func add_orb_buff(orb_type: String) -> void:
+	if pending_orbs.has(orb_type):
+		pending_orbs[orb_type] = int(pending_orbs[orb_type]) + 1
+	fever_gauge = minf(1.0, fever_gauge + 0.25)
+	if fever_gauge >= 1.0 and not fever_active:
+		fever_active = true
+		EventBus.pusher_fever_changed.emit(true, 1.0)
+	else:
+		EventBus.pusher_fever_changed.emit(fever_active, fever_gauge)
+
+
+func consume_pending_orbs() -> Dictionary:
+	var copy := pending_orbs.duplicate()
+	pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+	return copy
+
+
+func add_unit(unit_id: String, preferred_pos: Vector2i = Vector2i(-1, -1)) -> bool:
+	var deploy_pos := preferred_pos
+	if deploy_pos == Vector2i(-1, -1) and get_deployed_units().size() < max_deploy_slots:
+		deploy_pos = _find_open_grid_slot()
+	roster.append({
+		"uid": _next_uid,
+		"unit_id": unit_id,
+		"star": 1,
+		"grid_pos": deploy_pos,
+	})
+	_next_uid += 1
+	var merged := _try_auto_merge(unit_id)
+	EventBus.unit_acquired.emit(unit_id, merged)
+	EventBus.roster_changed.emit()
+	return merged
+
+
+func _try_auto_merge(unit_id: String) -> bool:
+	var did_merge := false
+	for star_lv in [1, 2]:
+		var matches: Array[Dictionary] = []
+		for u in roster:
+			if u["unit_id"] == unit_id and int(u["star"]) == star_lv:
+				matches.append(u)
+		if matches.size() >= 3:
+			var keeper: Dictionary = matches[0]
+			for u in matches:
+				if u["grid_pos"] != Vector2i(-1, -1):
+					keeper = u
+					break
+			keeper["star"] = star_lv + 1
+			var removed := 0
+			for i in range(roster.size() - 1, -1, -1):
+				if roster[i]["uid"] != keeper["uid"] and roster[i]["unit_id"] == unit_id and int(roster[i]["star"]) == star_lv:
+					roster.remove_at(i)
+					removed += 1
+					if removed >= 2:
+						break
+			did_merge = true
+	return did_merge
+
+
+func _find_open_grid_slot() -> Vector2i:
+	var used := {}
+	for u in roster:
+		var gp: Vector2i = u["grid_pos"]
+		if gp.x >= 0:
+			used[gp] = true
+	for col in [1, 0]:
+		for row in range(4):
+			var p := Vector2i(col, row)
+			if not used.has(p):
+				return p
+	return Vector2i(-1, -1)
+
+
+func get_deployed_units() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for u in roster:
+		if (u["grid_pos"] as Vector2i).x >= 0:
+			out.append(u)
+	return out
+
+
+func move_unit_to_grid(uid: int, target: Vector2i) -> void:
+	var moving: Dictionary = {}
+	for u in roster:
+		if int(u["uid"]) == uid:
+			moving = u
+			break
+	if moving.is_empty():
+		return
+	var occupant: Dictionary = {}
+	for u in roster:
+		if int(u["uid"]) != uid and u["grid_pos"] == target:
+			occupant = u
+			break
+	if not occupant.is_empty():
+		occupant["grid_pos"] = moving["grid_pos"]
+		moving["grid_pos"] = target
+	elif target.x < 0 or get_deployed_units().size() < max_deploy_slots or (moving["grid_pos"] as Vector2i).x >= 0:
+		moving["grid_pos"] = target
+	EventBus.roster_changed.emit()
+
+
+func compute_active_synergies() -> Dictionary:
+	var counts := {"iron": 0, "fire": 0, "frost": 0, "volt": 0}
+	var seen_types := {}
+	for u in get_deployed_units():
+		var uid_key: String = u["unit_id"]
+		if seen_types.has(uid_key):
+			continue
+		seen_types[uid_key] = true
+		var def: Dictionary = GameCatalog.UNITS.get(uid_key, {})
+		for syn in def.get("synergies", []):
+			if counts.has(syn):
+				counts[syn] = int(counts[syn]) + 1
+	return counts
+
+
+func resolve_wave(victory: bool) -> void:
+	if victory:
+		add_gold(15 + wave * 4)
+		if wave >= max_waves:
+			EventBus.run_over.emit(true)
+			return
+		wave += 1
+		max_deploy_slots = mini(6, 3 + wave)
+		grabs_left = get_grabs_per_round()
+		EventBus.wave_changed.emit(wave)
+	else:
+		booth_hp = maxi(0, booth_hp - 1)
+		EventBus.hp_changed.emit(booth_hp, max_booth_hp)
+		if booth_hp <= 0:
+			EventBus.run_over.emit(false)
+			return
+		add_gold(10)
+		grabs_left = get_grabs_per_round()
