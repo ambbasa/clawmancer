@@ -385,3 +385,13 @@ func _process(delta: float) -> void:
 
 		mix = clampf(mix, -0.70, 0.70)
 		_pb.push_frame(Vector2(mix, mix))
+
+func _exit_tree() -> void:
+	_pb = null
+	if _player != null:
+		_player.stop()
+		_player.stream = null
+	if _bgm_player != null:
+		_bgm_player.stop()
+	if _bgm_boss_player != null:
+		_bgm_boss_player.stop()

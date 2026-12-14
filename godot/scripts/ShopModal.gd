@@ -10,6 +10,7 @@ var _hud: HUD
 var _coin_lbl: Label
 var _items_box: VBoxContainer
 var _btn_reroll: Button
+var _btn_next: Button
 
 func setup(hud_ref: HUD) -> void:
 	_hud = hud_ref
@@ -44,11 +45,13 @@ func setup(hud_ref: HUD) -> void:
 	_btn_reroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hud._style_btn(_btn_reroll, Color("#d8ecf0"))
 	_btn_reroll.pressed.connect(func(): reroll_pressed.emit())
-	var btn_next := Button.new(); btn_next.text = "다음 웨이브로 →"
-	btn_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hud._style_btn(btn_next, HUD.COL_TEAL, Color.WHITE)
-	btn_next.pressed.connect(func(): next_pressed.emit())
-	sfoot.add_child(_btn_reroll); sfoot.add_child(btn_next)
+	_btn_reroll.focus_mode = Control.FOCUS_ALL
+	_btn_next = Button.new(); _btn_next.text = "다음 웨이브로 →"
+	_btn_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hud._style_btn(_btn_next, HUD.COL_TEAL, Color.WHITE)
+	_btn_next.focus_mode = Control.FOCUS_ALL
+	_btn_next.pressed.connect(func(): next_pressed.emit())
+	sfoot.add_child(_btn_reroll); sfoot.add_child(_btn_next)
 	shop_v.add_child(sfoot)
 
 func show_offers(coins: int, offers: Array[Dictionary], reroll_cost: int = 10) -> void:
@@ -56,6 +59,8 @@ func show_offers(coins: int, offers: Array[Dictionary], reroll_cost: int = 10) -
 	visible = true
 	if not was_vis and _hud != null and get_child_count() > 0:
 		_hud.animate_paper_open(get_child(0) as Control)
+	if _btn_next != null:
+		_btn_next.call_deferred("grab_focus")
 	_coin_lbl.text = "심야 캡슐 자판기 — 보유 %dG ([유지] 선택 시 다음 웨이브 유지)" % coins
 	_btn_reroll.text = "상점 리롤 (%dG)" % reroll_cost
 	_btn_reroll.disabled = coins < reroll_cost

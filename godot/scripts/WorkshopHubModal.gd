@@ -4,6 +4,7 @@ extends ColorRect
 var _hud: HUD
 var _header_lbl: Label
 var _content_box: VBoxContainer
+var _btn_close: Button
 
 func setup(hud_ref: HUD) -> void:
 	_hud = hud_ref
@@ -28,10 +29,11 @@ func setup(hud_ref: HUD) -> void:
 	var htop := HBoxContainer.new()
 	_header_lbl = _hud._make_ink_label("영웅 유대 · 기록", HUD.COL_INK)
 	_header_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var btn_close := Button.new(); btn_close.text = "닫기"; btn_close.custom_minimum_size = Vector2(72, 38)
-	_hud._style_btn(btn_close, HUD.COL_RED, Color.WHITE)
-	btn_close.pressed.connect(func(): visible = false)
-	htop.add_child(_header_lbl); htop.add_child(btn_close)
+	_btn_close = Button.new(); _btn_close.text = "닫기"; _btn_close.custom_minimum_size = Vector2(72, 38)
+	_hud._style_btn(_btn_close, HUD.COL_RED, Color.WHITE)
+	_btn_close.focus_mode = Control.FOCUS_ALL
+	_btn_close.pressed.connect(func(): visible = false)
+	htop.add_child(_header_lbl); htop.add_child(_btn_close)
 	hv.add_child(htop)
 
 	var hscroll := ScrollContainer.new()
@@ -47,6 +49,8 @@ func show_hub(meta: MetaState) -> void:
 	visible = true
 	if not was_vis and _hud != null and get_child_count() > 0:
 		_hud.animate_paper_open(get_child(0) as Control)
+	if _btn_close != null:
+		_btn_close.call_deferred("grab_focus")
 	_header_lbl.text = "영웅 유대 | 장인 Lv.%d (%d/%d XP) | 클리어 %d | 나사 %d" % [
 		meta.player_lv, meta.player_xp, meta.xp_for_next_player_lv(),
 		meta.stage_stars.size(), meta.paper_dust
