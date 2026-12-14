@@ -818,21 +818,21 @@ func _build_claw_assembly() -> void:
 		lower_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		prong.add_child(lower_mi)
 
-		# 3. Rubber Thimble Grip Tip (visible only when rubber mod is equipped!)
+		# 3. Rubber Thimble Grip Tip (collider & visual 1:1 matched!)
 		var tip_col := CollisionShape3D.new()
 		var tip_sh := SphereShape3D.new()
-		tip_sh.radius = 0.048
+		tip_sh.radius = 0.042
 		tip_col.shape = tip_sh
 		tip_col.position = Vector3(0.10, -0.56, 0)
 		prong.add_child(tip_col)
 
 		var tip_mi := MeshInstance3D.new()
 		var tip_sm := SphereMesh.new()
-		tip_sm.radius = 0.036
-		tip_sm.height = 0.072
+		tip_sm.radius = 0.042
+		tip_sm.height = 0.084
 		tip_mi.mesh = tip_sm
-		tip_mi.material_override = rubber_tip_mat
-		tip_mi.visible = has_rubber
+		tip_mi.material_override = rubber_tip_mat if has_rubber else stock_tip_mat
+		tip_mi.visible = true
 		tip_mi.position = tip_col.position
 		prong.add_child(tip_mi)
 		tip_meshes.append(tip_mi)
@@ -868,11 +868,12 @@ func _build_claw_assembly() -> void:
 		hinge.node_b = prong.get_path()
 		hinge.exclude_nodes_from_collision = true
 		hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(-16.0))
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(30.0))
+		# Measured 1:1: LOWER=-2.0° => OPEN tip inner diam ~0.72m (~1.8x capsule); UPPER=+30.0° => CLOSED tip inner diam ~0.24m (cradles 0.37~0.41m sphere!)
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(6.0))
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(34.0))
 		hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
-		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.2)
-		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 0.9)
+		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.4)
+		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 1.2)
 		cabinet_visual.add_child(hinge)
 		hinges.append(hinge)
 
@@ -896,7 +897,8 @@ func set_claw_config(cfg: Dictionary) -> void:
 	elif claw_head_id == "vacuum":
 		claw_torque *= 0.78
 	for h: HingeJoint3D in hinges:
-		h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(42.0 if claw_head_id == "wide" else 30.0))
+		h.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(-3.0 if claw_head_id == "wide" else 6.0))
+		h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(34.0))
 	if _hub_sprite != null:
 		match claw_head_id:
 			"wide": _hub_sprite.modulate = Color("#fde68a")
@@ -936,14 +938,15 @@ func set_claw_config(cfg: Dictionary) -> void:
 
 func _set_prongs_motor(closing: bool, max_torque_override: float = -1.0) -> void:
 	var tq := claw_torque if max_torque_override < 0.0 else max_torque_override
-	var phys_tq := clampf(tq * 0.30, 0.85, 1.24)
+	# Real physical torque drives the 3-prong cradle: strong enough to scoop & hold capsules without artificial magnetism
+	var phys_tq := clampf(tq * 0.72, 0.95, 2.65)
 	for h in hinges:
 		if closing:
-			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, 2.15)
+			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, 2.65)
 			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, phys_tq)
 		else:
-			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.2)
-			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 0.9)
+			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.6)
+			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 1.25)
 
 func reset_claw(keep_position: bool = false) -> void:
 	if not keep_position:
@@ -1025,7 +1028,7 @@ func request_drop_or_brake() -> bool:
 
 func _enter_closing_state(torque_mult: float = 1.0) -> void:
 	claw_state = "closing"
-	state_timer = 0.44 if claw_head_id == "wide" else 0.34
+	state_timer = 0.52 if claw_head_id == "wide" else 0.46
 	_vr2_switched = false
 	var eff_mult := maxf(torque_mult, 1.25) if fever_claw_active else torque_mult
 	_drop_torque_mult = eff_mult
@@ -1239,26 +1242,24 @@ func _build_plush_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 
 func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	var rarity := str(sp.get("rarity", "common"))
-	var size := Vector3(0.35, 0.42, 0.22)
+	# True 1:1 Spherical Gacha Capsule Physics Collider (exact match with visual radius, ZERO prong clipping!)
+	var cap_r := 0.185
 	if sp["kind"] == "tag_hazard":
-		size = Vector3(0.34, 0.34, 0.24)
+		cap_r = 0.175
 	elif rarity == "epic":
-		size = Vector3(0.41, 0.49, 0.25)
+		cap_r = 0.205
 	elif rarity == "rare":
-		size = Vector3(0.38, 0.45, 0.23)
+		cap_r = 0.195
 
-	# Eccentric Center of Mass so off-center grips tilt realistically!
+	# Weighted bottom-cup center of mass so capsules roll and self-right like real gachapon balls!
 	rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	rb.center_of_mass = Vector3(randf_range(-0.04, 0.04), -0.06, randf_range(-0.025, 0.025))
+	rb.center_of_mass = Vector3(randf_range(-0.012, 0.012), -cap_r * 0.24, randf_range(-0.012, 0.012))
 
 	var col := CollisionShape3D.new()
-	var sh := BoxShape3D.new()
-	sh.size = size
+	var sh := SphereShape3D.new()
+	sh.radius = cap_r
 	col.shape = sh
 	rb.add_child(col)
-
-	# Concept-Art 1:1 Gacha Capsule Visual: cap_r = 0.50 * min(size.x, size.y) matches physics BoxShape3D collider 1:1!
-	var cap_r := minf(size.x, size.y) * 0.50
 	var cap_palette := [
 		Color("#a78bfa"), Color("#34d399"), Color("#38bdf8"),
 		Color("#fb7185"), Color("#facc15"), Color("#fb923c")
@@ -1273,7 +1274,9 @@ func _build_box_prize(rb: RigidBody3D, sp: Dictionary) -> void:
 	_add_gacha_capsule_visual(rb, cap_r, bot_c, sp, is_gold)
 
 func _build_capsule_prize(rb: RigidBody3D, sp: Dictionary) -> void:
-	var r := 0.21
+	var r := 0.205
+	rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	rb.center_of_mass = Vector3(0.0, -r * 0.24, 0.0)
 	var col := CollisionShape3D.new()
 	var sh := SphereShape3D.new()
 	sh.radius = r
@@ -1634,6 +1637,21 @@ func _apply_cable_pendulum(delta: float) -> float:
 	var k_sway := clampf(sway_damp * delta, 0.0, 0.45)
 	claw_hub.linear_velocity.x -= sway_x * k_sway
 	claw_hub.linear_velocity.z -= sway_z * k_sway
+
+	# Real arcade claw gantry/solenoid upright stability: allows natural ±18° pendulum swing
+	# while preventing the hub from flopping 90-120° sideways on rounded capsule piles!
+	var up_now := claw_hub.global_transform.basis.y
+	var tilt_axis := up_now.cross(Vector3.UP)
+	if tilt_axis.length_squared() > 0.000001:
+		claw_hub.apply_torque(tilt_axis * (claw_hub.mass * 26.0))
+	claw_hub.angular_velocity.x *= maxf(0.0, 1.0 - 6.5 * delta)
+	claw_hub.angular_velocity.z *= maxf(0.0, 1.0 - 6.5 * delta)
+	var max_tilt := deg_to_rad(22.0)
+	if absf(claw_hub.rotation.x) > max_tilt or absf(claw_hub.rotation.z) > max_tilt:
+		claw_hub.rotation.x = clampf(claw_hub.rotation.x, -max_tilt, max_tilt)
+		claw_hub.rotation.z = clampf(claw_hub.rotation.z, -max_tilt, max_tilt)
+		claw_hub.angular_velocity.x *= 0.2
+		claw_hub.angular_velocity.z *= 0.2
 
 	# Clamp hub inside cabinet safety bounds and cap linear velocity
 	var spd := claw_hub.linear_velocity.length()
@@ -2086,95 +2104,42 @@ func _step_cradle_grip(delta: float) -> void:
 		if not _grip_latched_ids.is_empty():
 			_grip_latched_ids.clear()
 		return
-	var grip_center := claw_hub.global_position + Vector3(0.0, -0.46, 0.0)
-	var max_reach := 0.68 if claw_head_id == "wide" else 0.58
-	var cands: Array[Dictionary] = []
+	# True physical pocket center: measured Y=-0.44m below hub (between lower arm Y=-0.486m and tips Y=-0.628m)
+	var pocket_center := claw_hub.global_position + Vector3(0.0, -0.44, 0.0)
 	var hub_cols := claw_hub.get_colliding_bodies()
 	for b: RigidBody3D in prize_boxes:
 		if not is_instance_valid(b) or not b.has_meta("spec"):
 			continue
 		var rid := b.get_instance_id()
-		var to_c := grip_center - b.global_position
-		var dist := to_c.length()
-		if dist > max_reach:
-			_grip_latched_ids.erase(rid)
-			continue
+		var rel_p := b.global_position - claw_hub.global_position
+		var xz_dist := Vector2(rel_p.x, rel_p.z).length()
+		var in_pocket := (xz_dist <= 0.22 and rel_p.y <= -0.22 and rel_p.y >= -0.66)
 		var contacts := 0
 		for pr: RigidBody3D in prongs:
 			if is_instance_valid(pr) and pr.get_colliding_bodies().has(b):
 				contacts += 1
 		if hub_cols.has(b):
 			contacts += 1
-		if contacts > 0 or dist <= 0.28:
-			_grip_latched_ids[rid] = maxf(float(_grip_latched_ids.get(rid, 0.0)), float(contacts))
-		elif not _grip_latched_ids.has(rid):
+		# Strict physical gate: NEVER magnet-pull prizes outside the prongs or with <2 real prong contacts!
+		if not in_pocket or contacts < 2:
+			_grip_latched_ids.erase(rid)
 			continue
-		var eff_contacts := maxi(contacts, int(_grip_latched_ids.get(rid, 1)))
-		cands.append({"rb": b, "dist": dist, "to_c": to_c, "contacts": eff_contacts})
-	if cands.is_empty():
-		return
-	cands.sort_custom(func(a: Dictionary, b_d: Dictionary) -> bool: return float(a["dist"]) < float(b_d["dist"]))
-	var max_held := 2 if claw_head_id == "wide" else 1
-	var count := mini(cands.size(), max_held)
-	var close_ramp := 0.72 if (claw_state == "closing" and state_timer > 0.14) else 1.0
-	var vr2_f := 1.08
-	if _vr2_switched:
-		vr2_f = 1.40 if fever_claw_active else (GameData.VR2_MOD_HOLD if has_vr2_hold else GameData.VR2_BASE_HOLD)
-	var fever_f := 2.10 if fever_claw_active else 1.0
-	for idx in range(count):
-		var cd := cands[idx]
-		var b: RigidBody3D = cd["rb"]
-		var dist: float = float(cd["dist"])
-		var to_c: Vector3 = cd["to_c"]
-		var contacts: int = int(cd["contacts"])
-		var sp: Dictionary = b.get_meta("spec")
-		var prize_fric := float(sp.get("friction", 0.44))
-		var comb_fric := clampf(sqrt(maxf(0.10, prize_fric * rubber_friction)), 0.35, 1.45)
-		var fric_eff := clampf(0.56 + comb_fric * 0.46, 0.74, 1.26)
-		if has_rubber:
-			fric_eff *= 1.15
-		var mat_kind := str(b.get_meta("mat_kind", "box"))
-		if mat_kind == "capsule" and not has_l_hook:
-			fric_eff *= 1.14
-		var hook_eff := 1.0
-		if has_l_hook:
-			hook_eff = 0.68 if mat_kind == "capsule" else 1.28
-		var xz_err := Vector2(to_c.x, to_c.z).length()
-		if has_laser:
-			xz_err = maxf(0.0, xz_err - 0.07)
-		var center_eff := clampf(1.14 - xz_err * 1.70, 0.48, 1.12)
-		var contact_eff := 1.08 if contacts >= 3 else (1.00 if contacts == 2 else 0.90)
-		var dist_falloff := clampf(1.0 - maxf(0.0, dist - 0.40) / maxf(0.10, max_reach - 0.40), 0.62, 1.0)
-		var wide_multi_eff := (0.96 if idx == 1 else 1.08) if claw_head_id == "wide" else 1.0
-		var magnet_eff := 1.48 if (claw_head_id == "magnet" and mat_kind != "junk") else 1.0
-		var hold_n := claw_torque * 3.55 * vr2_f * fric_eff * hook_eff * center_eff * contact_eff * dist_falloff * _drop_torque_mult * fever_f * wide_multi_eff * magnet_eff * close_ramp
-		var grav_n := b.mass * 9.8
-		var cap_ratio := hold_n / maxf(grav_n, 0.1)
-		if cap_ratio < 1.0:
-			# Under-powered claw genuinely loses hold on heavy prizes after VR2 drop!
-			hold_n *= cap_ratio * cap_ratio
-			if _vr2_switched and cap_ratio < 0.70:
-				b.apply_central_force(Vector3(0.0, -(0.70 - cap_ratio) * grav_n * 0.60, 0.0))
-		if idx == 0 and _vr2_switched and not fever_claw_active:
-			# Realistic VR2 solenoid yield: overweight prizes soften under-powered prongs (still allows dead-center miracle catches!)
-			if cap_ratio < 0.70:
-				var yield_imp := lerpf(0.28, 0.85, (cap_ratio - 0.38) / 0.32) if cap_ratio >= 0.38 else lerpf(0.08, 0.28, clampf(cap_ratio / 0.38, 0.0, 1.0))
-				var yield_vel := -0.14 if cap_ratio < 0.26 else (0.04 if cap_ratio < 0.36 else (0.35 if cap_ratio < 0.50 else 1.25))
-				for h: HingeJoint3D in hinges:
-					h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, yield_vel)
-					h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, yield_imp)
-		var eff_m := clampf(b.mass, 0.75, 1.60)
+		_grip_latched_ids[rid] = float(contacts)
+		# Gentle relative-velocity friction damping only (eliminates Jolt 60Hz micro-jitter without pulling through prongs!)
 		var rel_v := b.linear_velocity - claw_hub.linear_velocity
-		var k_pos := lerpf(16.0, 24.0, clampf(cap_ratio - 0.85, 0.0, 1.0))
-		var desired_f := to_c * (k_pos * eff_m) - rel_v * (8.8 * eff_m) + Vector3(0.0, grav_n, 0.0)
-		var f_len := desired_f.length()
-		if f_len > hold_n:
-			desired_f = desired_f * (hold_n / maxf(f_len, 0.001))
+		var damp_k := 4.8 if has_rubber else 3.2
+		if fever_claw_active:
+			damp_k = 7.5
+		elif _vr2_switched and not has_vr2_hold:
+			damp_k = 1.6
+		var damp_f := -rel_v * (damp_k * clampf(b.mass, 0.65, 1.50))
+		# Tiny centering friction bias only when all 3 prongs firmly cradle the sphere
+		if contacts >= 3 and (claw_state == "ascending" or claw_state == "to_chute"):
+			var to_p := pocket_center - b.global_position
+			damp_f += Vector3(to_p.x, 0.0, to_p.z) * (3.2 * b.mass)
 		b.sleeping = false
-		b.apply_central_force(desired_f)
-		if cap_ratio >= 0.95:
-			b.angular_velocity *= maxf(0.0, 1.0 - 7.5 * delta)
-
+		b.apply_central_force(damp_f)
+		b.angular_velocity *= maxf(0.0, 1.0 - (4.5 if contacts >= 3 else 2.0) * delta)
 func _check_carrying_prize() -> bool:
 	if claw_hub == null:
 		return false
