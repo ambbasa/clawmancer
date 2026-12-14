@@ -1,55 +1,67 @@
 class_name ClawStage
 extends StageBase
 
-## Independent 3D Arcade Claw Machine stage:
-## - True Jolt 3D articulated claw (3-prong or 4-prong with Chaos Mod)
-## - 4 distinct Capsule physics archetypes (Sphere, Rare Box, Magnetic Metal Core, Eccentric Tumbler)
-## - 4 Claw Mod builds (Power Grip, Magnet Coil, Precision Laser, Chaos Shockwave)
-## - MultiMeshInstance3D batching for all capsule shells (2 draw calls total for 18-24 capsules)
-## - Unskinned 1.2K-tri vertex-colored LOD figurines inside capsules (0 Skeleton3Ds)
+## Clawmancer 2.0 Arcade Claw Machine — True Jolt 3D Pendulum + HingeJoint3D Prongs
+## Reuses exact v1 measured physical constants (BIN 2.45x2.20x3.35, 6°..34° hinge limits,
+## 0.185-0.205m weighted gachapon capsules, strict >=2 prong cradle grip) inside v2's
+## MultiMeshInstance3D + RenderProfile + StageBase Phase-Freezing architecture.
 
-enum ClawState { IDLE, DESCEND, CLOSE, LIFT, RETURN_HOME, RELEASE }
+enum ClawState { IDLE, DESCEND, CLOSE, LIFT, TO_CHUTE, RELEASE }
 
-const BIN_HALF_X := 1.32
-const BIN_HALF_Z := 1.08
-const FLOOR_Y := 0.0
-const CHUTE_MIN_X := -1.32
-const CHUTE_MAX_X := -0.68
-const CHUTE_MIN_Z := 0.44
-const CHUTE_MAX_Z := 1.08
-const TOP_Y := 2.25
-const DROP_MIN_Y := 0.44
+const BIN_W := 2.45
+const BIN_D := 2.20
+const BIN_H := 3.35
+const CEILING_Y := BIN_H - 0.14
+const MIN_CABLE_LEN := 0.28
+const MAX_CABLE_LEN := 2.66
+const CHUTE_POS := Vector3(-0.82, CEILING_Y, 0.70)
+const CHUTE_MAX_X := -0.44
+const CHUTE_MIN_Z := 0.34
 
 var state: ClawState = ClawState.IDLE
 var state_timer: float = 0.0
+var _descend_elapsed: float = 0.0
+var _slack_timer: float = 0.0
 
-var gantry_pos := Vector2(0.25, -0.1)
-var claw_y: float = TOP_Y
-var prong_open_angle: float = 0.30  # radians (0.58 = wide open, 0.08 = gripped)
+var trolley_pos := Vector3(0.22, CEILING_Y, -0.08)
+var trolley_vel := Vector3.ZERO
+var cable_len: float = MIN_CABLE_LEN
 var input_move := Vector2.ZERO
 var _captured_this_turn: bool = false
 
-var _gantry_node: Node3D
-var _head_node: Node3D
-var _rod_mesh: MeshInstance3D
+# Visual & physics assembly
+var _gantry_bar: MeshInstance3D
+var _trolley_box: MeshInstance3D
+var _cable_mesh: MeshInstance3D
 var _laser_beam: MeshInstance3D
-var _laser_ring: MeshInstance3D
-var _prong_pivots: Array[Node3D] = []
-var _prong_bodies: Array[AnimatableBody3D] = []
+var _reticle_ring: MeshInstance3D
+var _console_stick: Node3D
+var _console_btn: MeshInstance3D
+var _chute_led_mat: StandardMaterial3D
+var _chute_flash_t: float = 0.0
 var _glass_pane: MeshInstance3D
 
-# MultiMesh batching for capsules (opaque bottom + transparent top = 2 draw calls)
+var claw_hub: RigidBody3D
+var prongs: Array[RigidBody3D] = []
+var hinges: Array[HingeJoint3D] = []
+var tip_meshes: Array[MeshInstance3D] = []
+var _stock_tip_mat: StandardMaterial3D
+var _rubber_tip_mat: StandardMaterial3D
+var _prong_phys_mat: PhysicsMaterial
+
+# MultiMesh batching for capsules (bottom cup + equatorial seam + clear dome = 3 draw calls total!)
 var _cap_bottom_mm: MultiMeshInstance3D
+var _cap_seam_mm: MultiMeshInstance3D
 var _cap_top_mm: MultiMeshInstance3D
 var _cap_container: Node3D
-var _capsules: Array[Dictionary] = []  # {rb, spec, lod_node, slot_idx}
+var _capsules: Array[Dictionary] = []  # {rb, unit_id, phys_key, radius, color, magnetic, coins}
 var _lod_cache: Dictionary = {}
-var _grabbed_capsule: RigidBody3D = null
 
 
 func _ready() -> void:
 	_build_cabinet()
-	_build_claw_mechanism()
+	_build_gantry_and_console()
+	_build_claw_assembly(3)
 	_build_capsule_multimeshes()
 	_respawn_bin_capsules()
 	EventBus.mods_changed.connect(_sync_claw_mods)
@@ -59,179 +71,337 @@ func _ready() -> void:
 
 
 func _build_cabinet() -> void:
-	var red_mat := _make_mat(Color("#c9382c"), 0.32, 0.08)
-	var cream_mat := _make_mat(Color("#f2e6cf"), 0.42, 0.0)
-	var floor_mat := _make_mat(Color("#e8d4b0"), 0.55, 0.0)
-	var chute_mat := _make_mat(Color("#3a2820"), 0.65, 0.0)
+	var floor_mat := _make_mat(Color("#ead7b7"), 0.52, 0.0)
+	var cream_mat := _make_mat(Color("#f4ead6"), 0.38, 0.02)
+	var back_mat := _make_mat(Color("#2c2530"), 0.65, 0.0)
+	var chute_mat := _make_mat(Color("#231915"), 0.72, 0.0)
 
-	# Static collision body for bin floor & 4 walls (Layer 1)
+	# Real 3D arcade cabinet pedestal & marquee canopy (aligned 1:1 to BIN_H = 3.35)
+	_mount_stage_glb("res://assets/stage_modular/claw_pedestal_base.glb", Vector3.ZERO, Vector3.ONE)
+	_mount_stage_glb("res://assets/stage_modular/claw_canopy_marquee.glb", Vector3(0.0, BIN_H, 0.0), Vector3.ONE)
+
+	# Static collision body (Layer 1: Cabinet_Walls)
 	var wall_body := StaticBody3D.new()
 	wall_body.name = "CabinetWalls"
 	wall_body.collision_layer = 1
 	wall_body.collision_mask = 2 | 4
 	var wall_pm := PhysicsMaterial.new()
-	wall_pm.friction = 0.45
+	wall_pm.friction = 0.44
 	wall_pm.bounce = 0.12
 	wall_body.physics_material_override = wall_pm
 	add_child(wall_body)
 
-	# Main bin floor (excluding chute corner on front-left)
-	_add_static_box(wall_body, Vector3(0.32, -0.06, 0.0), Vector3(2.04, 0.12, 2.20), floor_mat)
-	_add_static_box(wall_body, Vector3(-1.00, -0.06, -0.34), Vector3(0.66, 0.12, 1.52), floor_mat)
-	# Chute divider walls (short lip around front-left chute)
-	_add_static_box(wall_body, Vector3(-0.66, 0.22, 0.76), Vector3(0.06, 0.44, 0.66), cream_mat)
-	_add_static_box(wall_body, Vector3(-1.00, 0.22, 0.42), Vector3(0.68, 0.44, 0.06), cream_mat)
-	# Outer cabinet boundary walls (invisible physics + clean corner posts)
-	_add_static_box(wall_body, Vector3(-BIN_HALF_X - 0.06, 1.25, 0.0), Vector3(0.12, 2.5, 2.30), null)
-	_add_static_box(wall_body, Vector3(BIN_HALF_X + 0.06, 1.25, 0.0), Vector3(0.12, 2.5, 2.30), null)
-	_add_static_box(wall_body, Vector3(0.0, 1.25, -BIN_HALF_Z - 0.06), Vector3(2.80, 2.5, 0.12), cream_mat)
-	_add_static_box(wall_body, Vector3(0.0, 1.25, BIN_HALF_Z + 0.06), Vector3(2.80, 2.5, 0.12), null)
+	# Main bin floor (leaving front-left chute opening at X < -0.44, Z > 0.34)
+	_add_static_box(wall_body, Vector3(0.39, 0.06, 0.0), Vector3(1.68, 0.12, BIN_D), floor_mat)
+	_add_static_box(wall_body, Vector3(-0.84, 0.06, -0.38), Vector3(0.80, 0.12, 1.44), floor_mat)
 
-	# Real 3D arcade cabinet pedestal & marquee canopy GLBs
-	_mount_stage_glb("res://assets/stage_modular/claw_pedestal_base.glb", Vector3.ZERO, Vector3.ONE)
-	_mount_stage_glb("res://assets/stage_modular/claw_canopy_marquee.glb", Vector3(0.0, 2.44, 0.0), Vector3.ONE)
-	# 4 corner pillars
-	for sx in [-1.34, 1.34]:
-		for sz in [-1.10, 1.10]:
-			_add_visual_box(self, Vector3(sx, 1.22, sz), Vector3(0.11, 2.44, 0.11), cream_mat, false)
-	# Chute dark floor visual
-	_add_visual_box(self, Vector3(-1.00, -0.35, 0.76), Vector3(0.62, 0.06, 0.62), chute_mat, false)
+	# 45° beveled anti-corner-trap floor fillets (from v1 verified physics)
+	_add_static_box(wall_body, Vector3(-BIN_W * 0.5 + 0.05, 0.13, -0.38), Vector3(0.14, 0.14, 1.44), null, Vector3(0.0, 0.0, deg_to_rad(45.0)))
+	_add_static_box(wall_body, Vector3(0.0, 0.13, -BIN_D * 0.5 + 0.05), Vector3(BIN_W - 0.10, 0.14, 0.14), null, Vector3(deg_to_rad(-45.0), 0.0, 0.0))
+	_add_static_box(wall_body, Vector3(BIN_W * 0.5 - 0.05, 0.13, 0.0), Vector3(0.14, 0.14, BIN_D - 0.10), null, Vector3(0.0, 0.0, deg_to_rad(-45.0)))
+	_add_static_box(wall_body, Vector3(0.38, 0.13, BIN_D * 0.5 - 0.05), Vector3(1.64, 0.14, 0.14), null, Vector3(deg_to_rad(45.0), 0.0, 0.0))
 
-	# Single front glass pane (1 draw call instead of 4 overlapping panes)
+	# Chute divider acrylic lip around front-left chute
+	_add_static_box(wall_body, Vector3(CHUTE_MAX_X, 0.34, 0.72), Vector3(0.055, 0.48, 0.76), cream_mat)
+	_add_static_box(wall_body, Vector3(-0.84, 0.34, CHUTE_MIN_Z), Vector3(0.80, 0.48, 0.055), cream_mat)
+
+	# Thick outer containment walls (prevents CCD tunneling)
+	_add_static_box(wall_body, Vector3(-BIN_W * 0.5 - 0.18, BIN_H * 0.5, 0.0), Vector3(0.36, BIN_H + 0.6, BIN_D + 0.4), null)
+	_add_static_box(wall_body, Vector3(BIN_W * 0.5 + 0.18, BIN_H * 0.5, 0.0), Vector3(0.36, BIN_H + 0.6, BIN_D + 0.4), null)
+	_add_static_box(wall_body, Vector3(0.0, BIN_H * 0.5, -BIN_D * 0.5 - 0.18), Vector3(BIN_W + 0.4, BIN_H + 0.6, 0.36), null)
+	_add_static_box(wall_body, Vector3(0.0, BIN_H * 0.5, BIN_D * 0.5 + 0.18), Vector3(BIN_W + 0.4, BIN_H + 0.6, 0.36), null)
+
+	# Dark interior backdrop wall & chute floor visual
+	_add_visual_box(self, Vector3(0.0, BIN_H * 0.5, -BIN_D * 0.5 + 0.02), Vector3(BIN_W - 0.06, BIN_H - 0.12, 0.04), back_mat)
+	_add_visual_box(self, Vector3(-0.84, -0.26, 0.72), Vector3(0.76, 0.06, 0.74), chute_mat)
+
+	# Glowing chute rim LED strip
+	_chute_led_mat = StandardMaterial3D.new()
+	_chute_led_mat.albedo_color = Color("#34d399")
+	_chute_led_mat.emission_enabled = true
+	_chute_led_mat.emission = Color("#34d399")
+	_chute_led_mat.emission_energy_multiplier = 1.4
+	_add_visual_box(self, Vector3(CHUTE_MAX_X, 0.59, 0.72), Vector3(0.065, 0.035, 0.78), _chute_led_mat)
+	_add_visual_box(self, Vector3(-0.84, 0.59, CHUTE_MIN_Z), Vector3(0.82, 0.035, 0.065), _chute_led_mat)
+
+	# Single front glass pane (1 transparent draw call)
 	_glass_pane = MeshInstance3D.new()
 	_glass_pane.name = "FrontGlass"
 	var qm := QuadMesh.new()
-	qm.size = Vector2(2.60, 2.30)
+	qm.size = Vector2(BIN_W - 0.10, BIN_H - 0.24)
 	_glass_pane.mesh = qm
-	_glass_pane.position = Vector3(0.0, 1.22, BIN_HALF_Z + 0.02)
+	_glass_pane.position = Vector3(0.0, BIN_H * 0.5, BIN_D * 0.5 + 0.01)
 	_glass_pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_glass_pane)
 
 
-func _build_claw_mechanism() -> void:
-	_gantry_node = Node3D.new()
-	_gantry_node.name = "ClawGantry"
-	add_child(_gantry_node)
+func _build_gantry_and_console() -> void:
+	var rail_mat := _make_mat(Color("#cbd5e1"), 0.28, 0.78)
+	var gold_mat := _make_mat(Color("#eab308"), 0.24, 0.65)
+	var red_mat := _make_mat(Color("#e63946"), 0.22, 0.10)
 
-	var metal_mat := _make_mat(Color("#c6ccd4"), 0.24, 0.75)
-	var accent_mat := _make_mat(Color("#e8a838"), 0.30, 0.45)
+	# Overhead moving gantry bridge + trolley box
+	_gantry_bar = MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(BIN_W - 0.14, 0.065, 0.065)
+	_gantry_bar.mesh = gm
+	_gantry_bar.material_override = rail_mat
+	_gantry_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_gantry_bar)
 
-	# Top carriage
-	_add_visual_box(_gantry_node, Vector3(0.0, TOP_Y + 0.12, 0.0), Vector3(0.36, 0.12, 0.36), accent_mat, false)
+	_trolley_box = MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(0.24, 0.11, 0.22)
+	_trolley_box.mesh = tm
+	_trolley_box.material_override = gold_mat
+	_trolley_box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_trolley_box)
 
-	# Telescoping rod
-	_rod_mesh = MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.028
-	cyl.bottom_radius = 0.028
-	cyl.height = 1.0
-	cyl.radial_segments = 10
-	_rod_mesh.mesh = cyl
-	_rod_mesh.material_override = metal_mat
-	_rod_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_gantry_node.add_child(_rod_mesh)
+	# Steel cable rod dynamically spanning trolley -> claw_hub
+	_cable_mesh = MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.016
+	cm.bottom_radius = 0.016
+	cm.height = 1.0
+	cm.radial_segments = 8
+	_cable_mesh.mesh = cm
+	_cable_mesh.material_override = rail_mat
+	_cable_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_cable_mesh)
 
-	# Claw head
-	_head_node = Node3D.new()
-	_head_node.name = "ClawHead"
-	_gantry_node.add_child(_head_node)
-	var hub := MeshInstance3D.new()
-	var hub_m := CylinderMesh.new()
-	hub_m.top_radius = 0.11
-	hub_m.bottom_radius = 0.13
-	hub_m.height = 0.14
-	hub_m.radial_segments = 12
-	hub.mesh = hub_m
-	hub.material_override = accent_mat
-	_head_node.add_child(hub)
-
-	# Precision Laser Sight (visible when precision_laser mod >= 1, or faint guide at lv 0)
+	# Precision laser beam + floor aiming reticle
 	var laser_mat := StandardMaterial3D.new()
-	laser_mat.albedo_color = Color(0.28, 0.85, 1.0, 0.32)
+	laser_mat.albedo_color = Color(0.28, 0.88, 1.0, 0.34)
 	laser_mat.emission_enabled = true
-	laser_mat.emission = Color("#48d8ff")
-	laser_mat.emission_energy_multiplier = 1.4
+	laser_mat.emission = Color("#38bdf8")
+	laser_mat.emission_energy_multiplier = 1.6
 	laser_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	laser_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 	_laser_beam = MeshInstance3D.new()
 	var bm := CylinderMesh.new()
-	bm.top_radius = 0.012
-	bm.bottom_radius = 0.012
-	bm.height = 2.0
+	bm.top_radius = 0.010
+	bm.bottom_radius = 0.010
+	bm.height = 1.0
 	bm.radial_segments = 8
 	_laser_beam.mesh = bm
 	_laser_beam.material_override = laser_mat
 	_laser_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_head_node.add_child(_laser_beam)
+	add_child(_laser_beam)
 
-	_laser_ring = MeshInstance3D.new()
+	_reticle_ring = MeshInstance3D.new()
 	var rm := TorusMesh.new()
-	rm.inner_radius = 0.18
-	rm.outer_radius = 0.22
-	rm.rings = 16
+	rm.inner_radius = 0.16
+	rm.outer_radius = 0.21
+	rm.rings = 18
 	rm.ring_segments = 6
-	_laser_ring.mesh = rm
-	_laser_ring.material_override = laser_mat
-	_laser_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_laser_ring)
+	_reticle_ring.mesh = rm
+	_reticle_ring.material_override = laser_mat
+	_reticle_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_reticle_ring)
 
-	_rebuild_prongs(3)
+	# Interactive front arcade joystick & red drop button on cabinet ledge
+	_console_stick = Node3D.new()
+	_console_stick.position = Vector3(-0.36, 0.04, BIN_D * 0.5 + 0.18)
+	add_child(_console_stick)
+	var shaft := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.014; sm.bottom_radius = 0.014; sm.height = 0.14; sm.radial_segments = 8
+	shaft.mesh = sm
+	shaft.position.y = 0.07
+	shaft.material_override = rail_mat
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_console_stick.add_child(shaft)
+	var ball := MeshInstance3D.new()
+	var sball := SphereMesh.new()
+	sball.radius = 0.048; sball.height = 0.096; sball.radial_segments = 12; sball.rings = 6
+	ball.mesh = sball
+	ball.position.y = 0.15
+	ball.material_override = red_mat
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_console_stick.add_child(ball)
 
-
-func _rebuild_prongs(count: int) -> void:
-	for p in _prong_pivots:
-		if is_instance_valid(p):
-			p.queue_free()
-	_prong_pivots.clear()
-	_prong_bodies.clear()
-
-	var metal_mat := _make_mat(Color("#d8dde6"), 0.22, 0.80)
-	var grip_lv := RunState.get_mod_level("power_grip")
-	var prong_pm := PhysicsMaterial.new()
-	prong_pm.friction = 0.68 + grip_lv * 0.22
-	prong_pm.bounce = 0.04
-
-	for i in range(count):
-		var angle := (TAU / float(count)) * float(i)
-		var pivot := Node3D.new()
-		pivot.rotation.y = angle
-		pivot.position = Vector3(cos(angle) * 0.09, -0.04, sin(angle) * 0.09)
-		_head_node.add_child(pivot)
-		_prong_pivots.append(pivot)
-
-		var body := AnimatableBody3D.new()
-		body.sync_to_physics = false
-		body.collision_layer = 4  # Layer 3: Claw_Prongs
-		body.collision_mask = 2   # Layer 2: Capsules
-		body.physics_material_override = prong_pm
-		pivot.add_child(body)
-		_prong_bodies.append(body)
-
-		# Seamless 3-segment curved pincer arm anchored directly to hub
-		_add_prong_segment(body, Vector3(0.04, -0.08, 0.0), Vector3(0.036, 0.18, 0.044), -0.45, metal_mat)
-		_add_prong_segment(body, Vector3(0.11, -0.22, 0.0), Vector3(0.034, 0.18, 0.044), 0.18, metal_mat)
-		_add_prong_segment(body, Vector3(0.06, -0.35, 0.0), Vector3(0.032, 0.14, 0.048), 0.68, metal_mat)
+	_console_btn = MeshInstance3D.new()
+	var bcm := CylinderMesh.new()
+	bcm.top_radius = 0.052; bcm.bottom_radius = 0.056; bcm.height = 0.042; bcm.radial_segments = 12
+	_console_btn.mesh = bcm
+	_console_btn.material_override = red_mat
+	_console_btn.position = Vector3(0.08, 0.06, BIN_D * 0.5 + 0.18)
+	_console_btn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_console_btn)
 
 
-func _add_prong_segment(parent: Node3D, pos: Vector3, sz: Vector3, rot_z: float, mat: Material) -> void:
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = sz
-	cs.shape = bs
-	cs.position = pos
-	cs.rotation.z = rot_z
-	parent.add_child(cs)
+func _build_claw_assembly(prong_count: int) -> void:
+	# Clean existing dynamic assembly if rebuilding (e.g. 3 -> 4 prongs)
+	for h in hinges:
+		if is_instance_valid(h):
+			h.queue_free()
+	hinges.clear()
+	for pr in prongs:
+		if is_instance_valid(pr):
+			unregister_body(pr)
+			pr.queue_free()
+	prongs.clear()
+	tip_meshes.clear()
+	if is_instance_valid(claw_hub):
+		unregister_body(claw_hub)
+		claw_hub.queue_free()
 
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = sz
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = pos
-	mi.rotation.z = rot_z
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
+	# Dynamic Claw Hub suspended from trolley by steel cable pendulum (v1 exact constants)
+	claw_hub = RigidBody3D.new()
+	claw_hub.name = "ClawHub"
+	claw_hub.mass = 1.8
+	claw_hub.continuous_cd = true
+	claw_hub.can_sleep = false
+	claw_hub.linear_damp = 0.35
+	claw_hub.angular_damp = 5.5
+	claw_hub.contact_monitor = true
+	claw_hub.max_contacts_reported = 4
+	claw_hub.collision_layer = 4  # Layer 3: Claw_Prongs
+	claw_hub.collision_mask = 1 | 2
+	claw_hub.position = trolley_pos - Vector3(0.0, cable_len + 0.12, 0.0)
+
+	var hub_col := CollisionShape3D.new()
+	var hub_sh := CylinderShape3D.new()
+	hub_sh.radius = 0.125
+	hub_sh.height = 0.16
+	hub_col.shape = hub_sh
+	claw_hub.add_child(hub_col)
+
+	var chrome_mat := _make_mat(Color("#eef4ff"), 0.20, 0.92)
+	var red_cap_mat := _make_mat(Color("#e63946"), 0.18, 0.08)
+	_stock_tip_mat = _make_mat(Color("#cbd5e1"), 0.22, 0.85)
+	_rubber_tip_mat = _make_mat(Color("#ff4757"), 0.34, 0.04)
+
+	var hub_mi := MeshInstance3D.new()
+	var hub_m := CylinderMesh.new()
+	hub_m.top_radius = 0.12; hub_m.bottom_radius = 0.145; hub_m.height = 0.16; hub_m.radial_segments = 16
+	hub_mi.mesh = hub_m
+	hub_mi.material_override = chrome_mat
+	hub_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	claw_hub.add_child(hub_mi)
+
+	var cap_mi := MeshInstance3D.new()
+	var cap_m := SphereMesh.new()
+	cap_m.radius = 0.115; cap_m.height = 0.13; cap_m.radial_segments = 14; cap_m.rings = 6
+	cap_mi.mesh = cap_m
+	cap_mi.position = Vector3(0.0, 0.08, 0.0)
+	cap_mi.material_override = red_cap_mat
+	cap_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	claw_hub.add_child(cap_mi)
+
+	add_child(claw_hub)
+	register_body(claw_hub)
+
+	_prong_phys_mat = PhysicsMaterial.new()
+	_prong_phys_mat.friction = 0.95
+	_prong_phys_mat.rough = true
+	_prong_phys_mat.bounce = 0.03
+
+	# Shared gleaming chrome prong meshes (v1 exact measured proportions)
+	var upper_cm := CylinderMesh.new()
+	upper_cm.top_radius = 0.028; upper_cm.bottom_radius = 0.032; upper_cm.height = 0.36; upper_cm.radial_segments = 12
+	var elbow_sm := SphereMesh.new()
+	elbow_sm.radius = 0.036; elbow_sm.height = 0.072; elbow_sm.radial_segments = 10; elbow_sm.rings = 6
+	var lower_cm := CylinderMesh.new()
+	lower_cm.top_radius = 0.028; lower_cm.bottom_radius = 0.022; lower_cm.height = 0.30; lower_cm.radial_segments = 12
+	var tip_sm := SphereMesh.new()
+	tip_sm.radius = 0.042; tip_sm.height = 0.084; tip_sm.radial_segments = 10; tip_sm.rings = 6
+
+	var hub_pos := claw_hub.position
+	for i in range(prong_count):
+		var yaw := (float(i) / float(prong_count)) * TAU + 0.3
+		var radial := Vector3(cos(yaw), 0.0, sin(yaw))
+
+		var prong := RigidBody3D.new()
+		prong.name = "Prong_%d" % i
+		prong.mass = 0.26
+		prong.continuous_cd = true
+		prong.can_sleep = false
+		prong.linear_damp = 0.45
+		prong.angular_damp = 1.4
+		prong.contact_monitor = true
+		prong.max_contacts_reported = 4
+		prong.collision_layer = 4
+		prong.collision_mask = 1 | 2
+		prong.physics_material_override = _prong_phys_mat
+		prong.position = hub_pos + radial * 0.13 + Vector3(0.0, -0.06, 0.0)
+		prong.rotation = Vector3(0.0, -yaw, deg_to_rad(24.0))
+
+		# 1. Upper curved arm
+		var upper_col := CollisionShape3D.new()
+		var upper_sh := BoxShape3D.new()
+		upper_sh.size = Vector3(0.052, 0.36, 0.058)
+		upper_col.shape = upper_sh
+		upper_col.position = Vector3(0.125, -0.15, 0.0)
+		upper_col.rotation.z = deg_to_rad(38.0)
+		prong.add_child(upper_col)
+
+		# 2. Lower inward hook
+		var lower_col := CollisionShape3D.new()
+		var lower_sh := BoxShape3D.new()
+		lower_sh.size = Vector3(0.048, 0.30, 0.052)
+		lower_col.shape = lower_sh
+		lower_col.position = Vector3(0.165, -0.41, 0.0)
+		lower_col.rotation.z = deg_to_rad(-28.0)
+		prong.add_child(lower_col)
+
+		var upper_mi := MeshInstance3D.new()
+		upper_mi.mesh = upper_cm
+		upper_mi.material_override = chrome_mat
+		upper_mi.transform = upper_col.transform
+		upper_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		prong.add_child(upper_mi)
+
+		var elbow_mi := MeshInstance3D.new()
+		elbow_mi.mesh = elbow_sm
+		elbow_mi.material_override = chrome_mat
+		elbow_mi.position = Vector3(0.22, -0.285, 0.0)
+		elbow_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		prong.add_child(elbow_mi)
+
+		var lower_mi := MeshInstance3D.new()
+		lower_mi.mesh = lower_cm
+		lower_mi.material_override = chrome_mat
+		lower_mi.transform = lower_col.transform
+		lower_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		prong.add_child(lower_mi)
+
+		# 3. Rubber thimble grip tip (1:1 collider & visual)
+		var tip_col := CollisionShape3D.new()
+		var tip_sh := SphereShape3D.new()
+		tip_sh.radius = 0.042
+		tip_col.shape = tip_sh
+		tip_col.position = Vector3(0.10, -0.56, 0.0)
+		prong.add_child(tip_col)
+
+		var tip_mi := MeshInstance3D.new()
+		tip_mi.mesh = tip_sm
+		tip_mi.position = tip_col.position
+		tip_mi.material_override = _stock_tip_mat
+		tip_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		prong.add_child(tip_mi)
+		tip_meshes.append(tip_mi)
+
+		add_child(prong)
+		register_body(prong)
+		prongs.append(prong)
+
+		# Real HingeJoint3D with exact measured 6°..34° limits!
+		var hinge := HingeJoint3D.new()
+		hinge.position = prong.position
+		hinge.rotation = Vector3(0.0, -yaw, 0.0)
+		hinge.node_a = claw_hub.get_path()
+		hinge.node_b = prong.get_path()
+		hinge.exclude_nodes_from_collision = true
+		hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(6.0))
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(34.0))
+		hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
+		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.4)
+		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 1.4)
+		add_child(hinge)
+		hinges.append(hinge)
 
 
 func _build_capsule_multimeshes() -> void:
@@ -244,29 +414,31 @@ func _build_capsule_multimeshes() -> void:
 	_cap_bottom_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_cap_bottom_mm)
 
+	_cap_seam_mm = MultiMeshInstance3D.new()
+	_cap_seam_mm.name = "CapsuleSeamMultiMesh"
+	_cap_seam_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_cap_seam_mm)
+
 	_cap_top_mm = MultiMeshInstance3D.new()
 	_cap_top_mm.name = "CapsuleTopMultiMesh"
 	_cap_top_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_cap_top_mm)
 
-	_rebuild_capsule_shell_meshes()
-
-
-func _rebuild_capsule_shell_meshes() -> void:
 	var prof := ProfileManager.profile
 	var rad_seg := prof.capsule_radial_segments if prof != null else 14
 	var rings := prof.capsule_rings if prof != null else 7
 	var max_n := prof.max_capsules if prof != null else 24
 
+	# 1. Colored lower gachapon cup (unit radius 1.0, scaled per capsule radius in MultiMesh)
 	var bot_mesh := SphereMesh.new()
-	bot_mesh.radius = 0.225
-	bot_mesh.height = 0.225
+	bot_mesh.radius = 1.0
+	bot_mesh.height = 1.0
 	bot_mesh.is_hemisphere = true
 	bot_mesh.radial_segments = rad_seg
 	bot_mesh.rings = rings
 	var bot_mat := StandardMaterial3D.new()
 	bot_mat.vertex_color_use_as_albedo = true
-	bot_mat.roughness = 0.35
+	bot_mat.roughness = 0.24
 	bot_mesh.material = bot_mat
 
 	var mm_bot := MultiMesh.new()
@@ -276,22 +448,39 @@ func _rebuild_capsule_shell_meshes() -> void:
 	mm_bot.instance_count = max_n
 	_cap_bottom_mm.multimesh = mm_bot
 
+	# 2. Equatorial white/gold snap ring
+	var seam_mesh := TorusMesh.new()
+	seam_mesh.inner_radius = 0.94
+	seam_mesh.outer_radius = 1.04
+	seam_mesh.rings = rad_seg
+	seam_mesh.ring_segments = 6
+	var seam_mat := StandardMaterial3D.new()
+	seam_mat.albedo_color = Color("#fff8ec")
+	seam_mat.roughness = 0.18
+	seam_mesh.material = seam_mat
+
+	var mm_seam := MultiMesh.new()
+	mm_seam.transform_format = MultiMesh.TRANSFORM_3D
+	mm_seam.mesh = seam_mesh
+	mm_seam.instance_count = max_n
+	_cap_seam_mm.multimesh = mm_seam
+
+	# 3. Crystal clear upper dome
 	var top_mesh := SphereMesh.new()
-	top_mesh.radius = 0.228
-	top_mesh.height = 0.228
+	top_mesh.radius = 1.01
+	top_mesh.height = 1.01
 	top_mesh.is_hemisphere = true
 	top_mesh.radial_segments = rad_seg
 	top_mesh.rings = rings
 	var top_mat := StandardMaterial3D.new()
-	top_mat.albedo_color = Color(0.95, 0.98, 1.0, 0.26)
-	top_mat.roughness = 0.08
+	top_mat.albedo_color = Color(0.95, 0.98, 1.0, 0.24)
+	top_mat.roughness = 0.06
 	top_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	top_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	top_mesh.material = top_mat
 
 	var mm_top := MultiMesh.new()
 	mm_top.transform_format = MultiMesh.TRANSFORM_3D
-	mm_top.use_colors = false
 	mm_top.mesh = top_mesh
 	mm_top.instance_count = max_n
 	_cap_top_mm.multimesh = mm_top
@@ -306,9 +495,13 @@ func _respawn_bin_capsules() -> void:
 	_capsules.clear()
 
 	var prof := ProfileManager.profile
-	var total := prof.max_capsules if prof != null else 20
+	var total := prof.max_capsules if prof != null else 18
 	var hero_ids := GameCatalog.get_hero_ids()
 	var phys_keys := ["sphere_common", "sphere_common", "box_rare", "tumbler_eccentric", "metal_epic"]
+	var cap_palette := [
+		Color("#a78bfa"), Color("#34d399"), Color("#38bdf8"),
+		Color("#fb7185"), Color("#facc15"), Color("#fb923c"),
+	]
 
 	for i in range(total):
 		var hid: String = hero_ids[i % hero_ids.size()]
@@ -316,18 +509,24 @@ func _respawn_bin_capsules() -> void:
 		var pdef: Dictionary = GameCatalog.CAPSULE_PHYSICS[pkey]
 		var udef: Dictionary = GameCatalog.UNITS[hid]
 
+		# v1 exact measured radii (0.185..0.205m cradles cleanly inside 0.24m closed prong inner diam!)
+		var cap_r := 0.185
+		if pkey == "box_rare":
+			cap_r = 0.195
+		elif pkey == "metal_epic" or pkey == "tumbler_eccentric":
+			cap_r = 0.205
+
 		var rb := RigidBody3D.new()
 		rb.name = "Cap_%d" % i
-		rb.collision_layer = 2   # Layer 2: Capsules
+		rb.collision_layer = 2
 		rb.collision_mask = 1 | 2 | 4
 		rb.mass = float(pdef["mass"])
-		rb.linear_damp = 0.28
-		rb.angular_damp = 0.45
+		rb.linear_damp = 0.26
+		rb.angular_damp = 0.42
 		rb.continuous_cd = true
-		var com: Vector3 = pdef["com_offset"]
-		if com != Vector3.ZERO:
-			rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-			rb.center_of_mass = com
+		# Weighted bottom-cup COM so capsules self-right like real gachapon balls!
+		rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+		rb.center_of_mass = Vector3(0.0, -cap_r * 0.24, 0.0) + (pdef["com_offset"] as Vector3) * 0.5
 
 		var pm := PhysicsMaterial.new()
 		pm.friction = float(pdef["friction"])
@@ -335,40 +534,36 @@ func _respawn_bin_capsules() -> void:
 		rb.physics_material_override = pm
 
 		var cs := CollisionShape3D.new()
-		if String(pdef["shape"]) == "box":
-			var bs := BoxShape3D.new()
-			bs.size = Vector3.ONE * (float(pdef["radius"]) * 1.85)
-			cs.shape = bs
-		else:
-			var ss := SphereShape3D.new()
-			ss.radius = float(pdef["radius"])
-			cs.shape = ss
+		var ss := SphereShape3D.new()
+		ss.radius = cap_r
+		cs.shape = ss
 		rb.add_child(cs)
 
-		# Spawn in clean layered grid avoiding chute corner
+		# Layered pile avoiding front-left chute
 		var col := i % 5
 		var row := (i / 5) % 4
 		var layer := i / 20
-		var sx := -0.45 + float(col) * 0.41 + randf_range(-0.04, 0.04)
-		var sz := -0.78 + float(row) * 0.46 + randf_range(-0.04, 0.04)
-		if sx < CHUTE_MAX_X + 0.16 and sz > CHUTE_MIN_Z - 0.16:
-			sx = 0.85
-		rb.position = Vector3(sx, 0.28 + float(layer) * 0.48 + randf_range(0.0, 0.12), sz)
+		var sx := -0.82 + float(col) * 0.42 + randf_range(-0.04, 0.04)
+		var sz := -0.78 + float(row) * 0.45 + randf_range(-0.04, 0.04)
+		if sx < CHUTE_MAX_X + 0.20 and sz > CHUTE_MIN_Z - 0.20:
+			sx = 0.72 + randf_range(-0.12, 0.12)
+		rb.position = Vector3(sx, 0.34 + float(layer) * 0.42 + randf_range(0.0, 0.10), sz)
 		_cap_container.add_child(rb)
 		register_body(rb)
 
-		# Unskinned 1.2K-tri LOD figurine inside capsule (0 skeletons)
 		var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
 		if lod_node != null:
-			lod_node.scale = Vector3.ONE * 0.26
-			lod_node.position = Vector3(0.0, -0.11, 0.0)
+			lod_node.scale = Vector3.ONE * (cap_r * 1.18)
+			lod_node.position = Vector3(0.0, -cap_r * 0.46, 0.0)
 			rb.add_child(lod_node)
 
+		var cup_col: Color = Color("#fbbf24") if pkey == "metal_epic" else cap_palette[i % cap_palette.size()]
 		_capsules.append({
 			"rb": rb,
 			"unit_id": hid,
 			"phys_key": pkey,
-			"color": udef["color"],
+			"radius": cap_r,
+			"color": cup_col,
 			"magnetic": bool(pdef["magnetic"]),
 			"coins": int(pdef["coins"]),
 		})
@@ -376,10 +571,7 @@ func _respawn_bin_capsules() -> void:
 
 func _spawn_lod_figurine(path: String) -> Node3D:
 	if not _lod_cache.has(path):
-		if ResourceLoader.exists(path):
-			_lod_cache[path] = load(path)
-		else:
-			_lod_cache[path] = null
+		_lod_cache[path] = load(path) if ResourceLoader.exists(path) else null
 	var ps: PackedScene = _lod_cache[path]
 	if ps == null:
 		return null
@@ -395,7 +587,7 @@ func _disable_shadows_and_apply_vcol(node: Node) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var m := StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo = true
-		m.roughness = 0.48
+		m.roughness = 0.44
 		mi.material_override = m
 	for c in node.get_children():
 		_disable_shadows_and_apply_vcol(c)
@@ -403,17 +595,19 @@ func _disable_shadows_and_apply_vcol(node: Node) -> void:
 
 func _sync_claw_mods() -> void:
 	var want_prongs := 4 if RunState.get_mod_level("chaos_shockwave") >= 1 else 3
-	if _prong_pivots.size() != want_prongs:
-		_rebuild_prongs(want_prongs)
-	else:
-		var grip_lv := RunState.get_mod_level("power_grip")
-		for b in _prong_bodies:
-			if b.physics_material_override != null:
-				b.physics_material_override.friction = 0.68 + grip_lv * 0.22
-	var laser_lv := RunState.get_mod_level("precision_laser")
-	if _laser_beam != null:
-		_laser_beam.visible = true
-		_laser_ring.scale = Vector3.ONE * (1.15 if laser_lv >= 1 else 0.85)
+	if prongs.size() != want_prongs:
+		_build_claw_assembly(want_prongs)
+	var grip_lv := RunState.get_mod_level("power_grip")
+	if _prong_phys_mat != null:
+		_prong_phys_mat.friction = 0.95 + float(grip_lv) * 0.25
+	for tm in tip_meshes:
+		if is_instance_valid(tm):
+			tm.material_override = _rubber_tip_mat if grip_lv >= 1 else _stock_tip_mat
+	var wide := RunState.get_mod_level("chaos_shockwave") >= 2
+	for h in hinges:
+		if is_instance_valid(h):
+			h.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(-2.0 if wide else 6.0))
+			h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(34.0))
 
 
 func apply_profile(profile: RenderProfile) -> void:
@@ -432,7 +626,7 @@ func apply_profile(profile: RenderProfile) -> void:
 		_glass_pane.material_override = sm
 	else:
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.92, 0.96, 1.0, 0.10)
+		m.albedo_color = Color(0.92, 0.96, 1.0, 0.08)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
@@ -443,14 +637,15 @@ func trigger_drop() -> void:
 	if not stage_active or state != ClawState.IDLE:
 		return
 	if RunState.grabs_left <= 0:
-		EventBus.toast_requested.emit("이번 라운드 뽑기 횟수를 모두 사용했습니다!", Color("#f0c438"))
+		EventBus.toast_requested.emit("이번 라운드 뽑기 완료! 배치/전투로 이동하세요.", Color("#f0c438"))
 		return
 	RunState.grabs_left -= 1
 	_captured_this_turn = false
-	_grabbed_capsule = null
+	_descend_elapsed = 0.0
+	_slack_timer = 0.0
 	state = ClawState.DESCEND
 	state_timer = 0.0
-	AudioManager.play_sfx("clamp", 0.95)
+	AudioManager.play_sfx("clamp", 0.94)
 	EventBus.claw_drop_started.emit()
 
 
@@ -458,17 +653,26 @@ func set_virtual_move(vec: Vector2) -> void:
 	input_move = vec
 
 
+func _set_hinge_motor(vel: float, impulse: float) -> void:
+	for h in hinges:
+		if is_instance_valid(h):
+			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, vel)
+			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, impulse)
+
+
 func _physics_process(delta: float) -> void:
 	if not stage_active:
 		return
 	_step_claw_state(delta)
+	_apply_cable_pendulum(delta)
+	_step_cradle_grip(delta)
 	_check_chute_captures()
-	_sync_claw_transforms()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not visible:
 		return
+	_sync_gantry_and_aim(delta)
 	_sync_capsule_multimeshes()
 
 
@@ -481,67 +685,169 @@ func _step_claw_state(delta: float) -> void:
 	if move.length() > 1.0:
 		move = move.normalized()
 
-	var speed := 1.85 + float(RunState.get_mod_level("precision_laser")) * 0.25
+	# Animate arcade console stick & button
+	if _console_stick != null:
+		_console_stick.rotation.z = lerpf(_console_stick.rotation.z, -move.x * 0.35, clampf(12.0 * delta, 0.0, 1.0))
+		_console_stick.rotation.x = lerpf(_console_stick.rotation.x, move.y * 0.35, clampf(12.0 * delta, 0.0, 1.0))
+	if _console_btn != null:
+		_console_btn.position.y = lerpf(_console_btn.position.y, 0.042 if state == ClawState.DESCEND else 0.06, clampf(14.0 * delta, 0.0, 1.0))
+
+	var move_spd := 1.75 + float(RunState.get_mod_level("precision_laser")) * 0.25
+	var grip_lv := RunState.get_mod_level("power_grip")
+	var close_torque := 2.4 + float(grip_lv) * 0.95
 	state_timer += delta
+	var prev_trolley := trolley_pos
 
 	match state:
 		ClawState.IDLE:
-			gantry_pos.x = clampf(gantry_pos.x + move.x * speed * delta, -BIN_HALF_X + 0.24, BIN_HALF_X - 0.24)
-			gantry_pos.y = clampf(gantry_pos.y + move.y * speed * delta, -BIN_HALF_Z + 0.24, BIN_HALF_Z - 0.24)
-			claw_y = lerpf(claw_y, TOP_Y, clampf(8.0 * delta, 0.0, 1.0))
-			prong_open_angle = lerpf(prong_open_angle, 0.30, clampf(7.0 * delta, 0.0, 1.0))
+			trolley_pos.x = clampf(trolley_pos.x + move.x * move_spd * delta, -BIN_W * 0.5 + 0.26, BIN_W * 0.5 - 0.26)
+			trolley_pos.z = clampf(trolley_pos.z + move.y * move_spd * delta, -BIN_D * 0.5 + 0.26, BIN_D * 0.5 - 0.26)
+			cable_len = lerpf(cable_len, MIN_CABLE_LEN, clampf(8.0 * delta, 0.0, 1.0))
+			_set_hinge_motor(-2.6, 1.6)
 
 		ClawState.DESCEND:
-			claw_y = maxf(DROP_MIN_Y, claw_y - 1.75 * delta)
-			prong_open_angle = lerpf(prong_open_angle, 0.38, clampf(8.0 * delta, 0.0, 1.0))
+			_descend_elapsed += delta
+			cable_len = minf(MAX_CABLE_LEN, cable_len + 1.95 * delta)
+			_set_hinge_motor(-3.0, 1.8)
 			_apply_magnet_pull(delta)
-			if claw_y <= DROP_MIN_Y + 0.01 or state_timer > 1.25:
+			# Detect cable slack (hit pile or floor) or max cable length
+			var dist := claw_hub.position.distance_to(trolley_pos)
+			if cable_len - dist > 0.16 and _descend_elapsed > 0.38:
+				_slack_timer += delta
+			else:
+				_slack_timer = 0.0
+			if cable_len >= MAX_CABLE_LEN - 0.02 or _slack_timer >= 0.16 or _descend_elapsed >= 1.75:
+				cable_len = clampf(dist + 0.04, MIN_CABLE_LEN, MAX_CABLE_LEN)
 				_apply_chaos_shockwave()
 				state = ClawState.CLOSE
 				state_timer = 0.0
 				AudioManager.play_sfx("clamp", 1.15)
 
 		ClawState.CLOSE:
-			prong_open_angle = lerpf(prong_open_angle, -0.06, clampf(6.5 * delta, 0.0, 1.0))
+			_set_hinge_motor(3.4, close_torque)
 			_apply_magnet_pull(delta)
-			if state_timer >= 0.42:
-				_lock_best_capsule()
+			if state_timer >= 0.68:
 				state = ClawState.LIFT
 				state_timer = 0.0
 
 		ClawState.LIFT:
-			claw_y = minf(TOP_Y, claw_y + 1.45 * delta)
-			_assist_grabbed_capsule(delta)
-			if claw_y >= TOP_Y - 0.02:
-				state = ClawState.RETURN_HOME
+			cable_len = maxf(MIN_CABLE_LEN, cable_len - 1.55 * delta)
+			_set_hinge_motor(2.8, close_torque * 0.92)
+			if cable_len <= MIN_CABLE_LEN + 0.02:
+				state = ClawState.TO_CHUTE
 				state_timer = 0.0
 
-		ClawState.RETURN_HOME:
-			var target := Vector2(-1.00, 0.76)  # Directly over chute
-			var diff := target - gantry_pos
+		ClawState.TO_CHUTE:
+			var diff := Vector2(CHUTE_POS.x - trolley_pos.x, CHUTE_POS.z - trolley_pos.z)
+			_set_hinge_motor(2.6, close_torque * 0.88)
 			if diff.length() <= 0.04:
-				gantry_pos = target
-				_grabbed_capsule = null
+				trolley_pos.x = CHUTE_POS.x
+				trolley_pos.z = CHUTE_POS.z
 				state = ClawState.RELEASE
 				state_timer = 0.0
 			else:
-				gantry_pos += diff.normalized() * minf(diff.length(), 1.95 * delta)
-				_assist_grabbed_capsule(delta)
+				var step := diff.normalized() * minf(diff.length(), 1.85 * delta)
+				trolley_pos.x += step.x
+				trolley_pos.z += step.y
 
 		ClawState.RELEASE:
-			prong_open_angle = lerpf(prong_open_angle, 0.34, clampf(9.0 * delta, 0.0, 1.0))
-			if state_timer >= 0.75:
+			_set_hinge_motor(-3.2, 2.2)
+			if state_timer >= 0.85:
 				state = ClawState.IDLE
 				state_timer = 0.0
 				EventBus.claw_turn_finished.emit(_captured_this_turn)
 
+	trolley_vel = (trolley_pos - prev_trolley) / maxf(delta, 0.0001)
+
+
+func _apply_cable_pendulum(delta: float) -> void:
+	if claw_hub == null:
+		return
+	var anchor := to_global(trolley_pos)
+	var eyebolt := claw_hub.to_global(Vector3(0.0, 0.14, 0.0))
+	var offset := eyebolt - anchor
+	var dist := offset.length()
+
+	if dist > cable_len and dist > 0.001:
+		var dir := offset / dist
+		var stretch := dist - cable_len
+		var rel_vel := claw_hub.linear_velocity - trolley_vel
+		var radial_vel := rel_vel.dot(dir)
+		if radial_vel > 0.0:
+			claw_hub.linear_velocity -= dir * radial_vel
+		claw_hub.linear_velocity -= dir * minf(stretch * 18.0, 3.5)
+		var arm := eyebolt - claw_hub.global_position
+		claw_hub.apply_torque(arm.cross(-dir * (claw_hub.mass * 9.8)))
+
+	# Horizontal XZ sway damping (boosted by precision_laser damper)
+	var has_damper := RunState.get_mod_level("precision_laser") >= 1
+	var sway_damp := (12.0 if has_damper else 8.4) if cable_len < 0.45 else (8.0 if has_damper else 5.2)
+	var k_sway := clampf(sway_damp * delta, 0.0, 0.45)
+	claw_hub.linear_velocity.x -= (claw_hub.linear_velocity.x - trolley_vel.x) * k_sway
+	claw_hub.linear_velocity.z -= (claw_hub.linear_velocity.z - trolley_vel.z) * k_sway
+
+	# Upright restoring torque (natural ±18° swing, prevents 90° flopping on capsule piles)
+	var tilt_axis := claw_hub.global_transform.basis.y.cross(Vector3.UP)
+	if tilt_axis.length_squared() > 0.000001:
+		claw_hub.apply_torque(tilt_axis * (claw_hub.mass * 26.0))
+	claw_hub.angular_velocity.x *= maxf(0.0, 1.0 - 6.5 * delta)
+	claw_hub.angular_velocity.z *= maxf(0.0, 1.0 - 6.5 * delta)
+	var max_tilt := deg_to_rad(22.0)
+	if absf(claw_hub.rotation.x) > max_tilt or absf(claw_hub.rotation.z) > max_tilt:
+		claw_hub.rotation.x = clampf(claw_hub.rotation.x, -max_tilt, max_tilt)
+		claw_hub.rotation.z = clampf(claw_hub.rotation.z, -max_tilt, max_tilt)
+		claw_hub.angular_velocity.x *= 0.2
+		claw_hub.angular_velocity.z *= 0.2
+
+	var spd := claw_hub.linear_velocity.length()
+	if spd > 8.5:
+		claw_hub.linear_velocity = claw_hub.linear_velocity * (8.5 / spd)
+	claw_hub.position.x = clampf(claw_hub.position.x, -BIN_W * 0.5 + 0.18, BIN_W * 0.5 - 0.18)
+	claw_hub.position.z = clampf(claw_hub.position.z, -BIN_D * 0.5 + 0.18, BIN_D * 0.5 - 0.18)
+	claw_hub.position.y = clampf(claw_hub.position.y, 0.28, CEILING_Y - 0.08)
+
+
+func _step_cradle_grip(delta: float) -> void:
+	if claw_hub == null or not (state in [ClawState.CLOSE, ClawState.LIFT, ClawState.TO_CHUTE]):
+		return
+	# Exact v1 physical pocket center: Y = -0.44m below hub, requires >= 2 real prong contacts!
+	var pocket_center := claw_hub.global_position + Vector3(0.0, -0.44, 0.0)
+	var hub_cols := claw_hub.get_colliding_bodies()
+	var grip_lv := RunState.get_mod_level("power_grip")
+
+	for entry in _capsules:
+		var b: RigidBody3D = entry["rb"]
+		if not is_instance_valid(b):
+			continue
+		var rel_p := b.global_position - claw_hub.global_position
+		var xz_dist := Vector2(rel_p.x, rel_p.z).length()
+		if xz_dist > 0.24 or rel_p.y > -0.20 or rel_p.y < -0.68:
+			continue
+		var contacts := 0
+		for pr in prongs:
+			if is_instance_valid(pr) and pr.get_colliding_bodies().has(b):
+				contacts += 1
+		if hub_cols.has(b):
+			contacts += 1
+		if contacts < 2:
+			continue
+		var rel_v := b.linear_velocity - claw_hub.linear_velocity
+		var damp_k := 3.6 + float(grip_lv) * 1.4
+		var damp_f := -rel_v * (damp_k * clampf(b.mass, 0.65, 1.55))
+		if contacts >= 3 and (state == ClawState.LIFT or state == ClawState.TO_CHUTE):
+			var to_p := pocket_center - b.global_position
+			damp_f += Vector3(to_p.x, 0.0, to_p.z) * (3.4 * b.mass)
+		b.sleeping = false
+		b.apply_central_force(damp_f)
+		b.angular_velocity *= maxf(0.0, 1.0 - (4.5 if contacts >= 3 else 2.0) * delta)
+
 
 func _apply_magnet_pull(delta: float) -> void:
 	var mag_lv := RunState.get_mod_level("magnet_coil")
-	if mag_lv <= 0:
+	if mag_lv <= 0 or claw_hub == null:
 		return
-	var head_world := Vector3(gantry_pos.x, claw_y - 0.24, gantry_pos.y)
-	var radius := 0.55 + float(mag_lv) * 0.16
+	var pocket := claw_hub.global_position + Vector3(0.0, -0.40, 0.0)
+	var radius := 0.56 + float(mag_lv) * 0.16
 	var force_mag := 16.0 + float(mag_lv) * 8.0
 	for entry in _capsules:
 		if not bool(entry["magnetic"]) and mag_lv < 3:
@@ -549,66 +855,27 @@ func _apply_magnet_pull(delta: float) -> void:
 		var rb: RigidBody3D = entry["rb"]
 		if not is_instance_valid(rb):
 			continue
-		var d := head_world - rb.position
+		var d := pocket - rb.global_position
 		var dist := d.length()
-		if dist > 0.05 and dist < radius:
+		if dist > 0.06 and dist < radius:
 			rb.sleeping = false
 			rb.apply_central_force(d.normalized() * force_mag * delta * 60.0)
 
 
 func _apply_chaos_shockwave() -> void:
 	var chaos_lv := RunState.get_mod_level("chaos_shockwave")
-	if chaos_lv <= 0:
+	if chaos_lv <= 0 or claw_hub == null:
 		return
-	var origin := Vector3(gantry_pos.x, claw_y - 0.25, gantry_pos.y)
-	var chute_dir := Vector3(-1.0, 0.25, 0.76) - origin
+	var origin := claw_hub.global_position + Vector3(0.0, -0.42, 0.0)
+	var chute_dir := to_global(Vector3(-0.84, 0.45, 0.72)) - origin
 	for entry in _capsules:
 		var rb: RigidBody3D = entry["rb"]
 		if not is_instance_valid(rb):
 			continue
-		var dist := rb.position.distance_to(origin)
-		if dist < 0.85:
+		if rb.global_position.distance_to(origin) < 0.88:
 			rb.sleeping = false
 			rb.apply_central_impulse(chute_dir.normalized() * (1.2 + float(chaos_lv) * 0.65))
 	EventBus.camera_shake_requested.emit(0.28)
-
-
-func _lock_best_capsule() -> void:
-	var pocket := Vector3(gantry_pos.x, claw_y - 0.26, gantry_pos.y)
-	var grip_lv := RunState.get_mod_level("power_grip")
-	var best_rb: RigidBody3D = null
-	var best_d := 0.34 + float(grip_lv) * 0.04
-	for entry in _capsules:
-		var rb: RigidBody3D = entry["rb"]
-		if not is_instance_valid(rb):
-			continue
-		var d := rb.position.distance_to(pocket)
-		if d < best_d:
-			best_d = d
-			best_rb = rb
-	_grabbed_capsule = best_rb
-	if _grabbed_capsule != null:
-		EventBus.claw_grab_feedback.emit(1.0, pocket)
-		EventBus.camera_shake_requested.emit(0.18)
-
-
-func _assist_grabbed_capsule(delta: float) -> void:
-	if _grabbed_capsule == null or not is_instance_valid(_grabbed_capsule):
-		return
-	var pocket := Vector3(gantry_pos.x, claw_y - 0.27, gantry_pos.y)
-	var grip_lv := RunState.get_mod_level("power_grip")
-	# Heavier capsules can slip unless Power Grip is upgraded!
-	var lift_capacity := 1.15 + float(grip_lv) * 0.32
-	if _grabbed_capsule.mass > lift_capacity and state == ClawState.LIFT and claw_y > 1.35:
-		if randf() < delta * 1.1:
-			_grabbed_capsule = null
-			return
-	var to_pocket := pocket - _grabbed_capsule.position
-	if to_pocket.length() > 0.48:
-		_grabbed_capsule = null
-		return
-	_grabbed_capsule.sleeping = false
-	_grabbed_capsule.linear_velocity = to_pocket * 14.0
 
 
 func _check_chute_captures() -> void:
@@ -618,8 +885,9 @@ func _check_chute_captures() -> void:
 		if not is_instance_valid(rb):
 			_capsules.remove_at(i)
 			continue
-		if rb.position.y < -0.18 and rb.position.x <= CHUTE_MAX_X + 0.08 and rb.position.z >= CHUTE_MIN_Z - 0.08:
+		if rb.position.y < -0.05 and rb.position.x <= CHUTE_MAX_X + 0.06 and rb.position.z >= CHUTE_MIN_Z - 0.06:
 			_captured_this_turn = true
+			_chute_flash_t = 1.2
 			var unit_id: String = entry["unit_id"]
 			var bonus_coins: int = int(entry["coins"]) + RunState.get_mod_level("chaos_shockwave") * 2
 			unregister_body(rb)
@@ -628,8 +896,8 @@ func _check_chute_captures() -> void:
 
 			var merged := RunState.add_unit(unit_id)
 			SaveManager.meta["total_grabs"] = int(SaveManager.meta.get("total_grabs", 0)) + 1
-			AudioManager.play_sfx("jackpot", 1.05 if merged else 1.0)
-			EventBus.camera_shake_requested.emit(0.35)
+			AudioManager.play_sfx("jackpot", 1.06 if merged else 1.0)
+			EventBus.camera_shake_requested.emit(0.36)
 			EventBus.prize_captured.emit({"unit_id": unit_id, "merged": merged, "coins": bonus_coins})
 			var orb_pool := ["fire", "frost", "volt", "heal"]
 			var orb_pick: String = orb_pool[RunState.rng.randi() % orb_pool.size()]
@@ -639,73 +907,67 @@ func _check_chute_captures() -> void:
 			EventBus.toast_requested.emit(msg, Color("#f0c438"))
 
 
-func _sync_claw_transforms() -> void:
-	_gantry_node.position = Vector3(gantry_pos.x, 0.0, gantry_pos.y)
-	_head_node.position = Vector3(0.0, claw_y, 0.0)
-	var rod_len := maxf(0.12, (TOP_Y + 0.10) - claw_y)
-	_rod_mesh.scale = Vector3(1.0, rod_len, 1.0)
-	_rod_mesh.position = Vector3(0.0, claw_y + rod_len * 0.5, 0.0)
+func _sync_gantry_and_aim(delta: float) -> void:
+	_gantry_bar.position = Vector3(0.0, CEILING_Y + 0.08, trolley_pos.z)
+	_trolley_box.position = trolley_pos + Vector3(0.0, 0.04, 0.0)
 
-	for p in _prong_pivots:
-		p.rotation.z = prong_open_angle
+	if claw_hub != null:
+		var a := trolley_pos
+		var b := claw_hub.position + Vector3(0.0, 0.14, 0.0)
+		var diff := b - a
+		var length := maxf(0.05, diff.length())
+		_cable_mesh.position = (a + b) * 0.5
+		_cable_mesh.scale = Vector3(1.0, length, 1.0)
+		if length > 0.01:
+			var up_dir := diff.normalized()
+			var axis := Vector3.UP.cross(up_dir)
+			if axis.length_squared() > 0.0001:
+				_cable_mesh.basis = Basis(axis.normalized(), Vector3.UP.angle_to(up_dir))
+			else:
+				_cable_mesh.basis = Basis()
 
-	if _laser_beam != null:
-		var beam_h := maxf(0.1, claw_y - 0.05)
-		_laser_beam.scale = Vector3(1.0, beam_h * 0.5, 1.0)
-		_laser_beam.position = Vector3(0.0, -beam_h * 0.5, 0.0)
-		_laser_ring.position = Vector3(gantry_pos.x, 0.03, gantry_pos.y)
+		# Laser beam & spinning reticle directly under claw_hub
+		var beam_h := maxf(0.10, claw_hub.position.y - 0.14)
+		_laser_beam.position = Vector3(claw_hub.position.x, 0.14 + beam_h * 0.5, claw_hub.position.z)
+		_laser_beam.scale = Vector3(1.0, beam_h, 1.0)
+		_reticle_ring.position = Vector3(claw_hub.position.x, 0.14, claw_hub.position.z)
+		_reticle_ring.rotation.y += delta * 1.8
+
+	if _chute_flash_t > 0.0:
+		_chute_flash_t = maxf(0.0, _chute_flash_t - delta)
+		var flash := Color("#fde047") if int(_chute_flash_t * 10.0) % 2 == 0 else Color("#34d399")
+		_chute_led_mat.albedo_color = flash
+		_chute_led_mat.emission = flash
+	else:
+		_chute_led_mat.albedo_color = Color("#34d399")
+		_chute_led_mat.emission = Color("#34d399")
 
 
 func _sync_capsule_multimeshes() -> void:
 	var mm_bot := _cap_bottom_mm.multimesh
+	var mm_seam := _cap_seam_mm.multimesh
 	var mm_top := _cap_top_mm.multimesh
-	if mm_bot == null or mm_top == null:
+	if mm_bot == null or mm_seam == null or mm_top == null:
 		return
 	var cap_count := mini(_capsules.size(), mm_bot.instance_count)
 	var flip_bot := Basis(Vector3.RIGHT, PI)
-	var hide_xform := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -50, 0))
+	var hide_xf := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
 
 	for i in range(mm_bot.instance_count):
 		if i < cap_count:
 			var rb: RigidBody3D = _capsules[i]["rb"]
 			if is_instance_valid(rb):
-				var xf := rb.transform
+				var r: float = float(_capsules[i]["radius"])
+				var scaled_basis := rb.transform.basis.scaled(Vector3.ONE * r)
+				var xf := Transform3D(scaled_basis, rb.transform.origin)
 				mm_top.set_instance_transform(i, xf)
-				mm_bot.set_instance_transform(i, Transform3D(xf.basis * flip_bot, xf.origin))
+				mm_seam.set_instance_transform(i, xf)
+				mm_bot.set_instance_transform(i, Transform3D(scaled_basis * flip_bot, rb.transform.origin))
 				mm_bot.set_instance_color(i, _capsules[i]["color"])
 				continue
-		mm_top.set_instance_transform(i, hide_xform)
-		mm_bot.set_instance_transform(i, hide_xform)
-
-
-func _make_mat(col: Color, rough: float, metal: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.roughness = rough
-	m.metallic = metal
-	return m
-
-
-func _add_static_box(parent: StaticBody3D, pos: Vector3, sz: Vector3, mat: Material) -> void:
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = sz
-	cs.shape = bs
-	cs.position = pos
-	parent.add_child(cs)
-	if mat != null:
-		_add_visual_box(parent, pos, sz, mat, false)
-
-
-func _add_visual_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material, cast_sh: bool) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = sz
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = pos
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
+		mm_top.set_instance_transform(i, hide_xf)
+		mm_seam.set_instance_transform(i, hide_xf)
+		mm_bot.set_instance_transform(i, hide_xf)
 
 
 func _mount_stage_glb(path: String, pos: Vector3, scl: Vector3) -> void:
@@ -728,3 +990,35 @@ func _strip_glb_shadows(node: Node) -> void:
 		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for c in node.get_children():
 		_strip_glb_shadows(c)
+
+
+func _make_mat(col: Color, rough: float, metal: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	m.metallic = metal
+	return m
+
+
+func _add_static_box(parent: StaticBody3D, pos: Vector3, sz: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> void:
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = sz
+	cs.shape = bs
+	cs.position = pos
+	cs.rotation = rot
+	parent.add_child(cs)
+	if mat != null:
+		_add_visual_box(parent, pos, sz, mat, rot)
+
+
+func _add_visual_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sz
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
