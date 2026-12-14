@@ -3,6 +3,7 @@ extends RefCounted
 
 const V3_ROOT := "res://assets/pc_v3/"
 const V2_ROOT := "res://assets/pc_v2/"
+const RIGGED_ROOT := V3_ROOT + "toy_2mv_rigged/"
 const CLEARCOAT_BY_FAMILY := {
 	"candy_red": Vector2(1.0, 0.08),
 	"cream_enamel": Vector2(0.4, 0.15),
@@ -17,6 +18,10 @@ static func is_v3(rel: String) -> bool:
 
 static func resolve(rel: String) -> String:
 	return (V3_ROOT if is_v3(rel) else V2_ROOT) + rel
+
+static func resolve_character(asset_name: String) -> String:
+	var rigged := RIGGED_ROOT + asset_name + ".glb"
+	return rigged if ResourceLoader.exists(rigged) else resolve("toy_2mv/%s.glb" % asset_name)
 
 static func instantiate_stage(rel: String, legacy_mat: Material) -> Node3D:
 	var ps := load(resolve(rel)) as PackedScene

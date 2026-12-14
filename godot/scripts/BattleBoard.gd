@@ -975,6 +975,7 @@ func _init_anim_fields(ent: Dictionary, idle_frames: Array[Texture2D], atk_frame
 	ent["flap"] = f
 
 func _trigger_attack_anim(ent: Dictionary, lunge_scale: Vector3 = Vector3(1.22, 0.82, 1.0)) -> void:
+	PapercraftActor.rig_event(ent, "attack")
 	ent["anim_state"] = "attack"
 	ent["anim_t"] = 0.0
 	ent["anim_idx"] = -1
@@ -991,6 +992,7 @@ func _trigger_attack_lunge(ent: Dictionary, tx: float, tz: float, amt: float = 0
 
 func _trigger_skill_anim(ent: Dictionary) -> void:
 	ent["skill_anim_t"] = 0.44
+	PapercraftActor.rig_event(ent, "attack")
 	ent["anim_state"] = "attack"
 	ent["anim_t"] = 0.0
 	ent["anim_idx"] = -1
@@ -998,6 +1000,7 @@ func _trigger_skill_anim(ent: Dictionary) -> void:
 	ent["sq_scale"] = Vector3(0.82, 1.30, 1.0)
 
 func _trigger_hit_react(ent: Dictionary, kb_dir: float) -> void:
+	PapercraftActor.rig_event(ent, "hit")
 	ent["flash_t"] = 0.13
 	ent["kb_x"] = clampf(float(ent.get("kb_x", 0.0)) + kb_dir * 0.28, -0.48, 0.48)
 	ent["hit_pitch"] = 0.36

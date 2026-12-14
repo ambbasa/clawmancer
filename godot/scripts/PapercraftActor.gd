@@ -183,7 +183,7 @@ static func preload_unit_glbs(pack_dir: String) -> void:
 		for k: String in ["body", "weapon", "offhand"]:
 			var nm := str(cfg.get(k, ""))
 			if nm != "":
-				var p2 := AssetPaths.resolve("toy_2mv/%s.glb" % nm)
+				var p2 := AssetPaths.resolve_character(nm)
 				if not _glb_part_cache.has(p2) and ResourceLoader.exists(p2):
 					_glb_part_cache[p2] = ResourceLoader.load(p2) as PackedScene
 		return
@@ -400,7 +400,7 @@ const TOY_2MV_ENEMY_UNITS: Dictionary = {
 }
 
 static func _spawn_toy_2mv_glb(asset_name: String, is_metal: bool, toy_mats: Array[StandardMaterial3D]) -> Node3D:
-	var path := AssetPaths.resolve("toy_2mv/%s.glb" % asset_name)
+	var path := AssetPaths.resolve_character(asset_name)
 	var scene: PackedScene = null
 	if _glb_part_cache.has(path):
 		scene = _glb_part_cache[path] as PackedScene
@@ -412,7 +412,8 @@ static func _spawn_toy_2mv_glb(asset_name: String, is_metal: bool, toy_mats: Arr
 	var inst := scene.instantiate() as Node3D
 	if inst == null:
 		return Node3D.new()
-	_configure_toy_glb_node(inst, is_metal, toy_mats)
+	if not path.begins_with(AssetPaths.RIGGED_ROOT):
+		_configure_toy_glb_node(inst, is_metal, toy_mats)
 	return inst
 
 static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String, base_yaw: float, show_pedestal: bool = false, star_tier: int = 1) -> void:
@@ -474,10 +475,11 @@ static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String,
 	var torso := Node3D.new(); torso.name = "Torso"
 	var body_inst := _spawn_toy_2mv_glb(str(cfg.get("body", "")), false, toy_mats)
 	torso.add_child(body_inst)
+	var rigged := _attach_rig(hinge, body_inst)
 
 	var arm_r := Node3D.new(); arm_r.name = "ArmR"
 	arm_r.position = cfg.get("wp_pos", Vector3(-0.24, 0.34, 0.14))
-	var wp_name := str(cfg.get("weapon", ""))
+	var wp_name := "" if rigged else str(cfg.get("weapon", ""))
 	if wp_name != "":
 		var wp_inst := _spawn_toy_2mv_glb(wp_name, true, toy_mats)
 		var wp_sc := float(cfg.get("wp_scale", 0.50))
@@ -489,7 +491,7 @@ static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String,
 
 	var arm_l := Node3D.new(); arm_l.name = "ArmL"
 	arm_l.position = cfg.get("sh_pos", Vector3(0.24, 0.34, 0.14))
-	var sh_name := str(cfg.get("offhand", ""))
+	var sh_name := "" if rigged else str(cfg.get("offhand", ""))
 	if sh_name != "":
 		var sh_inst := _spawn_toy_2mv_glb(sh_name, true, toy_mats)
 		var sh_sc := float(cfg.get("sh_scale", 0.34))
@@ -533,6 +535,49 @@ static func _build_toy_2mv_actor(hinge: Node3D, cfg: Dictionary, family: String,
 	hinge.set_meta("arm_r", arm_r)
 	hinge.set_meta("torso", torso)
 	hinge.set_meta("head", head)
+
+const RIG_BLEND := 0.12
+const RIG_CLIPS := {
+	"idle": {"loop": Animation.LOOP_LINEAR, "then": ""},
+	"walk": {"loop": Animation.LOOP_LINEAR, "then": ""},
+	"attack": {"loop": Animation.LOOP_NONE, "then": "idle"},
+	"hit": {"loop": Animation.LOOP_NONE, "then": "idle"},
+	"death": {"loop": Animation.LOOP_NONE, "then": ""},
+}
+
+static func _attach_rig(hinge: Node3D, body: Node3D) -> bool:
+	var players := body.find_children("*", "AnimationPlayer", true, false)
+	if players.is_empty():
+		return false
+	var ap := players[0] as AnimationPlayer
+	for clip: String in RIG_CLIPS:
+		ap.get_animation(clip).loop_mode = RIG_CLIPS[clip]["loop"]
+	ap.animation_finished.connect(func(clip: StringName) -> void:
+		var then: String = RIG_CLIPS[String(clip)]["then"]
+		if then != "":
+			ap.play(then, RIG_BLEND))
+	ap.play("idle")
+	hinge.set_meta("anim_player", ap)
+	return true
+
+static func rig_event(ent: Dictionary, clip: String) -> void:
+	var node: Node3D = ent.get("node")
+	if not is_instance_valid(node):
+		return
+	var hinge := node.get_node("Hinge")
+	if not hinge.has_meta("anim_player"):
+		return
+	var ap := hinge.get_meta("anim_player") as AnimationPlayer
+	if ap.assigned_animation != "death":
+		ap.play(clip, RIG_BLEND)
+
+static func _step_rig_locomotion(ap: AnimationPlayer, walking: bool) -> void:
+	var cur := ap.assigned_animation
+	if cur == "death" or (ap.is_playing() and RIG_CLIPS[cur]["then"] != ""):
+		return
+	var want := "walk" if walking else "idle"
+	if cur != want:
+		ap.play(want, RIG_BLEND)
 
 static func _spawn_toy_glb_raw(pack_dir: String, part_name: String, is_metal: bool, toy_mats: Array[StandardMaterial3D]) -> Node3D:
 	var path := AssetPaths.resolve("parts3d/%s/%s.glb" % [pack_dir, part_name])
@@ -1602,6 +1647,13 @@ static func step_actor_anim(hinge: Node3D, ent: Dictionary, real_dt: float, base
 		var cp := 1.0 - (ch_t / 0.55)
 		cheer_y = absf(sin(cp * PI * 2.0)) * 0.24
 		cheer_yaw = cp * TAU
+
+	if hinge.has_meta("anim_player"):
+		_step_rig_locomotion(hinge.get_meta("anim_player") as AnimationPlayer, walking)
+		var rig_root := hinge.get_meta("model_root") as Node3D
+		rig_root.rotation.y = float(hinge.get_meta("base_yaw", 0.52)) + skill_yaw + cheer_yaw
+		hinge.scale = Vector3.ONE
+		return skill_y + cheer_y
 
 	var w_bob := 0.0
 	if hinge.has_meta("is_volumetric"):
