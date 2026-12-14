@@ -9,7 +9,7 @@ var paper_dust := 25
 
 var unit_bonds: Dictionary = {}
 var stage_stars: Dictionary = {}
-var settings: Dictionary = {"muted": false, "bgm_vol": 0.85, "sfx_vol": 0.85, "reduce_motion": false, "speed_mult": 1.0}
+var settings: Dictionary = {"muted": false, "bgm_vol": 0.85, "sfx_vol": 0.85, "reduce_motion": false, "speed_mult": 1.0, "tilt_shift": true, "high_postfx": true, "fullscreen": false, "vsync": true}
 var _save_dirty := false
 var _save_debounce_t := 0.0
 

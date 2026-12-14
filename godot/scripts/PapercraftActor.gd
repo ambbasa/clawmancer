@@ -634,6 +634,9 @@ const RIGGED_SOCKET_CFG: Dictionary = {
 		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.50},
 		"offhand": {"bone": "hand.L", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 28.0, 0.0), "scale": 0.38},
 	},
+	"boss_shred_roller": {
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.54},
+	},
 }
 
 static func _pick_socket_bone(skel: Skeleton3D, preferred: String, fallbacks: Array[String]) -> String:

@@ -658,6 +658,14 @@ func spawn_paper_confetti(pos: Vector3, count: int, palette: Array[Color], sprea
 func spawn_scorch_decal(pos_xz: Vector2, scale_r: float = 1.15, col: Color = Color(0.18, 0.12, 0.09, 0.48)) -> void:
 	vfx_pool.spawn_scorch_decal(pos_xz, scale_r, col)
 
+func spawn_slash_arc(pos: Vector3, yaw: float, col: Color, scale_mult: float = 1.0, is_crit: bool = false) -> void:
+	if vfx_pool != null:
+		vfx_pool.spawn_slash_arc(pos, yaw, col, scale_mult, is_crit)
+
+func spawn_star_sparks(pos: Vector3, count: int, col_a: Color, col_b: Color, radius: float = 0.55) -> void:
+	if vfx_pool != null:
+		vfx_pool.spawn_star_sparks(pos, count, col_a, col_b, radius)
+
 func spawn_unbox_burst_at(pos_xz: Vector2) -> void:
 	var pos := Vector3(pos_xz.x, 0.36, pos_xz.y)
 	spawn_particle_burst(pos, 12, Color("#ffd93d"), Color("#f6efe2"), 1.2, 2.5, 2.2, 3.6, 0.55)
@@ -1354,12 +1362,26 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 	var txt := "%d!" % final_dmg if is_crit else "%d" % final_dmg
 	spawn_damage_popup(pos, txt, col, is_crit or is_skill)
 	spawn_particle_burst(pos, 7 if (is_crit or is_skill) else 4, col, Color("#fff5d6"), 1.0, 2.3, 1.2, 2.5, 0.34)
+	var atk_yaw := 0.0
+	if not attacker.is_empty():
+		atk_yaw = atan2(float(target["z"]) - float(attacker.get("z", target["z"])), float(target["x"]) - float(attacker.get("x", float(target["x"]) - 1.0)))
 	if is_crit:
 		spawn_paper_vfx("vfx_impact", pos + Vector3(0.0, 0.16, 0.08), 1.15, 0.45, 1.30, 0.30, 2.2, 0.25)
+		spawn_slash_arc(pos, atk_yaw, Color("#ffe873"), 1.25, true)
+		spawn_star_sparks(pos, 3 if reduce_flash else 6, Color("#fff4b8"), Color("#ff9f43"), 0.65)
+		if not reduce_flash:
+			spawn_paper_confetti(pos, 5, [Color("#ffd93d"), Color("#fff5d6"), Color("#ff6b6b")], 1.8, 1.8, 3.2, 0.95)
+			trigger_hitstop(0.042)
 	elif is_skill:
 		spawn_paper_vfx("vfx_impact", pos + Vector3(0.0, 0.12, 0.08), 0.92, 0.42, 1.12, 0.26, 1.5, 0.18, Color.WHITE, true)
+		spawn_slash_arc(pos, atk_yaw, Color("#ff9f43"), 1.05, false)
+		spawn_star_sparks(pos, 2 if reduce_flash else 4, Color("#ffe66d"), Color("#4cc9f0"), 0.52)
+		if not reduce_flash:
+			trigger_hitstop(0.028)
 	else:
 		spawn_paper_vfx("vfx_impact", pos + Vector3(0.0, 0.08, 0.06), 0.65, 0.40, 0.95, 0.20, 0.8, 0.12, Color.WHITE, false)
+		if not reduce_flash and not attacker.is_empty() and float(attacker.get("range", 1.2)) <= 1.85:
+			spawn_slash_arc(pos, atk_yaw, Color("#fff5e6"), 0.82, false)
 	if is_crit:
 		feedback_requested.emit("medium", pos, "crit")
 		if not attacker.is_empty() and _has_imprint(attacker, "chain_bolt") and not all_targets.is_empty():
@@ -1387,7 +1409,12 @@ func _apply_damage_to_enemy(target: Dictionary, dmg: int, is_crit: bool = false,
 			spawn_damage_popup(pos + Vector3(0, 0.25, 0), "+2G", Color("#ffd93d"), false)
 
 func trigger_hitstop(duration: float = 0.038) -> void:
-	_hitstop_timer = maxf(_hitstop_timer, duration)
+	if reduce_flash:
+		return
+	# Per game-feel rule: avoid stacking/locking on rapid multi-hits; only accept if idle or a clearly heavier tier
+	if _hitstop_timer > 0.0 and duration <= _hitstop_timer + 0.015:
+		return
+	_hitstop_timer = clampf(duration, 0.0, 0.12)
 
 func step_battle(delta: float, syn: Dictionary, speed_mult: float) -> void:
 	if not wave_active:
@@ -1845,6 +1872,7 @@ func _step_enemies(dt: float, alive: Array[Dictionary], targets: Array[Dictionar
 			spawn_paper_confetti(dpos, 10, [ecol, Color("#f6efe2"), Color("#ffd93d")], 2.2, 2.0, 3.8, 1.35)
 			spawn_scorch_decal(Vector2(dpos.x, dpos.z), 0.95, Color(0.18, 0.13, 0.11, 0.38))
 			spawn_ring_fx(Vector3(dpos.x, 0.30, dpos.z), Color(1.0, 0.86, 0.32, 0.8), 0.3, 1.4, 0.28, 0.1)
+			spawn_star_sparks(dpos, 3 if reduce_flash else 5, Color("#ffd93d"), ecol, 0.60)
 			feedback_requested.emit("small", dpos, "enemy_die")
 			if is_instance_valid(e.get("node")):
 				if PapercraftActor.has_rig(e):

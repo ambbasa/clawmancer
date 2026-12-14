@@ -37,6 +37,7 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 			var ts_mat := ShaderMaterial.new()
 			ts_mat.shader = ts_shader
 			main.vp_view.material = ts_mat
+			main.vp_view.set_meta("tilt_shift_mat", ts_mat)
 	bg_layer.add_child(main.vp_view)
 
 	var env := WorldEnvironment.new()
@@ -187,3 +188,28 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 		ca.dof_blur_amount = 0.05
 		main.camera.attributes = ca
 	main.sub_vp.add_child(main.camera)
+
+static func apply_graphics_settings(main: Variant, settings: Dictionary) -> void:
+	var high := is_high_quality()
+	if high:
+		var want_ts := bool(settings.get("tilt_shift", true))
+		var want_post := bool(settings.get("high_postfx", true))
+		if main.vp_view != null and main.vp_view.has_meta("tilt_shift_mat"):
+			main.vp_view.material = (main.vp_view.get_meta("tilt_shift_mat") as ShaderMaterial) if want_ts else null
+		if main.camera != null and main.camera.attributes is CameraAttributesPractical:
+			var ca := main.camera.attributes as CameraAttributesPractical
+			ca.dof_blur_far_enabled = want_ts
+			ca.dof_blur_near_enabled = want_ts
+		if main._env != null:
+			var e: Environment = main._env
+			e.ssao_enabled = want_post
+			e.ssil_enabled = want_post
+			e.glow_enabled = want_post
+			e.fog_enabled = want_post
+	if not OS.has_feature("web") and DisplayServer.get_name() != "headless":
+		var want_fs := bool(settings.get("fullscreen", false))
+		var target_mode := DisplayServer.WINDOW_MODE_FULLSCREEN if want_fs else DisplayServer.WINDOW_MODE_WINDOWED
+		if DisplayServer.window_get_mode() != target_mode:
+			DisplayServer.window_set_mode(target_mode)
+		var want_vsync := bool(settings.get("vsync", true))
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if want_vsync else DisplayServer.VSYNC_DISABLED)

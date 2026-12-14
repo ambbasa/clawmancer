@@ -214,6 +214,7 @@ func _setup_nodes() -> void:
 	hud.title_continue_pressed.connect(_on_title_continue)
 	hud.pause_resume_pressed.connect(_on_pause_resume)
 	hud.settings_changed.connect(_on_settings_changed)
+	hud.graphics_changed.connect(_on_graphics_changed)
 	add_child(hud)
 
 func _sync_sub_vp_size() -> void:
@@ -390,6 +391,7 @@ func _apply_saved_settings() -> void:
 	audio.set_muted(m)
 	hud.btn_speed.text = "%dx 배속" % int(speed_mult)
 	_apply_feel_mode(rm, false)
+	WorldSetup.apply_graphics_settings(self, s)
 
 func _apply_feel_mode(enabled: bool, show_toast: bool = true) -> void:
 	reduce_motion = enabled
@@ -436,6 +438,13 @@ func _on_settings_changed(m: bool, bv: float, sv: float, rm: bool) -> void:
 		meta.save_state()
 	if rm != reduce_motion:
 		_apply_feel_mode(rm, false)
+
+func _on_graphics_changed(gfx: Dictionary) -> void:
+	if meta != null:
+		for k in gfx.keys():
+			meta.settings[k] = gfx[k]
+		meta.save_state()
+	WorldSetup.apply_graphics_settings(self, meta.settings if meta != null else gfx)
 
 func _build_bin_specs() -> Array[Dictionary]:
 	var specs: Array[Dictionary] = []

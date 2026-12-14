@@ -6,6 +6,7 @@ signal continue_run_pressed()
 signal resume_pressed()
 signal open_hub_pressed()
 signal settings_changed(muted: bool, bgm_vol: float, sfx_vol: float, reduce_motion: bool)
+signal graphics_changed(gfx: Dictionary)
 
 var _mode := "title"
 var _title_lbl: Label
@@ -18,6 +19,10 @@ var _btn_hub: Button
 var _settings_box: VBoxContainer
 var _chk_mute: CheckBox
 var _chk_reduce: CheckBox
+var _chk_fullscreen: CheckBox
+var _chk_vsync: CheckBox
+var _chk_tilt_shift: CheckBox
+var _chk_high_postfx: CheckBox
 var _bgm_slider: HSlider
 var _sfx_slider: HSlider
 var _bgm_val_lbl: Label
@@ -158,6 +163,38 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 	tog_row.add_child(_chk_reduce)
 	_settings_box.add_child(tog_row)
 
+	if not OS.has_feature("web"):
+		var gfx_row := HBoxContainer.new()
+		gfx_row.add_theme_constant_override("separation", 10)
+		_chk_fullscreen = CheckBox.new()
+		_chk_fullscreen.text = "전체화면"
+		_chk_fullscreen.add_theme_color_override("font_color", HUD.COL_INK)
+		_style_paper_checkbox(_chk_fullscreen)
+		_chk_fullscreen.toggled.connect(func(_b): _emit_graphics())
+		gfx_row.add_child(_chk_fullscreen)
+
+		_chk_vsync = CheckBox.new()
+		_chk_vsync.text = "VSync"
+		_chk_vsync.add_theme_color_override("font_color", HUD.COL_INK)
+		_style_paper_checkbox(_chk_vsync)
+		_chk_vsync.toggled.connect(func(_b): _emit_graphics())
+		gfx_row.add_child(_chk_vsync)
+
+		_chk_tilt_shift = CheckBox.new()
+		_chk_tilt_shift.text = "틸트시프트·DOF"
+		_chk_tilt_shift.add_theme_color_override("font_color", HUD.COL_INK)
+		_style_paper_checkbox(_chk_tilt_shift)
+		_chk_tilt_shift.toggled.connect(func(_b): _emit_graphics())
+		gfx_row.add_child(_chk_tilt_shift)
+
+		_chk_high_postfx = CheckBox.new()
+		_chk_high_postfx.text = "고급 후처리"
+		_chk_high_postfx.add_theme_color_override("font_color", HUD.COL_INK)
+		_style_paper_checkbox(_chk_high_postfx)
+		_chk_high_postfx.toggled.connect(func(_b): _emit_graphics())
+		gfx_row.add_child(_chk_high_postfx)
+		_settings_box.add_child(gfx_row)
+
 	var btn_box := VBoxContainer.new()
 	btn_box.add_theme_constant_override("separation", 8)
 	vbox.add_child(btn_box)
@@ -201,6 +238,11 @@ func _sync_sliders(settings: Dictionary) -> void:
 	_sfx_slider.value = float(settings.get("sfx_vol", 0.85))
 	_bgm_val_lbl.text = "%d%%" % int(round(_bgm_slider.value * 100.0))
 	_sfx_val_lbl.text = "%d%%" % int(round(_sfx_slider.value * 100.0))
+	if _chk_fullscreen != null:
+		_chk_fullscreen.button_pressed = bool(settings.get("fullscreen", false))
+		_chk_vsync.button_pressed = bool(settings.get("vsync", true))
+		_chk_tilt_shift.button_pressed = bool(settings.get("tilt_shift", true))
+		_chk_high_postfx.button_pressed = bool(settings.get("high_postfx", true))
 	_suppress_emit = false
 
 func _emit_settings() -> void:
@@ -209,6 +251,16 @@ func _emit_settings() -> void:
 	if _suppress_emit:
 		return
 	settings_changed.emit(_chk_mute.button_pressed, _bgm_slider.value, _sfx_slider.value, _chk_reduce.button_pressed)
+
+func _emit_graphics() -> void:
+	if _suppress_emit or _chk_fullscreen == null:
+		return
+	graphics_changed.emit({
+		"fullscreen": _chk_fullscreen.button_pressed,
+		"vsync": _chk_vsync.button_pressed,
+		"tilt_shift": _chk_tilt_shift.button_pressed,
+		"high_postfx": _chk_high_postfx.button_pressed,
+	})
 
 func show_title(has_save: bool, saved_wave: int, meta: MetaState) -> void:
 	_mode = "title"

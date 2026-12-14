@@ -38,6 +38,7 @@ signal title_new_run_pressed()
 signal title_continue_pressed()
 signal pause_resume_pressed()
 signal settings_changed(muted: bool, bgm_vol: float, sfx_vol: float, reduce_motion: bool)
+signal graphics_changed(gfx: Dictionary)
 signal cam_zone_selected(zone: String)
 signal guide_dismissed()
 signal early_call_pressed()
@@ -1166,6 +1167,7 @@ func _build_ui() -> void:
 	menu_overlay.resume_pressed.connect(func(): pause_resume_pressed.emit())
 	menu_overlay.open_hub_pressed.connect(func(): hub_opened.emit())
 	menu_overlay.settings_changed.connect(func(m, bv, sv, rm): settings_changed.emit(m, bv, sv, rm))
+	menu_overlay.graphics_changed.connect(func(gfx): graphics_changed.emit(gfx))
 	add_child(menu_overlay)
 
 func show_evolution(unit_name: String, target_star: int, choices: Array[Dictionary]) -> void:

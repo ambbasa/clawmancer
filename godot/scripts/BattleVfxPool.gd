@@ -7,12 +7,16 @@ const RING_POOL_SIZE := 28
 const VFX_POOL_SIZE := 48
 const SCORCH_POOL_SIZE := 24
 const CONFETTI_POOL_SIZE := 72
+const SLASH_POOL_SIZE := 16
+const STAR_POOL_SIZE := 28
 
 var _pixel_font: Font
 var _shared_particle_mesh: BoxMesh
 var shared_ring_mesh: CylinderMesh
 var _shared_pillar_mesh: CylinderMesh
 var _shared_confetti_mesh: QuadMesh
+var _shared_slash_mesh: ArrayMesh
+var _shared_star_mesh: ArrayMesh
 
 var _dmg_pool: Array[Dictionary] = []
 var _particle_pool: Array[Dictionary] = []
@@ -21,6 +25,8 @@ var _vfx_pool: Array[Dictionary] = []
 var _scorch_pool: Array[Dictionary] = []
 var _confetti_pool: Array[Dictionary] = []
 var _pillars: Array[Dictionary] = []
+var _slash_pool: Array[Dictionary] = []
+var _star_pool: Array[Dictionary] = []
 
 func _ready() -> void:
 	_pixel_font = load("res://fonts/Galmuri11.ttf") as Font
@@ -140,6 +146,80 @@ func _init_pools() -> void:
 		add_child(sc_mi)
 		_scorch_pool.append({"node": sc_mi, "mat": sc_mat, "active": false, "life": 0.0, "max_life": 4.2, "color": Color(0.16, 0.11, 0.09, 0.50)})
 
+	# 3D Crescent Slash Arc mesh (curved tapered ribbon in XZ plane)
+	var st_sl := SurfaceTool.new()
+	st_sl.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 10
+	var arc_span := deg_to_rad(135.0)
+	for si in range(segs):
+		var u0 := float(si) / float(segs)
+		var u1 := float(si + 1) / float(segs)
+		var a0 := lerpf(-arc_span * 0.5, arc_span * 0.5, u0)
+		var a1 := lerpf(-arc_span * 0.5, arc_span * 0.5, u1)
+		var w0 := sin(u0 * PI) * 0.24
+		var w1 := sin(u1 * PI) * 0.24
+		var r_out := 0.72
+		var r0_in := r_out - w0
+		var r1_in := r_out - w1
+		var p0_o := Vector3(cos(a0) * r_out, 0.0, sin(a0) * r_out)
+		var p0_i := Vector3(cos(a0) * r0_in, 0.0, sin(a0) * r0_in)
+		var p1_o := Vector3(cos(a1) * r_out, 0.0, sin(a1) * r_out)
+		var p1_i := Vector3(cos(a1) * r1_in, 0.0, sin(a1) * r1_in)
+		st_sl.add_vertex(p0_o); st_sl.add_vertex(p1_o); st_sl.add_vertex(p1_i)
+		st_sl.add_vertex(p0_o); st_sl.add_vertex(p1_i); st_sl.add_vertex(p0_i)
+	_shared_slash_mesh = st_sl.commit()
+
+	for _i: int in range(SLASH_POOL_SIZE):
+		var sl_mi := MeshInstance3D.new()
+		sl_mi.mesh = _shared_slash_mesh
+		var sl_mat := StandardMaterial3D.new()
+		sl_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sl_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		sl_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		sl_mi.material_override = sl_mat
+		sl_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sl_mi.visible = false
+		add_child(sl_mi)
+		_slash_pool.append({
+			"node": sl_mi, "mat": sl_mat, "active": false, "life": 0.0, "max_life": 0.18,
+			"base_yaw": 0.0, "sweep": 1.1, "base_scale": 1.0, "color": Color.WHITE
+		})
+
+	# 4-Point Starburst Spark mesh (crossed diamond blades)
+	var st_st := SurfaceTool.new()
+	st_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var arm_l := 0.22
+	var arm_w := 0.042
+	var star_axes := [
+		[Vector3(arm_l, 0, 0), Vector3(0, arm_w, 0)],
+		[Vector3(0, arm_l, 0), Vector3(arm_w, 0, 0)],
+		[Vector3(0, 0, arm_l), Vector3(0, arm_w, 0)],
+	]
+	for ax in star_axes:
+		var a_tip: Vector3 = ax[0]
+		var a_side: Vector3 = ax[1]
+		st_st.add_vertex(a_tip); st_st.add_vertex(a_side); st_st.add_vertex(-a_side)
+		st_st.add_vertex(-a_tip); st_st.add_vertex(-a_side); st_st.add_vertex(a_side)
+	_shared_star_mesh = st_st.commit()
+
+	for _i: int in range(STAR_POOL_SIZE):
+		var st_mi := MeshInstance3D.new()
+		st_mi.mesh = _shared_star_mesh
+		var st_mat := StandardMaterial3D.new()
+		st_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		st_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		st_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		st_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		st_mi.material_override = st_mat
+		st_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		st_mi.visible = false
+		add_child(st_mi)
+		_star_pool.append({
+			"node": st_mi, "mat": st_mat, "active": false, "life": 0.0, "max_life": 0.26,
+			"vel": Vector3.ZERO, "spin": Vector3.ZERO, "base_scale": 1.0, "color": Color("#ffe873")
+		})
+
 func reset() -> void:
 	for d in _dmg_pool:
 		d["active"] = false
@@ -164,6 +244,12 @@ func reset() -> void:
 		if is_instance_valid(pil.get("node")):
 			(pil["node"] as Node3D).queue_free()
 	_pillars.clear()
+	for sl in _slash_pool:
+		sl["active"] = false
+		(sl["node"] as MeshInstance3D).visible = false
+	for st in _star_pool:
+		st["active"] = false
+		(st["node"] as MeshInstance3D).visible = false
 
 func spawn_damage_popup(pos: Vector3, text: String, col: Color, is_big: bool = false) -> void:
 	if _dmg_pool.is_empty():
@@ -326,6 +412,54 @@ func spawn_scorch_decal(pos_xz: Vector2, scale_r: float = 1.15, col: Color = Col
 	slot["max_life"] = 4.2
 	slot["color"] = col
 
+func spawn_slash_arc(pos: Vector3, yaw: float, col: Color, scale_mult: float = 1.0, is_crit: bool = false) -> void:
+	for sl in _slash_pool:
+		if bool(sl["active"]):
+			continue
+		var mi: MeshInstance3D = sl["node"]
+		var mat: StandardMaterial3D = sl["mat"]
+		mat.albedo_color = col
+		mi.position = pos + Vector3(0.0, 0.14, 0.0)
+		mi.rotation = Vector3(randf_range(-0.24, 0.24), yaw - 0.55, randf_range(-0.35, 0.35))
+		var sc := scale_mult * (1.35 if is_crit else 0.92)
+		mi.scale = Vector3.ONE * (sc * 0.55)
+		mi.visible = true
+		sl["active"] = true
+		sl["max_life"] = 0.20 if is_crit else 0.14
+		sl["life"] = sl["max_life"]
+		sl["base_yaw"] = yaw
+		sl["sweep"] = 1.35 if is_crit else 1.05
+		sl["base_scale"] = sc
+		sl["color"] = col
+		return
+
+func spawn_star_sparks(pos: Vector3, count: int, col_a: Color, col_b: Color, radius: float = 0.55) -> void:
+	var spawned := 0
+	for st in _star_pool:
+		if bool(st["active"]):
+			continue
+		var mi: MeshInstance3D = st["node"]
+		var mat: StandardMaterial3D = st["mat"]
+		var c := col_a if (spawned % 2 == 0) else col_b
+		mat.albedo_color = c
+		var ang := (float(spawned) / maxf(1.0, float(count))) * TAU + randf_range(-0.3, 0.3)
+		var off := Vector3(cos(ang) * randf_range(0.06, radius * 0.45), randf_range(0.05, 0.38), sin(ang) * randf_range(0.06, radius * 0.45))
+		mi.position = pos + off
+		mi.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+		var sc := randf_range(0.85, 1.45)
+		mi.scale = Vector3.ONE * 0.05
+		mi.visible = true
+		st["active"] = true
+		st["max_life"] = randf_range(0.20, 0.32)
+		st["life"] = st["max_life"]
+		st["vel"] = Vector3(cos(ang) * randf_range(1.1, 2.4), randf_range(0.9, 2.2), sin(ang) * randf_range(1.1, 2.4))
+		st["spin"] = Vector3(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0), randf_range(-10.0, 10.0))
+		st["base_scale"] = sc
+		st["color"] = c
+		spawned += 1
+		if spawned >= count:
+			break
+
 func spawn_pillar(cx: float, cz: float) -> void:
 	var pil := MeshInstance3D.new()
 	pil.mesh = _shared_pillar_mesh
@@ -478,3 +612,45 @@ func step(real_dt: float) -> void:
 		var ccol: Color = cf["color"]
 		ccol.a = clampf(rem / 0.38, 0.0, 1.0)
 		cmat.albedo_color = ccol
+
+	for sl in _slash_pool:
+		if not bool(sl["active"]):
+			continue
+		sl["life"] = float(sl["life"]) - real_dt
+		var mi: MeshInstance3D = sl["node"]
+		if float(sl["life"]) <= 0.0:
+			sl["active"] = false
+			mi.visible = false
+			continue
+		var t := 1.0 - clampf(float(sl["life"]) / maxf(0.01, float(sl["max_life"])), 0.0, 1.0)
+		var ease_out := 1.0 - pow(1.0 - t, 3.0)
+		mi.rotation.y = float(sl["base_yaw"]) + lerpf(-0.65, float(sl["sweep"]), ease_out)
+		var bsc := float(sl["base_scale"])
+		mi.scale = Vector3.ONE * lerpf(bsc * 0.55, bsc * 1.18, ease_out)
+		var smat: StandardMaterial3D = sl["mat"]
+		var scol: Color = sl["color"]
+		scol.a = clampf((1.0 - t) * 1.45, 0.0, 1.0)
+		smat.albedo_color = scol
+
+	for st in _star_pool:
+		if not bool(st["active"]):
+			continue
+		st["life"] = float(st["life"]) - real_dt
+		var mi: MeshInstance3D = st["node"]
+		if float(st["life"]) <= 0.0:
+			st["active"] = false
+			mi.visible = false
+			continue
+		var t := 1.0 - clampf(float(st["life"]) / maxf(0.01, float(st["max_life"])), 0.0, 1.0)
+		var vel: Vector3 = st["vel"]
+		vel *= exp(-4.8 * real_dt)
+		st["vel"] = vel
+		mi.position += vel * real_dt
+		mi.rotation += (st["spin"] as Vector3) * real_dt
+		# Back-ease overshoot pop then shrink cleanly
+		var pop := sin(minf(t * 2.4, 1.0) * PI * 0.65) * 1.25 if t < 0.35 else lerpf(1.12, 0.0, (t - 0.35) / 0.65)
+		mi.scale = Vector3.ONE * maxf(0.01, float(st["base_scale"]) * pop)
+		var stmat: StandardMaterial3D = st["mat"]
+		var stcol: Color = st["color"]
+		stcol.a = clampf((1.0 - t) * 1.6, 0.0, 1.0)
+		stmat.albedo_color = stcol
