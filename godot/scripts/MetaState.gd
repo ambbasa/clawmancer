@@ -2,6 +2,7 @@ class_name MetaState
 extends RefCounted
 
 const SAVE_PATH := "user://clawmancer_meta.json"
+const SAVE_VERSION := 1
 
 var player_lv := 1
 var player_xp := 0
@@ -92,34 +93,71 @@ func tick_save(delta: float) -> void:
 	if _save_debounce_t <= 0.0:
 		flush_save()
 
+func _save_atomic(path: String, data: Dictionary) -> Error:
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	if not f.store_string(JSON.stringify(data)):
+		f.close()
+		return ERR_FILE_CANT_WRITE
+	f.close()
+	var abs_path := ProjectSettings.globalize_path(path)
+	var abs_tmp := ProjectSettings.globalize_path(tmp)
+	var abs_bak := ProjectSettings.globalize_path(path + ".bak")
+	if FileAccess.file_exists(path):
+		DirAccess.rename_absolute(abs_path, abs_bak)
+	var err := DirAccess.rename_absolute(abs_tmp, abs_path)
+	if err != OK:
+		# Fallback for restricted virtual filesystems (e.g. Web IndexedDB)
+		var fb := FileAccess.open(path, FileAccess.WRITE)
+		if fb == null:
+			return err
+		fb.store_string(JSON.stringify(data))
+		fb.close()
+		return OK
+	return OK
+
+func _load_verified_dict(path: String) -> Dictionary:
+	for p: String in [path, path + ".bak"]:
+		if not FileAccess.file_exists(p):
+			continue
+		var txt := FileAccess.get_file_as_string(p)
+		var j := JSON.new()
+		if j.parse(txt) != OK:
+			continue
+		var parsed: Variant = j.data
+		if typeof(parsed) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = parsed
+		var ver := int(d.get("version", 1))
+		if ver > SAVE_VERSION:
+			push_warning("MetaState: skipping save from newer version %d (> %d)" % [ver, SAVE_VERSION])
+			continue
+		d["version"] = ver
+		return d
+	return {}
+
 func flush_save() -> void:
 	if not _save_dirty:
 		return
 	_save_dirty = false
 	_save_debounce_t = 0.0
 	var data := {
+		"version": SAVE_VERSION,
 		"player_lv": player_lv, "player_xp": player_xp,
 		"paper_dust": paper_dust,
 		"unit_bonds": unit_bonds, "stage_stars": stage_stars,
 		"settings": settings,
 	}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(data))
-		f.close()
+	var err := _save_atomic(SAVE_PATH, data)
+	if err != OK:
+		push_warning("MetaState: atomic save failed with code %d" % err)
 
 func load_state() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	var d := _load_verified_dict(SAVE_PATH)
+	if d.is_empty():
 		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if f == null:
-		return
-	var txt := f.get_as_text()
-	f.close()
-	var parsed: Variant = JSON.parse_string(txt)
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return
-	var d: Dictionary = parsed
 	player_lv = int(d.get("player_lv", player_lv))
 	player_xp = int(d.get("player_xp", player_xp))
 	paper_dust = int(d.get("paper_dust", paper_dust))

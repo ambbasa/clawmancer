@@ -966,6 +966,7 @@ func reset_claw(keep_position: bool = false) -> void:
 		claw_hub.linear_velocity = Vector3.ZERO
 		claw_hub.angular_velocity = Vector3.ZERO
 		claw_hub.position = hub_p
+		claw_hub.reset_physics_interpolation()
 		claw_hub.rotation = Vector3.ZERO
 		for i in range(prongs.size()):
 			var yaw := (float(i) / 3.0) * TAU + 0.3
