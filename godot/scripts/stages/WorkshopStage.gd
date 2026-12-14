@@ -32,6 +32,7 @@ func _build_workbench_and_shelves() -> void:
 	var book_mesh := BoxMesh.new()
 	book_mesh.size = Vector3(0.18, 0.85, 0.52)
 	var book_mat := StandardMaterial3D.new()
+	book_mat.vertex_color_use_as_albedo = true
 	book_mat.roughness = 0.65
 	book_mesh.material = book_mat
 

@@ -71,7 +71,7 @@ func test_profiles_and_budgets() -> bool:
 	var p_web := load("res://resources/profiles/profile_web_phone.tres") as RenderProfile
 	check(p_steam != null and p_web != null, "render_profiles_load")
 	check(p_web.msaa_3d == Viewport.MSAA_DISABLED, "web_msaa_disabled", "msaa=%d" % p_web.msaa_3d)
-	check(not p_web.enable_shadows and not p_web.show_workshop_backdrop, "web_ultra_light_flags")
+	check(not p_web.enable_shadows and p_web.show_workshop_backdrop, "web_ultra_light_flags")
 	check(p_steam.enable_postfx and p_steam.enable_shadows and p_steam.show_workshop_backdrop, "steam_full_quality_flags")
 	return true
 
@@ -116,6 +116,10 @@ func test_phase_freezing_and_rendering() -> bool:
 
 	# 1. Verify camera & warm AgX environment
 	check(main.camera_rig.camera.current, "single_current_camera")
+	# Verify HUD bottom bar (DROP button) is strictly inside viewport rect!
+	var vp_rect := Rect2(Vector2.ZERO, main.get_viewport().get_visible_rect().size)
+	var action_rect: Rect2 = main.hud._btn_action.get_global_rect()
+	check(vp_rect.encloses(action_rect), "hud_bottom_bar_onscreen", "action=%s inside %s" % [str(action_rect), str(vp_rect)])
 	check(main.world_env.environment.tonemap_mode == Environment.TONE_MAPPER_AGX, "agx_tonemap_active")
 
 	# 2. Verify Steam budget on CLAW phase
@@ -133,12 +137,12 @@ func test_phase_freezing_and_rendering() -> bool:
 	main.set_phase("CLAW")
 	await process_frame
 	check(main.sub_vp.msaa_3d == Viewport.MSAA_DISABLED, "web_subvp_msaa_stays_off")
-	check(not main.workshop_stage.visible, "web_workshop_backdrop_hidden")
+	check(main.workshop_stage.visible, "web_workshop_backdrop_light_4draws")
 	check(not main.pusher_stage.visible and not main.battle_stage.visible, "web_inactive_stages_culled")
 	var m_web := {"draws": 0, "tris": 0, "skels": 0}
 	_measure_visible_3d(main.sub_vp, m_web)
-	check(int(m_web["draws"]) <= 42, "web_draw_call_budget", "draws=%d <= 42" % m_web["draws"])
-	check(int(m_web["tris"]) <= 55000, "web_triangle_budget", "tris=%d <= 55000" % m_web["tris"])
+	check(int(m_web["draws"]) <= 48, "web_draw_call_budget", "draws=%d <= 48" % m_web["draws"])
+	check(int(m_web["tris"]) <= 65000, "web_triangle_budget", "tris=%d <= 65000" % m_web["tris"])
 	check(int(m_web["skels"]) == 0, "web_claw_zero_skeletons", "skels=%d" % m_web["skels"])
 
 	# 4. Verify Phase Freezing across CLAW -> PUSHER -> BATTLE

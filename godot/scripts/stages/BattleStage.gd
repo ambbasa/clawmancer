@@ -56,6 +56,7 @@ func _build_board() -> void:
 	var tile_mesh := BoxMesh.new()
 	tile_mesh.size = Vector3(TILE_SIZE - 0.04, 0.05, TILE_SIZE - 0.04)
 	var tile_mat := StandardMaterial3D.new()
+	tile_mat.vertex_color_use_as_albedo = true
 	tile_mat.roughness = 0.62
 	tile_mesh.material = tile_mat
 

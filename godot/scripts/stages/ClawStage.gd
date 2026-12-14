@@ -25,7 +25,7 @@ var state_timer: float = 0.0
 
 var gantry_pos := Vector2(0.25, -0.1)
 var claw_y: float = TOP_Y
-var prong_open_angle: float = 0.58  # radians (0.58 = wide open, 0.08 = gripped)
+var prong_open_angle: float = 0.30  # radians (0.58 = wide open, 0.08 = gripped)
 var input_move := Vector2.ZERO
 var _captured_this_turn: bool = false
 
@@ -87,10 +87,9 @@ func _build_cabinet() -> void:
 	_add_static_box(wall_body, Vector3(0.0, 1.25, -BIN_HALF_Z - 0.06), Vector3(2.80, 2.5, 0.12), cream_mat)
 	_add_static_box(wall_body, Vector3(0.0, 1.25, BIN_HALF_Z + 0.06), Vector3(2.80, 2.5, 0.12), null)
 
-	# Pedestal base & canopy header (clean low-poly arcade silhouette)
-	_add_visual_box(self, Vector3(0.0, -0.52, 0.0), Vector3(2.82, 0.86, 2.36), red_mat, true)
-	_add_visual_box(self, Vector3(0.0, 2.62, 0.0), Vector3(2.84, 0.42, 2.38), red_mat, true)
-	_add_visual_box(self, Vector3(0.0, 2.38, 0.0), Vector3(2.78, 0.10, 2.32), cream_mat, false)
+	# Real 3D arcade cabinet pedestal & marquee canopy GLBs
+	_mount_stage_glb("res://assets/stage_modular/claw_pedestal_base.glb", Vector3.ZERO, Vector3.ONE)
+	_mount_stage_glb("res://assets/stage_modular/claw_canopy_marquee.glb", Vector3(0.0, 2.44, 0.0), Vector3.ONE)
 	# 4 corner pillars
 	for sx in [-1.34, 1.34]:
 		for sz in [-1.10, 1.10]:
@@ -197,7 +196,7 @@ func _rebuild_prongs(count: int) -> void:
 		var angle := (TAU / float(count)) * float(i)
 		var pivot := Node3D.new()
 		pivot.rotation.y = angle
-		pivot.position = Vector3(cos(angle) * 0.10, -0.05, sin(angle) * 0.10)
+		pivot.position = Vector3(cos(angle) * 0.09, -0.04, sin(angle) * 0.09)
 		_head_node.add_child(pivot)
 		_prong_pivots.append(pivot)
 
@@ -209,9 +208,10 @@ func _rebuild_prongs(count: int) -> void:
 		pivot.add_child(body)
 		_prong_bodies.append(body)
 
-		# Upper arm + lower inward hook (real collision + clean visual)
-		_add_prong_segment(body, Vector3(0.08, -0.14, 0.0), Vector3(0.045, 0.28, 0.055), -0.35, metal_mat)
-		_add_prong_segment(body, Vector3(0.06, -0.34, 0.0), Vector3(0.045, 0.22, 0.065), 0.42, metal_mat)
+		# Seamless 3-segment curved pincer arm anchored directly to hub
+		_add_prong_segment(body, Vector3(0.04, -0.08, 0.0), Vector3(0.036, 0.18, 0.044), -0.45, metal_mat)
+		_add_prong_segment(body, Vector3(0.11, -0.22, 0.0), Vector3(0.034, 0.18, 0.044), 0.18, metal_mat)
+		_add_prong_segment(body, Vector3(0.06, -0.35, 0.0), Vector3(0.032, 0.14, 0.048), 0.68, metal_mat)
 
 
 func _add_prong_segment(parent: Node3D, pos: Vector3, sz: Vector3, rot_z: float, mat: Material) -> void:
@@ -265,7 +265,7 @@ func _rebuild_capsule_shell_meshes() -> void:
 	bot_mesh.radial_segments = rad_seg
 	bot_mesh.rings = rings
 	var bot_mat := StandardMaterial3D.new()
-	bot_mat.vertex_color_use_as_albedo = false
+	bot_mat.vertex_color_use_as_albedo = true
 	bot_mat.roughness = 0.35
 	bot_mesh.material = bot_mat
 
@@ -489,11 +489,11 @@ func _step_claw_state(delta: float) -> void:
 			gantry_pos.x = clampf(gantry_pos.x + move.x * speed * delta, -BIN_HALF_X + 0.24, BIN_HALF_X - 0.24)
 			gantry_pos.y = clampf(gantry_pos.y + move.y * speed * delta, -BIN_HALF_Z + 0.24, BIN_HALF_Z - 0.24)
 			claw_y = lerpf(claw_y, TOP_Y, clampf(8.0 * delta, 0.0, 1.0))
-			prong_open_angle = lerpf(prong_open_angle, 0.58, clampf(7.0 * delta, 0.0, 1.0))
+			prong_open_angle = lerpf(prong_open_angle, 0.30, clampf(7.0 * delta, 0.0, 1.0))
 
 		ClawState.DESCEND:
 			claw_y = maxf(DROP_MIN_Y, claw_y - 1.75 * delta)
-			prong_open_angle = lerpf(prong_open_angle, 0.64, clampf(8.0 * delta, 0.0, 1.0))
+			prong_open_angle = lerpf(prong_open_angle, 0.38, clampf(8.0 * delta, 0.0, 1.0))
 			_apply_magnet_pull(delta)
 			if claw_y <= DROP_MIN_Y + 0.01 or state_timer > 1.25:
 				_apply_chaos_shockwave()
@@ -502,7 +502,7 @@ func _step_claw_state(delta: float) -> void:
 				AudioManager.play_sfx("clamp", 1.15)
 
 		ClawState.CLOSE:
-			prong_open_angle = lerpf(prong_open_angle, 0.08, clampf(6.5 * delta, 0.0, 1.0))
+			prong_open_angle = lerpf(prong_open_angle, -0.06, clampf(6.5 * delta, 0.0, 1.0))
 			_apply_magnet_pull(delta)
 			if state_timer >= 0.42:
 				_lock_best_capsule()
@@ -529,7 +529,7 @@ func _step_claw_state(delta: float) -> void:
 				_assist_grabbed_capsule(delta)
 
 		ClawState.RELEASE:
-			prong_open_angle = lerpf(prong_open_angle, 0.62, clampf(9.0 * delta, 0.0, 1.0))
+			prong_open_angle = lerpf(prong_open_angle, 0.34, clampf(9.0 * delta, 0.0, 1.0))
 			if state_timer >= 0.75:
 				state = ClawState.IDLE
 				state_timer = 0.0
@@ -706,3 +706,25 @@ func _add_visual_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material, c
 	mi.position = pos
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+
+
+func _mount_stage_glb(path: String, pos: Vector3, scl: Vector3) -> void:
+	if not ResourceLoader.exists(path):
+		return
+	var ps := load(path) as PackedScene
+	if ps == null:
+		return
+	var inst := ps.instantiate() as Node3D
+	if inst == null:
+		return
+	inst.position = pos
+	inst.scale = scl
+	_strip_glb_shadows(inst)
+	add_child(inst)
+
+
+func _strip_glb_shadows(node: Node) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in node.get_children():
+		_strip_glb_shadows(c)

@@ -110,6 +110,7 @@ func _build_multimeshes() -> void:
 	orb_mesh.radial_segments = 12
 	orb_mesh.rings = 6
 	var orb_mat := StandardMaterial3D.new()
+	orb_mat.vertex_color_use_as_albedo = true
 	orb_mat.roughness = 0.18
 	orb_mat.emission_enabled = true
 	orb_mat.emission = Color("#ffffff")

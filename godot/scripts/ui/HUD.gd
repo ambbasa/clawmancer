@@ -128,9 +128,12 @@ func _build_side_panel() -> void:
 func _build_bottom_bar() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	margin.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	margin.offset_top = -104
+	margin.offset_bottom = 0
 	margin.add_theme_constant_override("margin_left", 12)
 	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
+	margin.add_theme_constant_override("margin_bottom", 10)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(margin)
 
@@ -274,7 +277,10 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 func _on_action_pressed() -> void:
 	match _current_phase:
 		"CLAW":
-			drop_pressed.emit()
+			if RunState.grabs_left <= 0:
+				EventBus.phase_requested.emit("PREP")
+			else:
+				drop_pressed.emit()
 		"PUSHER":
 			coin_drop_pressed.emit()
 		"PREP":
@@ -288,6 +294,8 @@ func _refresh_labels() -> void:
 	_lbl_hp.text = "부스 HP %d/%d" % [RunState.booth_hp, RunState.max_booth_hp]
 	_lbl_wave.text = "WAVE %d/%d" % [RunState.wave, RunState.max_waves]
 	_lbl_grabs.text = "뽑기 %d회" % RunState.grabs_left
+	if _current_phase == "CLAW" and _btn_action != null:
+		_btn_action.text = "배치/전투 ▶" if RunState.grabs_left <= 0 else "DROP!" 
 
 	var syn := RunState.compute_active_synergies()
 	var orbs := RunState.pending_orbs
