@@ -425,13 +425,14 @@ func _build_cabinet() -> void:
 	var tape_mat := brass_card_mat
 
 	# Ceiling LED Strips & Overhead Shadow SpotLight (depth perception clue!)
+	var lm_bar := BoxMesh.new()
+	lm_bar.size = Vector3(BIN_W - 0.35, 0.04, 0.06)
 	for sz in [-1.0, 1.0]:
 		var led := MeshInstance3D.new()
-		var lm_bar := BoxMesh.new()
-		lm_bar.size = Vector3(BIN_W - 0.35, 0.04, 0.06)
 		led.mesh = lm_bar
 		led.material_override = led_mat
 		led.position = Vector3(0.0, BIN_H - 0.04, sz * (BIN_D * 0.5 - 0.22))
+		led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cabinet_visual.add_child(led)
 
 	var top_spot := SpotLight3D.new()
@@ -444,27 +445,29 @@ func _build_cabinet() -> void:
 	top_spot.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 	cabinet_visual.add_child(top_spot)
 
-	# Rail Tick Marks (0.4m intervals along front/back X and left/right Z)
+	# Rail Tick Marks (0.4m intervals along front/back X and left/right Z, shared meshes & no shadows)
+	var tick_x_mesh := BoxMesh.new()
+	tick_x_mesh.size = Vector3(0.025, 0.05, 0.04)
 	for ix in range(-3, 4):
 		var tx := float(ix) * 0.4
 		for sz in [-1.0, 1.0]:
 			var tick := MeshInstance3D.new()
-			var tm_box := BoxMesh.new()
-			tm_box.size = Vector3(0.025, 0.05, 0.04)
-			tick.mesh = tm_box
+			tick.mesh = tick_x_mesh
 			tick.material_override = tick_mat
 			tick.position = Vector3(tx, CEILING_Y + 0.06, sz * (BIN_D * 0.5 - 0.10))
+			tick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			cabinet_visual.add_child(tick)
 
+	var tick_z_mesh := BoxMesh.new()
+	tick_z_mesh.size = Vector3(0.04, 0.05, 0.025)
 	for iz in range(-3, 4):
 		var tz := float(iz) * 0.4
 		for sx in [-1.0, 1.0]:
 			var tick := MeshInstance3D.new()
-			var tm_box := BoxMesh.new()
-			tm_box.size = Vector3(0.04, 0.05, 0.025)
-			tick.mesh = tm_box
+			tick.mesh = tick_z_mesh
 			tick.material_override = tick_mat
 			tick.position = Vector3(sx * (BIN_W * 0.5 - 0.10), CEILING_Y + 0.06, tz)
+			tick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			cabinet_visual.add_child(tick)
 
 	# Chute Partition Walls (taller Layer 1 acrylic walls: top at y = 1.18)
@@ -476,6 +479,7 @@ func _build_cabinet() -> void:
 	thresh.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(0.28, 0.08, 0.74))
 	thresh.material_override = brass_card_mat
 	thresh.position = Vector3(BIN_W * 0.5 + 0.10, 0.02, 0.68)
+	thresh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cabinet_visual.add_child(thresh)
 
 	var edge1 := MeshInstance3D.new()
@@ -484,6 +488,7 @@ func _build_cabinet() -> void:
 	edge1.mesh = e1m
 	edge1.material_override = chute_edge_mat
 	edge1.position = Vector3(0.40, 1.19, 0.68)
+	edge1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cabinet_visual.add_child(edge1)
 
 	var edge2 := MeshInstance3D.new()
@@ -492,6 +497,7 @@ func _build_cabinet() -> void:
 	edge2.mesh = e2m
 	edge2.material_override = chute_edge_mat
 	edge2.position = Vector3(0.82, 1.19, 0.28)
+	edge2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cabinet_visual.add_child(edge2)
 
 	# Chute IR Sensor LED
@@ -502,6 +508,7 @@ func _build_cabinet() -> void:
 	chute_led.mesh = clm
 	chute_led.material_override = chute_led_mat
 	chute_led.position = Vector3(0.40, 1.21, 0.28)
+	chute_led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cabinet_visual.add_child(chute_led)
 
 	# Optical IR sensor beam spanning across the chute throat (amber idle -> bright emerald on prize drop!)
@@ -976,6 +983,7 @@ func reset_claw(keep_position: bool = false) -> void:
 			prongs[i].angular_velocity = Vector3.ZERO
 			prongs[i].position = hub_p + radial * 0.13 + Vector3(0, -0.06, 0)
 			prongs[i].rotation = Vector3(0, -yaw, deg_to_rad(24.0))
+			prongs[i].reset_physics_interpolation()
 
 func request_drop_or_brake() -> bool:
 	if claw_state == "idle":
@@ -1407,9 +1415,12 @@ func _spawn_capsule_figurine(rb: RigidBody3D, r: float, bot_col: Color, sp: Dict
 					if ap.has_animation("idle"):
 						ap.play("idle")
 						ap.seek(0.0, true)
+						ap.advance(0.0)
 						ap.pause()
 					else:
 						ap.stop()
+					ap.active = false
+					ap.process_mode = Node.PROCESS_MODE_DISABLED
 				stack.append_array(cur.get_children())
 			rb.add_child(fig_holder)
 			return
@@ -1736,6 +1747,7 @@ func _contain_prize_boxes() -> void:
 			clamped = true
 		if clamped:
 			b.position = p
+			b.reset_physics_interpolation()
 
 func _physics_process(delta: float) -> void:
 	if _chute_cover_timer > 0.0:

@@ -193,6 +193,7 @@ func _build_cutting_mat_arena() -> void:
 	check_mat.metallic = 0.0
 	check_mat.clearcoat_enabled = false
 	mat_mesh.material_override = check_mat
+	mat_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mat_mesh.position.y = 0.048
 	sb.add_child(mat_mesh)
 	add_child(sb)
@@ -239,6 +240,7 @@ func _build_cutting_mat_arena() -> void:
 	mp_mat.roughness = 0.95
 	mp_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	merge_preview.material_override = mp_mat
+	merge_preview.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	merge_preview.position.y = 0.295
 	merge_preview.visible = false
 	add_child(merge_preview)
@@ -507,21 +509,24 @@ func _setup_wave_terrain(wave_num: int) -> void:
 			for ly in range(rows):
 				var n_bricks := 3 if (ly % 2 == 0) else 2
 				var total_span := float(n_bricks) * brick_len + float(n_bricks - 1) * 0.016
+				var lego_mats: Array[StandardMaterial3D] = []
+				for lc: Color in lego_cols:
+					var lmat := StandardMaterial3D.new()
+					lmat.albedo_color = lc
+					lmat.roughness = 0.12
+					lmat.metallic = 0.02
+					lmat.clearcoat_enabled = true
+					lmat.clearcoat = 1.0
+					lmat.clearcoat_roughness = 0.06
+					lego_mats.append(lmat)
+				var shared_brick_mesh := BoxMesh.new()
+				shared_brick_mesh.size = Vector3(brick_w, brick_h - 0.008, brick_len)
 				for bi in range(n_bricks):
-					var col: Color = lego_cols[(ly * 2 + bi) % lego_cols.size()]
-					var lm := StandardMaterial3D.new()
-					lm.albedo_color = col
-					lm.roughness = 0.12
-					lm.metallic = 0.02
-					lm.clearcoat_enabled = true
-					lm.clearcoat = 1.0
-					lm.clearcoat_roughness = 0.06
+					var lm: StandardMaterial3D = lego_mats[(ly * 2 + bi) % lego_mats.size()]
 					var cz := -total_span * 0.5 + brick_len * 0.5 + float(bi) * (brick_len + 0.016)
 					var by := brick_h * 0.5 + float(ly) * brick_h
 					var b_mi := MeshInstance3D.new()
-					var b_bm := BoxMesh.new()
-					b_bm.size = Vector3(brick_w, brick_h - 0.008, brick_len)
-					b_mi.mesh = b_bm
+					b_mi.mesh = shared_brick_mesh
 					b_mi.material_override = lm
 					b_mi.position = Vector3(0.0, by, cz)
 					b_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -532,7 +537,7 @@ func _setup_wave_terrain(wave_num: int) -> void:
 							st_mi.mesh = stud_m
 							st_mi.material_override = lm
 							st_mi.position = Vector3(sx_s, by + brick_h * 0.5 + 0.012, cz + sz_s)
-							st_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+							st_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 							root.add_child(st_mi)
 		terrain_root.add_child(root)
 		terrain_features.append(feat)

@@ -169,6 +169,7 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 	studio_mat.clearcoat = 0.18
 	studio_mat.clearcoat_roughness = 0.35
 	table.material_override = studio_mat
+	table.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	table.position = Vector3(3.8, -0.42, 0.0)
 	main.sub_vp.add_child(table)
 

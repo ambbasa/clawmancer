@@ -181,6 +181,24 @@ func _build_hobby_desk_diorama() -> void:
 		inst.position = pos
 		inst.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
 		inst.scale = Vector3(sc, sc, sc)
+		# Freeze decorative shelf figurine pose & disable shadow casting for WebGL2/CPU speed
+		var stack: Array[Node] = [inst]
+		while not stack.is_empty():
+			var cur: Node = stack.pop_back()
+			if cur is MeshInstance3D:
+				(cur as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif cur is AnimationPlayer:
+				var ap := cur as AnimationPlayer
+				if ap.has_animation("idle"):
+					ap.play("idle")
+					ap.seek(0.0, true)
+					ap.advance(0.0)
+					ap.pause()
+				else:
+					ap.stop()
+				ap.active = false
+				ap.process_mode = Node.PROCESS_MODE_DISABLED
+			stack.append_array(cur.get_children())
 		root.add_child(inst)
 
 	# Glass Cloche Figurine Domes with REAL Toy Figurines inside!
@@ -202,6 +220,7 @@ func _build_hobby_desk_diorama() -> void:
 		csm.is_hemisphere = true
 		cap.mesh = csm
 		cap.material_override = m_glass
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cap.position = dp + Vector3(0, 1.16, 0)
 		root.add_child(cap)
 

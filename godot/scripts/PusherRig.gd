@@ -33,6 +33,10 @@ var _pusher_body: AnimatableBody3D
 var _pusher_col: CollisionShape3D
 var _pusher_mesh: MeshInstance3D
 var _pusher_trim_mesh: MeshInstance3D
+var _orb_outer_mesh: SphereMesh
+var _coin_body_mesh: CylinderMesh
+var _orb_core_mesh: SphereMesh
+var _orb_core_mat: StandardMaterial3D
 var _trough_glow_mat: StandardMaterial3D
 var _trough_flash_t: float = 0.0
 var _confetti_nodes: Array[Dictionary] = []
@@ -343,6 +347,7 @@ func _build_pusher_bar() -> void:
 	_pusher_trim_mesh = MeshInstance3D.new()
 	_pusher_trim_mesh.mesh = PapercraftStructures.make_uv_box_mesh(Vector3(WIDTH_BY_LV[0] + 0.05, SHELF_H + 0.02, 0.09))
 	_pusher_trim_mesh.material_override = _mat_bar
+	_pusher_trim_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_pusher_trim_mesh.position = Vector3(0.0, 0.01, SHELF_D * 0.5 - 0.02)
 	_pusher_body.add_child(_pusher_trim_mesh)
 
@@ -573,15 +578,16 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> RigidBody3D:
 		sh.height = 0.10
 		cs.shape = sh
 		rb.add_child(cs)
+		if _coin_body_mesh == null:
+			_coin_body_mesh = CylinderMesh.new()
+			_coin_body_mesh.top_radius = 0.185
+			_coin_body_mesh.bottom_radius = 0.185
+			_coin_body_mesh.height = 0.096
+			_coin_body_mesh.radial_segments = 18
 		var cm := MeshInstance3D.new()
-		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.185
-		mesh.bottom_radius = 0.185
-		mesh.height = 0.096
-		mesh.radial_segments = 18
-		cm.mesh = mesh
+		cm.mesh = _coin_body_mesh
 		cm.material_override = _mat_token_rim
-		cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		rb.add_child(cm)
 		# Crisp planar UV top & bottom medallion faces displaying full gear + compass star coin art
 		var top_cap := MeshInstance3D.new()
@@ -606,31 +612,39 @@ func _spawn_collectible(kind: String, local_pos: Vector3) -> RigidBody3D:
 		sh.size = Vector3(0.26, 0.26, 0.26)
 		cs.shape = sh
 		rb.add_child(cs)
+		if _orb_outer_mesh == null:
+			_orb_outer_mesh = SphereMesh.new()
+			_orb_outer_mesh.radius = 0.175
+			_orb_outer_mesh.height = 0.350
+			_orb_outer_mesh.radial_segments = 24
+			_orb_outer_mesh.rings = 12
+		if _orb_core_mesh == null:
+			_orb_core_mesh = SphereMesh.new()
+			_orb_core_mesh.radius = 0.068
+			_orb_core_mesh.height = 0.136
+			_orb_core_mesh.radial_segments = 12
+			_orb_core_mesh.rings = 6
+		if _orb_core_mat == null:
+			_orb_core_mat = StandardMaterial3D.new()
+			_orb_core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_orb_core_mat.albedo_color = Color("#ffffff")
 		var om := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.175
-		sm.height = 0.350
-		sm.radial_segments = 24
-		sm.rings = 12
-		om.mesh = sm
+		om.mesh = _orb_outer_mesh
 		match kind:
 			"fire": om.material_override = _mat_fire
 			"lightning": om.material_override = _mat_lightning
 			"frost": om.material_override = _mat_frost
 			_: om.material_override = _mat_heal
 		var core_mi := MeshInstance3D.new()
-		var csm := SphereMesh.new()
-		csm.radius = 0.068; csm.height = 0.136; csm.radial_segments = 12; csm.rings = 6
-		core_mi.mesh = csm
-		var cm := StandardMaterial3D.new()
-		cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		cm.albedo_color = Color("#ffffff")
-		core_mi.material_override = cm
+		core_mi.mesh = _orb_core_mesh
+		core_mi.material_override = _orb_core_mat
+		core_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		om.add_child(core_mi)
 		om.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		rb.add_child(om)
 
 	_items_root.add_child(rb)
+	rb.reset_physics_interpolation()
 	_active_items.append({"rb": rb, "kind": kind, "age": 0.0})
 	return rb
 

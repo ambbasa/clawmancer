@@ -136,5 +136,21 @@ func _test_claw_geometry_and_boot() -> void:
 					sphere_caps += 1
 		_check(sphere_caps >= 15, "gacha_capsules_1to1_sphere_colliders", "%d spheres" % sphere_caps)
 	_check(root.gui_get_focus_owner() != null, "ui_modal_initial_focus", str(root.gui_get_focus_owner()))
+	# Pass-2 Gardening Regression Gates: active AnimationPlayers & shadow caster budget
+	var active_aps := 0
+	var shadow_casters := 0
+	var q: Array[Node] = [main]
+	while not q.is_empty():
+		var nd: Node = q.pop_back()
+		if nd is AnimationPlayer:
+			var ap := nd as AnimationPlayer
+			if ap.active and ap.process_mode != Node.PROCESS_MODE_DISABLED:
+				active_aps += 1
+		elif nd is MeshInstance3D:
+			if (nd as MeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				shadow_casters += 1
+		q.append_array(nd.get_children())
+	_check(active_aps <= 2, "frozen_anim_players_disabled", "%d active" % active_aps)
+	_check(shadow_casters <= 130, "shadow_caster_budget", "%d shadow casters" % shadow_casters)
 	main.queue_free()
 	await process_frame
