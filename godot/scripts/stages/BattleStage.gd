@@ -39,18 +39,14 @@ func _ready() -> void:
 
 
 func _build_board() -> void:
-	# Wooden tray rim (1 draw call)
-	var tray := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(float(COLS) * TILE_SIZE + 0.42, 0.14, float(ROWS) * TILE_SIZE + 0.42)
-	tray.mesh = tm
-	var tray_mat := StandardMaterial3D.new()
-	tray_mat.albedo_color = Color("#7a4d32")
-	tray_mat.roughness = 0.52
-	tray.material_override = tray_mat
-	tray.position = Vector3(0.0, -0.09, 0.0)
-	tray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(tray)
+	# Artisan Walnut & Brushed Brass Tabletop Diorama Board (4 draws, 852 tris)
+	var board_scene: PackedScene = load("res://assets/stage_modular/battle_board_artisan.glb")
+	if board_scene != null:
+		var bmodel := board_scene.instantiate()
+		bmodel.name = "ArtisanBattleBoard"
+		add_child(bmodel)
+		for child in bmodel.find_children("*", "MeshInstance3D", true, false):
+			(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	# 20 checkerboard tiles in 1 MultiMeshInstance3D (1 draw call!)
 	var tile_mesh := BoxMesh.new()

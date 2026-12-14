@@ -18,12 +18,21 @@ var _orbit_dragging: bool = false
 var _current_phase: String = "CLAW"
 
 const CLAW_CENTER := Vector3(-4.2, 0.92, 0.0)
+const STAGE_ORBIT := {
+	"CLAW": {"center": Vector3(-4.2, 0.92, 0.0), "dist": 11.4, "height": 1.35},
+	"PUSHER": {"center": Vector3(6.2, 0.42, 0.4), "dist": 5.6, "height": 1.85},
+	"PREP": {"center": Vector3(14.2, 0.25, 0.2), "dist": 8.8, "height": 4.4},
+	"BATTLE": {"center": Vector3(14.2, 0.35, 0.2), "dist": 8.8, "height": 4.0},
+}
 const PRESETS := {
 	"CLAW": {"pos": Vector3(-4.2, 1.32, 11.15), "look": Vector3(-4.2, 0.92, 0.0)},
 	"CLAW_SIDE": {"pos": Vector3(0.45, 1.65, 4.65), "look": Vector3(-4.2, 1.05, 0.0)},
-	"PUSHER": {"pos": Vector3(5.8, 2.55, 3.85), "look": Vector3(5.8, 0.25, 0.4)},
-	"PREP": {"pos": Vector3(6.8, 5.8, 5.6), "look": Vector3(6.8, 0.2, 0.2)},
-	"BATTLE": {"pos": Vector3(6.8, 4.7, 6.1), "look": Vector3(6.8, 0.35, 0.2)},
+	"PUSHER": {"pos": Vector3(6.2, 1.95, 5.45), "look": Vector3(6.2, 0.38, 0.4)},
+	"PUSHER_SIDE": {"pos": Vector3(9.65, 1.85, 3.25), "look": Vector3(6.2, 0.38, 0.4)},
+	"PREP": {"pos": Vector3(14.2, 5.6, 5.9), "look": Vector3(14.2, 0.2, 0.2)},
+	"PREP_SIDE": {"pos": Vector3(18.8, 4.6, 4.4), "look": Vector3(14.2, 0.2, 0.2)},
+	"BATTLE": {"pos": Vector3(14.2, 4.8, 6.4), "look": Vector3(14.2, 0.35, 0.2)},
+	"BATTLE_SIDE": {"pos": Vector3(18.8, 4.2, 4.8), "look": Vector3(14.2, 0.35, 0.2)},
 }
 
 
@@ -61,10 +70,10 @@ func _apply_profile(profile: RenderProfile) -> void:
 func cycle_claw_view() -> int:
 	_claw_view_mode = (_claw_view_mode + 1) % 3
 	if _claw_view_mode == 2:
+		var cfg: Dictionary = STAGE_ORBIT.get(_current_phase, STAGE_ORBIT["CLAW"])
 		_orbit_yaw = 0.62
-		_orbit_dist = 11.4
-	if _current_phase == "CLAW":
-		_transition_to_current()
+		_orbit_dist = float(cfg["dist"])
+	_transition_to_current()
 	return _claw_view_mode
 
 
@@ -89,15 +98,17 @@ func _on_side_view_toggled(is_side: bool) -> void:
 
 
 func _resolve_target() -> Dictionary:
-	if _current_phase == "CLAW":
-		if _claw_view_mode == 1:
-			return PRESETS["CLAW_SIDE"]
-		if _claw_view_mode == 2:
-			return {
-				"pos": CLAW_CENTER + Vector3(sin(_orbit_yaw) * _orbit_dist, 1.35, cos(_orbit_yaw) * _orbit_dist),
-				"look": CLAW_CENTER,
-			}
-		return PRESETS["CLAW"]
+	if _claw_view_mode == 1:
+		var side_key := "%s_SIDE" % _current_phase
+		if PRESETS.has(side_key):
+			return PRESETS[side_key]
+	if _claw_view_mode == 2:
+		var cfg: Dictionary = STAGE_ORBIT.get(_current_phase, STAGE_ORBIT["CLAW"])
+		var ctr: Vector3 = cfg["center"]
+		return {
+			"pos": ctr + Vector3(sin(_orbit_yaw) * _orbit_dist, float(cfg["height"]), cos(_orbit_yaw) * _orbit_dist),
+			"look": ctr,
+		}
 	return PRESETS.get(_current_phase, PRESETS["CLAW"])
 
 
@@ -112,7 +123,7 @@ func _transition_to_current() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _current_phase != "CLAW" or _claw_view_mode != 2:
+	if _claw_view_mode != 2:
 		_orbit_dragging = false
 		return
 	if event is InputEventMouseButton:
@@ -146,7 +157,7 @@ func _process(delta: float) -> void:
 			camera.fov = clampf(38.0 + (1.0 - aspect) * 26.0, 38.0, 52.0)
 		else:
 			camera.fov = 38.0
-	if _current_phase == "CLAW" and _claw_view_mode == 2:
+	if _claw_view_mode == 2:
 		var q := Input.is_key_pressed(KEY_Q)
 		var e := Input.is_key_pressed(KEY_E)
 		if q:
@@ -154,9 +165,11 @@ func _process(delta: float) -> void:
 		if e:
 			_orbit_yaw += 1.35 * real_dt
 		if _tween == null or not _tween.is_running():
-			var desired := CLAW_CENTER + Vector3(sin(_orbit_yaw) * _orbit_dist, 1.35, cos(_orbit_yaw) * _orbit_dist)
+			var cfg: Dictionary = STAGE_ORBIT.get(_current_phase, STAGE_ORBIT["CLAW"])
+			var ctr: Vector3 = cfg["center"]
+			var desired := ctr + Vector3(sin(_orbit_yaw) * _orbit_dist, float(cfg["height"]), cos(_orbit_yaw) * _orbit_dist)
 			_base_pos = _base_pos.lerp(desired, clampf(10.0 * real_dt, 0.0, 1.0))
-			_base_look = CLAW_CENTER
+			_base_look = ctr
 
 	var offset := Vector3.ZERO
 	if _trauma > 0.0:

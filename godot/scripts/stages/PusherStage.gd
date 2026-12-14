@@ -30,19 +30,29 @@ func _ready() -> void:
 	EventBus.pusher_fever_changed.connect(_on_fever_changed)
 
 
+func _add_col_only(parent: Node3D, pos: Vector3, sz: Vector3) -> void:
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = sz
+	cs.shape = bs
+	cs.position = pos
+	parent.add_child(cs)
+
+
 func _build_housing() -> void:
-	var silver_mat := StandardMaterial3D.new()
-	silver_mat.albedo_color = Color("#c8cfd8")
-	silver_mat.roughness = 0.30
-	silver_mat.metallic = 0.65
+	# Mount Blueprint Crimson & Brushed Brass 2-Tier Pusher GLB (7 draws, 716 tris)
+	var pusher_scene: PackedScene = load("res://assets/stage_modular/pusher_cabinet_blueprint.glb")
+	if pusher_scene != null:
+		var model := pusher_scene.instantiate()
+		model.name = "PusherCabinetVisual"
+		add_child(model)
+		for child in model.find_children("*", "MeshInstance3D", true, false):
+			(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	var red_mat := StandardMaterial3D.new()
-	red_mat.albedo_color = Color("#c9382c")
-	red_mat.roughness = 0.36
-
-	var bed_mat := StandardMaterial3D.new()
-	bed_mat.albedo_color = Color("#e8dec8")
-	bed_mat.roughness = 0.45
+	var brass_slab_mat := StandardMaterial3D.new()
+	brass_slab_mat.albedo_color = Color("#d4ab56")
+	brass_slab_mat.roughness = 0.28
+	brass_slab_mat.metallic = 0.82
 
 	var walls := StaticBody3D.new()
 	walls.name = "PusherHousing"
@@ -54,16 +64,14 @@ func _build_housing() -> void:
 	walls.physics_material_override = pm
 	add_child(walls)
 
-	# Lower playfield bed (coins pushed past Z > +0.92 score!)
-	_add_box(walls, Vector3(0.0, -0.06, 0.12), Vector3(2.20, 0.12, 1.64), bed_mat)
-	# Upper back ledge under pusher slab
-	_add_box(walls, Vector3(0.0, 0.20, -0.62), Vector3(2.20, 0.40, 0.68), silver_mat)
-	# Side walls & back wall
-	_add_box(walls, Vector3(-1.14, 0.35, 0.0), Vector3(0.10, 0.90, 1.90), red_mat)
-	_add_box(walls, Vector3(1.14, 0.35, 0.0), Vector3(0.10, 0.90, 1.90), red_mat)
-	_add_box(walls, Vector3(0.0, 0.45, -0.96), Vector3(2.38, 1.10, 0.10), red_mat)
+	# Invisible exact Jolt collision walls matching pusher_cabinet_blueprint.glb
+	_add_col_only(walls, Vector3(0.0, -0.06, 0.12), Vector3(2.20, 0.12, 1.64))
+	_add_col_only(walls, Vector3(0.0, 0.20, -0.62), Vector3(2.20, 0.40, 0.68))
+	_add_col_only(walls, Vector3(-1.14, 0.35, 0.0), Vector3(0.10, 0.90, 1.90))
+	_add_col_only(walls, Vector3(1.14, 0.35, 0.0), Vector3(0.10, 0.90, 1.90))
+	_add_col_only(walls, Vector3(0.0, 0.45, -0.96), Vector3(2.38, 1.10, 0.10))
 
-	# Moving pusher slab (AnimatableBody3D)
+	# Moving brushed-brass pusher slab (AnimatableBody3D)
 	_pusher_slab = AnimatableBody3D.new()
 	_pusher_slab.name = "PusherSlab"
 	_pusher_slab.sync_to_physics = false
@@ -71,7 +79,7 @@ func _build_housing() -> void:
 	_pusher_slab.collision_mask = 8
 	_pusher_slab.position = Vector3(0.0, 0.12, SHELF_MIN_Z)
 	add_child(_pusher_slab)
-	_add_box(_pusher_slab, Vector3.ZERO, Vector3(2.14, 0.24, 0.80), silver_mat)
+	_add_box(_pusher_slab, Vector3.ZERO, Vector3(2.14, 0.24, 0.80), brass_slab_mat)
 
 
 func _build_multimeshes() -> void:

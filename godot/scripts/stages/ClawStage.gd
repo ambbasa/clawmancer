@@ -311,24 +311,26 @@ func _build_gantry_and_console() -> void:
 	# Live 7-segment credit/grabs counter seated right over the console display window
 	var led_bg := MeshInstance3D.new()
 	var led_bm := BoxMesh.new()
-	led_bm.size = Vector3(0.36, 0.155, 0.012)
+	led_bm.size = Vector3(0.40, 0.175, 0.016)
 	led_bg.mesh = led_bm
 	var led_mat := StandardMaterial3D.new()
-	led_mat.albedo_color = Color("#121014")
-	led_mat.roughness = 0.25
+	led_mat.albedo_color = Color("#08070a")
+	led_mat.roughness = 0.16
+	led_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	led_bg.material_override = led_mat
-	led_bg.position = Vector3(0.0, -0.152, 1.588)
+	led_bg.position = Vector3(0.0, -0.150, 1.589)
 	led_bg.rotation_degrees = Vector3(-62.5, 0.0, 0.0)
 	add_child(led_bg)
 
 	_console_led_lbl = Label3D.new()
 	_console_led_lbl.text = "%02d" % RunState.grabs_left
-	_console_led_lbl.font_size = 54
-	_console_led_lbl.pixel_size = 0.0022
-	_console_led_lbl.modulate = Color("#ff4a3a")
-	_console_led_lbl.outline_size = 0
+	_console_led_lbl.font_size = 64
+	_console_led_lbl.pixel_size = 0.0023
+	_console_led_lbl.modulate = Color("#ff3b2a")
+	_console_led_lbl.outline_size = 8
+	_console_led_lbl.outline_modulate = Color("#5a0b07")
 	_console_led_lbl.shaded = false
-	_console_led_lbl.position = Vector3(0.0, -0.145, 1.594)
+	_console_led_lbl.position = Vector3(0.0, -0.140, 1.597)
 	_console_led_lbl.rotation_degrees = Vector3(-62.5, 0.0, 0.0)
 	add_child(_console_led_lbl)
 

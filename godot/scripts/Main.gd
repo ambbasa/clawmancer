@@ -27,7 +27,9 @@ func _ready() -> void:
 	RunState.start_new_run()
 	ProfileManager.apply_to_subviewport(sub_vp, get_viewport())
 	_apply_world_profile(ProfileManager.profile)
-	set_phase("CLAW")
+	var start_p := OS.get_environment("CLAW_QA_PHASE")
+	set_phase(start_p if start_p != "" else "CLAW")
+	if start_p != "": camera_rig.snap_to_phase(start_p)
 	AudioManager.play_bgm("bgm_workshop")
 
 func _build_viewport_and_world() -> void:
@@ -91,7 +93,7 @@ func _build_viewport_and_world() -> void:
 	tm.albedo_color = Color("#5a3b26")
 	tm.roughness = 0.62
 	table.material_override = tm
-	table.position = Vector3(0.0, -2.28, 0.5)
+	table.position = Vector3(5.0, -2.28, 0.5)
 	table.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sub_vp.add_child(table)
 
@@ -111,12 +113,12 @@ func _build_stages() -> void:
 
 	pusher_stage = PusherStage.new()
 	pusher_stage.name = "PusherStage"
-	pusher_stage.position = Vector3(5.8, 0.0, 0.4)
+	pusher_stage.position = Vector3(6.2, 0.0, 0.4)
 	sub_vp.add_child(pusher_stage)
 
 	battle_stage = BattleStage.new()
 	battle_stage.name = "BattleStage"
-	battle_stage.position = Vector3(6.8, 0.0, 0.2)
+	battle_stage.position = Vector3(14.2, 0.0, 0.2)
 	sub_vp.add_child(battle_stage)
 
 func _build_ui() -> void:

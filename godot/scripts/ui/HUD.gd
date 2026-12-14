@@ -285,7 +285,7 @@ func _make_pill(parent: Control, txt: String, col: Color) -> Label:
 func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	_current_phase = new_phase
 	_dpad_box.visible = (new_phase == "CLAW")
-	_btn_side.visible = (new_phase == "CLAW")
+	_btn_side.visible = true
 	_btn_speed.visible = (new_phase == "BATTLE")
 	match new_phase:
 		"CLAW":
@@ -342,7 +342,27 @@ func _show_toast(message: String, accent: Color) -> void:
 	_toast_timer = 2.6
 
 
+var _last_portrait: bool = false
+
+func _update_responsive_controls() -> void:
+	var vp := get_viewport()
+	if vp == null or _dpad_box == null:
+		return
+	var sz := vp.get_visible_rect().size
+	var is_p := sz.y > 0.0 and sz.x < sz.y
+	if is_p == _last_portrait:
+		return
+	_last_portrait = is_p
+	var dsz := Vector2(58, 58) if is_p else Vector2(44, 44)
+	for c in _dpad_box.get_children():
+		if c is Button:
+			(c as Button).custom_minimum_size = dsz
+	if _btn_action != null:
+		_btn_action.custom_minimum_size = Vector2(144, 62) if is_p else Vector2(126, 54)
+
+
 func _process(delta: float) -> void:
+	_update_responsive_controls()
 	if _toast_timer > 0.0:
 		_toast_timer = maxf(0.0, _toast_timer - delta)
 		if _toast_timer <= 0.0:

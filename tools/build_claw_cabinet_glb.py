@@ -142,7 +142,9 @@ def make_push_flap_texture() -> Image.Image:
         t = y / float(H)
         v = int(52 - 22 * t)
         d.rectangle([0, y, W, y + 4], fill=(v, v + 2, v + 5, 255))
-    d.rounded_rectangle([16, 16, W - 16, H - 16], radius=18, outline=(86, 90, 98, 255), width=6)
+    # Subtle smoked-acrylic upper highlight band
+    d.polygon([(18, 18), (W - 18, 18), (W - 18, 74), (18, 132)], fill=(78, 84, 96, 120))
+    d.rounded_rectangle([16, 16, W - 16, H - 16], radius=18, outline=(108, 112, 122, 255), width=6)
     font = load_font(112, bold=True)
     text = "PUSH"
     bbox = d.textbbox((0, 0), text, font=font)
@@ -434,12 +436,16 @@ def build_cabinet():
         brass_parts.append(ring_at(spk_x, spk_y, OUT_D * 0.5 + 0.018, 0.145, 0.022, axis="z", sections=24))
         dark_steel_parts.append(cyl_at(spk_x, spk_y, OUT_D * 0.5 + 0.008, 0.142, 0.016, axis="z", sections=20))
 
-    # 3D protruding brushed-chrome COIN ACCEPTOR housing (center between speakers)
+    # 3D protruding brushed-chrome COIN ACCEPTOR housing + brass collar + crimson 25c reject button
     coin_x, coin_y = 0.58, -1.03
-    chrome_parts.append(box_at(coin_x, coin_y, OUT_D * 0.5 + 0.025, 0.20, 0.36, 0.05))
-    # Dark vertical coin slot + raised 25c coin reject button
-    dark_steel_parts.append(box_at(coin_x, coin_y + 0.06, OUT_D * 0.5 + 0.052, 0.024, 0.12, 0.012))
-    chrome_parts.append(box_at(coin_x, coin_y - 0.09, OUT_D * 0.5 + 0.058, 0.10, 0.085, 0.028))
+    brass_parts.append(box_at(coin_x, coin_y, OUT_D * 0.5 + 0.016, 0.245, 0.405, 0.032))
+    chrome_parts.append(box_at(coin_x, coin_y, OUT_D * 0.5 + 0.028, 0.20, 0.36, 0.05))
+    # Dark vertical coin slot + crimson translucent 25c coin reject button + 4 brass corner rivets
+    dark_steel_parts.append(box_at(coin_x, coin_y + 0.065, OUT_D * 0.5 + 0.055, 0.028, 0.125, 0.014))
+    crimson_parts.append(box_at(coin_x, coin_y - 0.085, OUT_D * 0.5 + 0.058, 0.11, 0.095, 0.028))
+    for rx in (-0.082, 0.082):
+        for ry in (-0.155, 0.155):
+            brass_parts.append(cyl_at(coin_x + rx, coin_y + ry, OUT_D * 0.5 + 0.054, 0.012, 0.012, axis="z", sections=8))
 
     # 3D recessed COIN RETURN POCKET (lower-left of service door)
     ret_x, ret_y = 0.24, -1.56
