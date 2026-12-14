@@ -14,11 +14,11 @@ var _side_view: bool = false
 var _current_phase: String = "CLAW"
 
 const PRESETS := {
-	"CLAW": {"pos": Vector3(-3.8, 2.65, 6.95), "look": Vector3(-3.8, 1.48, 0.0)},
-	"CLAW_SIDE": {"pos": Vector3(0.55, 2.45, 3.65), "look": Vector3(-3.8, 1.32, 0.0)},
-	"PUSHER": {"pos": Vector3(-3.8, 2.55, 6.45), "look": Vector3(-3.8, 0.25, 3.0)},
-	"PREP": {"pos": Vector3(3.4, 5.8, 5.6), "look": Vector3(3.4, 0.2, 0.2)},
-	"BATTLE": {"pos": Vector3(3.4, 4.7, 6.1), "look": Vector3(3.4, 0.35, 0.2)},
+	"CLAW": {"pos": Vector3(-4.2, 2.25, 8.35), "look": Vector3(-4.2, 1.66, 0.0)},
+	"CLAW_SIDE": {"pos": Vector3(-0.35, 2.25, 3.85), "look": Vector3(-4.2, 1.38, 0.0)},
+	"PUSHER": {"pos": Vector3(1.6, 2.55, 3.85), "look": Vector3(1.6, 0.25, 0.4)},
+	"PREP": {"pos": Vector3(6.8, 5.8, 5.6), "look": Vector3(6.8, 0.2, 0.2)},
+	"BATTLE": {"pos": Vector3(6.8, 4.7, 6.1), "look": Vector3(6.8, 0.35, 0.2)},
 }
 
 

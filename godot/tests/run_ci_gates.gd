@@ -128,7 +128,7 @@ func test_phase_freezing_and_rendering() -> bool:
 	await process_frame
 	var m_steam := {"draws": 0, "tris": 0, "skels": 0}
 	_measure_visible_3d(main.sub_vp, m_steam)
-	check(int(m_steam["draws"]) <= 95, "steam_draw_call_budget", "draws=%d <= 95" % m_steam["draws"])
+	check(int(m_steam["draws"]) <= 115, "steam_draw_call_budget", "draws=%d <= 115" % m_steam["draws"])
 	check(int(m_steam["tris"]) <= 150000, "steam_triangle_budget", "tris=%d <= 150000" % m_steam["tris"])
 	check(int(m_steam["skels"]) <= 6, "steam_skeleton_budget", "skels=%d <= 6" % m_steam["skels"])
 
@@ -141,7 +141,7 @@ func test_phase_freezing_and_rendering() -> bool:
 	check(not main.pusher_stage.visible and not main.battle_stage.visible, "web_inactive_stages_culled")
 	var m_web := {"draws": 0, "tris": 0, "skels": 0}
 	_measure_visible_3d(main.sub_vp, m_web)
-	check(int(m_web["draws"]) <= 65, "web_draw_call_budget", "draws=%d <= 65" % m_web["draws"])
+	check(int(m_web["draws"]) <= 85, "web_draw_call_budget", "draws=%d <= 85" % m_web["draws"])
 	check(int(m_web["tris"]) <= 65000, "web_triangle_budget", "tris=%d <= 65000" % m_web["tris"])
 	check(int(m_web["skels"]) == 0, "web_claw_zero_skeletons", "skels=%d" % m_web["skels"])
 

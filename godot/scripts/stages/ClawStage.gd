@@ -1,10 +1,15 @@
 class_name ClawStage
 extends StageBase
 
-## Clawmancer 2.0 Arcade Claw Machine — True Jolt 3D Pendulum + HingeJoint3D Prongs
-## Reuses exact v1 measured physical constants (BIN 2.45x2.20x3.35, 6°..34° hinge limits,
-## 0.185-0.205m weighted gachapon capsules, strict >=2 prong cradle grip) inside v2's
-## MultiMeshInstance3D + RenderProfile + StageBase Phase-Freezing architecture.
+## Clawmancer 2.0 — 100% Authentic Real-World Arcade Claw Machine
+## Features:
+## - Exact measured cabinet (2.45 x 2.20 x 3.35m) with pedestal, illuminated marquee, 4 glowing LED tubes,
+##   retro striped backwall, transparent acrylic chute partition + IR break-beam sensor, and interactive console
+## - Dual-axis chrome X/Z crane rails, wheeled trolley with inertia, swinging RigidBody3D claw hub pendulum,
+##   and real HingeJoint3D 3-prong (or 4-prong) chrome pincers with rubber grip thimbles
+## - Real arcade 2-stage drop ("Press DROP again mid-descent to clamp immediately!"),
+##   VR1 Bite -> VR2 Hold solenoid tension drama, and Jolt raycast surface shadow/reticle depth-aiming
+## - Batched MultiMesh gachapon capsules (colored lower cup + equatorial snap ring + clear dome = 3 draw calls)
 
 enum ClawState { IDLE, DESCEND, CLOSE, LIFT, TO_CHUTE, RELEASE }
 
@@ -22,6 +27,9 @@ var state: ClawState = ClawState.IDLE
 var state_timer: float = 0.0
 var _descend_elapsed: float = 0.0
 var _slack_timer: float = 0.0
+var _vr2_switched: bool = false
+var _ceiling_thud_played: bool = false
+var _carrying_prize: bool = false
 
 var trolley_pos := Vector3(0.22, CEILING_Y, -0.08)
 var trolley_vel := Vector3.ZERO
@@ -29,18 +37,25 @@ var cable_len: float = MIN_CABLE_LEN
 var input_move := Vector2.ZERO
 var _captured_this_turn: bool = false
 
-# Visual & physics assembly
+# Arcade cabinet & crane visual nodes
 var _gantry_bar: MeshInstance3D
 var _trolley_box: MeshInstance3D
 var _cable_mesh: MeshInstance3D
 var _laser_beam: MeshInstance3D
 var _reticle_ring: MeshInstance3D
+var _drop_shadow_disc: MeshInstance3D
+var _clamp_ring: MeshInstance3D
+var _clamp_ring_t: float = 0.0
 var _console_stick: Node3D
 var _console_btn: MeshInstance3D
+var _console_btn_mat: StandardMaterial3D
 var _chute_led_mat: StandardMaterial3D
+var _corner_led_mat: StandardMaterial3D
+var _ir_beam_mat: StandardMaterial3D
 var _chute_flash_t: float = 0.0
 var _glass_pane: MeshInstance3D
 
+# Dynamic Jolt 3D claw assembly
 var claw_hub: RigidBody3D
 var prongs: Array[RigidBody3D] = []
 var hinges: Array[HingeJoint3D] = []
@@ -49,12 +64,12 @@ var _stock_tip_mat: StandardMaterial3D
 var _rubber_tip_mat: StandardMaterial3D
 var _prong_phys_mat: PhysicsMaterial
 
-# MultiMesh batching for capsules (bottom cup + equatorial seam + clear dome = 3 draw calls total!)
+# MultiMesh batching for capsules (bottom cup + equatorial seam + clear dome = 3 draw calls total)
 var _cap_bottom_mm: MultiMeshInstance3D
 var _cap_seam_mm: MultiMeshInstance3D
 var _cap_top_mm: MultiMeshInstance3D
 var _cap_container: Node3D
-var _capsules: Array[Dictionary] = []  # {rb, unit_id, phys_key, radius, color, magnetic, coins}
+var _capsules: Array[Dictionary] = []
 var _lod_cache: Dictionary = {}
 
 
@@ -71,14 +86,30 @@ func _ready() -> void:
 
 
 func _build_cabinet() -> void:
-	var floor_mat := _make_mat(Color("#ead7b7"), 0.52, 0.0)
-	var cream_mat := _make_mat(Color("#f4ead6"), 0.38, 0.02)
-	var back_mat := _make_mat(Color("#2c2530"), 0.65, 0.0)
-	var chute_mat := _make_mat(Color("#231915"), 0.72, 0.0)
+	var floor_mat := _make_mat(Color("#f0dfc0"), 0.48, 0.0)
+	var red_enamel := _make_mat(Color("#d9382e"), 0.22, 0.06)
+	var cream_enamel := _make_mat(Color("#f7efe0"), 0.28, 0.02)
+	var back_base := _make_mat(Color("#1f2438"), 0.62, 0.0)
+	var back_stripe := _make_mat(Color("#29314d"), 0.58, 0.0)
+	var chute_mat := _make_mat(Color("#1a1412"), 0.78, 0.0)
 
 	# Real 3D arcade cabinet pedestal & marquee canopy (aligned 1:1 to BIN_H = 3.35)
 	_mount_stage_glb("res://assets/stage_modular/claw_pedestal_base.glb", Vector3.ZERO, Vector3.ONE)
 	_mount_stage_glb("res://assets/stage_modular/claw_canopy_marquee.glb", Vector3(0.0, BIN_H, 0.0), Vector3.ONE)
+
+	# Illuminated glowing marquee light bar right under canopy header
+	var marquee_glow := _make_emissive_mat(Color("#fff3c4"), Color("#ffcf66"), 1.6)
+	_add_visual_box(self, Vector3(0.0, BIN_H + 0.14, BIN_D * 0.5 + 0.02), Vector3(BIN_W - 0.18, 0.14, 0.06), marquee_glow)
+	# Overhead white interior ceiling LED tubes
+	var ceil_led := _make_emissive_mat(Color("#fffcf5"), Color("#fff7e0"), 1.8)
+	_add_visual_box(self, Vector3(0.0, BIN_H - 0.05, -0.55), Vector3(BIN_W - 0.30, 0.04, 0.06), ceil_led)
+	_add_visual_box(self, Vector3(0.0, BIN_H - 0.05, 0.55), Vector3(BIN_W - 0.30, 0.04, 0.06), ceil_led)
+
+	# 4 vertical glowing arcade LED light columns in inner corners (flash gold on capture!)
+	_corner_led_mat = _make_emissive_mat(Color("#ffe9b0"), Color("#ffbe55"), 1.45)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_add_visual_box(self, Vector3(sx * (BIN_W * 0.5 - 0.07), BIN_H * 0.5, sz * (BIN_D * 0.5 - 0.07)), Vector3(0.036, BIN_H - 0.20, 0.036), _corner_led_mat)
 
 	# Static collision body (Layer 1: Cabinet_Walls)
 	var wall_body := StaticBody3D.new()
@@ -95,36 +126,51 @@ func _build_cabinet() -> void:
 	_add_static_box(wall_body, Vector3(0.39, 0.06, 0.0), Vector3(1.68, 0.12, BIN_D), floor_mat)
 	_add_static_box(wall_body, Vector3(-0.84, 0.06, -0.38), Vector3(0.80, 0.12, 1.44), floor_mat)
 
-	# 45° beveled anti-corner-trap floor fillets (from v1 verified physics)
+	# 45° beveled anti-corner-trap floor fillets (real arcade edge ramps)
 	_add_static_box(wall_body, Vector3(-BIN_W * 0.5 + 0.05, 0.13, -0.38), Vector3(0.14, 0.14, 1.44), null, Vector3(0.0, 0.0, deg_to_rad(45.0)))
 	_add_static_box(wall_body, Vector3(0.0, 0.13, -BIN_D * 0.5 + 0.05), Vector3(BIN_W - 0.10, 0.14, 0.14), null, Vector3(deg_to_rad(-45.0), 0.0, 0.0))
 	_add_static_box(wall_body, Vector3(BIN_W * 0.5 - 0.05, 0.13, 0.0), Vector3(0.14, 0.14, BIN_D - 0.10), null, Vector3(0.0, 0.0, deg_to_rad(-45.0)))
 	_add_static_box(wall_body, Vector3(0.38, 0.13, BIN_D * 0.5 - 0.05), Vector3(1.64, 0.14, 0.14), null, Vector3(deg_to_rad(45.0), 0.0, 0.0))
 
-	# Chute divider acrylic lip around front-left chute
-	_add_static_box(wall_body, Vector3(CHUTE_MAX_X, 0.34, 0.72), Vector3(0.055, 0.48, 0.76), cream_mat)
-	_add_static_box(wall_body, Vector3(-0.84, 0.34, CHUTE_MIN_Z), Vector3(0.80, 0.48, 0.055), cream_mat)
+	# Transparent acrylic chute partition (like real UFO catchers — see capsules tipping over the lip!)
+	var acrylic_mat := StandardMaterial3D.new()
+	acrylic_mat.albedo_color = Color(0.85, 0.96, 1.0, 0.32)
+	acrylic_mat.roughness = 0.08
+	acrylic_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_add_static_box(wall_body, Vector3(CHUTE_MAX_X, 0.36, 0.72), Vector3(0.045, 0.52, 0.76), acrylic_mat)
+	_add_static_box(wall_body, Vector3(-0.84, 0.36, CHUTE_MIN_Z), Vector3(0.80, 0.52, 0.045), acrylic_mat)
 
-	# Thick outer containment walls (prevents CCD tunneling)
+	# Thick invisible containment walls (prevents CCD tunneling)
 	_add_static_box(wall_body, Vector3(-BIN_W * 0.5 - 0.18, BIN_H * 0.5, 0.0), Vector3(0.36, BIN_H + 0.6, BIN_D + 0.4), null)
 	_add_static_box(wall_body, Vector3(BIN_W * 0.5 + 0.18, BIN_H * 0.5, 0.0), Vector3(0.36, BIN_H + 0.6, BIN_D + 0.4), null)
 	_add_static_box(wall_body, Vector3(0.0, BIN_H * 0.5, -BIN_D * 0.5 - 0.18), Vector3(BIN_W + 0.4, BIN_H + 0.6, 0.36), null)
 	_add_static_box(wall_body, Vector3(0.0, BIN_H * 0.5, BIN_D * 0.5 + 0.18), Vector3(BIN_W + 0.4, BIN_H + 0.6, 0.36), null)
 
-	# Dark interior backdrop wall & chute floor visual
-	_add_visual_box(self, Vector3(0.0, BIN_H * 0.5, -BIN_D * 0.5 + 0.02), Vector3(BIN_W - 0.06, BIN_H - 0.12, 0.04), back_mat)
+	# Retro arcade striped backwall (deep navy + vertical subtle stripes + glowing accent bar)
+	_add_visual_box(self, Vector3(0.0, BIN_H * 0.5, -BIN_D * 0.5 + 0.02), Vector3(BIN_W - 0.06, BIN_H - 0.10, 0.04), back_base)
+	for si in range(-2, 3):
+		_add_visual_box(self, Vector3(float(si) * 0.46, BIN_H * 0.5, -BIN_D * 0.5 + 0.045), Vector3(0.20, BIN_H - 0.18, 0.01), back_stripe)
 	_add_visual_box(self, Vector3(-0.84, -0.26, 0.72), Vector3(0.76, 0.06, 0.74), chute_mat)
 
-	# Glowing chute rim LED strip
-	_chute_led_mat = StandardMaterial3D.new()
-	_chute_led_mat.albedo_color = Color("#34d399")
-	_chute_led_mat.emission_enabled = true
-	_chute_led_mat.emission = Color("#34d399")
-	_chute_led_mat.emission_energy_multiplier = 1.4
-	_add_visual_box(self, Vector3(CHUTE_MAX_X, 0.59, 0.72), Vector3(0.065, 0.035, 0.78), _chute_led_mat)
-	_add_visual_box(self, Vector3(-0.84, 0.59, CHUTE_MIN_Z), Vector3(0.82, 0.035, 0.065), _chute_led_mat)
+	# Glowing chute rim LED strip + IR optical drop-sensor beam across chute opening
+	_chute_led_mat = _make_emissive_mat(Color("#34d399"), Color("#34d399"), 1.6)
+	_add_visual_box(self, Vector3(CHUTE_MAX_X, 0.63, 0.72), Vector3(0.055, 0.032, 0.78), _chute_led_mat)
+	_add_visual_box(self, Vector3(-0.84, 0.63, CHUTE_MIN_Z), Vector3(0.82, 0.032, 0.055), _chute_led_mat)
 
-	# Single front glass pane (1 transparent draw call)
+	_ir_beam_mat = _make_emissive_mat(Color(1.0, 0.25, 0.25, 0.55), Color("#ff3b3b"), 1.8)
+	_ir_beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_add_visual_box(self, Vector3(-0.84, 0.22, 0.72), Vector3(0.74, 0.014, 0.014), _ir_beam_mat)
+
+	# Lower front prize pickup door ("PUSH" flap) & coin acceptor plate on pedestal front
+	_add_visual_box(self, Vector3(-0.78, -0.52, BIN_D * 0.5 + 0.04), Vector3(0.72, 0.52, 0.05), chute_mat)
+	_add_visual_box(self, Vector3(-0.78, -0.52, BIN_D * 0.5 + 0.07), Vector3(0.64, 0.42, 0.02), acrylic_mat)
+	_add_visual_box(self, Vector3(0.72, -0.46, BIN_D * 0.5 + 0.04), Vector3(0.36, 0.44, 0.05), _make_mat(Color("#2b2d38"), 0.35, 0.75))
+	_add_visual_box(self, Vector3(0.72, -0.36, BIN_D * 0.5 + 0.07), Vector3(0.12, 0.08, 0.02), _make_emissive_mat(Color("#facc15"), Color("#facc15"), 1.2))
+	# Red/Cream control deck housing jutting out cleanly at front waist height
+	_add_visual_box(self, Vector3(0.0, -0.06, BIN_D * 0.5 + 0.20), Vector3(BIN_W - 0.16, 0.16, 0.42), red_enamel)
+	_add_visual_box(self, Vector3(0.0, 0.03, BIN_D * 0.5 + 0.20), Vector3(BIN_W - 0.26, 0.03, 0.34), cream_enamel)
+
+	# Single front glass pane + subtle diagonal reflection streak
 	_glass_pane = MeshInstance3D.new()
 	_glass_pane.name = "FrontGlass"
 	var qm := QuadMesh.new()
@@ -136,14 +182,17 @@ func _build_cabinet() -> void:
 
 
 func _build_gantry_and_console() -> void:
-	var rail_mat := _make_mat(Color("#cbd5e1"), 0.28, 0.78)
-	var gold_mat := _make_mat(Color("#eab308"), 0.24, 0.65)
-	var red_mat := _make_mat(Color("#e63946"), 0.22, 0.10)
+	var rail_mat := _make_mat(Color("#dce4f0"), 0.22, 0.85)
+	var gold_mat := _make_mat(Color("#f5b82e"), 0.22, 0.70)
+	var red_mat := _make_mat(Color("#e63946"), 0.20, 0.08)
 
-	# Overhead moving gantry bridge + trolley box
+	# Dual fixed Z side rails at ceiling + moving X gantry bridge + wheeled trolley
+	for sx in [-1.0, 1.0]:
+		_add_visual_box(self, Vector3(sx * (BIN_W * 0.5 - 0.10), CEILING_Y + 0.12, 0.0), Vector3(0.055, 0.055, BIN_D - 0.14), rail_mat)
+
 	_gantry_bar = MeshInstance3D.new()
 	var gm := BoxMesh.new()
-	gm.size = Vector3(BIN_W - 0.14, 0.065, 0.065)
+	gm.size = Vector3(BIN_W - 0.14, 0.065, 0.08)
 	_gantry_bar.mesh = gm
 	_gantry_bar.material_override = rail_mat
 	_gantry_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -151,7 +200,7 @@ func _build_gantry_and_console() -> void:
 
 	_trolley_box = MeshInstance3D.new()
 	var tm := BoxMesh.new()
-	tm.size = Vector3(0.24, 0.11, 0.22)
+	tm.size = Vector3(0.28, 0.13, 0.24)
 	_trolley_box.mesh = tm
 	_trolley_box.material_override = gold_mat
 	_trolley_box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -160,30 +209,37 @@ func _build_gantry_and_console() -> void:
 	# Steel cable rod dynamically spanning trolley -> claw_hub
 	_cable_mesh = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 0.016
-	cm.bottom_radius = 0.016
-	cm.height = 1.0
-	cm.radial_segments = 8
+	cm.top_radius = 0.014; cm.bottom_radius = 0.014; cm.height = 1.0; cm.radial_segments = 8
 	_cable_mesh.mesh = cm
 	_cable_mesh.material_override = rail_mat
 	_cable_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_cable_mesh)
 
-	# Precision laser beam + floor aiming reticle
+	# Raycast-projected soft drop shadow disc on the exact capsule surface below claw!
+	_drop_shadow_disc = MeshInstance3D.new()
+	var sm_disc := CylinderMesh.new()
+	sm_disc.top_radius = 0.22; sm_disc.bottom_radius = 0.22; sm_disc.height = 0.008; sm_disc.radial_segments = 16
+	_drop_shadow_disc.mesh = sm_disc
+	var shad_mat := StandardMaterial3D.new()
+	shad_mat.albedo_color = Color(0.05, 0.03, 0.02, 0.36)
+	shad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_drop_shadow_disc.material_override = shad_mat
+	_drop_shadow_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_drop_shadow_disc)
+
+	# Precision laser beam + spinning aiming reticle (projected onto raycast hit surface!)
 	var laser_mat := StandardMaterial3D.new()
-	laser_mat.albedo_color = Color(0.28, 0.88, 1.0, 0.34)
+	laser_mat.albedo_color = Color(0.28, 0.90, 1.0, 0.38)
 	laser_mat.emission_enabled = true
 	laser_mat.emission = Color("#38bdf8")
-	laser_mat.emission_energy_multiplier = 1.6
+	laser_mat.emission_energy_multiplier = 1.8
 	laser_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	laser_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 	_laser_beam = MeshInstance3D.new()
 	var bm := CylinderMesh.new()
-	bm.top_radius = 0.010
-	bm.bottom_radius = 0.010
-	bm.height = 1.0
-	bm.radial_segments = 8
+	bm.top_radius = 0.009; bm.bottom_radius = 0.009; bm.height = 1.0; bm.radial_segments = 8
 	_laser_beam.mesh = bm
 	_laser_beam.material_override = laser_mat
 	_laser_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -191,48 +247,55 @@ func _build_gantry_and_console() -> void:
 
 	_reticle_ring = MeshInstance3D.new()
 	var rm := TorusMesh.new()
-	rm.inner_radius = 0.16
-	rm.outer_radius = 0.21
-	rm.rings = 18
-	rm.ring_segments = 6
+	rm.inner_radius = 0.15; rm.outer_radius = 0.195; rm.rings = 18; rm.ring_segments = 6
 	_reticle_ring.mesh = rm
 	_reticle_ring.material_override = laser_mat
 	_reticle_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_reticle_ring)
 
-	# Interactive front arcade joystick & red drop button on cabinet ledge
+	# Solenoid VR1 Clamp Impact Ring VFX (bursts outward when claw bites!)
+	_clamp_ring = MeshInstance3D.new()
+	var crm := TorusMesh.new()
+	crm.inner_radius = 0.14; crm.outer_radius = 0.19; crm.rings = 16; crm.ring_segments = 6
+	_clamp_ring.mesh = crm
+	_clamp_ring.material_override = _make_emissive_mat(Color("#fde047"), Color("#facc15"), 2.4)
+	_clamp_ring.visible = false
+	_clamp_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_clamp_ring)
+
+	# Interactive front arcade ball-top joystick & glowing red DROP button on the control deck
 	_console_stick = Node3D.new()
-	_console_stick.position = Vector3(-0.36, 0.04, BIN_D * 0.5 + 0.18)
+	_console_stick.position = Vector3(-0.34, 0.05, BIN_D * 0.5 + 0.22)
 	add_child(_console_stick)
 	var shaft := MeshInstance3D.new()
 	var sm := CylinderMesh.new()
-	sm.top_radius = 0.014; sm.bottom_radius = 0.014; sm.height = 0.14; sm.radial_segments = 8
+	sm.top_radius = 0.015; sm.bottom_radius = 0.015; sm.height = 0.15; sm.radial_segments = 8
 	shaft.mesh = sm
-	shaft.position.y = 0.07
+	shaft.position.y = 0.075
 	shaft.material_override = rail_mat
 	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_console_stick.add_child(shaft)
 	var ball := MeshInstance3D.new()
 	var sball := SphereMesh.new()
-	sball.radius = 0.048; sball.height = 0.096; sball.radial_segments = 12; sball.rings = 6
+	sball.radius = 0.054; sball.height = 0.108; sball.radial_segments = 12; sball.rings = 6
 	ball.mesh = sball
-	ball.position.y = 0.15
+	ball.position.y = 0.165
 	ball.material_override = red_mat
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_console_stick.add_child(ball)
 
 	_console_btn = MeshInstance3D.new()
 	var bcm := CylinderMesh.new()
-	bcm.top_radius = 0.052; bcm.bottom_radius = 0.056; bcm.height = 0.042; bcm.radial_segments = 12
+	bcm.top_radius = 0.062; bcm.bottom_radius = 0.068; bcm.height = 0.048; bcm.radial_segments = 14
 	_console_btn.mesh = bcm
-	_console_btn.material_override = red_mat
-	_console_btn.position = Vector3(0.08, 0.06, BIN_D * 0.5 + 0.18)
+	_console_btn_mat = _make_emissive_mat(Color("#ff3b30"), Color("#ff3b30"), 1.3)
+	_console_btn.material_override = _console_btn_mat
+	_console_btn.position = Vector3(0.24, 0.068, BIN_D * 0.5 + 0.22)
 	_console_btn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_console_btn)
 
 
 func _build_claw_assembly(prong_count: int) -> void:
-	# Clean existing dynamic assembly if rebuilding (e.g. 3 -> 4 prongs)
 	for h in hinges:
 		if is_instance_valid(h):
 			h.queue_free()
@@ -247,7 +310,6 @@ func _build_claw_assembly(prong_count: int) -> void:
 		unregister_body(claw_hub)
 		claw_hub.queue_free()
 
-	# Dynamic Claw Hub suspended from trolley by steel cable pendulum (v1 exact constants)
 	claw_hub = RigidBody3D.new()
 	claw_hub.name = "ClawHub"
 	claw_hub.mass = 1.8
@@ -257,21 +319,20 @@ func _build_claw_assembly(prong_count: int) -> void:
 	claw_hub.angular_damp = 5.5
 	claw_hub.contact_monitor = true
 	claw_hub.max_contacts_reported = 4
-	claw_hub.collision_layer = 4  # Layer 3: Claw_Prongs
+	claw_hub.collision_layer = 4
 	claw_hub.collision_mask = 1 | 2
 	claw_hub.position = trolley_pos - Vector3(0.0, cable_len + 0.12, 0.0)
 
 	var hub_col := CollisionShape3D.new()
 	var hub_sh := CylinderShape3D.new()
-	hub_sh.radius = 0.125
-	hub_sh.height = 0.16
+	hub_sh.radius = 0.125; hub_sh.height = 0.16
 	hub_col.shape = hub_sh
 	claw_hub.add_child(hub_col)
 
-	var chrome_mat := _make_mat(Color("#eef4ff"), 0.20, 0.92)
-	var red_cap_mat := _make_mat(Color("#e63946"), 0.18, 0.08)
+	var chrome_mat := _make_mat(Color("#eef4ff"), 0.18, 0.94)
+	var red_cap_mat := _make_mat(Color("#e63946"), 0.16, 0.08)
 	_stock_tip_mat = _make_mat(Color("#cbd5e1"), 0.22, 0.85)
-	_rubber_tip_mat = _make_mat(Color("#ff4757"), 0.34, 0.04)
+	_rubber_tip_mat = _make_mat(Color("#ff4757"), 0.32, 0.04)
 
 	var hub_mi := MeshInstance3D.new()
 	var hub_m := CylinderMesh.new()
@@ -298,7 +359,6 @@ func _build_claw_assembly(prong_count: int) -> void:
 	_prong_phys_mat.rough = true
 	_prong_phys_mat.bounce = 0.03
 
-	# Shared gleaming chrome prong meshes (v1 exact measured proportions)
 	var upper_cm := CylinderMesh.new()
 	upper_cm.top_radius = 0.028; upper_cm.bottom_radius = 0.032; upper_cm.height = 0.36; upper_cm.radial_segments = 12
 	var elbow_sm := SphereMesh.new()
@@ -328,7 +388,6 @@ func _build_claw_assembly(prong_count: int) -> void:
 		prong.position = hub_pos + radial * 0.13 + Vector3(0.0, -0.06, 0.0)
 		prong.rotation = Vector3(0.0, -yaw, deg_to_rad(24.0))
 
-		# 1. Upper curved arm
 		var upper_col := CollisionShape3D.new()
 		var upper_sh := BoxShape3D.new()
 		upper_sh.size = Vector3(0.052, 0.36, 0.058)
@@ -337,7 +396,6 @@ func _build_claw_assembly(prong_count: int) -> void:
 		upper_col.rotation.z = deg_to_rad(38.0)
 		prong.add_child(upper_col)
 
-		# 2. Lower inward hook
 		var lower_col := CollisionShape3D.new()
 		var lower_sh := BoxShape3D.new()
 		lower_sh.size = Vector3(0.048, 0.30, 0.052)
@@ -347,27 +405,20 @@ func _build_claw_assembly(prong_count: int) -> void:
 		prong.add_child(lower_col)
 
 		var upper_mi := MeshInstance3D.new()
-		upper_mi.mesh = upper_cm
-		upper_mi.material_override = chrome_mat
-		upper_mi.transform = upper_col.transform
+		upper_mi.mesh = upper_cm; upper_mi.material_override = chrome_mat; upper_mi.transform = upper_col.transform
 		upper_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		prong.add_child(upper_mi)
 
 		var elbow_mi := MeshInstance3D.new()
-		elbow_mi.mesh = elbow_sm
-		elbow_mi.material_override = chrome_mat
-		elbow_mi.position = Vector3(0.22, -0.285, 0.0)
+		elbow_mi.mesh = elbow_sm; elbow_mi.material_override = chrome_mat; elbow_mi.position = Vector3(0.22, -0.285, 0.0)
 		elbow_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		prong.add_child(elbow_mi)
 
 		var lower_mi := MeshInstance3D.new()
-		lower_mi.mesh = lower_cm
-		lower_mi.material_override = chrome_mat
-		lower_mi.transform = lower_col.transform
+		lower_mi.mesh = lower_cm; lower_mi.material_override = chrome_mat; lower_mi.transform = lower_col.transform
 		lower_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		prong.add_child(lower_mi)
 
-		# 3. Rubber thimble grip tip (1:1 collider & visual)
 		var tip_col := CollisionShape3D.new()
 		var tip_sh := SphereShape3D.new()
 		tip_sh.radius = 0.042
@@ -376,9 +427,7 @@ func _build_claw_assembly(prong_count: int) -> void:
 		prong.add_child(tip_col)
 
 		var tip_mi := MeshInstance3D.new()
-		tip_mi.mesh = tip_sm
-		tip_mi.position = tip_col.position
-		tip_mi.material_override = _stock_tip_mat
+		tip_mi.mesh = tip_sm; tip_mi.position = tip_col.position; tip_mi.material_override = _stock_tip_mat
 		tip_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		prong.add_child(tip_mi)
 		tip_meshes.append(tip_mi)
@@ -387,7 +436,6 @@ func _build_claw_assembly(prong_count: int) -> void:
 		register_body(prong)
 		prongs.append(prong)
 
-		# Real HingeJoint3D with exact measured 6°..34° limits!
 		var hinge := HingeJoint3D.new()
 		hinge.position = prong.position
 		hinge.rotation = Vector3(0.0, -yaw, 0.0)
@@ -429,16 +477,12 @@ func _build_capsule_multimeshes() -> void:
 	var rings := prof.capsule_rings if prof != null else 7
 	var max_n := prof.max_capsules if prof != null else 24
 
-	# 1. Colored lower gachapon cup (unit radius 1.0, scaled per capsule radius in MultiMesh)
 	var bot_mesh := SphereMesh.new()
-	bot_mesh.radius = 1.0
-	bot_mesh.height = 1.0
-	bot_mesh.is_hemisphere = true
-	bot_mesh.radial_segments = rad_seg
-	bot_mesh.rings = rings
+	bot_mesh.radius = 1.0; bot_mesh.height = 1.0; bot_mesh.is_hemisphere = true
+	bot_mesh.radial_segments = rad_seg; bot_mesh.rings = rings
 	var bot_mat := StandardMaterial3D.new()
 	bot_mat.vertex_color_use_as_albedo = true
-	bot_mat.roughness = 0.24
+	bot_mat.roughness = 0.22
 	bot_mesh.material = bot_mat
 
 	var mm_bot := MultiMesh.new()
@@ -448,15 +492,12 @@ func _build_capsule_multimeshes() -> void:
 	mm_bot.instance_count = max_n
 	_cap_bottom_mm.multimesh = mm_bot
 
-	# 2. Equatorial white/gold snap ring
 	var seam_mesh := TorusMesh.new()
-	seam_mesh.inner_radius = 0.94
-	seam_mesh.outer_radius = 1.04
-	seam_mesh.rings = rad_seg
-	seam_mesh.ring_segments = 6
+	seam_mesh.inner_radius = 0.94; seam_mesh.outer_radius = 1.04
+	seam_mesh.rings = rad_seg; seam_mesh.ring_segments = 6
 	var seam_mat := StandardMaterial3D.new()
 	seam_mat.albedo_color = Color("#fff8ec")
-	seam_mat.roughness = 0.18
+	seam_mat.roughness = 0.16
 	seam_mesh.material = seam_mat
 
 	var mm_seam := MultiMesh.new()
@@ -465,16 +506,12 @@ func _build_capsule_multimeshes() -> void:
 	mm_seam.instance_count = max_n
 	_cap_seam_mm.multimesh = mm_seam
 
-	# 3. Crystal clear upper dome
 	var top_mesh := SphereMesh.new()
-	top_mesh.radius = 1.01
-	top_mesh.height = 1.01
-	top_mesh.is_hemisphere = true
-	top_mesh.radial_segments = rad_seg
-	top_mesh.rings = rings
+	top_mesh.radius = 1.01; top_mesh.height = 1.01; top_mesh.is_hemisphere = true
+	top_mesh.radial_segments = rad_seg; top_mesh.rings = rings
 	var top_mat := StandardMaterial3D.new()
 	top_mat.albedo_color = Color(0.95, 0.98, 1.0, 0.24)
-	top_mat.roughness = 0.06
+	top_mat.roughness = 0.05
 	top_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	top_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	top_mesh.material = top_mat
@@ -509,7 +546,6 @@ func _respawn_bin_capsules() -> void:
 		var pdef: Dictionary = GameCatalog.CAPSULE_PHYSICS[pkey]
 		var udef: Dictionary = GameCatalog.UNITS[hid]
 
-		# v1 exact measured radii (0.185..0.205m cradles cleanly inside 0.24m closed prong inner diam!)
 		var cap_r := 0.185
 		if pkey == "box_rare":
 			cap_r = 0.195
@@ -524,7 +560,6 @@ func _respawn_bin_capsules() -> void:
 		rb.linear_damp = 0.26
 		rb.angular_damp = 0.42
 		rb.continuous_cd = true
-		# Weighted bottom-cup COM so capsules self-right like real gachapon balls!
 		rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 		rb.center_of_mass = Vector3(0.0, -cap_r * 0.24, 0.0) + (pdef["com_offset"] as Vector3) * 0.5
 
@@ -539,7 +574,6 @@ func _respawn_bin_capsules() -> void:
 		cs.shape = ss
 		rb.add_child(cs)
 
-		# Layered pile avoiding front-left chute
 		var col := i % 5
 		var row := (i / 5) % 4
 		var layer := i / 20
@@ -547,7 +581,7 @@ func _respawn_bin_capsules() -> void:
 		var sz := -0.78 + float(row) * 0.45 + randf_range(-0.04, 0.04)
 		if sx < CHUTE_MAX_X + 0.20 and sz > CHUTE_MIN_Z - 0.20:
 			sx = 0.72 + randf_range(-0.12, 0.12)
-		rb.position = Vector3(sx, 0.34 + float(layer) * 0.42 + randf_range(0.0, 0.10), sz)
+		rb.position = Vector3(sx, 0.24 + float(layer) * 0.36 + randf_range(0.0, 0.06), sz)
 		_cap_container.add_child(rb)
 		register_body(rb)
 
@@ -633,8 +667,16 @@ func apply_profile(profile: RenderProfile) -> void:
 		_glass_pane.material_override = m
 
 
+## Real-world 2-stage arcade button:
+## 1st press in IDLE -> start descending
+## 2nd press in DESCEND (after 0.25s) -> instant mid-air STOP & CLAMP ("더블클릭 멈춤!")
 func trigger_drop() -> void:
-	if not stage_active or state != ClawState.IDLE:
+	if not stage_active:
+		return
+	if state == ClawState.DESCEND and _descend_elapsed >= 0.22:
+		_enter_close_state(true)
+		return
+	if state != ClawState.IDLE:
 		return
 	if RunState.grabs_left <= 0:
 		EventBus.toast_requested.emit("이번 라운드 뽑기 완료! 배치/전투로 이동하세요.", Color("#f0c438"))
@@ -643,10 +685,29 @@ func trigger_drop() -> void:
 	_captured_this_turn = false
 	_descend_elapsed = 0.0
 	_slack_timer = 0.0
+	_vr2_switched = false
+	_ceiling_thud_played = false
+	_carrying_prize = false
 	state = ClawState.DESCEND
 	state_timer = 0.0
-	AudioManager.play_sfx("clamp", 0.94)
+	AudioManager.play_sfx("clamp", 0.92)
 	EventBus.claw_drop_started.emit()
+
+
+func _enter_close_state(manual_brake: bool) -> void:
+	var dist := claw_hub.position.distance_to(trolley_pos)
+	cable_len = clampf(dist + 0.02, MIN_CABLE_LEN, MAX_CABLE_LEN)
+	_apply_chaos_shockwave()
+	state = ClawState.CLOSE
+	state_timer = 0.0
+	# Solenoid VR1 bite feedback: loud CLACK + expanding gold clamp ring + micro camera punch!
+	_clamp_ring_t = 0.38
+	_clamp_ring.position = claw_hub.position + Vector3(0.0, -0.44, 0.0)
+	_clamp_ring.visible = true
+	AudioManager.play_sfx("clamp", 1.22 if manual_brake else 1.12)
+	EventBus.camera_shake_requested.emit(0.18 if manual_brake else 0.12)
+	if manual_brake:
+		EventBus.toast_requested.emit("⚡ 정밀 멈춤 클램프!", Color("#38bdf8"))
 
 
 func set_virtual_move(vec: Vector2) -> void:
@@ -685,79 +746,92 @@ func _step_claw_state(delta: float) -> void:
 	if move.length() > 1.0:
 		move = move.normalized()
 
-	# Animate arcade console stick & button
+	# Animate arcade console joystick & illuminated button
 	if _console_stick != null:
-		_console_stick.rotation.z = lerpf(_console_stick.rotation.z, -move.x * 0.35, clampf(12.0 * delta, 0.0, 1.0))
-		_console_stick.rotation.x = lerpf(_console_stick.rotation.x, move.y * 0.35, clampf(12.0 * delta, 0.0, 1.0))
+		_console_stick.rotation.z = lerpf(_console_stick.rotation.z, -move.x * 0.38, clampf(14.0 * delta, 0.0, 1.0))
+		_console_stick.rotation.x = lerpf(_console_stick.rotation.x, move.y * 0.38, clampf(14.0 * delta, 0.0, 1.0))
 	if _console_btn != null:
-		_console_btn.position.y = lerpf(_console_btn.position.y, 0.042 if state == ClawState.DESCEND else 0.06, clampf(14.0 * delta, 0.0, 1.0))
+		var pressed := (state == ClawState.DESCEND or state == ClawState.CLOSE)
+		_console_btn.position.y = lerpf(_console_btn.position.y, 0.048 if pressed else 0.068, clampf(16.0 * delta, 0.0, 1.0))
+		_console_btn_mat.emission_energy_multiplier = 2.2 if state == ClawState.DESCEND else (1.3 if state == ClawState.IDLE else 0.4)
 
-	var move_spd := 1.75 + float(RunState.get_mod_level("precision_laser")) * 0.25
+	var max_spd := 1.82 + float(RunState.get_mod_level("precision_laser")) * 0.25
 	var grip_lv := RunState.get_mod_level("power_grip")
-	var close_torque := 2.4 + float(grip_lv) * 0.95
+	var vr1_torque := 2.6 + float(grip_lv) * 0.95
+	# Authentic 2-stage arcade solenoid: VR2 hold torque softens slightly mid-lift unless Power Grip is upgraded
+	var vr2_torque := vr1_torque * (0.78 if grip_lv == 0 else (0.90 if grip_lv == 1 else 1.0))
 	state_timer += delta
 	var prev_trolley := trolley_pos
 
 	match state:
 		ClawState.IDLE:
-			trolley_pos.x = clampf(trolley_pos.x + move.x * move_spd * delta, -BIN_W * 0.5 + 0.26, BIN_W * 0.5 - 0.26)
-			trolley_pos.z = clampf(trolley_pos.z + move.y * move_spd * delta, -BIN_D * 0.5 + 0.26, BIN_D * 0.5 - 0.26)
+			# Real arcade gantry motor acceleration & crisp brake inertia
+			var target_vel := Vector3(move.x * max_spd, 0.0, move.y * max_spd)
+			trolley_vel = trolley_vel.lerp(target_vel, clampf(11.0 * delta, 0.0, 1.0))
+			trolley_pos.x = clampf(trolley_pos.x + trolley_vel.x * delta, -BIN_W * 0.5 + 0.26, BIN_W * 0.5 - 0.26)
+			trolley_pos.z = clampf(trolley_pos.z + trolley_vel.z * delta, -BIN_D * 0.5 + 0.26, BIN_D * 0.5 - 0.26)
 			cable_len = lerpf(cable_len, MIN_CABLE_LEN, clampf(8.0 * delta, 0.0, 1.0))
 			_set_hinge_motor(-2.6, 1.6)
 
 		ClawState.DESCEND:
+			trolley_vel = Vector3.ZERO
 			_descend_elapsed += delta
-			cable_len = minf(MAX_CABLE_LEN, cable_len + 1.95 * delta)
+			cable_len = minf(MAX_CABLE_LEN, cable_len + 1.92 * delta)
 			_set_hinge_motor(-3.0, 1.8)
 			_apply_magnet_pull(delta)
-			# Detect cable slack (hit pile or floor) or max cable length
 			var dist := claw_hub.position.distance_to(trolley_pos)
-			if cable_len - dist > 0.16 and _descend_elapsed > 0.38:
+			if cable_len - dist > 0.16 and _descend_elapsed > 0.36:
 				_slack_timer += delta
 			else:
 				_slack_timer = 0.0
-			if cable_len >= MAX_CABLE_LEN - 0.02 or _slack_timer >= 0.16 or _descend_elapsed >= 1.75:
-				cable_len = clampf(dist + 0.04, MIN_CABLE_LEN, MAX_CABLE_LEN)
-				_apply_chaos_shockwave()
-				state = ClawState.CLOSE
-				state_timer = 0.0
-				AudioManager.play_sfx("clamp", 1.15)
+			if cable_len >= MAX_CABLE_LEN - 0.02 or _slack_timer >= 0.15 or _descend_elapsed >= 1.75:
+				_enter_close_state(false)
 
 		ClawState.CLOSE:
-			_set_hinge_motor(3.4, close_torque)
+			trolley_vel = Vector3.ZERO
+			_set_hinge_motor(3.5, vr1_torque)
 			_apply_magnet_pull(delta)
-			if state_timer >= 0.68:
+			if state_timer >= 0.65:
 				state = ClawState.LIFT
 				state_timer = 0.0
 
 		ClawState.LIFT:
-			cable_len = maxf(MIN_CABLE_LEN, cable_len - 1.55 * delta)
-			_set_hinge_motor(2.8, close_torque * 0.92)
+			trolley_vel = Vector3.ZERO
+			cable_len = maxf(MIN_CABLE_LEN, cable_len - 1.48 * delta)
+			if not _vr2_switched and cable_len < 1.35:
+				_vr2_switched = true
+			_set_hinge_motor(2.8, vr2_torque if _vr2_switched else vr1_torque)
 			if cable_len <= MIN_CABLE_LEN + 0.02:
+				if not _ceiling_thud_played:
+					_ceiling_thud_played = true
+					AudioManager.play_sfx("hit", 0.72)
+					EventBus.camera_shake_requested.emit(0.10)
 				state = ClawState.TO_CHUTE
 				state_timer = 0.0
 
 		ClawState.TO_CHUTE:
 			var diff := Vector2(CHUTE_POS.x - trolley_pos.x, CHUTE_POS.z - trolley_pos.z)
-			_set_hinge_motor(2.6, close_torque * 0.88)
+			_set_hinge_motor(2.6, vr2_torque)
 			if diff.length() <= 0.04:
 				trolley_pos.x = CHUTE_POS.x
 				trolley_pos.z = CHUTE_POS.z
+				trolley_vel = Vector3.ZERO
 				state = ClawState.RELEASE
 				state_timer = 0.0
+				AudioManager.play_sfx("clamp", 0.85)
 			else:
-				var step := diff.normalized() * minf(diff.length(), 1.85 * delta)
+				var step := diff.normalized() * minf(diff.length(), 1.82 * delta)
 				trolley_pos.x += step.x
 				trolley_pos.z += step.y
+				trolley_vel = (trolley_pos - prev_trolley) / maxf(delta, 0.0001)
 
 		ClawState.RELEASE:
-			_set_hinge_motor(-3.2, 2.2)
-			if state_timer >= 0.85:
+			trolley_vel = Vector3.ZERO
+			_set_hinge_motor(-3.4, 2.4)
+			if state_timer >= 0.90:
 				state = ClawState.IDLE
 				state_timer = 0.0
 				EventBus.claw_turn_finished.emit(_captured_this_turn)
-
-	trolley_vel = (trolley_pos - prev_trolley) / maxf(delta, 0.0001)
 
 
 func _apply_cable_pendulum(delta: float) -> void:
@@ -779,14 +853,12 @@ func _apply_cable_pendulum(delta: float) -> void:
 		var arm := eyebolt - claw_hub.global_position
 		claw_hub.apply_torque(arm.cross(-dir * (claw_hub.mass * 9.8)))
 
-	# Horizontal XZ sway damping (boosted by precision_laser damper)
 	var has_damper := RunState.get_mod_level("precision_laser") >= 1
-	var sway_damp := (12.0 if has_damper else 8.4) if cable_len < 0.45 else (8.0 if has_damper else 5.2)
+	var sway_damp := (12.0 if has_damper else 7.4) if cable_len < 0.45 else (8.0 if has_damper else 4.8)
 	var k_sway := clampf(sway_damp * delta, 0.0, 0.45)
 	claw_hub.linear_velocity.x -= (claw_hub.linear_velocity.x - trolley_vel.x) * k_sway
 	claw_hub.linear_velocity.z -= (claw_hub.linear_velocity.z - trolley_vel.z) * k_sway
 
-	# Upright restoring torque (natural ±18° swing, prevents 90° flopping on capsule piles)
 	var tilt_axis := claw_hub.global_transform.basis.y.cross(Vector3.UP)
 	if tilt_axis.length_squared() > 0.000001:
 		claw_hub.apply_torque(tilt_axis * (claw_hub.mass * 26.0))
@@ -809,11 +881,12 @@ func _apply_cable_pendulum(delta: float) -> void:
 
 func _step_cradle_grip(delta: float) -> void:
 	if claw_hub == null or not (state in [ClawState.CLOSE, ClawState.LIFT, ClawState.TO_CHUTE]):
+		_carrying_prize = false
 		return
-	# Exact v1 physical pocket center: Y = -0.44m below hub, requires >= 2 real prong contacts!
 	var pocket_center := claw_hub.global_position + Vector3(0.0, -0.44, 0.0)
 	var hub_cols := claw_hub.get_colliding_bodies()
 	var grip_lv := RunState.get_mod_level("power_grip")
+	var any_carried := false
 
 	for entry in _capsules:
 		var b: RigidBody3D = entry["rb"]
@@ -831,15 +904,17 @@ func _step_cradle_grip(delta: float) -> void:
 			contacts += 1
 		if contacts < 2:
 			continue
+		any_carried = true
 		var rel_v := b.linear_velocity - claw_hub.linear_velocity
-		var damp_k := 3.6 + float(grip_lv) * 1.4
-		var damp_f := -rel_v * (damp_k * clampf(b.mass, 0.65, 1.55))
+		var base_damp := (2.6 if (_vr2_switched and grip_lv == 0) else 3.8) + float(grip_lv) * 1.4
+		var damp_f := -rel_v * (base_damp * clampf(b.mass, 0.65, 1.55))
 		if contacts >= 3 and (state == ClawState.LIFT or state == ClawState.TO_CHUTE):
 			var to_p := pocket_center - b.global_position
 			damp_f += Vector3(to_p.x, 0.0, to_p.z) * (3.4 * b.mass)
 		b.sleeping = false
 		b.apply_central_force(damp_f)
 		b.angular_velocity *= maxf(0.0, 1.0 - (4.5 if contacts >= 3 else 2.0) * delta)
+	_carrying_prize = any_carried
 
 
 func _apply_magnet_pull(delta: float) -> void:
@@ -887,7 +962,7 @@ func _check_chute_captures() -> void:
 			continue
 		if rb.position.y < -0.05 and rb.position.x <= CHUTE_MAX_X + 0.06 and rb.position.z >= CHUTE_MIN_Z - 0.06:
 			_captured_this_turn = true
-			_chute_flash_t = 1.2
+			_chute_flash_t = 1.6
 			var unit_id: String = entry["unit_id"]
 			var bonus_coins: int = int(entry["coins"]) + RunState.get_mod_level("chaos_shockwave") * 2
 			unregister_body(rb)
@@ -896,15 +971,15 @@ func _check_chute_captures() -> void:
 
 			var merged := RunState.add_unit(unit_id)
 			SaveManager.meta["total_grabs"] = int(SaveManager.meta.get("total_grabs", 0)) + 1
-			AudioManager.play_sfx("jackpot", 1.06 if merged else 1.0)
-			EventBus.camera_shake_requested.emit(0.36)
+			AudioManager.play_sfx("jackpot", 1.08 if merged else 1.0)
+			EventBus.camera_shake_requested.emit(0.38)
 			EventBus.prize_captured.emit({"unit_id": unit_id, "merged": merged, "coins": bonus_coins})
 			var orb_pool := ["fire", "frost", "volt", "heal"]
 			var orb_pick: String = orb_pool[RunState.rng.randi() % orb_pool.size()]
 			EventBus.pusher_drop_requested.emit(bonus_coins, [orb_pick])
 			var uname: String = GameCatalog.UNITS[unit_id]["name"]
-			var msg := "★ %s 2성/3성 합성!" % uname if merged else "%s 획득! (+코인 %d & 오브 투하)" % [uname, bonus_coins]
-			EventBus.toast_requested.emit(msg, Color("#f0c438"))
+			var msg := "★ %s 2성/3성 합성!" % uname if merged else "🎉 %s 뽑기 성공! (+코인 %d & 오브 투하)" % [uname, bonus_coins]
+			EventBus.toast_requested.emit(msg, Color("#fde047"))
 
 
 func _sync_gantry_and_aim(delta: float) -> void:
@@ -926,21 +1001,52 @@ func _sync_gantry_and_aim(delta: float) -> void:
 			else:
 				_cable_mesh.basis = Basis()
 
-		# Laser beam & spinning reticle directly under claw_hub
-		var beam_h := maxf(0.10, claw_hub.position.y - 0.14)
-		_laser_beam.position = Vector3(claw_hub.position.x, 0.14 + beam_h * 0.5, claw_hub.position.z)
-		_laser_beam.scale = Vector3(1.0, beam_h, 1.0)
-		_reticle_ring.position = Vector3(claw_hub.position.x, 0.14, claw_hub.position.z)
-		_reticle_ring.rotation.y += delta * 1.8
+		# Jolt Raycast downward from claw_hub onto capsule pile / floor for true depth-aiming!
+		var surface_y := 0.14
+		var space := get_world_3d().direct_space_state
+		if space != null:
+			var ray_from := claw_hub.global_position + Vector3(0.0, -0.45, 0.0)
+			var ray_to := ray_from + Vector3(0.0, -3.2, 0.0)
+			var q := PhysicsRayQueryParameters3D.create(ray_from, ray_to, 1 | 2)
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty():
+				surface_y = to_local(hit["position"]).y + 0.015
 
+		var beam_h := maxf(0.08, claw_hub.position.y - 0.12 - surface_y)
+		_laser_beam.position = Vector3(claw_hub.position.x, surface_y + beam_h * 0.5, claw_hub.position.z)
+		_laser_beam.scale = Vector3(1.0, beam_h, 1.0)
+		_laser_beam.visible = (state == ClawState.IDLE or state == ClawState.DESCEND)
+
+		_drop_shadow_disc.position = Vector3(claw_hub.position.x, surface_y, claw_hub.position.z)
+		_reticle_ring.position = Vector3(claw_hub.position.x, surface_y + 0.01, claw_hub.position.z)
+		_reticle_ring.rotation.y += delta * 2.1
+		_reticle_ring.visible = (state == ClawState.IDLE or state == ClawState.DESCEND)
+
+	if _clamp_ring_t > 0.0:
+		_clamp_ring_t = maxf(0.0, _clamp_ring_t - delta)
+		var p := 1.0 - (_clamp_ring_t / 0.38)
+		_clamp_ring.scale = Vector3.ONE * lerpf(0.85, 2.35, p)
+		_clamp_ring.visible = (_clamp_ring_t > 0.0)
+
+	# Arcade cabinet LED show: warm gold idle, cyan tension while carrying, jackpot rainbow strobe on capture!
 	if _chute_flash_t > 0.0:
 		_chute_flash_t = maxf(0.0, _chute_flash_t - delta)
-		var flash := Color("#fde047") if int(_chute_flash_t * 10.0) % 2 == 0 else Color("#34d399")
-		_chute_led_mat.albedo_color = flash
-		_chute_led_mat.emission = flash
+		var strobe := Color("#fde047") if int(_chute_flash_t * 14.0) % 2 == 0 else Color("#34d399")
+		_chute_led_mat.albedo_color = strobe
+		_chute_led_mat.emission = strobe
+		_corner_led_mat.albedo_color = strobe
+		_corner_led_mat.emission = strobe
+		_ir_beam_mat.emission = Color("#fde047")
+	elif _carrying_prize:
+		var pulse := Color("#38bdf8")
+		_corner_led_mat.albedo_color = pulse
+		_corner_led_mat.emission = pulse
 	else:
 		_chute_led_mat.albedo_color = Color("#34d399")
 		_chute_led_mat.emission = Color("#34d399")
+		_corner_led_mat.albedo_color = Color("#ffe9b0")
+		_corner_led_mat.emission = Color("#ffbe55")
+		_ir_beam_mat.emission = Color("#ff3b3b")
 
 
 func _sync_capsule_multimeshes() -> void:
@@ -997,6 +1103,16 @@ func _make_mat(col: Color, rough: float, metal: float) -> StandardMaterial3D:
 	m.albedo_color = col
 	m.roughness = rough
 	m.metallic = metal
+	return m
+
+
+func _make_emissive_mat(albedo: Color, emit: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = albedo
+	m.emission_enabled = true
+	m.emission = emit
+	m.emission_energy_multiplier = energy
+	m.roughness = 0.2
 	return m
 
 

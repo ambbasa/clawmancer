@@ -106,17 +106,17 @@ func _build_stages() -> void:
 
 	claw_stage = ClawStage.new()
 	claw_stage.name = "ClawStage"
-	claw_stage.position = Vector3(-3.8, 0.0, 0.0)
+	claw_stage.position = Vector3(-4.2, 0.0, 0.0)
 	sub_vp.add_child(claw_stage)
 
 	pusher_stage = PusherStage.new()
 	pusher_stage.name = "PusherStage"
-	pusher_stage.position = Vector3(-3.8, 0.0, 3.0)
+	pusher_stage.position = Vector3(1.6, 0.0, 0.4)
 	sub_vp.add_child(pusher_stage)
 
 	battle_stage = BattleStage.new()
 	battle_stage.name = "BattleStage"
-	battle_stage.position = Vector3(3.4, 0.0, 0.2)
+	battle_stage.position = Vector3(6.8, 0.0, 0.2)
 	sub_vp.add_child(battle_stage)
 
 func _build_ui() -> void:
