@@ -334,11 +334,11 @@ func _build_cabinet() -> void:
 		vled_mat.emission = Color("#38bdf8")
 		vled_mat.emission_energy_multiplier = 1.35
 		vled_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var vlm := BoxMesh.new()
+		vlm.size = Vector3(0.026, BIN_H - 0.22, 0.026)
 		for sx_l in [-1.0, 1.0]:
 			for sz_l in [-1.0, 1.0]:
 				var vled := MeshInstance3D.new()
-				var vlm := BoxMesh.new()
-				vlm.size = Vector3(0.026, BIN_H - 0.22, 0.026)
 				vled.mesh = vlm
 				vled.material_override = vled_mat
 				vled.position = Vector3(sx_l * (BIN_W * 0.5 - 0.13), BIN_H * 0.5, sz_l * (BIN_D * 0.5 - 0.13))
@@ -756,6 +756,16 @@ func _build_claw_assembly() -> void:
 	var hook_vis_mat := _make_std_mat(Color("#ffd166"), 0.16, 0.88)
 
 	var hub_pos := claw_hub.position
+	var shared_upper_cm := CylinderMesh.new()
+	shared_upper_cm.top_radius = 0.028; shared_upper_cm.bottom_radius = 0.032; shared_upper_cm.height = 0.36; shared_upper_cm.radial_segments = 16
+	var shared_elbow_sm := SphereMesh.new()
+	shared_elbow_sm.radius = 0.036; shared_elbow_sm.height = 0.072; shared_elbow_sm.radial_segments = 16; shared_elbow_sm.rings = 8
+	var shared_lower_cm := CylinderMesh.new()
+	shared_lower_cm.top_radius = 0.028; shared_lower_cm.bottom_radius = 0.022; shared_lower_cm.height = 0.30; shared_lower_cm.radial_segments = 16
+	var shared_tip_sm := SphereMesh.new()
+	shared_tip_sm.radius = 0.042; shared_tip_sm.height = 0.084
+	var shared_hook_bm := BoxMesh.new()
+	shared_hook_bm.size = Vector3(0.09, 0.026, 0.036)
 	for i in range(3):
 		var yaw := (float(i) / 3.0) * TAU + 0.3
 		var radial := Vector3(cos(yaw), 0.0, sin(yaw))
@@ -792,35 +802,20 @@ func _build_claw_assembly() -> void:
 		lower_col.rotation.z = deg_to_rad(-28.0)
 		prong.add_child(lower_col)
 
-		# Gleaming 3D Chrome Arcade Prongs (visual gauge tuned to match collider footprint cleanly!)
+		# Gleaming 3D Chrome Arcade Prongs (shared meshes, visual gauge tuned to match collider footprint!)
 		var upper_mi := MeshInstance3D.new()
-		var upper_cm := CylinderMesh.new()
-		upper_cm.top_radius = 0.028
-		upper_cm.bottom_radius = 0.032
-		upper_cm.height = 0.36
-		upper_cm.radial_segments = 16
-		upper_mi.mesh = upper_cm
+		upper_mi.mesh = shared_upper_cm
 		upper_mi.material_override = metal_mat
 		upper_mi.transform = upper_col.transform
 		upper_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		prong.add_child(upper_mi)
 		var elbow_mi := MeshInstance3D.new()
-		var elbow_sm := SphereMesh.new()
-		elbow_sm.radius = 0.036
-		elbow_sm.height = 0.072
-		elbow_sm.radial_segments = 16
-		elbow_sm.rings = 8
-		elbow_mi.mesh = elbow_sm
+		elbow_mi.mesh = shared_elbow_sm
 		elbow_mi.material_override = metal_mat
 		elbow_mi.position = Vector3(0.22, -0.285, 0.0)
 		prong.add_child(elbow_mi)
 		var lower_mi := MeshInstance3D.new()
-		var lower_cm := CylinderMesh.new()
-		lower_cm.top_radius = 0.028
-		lower_cm.bottom_radius = 0.022
-		lower_cm.height = 0.30
-		lower_cm.radial_segments = 16
-		lower_mi.mesh = lower_cm
+		lower_mi.mesh = shared_lower_cm
 		lower_mi.material_override = metal_mat
 		lower_mi.transform = lower_col.transform
 		lower_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -835,10 +830,7 @@ func _build_claw_assembly() -> void:
 		prong.add_child(tip_col)
 
 		var tip_mi := MeshInstance3D.new()
-		var tip_sm := SphereMesh.new()
-		tip_sm.radius = 0.042
-		tip_sm.height = 0.084
-		tip_mi.mesh = tip_sm
+		tip_mi.mesh = shared_tip_sm
 		tip_mi.material_override = rubber_tip_mat if has_rubber else stock_tip_mat
 		tip_mi.visible = true
 		tip_mi.position = tip_col.position
@@ -857,9 +849,7 @@ func _build_claw_assembly() -> void:
 		hook_cols.append(hook_col)
 
 		var hook_mi := MeshInstance3D.new()
-		var hook_bm := BoxMesh.new()
-		hook_bm.size = hook_sh.size
-		hook_mi.mesh = hook_bm
+		hook_mi.mesh = shared_hook_bm
 		hook_mi.material_override = hook_vis_mat
 		hook_mi.transform = hook_col.transform
 		hook_mi.visible = has_l_hook

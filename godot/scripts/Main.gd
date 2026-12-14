@@ -2339,6 +2339,7 @@ func _process(delta: float) -> void:
 		var want_spot := 0.24 if in_claw else 0.0
 		var want_key := (1.22 if in_claw else 1.30) if _high_quality else (0.74 if in_claw else 0.82)
 		_claw_focus_spot.light_energy = lerpf(_claw_focus_spot.light_energy, want_spot, clampf(6.0 * real_dt, 0.0, 1.0))
+		_claw_focus_spot.visible = _claw_focus_spot.light_energy > 0.005
 		_key_light.light_energy = lerpf(_key_light.light_energy, want_key, clampf(6.0 * real_dt, 0.0, 1.0))
 	var shake_off := Vector3.ZERO
 	var shake_roll := 0.0

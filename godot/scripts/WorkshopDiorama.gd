@@ -156,18 +156,19 @@ func _build_hobby_desk_diorama() -> void:
 	var rack_y := 2.34
 	var rack_z := shelf_z + 0.12
 	_add_box(root, Vector3(2.8, 1.75, 0.92), Vector3(rack_x, rack_y + 0.88, rack_z), m_glass, Vector3.ZERO, false)
+	var rack_sph_mesh := SphereMesh.new()
+	rack_sph_mesh.radius = 0.24
+	rack_sph_mesh.height = 0.48
+	rack_sph_mesh.radial_segments = 14
+	rack_sph_mesh.rings = 8
+	var rack_mats: Array[StandardMaterial3D] = []
+	for tc: Color in toy_cols:
+		rack_mats.append(_make_pbr_mat(tc, 0.12, 0.04, 1.0))
 	for row in range(3):
 		for col_i in range(4):
-			var c_col: Color = toy_cols[(row * 4 + col_i) % toy_cols.size()]
-			var cm := _make_pbr_mat(c_col, 0.12, 0.04, 1.0)
 			var sph := MeshInstance3D.new()
-			var sm := SphereMesh.new()
-			sm.radius = 0.24
-			sm.height = 0.48
-			sm.radial_segments = 14
-			sm.rings = 8
-			sph.mesh = sm
-			sph.material_override = cm
+			sph.mesh = rack_sph_mesh
+			sph.material_override = rack_mats[(row * 4 + col_i) % rack_mats.size()]
 			sph.position = Vector3(rack_x - 0.9 + float(col_i) * 0.60, rack_y + 0.30 + float(row) * 0.52, rack_z)
 			sph.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(sph)
@@ -207,6 +208,10 @@ func _build_hobby_desk_diorama() -> void:
 		{"pos": Vector3(-1.5, 2.34, shelf_z + 0.10), "glb": "hero_cavalry", "yaw": 14.0, "sc": 0.62},
 		{"pos": Vector3(2.8, 4.44, shelf_z + 0.10), "glb": "hero_duelist", "yaw": -10.0, "sc": 0.62},
 	]
+	var cloche_cap_mesh := SphereMesh.new()
+	cloche_cap_mesh.radius = 0.48
+	cloche_cap_mesh.height = 0.48
+	cloche_cap_mesh.is_hemisphere = true
 	for ds: Dictionary in dome_specs:
 		var dp: Vector3 = ds["pos"]
 		_add_cyl(root, 0.54, 0.58, 0.12, dp + Vector3(0, 0.06, 0), m_walnut_shelf, 20, false)
@@ -214,11 +219,7 @@ func _build_hobby_desk_diorama() -> void:
 		spawn_shelf_fig.call(str(ds["glb"]), dp + Vector3(0, 0.56, 0), float(ds["yaw"]), float(ds["sc"]))
 		_add_cyl(root, 0.48, 0.48, 1.05, dp + Vector3(0, 0.64, 0), m_glass, 20, false)
 		var cap := MeshInstance3D.new()
-		var csm := SphereMesh.new()
-		csm.radius = 0.48
-		csm.height = 0.48
-		csm.is_hemisphere = true
-		cap.mesh = csm
+		cap.mesh = cloche_cap_mesh
 		cap.material_override = m_glass
 		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cap.position = dp + Vector3(0, 1.16, 0)

@@ -151,6 +151,7 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 	main._claw_focus_spot = SpotLight3D.new()
 	main._claw_focus_spot.light_color = Color("#ffebc4")
 	main._claw_focus_spot.light_energy = 0.0
+	main._claw_focus_spot.visible = false
 	main._claw_focus_spot.spot_range = 16.0
 	main._claw_focus_spot.spot_angle = 36.0
 	main._claw_focus_spot.spot_attenuation = 0.85

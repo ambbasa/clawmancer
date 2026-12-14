@@ -139,6 +139,8 @@ func _test_claw_geometry_and_boot() -> void:
 	# Pass-2 Gardening Regression Gates: active AnimationPlayers & shadow caster budget
 	var active_aps := 0
 	var shadow_casters := 0
+	var zero_energy_lights := 0
+	var unique_meshes := {}
 	var q: Array[Node] = [main]
 	while not q.is_empty():
 		var nd: Node = q.pop_back()
@@ -147,10 +149,19 @@ func _test_claw_geometry_and_boot() -> void:
 			if ap.active and ap.process_mode != Node.PROCESS_MODE_DISABLED:
 				active_aps += 1
 		elif nd is MeshInstance3D:
-			if (nd as MeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			var mi := nd as MeshInstance3D
+			if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				shadow_casters += 1
+			if mi.mesh != null:
+				unique_meshes[mi.mesh.get_instance_id()] = true
+		elif nd is Light3D:
+			var lt := nd as Light3D
+			if lt.visible and lt.light_energy <= 0.001:
+				zero_energy_lights += 1
 		q.append_array(nd.get_children())
 	_check(active_aps <= 2, "frozen_anim_players_disabled", "%d active" % active_aps)
 	_check(shadow_casters <= 130, "shadow_caster_budget", "%d shadow casters" % shadow_casters)
+	_check(zero_energy_lights == 0, "zero_energy_lights_hidden", "%d wasted lights" % zero_energy_lights)
+	_check(unique_meshes.size() <= 165, "unique_mesh_budget", "%d unique meshes" % unique_meshes.size())
 	main.queue_free()
 	await process_frame

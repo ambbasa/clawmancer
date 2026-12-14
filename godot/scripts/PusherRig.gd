@@ -35,6 +35,7 @@ var _pusher_mesh: MeshInstance3D
 var _pusher_trim_mesh: MeshInstance3D
 var _orb_outer_mesh: SphereMesh
 var _coin_body_mesh: CylinderMesh
+var _confetti_quad_mesh: QuadMesh
 var _orb_core_mesh: SphereMesh
 var _orb_core_mat: StandardMaterial3D
 var _trough_glow_mat: StandardMaterial3D
@@ -462,41 +463,43 @@ func _build_flying_visual(kind: String) -> Node3D:
 		bm.material_override = _mat_chest
 		root.add_child(bm)
 	elif kind == "coin_weight":
+		if _coin_body_mesh == null:
+			_coin_body_mesh = CylinderMesh.new()
+			_coin_body_mesh.top_radius = 0.185; _coin_body_mesh.bottom_radius = 0.185; _coin_body_mesh.height = 0.096; _coin_body_mesh.radial_segments = 18
 		var cm := MeshInstance3D.new()
-		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.18
-		mesh.bottom_radius = 0.18
-		mesh.height = 0.09
-		mesh.radial_segments = 14
-		cm.mesh = mesh
+		cm.mesh = _coin_body_mesh
 		cm.material_override = _mat_token_rim
+		cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(cm)
 		var cap := MeshInstance3D.new()
 		cap.mesh = _coin_cap_mesh
-		cap.position = Vector3(0.0, 0.047, 0.0)
+		cap.position = Vector3(0.0, 0.049, 0.0)
 		cap.material_override = _mat_token
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(cap)
 	else:
+		if _orb_outer_mesh == null:
+			_orb_outer_mesh = SphereMesh.new()
+			_orb_outer_mesh.radius = 0.175; _orb_outer_mesh.height = 0.350; _orb_outer_mesh.radial_segments = 24; _orb_outer_mesh.rings = 12
+		if _orb_core_mesh == null:
+			_orb_core_mesh = SphereMesh.new()
+			_orb_core_mesh.radius = 0.068; _orb_core_mesh.height = 0.136; _orb_core_mesh.radial_segments = 12; _orb_core_mesh.rings = 6
+		if _orb_core_mat == null:
+			_orb_core_mat = StandardMaterial3D.new()
+			_orb_core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_orb_core_mat.albedo_color = Color("#ffffff")
 		var om := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.165
-		sm.height = 0.33
-		sm.radial_segments = 24
-		sm.rings = 12
-		om.mesh = sm
+		om.mesh = _orb_outer_mesh
+		om.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		match kind:
 			"fire": om.material_override = _mat_fire
 			"lightning": om.material_override = _mat_lightning
 			"frost": om.material_override = _mat_frost
 			_: om.material_override = _mat_heal
 		var core_mi := MeshInstance3D.new()
-		var csm := SphereMesh.new()
-		csm.radius = 0.068; csm.height = 0.136; csm.radial_segments = 12; csm.rings = 6
-		core_mi.mesh = csm
-		var cm := StandardMaterial3D.new()
-		cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		cm.albedo_color = Color("#ffffff")
-		core_mi.material_override = cm
+		core_mi.mesh = _orb_core_mesh
+		core_mi.material_override = _orb_core_mat
+		core_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		om.add_child(core_mi)
 		root.add_child(om)
 	return root
@@ -743,11 +746,12 @@ func _physics_process(delta: float) -> void:
 func _spawn_hopper_confetti(local_pos: Vector3, count: int) -> void:
 	if _confetti_nodes.size() > 28:
 		return
+	if _confetti_quad_mesh == null:
+		_confetti_quad_mesh = QuadMesh.new()
+		_confetti_quad_mesh.size = Vector2(0.075, 0.055)
 	for i in range(count):
 		var mi := MeshInstance3D.new()
-		var qm := QuadMesh.new()
-		qm.size = Vector2(0.075, 0.055)
-		mi.mesh = qm
+		mi.mesh = _confetti_quad_mesh
 		mi.material_override = _confetti_mat_gold if (i % 2 == 0) else _confetti_mat_cream
 		mi.position = local_pos + Vector3(randf_range(-0.14, 0.14), randf_range(0.0, 0.06), randf_range(-0.08, 0.08))
 		mi.rotation = Vector3(randf_range(0.0, TAU), randf_range(0.0, TAU), randf_range(0.0, TAU))
