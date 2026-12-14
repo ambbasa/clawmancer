@@ -88,10 +88,10 @@ func _build_viewport_and_world() -> void:
 	pm.size = Vector2(36.0, 24.0)
 	table.mesh = pm
 	var tm := StandardMaterial3D.new()
-	tm.albedo_color = Color("#c89f74")
+	tm.albedo_color = Color("#5a3b26")
 	tm.roughness = 0.62
 	table.material_override = tm
-	table.position = Vector3(0.0, -0.95, 0.5)
+	table.position = Vector3(0.0, -2.28, 0.5)
 	table.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sub_vp.add_child(table)
 

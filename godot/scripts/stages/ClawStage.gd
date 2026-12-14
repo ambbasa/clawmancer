@@ -87,19 +87,10 @@ func _ready() -> void:
 
 func _build_cabinet() -> void:
 	var floor_mat := _make_mat(Color("#f0dfc0"), 0.48, 0.0)
-	var red_enamel := _make_mat(Color("#d9382e"), 0.22, 0.06)
-	var cream_enamel := _make_mat(Color("#f7efe0"), 0.28, 0.02)
-	var back_base := _make_mat(Color("#1f2438"), 0.62, 0.0)
-	var back_stripe := _make_mat(Color("#29314d"), 0.58, 0.0)
 	var chute_mat := _make_mat(Color("#1a1412"), 0.78, 0.0)
 
-	# Real 3D arcade cabinet pedestal & marquee canopy (aligned 1:1 to BIN_H = 3.35)
-	_mount_stage_glb("res://assets/stage_modular/claw_pedestal_base.glb", Vector3.ZERO, Vector3.ONE)
-	_mount_stage_glb("res://assets/stage_modular/claw_canopy_marquee.glb", Vector3(0.0, BIN_H, 0.0), Vector3.ONE)
-
-	# Illuminated glowing marquee light bar right under canopy header
-	var marquee_glow := _make_emissive_mat(Color("#fff3c4"), Color("#ffcf66"), 1.6)
-	_add_visual_box(self, Vector3(0.0, BIN_H + 0.14, BIN_D * 0.5 + 0.02), Vector3(BIN_W - 0.18, 0.14, 0.06), marquee_glow)
+	# Exact 4-view blueprint cabinet (950x900x1920mm proportions -> ClawStage 1:1 physics space)
+	_mount_stage_glb("res://assets/stage_modular/claw_cabinet_blueprint.glb", Vector3.ZERO, Vector3.ONE)
 	# Overhead white interior ceiling LED tubes
 	var ceil_led := _make_emissive_mat(Color("#fffcf5"), Color("#fff7e0"), 1.8)
 	_add_visual_box(self, Vector3(0.0, BIN_H - 0.05, -0.55), Vector3(BIN_W - 0.30, 0.04, 0.06), ceil_led)
@@ -146,29 +137,17 @@ func _build_cabinet() -> void:
 	_add_static_box(wall_body, Vector3(0.0, BIN_H * 0.5, -BIN_D * 0.5 - 0.18), Vector3(BIN_W + 0.4, BIN_H + 0.6, 0.36), null)
 	_add_static_box(wall_body, Vector3(0.0, BIN_H * 0.5, BIN_D * 0.5 + 0.18), Vector3(BIN_W + 0.4, BIN_H + 0.6, 0.36), null)
 
-	# Retro arcade striped backwall (deep navy + vertical subtle stripes + glowing accent bar)
-	_add_visual_box(self, Vector3(0.0, BIN_H * 0.5, -BIN_D * 0.5 + 0.02), Vector3(BIN_W - 0.06, BIN_H - 0.10, 0.04), back_base)
-	for si in range(-2, 3):
-		_add_visual_box(self, Vector3(float(si) * 0.46, BIN_H * 0.5, -BIN_D * 0.5 + 0.045), Vector3(0.20, BIN_H - 0.18, 0.01), back_stripe)
+	# Chute catch floor below drop opening (backwall, PUSH door, coin door, and console deck are built into claw_cabinet_blueprint.glb)
 	_add_visual_box(self, Vector3(-0.84, -0.26, 0.72), Vector3(0.76, 0.06, 0.74), chute_mat)
 
-	# Glowing chute rim LED strip + IR optical drop-sensor beam across chute opening
-	_chute_led_mat = _make_emissive_mat(Color("#34d399"), Color("#34d399"), 1.6)
+	# Glowing chute rim LED strip + red IR optical drop-sensor beam across chute opening
+	_chute_led_mat = _make_emissive_mat(Color("#ff4d4d"), Color("#ff3b3b"), 1.55)
 	_add_visual_box(self, Vector3(CHUTE_MAX_X, 0.63, 0.72), Vector3(0.055, 0.032, 0.78), _chute_led_mat)
 	_add_visual_box(self, Vector3(-0.84, 0.63, CHUTE_MIN_Z), Vector3(0.82, 0.032, 0.055), _chute_led_mat)
 
-	_ir_beam_mat = _make_emissive_mat(Color(1.0, 0.25, 0.25, 0.55), Color("#ff3b3b"), 1.8)
+	_ir_beam_mat = _make_emissive_mat(Color(1.0, 0.25, 0.25, 0.65), Color("#ff3b3b"), 2.0)
 	_ir_beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_add_visual_box(self, Vector3(-0.84, 0.22, 0.72), Vector3(0.74, 0.014, 0.014), _ir_beam_mat)
-
-	# Lower front prize pickup door ("PUSH" flap) & coin acceptor plate on pedestal front
-	_add_visual_box(self, Vector3(-0.78, -0.52, BIN_D * 0.5 + 0.04), Vector3(0.72, 0.52, 0.05), chute_mat)
-	_add_visual_box(self, Vector3(-0.78, -0.52, BIN_D * 0.5 + 0.07), Vector3(0.64, 0.42, 0.02), acrylic_mat)
-	_add_visual_box(self, Vector3(0.72, -0.46, BIN_D * 0.5 + 0.04), Vector3(0.36, 0.44, 0.05), _make_mat(Color("#2b2d38"), 0.35, 0.75))
-	_add_visual_box(self, Vector3(0.72, -0.36, BIN_D * 0.5 + 0.07), Vector3(0.12, 0.08, 0.02), _make_emissive_mat(Color("#facc15"), Color("#facc15"), 1.2))
-	# Red/Cream control deck housing jutting out cleanly at front waist height
-	_add_visual_box(self, Vector3(0.0, -0.06, BIN_D * 0.5 + 0.20), Vector3(BIN_W - 0.16, 0.16, 0.42), red_enamel)
-	_add_visual_box(self, Vector3(0.0, 0.03, BIN_D * 0.5 + 0.20), Vector3(BIN_W - 0.26, 0.03, 0.34), cream_enamel)
+	_add_visual_box(self, Vector3(-0.84, 0.22, 0.72), Vector3(0.74, 0.016, 0.016), _ir_beam_mat)
 
 	# Single front glass pane + subtle diagonal reflection streak
 	_glass_pane = MeshInstance3D.new()
@@ -263,34 +242,35 @@ func _build_gantry_and_console() -> void:
 	_clamp_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_clamp_ring)
 
-	# Interactive front arcade ball-top joystick & glowing red DROP button on the control deck
+	# Interactive front arcade ball-top joystick & glowing amber DROP button seated on blueprint control deck
 	_console_stick = Node3D.new()
-	_console_stick.position = Vector3(-0.34, 0.05, BIN_D * 0.5 + 0.22)
+	_console_stick.position = Vector3(-0.425, -0.175, 1.595)
 	add_child(_console_stick)
 	var shaft := MeshInstance3D.new()
 	var sm := CylinderMesh.new()
-	sm.top_radius = 0.015; sm.bottom_radius = 0.015; sm.height = 0.15; sm.radial_segments = 8
+	sm.top_radius = 0.018; sm.bottom_radius = 0.018; sm.height = 0.20; sm.radial_segments = 10
 	shaft.mesh = sm
-	shaft.position.y = 0.075
+	shaft.position.y = 0.10
 	shaft.material_override = rail_mat
 	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_console_stick.add_child(shaft)
 	var ball := MeshInstance3D.new()
 	var sball := SphereMesh.new()
-	sball.radius = 0.054; sball.height = 0.108; sball.radial_segments = 12; sball.rings = 6
+	sball.radius = 0.068; sball.height = 0.136; sball.radial_segments = 14; sball.rings = 8
 	ball.mesh = sball
-	ball.position.y = 0.165
+	ball.position.y = 0.22
 	ball.material_override = red_mat
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_console_stick.add_child(ball)
 
 	_console_btn = MeshInstance3D.new()
 	var bcm := CylinderMesh.new()
-	bcm.top_radius = 0.062; bcm.bottom_radius = 0.068; bcm.height = 0.048; bcm.radial_segments = 14
+	bcm.top_radius = 0.095; bcm.bottom_radius = 0.105; bcm.height = 0.065; bcm.radial_segments = 16
 	_console_btn.mesh = bcm
-	_console_btn_mat = _make_emissive_mat(Color("#ff3b30"), Color("#ff3b30"), 1.3)
+	_console_btn_mat = _make_emissive_mat(Color("#ffd154"), Color("#f59e0b"), 1.55)
 	_console_btn.material_override = _console_btn_mat
-	_console_btn.position = Vector3(0.24, 0.068, BIN_D * 0.5 + 0.22)
+	_console_btn.position = Vector3(0.425, -0.145, 1.595)
+	_console_btn.rotation.x = deg_to_rad(28.0)
 	_console_btn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_console_btn)
 
@@ -752,7 +732,7 @@ func _step_claw_state(delta: float) -> void:
 		_console_stick.rotation.x = lerpf(_console_stick.rotation.x, move.y * 0.38, clampf(14.0 * delta, 0.0, 1.0))
 	if _console_btn != null:
 		var pressed := (state == ClawState.DESCEND or state == ClawState.CLOSE)
-		_console_btn.position.y = lerpf(_console_btn.position.y, 0.048 if pressed else 0.068, clampf(16.0 * delta, 0.0, 1.0))
+		_console_btn.position.y = lerpf(_console_btn.position.y, -0.172 if pressed else -0.145, clampf(16.0 * delta, 0.0, 1.0))
 		_console_btn_mat.emission_energy_multiplier = 2.2 if state == ClawState.DESCEND else (1.3 if state == ClawState.IDLE else 0.4)
 
 	var max_spd := 1.82 + float(RunState.get_mod_level("precision_laser")) * 0.25

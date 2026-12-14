@@ -23,7 +23,7 @@ func _build_workbench_and_shelves() -> void:
 	wall_mat.roughness = 0.78
 
 	# Back workshop wall (1 draw call)
-	_add_box(Vector3(0.0, 2.6, -3.4), Vector3(22.0, 8.0, 0.2), wall_mat)
+	_add_box(Vector3(0.0, 2.2, -3.4), Vector3(24.0, 10.0, 0.2), wall_mat)
 	# Two horizontal wooden shelves (2 draw calls)
 	_add_box(Vector3(0.0, 1.65, -2.95), Vector3(18.0, 0.14, 0.72), oak_mat)
 	_add_box(Vector3(0.0, 3.15, -2.95), Vector3(18.0, 0.14, 0.72), oak_mat)
