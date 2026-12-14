@@ -126,6 +126,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _orbit_dragging:
 		var mm := event as InputEventMouseMotion
 		_orbit_yaw -= mm.relative.x * 0.0085
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		_orbit_yaw -= sd.relative.x * 0.0095
 
 
 func add_trauma(amount: float) -> void:
@@ -134,6 +137,15 @@ func add_trauma(amount: float) -> void:
 
 func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
+	var root_vp := get_tree().root if get_tree() != null else null
+	if root_vp != null and camera != null:
+		var sz := root_vp.get_visible_rect().size
+		camera.keep_aspect = Camera3D.KEEP_HEIGHT
+		if sz.y > 0.0 and sz.x < sz.y:
+			var aspect := sz.x / sz.y
+			camera.fov = clampf(38.0 + (1.0 - aspect) * 26.0, 38.0, 52.0)
+		else:
+			camera.fov = 38.0
 	if _current_phase == "CLAW" and _claw_view_mode == 2:
 		var q := Input.is_key_pressed(KEY_Q)
 		var e := Input.is_key_pressed(KEY_E)
