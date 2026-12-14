@@ -485,7 +485,7 @@ func _build_bin_specs() -> Array[Dictionary]:
 
 func _apply_wave_mood(wave_num: int) -> void:
 	var preset := PaperMotion.get_mood_for_chapter(current_chapter, wave_num)
-	if not (_high_quality and current_chapter == 1):
+	if current_chapter != 1:
 		if _env != null:
 			_env.background_color = preset.get("bg", Color("#d8c8a8"))
 			_env.ambient_light_color = preset.get("ambient", Color("#f2e4c8"))

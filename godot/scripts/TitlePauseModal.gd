@@ -204,6 +204,7 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 	_btn_resume.custom_minimum_size = Vector2(0, 42)
 	_style_btn_cb.call(_btn_resume, HUD.COL_TEAL, Color.WHITE)
 	_btn_resume.add_theme_font_size_override("font_size", 15)
+	_btn_resume.focus_mode = Control.FOCUS_ALL
 	_btn_resume.pressed.connect(func(): resume_pressed.emit())
 	btn_box.add_child(_btn_resume)
 
@@ -212,6 +213,7 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 	_btn_continue.add_theme_font_size_override("font_size", 15)
 	_btn_continue.custom_minimum_size = Vector2(0, 42)
 	_style_btn_cb.call(_btn_continue, HUD.COL_GOLD, HUD.COL_INK)
+	_btn_continue.focus_mode = Control.FOCUS_ALL
 	_btn_continue.pressed.connect(func(): continue_run_pressed.emit())
 	btn_box.add_child(_btn_continue)
 
@@ -219,6 +221,7 @@ func setup(style_paper_cb: Callable, style_btn_cb: Callable, make_label_cb: Call
 	_btn_new.text = "새 런 시작"
 	_btn_new.custom_minimum_size = Vector2(0, 42)
 	_style_btn_cb.call(_btn_new, HUD.COL_RED, Color.WHITE)
+	_btn_new.focus_mode = Control.FOCUS_ALL
 	_btn_new.pressed.connect(func(): start_new_pressed.emit())
 	btn_box.add_child(_btn_new)
 
@@ -276,6 +279,7 @@ func show_title(has_save: bool, saved_wave: int, meta: MetaState) -> void:
 		_btn_continue.text = "이어하기 ([%s] %s)" % [str(wdef.get("stage_tag", "1-1")), str(wdef.get("name", ""))]
 	_btn_new.text = "새 런 시작"
 	_sync_sliders(meta.settings)
+	(_btn_continue if has_save else _btn_new).grab_focus()
 
 func show_pause(settings: Dictionary, wave: int) -> void:
 	_mode = "pause"
@@ -287,6 +291,7 @@ func show_pause(settings: Dictionary, wave: int) -> void:
 	_btn_continue.visible = false
 	_btn_new.text = "현재 런 포기하고 새 런 시작"
 	_sync_sliders(settings)
+	_btn_resume.grab_focus()
 
 func is_title_mode() -> bool:
 	return visible and _mode == "title"

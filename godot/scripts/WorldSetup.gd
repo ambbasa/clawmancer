@@ -86,12 +86,13 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 		e.fog_depth_begin = 14.0
 		e.fog_depth_end = 42.0
 	else:
-		e.ambient_light_sky_contribution = 0.45
-		e.ambient_light_color = Color("#fff3df")
-		e.ambient_light_energy = 0.34
+		e.ambient_light_sky_contribution = 0.30
+		e.ambient_light_color = Color("#d9b48c")
+		e.ambient_light_energy = 0.28
 		e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-		e.tonemap_mode = Environment.TONE_MAPPER_ACES
-		e.tonemap_exposure = 0.85
+		e.tonemap_mode = Environment.TONE_MAPPER_AGX
+		e.tonemap_exposure = 0.90
+		e.tonemap_white = 6.0
 		e.glow_enabled = false
 		e.glow_intensity = 0.24
 		e.glow_bloom = 0.12
@@ -107,8 +108,8 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 	main.sub_vp.add_child(env)
 
 	var key_light := DirectionalLight3D.new()
-	key_light.light_color = Color("#ffc98a") if high else Color("#ffd9a3")
-	key_light.light_energy = 1.30 if high else 1.38
+	key_light.light_color = Color("#ffc98a")
+	key_light.light_energy = 1.30 if high else 1.24
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 1.5 if high else 2.2
 	key_light.shadow_blur = 1.6 if high else (1.4 if OS.has_feature("web") else 2.2)

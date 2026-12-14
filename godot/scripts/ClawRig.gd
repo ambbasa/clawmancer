@@ -63,6 +63,7 @@ var _capsule_seam_gold_mat: StandardMaterial3D = null
 var _capsule_hemi_cache: Dictionary = {}
 var _capsule_seam_cache: Dictionary = {}
 var _capsule_fig_scene_cache: Dictionary = {}
+var _capsule_cup_mat_cache: Dictionary = {}
 
 # Live telemetry for AudioSynth
 var current_move_ratio := 0.0
@@ -438,7 +439,7 @@ func _build_cabinet() -> void:
 	top_spot.light_energy = 0.24
 	top_spot.spot_range = 6.2
 	top_spot.spot_angle = 52.0
-	top_spot.shadow_enabled = true
+	top_spot.shadow_enabled = (RenderingServer.get_current_rendering_method() == "forward_plus")
 	top_spot.position = Vector3(0.0, BIN_H + 0.45, 0.0)
 	top_spot.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 	cabinet_visual.add_child(top_spot)
@@ -1435,14 +1436,20 @@ func _add_gacha_capsule_visual(rb: RigidBody3D, r: float, bot_col: Color, sp: Di
 	_ensure_capsule_shared_mats()
 	var hemi := _get_capsule_hemi_mesh(r)
 
-	# 1. Candy-pastel glossy bottom cup (CULL_DISABLED so inner bowl shows through clear dome)
-	var bot_mat := _make_std_mat(bot_col, 0.10, 0.32 if is_gold else 0.04)
-	bot_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
-	bot_mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-	bot_mat.clearcoat_enabled = true
-	bot_mat.clearcoat = 1.0
-	bot_mat.clearcoat_roughness = 0.04
-	bot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# 1. Candy-pastel glossy bottom cup (cached by color+gold to eliminate duplicate material state binds!)
+	var cup_key := "%s_%d" % [bot_col.to_html(false), 1 if is_gold else 0]
+	var bot_mat: StandardMaterial3D
+	if _capsule_cup_mat_cache.has(cup_key):
+		bot_mat = _capsule_cup_mat_cache[cup_key] as StandardMaterial3D
+	else:
+		bot_mat = _make_std_mat(bot_col, 0.10, 0.32 if is_gold else 0.04)
+		bot_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+		bot_mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+		bot_mat.clearcoat_enabled = true
+		bot_mat.clearcoat = 1.0
+		bot_mat.clearcoat_roughness = 0.04
+		bot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_capsule_cup_mat_cache[cup_key] = bot_mat
 
 	var bot_mi := MeshInstance3D.new()
 	bot_mi.mesh = hemi

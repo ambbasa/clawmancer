@@ -135,5 +135,6 @@ func _test_claw_geometry_and_boot() -> void:
 				if c is CollisionShape3D and (c as CollisionShape3D).shape is SphereShape3D:
 					sphere_caps += 1
 		_check(sphere_caps >= 15, "gacha_capsules_1to1_sphere_colliders", "%d spheres" % sphere_caps)
+	_check(root.gui_get_focus_owner() != null, "ui_modal_initial_focus", str(root.gui_get_focus_owner()))
 	main.queue_free()
 	await process_frame
