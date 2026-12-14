@@ -111,7 +111,7 @@ func _build_stages() -> void:
 
 	pusher_stage = PusherStage.new()
 	pusher_stage.name = "PusherStage"
-	pusher_stage.position = Vector3(1.6, 0.0, 0.4)
+	pusher_stage.position = Vector3(4.8, 0.0, 0.4)
 	sub_vp.add_child(pusher_stage)
 
 	battle_stage = BattleStage.new()

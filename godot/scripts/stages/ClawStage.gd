@@ -39,7 +39,9 @@ var _captured_this_turn: bool = false
 
 # Arcade cabinet & crane visual nodes
 var _gantry_bar: MeshInstance3D
-var _trolley_box: MeshInstance3D
+var _trolley_box: Node3D
+var _power_cord_mm: MultiMeshInstance3D
+var _interior_light: OmniLight3D
 var _cable_mesh: MeshInstance3D
 var _laser_beam: MeshInstance3D
 var _reticle_ring: MeshInstance3D
@@ -177,13 +179,40 @@ func _build_gantry_and_console() -> void:
 	_gantry_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_gantry_bar)
 
-	_trolley_box = MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(0.28, 0.13, 0.24)
-	_trolley_box.mesh = tm
-	_trolley_box.material_override = gold_mat
-	_trolley_box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_trolley_box = Node3D.new()
+	_trolley_box.name = "BrassTrolley"
 	add_child(_trolley_box)
+	var trolley_scn: PackedScene = load("res://assets/stage_modular/claw_trolley_brass.glb")
+	if trolley_scn != null:
+		var ti := trolley_scn.instantiate()
+		for ch in ti.find_children("*", "GeometryInstance3D", true, false):
+			ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_trolley_box.add_child(ti)
+	else:
+		_add_visual_box(_trolley_box, Vector3.ZERO, Vector3(0.32, 0.20, 0.26), gold_mat)
+
+	# Live U-shaped drooping power cord from upper-left cabinet corner to trolley (1 draw call MultiMesh!)
+	_power_cord_mm = MultiMeshInstance3D.new()
+	_power_cord_mm.name = "PowerCordMultiMesh"
+	_power_cord_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cord_mesh := CylinderMesh.new()
+	cord_mesh.top_radius = 0.014; cord_mesh.bottom_radius = 0.014; cord_mesh.height = 1.0; cord_mesh.radial_segments = 6
+	cord_mesh.material = _make_mat(Color("#5a606c"), 0.55, 0.25)
+	var cord_mm := MultiMesh.new()
+	cord_mm.transform_format = MultiMesh.TRANSFORM_3D
+	cord_mm.mesh = cord_mesh
+	cord_mm.instance_count = 10
+	_power_cord_mm.multimesh = cord_mm
+	add_child(_power_cord_mm)
+
+	# Warm showcase ceiling OmniLight (enabled on Steam Forward+, disabled on Web)
+	_interior_light = OmniLight3D.new()
+	_interior_light.position = Vector3(0.0, BIN_H - 0.35, 0.15)
+	_interior_light.light_color = Color("#ffe7ba")
+	_interior_light.light_energy = 1.25
+	_interior_light.omni_range = 5.2
+	_interior_light.shadow_enabled = false
+	add_child(_interior_light)
 
 	# Steel cable rod dynamically spanning trolley -> claw_hub
 	_cable_mesh = MeshInstance3D.new()
@@ -244,7 +273,7 @@ func _build_gantry_and_console() -> void:
 
 	# Interactive front arcade ball-top joystick & glowing amber DROP button seated on blueprint control deck
 	_console_stick = Node3D.new()
-	_console_stick.position = Vector3(-0.425, -0.175, 1.595)
+	_console_stick.position = Vector3(-0.425, -0.172, 1.582)
 	add_child(_console_stick)
 	var shaft := MeshInstance3D.new()
 	var sm := CylinderMesh.new()
@@ -269,7 +298,7 @@ func _build_gantry_and_console() -> void:
 	_console_btn.mesh = bcm
 	_console_btn_mat = _make_emissive_mat(Color("#ffd154"), Color("#f59e0b"), 1.55)
 	_console_btn.material_override = _console_btn_mat
-	_console_btn.position = Vector3(0.425, -0.145, 1.595)
+	_console_btn.position = Vector3(0.425, -0.142, 1.582)
 	_console_btn.rotation.x = deg_to_rad(28.0)
 	_console_btn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_console_btn)
@@ -311,7 +340,7 @@ func _build_claw_assembly(prong_count: int) -> void:
 
 	var chrome_mat := _make_mat(Color("#eef4ff"), 0.18, 0.94)
 	var red_cap_mat := _make_mat(Color("#e63946"), 0.16, 0.08)
-	_stock_tip_mat = _make_mat(Color("#cbd5e1"), 0.22, 0.85)
+	_stock_tip_mat = _make_mat(Color("#1e2026"), 0.72, 0.05)
 	_rubber_tip_mat = _make_mat(Color("#ff4757"), 0.32, 0.04)
 
 	var hub_mi := MeshInstance3D.new()
@@ -322,14 +351,26 @@ func _build_claw_assembly(prong_count: int) -> void:
 	hub_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	claw_hub.add_child(hub_mi)
 
+	var brass_hub_mat := _make_mat(Color("#c89d4c"), 0.30, 0.84)
+	var spring_mat := _make_mat(Color("#252830"), 0.45, 0.60)
+	hub_mi.material_override = brass_hub_mat
 	var cap_mi := MeshInstance3D.new()
-	var cap_m := SphereMesh.new()
-	cap_m.radius = 0.115; cap_m.height = 0.13; cap_m.radial_segments = 14; cap_m.rings = 6
+	var cap_m := CylinderMesh.new()
+	cap_m.top_radius = 0.095; cap_m.bottom_radius = 0.115; cap_m.height = 0.14; cap_m.radial_segments = 14
 	cap_mi.mesh = cap_m
 	cap_mi.position = Vector3(0.0, 0.08, 0.0)
-	cap_mi.material_override = red_cap_mat
+	cap_mi.material_override = brass_hub_mat
 	cap_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	claw_hub.add_child(cap_mi)
+	# Helical coil spring sleeve right above brass solenoid hub
+	var spr_mi := MeshInstance3D.new()
+	var spr_m := CylinderMesh.new()
+	spr_m.top_radius = 0.042; spr_m.bottom_radius = 0.042; spr_m.height = 0.24; spr_m.radial_segments = 10
+	spr_mi.mesh = spr_m
+	spr_mi.position = Vector3(0.0, 0.25, 0.0)
+	spr_mi.material_override = spring_mat
+	spr_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	claw_hub.add_child(spr_mi)
 
 	add_child(claw_hub)
 	register_body(claw_hub)
@@ -384,20 +425,16 @@ func _build_claw_assembly(prong_count: int) -> void:
 		lower_col.rotation.z = deg_to_rad(-28.0)
 		prong.add_child(lower_col)
 
-		var upper_mi := MeshInstance3D.new()
-		upper_mi.mesh = upper_cm; upper_mi.material_override = chrome_mat; upper_mi.transform = upper_col.transform
-		upper_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		prong.add_child(upper_mi)
-
-		var elbow_mi := MeshInstance3D.new()
-		elbow_mi.mesh = elbow_sm; elbow_mi.material_override = chrome_mat; elbow_mi.position = Vector3(0.22, -0.285, 0.0)
-		elbow_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		prong.add_child(elbow_mi)
-
-		var lower_mi := MeshInstance3D.new()
-		lower_mi.mesh = lower_cm; lower_mi.material_override = chrome_mat; lower_mi.transform = lower_col.transform
-		lower_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		prong.add_child(lower_mi)
+		var arch_scn: PackedScene = load("res://assets/stage_modular/claw_prong_arch.glb")
+		if arch_scn != null:
+			var arch_inst := arch_scn.instantiate()
+			for ch in arch_inst.find_children("*", "GeometryInstance3D", true, false):
+				ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			prong.add_child(arch_inst)
+		else:
+			var upper_mi := MeshInstance3D.new()
+			upper_mi.mesh = upper_cm; upper_mi.material_override = chrome_mat; upper_mi.transform = upper_col.transform
+			prong.add_child(upper_mi)
 
 		var tip_col := CollisionShape3D.new()
 		var tip_sh := SphereShape3D.new()
@@ -732,7 +769,7 @@ func _step_claw_state(delta: float) -> void:
 		_console_stick.rotation.x = lerpf(_console_stick.rotation.x, move.y * 0.38, clampf(14.0 * delta, 0.0, 1.0))
 	if _console_btn != null:
 		var pressed := (state == ClawState.DESCEND or state == ClawState.CLOSE)
-		_console_btn.position.y = lerpf(_console_btn.position.y, -0.172 if pressed else -0.145, clampf(16.0 * delta, 0.0, 1.0))
+		_console_btn.position.y = lerpf(_console_btn.position.y, -0.168 if pressed else -0.142, clampf(16.0 * delta, 0.0, 1.0))
 		_console_btn_mat.emission_energy_multiplier = 2.2 if state == ClawState.DESCEND else (1.3 if state == ClawState.IDLE else 0.4)
 
 	var max_spd := 1.82 + float(RunState.get_mod_level("precision_laser")) * 0.25
@@ -965,6 +1002,25 @@ func _check_chute_captures() -> void:
 func _sync_gantry_and_aim(delta: float) -> void:
 	_gantry_bar.position = Vector3(0.0, CEILING_Y + 0.08, trolley_pos.z)
 	_trolley_box.position = trolley_pos + Vector3(0.0, 0.04, 0.0)
+	if _power_cord_mm != null and _power_cord_mm.multimesh != null:
+		var cord_a := Vector3(-BIN_W * 0.5 + 0.08, CEILING_Y + 0.04, -0.32)
+		var cord_b := Vector3(trolley_pos.x - 0.14, CEILING_Y + 0.02, trolley_pos.z)
+		var sag := clampf(0.76 - cord_a.distance_to(cord_b) * 0.14, 0.28, 0.70)
+		var mm := _power_cord_mm.multimesh
+		var n_seg := mm.instance_count
+		for si in range(n_seg):
+			var t0 := float(si) / float(n_seg)
+			var t1 := float(si + 1) / float(n_seg)
+			var p0 := cord_a.lerp(cord_b, t0) - Vector3(0.0, 4.0 * sag * t0 * (1.0 - t0), 0.0)
+			var p1 := cord_a.lerp(cord_b, t1) - Vector3(0.0, 4.0 * sag * t1 * (1.0 - t1), 0.0)
+			var seg_v := p1 - p0
+			var seg_l := maxf(seg_v.length(), 0.01)
+			var up_dir := seg_v / seg_l
+			var ref_v := Vector3.FORWARD if absf(up_dir.y) > 0.9 else Vector3.UP
+			var x_dir := up_dir.cross(ref_v).normalized()
+			var z_dir := x_dir.cross(up_dir).normalized()
+			var b_seg := Basis(x_dir, up_dir * seg_l, z_dir)
+			mm.set_instance_transform(si, Transform3D(b_seg, (p0 + p1) * 0.5))
 
 	if claw_hub != null:
 		var a := trolley_pos

@@ -16,7 +16,7 @@ var _current_phase: String = "CLAW"
 const PRESETS := {
 	"CLAW": {"pos": Vector3(-4.2, 1.02, 12.35), "look": Vector3(-4.2, 0.78, 0.0)},
 	"CLAW_SIDE": {"pos": Vector3(-0.35, 2.25, 3.85), "look": Vector3(-4.2, 1.38, 0.0)},
-	"PUSHER": {"pos": Vector3(1.6, 2.55, 3.85), "look": Vector3(1.6, 0.25, 0.4)},
+	"PUSHER": {"pos": Vector3(4.8, 2.55, 3.85), "look": Vector3(4.8, 0.25, 0.4)},
 	"PREP": {"pos": Vector3(6.8, 5.8, 5.6), "look": Vector3(6.8, 0.2, 0.2)},
 	"BATTLE": {"pos": Vector3(6.8, 4.7, 6.1), "look": Vector3(6.8, 0.35, 0.2)},
 }

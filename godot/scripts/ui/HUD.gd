@@ -39,7 +39,32 @@ var _perf_accum: float = 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_obsidian_brass_theme()
 	_build_top_bar()
+
+
+func _apply_obsidian_brass_theme() -> void:
+	var th := Theme.new()
+	var btn_norm := StyleBoxFlat.new()
+	btn_norm.bg_color = Color("#141924e6")
+	btn_norm.border_color = Color("#c89d4c")
+	btn_norm.set_border_width_all(2)
+	btn_norm.set_corner_radius_all(8)
+	btn_norm.set_content_margin_all(6)
+	var btn_hov := btn_norm.duplicate()
+	btn_hov.bg_color = Color("#1f2738f2")
+	btn_hov.border_color = Color("#f3cd74")
+	var btn_prs := btn_norm.duplicate()
+	btn_prs.bg_color = Color("#2c2218f5")
+	btn_prs.border_color = Color("#ffe599")
+	th.set_stylebox("normal", "Button", btn_norm)
+	th.set_stylebox("hover", "Button", btn_hov)
+	th.set_stylebox("pressed", "Button", btn_prs)
+	th.set_stylebox("focus", "Button", btn_hov)
+	th.set_color("font_color", "Button", Color("#f5ead4"))
+	th.set_color("font_hover_color", "Button", Color("#fff6df"))
+	th.set_color("font_pressed_color", "Button", Color("#ffd875"))
+	theme = th
 	_build_side_panel()
 	_build_bottom_bar()
 	_build_toast()
@@ -111,8 +136,8 @@ func _build_side_panel() -> void:
 	panel.offset_bottom = 200
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#1c130dcc")
-	sb.border_color = Color("#6e4c36")
+	sb.bg_color = Color("#141924e6")
+	sb.border_color = Color("#c89d4c")
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(8)
 	sb.set_content_margin_all(10)
@@ -195,8 +220,8 @@ func _build_bottom_bar() -> void:
 	_btn_action.text = "DROP!"
 	_btn_action.custom_minimum_size = Vector2(126, 56)
 	var ab := StyleBoxFlat.new()
-	ab.bg_color = Color("#d93d32")
-	ab.border_color = Color("#f5d482")
+	ab.bg_color = Color("#b52822")
+	ab.border_color = Color("#e8be66")
 	ab.set_border_width_all(3)
 	ab.set_corner_radius_all(12)
 	_btn_action.add_theme_stylebox_override("normal", ab)
