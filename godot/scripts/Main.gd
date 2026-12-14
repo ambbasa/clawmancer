@@ -111,7 +111,7 @@ func _build_stages() -> void:
 
 	pusher_stage = PusherStage.new()
 	pusher_stage.name = "PusherStage"
-	pusher_stage.position = Vector3(4.8, 0.0, 0.4)
+	pusher_stage.position = Vector3(5.8, 0.0, 0.4)
 	sub_vp.add_child(pusher_stage)
 
 	battle_stage = BattleStage.new()
@@ -138,7 +138,7 @@ func _connect_events() -> void:
 
 	hud.drop_pressed.connect(claw_stage.trigger_drop)
 	hud.coin_drop_pressed.connect(pusher_stage.drop_manual_coin)
-	hud.side_view_toggled.connect(func(s): EventBus.claw_side_view_toggled.emit(s))
+	hud.side_view_toggled.connect(func(_s): camera_rig.cycle_claw_view())
 	hud.virtual_move_changed.connect(claw_stage.set_virtual_move)
 	hud.speed_toggled.connect(battle_stage.set_speed_multiplier)
 

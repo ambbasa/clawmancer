@@ -30,7 +30,7 @@ var _dpad_box: GridContainer
 var _mod_modal: ModShopModal
 
 var _current_phase: String = "CLAW"
-var _side_view: bool = false
+var _cam_mode: int = 0
 var _speed_2x: bool = false
 var _held_dirs := {"L": false, "R": false, "U": false, "D": false}
 var _perf_accum: float = 0.0
@@ -197,12 +197,15 @@ func _build_bottom_bar() -> void:
 	row.add_child(spacer)
 
 	_btn_side = Button.new()
-	_btn_side.text = "측면 조준"
-	_btn_side.custom_minimum_size = Vector2(92, 48)
+	_btn_side.text = "시점: 정면"
+	_btn_side.custom_minimum_size = Vector2(104, 48)
 	_btn_side.pressed.connect(func():
-		_side_view = not _side_view
-		_btn_side.text = "정면 보기" if _side_view else "측면 조준"
-		side_view_toggled.emit(_side_view)
+		_cam_mode = (_cam_mode + 1) % 3
+		var labels := ["시점: 정면", "시점: 측면", "시점: 360°"]
+		_btn_side.text = labels[_cam_mode]
+		side_view_toggled.emit(_cam_mode == 1)
+		if _cam_mode == 2:
+			EventBus.toast_requested.emit("360° 외관 모드: 마우스 드래그 또는 Q/E로 캐비닛·공방 회전!")
 	)
 	row.add_child(_btn_side)
 

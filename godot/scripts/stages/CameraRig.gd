@@ -1,22 +1,27 @@
 class_name CameraRig
 extends Node3D
 
-## Smooth rail camera controller with per-phase presets, claw side-view toggle,
-## and summed-sine trauma shake (game-feel pattern — zero per-frame random buzz).
+## Smooth rail camera controller with wide workshop framing, 3-mode Claw view
+## (0: Front Full Workshop, 1: Side Depth Aim, 2: 360° Exterior/Workshop Orbit),
+## and summed-sine trauma shake.
 
 var camera: Camera3D
 var _tween: Tween
-var _base_pos: Vector3 = Vector3(-3.8, 2.35, 5.2)
-var _base_look: Vector3 = Vector3(-3.8, 1.02, 0.0)
+var _base_pos: Vector3 = Vector3(-4.2, 1.32, 11.15)
+var _base_look: Vector3 = Vector3(-4.2, 0.92, 0.0)
 var _trauma: float = 0.0
 var _shake_t: float = 0.0
-var _side_view: bool = false
+var _claw_view_mode: int = 0   # 0=Front, 1=Side Aim, 2=360 Exterior Orbit
+var _orbit_yaw: float = 0.62   # ~35 deg 3/4 exterior angle by default
+var _orbit_dist: float = 11.4
+var _orbit_dragging: bool = false
 var _current_phase: String = "CLAW"
 
+const CLAW_CENTER := Vector3(-4.2, 0.92, 0.0)
 const PRESETS := {
-	"CLAW": {"pos": Vector3(-4.2, 1.02, 12.35), "look": Vector3(-4.2, 0.78, 0.0)},
-	"CLAW_SIDE": {"pos": Vector3(-0.35, 2.25, 3.85), "look": Vector3(-4.2, 1.38, 0.0)},
-	"PUSHER": {"pos": Vector3(4.8, 2.55, 3.85), "look": Vector3(4.8, 0.25, 0.4)},
+	"CLAW": {"pos": Vector3(-4.2, 1.32, 11.15), "look": Vector3(-4.2, 0.92, 0.0)},
+	"CLAW_SIDE": {"pos": Vector3(0.45, 1.65, 4.65), "look": Vector3(-4.2, 1.05, 0.0)},
+	"PUSHER": {"pos": Vector3(5.8, 2.55, 3.85), "look": Vector3(5.8, 0.25, 0.4)},
 	"PREP": {"pos": Vector3(6.8, 5.8, 5.6), "look": Vector3(6.8, 0.2, 0.2)},
 	"BATTLE": {"pos": Vector3(6.8, 4.7, 6.1), "look": Vector3(6.8, 0.35, 0.2)},
 }
@@ -25,9 +30,9 @@ const PRESETS := {
 func _ready() -> void:
 	camera = Camera3D.new()
 	camera.name = "MainCamera"
-	camera.fov = 34.0
+	camera.fov = 38.0
 	camera.near = 0.1
-	camera.far = 80.0
+	camera.far = 90.0
 	camera.current = true
 	add_child(camera)
 
@@ -45,20 +50,29 @@ func _apply_profile(profile: RenderProfile) -> void:
 	if profile.enable_postfx:
 		var ca := CameraAttributesPractical.new()
 		ca.dof_blur_far_enabled = true
-		ca.dof_blur_far_distance = 13.5
-		ca.dof_blur_far_transition = 4.5
-		ca.dof_blur_amount = 0.04
+		ca.dof_blur_far_distance = 16.0
+		ca.dof_blur_far_transition = 5.0
+		ca.dof_blur_amount = 0.035
 		camera.attributes = ca
 	else:
 		camera.attributes = null
 
 
+func cycle_claw_view() -> int:
+	_claw_view_mode = (_claw_view_mode + 1) % 3
+	if _claw_view_mode == 2:
+		_orbit_yaw = 0.62
+		_orbit_dist = 11.4
+	if _current_phase == "CLAW":
+		_transition_to_current()
+	return _claw_view_mode
+
+
 func snap_to_phase(phase_name: String) -> void:
 	_current_phase = phase_name
-	var key := "CLAW_SIDE" if (phase_name == "CLAW" and _side_view) else phase_name
-	var p: Dictionary = PRESETS.get(key, PRESETS["CLAW"])
-	_base_pos = p["pos"]
-	_base_look = p["look"]
+	var target := _resolve_target()
+	_base_pos = target["pos"]
+	_base_look = target["look"]
 	camera.position = _base_pos
 	camera.look_at(_base_look, Vector3.UP)
 
@@ -69,22 +83,49 @@ func _on_phase_changed(new_phase: String, _prev_phase: String) -> void:
 
 
 func _on_side_view_toggled(is_side: bool) -> void:
-	_side_view = is_side
+	_claw_view_mode = 1 if is_side else 0
 	if _current_phase == "CLAW":
 		_transition_to_current()
 
 
+func _resolve_target() -> Dictionary:
+	if _current_phase == "CLAW":
+		if _claw_view_mode == 1:
+			return PRESETS["CLAW_SIDE"]
+		if _claw_view_mode == 2:
+			return {
+				"pos": CLAW_CENTER + Vector3(sin(_orbit_yaw) * _orbit_dist, 1.35, cos(_orbit_yaw) * _orbit_dist),
+				"look": CLAW_CENTER,
+			}
+		return PRESETS["CLAW"]
+	return PRESETS.get(_current_phase, PRESETS["CLAW"])
+
+
 func _transition_to_current() -> void:
-	var key := "CLAW_SIDE" if (_current_phase == "CLAW" and _side_view) else _current_phase
-	var p: Dictionary = PRESETS.get(key, PRESETS["CLAW"])
-	var target_pos: Vector3 = p["pos"]
-	var target_look: Vector3 = p["look"]
+	var p := _resolve_target()
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_tween.set_ignore_time_scale(true)
-	_tween.tween_property(self, "_base_pos", target_pos, 0.35)
-	_tween.tween_property(self, "_base_look", target_look, 0.35)
+	_tween.tween_property(self, "_base_pos", p["pos"], 0.35)
+	_tween.tween_property(self, "_base_look", p["look"], 0.35)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _current_phase != "CLAW" or _claw_view_mode != 2:
+		_orbit_dragging = false
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
+			_orbit_dragging = mb.pressed
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			_orbit_dist = clampf(_orbit_dist - 0.7, 6.2, 16.0)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			_orbit_dist = clampf(_orbit_dist + 0.7, 6.2, 16.0)
+	elif event is InputEventMouseMotion and _orbit_dragging:
+		var mm := event as InputEventMouseMotion
+		_orbit_yaw -= mm.relative.x * 0.0085
 
 
 func add_trauma(amount: float) -> void:
@@ -93,6 +134,18 @@ func add_trauma(amount: float) -> void:
 
 func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
+	if _current_phase == "CLAW" and _claw_view_mode == 2:
+		var q := Input.is_key_pressed(KEY_Q)
+		var e := Input.is_key_pressed(KEY_E)
+		if q:
+			_orbit_yaw -= 1.35 * real_dt
+		if e:
+			_orbit_yaw += 1.35 * real_dt
+		if _tween == null or not _tween.is_running():
+			var desired := CLAW_CENTER + Vector3(sin(_orbit_yaw) * _orbit_dist, 1.35, cos(_orbit_yaw) * _orbit_dist)
+			_base_pos = _base_pos.lerp(desired, clampf(10.0 * real_dt, 0.0, 1.0))
+			_base_look = CLAW_CENTER
+
 	var offset := Vector3.ZERO
 	if _trauma > 0.0:
 		_trauma = maxf(0.0, _trauma - 1.8 * real_dt)

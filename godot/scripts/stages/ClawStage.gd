@@ -42,6 +42,11 @@ var _gantry_bar: MeshInstance3D
 var _trolley_box: Node3D
 var _power_cord_mm: MultiMeshInstance3D
 var _interior_light: OmniLight3D
+var _console_led_lbl: Label3D
+var _push_flap_pivot: Node3D
+var _push_flap_t: float = 0.0
+var _mod_magnet_ring: MeshInstance3D
+var _mod_torque_collar: MeshInstance3D
 var _cable_mesh: MeshInstance3D
 var _laser_beam: MeshInstance3D
 var _reticle_ring: MeshInstance3D
@@ -303,6 +308,47 @@ func _build_gantry_and_console() -> void:
 	_console_btn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_console_btn)
 
+	# Live 7-segment credit/grabs counter seated right over the console display window
+	var led_bg := MeshInstance3D.new()
+	var led_bm := BoxMesh.new()
+	led_bm.size = Vector3(0.36, 0.155, 0.012)
+	led_bg.mesh = led_bm
+	var led_mat := StandardMaterial3D.new()
+	led_mat.albedo_color = Color("#121014")
+	led_mat.roughness = 0.25
+	led_bg.material_override = led_mat
+	led_bg.position = Vector3(0.0, -0.152, 1.588)
+	led_bg.rotation_degrees = Vector3(-62.5, 0.0, 0.0)
+	add_child(led_bg)
+
+	_console_led_lbl = Label3D.new()
+	_console_led_lbl.text = "%02d" % RunState.grabs_left
+	_console_led_lbl.font_size = 54
+	_console_led_lbl.pixel_size = 0.0022
+	_console_led_lbl.modulate = Color("#ff4a3a")
+	_console_led_lbl.outline_size = 0
+	_console_led_lbl.shaded = false
+	_console_led_lbl.position = Vector3(0.0, -0.145, 1.594)
+	_console_led_lbl.rotation_degrees = Vector3(-62.5, 0.0, 0.0)
+	add_child(_console_led_lbl)
+
+	# Hinged PUSH prize flap pivot (swings outward when a capsule drops through the IR chute!)
+	_push_flap_pivot = Node3D.new()
+	_push_flap_pivot.position = Vector3(-0.74, -0.94, 1.295)
+	add_child(_push_flap_pivot)
+	var flap_mi := MeshInstance3D.new()
+	var flap_bm := BoxMesh.new()
+	flap_bm.size = Vector3(0.82, 0.70, 0.025)
+	flap_mi.mesh = flap_bm
+	flap_mi.position = Vector3(0.0, -0.35, 0.0)
+	var flap_mat := StandardMaterial3D.new()
+	flap_mat.albedo_color = Color(0.18, 0.20, 0.24, 0.35)
+	flap_mat.roughness = 0.16
+	flap_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flap_mi.material_override = flap_mat
+	flap_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_push_flap_pivot.add_child(flap_mi)
+
 
 func _build_claw_assembly(prong_count: int) -> void:
 	for h in hinges:
@@ -371,6 +417,26 @@ func _build_claw_assembly(prong_count: int) -> void:
 	spr_mi.material_override = spring_mat
 	spr_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	claw_hub.add_child(spr_mi)
+	# 3D Claw Mod: Magnet Coil glowing cyan electromagnetic ring
+	_mod_magnet_ring = MeshInstance3D.new()
+	var mrm := TorusMesh.new()
+	mrm.inner_radius = 0.125; mrm.outer_radius = 0.165; mrm.rings = 16; mrm.ring_segments = 6
+	_mod_magnet_ring.mesh = mrm
+	_mod_magnet_ring.position = Vector3(0.0, -0.02, 0.0)
+	_mod_magnet_ring.material_override = _make_emissive_mat(Color("#7dd3fc"), Color("#38bdf8"), 2.2)
+	_mod_magnet_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mod_magnet_ring.visible = RunState.get_mod_level("magnet_coil") >= 1
+	claw_hub.add_child(_mod_magnet_ring)
+	# 3D Claw Mod: Heavy Torque / Power Grip reinforced brass collar
+	_mod_torque_collar = MeshInstance3D.new()
+	var tcm := CylinderMesh.new()
+	tcm.top_radius = 0.145; tcm.bottom_radius = 0.145; tcm.height = 0.07; tcm.radial_segments = 14
+	_mod_torque_collar.mesh = tcm
+	_mod_torque_collar.position = Vector3(0.0, 0.15, 0.0)
+	_mod_torque_collar.material_override = _make_emissive_mat(Color("#e8be66"), Color("#d97706"), 0.55)
+	_mod_torque_collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mod_torque_collar.visible = RunState.get_mod_level("power_grip") >= 1
+	claw_hub.add_child(_mod_torque_collar)
 
 	add_child(claw_hub)
 	register_body(claw_hub)
@@ -654,6 +720,10 @@ func _sync_claw_mods() -> void:
 	for tm in tip_meshes:
 		if is_instance_valid(tm):
 			tm.material_override = _rubber_tip_mat if grip_lv >= 1 else _stock_tip_mat
+	if is_instance_valid(_mod_magnet_ring):
+		_mod_magnet_ring.visible = RunState.get_mod_level("magnet_coil") >= 1
+	if is_instance_valid(_mod_torque_collar):
+		_mod_torque_collar.visible = grip_lv >= 1
 	var wide := RunState.get_mod_level("chaos_shockwave") >= 2
 	for h in hinges:
 		if is_instance_valid(h):
@@ -980,6 +1050,7 @@ func _check_chute_captures() -> void:
 		if rb.position.y < -0.05 and rb.position.x <= CHUTE_MAX_X + 0.06 and rb.position.z >= CHUTE_MIN_Z - 0.06:
 			_captured_this_turn = true
 			_chute_flash_t = 1.6
+			_push_flap_t = 1.1
 			var unit_id: String = entry["unit_id"]
 			var bonus_coins: int = int(entry["coins"]) + RunState.get_mod_level("chaos_shockwave") * 2
 			unregister_body(rb)
@@ -1063,6 +1134,17 @@ func _sync_gantry_and_aim(delta: float) -> void:
 		var p := 1.0 - (_clamp_ring_t / 0.38)
 		_clamp_ring.scale = Vector3.ONE * lerpf(0.85, 2.35, p)
 		_clamp_ring.visible = (_clamp_ring_t > 0.0)
+
+	# Live console 7-segment counter & hinged PUSH flap bounce animation
+	if _console_led_lbl != null:
+		_console_led_lbl.text = "%02d" % max(0, RunState.grabs_left)
+	if _push_flap_pivot != null:
+		if _push_flap_t > 0.0:
+			_push_flap_t = maxf(0.0, _push_flap_t - delta)
+			var swing := sin(_push_flap_t * 14.0) * _push_flap_t * 0.65
+			_push_flap_pivot.rotation.x = -absf(swing)
+		else:
+			_push_flap_pivot.rotation.x = lerpf(_push_flap_pivot.rotation.x, 0.0, clampf(10.0 * delta, 0.0, 1.0))
 
 	# Arcade cabinet LED show: warm gold idle, cyan tension while carrying, jackpot rainbow strobe on capture!
 	if _chute_flash_t > 0.0:
