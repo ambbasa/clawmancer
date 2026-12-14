@@ -88,7 +88,7 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 	else:
 		e.ambient_light_sky_contribution = 0.30
 		e.ambient_light_color = Color("#d9b48c")
-		e.ambient_light_energy = 0.28
+		e.ambient_light_energy = 0.33 if is_web else 0.28
 		e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		e.tonemap_mode = Environment.TONE_MAPPER_AGX
 		e.tonemap_exposure = 0.90
@@ -124,7 +124,7 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 
 	var fill_light := DirectionalLight3D.new()
 	fill_light.light_color = Color("#cfe3ff")
-	fill_light.light_energy = 0.28
+	fill_light.light_energy = 0.36 if is_web else 0.28
 	fill_light.shadow_enabled = false
 	main._fill_light = fill_light
 	main.sub_vp.add_child(fill_light)
@@ -138,15 +138,16 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 	shelf_fill.position = Vector3(3.8, 3.8, -4.3)
 	main.sub_vp.add_child(shelf_fill)
 
-	var rim_light := DirectionalLight3D.new()
-	rim_light.light_color = Color("#6fd3dc") if high else Color("#ffe4ad")
-	rim_light.light_energy = 0.6 if high else 0.32
-	rim_light.shadow_enabled = false
-	main.sub_vp.add_child(rim_light)
-	if high:
-		rim_light.look_at_from_position(Vector3(9.5, 9.0, -12.5), Vector3(3.2, 0.5, 0.0))
-	else:
-		rim_light.look_at_from_position(Vector3(-3.0, 8.5, -11.5), Vector3(3.5, 0.5, 0.0))
+	if not is_web:
+		var rim_light := DirectionalLight3D.new()
+		rim_light.light_color = Color("#6fd3dc") if high else Color("#ffe4ad")
+		rim_light.light_energy = 0.6 if high else 0.32
+		rim_light.shadow_enabled = false
+		main.sub_vp.add_child(rim_light)
+		if high:
+			rim_light.look_at_from_position(Vector3(9.5, 9.0, -12.5), Vector3(3.2, 0.5, 0.0))
+		else:
+			rim_light.look_at_from_position(Vector3(-3.0, 8.5, -11.5), Vector3(3.5, 0.5, 0.0))
 
 	main._claw_focus_spot = SpotLight3D.new()
 	main._claw_focus_spot.light_color = Color("#ffebc4")

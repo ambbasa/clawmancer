@@ -345,14 +345,15 @@ func _build_cabinet() -> void:
 				vled.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				cabinet_visual.add_child(vled)
 
-	var cab_cyan_light := OmniLight3D.new()
-	cab_cyan_light.name = "CabinetInteriorCyanLight"
-	cab_cyan_light.light_color = Color("#ccf4ff")
-	cab_cyan_light.light_energy = 0.55
-	cab_cyan_light.omni_range = 4.2
-	cab_cyan_light.omni_attenuation = 1.15
-	cab_cyan_light.position = Vector3(0.0, BIN_H * 0.56, 0.15)
-	cabinet_visual.add_child(cab_cyan_light)
+	if not OS.has_feature("web"):
+		var cab_cyan_light := OmniLight3D.new()
+		cab_cyan_light.name = "CabinetInteriorCyanLight"
+		cab_cyan_light.light_color = Color("#ccf4ff")
+		cab_cyan_light.light_energy = 0.55
+		cab_cyan_light.omni_range = 4.2
+		cab_cyan_light.omni_attenuation = 1.15
+		cab_cyan_light.position = Vector3(0.0, BIN_H * 0.56, 0.15)
+		cabinet_visual.add_child(cab_cyan_light)
 
 	if not OS.has_feature("web"):
 		var cab_probe := ReflectionProbe.new()
@@ -436,15 +437,16 @@ func _build_cabinet() -> void:
 		led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cabinet_visual.add_child(led)
 
-	var top_spot := SpotLight3D.new()
-	top_spot.light_color = Color("#f5dfb8")
-	top_spot.light_energy = 0.24
-	top_spot.spot_range = 6.2
-	top_spot.spot_angle = 52.0
-	top_spot.shadow_enabled = (RenderingServer.get_current_rendering_method() == "forward_plus")
-	top_spot.position = Vector3(0.0, BIN_H + 0.45, 0.0)
-	top_spot.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-	cabinet_visual.add_child(top_spot)
+	if not OS.has_feature("web"):
+		var top_spot := SpotLight3D.new()
+		top_spot.light_color = Color("#f5dfb8")
+		top_spot.light_energy = 0.24
+		top_spot.spot_range = 6.2
+		top_spot.spot_angle = 52.0
+		top_spot.shadow_enabled = (RenderingServer.get_current_rendering_method() == "forward_plus")
+		top_spot.position = Vector3(0.0, BIN_H + 0.45, 0.0)
+		top_spot.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		cabinet_visual.add_child(top_spot)
 
 	# Rail Tick Marks (0.4m intervals along front/back X and left/right Z, shared meshes & no shadows)
 	var tick_x_mesh := BoxMesh.new()
@@ -1066,8 +1068,8 @@ func spawn_prize_box(sp: Dictionary, idx: int, high_drop: bool = false) -> void:
 	rb.collision_mask = 1 | 2 | 4
 	rb.continuous_cd = not OS.has_feature("web")
 	rb.can_sleep = true
-	rb.contact_monitor = true
-	rb.max_contacts_reported = 2
+	rb.contact_monitor = not OS.has_feature("web")
+	rb.max_contacts_reported = 2 if rb.contact_monitor else 0
 	rb.mass = float(sp.get("mass", 1.0))
 	rb.linear_damp = 0.25
 	rb.angular_damp = 0.35
@@ -1310,12 +1312,12 @@ func _ensure_capsule_shared_mats() -> void:
 			_capsule_dome_gold_mat.set_shader_parameter("edge_alpha", 0.68)
 	if _capsule_seam_mat == null:
 		_capsule_seam_mat = _make_std_mat(Color("#fff8ec"), 0.14, 0.08)
-		_capsule_seam_mat.clearcoat_enabled = true
+		_capsule_seam_mat.clearcoat_enabled = not OS.has_feature("web")
 		_capsule_seam_mat.clearcoat = 1.0
 		_capsule_seam_mat.clearcoat_roughness = 0.06
 	if _capsule_seam_gold_mat == null:
 		_capsule_seam_gold_mat = _make_std_mat(Color("#ffd97d"), 0.16, 0.85)
-		_capsule_seam_gold_mat.clearcoat_enabled = true
+		_capsule_seam_gold_mat.clearcoat_enabled = not OS.has_feature("web")
 		_capsule_seam_gold_mat.clearcoat = 1.0
 		_capsule_seam_gold_mat.clearcoat_roughness = 0.05
 
@@ -1325,8 +1327,8 @@ func _get_capsule_hemi_mesh(r: float) -> ArrayMesh:
 		return _capsule_hemi_cache[key] as ArrayMesh
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 28
-	var rings := 12
+	var segs := 18 if OS.has_feature("web") else 28
+	var rings := 8 if OS.has_feature("web") else 12
 	for j in range(rings):
 		var phi0 := (float(j) / float(rings)) * (PI * 0.5)
 		var phi1 := (float(j + 1) / float(rings)) * (PI * 0.5)
@@ -1359,8 +1361,8 @@ func _get_capsule_seam_mesh(r: float) -> TorusMesh:
 	var srm := TorusMesh.new()
 	srm.inner_radius = r * 0.93
 	srm.outer_radius = r * 1.03
-	srm.rings = 28
-	srm.ring_segments = 10
+	srm.rings = 16 if OS.has_feature("web") else 28
+	srm.ring_segments = 6 if OS.has_feature("web") else 10
 	_capsule_seam_cache[key] = srm
 	return srm
 
@@ -1381,7 +1383,7 @@ func _spawn_capsule_figurine(rb: RigidBody3D, r: float, bot_col: Color, sp: Dict
 	if _capsule_fig_scene_cache.has(asset_name):
 		scene = _capsule_fig_scene_cache[asset_name] as PackedScene
 	else:
-		var path := AssetPaths.resolve_character(asset_name)
+		var path := AssetPaths.resolve_static_figurine(asset_name)
 		if ResourceLoader.exists(path):
 			scene = ResourceLoader.load(path) as PackedScene
 		_capsule_fig_scene_cache[asset_name] = scene
@@ -1400,7 +1402,14 @@ func _spawn_capsule_figurine(rb: RigidBody3D, r: float, bot_col: Color, sp: Dict
 			while not stack.is_empty():
 				var cur: Node = stack.pop_back()
 				if cur is MeshInstance3D:
-					(cur as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					var fmi := cur as MeshInstance3D
+					fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					if fmi.mesh != null:
+						for si in range(fmi.mesh.get_surface_count()):
+							var fm := fmi.mesh.surface_get_material(si) as BaseMaterial3D
+							if fm != null and fm.albedo_texture == null:
+								fm.vertex_color_use_as_albedo = true
+								fm.roughness = 0.42
 				elif cur is AnimationPlayer:
 					var ap := cur as AnimationPlayer
 					if ap.has_animation("idle"):
@@ -1447,7 +1456,7 @@ func _add_gacha_capsule_visual(rb: RigidBody3D, r: float, bot_col: Color, sp: Di
 		bot_mat = _make_std_mat(bot_col, 0.10, 0.32 if is_gold else 0.04)
 		bot_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
 		bot_mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-		bot_mat.clearcoat_enabled = true
+		bot_mat.clearcoat_enabled = not OS.has_feature("web")
 		bot_mat.clearcoat = 1.0
 		bot_mat.clearcoat_roughness = 0.04
 		bot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -1556,7 +1565,7 @@ func _on_prize_body_entered(other: Node, rb: RigidBody3D) -> void:
 func shake_bin() -> void:
 	_cabinet_rock = 1.0
 	for b in prize_boxes:
-		if not is_instance_valid(b):
+		if not is_instance_valid(b) or b.sleeping:
 			continue
 		b.sleeping = false
 		var up_boost := 4.8 if b.position.y < 0.65 else 2.6

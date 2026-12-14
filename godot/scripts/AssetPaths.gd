@@ -4,6 +4,7 @@ extends RefCounted
 const V3_ROOT := "res://assets/pc_v3/"
 const V2_ROOT := "res://assets/pc_v2/"
 const RIGGED_ROOT := V3_ROOT + "toy_2mv_rigged/"
+const LOD_ROOT := V3_ROOT + "toy_2mv_lod/"
 const CLEARCOAT_BY_FAMILY := {
 	"candy_red": Vector2(1.0, 0.08),
 	"cream_enamel": Vector2(0.4, 0.15),
@@ -23,6 +24,10 @@ static func resolve_character(asset_name: String) -> String:
 	var rigged := RIGGED_ROOT + asset_name + ".glb"
 	return rigged if ResourceLoader.exists(rigged) else resolve("toy_2mv/%s.glb" % asset_name)
 
+static func resolve_static_figurine(asset_name: String) -> String:
+	var lod := LOD_ROOT + asset_name + ".glb"
+	return lod if ResourceLoader.exists(lod) else resolve_character(asset_name)
+
 static func instantiate_stage(rel: String, legacy_mat: Material) -> Node3D:
 	var ps := load(resolve(rel)) as PackedScene
 	if ps == null:
@@ -38,7 +43,7 @@ static func instantiate_stage(rel: String, legacy_mat: Material) -> Node3D:
 				_finish_embedded_pbr(mi.mesh)
 			else:
 				mi.material_override = legacy_mat
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if OS.has_feature("web") else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		nodes.append_array(cur.get_children())
 	return inst
 
@@ -51,7 +56,7 @@ static func _finish_embedded_pbr(mesh: Mesh) -> void:
 		for family: String in CLEARCOAT_BY_FAMILY:
 			if mat.resource_name.begins_with(family):
 				var cc: Vector2 = CLEARCOAT_BY_FAMILY[family]
-				mat.clearcoat_enabled = true
+				mat.clearcoat_enabled = (RenderingServer.get_current_rendering_method() == "forward_plus")
 				mat.clearcoat = cc.x
 				mat.clearcoat_roughness = cc.y
 		var emission: Dictionary = EMISSION_BY_MATERIAL.get(mat.resource_name, {})

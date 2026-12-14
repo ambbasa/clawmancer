@@ -374,34 +374,38 @@ func get_pusher_width_ratio() -> int:
 
 func populate_initial_pile() -> void:
 	clear_items()
+	var is_web := OS.has_feature("web")
 	# --- LOWER DECK (packed right to the cliff lip so incoming coins trigger immediate cascades!) ---
 	_spawn_collectible("jackpot_gear", Vector3(-0.56, FLOOR_Y + 0.16, 0.80))
 	_spawn_collectible("jackpot_gear", Vector3(0.56, FLOOR_Y + 0.16, 0.80))
 	# Front-lip coins teetering near DROP_Z = 1.08
-	for cx_lip: float in [-0.88, -0.22, 0.18, 0.86]:
+	for cx_lip: float in ([-0.84, -0.18, 0.22, 0.84] if not is_web else [-0.80, 0.0, 0.80]):
 		_spawn_collectible("coin_weight", Vector3(cx_lip, FLOOR_Y + 0.07, 0.84 + randf_range(-0.04, 0.04)))
 	# Mid-front coins
-	for cx_c: float in [-0.82, -0.46, -0.10, 0.26, 0.62, 0.88]:
+	for cx_c: float in ([-0.82, -0.46, -0.10, 0.26, 0.62, 0.88] if not is_web else [-0.74, -0.25, 0.25, 0.74]):
 		_spawn_collectible("coin_weight", Vector3(cx_c, FLOOR_Y + 0.07, 0.48 + randf_range(-0.04, 0.04)))
 	# Back-mid coins right in front of the reciprocating pusher bar
-	for cx_c2: float in [-0.76, -0.38, 0.0, 0.38, 0.76]:
+	for cx_c2: float in ([-0.76, -0.38, 0.0, 0.38, 0.76] if not is_web else [-0.64, 0.0, 0.64]):
 		_spawn_collectible("coin_weight", Vector3(cx_c2, FLOOR_Y + 0.07, 0.16 + randf_range(-0.04, 0.04)))
-	# 6 vivid skill orbs on lower deck ready to be shoved forward
+	# Vivid skill orbs on lower deck ready to be shoved forward
 	var kinds: Array[String] = ["fire", "lightning", "frost", "heal"]
-	for i in range(6):
-		var lx: float = -0.78 + float(i) * 0.31 + randf_range(-0.03, 0.03)
+	var low_orbs := 4 if is_web else 6
+	for i in range(low_orbs):
+		var lx: float = -0.78 + float(i) * (1.56 / float(maxi(1, low_orbs - 1))) + randf_range(-0.03, 0.03)
 		var lz: float = -0.16 + float(i % 2) * 0.26
 		_spawn_collectible(kinds[i % kinds.size()], Vector3(lx, FLOOR_Y + 0.16, lz))
 	# --- UPPER MOVING PUSHER TRAY (scraped forward onto lower deck!) ---
 	var tray_y: float = FLOOR_Y + SHELF_H + 0.10
-	for i in range(8):
+	var up_coins := 4 if is_web else 8
+	for i in range(up_coins):
 		var row: int = i / 4
 		var col: int = i % 4
 		var ux: float = -0.68 + float(col) * 0.45 + randf_range(-0.03, 0.03)
 		var uz: float = -1.42 + float(row) * 0.42 + randf_range(-0.03, 0.03)
 		_spawn_collectible("coin_weight", Vector3(ux, tray_y, uz))
-	for i in range(6):
-		var ux2: float = -0.70 + float(i) * 0.28
+	var up_orbs := 4 if is_web else 6
+	for i in range(up_orbs):
+		var ux2: float = -0.70 + float(i) * (1.40 / float(maxi(1, up_orbs - 1)))
 		var uz2: float = -1.24 + float(i % 2) * 0.34
 		_spawn_collectible(kinds[(i + 1) % kinds.size()], Vector3(ux2, tray_y + 0.10, uz2))
 

@@ -141,6 +141,8 @@ func _test_claw_geometry_and_boot() -> void:
 	var shadow_casters := 0
 	var zero_energy_lights := 0
 	var unique_meshes := {}
+	var skel_count := 0
+	var total_tris := 0
 	var q: Array[Node] = [main]
 	while not q.is_empty():
 		var nd: Node = q.pop_back()
@@ -154,6 +156,14 @@ func _test_claw_geometry_and_boot() -> void:
 				shadow_casters += 1
 			if mi.mesh != null:
 				unique_meshes[mi.mesh.get_instance_id()] = true
+				for si in range(mi.mesh.get_surface_count()):
+					var arrs: Array = mi.mesh.surface_get_arrays(si)
+					if arrs.size() > Mesh.ARRAY_INDEX and arrs[Mesh.ARRAY_INDEX] != null and (arrs[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
+						total_tris += (arrs[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+					elif arrs.size() > Mesh.ARRAY_VERTEX and arrs[Mesh.ARRAY_VERTEX] != null:
+						total_tris += (arrs[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+		elif nd is Skeleton3D:
+			skel_count += 1
 		elif nd is Light3D:
 			var lt := nd as Light3D
 			if lt.visible and lt.light_energy <= 0.001:
@@ -163,6 +173,8 @@ func _test_claw_geometry_and_boot() -> void:
 	_check(shadow_casters <= 130, "shadow_caster_budget", "%d shadow casters" % shadow_casters)
 	_check(zero_energy_lights == 0, "zero_energy_lights_hidden", "%d wasted lights" % zero_energy_lights)
 	_check(unique_meshes.size() <= 165, "unique_mesh_budget", "%d unique meshes" % unique_meshes.size())
+	_check(skel_count <= 4, "active_skeleton_budget", "%d skeletons" % skel_count)
+	_check(total_tris <= 265000, "scene_triangle_budget", "%d tris" % total_tris)
 	# Web Performance Guard: ensure single-threaded WASM physics & WebGL2 overrides stay intact
 	var cfg := ConfigFile.new()
 	var cfg_ok := (cfg.load("res://project.godot") == OK)

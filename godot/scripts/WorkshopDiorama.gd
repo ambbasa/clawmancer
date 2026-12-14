@@ -175,7 +175,7 @@ func _build_hobby_desk_diorama() -> void:
 
 	# Helper to spawn real toy_2mv GLB display figurines on the collector shelf!
 	var spawn_shelf_fig := func(glb_name: String, pos: Vector3, yaw_deg: float, sc: float) -> void:
-		var ps := load(AssetPaths.resolve_character(glb_name)) as PackedScene
+		var ps := load(AssetPaths.resolve_static_figurine(glb_name)) as PackedScene
 		if ps == null:
 			return
 		var inst := ps.instantiate() as Node3D
@@ -187,7 +187,14 @@ func _build_hobby_desk_diorama() -> void:
 		while not stack.is_empty():
 			var cur: Node = stack.pop_back()
 			if cur is MeshInstance3D:
-				(cur as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var smi := cur as MeshInstance3D
+				smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if smi.mesh != null:
+					for si in range(smi.mesh.get_surface_count()):
+						var sm := smi.mesh.surface_get_material(si) as BaseMaterial3D
+						if sm != null and sm.albedo_texture == null:
+							sm.vertex_color_use_as_albedo = true
+							sm.roughness = 0.42
 			elif cur is AnimationPlayer:
 				var ap := cur as AnimationPlayer
 				if ap.has_animation("idle"):
