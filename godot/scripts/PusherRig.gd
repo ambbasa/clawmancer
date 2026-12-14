@@ -277,17 +277,18 @@ func _build_frame() -> void:
 	if ph_inst != null:
 		frame.add_child(ph_inst)
 
-	var pusher_probe := ReflectionProbe.new()
-	pusher_probe.update_mode = ReflectionProbe.UPDATE_ONCE
-	pusher_probe.box_projection = true
-	pusher_probe.interior = true
-	pusher_probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
-	pusher_probe.ambient_color = Color("#fff0c8")
-	pusher_probe.ambient_color_energy = 1.8
-	pusher_probe.intensity = 1.6
-	pusher_probe.size = Vector3(DECK_W + 1.4, 3.0, DECK_D + 2.0)
-	pusher_probe.position = Vector3(0.0, FLOOR_Y + 1.15, -0.25)
-	frame.add_child(pusher_probe)
+	if not OS.has_feature("web"):
+		var pusher_probe := ReflectionProbe.new()
+		pusher_probe.update_mode = ReflectionProbe.UPDATE_ONCE
+		pusher_probe.box_projection = true
+		pusher_probe.interior = true
+		pusher_probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+		pusher_probe.ambient_color = Color("#fff0c8")
+		pusher_probe.ambient_color_energy = 1.8
+		pusher_probe.intensity = 1.6
+		pusher_probe.size = Vector3(DECK_W + 1.4, 3.0, DECK_D + 2.0)
+		pusher_probe.position = Vector3(0.0, FLOOR_Y + 1.15, -0.25)
+		frame.add_child(pusher_probe)
 
 	var pusher_light := OmniLight3D.new()
 	pusher_light.light_color = Color("#fff3cf")

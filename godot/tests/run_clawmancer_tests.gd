@@ -163,5 +163,14 @@ func _test_claw_geometry_and_boot() -> void:
 	_check(shadow_casters <= 130, "shadow_caster_budget", "%d shadow casters" % shadow_casters)
 	_check(zero_energy_lights == 0, "zero_energy_lights_hidden", "%d wasted lights" % zero_energy_lights)
 	_check(unique_meshes.size() <= 165, "unique_mesh_budget", "%d unique meshes" % unique_meshes.size())
+	# Web Performance Guard: ensure single-threaded WASM physics & WebGL2 overrides stay intact
+	var cfg := ConfigFile.new()
+	var cfg_ok := (cfg.load("res://project.godot") == OK)
+	var web_tps := int(cfg.get_value("physics", "common/physics_ticks_per_second.web", 120))
+	var web_max_steps := int(cfg.get_value("physics", "common/max_physics_steps_per_frame.web", 8))
+	var web_msaa := int(cfg.get_value("rendering", "anti_aliasing/quality/msaa_3d.web", 2))
+	var web_shadow_q := int(cfg.get_value("rendering", "lights_and_shadows/directional_shadow/soft_shadow_filter_quality.web", 2))
+	var web_shadow_sz := int(cfg.get_value("rendering", "lights_and_shadows/directional_shadow/size.web", 4096))
+	_check(cfg_ok and web_tps <= 60 and web_max_steps <= 2 and web_msaa == 0 and web_shadow_q == 0 and web_shadow_sz <= 1024, "web_perf_overrides", "tps=%d max=%d msaa=%d sq=%d ssz=%d" % [web_tps, web_max_steps, web_msaa, web_shadow_q, web_shadow_sz])
 	main.queue_free()
 	await process_frame

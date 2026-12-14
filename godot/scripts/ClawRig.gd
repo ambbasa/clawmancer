@@ -354,12 +354,13 @@ func _build_cabinet() -> void:
 	cab_cyan_light.position = Vector3(0.0, BIN_H * 0.56, 0.15)
 	cabinet_visual.add_child(cab_cyan_light)
 
-	var cab_probe := ReflectionProbe.new()
-	cab_probe.update_mode = ReflectionProbe.UPDATE_ONCE
-	cab_probe.box_projection = true
-	cab_probe.size = Vector3(BIN_W + 0.6, BIN_H + 0.6, BIN_D + 0.6)
-	cab_probe.position = Vector3(0.0, BIN_H * 0.5, 0.0)
-	cabinet_visual.add_child(cab_probe)
+	if not OS.has_feature("web"):
+		var cab_probe := ReflectionProbe.new()
+		cab_probe.update_mode = ReflectionProbe.UPDATE_ONCE
+		cab_probe.box_projection = true
+		cab_probe.size = Vector3(BIN_W + 0.6, BIN_H + 0.6, BIN_D + 0.6)
+		cab_probe.position = Vector3(0.0, BIN_H * 0.5, 0.0)
+		cabinet_visual.add_child(cab_probe)
 
 	# 4 Containment Glass Walls (Layer 1, visible on all 4 sides, no shadow cast)
 	_add_static_box(cabinet_visual, Vector3(0.06, BIN_H, BIN_D), Vector3(-BIN_W * 0.5, BIN_H * 0.5, 0), glass_mat, 1, true, false)
@@ -1063,7 +1064,7 @@ func spawn_prize_box(sp: Dictionary, idx: int, high_drop: bool = false) -> void:
 	var rb := RigidBody3D.new()
 	rb.collision_layer = 2
 	rb.collision_mask = 1 | 2 | 4
-	rb.continuous_cd = true
+	rb.continuous_cd = not OS.has_feature("web")
 	rb.can_sleep = true
 	rb.contact_monitor = true
 	rb.max_contacts_reported = 2
@@ -2054,7 +2055,7 @@ func _step_claw_head_forces(delta: float) -> void:
 func spawn_prism_capsule() -> void:
 	var rb := RigidBody3D.new()
 	rb.mass = 0.88
-	rb.continuous_cd = true
+	rb.continuous_cd = not OS.has_feature("web")
 	rb.linear_damp = 0.22
 	rb.angular_damp = 0.45
 	rb.collision_layer = 2

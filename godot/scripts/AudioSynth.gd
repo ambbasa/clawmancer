@@ -2,8 +2,13 @@ class_name AudioSynth
 extends Node
 
 const SAMPLE_RATE := 22050.0
+const WEB_SAMPLE_RATE := 11025.0
 const MAX_VOICES := 8
+const WEB_MAX_VOICES := 4
 
+var _is_web := false
+var _sample_rate := SAMPLE_RATE
+var _max_voices := MAX_VOICES
 var muted := false
 var bgm_volume := 0.85
 var sfx_volume := 0.85
@@ -31,11 +36,14 @@ var _motor_phase_w := 0.0
 var _motor_lfo := 0.0
 
 func _ready() -> void:
+	_is_web = OS.has_feature("web")
+	_sample_rate = WEB_SAMPLE_RATE if _is_web else SAMPLE_RATE
+	_max_voices = WEB_MAX_VOICES if _is_web else MAX_VOICES
 	_player = AudioStreamPlayer.new()
 	_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	var gen := AudioStreamGenerator.new()
-	gen.mix_rate = SAMPLE_RATE
-	gen.buffer_length = 0.08
+	gen.mix_rate = _sample_rate
+	gen.buffer_length = 0.05 if _is_web else 0.08
 	_player.stream = gen
 	add_child(_player)
 	_player.play()
@@ -155,7 +163,7 @@ func _spawn_voice(wave: String, freq: float, end_freq: float, env: float, decay:
 	_gen_idle_t = 0.22
 	if _player != null and _player.stream_paused:
 		_player.stream_paused = false
-	if _voices.size() >= MAX_VOICES:
+	if _voices.size() >= _max_voices:
 		_voices.remove_at(0)
 	_voices.append({
 		"wave": wave,
@@ -341,7 +349,8 @@ func _process(delta: float) -> void:
 			_spawn_voice("sine", nf, nf * 1.01, 0.16, 11.0)
 			_spawn_voice("triangle", nf * 2.0, nf * 2.0, 0.05, 14.0)
 
-	var motor_active := (_motor_move > 0.03 or _motor_winch > 0.03) and not muted and sfx_volume > 0.001
+	# Skip continuous per-sample GDScript motor hum on single-threaded WASM to avoid main-thread stalls.
+	var motor_active := (not _is_web) and (_motor_move > 0.03 or _motor_winch > 0.03) and not muted and sfx_volume > 0.001
 	if _voices.is_empty() and _melody_queue.is_empty() and not motor_active:
 		if _gen_idle_t > 0.0:
 			_gen_idle_t = maxf(0.0, _gen_idle_t - real_dt)
@@ -355,8 +364,10 @@ func _process(delta: float) -> void:
 	var frames := _pb.get_frames_available()
 	if frames <= 0:
 		return
+	if _is_web and frames > 256:
+		frames = 256
 
-	var dt := 1.0 / SAMPLE_RATE
+	var dt := 1.0 / _sample_rate
 	for _i in range(frames):
 		var mix := 0.0
 		if not muted:
@@ -372,13 +383,13 @@ func _process(delta: float) -> void:
 				v["phase"] = ph
 				mix += _osc(v["wave"], ph) * env
 				v["env"] = maxf(0.0, env - float(v["decay"]) * dt)
-			if _motor_move > 0.03:
+			if motor_active and _motor_move > 0.03:
 				_motor_lfo = fmod(_motor_lfo + 26.0 * dt, 1.0)
 				var xy_f := lerpf(118.0, 154.0, _motor_move)
 				_motor_phase_xy = fmod(_motor_phase_xy + xy_f * dt, 1.0)
 				var chatter := 0.78 + 0.22 * sin(_motor_lfo * TAU)
 				mix += _osc("triangle", _motor_phase_xy) * (0.042 * _motor_move * sfx_volume * chatter)
-			if _motor_winch > 0.03:
+			if motor_active and _motor_winch > 0.03:
 				var w_f := (218.0 if _motor_carrying else 276.0) + _motor_winch * (42.0 if _motor_carrying else 24.0)
 				_motor_phase_w = fmod(_motor_phase_w + w_f * dt, 1.0)
 				mix += (_osc("sine", _motor_phase_w) * 0.65 + _osc("triangle", fmod(_motor_phase_w * 2.0, 1.0)) * 0.35) * (0.048 * _motor_winch * sfx_volume)

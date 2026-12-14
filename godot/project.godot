@@ -101,10 +101,14 @@ texture={
 [physics]
 
 common/physics_ticks_per_second=120
+common/physics_ticks_per_second.web=60
+common/max_physics_steps_per_frame.web=2
 common/physics_interpolation=true
 3d/physics_engine="Jolt Physics"
 jolt_physics_3d/simulation/velocity_steps=12
+jolt_physics_3d/simulation/velocity_steps.web=6
 jolt_physics_3d/simulation/position_steps=4
+jolt_physics_3d/simulation/position_steps.web=2
 
 [rendering]
 
@@ -112,7 +116,10 @@ renderer/rendering_method.web="gl_compatibility"
 
 textures/canvas_textures/default_texture_filter=1
 anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/msaa_3d.web=0
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality.web=0
+lights_and_shadows/directional_shadow/size.web=1024
 
 [layer_names]
 

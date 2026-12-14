@@ -15,8 +15,8 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 	main.sub_vp = SubViewport.new()
 	main.sub_vp.own_world_3d = true
 	main.sub_vp.handle_input_locally = false
-	var is_mobile_web := OS.has_feature("web") and DisplayServer.is_touchscreen_available()
-	main.sub_vp.msaa_3d = Viewport.MSAA_2X if is_mobile_web else Viewport.MSAA_4X
+	var is_web := OS.has_feature("web")
+	main.sub_vp.msaa_3d = Viewport.MSAA_DISABLED if is_web else Viewport.MSAA_4X
 	main.sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	bg_layer.add_child(main.sub_vp)
 	main._sync_sub_vp_size()
@@ -112,8 +112,8 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 	key_light.light_energy = 1.30 if high else 1.24
 	key_light.shadow_enabled = true
 	key_light.light_angular_distance = 1.5 if high else 2.2
-	key_light.shadow_blur = 1.6 if high else (1.4 if OS.has_feature("web") else 2.2)
-	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	key_light.shadow_blur = 0.0 if is_web else (1.6 if high else 2.2)
+	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if is_web else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	key_light.directional_shadow_max_distance = 19.0
 	key_light.shadow_bias = 0.035
 	key_light.shadow_normal_bias = 1.2
@@ -166,7 +166,7 @@ static func setup_world(main: Variant, bin_cx: float) -> void:
 	var studio_mat := StandardMaterial3D.new()
 	studio_mat.albedo_color = Color("#f2e9da")
 	studio_mat.roughness = 0.52
-	studio_mat.clearcoat_enabled = true
+	studio_mat.clearcoat_enabled = high
 	studio_mat.clearcoat = 0.18
 	studio_mat.clearcoat_roughness = 0.35
 	table.material_override = studio_mat

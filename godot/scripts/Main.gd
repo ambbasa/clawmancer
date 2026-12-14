@@ -226,6 +226,8 @@ func _sync_sub_vp_size() -> void:
 	if _high_quality and win != null and win.size.x > 0 and win.size.y > 0 and base_sz.x > 0.0 and base_sz.y > 0.0:
 		var scale_f := minf(float(win.size.x) / base_sz.x, float(win.size.y) / base_sz.y)
 		sub_vp.size = Vector2i(maxi(1, int(roundf(base_sz.x * scale_f))), maxi(1, int(roundf(base_sz.y * scale_f))))
+	elif OS.has_feature("web"):
+		sub_vp.size = Vector2i(960, 540) if DisplayServer.is_touchscreen_available() else Vector2i(1152, 648)
 	else:
 		sub_vp.size = Vector2i(1280, 720)
 
