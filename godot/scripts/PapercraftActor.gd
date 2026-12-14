@@ -600,25 +600,25 @@ static func _register_rigged_materials(node: Node, toy_mats: Array[StandardMater
 # Per-body rigged socket overrides (bone, pos, rot(YXZ deg), scale)
 const RIGGED_SOCKET_CFG: Dictionary = {
 	"hero_warrior": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.48},
-		"offhand": {"bone": "hand.L", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 28.0, 0.0), "scale": 0.36},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.031, -0.086, 0.047), "rot": Vector3(5.0, 77.0, -14.0), "scale": 0.48},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.0, -0.165, -0.141), "rot": Vector3(-6.0, 176.0, -1.0), "scale": 0.36},
 	},
 	"hero_archer": {
-		"weapon": {"bone": "weapon_grip.L", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.56},
-		"offhand": {"bone": "chest", "pos": Vector3(0.0, 0.04, -0.18), "rot": Vector3(0.0, 0.0, 14.0), "scale": 0.40},
+		"weapon": {"bone": "hand.L", "pos": Vector3(-0.078, 0.025, -0.255), "rot": Vector3(66.0, 97.0, 83.0), "scale": 0.56},
+		"offhand": {"bone": "chest", "pos": Vector3(0.061, -0.138, -0.302), "rot": Vector3(0.0, 0.0, 41.0), "scale": 0.40},
 	},
 	"hero_spearman": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.64},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, -0.12, 0.094), "rot": Vector3(15.0, -109.0, 22.0), "scale": 0.64},
 	},
 	"hero_mage": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.56},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.031, -0.092, 0.051), "rot": Vector3(-5.0, 84.0, -8.0), "scale": 0.56},
 	},
 	"hero_cavalry": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.44},
-		"offhand": {"bone": "hand.L", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 28.0, 0.0), "scale": 0.34},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.026, -0.082, -0.022), "rot": Vector3(5.0, -1.0, 4.0), "scale": 0.44},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.009, -0.138, -0.127), "rot": Vector3(-6.0, 156.0, 1.0), "scale": 0.34},
 	},
 	"hero_duelist": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.52},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.016, -0.091, -0.007), "rot": Vector3(2.0, -97.0, -3.0), "scale": 0.52},
 	},
 	"enemy_screw": {
 		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, 0.0, 0.0), "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.38},
