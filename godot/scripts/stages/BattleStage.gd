@@ -35,6 +35,10 @@ func _ready() -> void:
 	EventBus.roster_changed.connect(_on_roster_changed)
 	EventBus.wave_changed.connect(func(_w): _refresh_prep_preview())
 	EventBus.battle_start_requested.connect(start_battle)
+	EventBus.unit_acquired.connect(func(_uid: String, merged: bool):
+		if merged:
+			_spawn_vfx_ring(Vector3(0.0, 0.25, 0.0), Color("#ffd859"), 0.4, 4.2, 0.55)
+	)
 	_refresh_prep_preview()
 
 
@@ -236,6 +240,10 @@ func start_battle() -> void:
 					_damage_actor(a, 38 * fire_n)
 				if frost_n > 0:
 					a["slow_t"] = 4.0 * float(frost_n)
+		if fire_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.18, 0.0), Color("#ff6b35"), 0.5, 5.2, 0.52)
+		if frost_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.22, 0.0), Color("#60d8ff"), 0.5, 5.2, 0.56)
+		if volt_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.26, 0.0), Color("#ffd93d"), 0.5, 5.2, 0.48)
+		if heal_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.30, 0.0), Color("#4ade80"), 0.5, 5.2, 0.52)
 		EventBus.camera_shake_requested.emit(0.32)
 		AudioManager.play_sfx("crit", 1.0)
 		EventBus.toast_requested.emit("푸셔 원소 오브 버프 발동! (화%d/빙%d/번%d/치%d)" % [fire_n, frost_n, volt_n, heal_n], Color("#ff9840"))
@@ -329,9 +337,42 @@ func _find_nearest_enemy(actor: Dictionary) -> Dictionary:
 	return best
 
 
+func _spawn_vfx_ring(pos: Vector3, col: Color, start_s: float, end_s: float, dur: float) -> void:
+	if _vfx_root == null:
+		return
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.22
+	tm.outer_radius = 0.30
+	tm.rings = 14
+	tm.ring_segments = 6
+	ring.mesh = tm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.4
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = mat
+	ring.position = pos
+	ring.scale = Vector3(start_s, 1.0, start_s)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_vfx_root.add_child(ring)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(end_s, 1.0, end_s), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, dur)
+	tw.chain().tween_callback(ring.queue_free)
+
+
 func _damage_actor(target: Dictionary, amount: int) -> void:
 	if not bool(target["alive"]):
 		return
+	var tn: Node3D = target["node"]
+	if is_instance_valid(tn):
+		_spawn_vfx_ring(tn.position + Vector3(0.0, 0.35, 0.0), Color("#fff2b2") if bool(target["ally"]) else Color("#ff8a5b"), 0.35, 1.65, 0.22)
+		var htw := create_tween()
+		htw.tween_property(tn, "scale", Vector3(1.18, 0.84, 1.18), 0.05)
+		htw.tween_property(tn, "scale", Vector3.ONE, 0.10)
 	var rem := amount
 	if int(target["shield"]) > 0:
 		var absorbed := mini(int(target["shield"]), rem)

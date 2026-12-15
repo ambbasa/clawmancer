@@ -20,6 +20,8 @@ var _orb_mm: MultiMeshInstance3D
 var _coins: Array[RigidBody3D] = []
 var _orbs: Array[Dictionary] = []  # {rb, orb_type, color}
 var _items_root: Node3D
+var _led_mat: StandardMaterial3D
+var _vfx_root: Node3D
 
 
 func _ready() -> void:
@@ -47,7 +49,18 @@ func _build_housing() -> void:
 		model.name = "PusherCabinetVisual"
 		add_child(model)
 		for child in model.find_children("*", "MeshInstance3D", true, false):
-			(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var mi := child as MeshInstance3D
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if "LED" in mi.name:
+				_led_mat = StandardMaterial3D.new()
+				_led_mat.albedo_color = Color("#ffcf60")
+				_led_mat.emission_enabled = true
+				_led_mat.emission = Color("#ffb830")
+				_led_mat.emission_energy_multiplier = 1.4
+				mi.material_override = _led_mat
+	_vfx_root = Node3D.new()
+	_vfx_root.name = "PusherVFX"
+	add_child(_vfx_root)
 
 	var brass_slab_mat := StandardMaterial3D.new()
 	brass_slab_mat.albedo_color = Color("#d4ab56")
@@ -242,6 +255,7 @@ func _physics_process(delta: float) -> void:
 		if rb.position.y < -0.22 or rb.position.z > 1.05:
 			var reward := 5 if _fever_timer > 0.0 else 3
 			RunState.add_gold(reward)
+			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.02, 0.96), Color("#ffd859"))
 			AudioManager.play_sfx("hit", 1.35)
 			EventBus.pusher_coin_scored.emit(reward)
 			# Recycle coin back to upper ledge if fever or low count
@@ -265,6 +279,7 @@ func _physics_process(delta: float) -> void:
 			RunState.add_orb_buff(ot)
 			AudioManager.play_sfx("jackpot", 1.15)
 			EventBus.pusher_orb_scored.emit(ot)
+			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), 0.02, 0.96), entry["color"])
 			var oname: String = GameCatalog.ORB_TYPES[ot]["name"]
 			EventBus.toast_requested.emit("%s 획득! 다음 전투 시작 시 자동 발동" % oname, entry["color"])
 			unregister_body(rb)
@@ -272,7 +287,40 @@ func _physics_process(delta: float) -> void:
 			_orbs.remove_at(i)
 
 
+func _spawn_drop_spark(pos: Vector3, col: Color) -> void:
+	if _vfx_root == null:
+		return
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.08
+	tm.outer_radius = 0.14
+	tm.rings = 10
+	tm.ring_segments = 6
+	ring.mesh = tm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.6
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = mat
+	ring.position = pos
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_vfx_root.add_child(ring)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(3.4, 3.4, 3.4), 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.30)
+	tw.chain().tween_callback(ring.queue_free)
+
+
 func _process(_delta: float) -> void:
+	if _led_mat != null:
+		if _fever_timer > 0.0:
+			_led_mat.emission = Color("#ffe066")
+			_led_mat.emission_energy_multiplier = 1.8 + 1.2 * absf(sin(_phase_t * 5.0))
+		else:
+			_led_mat.emission = Color("#ffae33")
+			_led_mat.emission_energy_multiplier = 0.9 + 0.65 * absf(sin(_phase_t))
 	if not visible:
 		return
 	var hide_xf := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -50, 0))

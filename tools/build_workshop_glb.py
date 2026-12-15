@@ -165,17 +165,17 @@ def build_workshop():
     z_wall = -3.35
     y_ceil = 5.45
 
-    # 1. TIMBER WALL POSTS, HORIZONTAL RAILS & CEILING BEAMS
-    for px in (-6.8, -4.4, -2.0, 2.0, 4.4, 6.8):
+    # 1. TIMBER WALL POSTS, HORIZONTAL RAILS & CEILING BEAMS (continuous across CLAW, PUSHER & BATTLE!)
+    for px in (-6.8, -4.4, -2.0, 2.0, 4.4, 6.8, 9.2, 11.8, 14.4, 17.0, 19.8, 22.6, 25.4):
         dark_oak.append(box_at(px, 1.58, z_wall + 0.14, 0.28, 7.75, 0.28))
-    # Horizontal top header beam & wainscot rail
-    dark_oak.append(box_at(0.0, y_ceil - 0.18, z_wall + 0.18, 16.0, 0.34, 0.34))
-    dark_oak.append(box_at(0.0, 0.42, z_wall + 0.08, 16.0, 0.18, 0.16))
-    # Ceiling rafters extending forward over the room
-    for bx in (-4.4, -2.0, 0.0, 2.0, 4.4):
-        dark_oak.append(box_at(bx, y_ceil, 0.5, 0.26, 0.30, 8.2))
+    # Horizontal top header beam & wainscot rail across entire workshop
+    dark_oak.append(box_at(9.0, y_ceil - 0.18, z_wall + 0.18, 38.0, 0.34, 0.34))
+    dark_oak.append(box_at(9.0, 0.42, z_wall + 0.08, 38.0, 0.18, 0.16))
+    # Ceiling rafters extending forward over all 3 stations
+    for bx in (-4.4, -2.0, 0.0, 2.0, 4.4, 7.6, 10.4, 13.6, 16.8, 20.0, 23.2):
+        dark_oak.append(box_at(bx, y_ceil, 0.5, 0.26, 0.30, 9.2))
     # Wooden ceiling planking slab
-    dark_oak.append(box_at(0.0, y_ceil + 0.20, 0.5, 16.0, 0.12, 8.6))
+    dark_oak.append(box_at(9.0, y_ceil + 0.20, 0.5, 38.0, 0.12, 9.6))
 
     # 2. LEFT & RIGHT ARTISAN WORKBENCHES (flanking the claw cabinet!)
     for side in (-1.0, 1.0):
@@ -209,23 +209,29 @@ def build_workshop():
         material=pbr_tex_mat("BlueprintPosterMat", make_blueprint_poster_tex(), 0.02, 0.55),
     )
 
-    # 5. TWO HANGING EDISON PENDANT LAMPS (left & right of the claw cabinet!)
-    for lx in (-2.55, 2.55):
+    # 5. HANGING EDISON PENDANT LAMPS (flanking Claw, Pusher & Battle stations!)
+    for lx in (-2.55, 2.55, 8.2, 12.6, 15.8, 21.0):
         lz = z_wall + 1.25
-        # Black cord from ceiling down to Y=3.30
         dark_oak.append(cyl_at(lx, 4.38, lz, 0.018, 2.10, axis="y", sections=8))
-        # Brass Edison socket
         brass_hw.append(cyl_at(lx, 3.28, lz, 0.055, 0.14, axis="y", sections=12))
-        # Warm glowing Edison bulb
         bulb_glow.append(sphere_at(lx, 3.10, lz, 0.115, subs=2))
 
-    # 6. FLOOR & PLASTER BACK WALL (textured quads)
-    q_floor = uv_quad((0.0, Y_FLOOR + 0.002, 1.2), (18.0, 12.0), "+y", uv_scale=(5.0, 3.5))
+    # Wall shelves & storage boxes behind Pusher (local X=10.4) & Battle (local X=18.4)
+    for sx_shelf in (10.4, 18.4):
+        for sy in (1.55, 2.85):
+            warm_oak.append(box_at(sx_shelf, sy, z_wall + 0.45, 3.20, 0.10, 0.68))
+            for bx_b in (sx_shelf - 1.15, sx_shelf + 1.15):
+                brass_hw.append(box_at(bx_b, sy - 0.14, z_wall + 0.24, 0.06, 0.24, 0.36))
+            cardboard.append(box_at(sx_shelf - 0.75, sy + 0.26, z_wall + 0.42, 0.56, 0.42, 0.42))
+            cardboard.append(box_at(sx_shelf + 0.65, sy + 0.22, z_wall + 0.42, 0.48, 0.36, 0.40))
+
+    # 6. CONTINUOUS WALNUT PLANK FLOOR & PLASTER BACK WALL across all 3 stations
+    q_floor = uv_quad((9.0, Y_FLOOR + 0.002, 1.2), (38.0, 14.0), "+y", uv_scale=(10.5, 4.0))
     q_floor.visual = trimesh.visual.TextureVisuals(
         uv=q_floor.visual.uv,
         material=pbr_tex_mat("WalnutPlankFloorMat", make_wood_floor_tex(), 0.04, 0.62),
     )
-    q_wall = uv_quad((0.0, 1.60, z_wall), (18.0, 8.0), "+z", uv_scale=(3.0, 1.5))
+    q_wall = uv_quad((9.0, 1.60, z_wall), (38.0, 8.0), "+z", uv_scale=(6.5, 1.5))
     q_wall.visual = trimesh.visual.TextureVisuals(
         uv=q_wall.visual.uv,
         material=pbr_tex_mat("PlasterWallMat", make_plaster_wall_tex(), 0.02, 0.85),

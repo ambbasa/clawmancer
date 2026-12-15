@@ -81,6 +81,7 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.pusher_orb_scored.connect(func(_o): _refresh_labels())
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.toast_requested.connect(_show_toast)
+	EventBus.unit_acquired.connect(_on_unit_acquired_banner)
 	_refresh_labels()
 	_on_phase_changed("CLAW", "")
 
@@ -205,7 +206,7 @@ func _build_bottom_bar() -> void:
 		_btn_side.text = labels[_cam_mode]
 		side_view_toggled.emit(_cam_mode == 1)
 		if _cam_mode == 2:
-			EventBus.toast_requested.emit("360° 외관 모드: 마우스 드래그 또는 Q/E로 캐비닛·공방 회전!")
+			EventBus.toast_requested.emit("360° 외관 모드: 화면 드래그(터치/마우스) 또는 Q/E로 회전!")
 	)
 	row.add_child(_btn_side)
 
@@ -333,6 +334,20 @@ func _refresh_labels() -> void:
 		+ "철벽 %d · 화염 %d\n빙결 %d · 번개 %d\n" % [syn["iron"], syn["fire"], syn["frost"], syn["volt"]]
 		+ "푸셔 오브: 화%d 빙%d 번%d 치%d" % [orbs["fire"], orbs["frost"], orbs["volt"], orbs["heal"]]
 	)
+
+
+func _on_unit_acquired_banner(unit_id: String, star_merged: bool) -> void:
+	var spec: Dictionary = GameCatalog.UNITS.get(unit_id, {})
+	var hname: String = str(spec.get("name", unit_id))
+	var syn_arr: Array = spec.get("synergies", [])
+	var syn_names: PackedStringArray = []
+	for s in syn_arr:
+		syn_names.append(str(GameCatalog.SYNERGIES.get(str(s), {}).get("name", str(s))))
+	var syn: String = " · ".join(syn_names) if syn_names.size() > 0 else "영웅"
+	if star_merged:
+		_show_toast("★ %s 자동 합성 성공! (%s 강화)" % [hname, syn], Color("#ffd859"))
+	else:
+		_show_toast("캡슐 오픈! [%s] 합류 (%s)" % [hname, syn], Color("#ffb347"))
 
 
 func _show_toast(message: String, accent: Color) -> void:
