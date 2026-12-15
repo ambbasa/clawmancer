@@ -141,6 +141,7 @@ func build_gantry_and_console() -> void:
 		_add_visual_box(_trolley_box, Vector3.ZERO, Vector3(0.32, 0.20, 0.26), gold_mat)
 
 	_power_cord_mm = MultiMeshInstance3D.new()
+	_power_cord_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_power_cord_mm.name = "PowerCordMultiMesh"
 	_power_cord_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var cord_mesh := CylinderMesh.new()
@@ -296,6 +297,7 @@ func build_gantry_and_console() -> void:
 
 func _build_rail_depth_ticks() -> void:
 	_rail_ticks_mm = MultiMeshInstance3D.new()
+	_rail_ticks_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_rail_ticks_mm.name = "RailDepthTicksMultiMesh"
 	_rail_ticks_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var tm := BoxMesh.new()
@@ -322,9 +324,10 @@ func _build_rail_depth_ticks() -> void:
 func apply_profile(profile: RenderProfile) -> void:
 	if profile == null or _glass_pane == null:
 		return
-	if profile.enable_custom_glass_shader and ResourceLoader.exists("res://scripts/shaders/glass_fresnel.gdshader"):
+	if ResourceLoader.exists("res://scripts/shaders/arcade_glass_fresnel.gdshader"):
 		var sm := ShaderMaterial.new()
-		sm.shader = load("res://scripts/shaders/glass_fresnel.gdshader")
+		sm.shader = load("res://scripts/shaders/arcade_glass_fresnel.gdshader")
+		sm.set_shader_parameter("glare_strength", 0.16 if profile.enable_custom_glass_shader else 0.10)
 		_glass_pane.material_override = sm
 	else:
 		var m := StandardMaterial3D.new()

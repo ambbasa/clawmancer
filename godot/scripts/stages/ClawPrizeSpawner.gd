@@ -111,6 +111,7 @@ func _make_mm(node_name: String, mesh: Mesh, count: int, use_colors: bool) -> Mu
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = node_name
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = use_colors

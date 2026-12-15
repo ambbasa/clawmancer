@@ -1,15 +1,18 @@
 class_name ModShopModal
 extends PanelContainer
 
-## Claw Machine Mod Upgrade Modal (11 D1 Fantasy Guild Workshop Mods in ScrollContainer 2-column grid).
-## Follows godot-ui-control guidelines: ScrollContainer + GridContainer + initial gamepad/keyboard focus.
+## Claw Machine Mod Upgrade Modal (11 D1 Fantasy Guild Workshop Mods in ScrollContainer).
+## Follows godot-ui-control guidelines: ScrollContainer + GridContainer + initial focus + portrait 1-column scaling.
 
 signal closed()
 
 var _scroll: ScrollContainer
 var _cards_grid: GridContainer
+var _title_lbl: Label
 var _close_btn: Button
 var _buy_buttons: Dictionary = {}
+var _name_labels: Array[Label] = []
+var _desc_labels: Array[Label] = []
 
 
 func _ready() -> void:
@@ -40,12 +43,12 @@ func _ready() -> void:
 
 	var header := HBoxContainer.new()
 	root_v.add_child(header)
-	var title := Label.new()
-	title.text = "기계 개조 공방 — 집게 커스텀 파츠 (11종)"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color("#f7d88b"))
-	header.add_child(title)
+	_title_lbl = Label.new()
+	_title_lbl.text = "기계 개조 공방 — 집게 커스텀 파츠 (11종)"
+	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_lbl.add_theme_font_size_override("font_size", 20)
+	_title_lbl.add_theme_color_override("font_color", Color("#f7d88b"))
+	header.add_child(_title_lbl)
 
 	_close_btn = Button.new()
 	_close_btn.text = "닫기"
@@ -76,12 +79,12 @@ func _ready() -> void:
 		csb.border_color = Color("#8f6c2e")
 		csb.set_border_width_all(2)
 		csb.set_corner_radius_all(8)
-		csb.set_content_margin_all(8)
+		csb.set_content_margin_all(10)
 		card.add_theme_stylebox_override("panel", csb)
 		_cards_grid.add_child(card)
 
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
+		row.add_theme_constant_override("separation", 10)
 		card.add_child(row)
 
 		var info := VBoxContainer.new()
@@ -94,6 +97,7 @@ func _ready() -> void:
 		lbl_name.add_theme_font_size_override("font_size", 14)
 		lbl_name.add_theme_color_override("font_color", def["color"])
 		info.add_child(lbl_name)
+		_name_labels.append(lbl_name)
 
 		var lbl_desc := Label.new()
 		lbl_desc.text = String(def["desc"])
@@ -101,6 +105,7 @@ func _ready() -> void:
 		lbl_desc.add_theme_font_size_override("font_size", 11)
 		lbl_desc.add_theme_color_override("font_color", Color("#e8e0cf"))
 		info.add_child(lbl_desc)
+		_desc_labels.append(lbl_desc)
 
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(96, 46)
@@ -110,10 +115,47 @@ func _ready() -> void:
 
 	EventBus.gold_changed.connect(func(_g): refresh())
 	EventBus.mods_changed.connect(refresh)
+	if get_viewport() != null:
+		get_viewport().size_changed.connect(_update_responsive_size)
+	_update_responsive_size()
 	refresh()
 
 
+func _update_responsive_size() -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var sz := vp.get_visible_rect().size
+	if sz.x <= 0.0 or sz.y <= 0.0:
+		return
+	var is_portrait := sz.y > sz.x
+	var w := minf(sz.x - 40.0, 960.0) if is_portrait else minf(780.0, maxf(320.0, sz.x - 28.0))
+	var h := minf(sz.y * 0.68, 1200.0) if is_portrait else minf(520.0, maxf(300.0, sz.y - 140.0))
+	offset_left = -w * 0.5
+	offset_right = w * 0.5
+	offset_top = -h * 0.5
+	offset_bottom = h * 0.5
+	custom_minimum_size = Vector2(w, h)
+	if _cards_grid != null:
+		_cards_grid.columns = 1 if (is_portrait or w < 640.0) else 2
+		_cards_grid.add_theme_constant_override("v_separation", 14 if is_portrait else 10)
+	if _title_lbl != null:
+		_title_lbl.add_theme_font_size_override("font_size", 26 if is_portrait else 20)
+	if _close_btn != null:
+		_close_btn.custom_minimum_size = Vector2(104, 48) if is_portrait else Vector2(76, 34)
+		_close_btn.add_theme_font_size_override("font_size", 18 if is_portrait else 14)
+	for lbl in _name_labels:
+		lbl.add_theme_font_size_override("font_size", 22 if is_portrait else 14)
+	for lbl in _desc_labels:
+		lbl.add_theme_font_size_override("font_size", 17 if is_portrait else 11)
+	for btn in _buy_buttons.values():
+		var b: Button = btn
+		b.custom_minimum_size = Vector2(148, 66) if is_portrait else Vector2(96, 46)
+		b.add_theme_font_size_override("font_size", 17 if is_portrait else 13)
+
+
 func open_modal() -> void:
+	_update_responsive_size()
 	visible = true
 	refresh()
 	if _buy_buttons.size() > 0:

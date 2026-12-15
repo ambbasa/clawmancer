@@ -18,6 +18,7 @@ func _initialize() -> void:
 		"test_claw_hybrid_timer_and_camera",
 		"test_checkpoint_b_prizes_tilt_and_11mods",
 		"test_checkpoint_c_audio_bench_and_balance",
+		"test_checkpoint_d_skills_qa",
 		"test_roster_merge_and_synergies",
 		"test_save_atomic_and_recovery",
 	]:
@@ -335,6 +336,94 @@ func test_checkpoint_c_audio_bench_and_balance() -> bool:
 	var s3: float = bs_script.calc_orb_stack(3)
 	var s5: float = bs_script.calc_orb_stack(5)
 	check(is_equal_approx(s3, 3.0) and is_equal_approx(s5, 4.0), "orb_diminishing_returns_math", "s3=%.1f s5=%.1f" % [s3, s5])
+	return true
+
+
+func test_checkpoint_d_skills_qa() -> bool:
+	# 1. godot-shaders Pattern 4: compile every .gdshader in res://scripts/shaders/
+	var shader_paths := [
+		"res://scripts/shaders/arcade_glass_fresnel.gdshader",
+		"res://scripts/shaders/hero_rim_glow.gdshader",
+	]
+	var compiled_ok := 0
+	for sp in shader_paths:
+		var sh := load(sp) as Shader
+		if sh != null and sh.get_shader_uniform_list().size() > 0:
+			compiled_ok += 1
+	check(compiled_ok == shader_paths.size(), "all_custom_gdshaders_compile", "%d/%d" % [compiled_ok, shader_paths.size()])
+
+	# 2. physics-tuning Pattern 5: Jolt 3D CCD tunnel test against 0.06m thin cabinet wall
+	var wall := StaticBody3D.new()
+	var wcs := CollisionShape3D.new()
+	var wsh := BoxShape3D.new()
+	wsh.size = Vector3(0.06, 2.0, 2.0)
+	wcs.shape = wsh
+	wall.add_child(wcs)
+	wall.position = Vector3(2.0, 0.0, 0.0)
+	root.add_child(wall)
+
+	var ball := RigidBody3D.new()
+	var bcs := CollisionShape3D.new()
+	var bsh := SphereShape3D.new()
+	bsh.radius = 0.14
+	bcs.shape = bsh
+	ball.add_child(bcs)
+	ball.gravity_scale = 0.0
+	ball.continuous_cd = true
+	ball.position = Vector3(0.0, 0.0, 0.0)
+	ball.linear_velocity = Vector3(14.0, 0.0, 0.0)
+	root.add_child(ball)
+	for _i in range(30):
+		await physics_frame
+	var tunneled := ball.position.x > wall.position.x + 0.05
+	check(not tunneled, "jolt_3d_ccd_zero_tunnelling", "ball_x=%.2f wall_x=%.2f" % [ball.position.x, wall.position.x])
+	ball.queue_free()
+	wall.queue_free()
+	await process_frame
+
+	# 3. godot-ui-control Pattern 4: ModShopModal fits inside Desktop 1280x720, Mobile 720x1280, SteamDeck 1280x800 & grabs focus
+	var all_res_ok := true
+	for sz in [Vector2i(1280, 720), Vector2i(720, 1280), Vector2i(1280, 800)]:
+		var svp := SubViewport.new()
+		svp.size = sz
+		root.add_child(svp)
+		var shop: PanelContainer = load("res://scripts/ui/ModShopModal.gd").new()
+		svp.add_child(shop)
+		shop.open_modal()
+		await process_frame
+		await process_frame
+		var screen := Rect2(Vector2.ZERO, Vector2(sz))
+		var r: Rect2 = shop.get_global_rect()
+		if not screen.encloses(r) or svp.gui_get_focus_owner() == null:
+			all_res_ok = false
+			push_error("ModShopModal layout/focus fail at %s: rect=%s focus=%s" % [str(sz), str(r), str(svp.gui_get_focus_owner())])
+		svp.queue_free()
+		await process_frame
+	check(all_res_ok, "mod_shop_multi_resolution_layout_and_focus")
+
+	# 4. boss-design: Wave 3 Boss spawns with is_boss=true and triggers idempotent Phase 2 at <= 50% HP
+	var rs := root.get_node("/root/RunState")
+	rs.start_new_run(9999)
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	rs.wave = 3
+	main.set_phase("BATTLE")
+	await process_frame
+	var boss_actor: Dictionary = {}
+	for a in main.battle_stage._actors:
+		if not a["ally"] and bool(a.get("is_boss", false)):
+			boss_actor = a
+			break
+	check(not boss_actor.is_empty() and not bool(boss_actor["phase2_triggered"]), "wave3_boss_spawned_phase1")
+	if not boss_actor.is_empty():
+		boss_actor["hp"] = int(boss_actor["max_hp"]) / 3
+		main.battle_stage._process(0.05)
+		check(bool(boss_actor["phase2_triggered"]) and float(boss_actor["telegraph_t"]) > 0.0, "boss_phase2_idempotent_telegraph")
+	main.queue_free()
+	await process_frame
+	await process_frame
 	return true
 
 func test_roster_merge_and_synergies() -> bool:

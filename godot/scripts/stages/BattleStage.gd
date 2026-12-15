@@ -203,10 +203,27 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		"cd": randf_range(0.05, 0.25),
 		"slow_t": 0.0,
 		"lunge_t": 0.0,
+		"is_boss": bool(def.get("is_boss", false)),
+		"phase2_triggered": false,
+		"telegraph_t": 0.0,
 		"alive": true,
 	}
 	_actors.append(actor)
 	return actor
+
+
+func _apply_rim_shader(node: Node, rim_col: Color, energy: float) -> void:
+	if not ResourceLoader.exists("res://scripts/shaders/hero_rim_glow.gdshader"):
+		return
+	var sh := load("res://scripts/shaders/hero_rim_glow.gdshader") as Shader
+	if sh == null:
+		return
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	sm.set_shader_parameter("rim_color", rim_col)
+	sm.set_shader_parameter("rim_energy", energy)
+	for ch in node.find_children("*", "MeshInstance3D", true, false):
+		(ch as MeshInstance3D).material_override = sm
 
 
 func _instantiate_model(path: String) -> Node3D:
@@ -341,6 +358,26 @@ func _process(delta: float) -> void:
 
 		if float(a["slow_t"]) > 0.0:
 			a["slow_t"] = maxf(0.0, float(a["slow_t"]) - dt)
+
+		# Boss-design: Idempotent Phase 2 Enrage at <= 50% HP with 0.65s telegraph -> Shockwave Slam
+		if not a["ally"] and bool(a.get("is_boss", false)):
+			if not bool(a.get("phase2_triggered", false)) and int(a["hp"]) <= int(a["max_hp"]) / 2:
+				a["phase2_triggered"] = true
+				a["telegraph_t"] = 0.65
+				a["aps"] = float(a["aps"]) * 1.22
+				_spawn_vfx_ring((a["node"] as Node3D).position + Vector3(0.0, 0.14, 0.0), Color("#ef4444"), 0.35, 3.6, 0.65)
+				AudioManager.play_sfx("tilt_alarm", 1.18)
+				EventBus.toast_requested.emit("⚠ 보스 2페이즈 광폭화! 충격파 준비!", Color("#ef4444"))
+			elif float(a.get("telegraph_t", 0.0)) > 0.0:
+				a["telegraph_t"] = maxf(0.0, float(a["telegraph_t"]) - dt)
+				if float(a["telegraph_t"]) <= 0.0:
+					_spawn_vfx_ring((a["node"] as Node3D).position + Vector3(0.0, 0.18, 0.0), Color("#ff6b35"), 0.4, 5.4, 0.42)
+					for ally in _actors:
+						if ally["ally"] and bool(ally["alive"]):
+							_damage_actor(ally, 18)
+					_hitstop_timer = maxf(_hitstop_timer, 0.07)
+					EventBus.camera_shake_requested.emit(0.42)
+					AudioManager.play_sfx("crit", 0.78)
 
 		var target := _find_nearest_enemy(a)
 		if target.is_empty():

@@ -22,6 +22,7 @@ var _lbl_perf: Label
 var _lbl_synergy: Label
 var _lbl_toast: Label
 var _toast_timer: float = 0.0
+var _toast_tween: Tween
 
 var _phase_btns: Dictionary = {}
 var _btn_action: Button
@@ -418,6 +419,13 @@ func _show_toast(message: String, accent: Color) -> void:
 	_lbl_toast.text = message
 	_lbl_toast.add_theme_color_override("font_color", accent)
 	_lbl_toast.visible = true
+	_lbl_toast.pivot_offset = _lbl_toast.size * 0.5
+	if _toast_tween != null:
+		_toast_tween.kill()
+	_lbl_toast.scale = Vector2(1.16, 0.86)
+	_toast_tween = create_tween()
+	_toast_tween.set_ignore_time_scale(true)
+	_toast_tween.tween_property(_lbl_toast, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_toast_timer = 2.6
 
 

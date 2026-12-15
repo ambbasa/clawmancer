@@ -147,6 +147,7 @@ func _build_multimeshes() -> void:
 	coin_mesh.material = coin_mat
 
 	_coin_mm = MultiMeshInstance3D.new()
+	_coin_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_coin_mm.name = "CoinsMultiMesh"
 	_coin_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mm_c := MultiMesh.new()
@@ -171,6 +172,7 @@ func _build_multimeshes() -> void:
 	orb_mesh.material = orb_mat
 
 	_orb_mm = MultiMeshInstance3D.new()
+	_orb_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_orb_mm.name = "OrbsMultiMesh"
 	_orb_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mm_o := MultiMesh.new()
