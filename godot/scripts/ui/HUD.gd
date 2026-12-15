@@ -20,6 +20,7 @@ var _lbl_timer: Label
 var _timer_pill: PanelContainer
 var _lbl_perf: Label
 var _lbl_synergy: Label
+var _toast_panel: PanelContainer
 var _lbl_toast: Label
 var _toast_timer: float = 0.0
 var _toast_tween: Tween
@@ -124,11 +125,11 @@ func _build_top_bar() -> void:
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(hbox)
 
-	_lbl_gold = _make_pill(hbox, "30G", Color("#9a5b08"))
-	_lbl_hp = _make_pill(hbox, "부스 HP 3/3", Color("#b82924"))
-	_lbl_wave = _make_pill(hbox, "WAVE 1/5", Color("#3b2412"))
-	_lbl_grabs = _make_pill(hbox, "뽑기 3회", Color("#1d688a"))
-	_lbl_timer = _make_pill(hbox, "제한 18.0초", Color("#8a4b08"))
+	_lbl_gold = _make_pill(hbox, "30G", Color("#754200"))
+	_lbl_hp = _make_pill(hbox, "부스 HP 3/3", Color("#9e1c18"))
+	_lbl_wave = _make_pill(hbox, "WAVE 1/5", Color("#261508"))
+	_lbl_grabs = _make_pill(hbox, "뽑기 3회", Color("#114f6e"))
+	_lbl_timer = _make_pill(hbox, "제한 18.0초", Color("#6b3800"))
 	_timer_pill = _lbl_timer.get_parent() as PanelContainer
 
 	var spacer := Control.new()
@@ -136,7 +137,8 @@ func _build_top_bar() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(spacer)
 
-	_lbl_perf = _make_pill(hbox, "60 FPS | --", Color("#2d6e3a"))
+	_lbl_perf = _make_pill(hbox, "60 FPS | --", Color("#245c30"))
+	(_lbl_perf.get_parent() as Control).visible = (OS.get_environment("CLAW_SHOW_PERF") == "1")
 
 	_btn_mod_shop = Button.new()
 	_btn_mod_shop.text = "기계 개조"
@@ -311,18 +313,33 @@ func _set_dir(key: String, down: bool) -> void:
 
 
 func _build_toast() -> void:
+	_toast_panel = PanelContainer.new()
+	_toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_toast_panel.offset_top = 60
+	_toast_panel.offset_left = -260
+	_toast_panel.offset_right = 260
+	_toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	var tsb := StyleBoxFlat.new()
+	tsb.bg_color = Color("#141e36ee")
+	tsb.border_color = Color("#d8a444")
+	tsb.set_border_width_all(2)
+	tsb.set_corner_radius_all(10)
+	tsb.content_margin_left = 18
+	tsb.content_margin_right = 18
+	tsb.content_margin_top = 7
+	tsb.content_margin_bottom = 7
+	_toast_panel.add_theme_stylebox_override("panel", tsb)
+	_toast_panel.visible = false
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_toast_panel)
+
 	_lbl_toast = Label.new()
-	_lbl_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_lbl_toast.offset_top = 62
-	_lbl_toast.offset_left = -240
-	_lbl_toast.offset_right = 240
 	_lbl_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_toast.add_theme_font_size_override("font_size", 16)
-	_lbl_toast.add_theme_color_override("font_outline_color", Color("#121620"))
-	_lbl_toast.add_theme_constant_override("outline_size", 5)
-	_lbl_toast.visible = false
+	_lbl_toast.add_theme_color_override("font_outline_color", Color("#0d111a"))
+	_lbl_toast.add_theme_constant_override("outline_size", 4)
 	_lbl_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_lbl_toast)
+	_toast_panel.add_child(_lbl_toast)
 
 
 func _make_pill(parent: Control, txt: String, col: Color) -> Label:
@@ -418,14 +435,14 @@ func _on_unit_acquired_banner(unit_id: String, star_merged: bool) -> void:
 func _show_toast(message: String, accent: Color) -> void:
 	_lbl_toast.text = message
 	_lbl_toast.add_theme_color_override("font_color", accent)
-	_lbl_toast.visible = true
-	_lbl_toast.pivot_offset = _lbl_toast.size * 0.5
+	_toast_panel.visible = true
+	_toast_panel.pivot_offset = _toast_panel.size * 0.5
 	if _toast_tween != null:
 		_toast_tween.kill()
-	_lbl_toast.scale = Vector2(1.16, 0.86)
+	_toast_panel.scale = Vector2(1.14, 0.88)
 	_toast_tween = create_tween()
 	_toast_tween.set_ignore_time_scale(true)
-	_toast_tween.tween_property(_lbl_toast, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_toast_tween.tween_property(_toast_panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_toast_timer = 2.6
 
 
@@ -491,7 +508,7 @@ func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
 		_toast_timer = maxf(0.0, _toast_timer - delta)
 		if _toast_timer <= 0.0:
-			_lbl_toast.visible = false
+			_toast_panel.visible = false
 	_perf_accum += delta
 	if _perf_accum >= 0.4:
 		_perf_accum = 0.0

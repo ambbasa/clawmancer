@@ -223,8 +223,8 @@ func respawn_bin_capsules() -> void:
 
 		var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
 		if lod_node != null:
-			lod_node.scale = Vector3.ONE * (cap_r * 1.18)
-			lod_node.position = Vector3(0.0, -cap_r * 0.45, 0.0)
+			lod_node.scale = Vector3.ONE * (cap_r * 1.52)
+			lod_node.position = Vector3(0.0, -cap_r * 0.34, 0.0)
 			rb.add_child(lod_node)
 
 		var cup_col: Color = pdef["shell_color"] if pkey != "capsule_standard" else cap_palette[i % cap_palette.size()]

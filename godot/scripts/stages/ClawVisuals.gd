@@ -33,18 +33,18 @@ func _init(stage: StageBase) -> void:
 
 
 func build_cabinet() -> void:
-	var floor_mat := _make_mat(Color("#ffffff"), 0.36, 0.02)
+	var floor_mat := _make_mat(Color("#dfd1b6"), 0.46, 0.04)
 	var cream_alb: Texture2D = load("res://assets/textures/d1_cream_enamel_tile.jpg")
 	var cream_nrm: Texture2D = load("res://assets/textures/d1_cream_enamel_tile_normal.jpg")
 	if cream_alb != null:
 		floor_mat.albedo_texture = cream_alb
 		floor_mat.uv1_triplanar = true
 		floor_mat.uv1_world_triplanar = true
-		floor_mat.uv1_scale = Vector3(1.0, 1.0, 1.0)
+		floor_mat.uv1_scale = Vector3(1.85, 1.85, 1.85)
 	if cream_nrm != null:
 		floor_mat.normal_enabled = true
 		floor_mat.normal_texture = cream_nrm
-		floor_mat.normal_scale = 0.7
+		floor_mat.normal_scale = 1.15
 	var chute_mat := _make_mat(Color("#1a1412"), 0.78, 0.0)
 
 	_mount_stage_glb("res://assets/stage_modular/claw_cabinet_blueprint.glb", Vector3.ZERO, Vector3.ONE)
@@ -77,7 +77,7 @@ func build_cabinet() -> void:
 	_add_static_box(wall_body, Vector3(0.38, 0.13, 2.20 * 0.5 - 0.05), Vector3(1.64, 0.14, 0.14), null, Vector3(deg_to_rad(45.0), 0.0, 0.0))
 
 	var acrylic_mat := StandardMaterial3D.new()
-	acrylic_mat.albedo_color = Color(0.85, 0.96, 1.0, 0.32)
+	acrylic_mat.albedo_color = Color(0.96, 0.88, 0.72, 0.28)
 	acrylic_mat.roughness = 0.08
 	acrylic_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_add_static_box(wall_body, Vector3(-0.44, 0.36, 0.72), Vector3(0.045, 0.52, 0.76), acrylic_mat)
@@ -89,7 +89,11 @@ func build_cabinet() -> void:
 	_add_static_box(wall_body, Vector3(0.0, 2.82 * 0.5, -2.20 * 0.5 - 0.18), Vector3(2.45 + 0.4, 2.82 + 0.6, 0.36), null)
 	_add_static_box(wall_body, Vector3(0.0, 2.82 * 0.5, 2.20 * 0.5 + 0.18), Vector3(2.45 + 0.4, 2.82 + 0.6, 0.36), null)
 
-	_add_visual_box(_stage, Vector3(-0.84, -0.26, 0.72), Vector3(0.76, 0.06, 0.74), chute_mat)
+	# Single merged deep dark drop-well box + front brushed-brass deck trim (budget-neutral)
+	var well_mat := _make_mat(Color("#0c0908"), 0.92, 0.0)
+	_add_visual_box(_stage, Vector3(-0.84, -0.08, 0.72), Vector3(0.76, 0.42, 0.74), well_mat)
+	var lip_brass := _make_mat(Color("#d4a44a"), 0.28, 0.78)
+	_add_visual_box(_stage, Vector3(0.39, 0.125, 1.09), Vector3(1.68, 0.025, 0.032), lip_brass)
 
 	_chute_led_mat = _make_emissive_mat(Color("#ff4d4d"), Color("#ff3b3b"), 1.55)
 	_add_visual_box(_stage, Vector3(-0.44, 0.63, 0.72), Vector3(0.055, 0.032, 0.78), _chute_led_mat)
@@ -157,7 +161,7 @@ func build_gantry_and_console() -> void:
 	_interior_light = OmniLight3D.new()
 	_interior_light.position = Vector3(0.0, 2.82 - 0.35, 0.15)
 	_interior_light.light_color = Color("#ffe7ba")
-	_interior_light.light_energy = 1.25
+	_interior_light.light_energy = 1.55
 	_interior_light.omni_range = 5.2
 	_interior_light.shadow_enabled = false
 	_stage.add_child(_interior_light)
@@ -244,7 +248,7 @@ func build_gantry_and_console() -> void:
 	var bcm := CylinderMesh.new()
 	bcm.top_radius = 0.095; bcm.bottom_radius = 0.105; bcm.height = 0.065; bcm.radial_segments = 16
 	_console_btn.mesh = bcm
-	_console_btn_mat = _make_emissive_mat(Color("#ffd154"), Color("#f59e0b"), 1.55)
+	_console_btn_mat = _make_emissive_mat(Color("#f4b63e"), Color("#d97706"), 0.58)
 	_console_btn.material_override = _console_btn_mat
 	_console_btn.position = Vector3(0.425, -0.142, 1.582)
 	_console_btn.rotation.x = deg_to_rad(28.0)

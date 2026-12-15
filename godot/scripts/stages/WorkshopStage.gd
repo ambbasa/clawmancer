@@ -24,6 +24,25 @@ func _build_workshop() -> void:
 			ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(inst)
 
+	# Extended left-side warm workshop wall panel (eliminates desktop left-edge void in Claw view, 1 draw call)
+	var ext_wall := MeshInstance3D.new()
+	ext_wall.name = "LeftExtWall"
+	var ewm := PlaneMesh.new()
+	ewm.size = Vector2(14.0, 7.2)
+	ext_wall.mesh = ewm
+	var ew_mat := StandardMaterial3D.new()
+	ew_mat.albedo_color = Color("#d8c8ad")
+	ew_mat.roughness = 0.72
+	var cream_tex: Texture2D = load("res://assets/textures/d1_cream_enamel_tile.jpg")
+	if cream_tex != null:
+		ew_mat.albedo_texture = cream_tex
+		ew_mat.uv1_scale = Vector3(5.0, 2.5, 1.0)
+	ext_wall.material_override = ew_mat
+	ext_wall.position = Vector3(-4.95, 1.35, -1.6)
+	ext_wall.rotation_degrees = Vector3(0.0, 90.0, -90.0)
+	ext_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ext_wall)
+
 	# Warm Edison pendant light in the 90° corner + subtle tabletop fill (Steam Forward+ only)
 	var specs := [
 		{"pos": Vector3(2.65, 3.10, -2.65), "energy": 1.65, "range": 10.5},

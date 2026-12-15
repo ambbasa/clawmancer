@@ -170,19 +170,39 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		fb.position.y = 0.36
 		holder.add_child(fb)
 
-	# Simple HP bar quad above head (1 mesh per actor)
+	# Gold-framed billboard HP bar (1 draw call via hp_bar_frame.gdshader)
+	var is_boss_unit := bool(def.get("is_boss", false))
 	var hp_bar := MeshInstance3D.new()
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.58, 0.08)
+	qm.size = Vector2(0.76, 0.115) if is_boss_unit else Vector2(0.60, 0.095)
 	hp_bar.mesh = qm
-	var hm := StandardMaterial3D.new()
-	hm.albedo_color = Color("#46e078") if is_ally else Color("#e64c4c")
-	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	hp_bar.material_override = hm
-	hp_bar.position = Vector3(0.0, 1.05 * base_scale + 0.18, 0.0)
+	if ResourceLoader.exists("res://scripts/shaders/hp_bar_frame.gdshader"):
+		var hsm := ShaderMaterial.new()
+		hsm.shader = load("res://scripts/shaders/hp_bar_frame.gdshader")
+		hsm.set_shader_parameter("fill_ratio", 1.0)
+		hsm.set_shader_parameter("fill_color", Color("#3be274") if is_ally else (Color("#ff3b4a") if is_boss_unit else Color("#e64c4c")))
+		hsm.set_shader_parameter("border_color", Color("#ffd859") if (is_boss_unit or star >= 2) else Color("#c99d45"))
+		hp_bar.material_override = hsm
+	else:
+		var hm := StandardMaterial3D.new()
+		hm.albedo_color = Color("#46e078") if is_ally else Color("#e64c4c")
+		hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		hm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		hp_bar.material_override = hm
+	hp_bar.position = Vector3(0.0, 1.05 * base_scale + 0.20, 0.0)
 	hp_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(hp_bar)
+	if is_boss_unit or star >= 2:
+		var badge := Label3D.new()
+		badge.text = "BOSS" if is_boss_unit else ("★★★" if star >= 3 else "★★")
+		badge.font_size = 28 if is_boss_unit else 24
+		badge.pixel_size = 0.0055
+		badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		badge.modulate = Color("#ff5c5c") if is_boss_unit else Color("#ffe270")
+		badge.outline_modulate = Color("#18100c")
+		badge.outline_size = 8
+		badge.position = hp_bar.position + Vector3(0.0, 0.14, 0.0)
+		holder.add_child(badge)
 
 	var star_mult := 1.0 + float(star - 1) * 0.65
 	var max_hp := int(roundf(float(def["hp"]) * star_mult))
@@ -367,7 +387,7 @@ func _process(delta: float) -> void:
 				a["aps"] = float(a["aps"]) * 1.22
 				_spawn_vfx_ring((a["node"] as Node3D).position + Vector3(0.0, 0.14, 0.0), Color("#ef4444"), 0.35, 3.6, 0.65)
 				AudioManager.play_sfx("tilt_alarm", 1.18)
-				EventBus.toast_requested.emit("⚠ 보스 2페이즈 광폭화! 충격파 준비!", Color("#ef4444"))
+				EventBus.toast_requested.emit("[경고] 보스 2페이즈 광폭화! 충격파 준비!", Color("#ef4444"))
 			elif float(a.get("telegraph_t", 0.0)) > 0.0:
 				a["telegraph_t"] = maxf(0.0, float(a["telegraph_t"]) - dt)
 				if float(a["telegraph_t"]) <= 0.0:
@@ -477,7 +497,10 @@ func _damage_actor(target: Dictionary, amount: int) -> void:
 	var ratio := clampf(float(target["hp"]) / maxf(1.0, float(target["max_hp"])), 0.0, 1.0)
 	var bar: MeshInstance3D = target["hp_bar"]
 	if is_instance_valid(bar):
-		bar.scale.x = maxf(0.02, ratio)
+		if bar.material_override is ShaderMaterial:
+			(bar.material_override as ShaderMaterial).set_shader_parameter("fill_ratio", ratio)
+		else:
+			bar.scale.x = maxf(0.02, ratio)
 	if int(target["hp"]) <= 0:
 		target["alive"] = false
 		var n: Node3D = target["node"]

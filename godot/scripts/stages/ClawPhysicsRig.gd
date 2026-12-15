@@ -166,10 +166,17 @@ func build_assembly(prong_count: int) -> void:
 		prong.add_child(lower_col)
 
 		var arch_scn: PackedScene = load("res://assets/stage_modular/claw_prong_arch.glb")
+		var prong_brass := _make_mat(Color("#d8b674"), 0.28, 0.78)
+		var brass_tex: Texture2D = load("res://assets/textures/d1_brushed_brass_tile.jpg")
+		if brass_tex != null:
+			prong_brass.albedo_texture = brass_tex
+			prong_brass.uv1_triplanar = true
 		if arch_scn != null:
 			var arch_inst := arch_scn.instantiate()
 			for ch in arch_inst.find_children("*", "GeometryInstance3D", true, false):
 				ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if ch is MeshInstance3D:
+					(ch as MeshInstance3D).material_override = prong_brass
 			prong.add_child(arch_inst)
 		else:
 			var upper_mi := MeshInstance3D.new()

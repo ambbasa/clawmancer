@@ -60,6 +60,17 @@ func _build_housing() -> void:
 				_led_mat.emission = Color("#ffb830")
 				_led_mat.emission_energy_multiplier = 1.4
 				mi.material_override = _led_mat
+			elif "Brass" in mi.name:
+				var bm := StandardMaterial3D.new()
+				bm.albedo_color = Color("#e2be6e")
+				bm.metallic = 0.85
+				bm.roughness = 0.24
+				var b_alb: Texture2D = load("res://assets/textures/d1_brushed_brass_tile.jpg")
+				if b_alb != null:
+					bm.albedo_texture = b_alb
+					bm.uv1_triplanar = true
+					bm.uv1_scale = Vector3(1.6, 1.6, 1.6)
+				mi.material_override = bm
 	_vfx_root = Node3D.new()
 	_vfx_root.name = "PusherVFX"
 	add_child(_vfx_root)
@@ -141,9 +152,22 @@ func _build_multimeshes() -> void:
 	coin_mesh.height = 0.028
 	coin_mesh.radial_segments = 16
 	var coin_mat := StandardMaterial3D.new()
-	coin_mat.albedo_color = Color("#f6c94d")
-	coin_mat.metallic = 0.88
-	coin_mat.roughness = 0.22
+	coin_mat.albedo_color = Color("#ffd966")
+	coin_mat.metallic = 0.92
+	coin_mat.roughness = 0.17
+	coin_mat.emission_enabled = true
+	coin_mat.emission = Color("#8f5f14")
+	coin_mat.emission_energy_multiplier = 0.18
+	var c_alb: Texture2D = load("res://assets/textures/d1_brushed_brass_tile.jpg")
+	var c_nrm: Texture2D = load("res://assets/textures/d1_brushed_brass_tile_normal.jpg")
+	if c_alb != null:
+		coin_mat.albedo_texture = c_alb
+		coin_mat.uv1_triplanar = true
+		coin_mat.uv1_scale = Vector3(3.2, 3.2, 3.2)
+	if c_nrm != null:
+		coin_mat.normal_enabled = true
+		coin_mat.normal_texture = c_nrm
+		coin_mat.normal_scale = 1.25
 	coin_mesh.material = coin_mat
 
 	_coin_mm = MultiMeshInstance3D.new()
@@ -163,13 +187,18 @@ func _build_multimeshes() -> void:
 	orb_mesh.height = 0.23
 	orb_mesh.radial_segments = 12
 	orb_mesh.rings = 6
-	var orb_mat := StandardMaterial3D.new()
-	orb_mat.vertex_color_use_as_albedo = true
-	orb_mat.roughness = 0.18
-	orb_mat.emission_enabled = true
-	orb_mat.emission = Color("#ffffff")
-	orb_mat.emission_energy_multiplier = 0.35
-	orb_mesh.material = orb_mat
+	if ResourceLoader.exists("res://scripts/shaders/orb_crystal.gdshader"):
+		var osm := ShaderMaterial.new()
+		osm.shader = load("res://scripts/shaders/orb_crystal.gdshader")
+		orb_mesh.material = osm
+	else:
+		var orb_mat := StandardMaterial3D.new()
+		orb_mat.vertex_color_use_as_albedo = true
+		orb_mat.roughness = 0.12
+		orb_mat.emission_enabled = true
+		orb_mat.emission = Color("#ffffff")
+		orb_mat.emission_energy_multiplier = 0.38
+		orb_mesh.material = orb_mat
 
 	_orb_mm = MultiMeshInstance3D.new()
 	_orb_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF

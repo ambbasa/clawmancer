@@ -58,14 +58,14 @@ func _build_viewport_and_world() -> void:
 	world_env = WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#080c16")
+	env.background_color = Color("#261912")
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color("#4a3b2e"); sky_mat.sky_horizon_color = Color("#ffdca8")
 	sky_mat.ground_bottom_color = Color("#2e2017"); sky_mat.ground_horizon_color = Color("#b8915e")
 	env.sky = Sky.new(); env.sky.sky_material = sky_mat
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.54
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.44
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.02; env.adjustment_enabled = true; env.adjustment_brightness = 1.00; env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.05
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.02; env.adjustment_enabled = true; env.adjustment_brightness = 1.00; env.adjustment_contrast = 1.10; env.adjustment_saturation = 1.08
 	world_env.environment = env
 	sub_vp.add_child(world_env)
 
@@ -89,10 +89,10 @@ func _build_viewport_and_world() -> void:
 	# Compact floor underlay matching Layout 09 9.6 x 9.6 footprint
 	var table := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(10.2, 10.2)
+	pm.size = Vector2(24.0, 24.0)
 	table.mesh = pm
 	var tm := StandardMaterial3D.new()
-	tm.albedo_color = Color("#5a3b26")
+	tm.albedo_color = Color("#3a2518")
 	tm.roughness = 0.62
 	table.material_override = tm
 	table.position = Vector3(0.0, -2.295, 0.0)
