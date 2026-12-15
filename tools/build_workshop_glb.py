@@ -285,7 +285,7 @@ def build_workshop():
     atlas_mat.alphaMode = "MASK"
     atlas_mat.alphaCutoff = 0.45
 
-    q_floor = uv_quad((0.0, Y_FLOOR + 0.002, 0.0), (W, W), "+y", uv_rect=(0.0, 0.0, 2.4, 2.4))
+    q_floor = uv_quad((0.0, Y_FLOOR + 0.002, 0.0), (W, W), "+y", uv_rect=(0.0, 0.0, 1.0, 1.0))
     q_floor.visual = trimesh.visual.TextureVisuals(
         uv=q_floor.visual.uv,
         material=pbr_tex_mat("D1RoyalCarpetMat", carpet_alb, 0.02, 0.88, normal_img=carpet_nrm),
