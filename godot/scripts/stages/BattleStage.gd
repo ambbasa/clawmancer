@@ -152,10 +152,8 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 	holder.rotation.y = PI * 0.5 if is_ally else -PI * 0.5
 	_units_root.add_child(holder)
 
+	# Always use full 3D battle_glb so mobile web_phone allies render with full 3D geometry & textures
 	var glb_path: String = String(def["battle_glb"])
-	# On lightweight Web profile, prefer unskinned LOD for non-bosses if available to keep skeletons low
-	if ProfileManager.is_lightweight() and def.has("lod_glb"):
-		glb_path = String(def["lod_glb"])
 	var model := _instantiate_model(glb_path)
 	var base_scale := float(def.get("scale", 0.85)) * 0.72 * (1.0 + float(star - 1) * 0.16)
 	if model != null:

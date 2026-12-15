@@ -248,16 +248,31 @@ func _build_bottom_bar() -> void:
 	_btn_action = Button.new()
 	_btn_action.text = "DROP!"
 	_btn_action.custom_minimum_size = Vector2(126, 56)
-	_btn_action.add_theme_stylebox_override("normal", _make_tex_box("res://assets/ui/hud_btn_drop.png", 34.0, 34.0, 8.0))
-	_btn_action.add_theme_stylebox_override("hover", _make_tex_box("res://assets/ui/hud_btn_drop_hover.png", 34.0, 34.0, 8.0))
-	_btn_action.add_theme_stylebox_override("pressed", _make_tex_box("res://assets/ui/hud_btn_drop_pressed.png", 34.0, 34.0, 8.0))
-	_btn_action.add_theme_stylebox_override("focus", _make_tex_box("res://assets/ui/hud_btn_drop_hover.png", 34.0, 34.0, 8.0))
-	_btn_action.add_theme_stylebox_override("disabled", _make_tex_box("res://assets/ui/hud_btn_cream_pressed.png", 26.0, 26.0, 8.0))
+	var act_norm := StyleBoxFlat.new()
+	act_norm.bg_color = Color("#b91c1c")
+	act_norm.border_color = Color("#f5c869")
+	act_norm.set_border_width_all(3)
+	act_norm.set_corner_radius_all(12)
+	act_norm.set_content_margin_all(8)
+	var act_hov := act_norm.duplicate() as StyleBoxFlat
+	act_hov.bg_color = Color("#d92626")
+	var act_prs := act_norm.duplicate() as StyleBoxFlat
+	act_prs.bg_color = Color("#8f1515")
+	var act_dis := act_norm.duplicate() as StyleBoxFlat
+	act_dis.bg_color = Color("#5a4638")
+	act_dis.border_color = Color("#9c8462")
+	_btn_action.add_theme_stylebox_override("normal", act_norm)
+	_btn_action.add_theme_stylebox_override("hover", act_hov)
+	_btn_action.add_theme_stylebox_override("pressed", act_prs)
+	_btn_action.add_theme_stylebox_override("hover_pressed", act_prs)
+	_btn_action.add_theme_stylebox_override("focus", act_hov)
+	_btn_action.add_theme_stylebox_override("disabled", act_dis)
 	_btn_action.add_theme_color_override("font_color", Color("#fff9ea"))
 	_btn_action.add_theme_color_override("font_hover_color", Color("#ffffff"))
 	_btn_action.add_theme_color_override("font_pressed_color", Color("#ffe49e"))
+	_btn_action.add_theme_color_override("font_hover_pressed_color", Color("#ffe49e"))
 	_btn_action.add_theme_color_override("font_focus_color", Color("#ffffff"))
-	_btn_action.add_theme_color_override("font_disabled_color", Color("#5a4430"))
+	_btn_action.add_theme_color_override("font_disabled_color", Color("#d8cbb8"))
 	_btn_action.add_theme_font_size_override("font_size", 18)
 	_btn_action.pressed.connect(_on_action_pressed)
 	row.add_child(_btn_action)
@@ -497,9 +512,10 @@ func _update_responsive_controls() -> void:
 	if _btn_action != null:
 		_btn_action.custom_minimum_size = Vector2(194, 92) if is_p else Vector2(126, 56)
 		_btn_action.add_theme_font_size_override("font_size", 26 if is_p else 18)
+	if _toast_panel != null:
+		_toast_panel.offset_top = 86 if is_p else 58
 	if _lbl_toast != null:
-		_lbl_toast.offset_top = 92 if is_p else 62
-		_lbl_toast.add_theme_font_size_override("font_size", 24 if is_p else 16)
+		_lbl_toast.add_theme_font_size_override("font_size", 22 if is_p else 16)
 
 
 func _process(delta: float) -> void:

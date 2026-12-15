@@ -124,8 +124,13 @@ func build_assembly(prong_count: int) -> void:
 
 	var upper_cm := CylinderMesh.new()
 	upper_cm.top_radius = 0.028; upper_cm.bottom_radius = 0.032; upper_cm.height = 0.36; upper_cm.radial_segments = 12
-	var tip_sm := SphereMesh.new()
-	tip_sm.radius = 0.042; tip_sm.height = 0.084; tip_sm.radial_segments = 10; tip_sm.rings = 6
+	var tip_sm := CapsuleMesh.new()
+	tip_sm.radius = 0.025; tip_sm.height = 0.105; tip_sm.radial_segments = 8; tip_sm.rings = 3
+	var prong_tube_mesh := _build_tubular_prong_mesh()
+	var prong_steel := _make_mat(Color("#e6ecf5"), 0.24, 0.72)
+	prong_steel.emission_enabled = true
+	prong_steel.emission = Color("#3a4252")
+	prong_steel.emission_energy_multiplier = 0.12
 	var hook_bm := BoxMesh.new()
 	hook_bm.size = Vector3(0.085, 0.026, 0.034)
 
@@ -165,22 +170,12 @@ func build_assembly(prong_count: int) -> void:
 		lower_col.rotation.z = deg_to_rad(-28.0)
 		prong.add_child(lower_col)
 
-		var arch_scn: PackedScene = load("res://assets/stage_modular/claw_prong_arch.glb")
-		var prong_brass := _make_mat(Color("#e8ca84"), 0.36, 0.38)
-		prong_brass.emission_enabled = true
-		prong_brass.emission = Color("#5c4116")
-		prong_brass.emission_energy_multiplier = 0.22
-		if arch_scn != null:
-			var arch_inst := arch_scn.instantiate()
-			for ch in arch_inst.find_children("*", "GeometryInstance3D", true, false):
-				ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				if ch is MeshInstance3D:
-					(ch as MeshInstance3D).material_override = prong_brass
-			prong.add_child(arch_inst)
-		else:
-			var upper_mi := MeshInstance3D.new()
-			upper_mi.mesh = upper_cm; upper_mi.material_override = chrome_mat; upper_mi.transform = upper_col.transform
-			prong.add_child(upper_mi)
+		var arm_mi := MeshInstance3D.new()
+		arm_mi.name = "TubularProngArm"
+		arm_mi.mesh = prong_tube_mesh
+		arm_mi.material_override = prong_steel
+		arm_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		prong.add_child(arm_mi)
 
 		var tip_col := CollisionShape3D.new()
 		var tip_sh := SphereShape3D.new()
@@ -190,7 +185,7 @@ func build_assembly(prong_count: int) -> void:
 		prong.add_child(tip_col)
 
 		var tip_mi := MeshInstance3D.new()
-		tip_mi.mesh = tip_sm; tip_mi.position = tip_col.position; tip_mi.material_override = _stock_tip_mat
+		tip_mi.mesh = tip_sm; tip_mi.position = Vector3(0.112, -0.535, 0.0); tip_mi.rotation.z = deg_to_rad(-34.0); tip_mi.material_override = _stock_tip_mat
 		tip_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		prong.add_child(tip_mi)
 		tip_meshes.append(tip_mi)
@@ -419,3 +414,52 @@ func _make_emissive_mat(albedo: Color, emit: Color, energy: float) -> StandardMa
 	m.emission_energy_multiplier = energy
 	m.roughness = 0.2
 	return m
+
+
+func _build_tubular_prong_mesh() -> ArrayMesh:
+	# Smooth 3D swept stainless-steel tubular arcade claw arm (1 draw call, round cross-section + elbow bulge)
+	var pts: Array[Vector3] = [
+		Vector3(0.00, 0.00, 0.0),
+		Vector3(0.07, -0.05, 0.0),
+		Vector3(0.15, -0.13, 0.0),
+		Vector3(0.215, -0.23, 0.0),
+		Vector3(0.228, -0.31, 0.0),
+		Vector3(0.205, -0.39, 0.0),
+		Vector3(0.165, -0.47, 0.0),
+		Vector3(0.118, -0.535, 0.0),
+	]
+	var radii: Array[float] = [0.025, 0.022, 0.021, 0.024, 0.029, 0.022, 0.019, 0.016]
+	var segs := 8
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array = []
+	for i in range(pts.size()):
+		var p0 := pts[i]
+		var tang: Vector3
+		if i == 0:
+			tang = (pts[1] - pts[0]).normalized()
+		elif i == pts.size() - 1:
+			tang = (pts[i] - pts[i - 1]).normalized()
+		else:
+			tang = (pts[i + 1] - pts[i - 1]).normalized()
+		var binorm := Vector3(0.0, 0.0, 1.0)
+		var norm := binorm.cross(tang).normalized()
+		var ring: Array[Vector3] = []
+		var r := radii[i]
+		for j in range(segs):
+			var a := (float(j) / float(segs)) * TAU
+			ring.append(p0 + (norm * cos(a) + binorm * sin(a)) * r)
+		rings.append(ring)
+	for i in range(rings.size() - 1):
+		var r0: Array = rings[i]
+		var r1: Array = rings[i + 1]
+		for j in range(segs):
+			var jn := (j + 1) % segs
+			var v00: Vector3 = r0[j]
+			var v01: Vector3 = r0[jn]
+			var v10: Vector3 = r1[j]
+			var v11: Vector3 = r1[jn]
+			st.add_vertex(v00); st.add_vertex(v10); st.add_vertex(v11)
+			st.add_vertex(v00); st.add_vertex(v11); st.add_vertex(v01)
+	st.generate_normals()
+	return st.commit()

@@ -62,9 +62,19 @@ func _build_housing() -> void:
 				mi.material_override = _led_mat
 			elif "DarkInterior" in mi.name:
 				var dm := StandardMaterial3D.new()
-				dm.albedo_color = Color("#3b1a1d")
-				dm.roughness = 0.58
-				dm.metallic = 0.06
+				dm.albedo_color = Color("#753e2b")
+				dm.roughness = 0.48
+				dm.metallic = 0.16
+				var d_alb: Texture2D = load("res://assets/textures/d1_brushed_brass_tile.jpg")
+				var d_nrm: Texture2D = load("res://assets/textures/d1_brushed_brass_tile_normal.jpg")
+				if d_alb != null:
+					dm.albedo_texture = d_alb
+					dm.uv1_triplanar = true
+					dm.uv1_scale = Vector3(1.5, 1.5, 1.5)
+				if d_nrm != null:
+					dm.normal_enabled = true
+					dm.normal_texture = d_nrm
+					dm.normal_scale = 0.9
 				mi.material_override = dm
 	_vfx_root = Node3D.new()
 	_vfx_root.name = "PusherVFX"
@@ -140,12 +150,8 @@ func _build_multimeshes() -> void:
 
 	var max_coins := ProfileManager.profile.max_pusher_coins if ProfileManager.profile != null else 30
 
-	# 1 draw call for all coins
-	var coin_mesh := CylinderMesh.new()
-	coin_mesh.top_radius = 0.118
-	coin_mesh.bottom_radius = 0.118
-	coin_mesh.height = 0.028
-	coin_mesh.radial_segments = 16
+	# 1 draw call for all coins — beveled 3D guild coin with raised outer rim & recessed face
+	var coin_mesh: Mesh = _build_guild_coin_mesh(0.118, 0.030, 10)
 	var coin_mat := StandardMaterial3D.new()
 	coin_mat.albedo_color = Color("#f5c23b")
 	coin_mat.metallic = 0.68
@@ -160,7 +166,7 @@ func _build_multimeshes() -> void:
 		coin_mat.normal_scale = 0.30
 		coin_mat.uv1_triplanar = true
 		coin_mat.uv1_scale = Vector3(1.8, 1.8, 1.8)
-	coin_mesh.material = coin_mat
+	coin_mesh.surface_set_material(0, coin_mat)
 
 	_coin_mm = MultiMeshInstance3D.new()
 	_coin_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -425,3 +431,36 @@ func _add_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material) -> void:
 	mi.position = pos
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+
+
+func _build_guild_coin_mesh(r_outer: float, h: float, segs: int) -> ArrayMesh:
+	# Beveled 3D guild gold coin with raised outer rim + recessed inner medallion (1 surface = 1 draw call)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hh := h * 0.5
+	var r_in := r_outer * 0.78
+	var y_rec := hh * 0.52
+	for i in range(segs):
+		var a0 := (float(i) / float(segs)) * TAU
+		var a1 := (float(i + 1) / float(segs)) * TAU
+		var c0 := cos(a0); var s0 := sin(a0)
+		var c1 := cos(a1); var s1 := sin(a1)
+		# Outer cylindrical edge
+		var to0 := Vector3(c0 * r_outer, hh, s0 * r_outer)
+		var to1 := Vector3(c1 * r_outer, hh, s1 * r_outer)
+		var bo0 := Vector3(c0 * r_outer, -hh, s0 * r_outer)
+		var bo1 := Vector3(c1 * r_outer, -hh, s1 * r_outer)
+		st.add_vertex(to0); st.add_vertex(bo0); st.add_vertex(bo1)
+		st.add_vertex(to0); st.add_vertex(bo1); st.add_vertex(to1)
+		# Top raised rim bevel -> recessed center
+		var ti0 := Vector3(c0 * r_in, y_rec, s0 * r_in)
+		var ti1 := Vector3(c1 * r_in, y_rec, s1 * r_in)
+		var tc := Vector3(0.0, y_rec, 0.0)
+		st.add_vertex(to0); st.add_vertex(to1); st.add_vertex(ti1)
+		st.add_vertex(to0); st.add_vertex(ti1); st.add_vertex(ti0)
+		st.add_vertex(tc); st.add_vertex(ti0); st.add_vertex(ti1)
+		# Bottom flat face
+		var bc := Vector3(0.0, -hh, 0.0)
+		st.add_vertex(bc); st.add_vertex(bo1); st.add_vertex(bo0)
+	st.generate_normals()
+	return st.commit()
