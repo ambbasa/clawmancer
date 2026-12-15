@@ -1,11 +1,12 @@
 class_name ModShopModal
 extends PanelContainer
 
-## Claw Machine Mod Upgrade Modal (8 D1 Fantasy Guild Workshop Mods in 2-column grid).
-## Follows godot-ui-control guidelines: Container layout + initial gamepad/keyboard focus.
+## Claw Machine Mod Upgrade Modal (11 D1 Fantasy Guild Workshop Mods in ScrollContainer 2-column grid).
+## Follows godot-ui-control guidelines: ScrollContainer + GridContainer + initial gamepad/keyboard focus.
 
 signal closed()
 
+var _scroll: ScrollContainer
 var _cards_grid: GridContainer
 var _close_btn: Button
 var _buy_buttons: Dictionary = {}
@@ -16,13 +17,13 @@ func _ready() -> void:
 	anchor_right = 0.5
 	anchor_top = 0.5
 	anchor_bottom = 0.5
-	offset_left = -380.0
-	offset_right = 380.0
-	offset_top = -230.0
-	offset_bottom = 230.0
+	offset_left = -390.0
+	offset_right = 390.0
+	offset_top = -250.0
+	offset_bottom = 250.0
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
-	custom_minimum_size = Vector2(760, 440)
+	custom_minimum_size = Vector2(780, 500)
 	visible = false
 
 	var sb := StyleBoxFlat.new()
@@ -40,7 +41,7 @@ func _ready() -> void:
 	var header := HBoxContainer.new()
 	root_v.add_child(header)
 	var title := Label.new()
-	title.text = "기계 개조 공방 — 집게 커스텀 파츠 (8종)"
+	title.text = "기계 개조 공방 — 집게 커스텀 파츠 (11종)"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", Color("#f7d88b"))
@@ -52,11 +53,19 @@ func _ready() -> void:
 	_close_btn.pressed.connect(close_modal)
 	header.add_child(_close_btn)
 
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	root_v.add_child(_scroll)
+
 	_cards_grid = GridContainer.new()
 	_cards_grid.columns = 2
+	_cards_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cards_grid.add_theme_constant_override("h_separation", 12)
 	_cards_grid.add_theme_constant_override("v_separation", 10)
-	root_v.add_child(_cards_grid)
+	_scroll.add_child(_cards_grid)
 
 	for mod_id in GameCatalog.CLAW_MODS.keys():
 		var def: Dictionary = GameCatalog.CLAW_MODS[mod_id]

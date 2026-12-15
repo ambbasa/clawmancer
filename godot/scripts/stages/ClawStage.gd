@@ -3,8 +3,8 @@ extends StageBase
 
 ## Clawmancer 2.0 — 100% Authentic Real-World Arcade Claw Machine Orchestrator.
 ## Modularized into ClawVisuals, ClawPhysicsRig, and ClawPrizeSpawner.
-## Phase 5-1/5-2: Hybrid count + per-turn timer (18s normal / 12s boss -> auto-drop),
-## camera-relative WASD rotation, zero forced center return, stock-hidden aim reticle/laser.
+## Phase 5-1~5-5: Hybrid count + per-turn timer, camera-relative WASD, 4-type 2-tier prizes,
+## R cabinet shake + TILT 3s lock, and 11 custom mods (incl. l_hook, swivel, fine_gear).
 
 enum ClawState { IDLE, DESCEND, CLOSE, LIFT, TO_CHUTE, RELEASE }
 
@@ -40,6 +40,13 @@ var _turn_timer_active: bool = false
 var _last_countdown_sec: int = 99
 var _timer_emit_accum: float = 0.0
 
+# Phase 5-4: R Cabinet Shake & TILT Warning System (1st warning, 2nd -> 3.0s TILT lock)
+var tilt_strikes: int = 0
+var tilt_lock_timer: float = 0.0
+var _tilt_decay_timer: float = 0.0
+var _shake_cd: float = 0.0
+var _tilt_emit_accum: float = 0.0
+
 # Submodules
 var visuals: ClawVisuals
 var physics_rig: ClawPhysicsRig
@@ -68,9 +75,17 @@ func _ready() -> void:
 	EventBus.mods_changed.connect(_sync_claw_mods)
 	EventBus.profile_changed.connect(apply_profile)
 	EventBus.phase_changed.connect(_on_phase_changed)
+	EventBus.claw_shake_requested.connect(trigger_shake)
 	apply_profile(ProfileManager.profile)
 	_sync_claw_mods()
 	reset_turn_timer()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not stage_active:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+		trigger_shake()
 
 
 func _on_phase_changed(new_phase: String, _prev_phase: String) -> void:
@@ -85,6 +100,34 @@ func reset_turn_timer() -> void:
 	_last_countdown_sec = 99
 	_timer_emit_accum = 0.0
 	EventBus.claw_turn_timer_updated.emit(turn_time_left, turn_time_max)
+
+
+## Phase 5-4: Free cabinet shake (R key / HUD button). 1st -> warning, 2nd within window -> 3.0s TILT lock.
+func trigger_shake() -> bool:
+	if not stage_active:
+		return false
+	if tilt_lock_timer > 0.0:
+		AudioManager.play_sfx("hit", 0.6)
+		return false
+	if _shake_cd > 0.0:
+		return false
+	_shake_cd = 0.45
+	tilt_strikes += 1
+	_tilt_decay_timer = 6.0
+	spawner.apply_cabinet_shake(1.0)
+	EventBus.camera_shake_requested.emit(0.28)
+	AudioManager.play_sfx("ceiling_thud", 0.78)
+
+	if tilt_strikes == 1:
+		EventBus.toast_requested.emit("⚠ 캐비닛 흔들기 경고 (1/2) — 한 번 더 흔들면 TILT 잠금!", Color("#facc15"))
+		EventBus.claw_tilt_state_changed.emit(1, 0.0)
+	else:
+		tilt_lock_timer = 3.0
+		trolley_vel = Vector3.ZERO
+		AudioManager.play_sfx("hit", 0.62)
+		EventBus.toast_requested.emit("TILT! 기계 3.0초 잠금", Color("#ef4444"))
+		EventBus.claw_tilt_state_changed.emit(2, tilt_lock_timer)
+	return true
 
 
 func _sync_claw_mods() -> void:
@@ -104,6 +147,9 @@ func apply_profile(profile: RenderProfile) -> void:
 ## 2nd press in DESCEND (after delay) -> instant mid-air STOP & CLAMP
 func trigger_drop(auto_timeout: bool = false) -> void:
 	if not stage_active:
+		return
+	if not auto_timeout and tilt_lock_timer > 0.0:
+		EventBus.toast_requested.emit("TILT 잠금 중! (%.1f초)" % tilt_lock_timer, Color("#ef4444"))
 		return
 	var brake_delay := 0.10 if RunState.get_mod_level("drop_brake") >= 1 else 0.22
 	if not auto_timeout and state == ClawState.DESCEND and _descend_elapsed >= brake_delay:
@@ -164,7 +210,6 @@ func _camera_relative_move(raw_move: Vector2) -> Vector2:
 		return raw_move
 	r_xz = r_xz.normalized()
 	f_xz = f_xz.normalized()
-	# raw_move.y < 0 means W/Up (move away from camera along f_xz)
 	var out := r_xz * raw_move.x + f_xz * (-raw_move.y)
 	return out.normalized() if out.length() > 1.0 else out
 
@@ -172,6 +217,7 @@ func _camera_relative_move(raw_move: Vector2) -> Vector2:
 func _physics_process(delta: float) -> void:
 	if not stage_active:
 		return
+	_step_tilt_state(delta)
 	_step_turn_timer(delta)
 	_step_claw_state(delta)
 	physics_rig.apply_cable_pendulum(delta, trolley_pos, trolley_vel, cable_len)
@@ -187,7 +233,27 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	visuals.sync_gantry_and_aim(delta, state, trolley_pos, physics_rig.claw_hub, _carrying_prize, turn_time_left, _turn_timer_active)
-	spawner.sync_multimeshes()
+	spawner.sync_multimeshes(delta)
+
+
+func _step_tilt_state(delta: float) -> void:
+	_shake_cd = maxf(0.0, _shake_cd - delta)
+	if tilt_lock_timer > 0.0:
+		tilt_lock_timer = maxf(0.0, tilt_lock_timer - delta)
+		_tilt_emit_accum += delta
+		if _tilt_emit_accum >= 0.12 or tilt_lock_timer <= 0.0:
+			_tilt_emit_accum = 0.0
+			if tilt_lock_timer <= 0.0:
+				tilt_strikes = 0
+				EventBus.claw_tilt_state_changed.emit(0, 0.0)
+				EventBus.toast_requested.emit("TILT 해제 — 조작 재개", Color("#4ade80"))
+			else:
+				EventBus.claw_tilt_state_changed.emit(2, tilt_lock_timer)
+	elif tilt_strikes > 0:
+		_tilt_decay_timer = maxf(0.0, _tilt_decay_timer - delta)
+		if _tilt_decay_timer <= 0.0:
+			tilt_strikes = 0
+			EventBus.claw_tilt_state_changed.emit(0, 0.0)
 
 
 func _step_turn_timer(delta: float) -> void:
@@ -210,18 +276,24 @@ func _step_turn_timer(delta: float) -> void:
 
 
 func _step_claw_state(delta: float) -> void:
-	var raw_move := input_move
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): raw_move.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): raw_move.x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): raw_move.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): raw_move.y += 1.0
-	if raw_move.length() > 1.0:
-		raw_move = raw_move.normalized()
+	var raw_move := Vector2.ZERO
+	if tilt_lock_timer <= 0.0:
+		raw_move = input_move
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): raw_move.x -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): raw_move.x += 1.0
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): raw_move.y -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): raw_move.y += 1.0
+		if raw_move.length() > 1.0:
+			raw_move = raw_move.normalized()
 
 	var move := _camera_relative_move(raw_move)
 	visuals.update_console_controls(delta, raw_move, state)
 
 	var max_spd := 1.82 + float(RunState.get_mod_level("precision_laser")) * 0.25
+	var fine_lv := RunState.get_mod_level("fine_gear")
+	if fine_lv >= 1 and Input.is_key_pressed(KEY_SHIFT):
+		max_spd *= (0.38 if fine_lv == 1 else 0.30)
+
 	var grip_lv := RunState.get_mod_level("power_grip")
 	var vr2_lv := RunState.get_mod_level("vr2_hold")
 	var brake_lv := RunState.get_mod_level("drop_brake")
@@ -303,6 +375,5 @@ func _step_claw_state(delta: float) -> void:
 			if state_timer >= 0.90:
 				state = ClawState.IDLE
 				state_timer = 0.0
-				# Zero forced center return: immediately resume control from chute & reset turn timer
 				reset_turn_timer()
 				EventBus.claw_turn_finished.emit(_captured_this_turn)

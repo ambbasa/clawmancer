@@ -1,17 +1,21 @@
 class_name ClawPhysicsRig
 extends RefCounted
 
-## Manages Jolt 3D dynamic claw assembly (claw_hub pendulum, HingeJoint3D prongs, cradle grip, magnet & shockwave).
+## Manages Jolt 3D dynamic claw assembly (claw_hub pendulum, HingeJoint3D prongs, cradle grip,
+## magnet, shockwave, L-hook tips, and long-wire swivel).
 
 var _stage: StageBase
 var claw_hub: RigidBody3D
 var prongs: Array[RigidBody3D] = []
 var hinges: Array[HingeJoint3D] = []
 var tip_meshes: Array[MeshInstance3D] = []
+var hook_meshes: Array[MeshInstance3D] = []
+var hook_cols: Array[CollisionShape3D] = []
 var _mod_magnet_ring: MeshInstance3D
 var _mod_torque_collar: MeshInstance3D
 var _stock_tip_mat: StandardMaterial3D
 var _rubber_tip_mat: StandardMaterial3D
+var _hook_mat: StandardMaterial3D
 var _prong_phys_mat: PhysicsMaterial
 
 
@@ -30,6 +34,8 @@ func build_assembly(prong_count: int) -> void:
 			pr.queue_free()
 	prongs.clear()
 	tip_meshes.clear()
+	hook_meshes.clear()
+	hook_cols.clear()
 	if is_instance_valid(claw_hub):
 		_stage.unregister_body(claw_hub)
 		claw_hub.queue_free()
@@ -41,7 +47,7 @@ func build_assembly(prong_count: int) -> void:
 	claw_hub.can_sleep = false
 	claw_hub.linear_damp = 0.35
 	claw_hub.angular_damp = 5.5
-	claw_hub.axis_lock_angular_y = true
+	claw_hub.axis_lock_angular_y = (RunState.get_mod_level("swivel") <= 0)
 	claw_hub.contact_monitor = true
 	claw_hub.max_contacts_reported = 4
 	claw_hub.collision_layer = 4
@@ -57,6 +63,7 @@ func build_assembly(prong_count: int) -> void:
 	var chrome_mat := _make_mat(Color("#eef4ff"), 0.18, 0.94)
 	_stock_tip_mat = _make_mat(Color("#1e2026"), 0.72, 0.05)
 	_rubber_tip_mat = _make_mat(Color("#ff4757"), 0.32, 0.04)
+	_hook_mat = _make_mat(Color("#f59e0b"), 0.24, 0.88)
 
 	var brass_hub_mat := _make_mat(Color("#c89d4c"), 0.30, 0.84)
 	var spring_mat := _make_mat(Color("#252830"), 0.45, 0.60)
@@ -119,6 +126,8 @@ func build_assembly(prong_count: int) -> void:
 	upper_cm.top_radius = 0.028; upper_cm.bottom_radius = 0.032; upper_cm.height = 0.36; upper_cm.radial_segments = 12
 	var tip_sm := SphereMesh.new()
 	tip_sm.radius = 0.042; tip_sm.height = 0.084; tip_sm.radial_segments = 10; tip_sm.rings = 6
+	var hook_bm := BoxMesh.new()
+	hook_bm.size = Vector3(0.085, 0.026, 0.034)
 
 	var hub_pos := claw_hub.position
 	for i in range(prong_count):
@@ -180,6 +189,23 @@ func build_assembly(prong_count: int) -> void:
 		prong.add_child(tip_mi)
 		tip_meshes.append(tip_mi)
 
+		# Phase 5-5: L-Hook inward bracket collider + visual (enabled when l_hook >= 1)
+		var h_col := CollisionShape3D.new()
+		var h_sh := BoxShape3D.new()
+		h_sh.size = Vector3(0.085, 0.026, 0.034)
+		h_col.shape = h_sh
+		h_col.position = Vector3(0.052, -0.568, 0.0)
+		h_col.disabled = (RunState.get_mod_level("l_hook") <= 0)
+		prong.add_child(h_col)
+		hook_cols.append(h_col)
+
+		var h_mi := MeshInstance3D.new()
+		h_mi.mesh = hook_bm; h_mi.position = h_col.position; h_mi.material_override = _hook_mat
+		h_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		h_mi.visible = (RunState.get_mod_level("l_hook") >= 1)
+		prong.add_child(h_mi)
+		hook_meshes.append(h_mi)
+
 		_stage.add_child(prong)
 		_stage.register_body(prong)
 		prongs.append(prong)
@@ -206,11 +232,22 @@ func sync_mods() -> void:
 		build_assembly(want_prongs)
 	var grip_lv := RunState.get_mod_level("power_grip")
 	var rubber_lv := RunState.get_mod_level("rubber_tip")
+	var hook_lv := RunState.get_mod_level("l_hook")
+	var swivel_lv := RunState.get_mod_level("swivel")
+
+	if is_instance_valid(claw_hub):
+		claw_hub.axis_lock_angular_y = (swivel_lv <= 0)
 	if _prong_phys_mat != null:
 		_prong_phys_mat.friction = 0.95 + float(grip_lv) * 0.25 + float(rubber_lv) * 0.30
 	for tm in tip_meshes:
 		if is_instance_valid(tm):
 			tm.material_override = _rubber_tip_mat if (grip_lv >= 1 or rubber_lv >= 1) else _stock_tip_mat
+	for hm in hook_meshes:
+		if is_instance_valid(hm):
+			hm.visible = hook_lv >= 1
+	for hc in hook_cols:
+		if is_instance_valid(hc):
+			hc.disabled = hook_lv <= 0
 	if is_instance_valid(_mod_magnet_ring):
 		_mod_magnet_ring.visible = RunState.get_mod_level("magnet_coil") >= 1
 	if is_instance_valid(_mod_torque_collar):
@@ -249,19 +286,27 @@ func apply_cable_pendulum(delta: float, trolley_pos: Vector3, trolley_vel: Vecto
 		claw_hub.apply_torque(arm.cross(-dir * (claw_hub.mass * 9.8)))
 
 	var has_damper := RunState.get_mod_level("precision_laser") >= 1
+	var swivel_lv := RunState.get_mod_level("swivel")
 	var sway_damp := (12.0 if has_damper else 7.4) if cable_len < 0.45 else (8.0 if has_damper else 4.8)
+	if swivel_lv >= 1:
+		sway_damp = maxf(1.8, sway_damp * (0.45 if swivel_lv == 1 else 0.30))
 	var k_sway := clampf(sway_damp * delta, 0.0, 0.45)
 	claw_hub.linear_velocity.x -= (claw_hub.linear_velocity.x - trolley_vel.x) * k_sway
 	claw_hub.linear_velocity.z -= (claw_hub.linear_velocity.z - trolley_vel.z) * k_sway
 
 	var tilt_axis := claw_hub.global_transform.basis.y.cross(Vector3.UP)
 	if tilt_axis.length_squared() > 0.000001:
-		claw_hub.apply_torque(tilt_axis * (claw_hub.mass * 26.0))
+		claw_hub.apply_torque(tilt_axis * (claw_hub.mass * (18.0 if swivel_lv >= 1 else 26.0)))
 	claw_hub.angular_velocity.x *= maxf(0.0, 1.0 - 6.5 * delta)
-	claw_hub.angular_velocity.y = 0.0
 	claw_hub.angular_velocity.z *= maxf(0.0, 1.0 - 6.5 * delta)
-	claw_hub.rotation.y = 0.0
-	var max_tilt := deg_to_rad(22.0)
+	if swivel_lv >= 1:
+		# Free swivel spin coupled gently to lateral trolley motion
+		claw_hub.angular_velocity.y = clampf(claw_hub.angular_velocity.y * maxf(0.0, 1.0 - 1.8 * delta) + (trolley_vel.x - trolley_vel.z) * 0.45 * delta, -4.5, 4.5)
+	else:
+		claw_hub.angular_velocity.y = 0.0
+		claw_hub.rotation.y = 0.0
+
+	var max_tilt := deg_to_rad(34.0 if swivel_lv >= 1 else 22.0)
 	if absf(claw_hub.rotation.x) > max_tilt or absf(claw_hub.rotation.z) > max_tilt:
 		claw_hub.rotation.x = clampf(claw_hub.rotation.x, -max_tilt, max_tilt)
 		claw_hub.rotation.z = clampf(claw_hub.rotation.z, -max_tilt, max_tilt)
@@ -282,6 +327,7 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 	var pocket_center := claw_hub.global_position + Vector3(0.0, -0.44, 0.0)
 	var hub_cols := claw_hub.get_colliding_bodies()
 	var grip_lv := RunState.get_mod_level("power_grip")
+	var hook_lv := RunState.get_mod_level("l_hook")
 	var any_carried := false
 
 	for entry in capsules:
@@ -290,7 +336,7 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 			continue
 		var rel_p := b.global_position - claw_hub.global_position
 		var xz_dist := Vector2(rel_p.x, rel_p.z).length()
-		if xz_dist > 0.24 or rel_p.y > -0.20 or rel_p.y < -0.68:
+		if xz_dist > 0.26 or rel_p.y > -0.18 or rel_p.y < -0.70:
 			continue
 		var contacts := 0
 		for pr in prongs:
@@ -298,11 +344,13 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 				contacts += 1
 		if hub_cols.has(b):
 			contacts += 1
-		if contacts < 2:
+		var ptype := String(entry.get("prize_type", "capsule"))
+		var min_contacts := 1 if (hook_lv >= 1 and ptype in ["plush", "box"]) else 2
+		if contacts < min_contacts:
 			continue
 		any_carried = true
 		var rel_v := b.linear_velocity - claw_hub.linear_velocity
-		var base_damp := (2.6 if (vr2_switched and grip_lv == 0) else 3.8) + float(grip_lv) * 1.4
+		var base_damp := (2.6 if (vr2_switched and grip_lv == 0) else 3.8) + float(grip_lv) * 1.4 + float(hook_lv) * (0.95 if ptype in ["plush", "box"] else 0.0)
 		var damp_f := -rel_v * (base_damp * clampf(b.mass, 0.65, 1.55))
 		if contacts >= 3 and lifting_or_chute:
 			var to_p := pocket_center - b.global_position

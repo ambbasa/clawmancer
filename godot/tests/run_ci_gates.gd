@@ -16,6 +16,7 @@ func _initialize() -> void:
 		"test_phase_freezing_and_rendering",
 		"test_claw_mods_and_drop",
 		"test_claw_hybrid_timer_and_camera",
+		"test_checkpoint_b_prizes_tilt_and_11mods",
 		"test_roster_merge_and_synergies",
 		"test_save_atomic_and_recovery",
 	]:
@@ -215,6 +216,76 @@ func test_claw_hybrid_timer_and_camera() -> bool:
 	await process_frame
 	return true
 
+
+
+func test_checkpoint_b_prizes_tilt_and_11mods() -> bool:
+	var rs := root.get_node("/root/RunState")
+	rs.start_new_run(8080)
+	check(GameCatalog.CLAW_MODS.size() == 11, "eleven_claw_mods_defined", "count=%d" % GameCatalog.CLAW_MODS.size())
+	rs.add_gold(500)
+	check(rs.buy_mod("l_hook") and rs.buy_mod("swivel") and rs.buy_mod("fine_gear"), "buy_new_phase55_mods")
+
+	# Verify junk passive buffs accumulate & consume
+	rs.add_junk_buff("rock")
+	rs.add_junk_buff("can")
+	rs.add_junk_buff("rubberduck")
+	var jb: Dictionary = rs.consume_pending_junk_buffs()
+	check(int(jb["hp"]) == 20 and int(jb["shield"]) == 16 and int(jb["aps"]) == 10, "junk_passive_buffs_roundtrip")
+
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	# Verify ModShopModal ScrollContainer & 11 buttons
+	check(main.hud._mod_modal._scroll is ScrollContainer and main.hud._mod_modal._buy_buttons.size() == 11, "mod_shop_scroll_11_mods")
+
+	# Verify 4-type 2-tier prize ecosystem
+	var counts: Dictionary = main.claw_stage.spawner.get_prize_counts()
+	check(int(counts["plush"]) >= 8 and int(counts["box"]) >= 4 and int(counts["capsule"]) >= 3 and int(counts["junk"]) >= 3,
+		"four_prize_types_spawned", str(counts))
+
+	# Verify plush composite collider (>= 6 shapes incl. 'ㄷ' tag) & box eccentric CoM
+	var found_plush_ok := false
+	var found_box_ok := false
+	for entry in main.claw_stage.spawner.get_capsules():
+		var rb: RigidBody3D = entry["rb"]
+		if entry["prize_type"] == "plush":
+			var shapes := 0
+			for ch in rb.get_children():
+				if ch is CollisionShape3D:
+					shapes += 1
+			if shapes >= 7:
+				found_plush_ok = true
+		elif entry["prize_type"] == "box":
+			if rb.center_of_mass_mode == RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM and rb.center_of_mass.length() > 0.02:
+				found_box_ok = true
+	check(found_plush_ok, "plush_composite_collider_with_tag")
+	check(found_box_ok, "box_eccentric_center_of_mass")
+
+	# Verify l_hook & swivel physical rig wiring
+	rs.add_gold(300)
+	rs.buy_mod("l_hook")
+	rs.buy_mod("swivel")
+	await process_frame
+	check(main.claw_stage.physics_rig.hook_cols.size() >= 3 and not main.claw_stage.physics_rig.hook_cols[0].disabled, "l_hook_collider_enabled")
+	check(not main.claw_stage.physics_rig.claw_hub.axis_lock_angular_y, "swivel_unlocks_y_rotation")
+
+	# Verify R shake & 2-strike 3.0s TILT lock
+	var s1: bool = main.claw_stage.trigger_shake()
+	check(s1 and main.claw_stage.tilt_strikes == 1 and main.claw_stage.tilt_lock_timer <= 0.0, "shake_1st_warning")
+	main.claw_stage._shake_cd = 0.0
+	var s2: bool = main.claw_stage.trigger_shake()
+	check(s2 and main.claw_stage.tilt_strikes == 2 and main.claw_stage.tilt_lock_timer >= 2.9, "shake_2nd_triggers_tilt_lock")
+	var grabs_locked: int = rs.grabs_left
+	main.claw_stage.trigger_drop(false)
+	check(main.claw_stage.state == 0 and rs.grabs_left == grabs_locked, "tilt_lock_blocks_drop")
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
 
 func test_roster_merge_and_synergies() -> bool:
 	root.get_node("/root/RunState").start_new_run(777)

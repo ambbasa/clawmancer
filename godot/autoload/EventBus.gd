@@ -14,6 +14,8 @@ signal claw_turn_finished(captured: bool)
 signal claw_turn_timer_updated(time_left: float, max_time: float)
 signal claw_side_view_toggled(is_side: bool)
 signal claw_view_mode_changed(mode: int)
+signal claw_shake_requested()
+signal claw_tilt_state_changed(strikes: int, locked_time: float)
 
 # Pusher arcade events
 signal pusher_drop_requested(coin_count: int, orb_types: Array)

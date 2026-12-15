@@ -26,6 +26,7 @@ var _toast_timer: float = 0.0
 var _phase_btns: Dictionary = {}
 var _btn_action: Button
 var _btn_side: Button
+var _btn_shake: Button
 var _btn_speed: Button
 var _btn_mod_shop: Button
 var _btn_mute: Button
@@ -98,6 +99,7 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.claw_drop_started.connect(func(): _refresh_labels(); if _btn_action != null and _current_phase == "CLAW": _btn_action.text = "STOP!\n(클램프)")
 	EventBus.claw_turn_finished.connect(func(_c): _refresh_labels())
 	EventBus.claw_turn_timer_updated.connect(_on_turn_timer_updated)
+	EventBus.claw_tilt_state_changed.connect(_on_tilt_state_changed)
 	EventBus.claw_view_mode_changed.connect(_on_view_mode_changed)
 	EventBus.pusher_orb_scored.connect(func(_o): _refresh_labels())
 	EventBus.phase_changed.connect(_on_phase_changed)
@@ -216,6 +218,12 @@ func _build_bottom_bar() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spacer)
 
+	_btn_shake = Button.new()
+	_btn_shake.text = "흔들기 (R)"
+	_btn_shake.custom_minimum_size = Vector2(96, 48)
+	_btn_shake.pressed.connect(func(): EventBus.claw_shake_requested.emit())
+	row.add_child(_btn_shake)
+
 	_btn_side = Button.new()
 	_btn_side.text = "시점: 정면"
 	_btn_side.custom_minimum_size = Vector2(104, 48)
@@ -268,6 +276,23 @@ func _on_turn_timer_updated(time_left: float, _max_time: float) -> void:
 	_lbl_timer.add_theme_color_override("font_color", Color("#dc2626") if time_left <= 5.0 else Color("#8a4b08"))
 
 
+func _on_tilt_state_changed(strikes: int, locked_time: float) -> void:
+	if _btn_shake == null:
+		return
+	if locked_time > 0.0:
+		_btn_shake.text = "TILT %.1f초" % locked_time
+		_btn_shake.disabled = true
+		_btn_shake.add_theme_color_override("font_color", Color("#ef4444"))
+	elif strikes >= 1:
+		_btn_shake.text = "경고 1/2 (R)"
+		_btn_shake.disabled = false
+		_btn_shake.add_theme_color_override("font_color", Color("#b45309"))
+	else:
+		_btn_shake.text = "흔들기 (R)"
+		_btn_shake.disabled = false
+		_btn_shake.add_theme_color_override("font_color", Color("#3b2412"))
+
+
 func _add_dir_btn(txt: String, key: String) -> void:
 	var b := Button.new()
 	b.text = txt
@@ -318,6 +343,8 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	_dpad_box.visible = (new_phase == "CLAW")
 	if _timer_pill != null:
 		_timer_pill.visible = (new_phase == "CLAW")
+	if _btn_shake != null:
+		_btn_shake.visible = (new_phase == "CLAW")
 	_btn_side.visible = true
 	_btn_speed.visible = (new_phase == "BATTLE")
 	match new_phase:
@@ -361,10 +388,13 @@ func _refresh_labels() -> void:
 
 	var syn := RunState.compute_active_synergies()
 	var orbs := RunState.pending_orbs
+	var jb := RunState.pending_junk_buffs
+	var junk_line := ("\n소품 버프: HP+%d 보호+%d 공속+%d%%" % [jb["hp"], jb["shield"], jb["aps"]]) if (int(jb["hp"]) + int(jb["shield"]) + int(jb["aps"]) > 0) else ""
 	_lbl_synergy.text = (
 		"배치 영웅: %d/%d\n" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots]
 		+ "철벽 %d · 화염 %d\n빙결 %d · 번개 %d\n" % [syn["iron"], syn["fire"], syn["frost"], syn["volt"]]
 		+ "푸셔 오브: 화%d 빙%d 번%d 치%d" % [orbs["fire"], orbs["frost"], orbs["volt"], orbs["heal"]]
+		+ junk_line
 	)
 
 
@@ -430,6 +460,9 @@ func _update_responsive_controls() -> void:
 		var pb := b as Button
 		pb.custom_minimum_size = Vector2(96, 74) if is_p else Vector2(76, 48)
 		pb.add_theme_font_size_override("font_size", 20 if is_p else 14)
+	if _btn_shake != null:
+		_btn_shake.custom_minimum_size = Vector2(126, 74) if is_p else Vector2(96, 48)
+		_btn_shake.add_theme_font_size_override("font_size", 20 if is_p else 14)
 	if _btn_side != null:
 		_btn_side.custom_minimum_size = Vector2(132, 74) if is_p else Vector2(104, 48)
 		_btn_side.add_theme_font_size_override("font_size", 20 if is_p else 14)

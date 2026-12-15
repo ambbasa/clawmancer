@@ -246,6 +246,20 @@ func start_battle() -> void:
 			if volt_lv >= 2:
 				a["aps"] = float(a["aps"]) * (1.20 if volt_lv < 4 else 1.45)
 
+	# Apply Real Junk Prop Passive Buffs (rock=HP, can=shield, rubberduck=APS)
+	var jbuff := RunState.consume_pending_junk_buffs()
+	var j_hp := int(jbuff.get("hp", 0))
+	var j_sh := int(jbuff.get("shield", 0))
+	var j_aps := int(jbuff.get("aps", 0))
+	if j_hp + j_sh + j_aps > 0:
+		for a in _actors:
+			if a["ally"]:
+				a["max_hp"] = int(a["max_hp"]) + j_hp
+				a["hp"] = int(a["hp"]) + j_hp
+				a["shield"] = int(a["shield"]) + j_sh
+				if j_aps > 0:
+					a["aps"] = float(a["aps"]) * (1.0 + float(j_aps) * 0.01)
+
 	# Trigger Pusher Elemental Orb Start-of-Battle Bursts!
 	var orbs := RunState.consume_pending_orbs()
 	var fire_n := int(orbs.get("fire", 0))

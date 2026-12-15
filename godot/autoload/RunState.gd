@@ -1,6 +1,6 @@
 extends Node
 
-## Authoritative run state (gold, wave, HP, claw mods, roster with 1->2->3★ auto-merge, pusher battle buffs).
+## Authoritative run state (gold, wave, HP, 11 claw mods, roster with 1->2->3★ auto-merge, pusher & junk battle buffs).
 
 var seed_value: int = 0
 var rng := RandomNumberGenerator.new()
@@ -13,7 +13,7 @@ var max_booth_hp: int = 3
 var grabs_left: int = 3
 var max_deploy_slots: int = 4
 
-# Claw mod levels: {"power_grip": 0..3, "magnet_coil": 0..3, "precision_laser": 0..3, "chaos_shockwave": 0..3}
+# 11 Claw mod levels
 var claw_mods: Dictionary = {
 	"power_grip": 0,
 	"magnet_coil": 0,
@@ -21,8 +21,11 @@ var claw_mods: Dictionary = {
 	"chaos_shockwave": 0,
 	"vr2_hold": 0,
 	"rubber_tip": 0,
+	"l_hook": 0,
 	"stopper": 0,
+	"swivel": 0,
 	"drop_brake": 0,
+	"fine_gear": 0,
 }
 
 # Owned units: Array of {uid: int, unit_id: String, star: int (1..3), grid_pos: Vector2i (-1,-1 = bench)}
@@ -31,6 +34,8 @@ var _next_uid: int = 1
 
 # Elemental orb buffs earned from PusherStage for the upcoming battle
 var pending_orbs: Dictionary = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+# Passive battle buffs earned from pulling Junk props (rock=hp, can=shield, rubberduck=aps)
+var pending_junk_buffs: Dictionary = {"hp": 0, "shield": 0, "aps": 0}
 var fever_gauge: float = 0.0
 var fever_active: bool = false
 
@@ -41,10 +46,15 @@ func start_new_run(custom_seed: int = 0) -> void:
 	wave = 1
 	gold = 30
 	booth_hp = max_booth_hp
-	claw_mods = {"power_grip": 0, "magnet_coil": 0, "precision_laser": 0, "chaos_shockwave": 0, "vr2_hold": 0, "rubber_tip": 0, "stopper": 0, "drop_brake": 0}
+	claw_mods = {
+		"power_grip": 0, "magnet_coil": 0, "precision_laser": 0, "chaos_shockwave": 0,
+		"vr2_hold": 0, "rubber_tip": 0, "l_hook": 0, "stopper": 0,
+		"swivel": 0, "drop_brake": 0, "fine_gear": 0,
+	}
 	roster.clear()
 	_next_uid = 1
 	pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+	pending_junk_buffs = {"hp": 0, "shield": 0, "aps": 0}
 	fever_gauge = 0.0
 	fever_active = false
 	grabs_left = get_grabs_per_round()
@@ -112,6 +122,23 @@ func add_orb_buff(orb_type: String) -> void:
 func consume_pending_orbs() -> Dictionary:
 	var copy := pending_orbs.duplicate()
 	pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+	return copy
+
+
+func add_junk_buff(junk_id: String) -> void:
+	if not GameCatalog.JUNK_PROPS.has(junk_id):
+		return
+	var def: Dictionary = GameCatalog.JUNK_PROPS[junk_id]
+	var key := String(def["buff_key"])
+	var val := int(def["buff_val"])
+	if pending_junk_buffs.has(key):
+		pending_junk_buffs[key] = int(pending_junk_buffs[key]) + val
+	EventBus.roster_changed.emit()
+
+
+func consume_pending_junk_buffs() -> Dictionary:
+	var copy := pending_junk_buffs.duplicate()
+	pending_junk_buffs = {"hp": 0, "shield": 0, "aps": 0}
 	return copy
 
 

@@ -1,7 +1,7 @@
 class_name GameCatalog
 extends RefCounted
 
-## Static game catalog: Heroes, Enemies, Bosses, 4 Synergies, 4 Capsule Physics Types, 4 Claw Mod Archetypes.
+## Static game catalog: Heroes, Enemies, Bosses, 4 Synergies, 4 Prize Types (2-Tier Ecosystem), 11 Claw Mods.
 
 const SYNERGIES := {
 	"iron": {"name": "철벽", "color": Color("#6488a8"), "desc": "방어력·체력 증가 (2/4)"},
@@ -86,7 +86,7 @@ const ENEMIES := {
 	},
 }
 
-## 4 distinct physical capsule archetypes — directly tie into Claw Mod builds.
+## Legacy capsule physics presets (kept for compatibility)
 const CAPSULE_PHYSICS := {
 	"sphere_common": {
 		"label": "일반 캡슐", "shape": "sphere", "radius": 0.23,
@@ -110,7 +110,47 @@ const CAPSULE_PHYSICS := {
 	},
 }
 
-## 4 Claw Mod Build Archetypes — "기계 조작의 손맛이 곧 빌드"
+## Phase 5-3: 4-Type 2-Tier Prize Ecosystem (plush / box / capsule / junk)
+const PRIZE_ECOSYSTEM := {
+	"plush": {
+		"label": "봉제인형", "tier": 2, "mass": 0.62, "friction": 0.84, "bounce": 0.06,
+		"magnetic": false, "coins": 3, "radius": 0.17,
+	},
+	"box": {
+		"label": "3D 피규어 박스", "tier": 1, "mass": 1.28, "friction": 0.34, "bounce": 0.06,
+		"magnetic": true, "coins": 5, "size": Vector3(0.24, 0.28, 0.19),
+		"com_offset": Vector3(0.04, -0.065, 0.025),
+	},
+	"capsule": {
+		"label": "가챠 캡슐", "tier": 1, "mass": 0.78, "friction": 0.22, "bounce": 0.18,
+		"magnetic": true, "coins": 4, "radius": 0.185,
+	},
+	"junk": {
+		"label": "실물 소품", "tier": 1, "mass": 0.90, "friction": 0.55, "bounce": 0.12,
+		"magnetic": false, "coins": 2, "radius": 0.14,
+	},
+}
+
+## Real-world junk props that grant battle passive buffs when pulled
+const JUNK_PROPS := {
+	"rock": {
+		"id": "rock", "name": "무거운 돌멩이", "buff_key": "hp", "buff_val": 20,
+		"desc": "아군 최대 체력 +20", "mass": 1.85, "friction": 0.72, "bounce": 0.05,
+		"color": Color("#7c828d"), "coins": 2,
+	},
+	"can": {
+		"id": "can", "name": "구르는 깡통", "buff_key": "shield", "buff_val": 16,
+		"desc": "아군 전투 보호막 +16", "mass": 0.52, "friction": 0.24, "bounce": 0.14,
+		"color": Color("#d64545"), "coins": 2,
+	},
+	"rubberduck": {
+		"id": "rubberduck", "name": "고무 오리", "buff_key": "aps", "buff_val": 10,
+		"desc": "아군 공격 속도 +10%", "mass": 0.46, "friction": 0.96, "bounce": 0.22,
+		"color": Color("#facc15"), "coins": 2,
+	},
+}
+
+## 11 Claw Mod Custom Parts — "순정 오락실 → 프로 커스텀 머신"
 const CLAW_MODS := {
 	"power_grip": {
 		"id": "power_grip", "name": "파워 그립 (고무·유압)",
@@ -119,22 +159,22 @@ const CLAW_MODS := {
 	},
 	"magnet_coil": {
 		"id": "magnet_coil", "name": "마그네틱 크레인",
-		"desc": "집게 중앙 전자석 활성화. 하강 시 주변 자성·에픽 캡슐을 끌어당겨 동시 인양.",
+		"desc": "집게 중앙 전자석 활성화. 하강 시 주변 자성·에픽 경품을 끌어당겨 동시 인양.",
 		"cost": 22, "max_lv": 3, "color": Color("#9c52c9"),
 	},
 	"precision_laser": {
 		"id": "precision_laser", "name": "정밀 레이저·추가 턴",
-		"desc": "바닥 레이저 조준선 + 크레인 흔들림 제거 + 라운드당 뽑기 횟수 +1.",
+		"desc": "바닥 레이저 조준선 + 크레인 흔들림 감쇄 + 라운드당 뽑기 횟수 +1.",
 		"cost": 20, "max_lv": 3, "color": Color("#4db8d8"),
 	},
 	"chaos_shockwave": {
 		"id": "chaos_shockwave", "name": "와일드 4발·충격파",
-		"desc": "집게 하강 시 충격파로 주변 캡슐을 배출구로 튕겨 넣고 푸셔 코인 +2 추가 투하.",
+		"desc": "집게 하강 시 충격파로 주변 경품을 배출구로 튕겨 넣고 푸셔 코인 +2 추가 투하.",
 		"cost": 24, "max_lv": 3, "color": Color("#f0c438"),
 	},
 	"vr2_hold": {
 		"id": "vr2_hold", "name": "VR2 홀드 전압 유지기",
-		"desc": "상승 중 집게 유지 토크 강화(0.78→0.96). 인양 도중 캡슐 미끄러짐 방지.",
+		"desc": "상승 중 집게 유지 토크 강화(0.78→0.96). 인양 도중 경품 미끄러짐 방지.",
 		"cost": 16, "max_lv": 2, "color": Color("#ff9f43"),
 	},
 	"rubber_tip": {
@@ -142,15 +182,30 @@ const CLAW_MODS := {
 		"desc": "발톱 끝 고마찰 실리콘 장착. 매끄러운 캡슐·구형 오브 파지력 대폭 향상.",
 		"cost": 15, "max_lv": 2, "color": Color("#ee5253"),
 	},
+	"l_hook": {
+		"id": "l_hook", "name": "L자 갈고리 팁",
+		"desc": "발톱 끝을 L자 갈고리로 교체. 봉제인형 태그 고리·피규어 박스 모서리 걸기 특화.",
+		"cost": 17, "max_lv": 2, "color": Color("#f97316"),
+	},
 	"stopper": {
 		"id": "stopper", "name": "천장 완충 스토퍼",
 		"desc": "최상단 도달 시 '쿵' 충격 80% 감쇄. 천장 반동으로 인한 낙하 사고 차단.",
 		"cost": 14, "max_lv": 2, "color": Color("#1dd1a1"),
 	},
+	"swivel": {
+		"id": "swivel", "name": "롱 와이어·회전 스위블",
+		"desc": "와이어 진자 스윙 증폭 및 집게 Y축 자유 회전 해금. 스윙·회오리 낚시 특화.",
+		"cost": 18, "max_lv": 2, "color": Color("#a855f7"),
+	},
 	"drop_brake": {
 		"id": "drop_brake", "name": "하강 중도 브레이크",
 		"desc": "하강 중 Space 재입력 정밀 멈춤 반응 가속 및 솔레노이드 즉각 물림 강화.",
 		"cost": 16, "max_lv": 2, "color": Color("#54a0ff"),
+	},
+	"fine_gear": {
+		"id": "fine_gear", "name": "정밀 감속 기어",
+		"desc": "Shift 키 유지 시 크레인 이동 속도를 38%로 초정밀 감속해 미세 조준.",
+		"cost": 14, "max_lv": 2, "color": Color("#06b6d4"),
 	},
 }
 
@@ -166,6 +221,14 @@ static func get_hero_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for k in UNITS.keys():
 		ids.append(String(k))
+	return ids
+
+
+static func get_heroes_by_rarities(rarities: Array[String]) -> Array[String]:
+	var ids: Array[String] = []
+	for k in UNITS.keys():
+		if String(UNITS[k]["rarity"]) in rarities:
+			ids.append(String(k))
 	return ids
 
 
