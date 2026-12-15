@@ -132,6 +132,26 @@ const CLAW_MODS := {
 		"desc": "집게 하강 시 충격파로 주변 캡슐을 배출구로 튕겨 넣고 푸셔 코인 +2 추가 투하.",
 		"cost": 24, "max_lv": 3, "color": Color("#f0c438"),
 	},
+	"vr2_hold": {
+		"id": "vr2_hold", "name": "VR2 홀드 전압 유지기",
+		"desc": "상승 중 집게 유지 토크 강화(0.78→0.96). 인양 도중 캡슐 미끄러짐 방지.",
+		"cost": 16, "max_lv": 2, "color": Color("#ff9f43"),
+	},
+	"rubber_tip": {
+		"id": "rubber_tip", "name": "고마찰 실리콘 골무",
+		"desc": "발톱 끝 고마찰 실리콘 장착. 매끄러운 캡슐·구형 오브 파지력 대폭 향상.",
+		"cost": 15, "max_lv": 2, "color": Color("#ee5253"),
+	},
+	"stopper": {
+		"id": "stopper", "name": "천장 완충 스토퍼",
+		"desc": "최상단 도달 시 '쿵' 충격 80% 감쇄. 천장 반동으로 인한 낙하 사고 차단.",
+		"cost": 14, "max_lv": 2, "color": Color("#1dd1a1"),
+	},
+	"drop_brake": {
+		"id": "drop_brake", "name": "하강 중도 브레이크",
+		"desc": "하강 중 Space 재입력 정밀 멈춤 반응 가속 및 솔레노이드 즉각 물림 강화.",
+		"cost": 16, "max_lv": 2, "color": Color("#54a0ff"),
+	},
 }
 
 const ORB_TYPES := {

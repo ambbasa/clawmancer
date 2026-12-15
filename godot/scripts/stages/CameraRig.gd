@@ -1,45 +1,43 @@
 class_name CameraRig
 extends Node3D
 
-## Smooth rail camera controller with wide workshop framing, 3-mode Claw view
-## (0: Front Full Workshop, 1: Side Depth Aim, 2: 360° Exterior/Workshop Orbit),
-## and summed-sine trauma shake.
+## Smooth pivot camera controller for TRUE Layout 09 90-deg L-Corner Workshop.
 
 var camera: Camera3D
 var _tween: Tween
-var _base_pos: Vector3 = Vector3(-4.2, 1.32, 11.15)
-var _base_look: Vector3 = Vector3(-4.2, 0.92, 0.0)
+var _base_pos: Vector3 = Vector3(-1.85, 1.32, 4.65)
+var _base_look: Vector3 = Vector3(-1.85, 0.92, -3.18)
 var _trauma: float = 0.0
 var _shake_t: float = 0.0
-var _claw_view_mode: int = 0   # 0=Front, 1=Side Aim, 2=360 Exterior Orbit
-var _orbit_yaw: float = 0.62   # ~35 deg 3/4 exterior angle by default
-var _orbit_dist: float = 11.4
+var _claw_view_mode: int = 0   # 0=Front, 1=Side Aim, 2=360 Orbit
+var _orbit_yaw: float = 0.62
+var _orbit_dist: float = 8.4
 var _orbit_dragging: bool = false
 var _current_phase: String = "CLAW"
 
-const CLAW_CENTER := Vector3(-4.2, 0.92, 0.0)
+const CLAW_CENTER := Vector3(-1.85, 0.92, -3.18)
 const STAGE_ORBIT := {
-	"CLAW": {"center": Vector3(-4.2, 0.92, 0.0), "dist": 11.4, "height": 1.35},
-	"PUSHER": {"center": Vector3(6.2, 0.25, 0.4), "dist": 6.8, "height": 2.0},
-	"PREP": {"center": Vector3(14.2, 0.25, 0.2), "dist": 8.8, "height": 4.4},
-	"BATTLE": {"center": Vector3(14.2, 0.35, 0.2), "dist": 8.8, "height": 4.0},
+	"CLAW": {"center": Vector3(-1.85, 0.92, -3.18), "dist": 8.2, "height": 1.35},
+	"PUSHER": {"center": Vector3(3.52, 0.30, 1.25), "dist": 6.2, "height": 1.85},
+	"PREP": {"center": Vector3(-1.45, -0.45, 2.35), "dist": 6.8, "height": 3.5},
+	"BATTLE": {"center": Vector3(-1.45, -0.35, 2.35), "dist": 7.0, "height": 3.2},
 }
 const PRESETS := {
-	"CLAW": {"pos": Vector3(-4.2, 1.32, 11.15), "look": Vector3(-4.2, 0.92, 0.0)},
-	"CLAW_SIDE": {"pos": Vector3(0.45, 1.65, 4.65), "look": Vector3(-4.2, 1.05, 0.0)},
-	"PUSHER": {"pos": Vector3(6.2, 2.25, 7.15), "look": Vector3(6.2, 0.14, 0.2)},
-	"PUSHER_SIDE": {"pos": Vector3(10.6, 2.1, 4.2), "look": Vector3(6.2, 0.25, 0.3)},
-	"PREP": {"pos": Vector3(14.2, 5.6, 5.9), "look": Vector3(14.2, 0.2, 0.2)},
-	"PREP_SIDE": {"pos": Vector3(18.8, 4.6, 4.4), "look": Vector3(14.2, 0.2, 0.2)},
-	"BATTLE": {"pos": Vector3(14.2, 4.8, 6.4), "look": Vector3(14.2, 0.35, 0.2)},
-	"BATTLE_SIDE": {"pos": Vector3(18.8, 4.2, 4.8), "look": Vector3(14.2, 0.35, 0.2)},
+	"CLAW": {"pos": Vector3(-1.85, 1.32, 4.65), "look": Vector3(-1.85, 0.92, -3.18)},
+	"CLAW_SIDE": {"pos": Vector3(2.45, 1.55, 0.85), "look": Vector3(-1.85, 1.05, -3.18)},
+	"PUSHER": {"pos": Vector3(-1.15, 1.25, 1.25), "look": Vector3(3.52, -0.05, 1.25)},
+	"PUSHER_SIDE": {"pos": Vector3(0.45, 2.00, 4.85), "look": Vector3(3.52, 0.30, 1.25)},
+	"PREP": {"pos": Vector3(-5.15, 3.65, 6.05), "look": Vector3(-1.45, -0.45, 2.35)},
+	"PREP_SIDE": {"pos": Vector3(-1.45, 3.85, 6.95), "look": Vector3(-1.45, -0.45, 2.35)},
+	"BATTLE": {"pos": Vector3(-5.05, 3.35, 5.95), "look": Vector3(-1.45, -0.35, 2.35)},
+	"BATTLE_SIDE": {"pos": Vector3(-1.45, 3.55, 6.95), "look": Vector3(-1.45, -0.35, 2.35)},
 }
 
 
 func _ready() -> void:
 	camera = Camera3D.new()
 	camera.name = "MainCamera"
-	camera.fov = 38.0
+	camera.fov = 44.0
 	camera.near = 0.1
 	camera.far = 90.0
 	camera.current = true
@@ -131,9 +129,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
 			_orbit_dragging = mb.pressed
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			_orbit_dist = clampf(_orbit_dist - 0.7, 6.2, 16.0)
+			_orbit_dist = clampf(_orbit_dist - 0.7, 5.2, 14.0)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			_orbit_dist = clampf(_orbit_dist + 0.7, 6.2, 16.0)
+			_orbit_dist = clampf(_orbit_dist + 0.7, 5.2, 14.0)
 	elif event is InputEventMouseMotion and _orbit_dragging:
 		var mm := event as InputEventMouseMotion
 		_orbit_yaw -= mm.relative.x * 0.0085
@@ -155,9 +153,9 @@ func _process(delta: float) -> void:
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
 		if sz.y > 0.0 and sz.x < sz.y:
 			var aspect := sz.x / sz.y
-			camera.fov = clampf(38.0 + (1.0 - aspect) * 26.0, 38.0, 52.0)
+			camera.fov = clampf(44.0 + (1.0 - aspect) * 24.0, 44.0, 56.0)
 		else:
-			camera.fov = 38.0
+			camera.fov = 44.0
 	if _claw_view_mode == 2:
 		var q := Input.is_key_pressed(KEY_Q)
 		var e := Input.is_key_pressed(KEY_E)

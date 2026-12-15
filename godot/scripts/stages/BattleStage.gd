@@ -80,6 +80,7 @@ func _build_board() -> void:
 			mm.set_instance_color(idx, col)
 			idx += 1
 	_tiles_mm.multimesh = mm
+	_tiles_mm.visible = false  # D1 hand-painted 5x4 marble UV board renders directly on battle_board_artisan.glb
 	add_child(_tiles_mm)
 
 

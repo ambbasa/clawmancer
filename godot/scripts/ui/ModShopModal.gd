@@ -1,40 +1,49 @@
 class_name ModShopModal
 extends PanelContainer
 
-## Claw Machine Mod Upgrade Modal (4 Archetypes: Power Grip, Magnet Coil, Precision Laser, Chaos Shockwave).
+## Claw Machine Mod Upgrade Modal (8 D1 Fantasy Guild Workshop Mods in 2-column grid).
 ## Follows godot-ui-control guidelines: Container layout + initial gamepad/keyboard focus.
 
 signal closed()
 
-var _cards_box: VBoxContainer
+var _cards_grid: GridContainer
 var _close_btn: Button
 var _buy_buttons: Dictionary = {}
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	custom_minimum_size = Vector2(540, 380)
+	anchor_left = 0.5
+	anchor_right = 0.5
+	anchor_top = 0.5
+	anchor_bottom = 0.5
+	offset_left = -380.0
+	offset_right = 380.0
+	offset_top = -230.0
+	offset_bottom = 230.0
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BOTH
+	custom_minimum_size = Vector2(760, 440)
 	visible = false
 
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#241913f2")
-	sb.border_color = Color("#e0a642")
+	sb.bg_color = Color("#182542f5")
+	sb.border_color = Color("#d8a444")
 	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(12)
+	sb.set_corner_radius_all(14)
 	sb.set_content_margin_all(16)
 	add_theme_stylebox_override("panel", sb)
 
 	var root_v := VBoxContainer.new()
-	root_v.add_theme_constant_override("separation", 10)
+	root_v.add_theme_constant_override("separation", 12)
 	add_child(root_v)
 
 	var header := HBoxContainer.new()
 	root_v.add_child(header)
 	var title := Label.new()
-	title.text = "기계 개조 공방 (집게 빌드)"
+	title.text = "기계 개조 공방 — 집게 커스텀 파츠 (8종)"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color("#f5d482"))
+	title.add_theme_color_override("font_color", Color("#f7d88b"))
 	header.add_child(title)
 
 	_close_btn = Button.new()
@@ -43,15 +52,28 @@ func _ready() -> void:
 	_close_btn.pressed.connect(close_modal)
 	header.add_child(_close_btn)
 
-	_cards_box = VBoxContainer.new()
-	_cards_box.add_theme_constant_override("separation", 8)
-	root_v.add_child(_cards_box)
+	_cards_grid = GridContainer.new()
+	_cards_grid.columns = 2
+	_cards_grid.add_theme_constant_override("h_separation", 12)
+	_cards_grid.add_theme_constant_override("v_separation", 10)
+	root_v.add_child(_cards_grid)
 
 	for mod_id in GameCatalog.CLAW_MODS.keys():
 		var def: Dictionary = GameCatalog.CLAW_MODS[mod_id]
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = Color("#203054e8")
+		csb.border_color = Color("#8f6c2e")
+		csb.set_border_width_all(2)
+		csb.set_corner_radius_all(8)
+		csb.set_content_margin_all(8)
+		card.add_theme_stylebox_override("panel", csb)
+		_cards_grid.add_child(card)
+
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		_cards_box.add_child(row)
+		row.add_theme_constant_override("separation", 8)
+		card.add_child(row)
 
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -60,19 +82,19 @@ func _ready() -> void:
 		var lbl_name := Label.new()
 		lbl_name.name = "Name_" + String(mod_id)
 		lbl_name.text = String(def["name"])
-		lbl_name.add_theme_font_size_override("font_size", 15)
+		lbl_name.add_theme_font_size_override("font_size", 14)
 		lbl_name.add_theme_color_override("font_color", def["color"])
 		info.add_child(lbl_name)
 
 		var lbl_desc := Label.new()
 		lbl_desc.text = String(def["desc"])
 		lbl_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl_desc.add_theme_font_size_override("font_size", 12)
-		lbl_desc.add_theme_color_override("font_color", Color("#e5dccb"))
+		lbl_desc.add_theme_font_size_override("font_size", 11)
+		lbl_desc.add_theme_color_override("font_color", Color("#e8e0cf"))
 		info.add_child(lbl_desc)
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(118, 44)
+		btn.custom_minimum_size = Vector2(96, 46)
 		btn.pressed.connect(_on_buy_pressed.bind(String(mod_id)))
 		row.add_child(btn)
 		_buy_buttons[String(mod_id)] = btn

@@ -39,8 +39,8 @@ Y_SPLIT = -0.580
 Y_SILL_BOT = -0.110
 Y_BED = 0.000
 Y_GLASS_TOP = 3.350
-Y_MARQUEE_TOP = 3.900
-Y_CROWN_TOP = 4.030
+Y_MARQUEE_TOP = 4.020
+Y_CROWN_TOP = 4.150
 
 
 def lin(r: float, g: float, b: float, a: float = 1.0):
@@ -327,18 +327,52 @@ def pbr_color_mat(name: str, rgba: list, metallic: float, roughness: float):
     )
 
 
-def pbr_tex_mat(name: str, img: Image.Image, metallic: float, roughness: float, emissive_img=None, emissive_factor=None):
+def make_sobel_normal(img: Image.Image, strength: float = 2.2, max_w: int = 512) -> Image.Image:
+    w, h = img.size
+    if w > max_w:
+        nh = max(16, int(round(h * (max_w / float(w)))))
+        img = img.resize((max_w, nh), Image.LANCZOS)
+    gray = np.asarray(img.convert("L"), dtype=np.float32) / 255.0
+    gp = np.pad(gray, 1, mode="edge")
+    gx = (gp[:-2, 2:] + 2.0 * gp[1:-1, 2:] + gp[2:, 2:]) - (gp[:-2, :-2] + 2.0 * gp[1:-1, :-2] + gp[2:, :-2])
+    gy = (gp[2:, :-2] + 2.0 * gp[2:, 1:-1] + gp[2:, 2:]) - (gp[:-2, :-2] + 2.0 * gp[:-2, 1:-1] + gp[:-2, 2:])
+    nx = -gx * strength
+    ny = -gy * strength
+    nz = np.ones_like(nx)
+    inv = 1.0 / np.sqrt(nx * nx + ny * ny + nz * nz + 1e-8)
+    rgb = np.stack([(nx * inv * 0.5 + 0.5), (ny * inv * 0.5 + 0.5), (nz * inv * 0.5 + 0.5)], axis=-1)
+    return Image.fromarray(np.clip(rgb * 255.0, 0, 255).astype(np.uint8), mode="RGB")
+
+
+def pbr_tex_mat(name: str, img: Image.Image, metallic: float, roughness: float, emissive_img=None, emissive_factor=None, normal_img=None):
     mat = trimesh.visual.material.PBRMaterial(
         name=name, baseColorTexture=img, metallicFactor=metallic, roughnessFactor=roughness
     )
     if emissive_img is not None:
         mat.emissiveTexture = emissive_img
         mat.emissiveFactor = emissive_factor if emissive_factor is not None else [0.32, 0.24, 0.16]
+    if normal_img is not None:
+        mat.normalTexture = normal_img
     return mat
 
 
-def concat_with_mat(meshes: list, mat) -> trimesh.Trimesh:
+def concat_with_mat(meshes: list, mat, tile_m: float | None = None) -> trimesh.Trimesh:
     combined = trimesh.util.concatenate(meshes)
+    if tile_m is not None and tile_m > 0.0:
+        scale = 1.0 / tile_m
+        v = combined.vertices[combined.faces].reshape(-1, 3)
+        f = np.arange(len(v), dtype=np.int64).reshape(-1, 3)
+        n = np.abs(np.repeat(combined.face_normals, 3, axis=0))
+        uv = np.zeros((len(v), 2), dtype=np.float64)
+        mx = (n[:, 0] >= n[:, 1]) & (n[:, 0] >= n[:, 2])
+        my = (n[:, 1] > n[:, 0]) & (n[:, 1] >= n[:, 2])
+        mz = ~(mx | my)
+        uv[mx, 0] = v[mx, 2] * scale; uv[mx, 1] = v[mx, 1] * scale
+        uv[my, 0] = v[my, 0] * scale; uv[my, 1] = v[my, 2] * scale
+        uv[mz, 0] = v[mz, 0] * scale; uv[mz, 1] = v[mz, 1] * scale
+        out = trimesh.Trimesh(vertices=v, faces=f, process=False)
+        out.visual = trimesh.visual.TextureVisuals(uv=uv, material=mat)
+        return out
     combined.visual = trimesh.visual.TextureVisuals(material=mat)
     return combined
 
@@ -356,13 +390,11 @@ def build_cabinet():
     pillar_cy = (Y_GLASS_TOP + Y_SILL_BOT) * 0.5
     px = OUT_W * 0.5 - PILLAR_W * 0.5
     pz = OUT_D * 0.5 - PILLAR_D * 0.5
+    # Rear-only corner pillars (sz = -1.0) so front & front-corners are seamless panoramic glass (통유리)!
     for sx in (-1.0, 1.0):
-        for sz in (-1.0, 1.0):
+        for sz in (-1.0,):
             crimson_parts.append(chamfer_pillar(sx * px, pillar_cy, sz * pz, PILLAR_W, pillar_h, PILLAR_D, bevel=0.022))
             brass_parts.append(chamfer_pillar(sx * (OUT_W * 0.5 + 0.008), pillar_cy, sz * (OUT_D * 0.5 + 0.008), 0.038, pillar_h, 0.038, bevel=0.008))
-    # Right-front glass door brass lock latch
-    brass_parts.append(box_at(px, 1.48, OUT_D * 0.5 + 0.018, 0.078, 0.145, 0.038))
-    chrome_parts.append(cyl_at(px, 1.48, OUT_D * 0.5 + 0.038, 0.022, 0.02, axis="z", sections=12))
 
     # 2. UPPER MARQUEE CROWN (Y = 3.35 .. 4.03)
     marq_h = Y_MARQUEE_TOP - Y_GLASS_TOP
@@ -529,31 +561,50 @@ def build_cabinet():
             dark_steel_parts.append(cyl_at(fx, (Y_FLOOR + Y_BASE_BOT) * 0.5, fz, 0.024, Y_BASE_BOT - Y_FLOOR, axis="y", sections=10))
             rubber_parts.append(cyl_at(fx, Y_FLOOR + 0.022, fz, 0.060, 0.044, axis="y", sections=14))
 
-    # 7. TEXTURED ARTWORK PANELS (Marquee, Backwall, Recessed PUSH Flap, Speaker Grilles, Sloped Console, Rear Decal)
-    marq_img = make_marquee_texture()
-    back_img = make_backwall_texture()
-    push_img = make_push_flap_texture()
+    # 7. HAND-PAINTED 2D UV ARTWORK PANELS + SOBEL NORMAL MAPS
+    _tex_dir = os.path.join(os.path.dirname(__file__), "textures")
+    def _load_tex(fname: str, fallback_fn):
+        p = os.path.join(_tex_dir, fname)
+        return Image.open(p).convert("RGBA") if os.path.exists(p) else fallback_fn()
+
+    marq_img = _load_tex("d1_claw_marquee.png", make_marquee_texture)
+    back_img = _load_tex("d1_claw_backwall.png", make_backwall_texture)
+    push_img = _load_tex("d1_claw_push_flap.png", make_push_flap_texture)
     spk_img = make_speaker_grille_texture()
-    cons_albedo, cons_emissive = make_console_plate_textures()
+    cons_path = os.path.join(_tex_dir, "d1_claw_console.png")
+    if os.path.exists(cons_path):
+        cons_albedo = Image.open(cons_path).convert("RGBA")
+        # Extract warm glowing LED digits in center window for subtle emissive glow
+        arr = np.asarray(cons_albedo, dtype=np.float32)
+        h_c, w_c = arr.shape[:2]
+        em = np.zeros_like(arr[:, :, :3])
+        x0, x1 = int(w_c * 0.40), int(w_c * 0.60)
+        y0, y1 = int(h_c * 0.26), int(h_c * 0.72)
+        sub = arr[y0:y1, x0:x1, :3]
+        bright = (sub[:, :, 0] > 180) & (sub[:, :, 1] > 110)
+        em[y0:y1, x0:x1][bright] = sub[bright]
+        cons_emissive = Image.fromarray(np.clip(em, 0, 255).astype(np.uint8), mode="RGB")
+    else:
+        cons_albedo, cons_emissive = make_console_plate_textures()
     rear_decal_img = make_rear_decals_texture()
 
     q_marq = uv_quad((0.0, marq_cy, OUT_D * 0.5 + 0.008), (OUT_W - 0.12, marq_h - 0.06), "+z")
     q_marq.visual = trimesh.visual.TextureVisuals(
         uv=q_marq.visual.uv,
-        material=pbr_tex_mat("MarqueeFrontMat", marq_img, 0.05, 0.25, emissive_img=marq_img, emissive_factor=[0.32, 0.24, 0.16]),
+        material=pbr_tex_mat("MarqueeFrontMat", marq_img, 0.06, 0.24, emissive_img=marq_img, emissive_factor=[0.28, 0.20, 0.12]),
     )
 
     q_back = uv_quad((0.0, Y_GLASS_TOP * 0.5, -IN_D * 0.5 + 0.012), (IN_W + 0.04, Y_GLASS_TOP - 0.04), "+z")
     q_back.visual = trimesh.visual.TextureVisuals(
         uv=q_back.visual.uv,
-        material=pbr_tex_mat("BackwallMat", back_img, 0.04, 0.56),
+        material=pbr_tex_mat("BackwallMat", back_img, 0.14, 0.42, normal_img=make_sobel_normal(back_img, 2.2)),
     )
 
-    # Recessed smoked PUSH flap seated 0.06m INSIDE the 3D brass frame!
+    # Recessed embossed PUSH flap seated 0.06m INSIDE the 3D brass frame!
     q_push = uv_quad((-0.740, -1.310, OUT_D * 0.5 - 0.06), (0.86, 0.74), "+z")
     q_push.visual = trimesh.visual.TextureVisuals(
         uv=q_push.visual.uv,
-        material=pbr_tex_mat("PushFlapMat", push_img, 0.18, 0.20),
+        material=pbr_tex_mat("PushFlapMat", push_img, 0.34, 0.28, normal_img=make_sobel_normal(push_img, 2.4)),
     )
 
     # Dual perforated speaker grille discs inside the 3D brass torus bezels
@@ -568,7 +619,7 @@ def build_cabinet():
     q_console = uv_quad((0.0, deck_mid_y + 0.008, deck_mid_z), (deck_w - 0.10, face_len), "+y", tilt_x_rad=slope_ang)
     q_console.visual = trimesh.visual.TextureVisuals(
         uv=q_console.visual.uv,
-        material=pbr_tex_mat("ConsolePlateMat", cons_albedo, 0.52, 0.34, emissive_img=cons_emissive, emissive_factor=[1.2, 1.0, 0.9]),
+        material=pbr_tex_mat("ConsolePlateMat", cons_albedo, 0.48, 0.32, emissive_img=cons_emissive, emissive_factor=[1.2, 0.95, 0.75], normal_img=make_sobel_normal(cons_albedo, 2.2)),
     )
 
     # Rear warning/spec decal plate
@@ -579,12 +630,30 @@ def build_cabinet():
     )
 
     # 8. MERGE BY MATERIAL (12 draw calls total for entire 3D sculpted cabinet!)
-    m_crimson = concat_with_mat(crimson_parts, pbr_color_mat("CrimsonEnamel", lin(0.62, 0.14, 0.12), 0.10, 0.27))
-    m_cream = concat_with_mat(cream_parts, pbr_color_mat("CreamEnamel", lin(0.92, 0.86, 0.74), 0.02, 0.38))
-    m_brass = concat_with_mat(brass_parts, pbr_color_mat("BrushedBrass", lin(0.80, 0.63, 0.28), 0.84, 0.30))
-    m_chrome = concat_with_mat(chrome_parts, pbr_color_mat("BrushedChrome", lin(0.78, 0.80, 0.84), 0.88, 0.22))
-    m_steel = concat_with_mat(dark_steel_parts, pbr_color_mat("DarkSteel", lin(0.18, 0.19, 0.22), 0.68, 0.40))
-    m_rubber = concat_with_mat(rubber_parts, pbr_color_mat("CasterRubber", lin(0.11, 0.11, 0.12), 0.02, 0.84))
+    _crim_tex = Image.open(os.path.join(os.path.dirname(__file__), "textures", "d1_crimson_enamel.png")).convert("RGBA")
+    _crim_mesh = trimesh.util.concatenate(crimson_parts)
+    _cv = _crim_mesh.vertices[_crim_mesh.faces].reshape(-1, 3)
+    _cf = np.arange(len(_cv), dtype=np.int64).reshape(-1, 3)
+    _cn = np.abs(np.repeat(_crim_mesh.face_normals, 3, axis=0))
+    _cuv = np.zeros((len(_cv), 2), dtype=np.float64)
+    _mx = (_cn[:, 0] >= _cn[:, 1]) & (_cn[:, 0] >= _cn[:, 2])
+    _my = (_cn[:, 1] > _cn[:, 0]) & (_cn[:, 1] >= _cn[:, 2])
+    _mz = ~(_mx | _my)
+    _cuv[_mx, 0] = _cv[_mx, 2] * 0.45; _cuv[_mx, 1] = _cv[_mx, 1] * 0.45
+    _cuv[_my, 0] = _cv[_my, 0] * 0.45; _cuv[_my, 1] = _cv[_my, 2] * 0.45
+    _cuv[_mz, 0] = _cv[_mz, 0] * 0.45; _cuv[_mz, 1] = _cv[_mz, 1] * 0.45
+    m_crimson = trimesh.Trimesh(vertices=_cv, faces=_cf, process=False)
+    m_crimson.visual = trimesh.visual.TextureVisuals(uv=_cuv, material=pbr_tex_mat("CrimsonEnamel", _crim_tex, 0.10, 0.28))
+    _cream_tex = Image.open(os.path.join(_tex_dir, "d1_cream_enamel_tile.png")).convert("RGB")
+    _brass_tex = Image.open(os.path.join(_tex_dir, "d1_brushed_brass_tile.png")).convert("RGB")
+    _chrome_tex = Image.open(os.path.join(_tex_dir, "d1_brushed_chrome_tile.png")).convert("RGB")
+    _dark_tex = Image.open(os.path.join(_tex_dir, "d1_dark_forged_metal_tile.png")).convert("RGB")
+
+    m_cream = concat_with_mat(cream_parts, pbr_tex_mat("CreamEnamel", _cream_tex, 0.02, 0.36, normal_img=make_sobel_normal(_cream_tex, 1.2, max_w=256)), tile_m=1.0)
+    m_brass = concat_with_mat(brass_parts, pbr_tex_mat("BrushedBrass", _brass_tex, 0.84, 0.28, normal_img=make_sobel_normal(_brass_tex, 1.8, max_w=256)), tile_m=0.8)
+    m_chrome = concat_with_mat(chrome_parts, pbr_tex_mat("BrushedChrome", _chrome_tex, 0.88, 0.22, normal_img=make_sobel_normal(_chrome_tex, 1.5, max_w=256)), tile_m=0.6)
+    m_steel = concat_with_mat(dark_steel_parts, pbr_tex_mat("DarkSteel", _dark_tex, 0.68, 0.40, normal_img=make_sobel_normal(_dark_tex, 2.0, max_w=256)), tile_m=0.8)
+    m_rubber = concat_with_mat(rubber_parts, pbr_tex_mat("CasterRubber", _dark_tex, 0.04, 0.85, normal_img=make_sobel_normal(_dark_tex, 1.6, max_w=256)), tile_m=0.4)
 
     scene = trimesh.Scene()
     for node_name, geom in [
@@ -622,8 +691,11 @@ def build_trolley_glb():
             chrome.append(cyl_at(sx * 0.14, 0.15, sz * 0.11, 0.046, 0.04, axis="z", sections=14))
             brass.append(sphere_at(sx * 0.14, 0.0, sz * 0.145, 0.016, subs=1))
     scene = trimesh.Scene()
-    scene.add_geometry(concat_with_mat(brass, pbr_color_mat("TrolleyBrass", lin(0.80, 0.63, 0.28), 0.84, 0.30)), node_name="TrolleyBrassBody")
-    scene.add_geometry(concat_with_mat(chrome, pbr_color_mat("TrolleyChrome", lin(0.84, 0.86, 0.90), 0.92, 0.18)), node_name="TrolleyRollers")
+    _td = os.path.join(os.path.dirname(__file__), "textures")
+    _bt = Image.open(os.path.join(_td, "d1_brushed_brass_tile.png")).convert("RGB")
+    _ct = Image.open(os.path.join(_td, "d1_brushed_chrome_tile.png")).convert("RGB")
+    scene.add_geometry(concat_with_mat(brass, pbr_tex_mat("TrolleyBrass", _bt, 0.84, 0.28, normal_img=make_sobel_normal(_bt, 1.6, max_w=256)), tile_m=0.5), node_name="TrolleyBrassBody")
+    scene.add_geometry(concat_with_mat(chrome, pbr_tex_mat("TrolleyChrome", _ct, 0.92, 0.18, normal_img=make_sobel_normal(_ct, 1.4, max_w=256)), tile_m=0.4), node_name="TrolleyRollers")
     scene.export(OUT_TROLLEY_GLB)
     print(f"BUILT {OUT_TROLLEY_GLB}: {sum(len(g.faces) for g in scene.geometry.values())} tris")
 
@@ -675,7 +747,8 @@ def build_curved_prong_glb():
     arch = trimesh.Trimesh(vertices=verts, faces=np.array(faces), process=True)
     arch.fix_normals()
     knuckle = cyl_at(0.0, 0.0, 0.0, 0.036, 0.055, axis="z", sections=12)
-    combined = concat_with_mat([arch, knuckle], pbr_color_mat("ClawChrome", lin(0.86, 0.89, 0.94), 0.94, 0.16))
+    _ct = Image.open(os.path.join(os.path.dirname(__file__), "textures", "d1_brushed_chrome_tile.png")).convert("RGB")
+    combined = concat_with_mat([arch, knuckle], pbr_tex_mat("ClawChrome", _ct, 0.92, 0.18, normal_img=make_sobel_normal(_ct, 1.4, max_w=256)), tile_m=0.5)
     scene = trimesh.Scene()
     scene.add_geometry(combined, node_name="CurvedChromeProng")
     scene.export(OUT_PRONG_GLB)

@@ -37,6 +37,7 @@ var _cam_mode: int = 0
 var _speed_2x: bool = false
 var _held_dirs := {"L": false, "R": false, "U": false, "D": false}
 var _perf_accum: float = 0.0
+var _boot_elapsed: float = 0.0
 
 
 func _ready() -> void:
@@ -46,27 +47,40 @@ func _ready() -> void:
 	_build_top_bar()
 
 
+func _make_tex_box(path: String, m_h: float, m_v: float, pad: float = 8.0) -> StyleBox:
+	var tex: Texture2D = load(path) as Texture2D
+	if tex != null:
+		var st := StyleBoxTexture.new()
+		st.texture = tex
+		st.texture_margin_left = m_h; st.texture_margin_right = m_h
+		st.texture_margin_top = m_v; st.texture_margin_bottom = m_v
+		st.content_margin_left = pad; st.content_margin_right = pad
+		st.content_margin_top = pad * 0.75; st.content_margin_bottom = pad * 0.75
+		return st
+	var fb := StyleBoxFlat.new()
+	fb.bg_color = Color("#f6ebd4f2")
+	fb.border_color = Color("#b8893c")
+	fb.set_border_width_all(3)
+	fb.set_corner_radius_all(12)
+	fb.set_content_margin_all(pad)
+	return fb
+
+
 func _apply_obsidian_brass_theme() -> void:
 	var th := Theme.new()
-	var btn_norm := StyleBoxFlat.new()
-	btn_norm.bg_color = Color("#141924e6")
-	btn_norm.border_color = Color("#c89d4c")
-	btn_norm.set_border_width_all(2)
-	btn_norm.set_corner_radius_all(8)
-	btn_norm.set_content_margin_all(6)
-	var btn_hov := btn_norm.duplicate()
-	btn_hov.bg_color = Color("#1f2738f2")
-	btn_hov.border_color = Color("#f3cd74")
-	var btn_prs := btn_norm.duplicate()
-	btn_prs.bg_color = Color("#2c2218f5")
-	btn_prs.border_color = Color("#ffe599")
+	var btn_norm := _make_tex_box("res://assets/ui/hud_btn_cream.png", 26.0, 26.0, 8.0)
+	var btn_hov := _make_tex_box("res://assets/ui/hud_btn_cream_hover.png", 26.0, 26.0, 8.0)
+	var btn_prs := _make_tex_box("res://assets/ui/hud_btn_cream_pressed.png", 26.0, 26.0, 8.0)
 	th.set_stylebox("normal", "Button", btn_norm)
 	th.set_stylebox("hover", "Button", btn_hov)
 	th.set_stylebox("pressed", "Button", btn_prs)
 	th.set_stylebox("focus", "Button", btn_hov)
-	th.set_color("font_color", "Button", Color("#f5ead4"))
-	th.set_color("font_hover_color", "Button", Color("#fff6df"))
-	th.set_color("font_pressed_color", "Button", Color("#ffd875"))
+	th.set_color("font_color", "Button", Color("#3b2412"))
+	th.set_color("font_hover_color", "Button", Color("#261508"))
+	th.set_color("font_focus_color", "Button", Color("#261508"))
+	th.set_color("font_hover_pressed_color", "Button", Color("#5c3618"))
+	th.set_color("font_pressed_color", "Button", Color("#5c3618"))
+	th.set_color("font_disabled_color", "Button", Color("#7a6550"))
 	theme = th
 	_build_side_panel()
 	_build_bottom_bar()
@@ -103,17 +117,17 @@ func _build_top_bar() -> void:
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(hbox)
 
-	_lbl_gold = _make_pill(hbox, "30G", Color("#f5d482"))
-	_lbl_hp = _make_pill(hbox, "부스 HP 3/3", Color("#ff8a7a"))
-	_lbl_wave = _make_pill(hbox, "WAVE 1/5", Color("#ffffff"))
-	_lbl_grabs = _make_pill(hbox, "뽑기 2회", Color("#8fe4ff"))
+	_lbl_gold = _make_pill(hbox, "30G", Color("#9a5b08"))
+	_lbl_hp = _make_pill(hbox, "부스 HP 3/3", Color("#b82924"))
+	_lbl_wave = _make_pill(hbox, "WAVE 1/5", Color("#3b2412"))
+	_lbl_grabs = _make_pill(hbox, "뽑기 2회", Color("#1d688a"))
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(spacer)
 
-	_lbl_perf = _make_pill(hbox, "60 FPS | --", Color("#a8f0b2"))
+	_lbl_perf = _make_pill(hbox, "60 FPS | --", Color("#2d6e3a"))
 
 	_btn_mod_shop = Button.new()
 	_btn_mod_shop.text = "기계 개조"
@@ -140,18 +154,12 @@ func _build_side_panel() -> void:
 	panel.offset_top = 58
 	panel.offset_bottom = 200
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#141924e6")
-	sb.border_color = Color("#c89d4c")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(10)
-	panel.add_theme_stylebox_override("panel", sb)
+	panel.add_theme_stylebox_override("panel", _make_tex_box("res://assets/ui/hud_panel_cream.png", 32.0, 32.0, 12.0))
 	add_child(panel)
 
 	_lbl_synergy = Label.new()
 	_lbl_synergy.add_theme_font_size_override("font_size", 13)
-	_lbl_synergy.add_theme_color_override("font_color", Color("#f2e6cf"))
+	_lbl_synergy.add_theme_color_override("font_color", Color("#3b2412"))
 	_lbl_synergy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.add_child(_lbl_synergy)
 
@@ -228,12 +236,13 @@ func _build_bottom_bar() -> void:
 	_btn_action = Button.new()
 	_btn_action.text = "DROP!"
 	_btn_action.custom_minimum_size = Vector2(126, 56)
-	var ab := StyleBoxFlat.new()
-	ab.bg_color = Color("#b52822")
-	ab.border_color = Color("#e8be66")
-	ab.set_border_width_all(3)
-	ab.set_corner_radius_all(12)
-	_btn_action.add_theme_stylebox_override("normal", ab)
+	_btn_action.add_theme_stylebox_override("normal", _make_tex_box("res://assets/ui/hud_btn_drop.png", 34.0, 34.0, 8.0))
+	_btn_action.add_theme_stylebox_override("hover", _make_tex_box("res://assets/ui/hud_btn_drop_hover.png", 34.0, 34.0, 8.0))
+	_btn_action.add_theme_stylebox_override("pressed", _make_tex_box("res://assets/ui/hud_btn_drop_pressed.png", 34.0, 34.0, 8.0))
+	_btn_action.add_theme_stylebox_override("disabled", _make_tex_box("res://assets/ui/hud_btn_cream_pressed.png", 26.0, 26.0, 8.0))
+	_btn_action.add_theme_color_override("font_color", Color("#fff9ea"))
+	_btn_action.add_theme_color_override("font_hover_color", Color("#ffffff"))
+	_btn_action.add_theme_color_override("font_pressed_color", Color("#ffe49e"))
 	_btn_action.add_theme_font_size_override("font_size", 18)
 	_btn_action.pressed.connect(_on_action_pressed)
 	row.add_child(_btn_action)
@@ -273,13 +282,7 @@ func _build_toast() -> void:
 func _make_pill(parent: Control, txt: String, col: Color) -> Label:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#241913d8")
-	sb.border_color = Color("#7a5538")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(6)
-	pc.add_theme_stylebox_override("panel", sb)
+	pc.add_theme_stylebox_override("panel", _make_tex_box("res://assets/ui/hud_pill_cream.png", 24.0, 22.0, 8.0))
 	parent.add_child(pc)
 
 	var l := Label.new()
@@ -344,6 +347,8 @@ func _refresh_labels() -> void:
 
 
 func _on_unit_acquired_banner(unit_id: String, star_merged: bool) -> void:
+	if _boot_elapsed < 0.8 and not star_merged:
+		return
 	var spec: Dictionary = GameCatalog.UNITS.get(unit_id, {})
 	var hname: String = str(spec.get("name", unit_id))
 	var syn_arr: Array = spec.get("synergies", [])
@@ -418,6 +423,7 @@ func _update_responsive_controls() -> void:
 
 
 func _process(delta: float) -> void:
+	_boot_elapsed += delta
 	_update_responsive_controls()
 	if _toast_timer > 0.0:
 		_toast_timer = maxf(0.0, _toast_timer - delta)

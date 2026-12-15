@@ -1,15 +1,17 @@
 class_name PusherStage
 extends StageBase
 
-## Independent 2-Tier Coin Pusher stage:
-## - AnimatableBody3D oscillating top pusher shelf
+## Independent D1 Fantasy Guild 2-Tier Coin Pusher stage:
+## - Long continuous AnimatableBody3D upper pusher slab (100% flush on lower deck, ZERO air gap,
+##   rear tail remains inside the Z = -0.68 backwall slot even at max extension -> ZERO rear hole)
+## - Wide open visible front drop chasm (Z in [+0.62, +1.04], Y down to -0.68) with angled brass funnel
 ## - MultiMeshInstance3D batching for ALL coins (1 draw call) and ALL elemental orbs (1 draw call)
 ## - Golden Fever mode (2x speed + coin cascade)
 ## - Strictly freezes all RigidBody3Ds when inactive (zero Jolt cost during Claw/Battle)
 
 const MAX_ORBS := 16
-const SHELF_MIN_Z := -0.82
-const SHELF_MAX_Z := -0.22
+const SHELF_MIN_Z := -0.92
+const SHELF_MAX_Z := -0.38
 
 var _pusher_slab: AnimatableBody3D
 var _phase_t: float = 0.0
@@ -42,7 +44,7 @@ func _add_col_only(parent: Node3D, pos: Vector3, sz: Vector3) -> void:
 
 
 func _build_housing() -> void:
-	# Mount Blueprint Crimson & Brushed Brass 2-Tier Pusher GLB (7 draws, 716 tris)
+	# Mount D1 Fantasy Guild 2-Tier Coin Pusher GLB (9 draws, 1,810 tris)
 	var pusher_scene: PackedScene = load("res://assets/stage_modular/pusher_cabinet_blueprint.glb")
 	if pusher_scene != null:
 		var model := pusher_scene.instantiate()
@@ -63,9 +65,19 @@ func _build_housing() -> void:
 	add_child(_vfx_root)
 
 	var brass_slab_mat := StandardMaterial3D.new()
-	brass_slab_mat.albedo_color = Color("#d4ab56")
-	brass_slab_mat.roughness = 0.28
-	brass_slab_mat.metallic = 0.82
+	brass_slab_mat.albedo_color = Color("#ffffff")
+	brass_slab_mat.roughness = 0.26
+	brass_slab_mat.metallic = 0.84
+	var brass_alb: Texture2D = load("res://assets/textures/d1_brushed_brass_tile.jpg")
+	var brass_nrm: Texture2D = load("res://assets/textures/d1_brushed_brass_tile_normal.jpg")
+	if brass_alb != null:
+		brass_slab_mat.albedo_texture = brass_alb
+		brass_slab_mat.uv1_triplanar = true
+		brass_slab_mat.uv1_scale = Vector3(1.25, 1.25, 1.25)
+	if brass_nrm != null:
+		brass_slab_mat.normal_enabled = true
+		brass_slab_mat.normal_texture = brass_nrm
+		brass_slab_mat.normal_scale = 0.8
 
 	var walls := StaticBody3D.new()
 	walls.name = "PusherHousing"
@@ -77,14 +89,34 @@ func _build_housing() -> void:
 	walls.physics_material_override = pm
 	add_child(walls)
 
-	# Invisible exact Jolt collision walls matching pusher_cabinet_blueprint.glb
-	_add_col_only(walls, Vector3(0.0, -0.06, 0.12), Vector3(2.20, 0.12, 1.64))
-	_add_col_only(walls, Vector3(0.0, 0.20, -0.62), Vector3(2.20, 0.40, 0.68))
-	_add_col_only(walls, Vector3(-1.14, 0.35, 0.0), Vector3(0.10, 0.90, 1.90))
-	_add_col_only(walls, Vector3(1.14, 0.35, 0.0), Vector3(0.10, 0.90, 1.90))
-	_add_col_only(walls, Vector3(0.0, 0.45, -0.96), Vector3(2.38, 1.10, 0.10))
+	# 1. Fixed lower playfield deck (top Y = 0.00, Z in [-0.68, +0.62], front drop lip at Z = +0.62)
+	_add_col_only(walls, Vector3(0.0, -0.06, -0.03), Vector3(2.20, 0.12, 1.30))
+	# 2. Flat vertical side glass walls (X = +/-1.15, ZERO raised side shelves)
+	_add_col_only(walls, Vector3(-1.15, 0.28, 0.18), Vector3(0.10, 1.96, 1.80))
+	_add_col_only(walls, Vector3(1.15, 0.28, 0.18), Vector3(0.10, 1.96, 1.80))
+	# 3. Inner vertical backwall ABOVE the 0.24m pusher slot (pushes upper coins off as pusher retracts)
+	_add_col_only(walls, Vector3(0.0, 0.78, -0.73), Vector3(2.28, 1.07, 0.10))
+	# 4. Extended clear front glass collider (keeps falling coins inside the open drop chasm!)
+	_add_col_only(walls, Vector3(0.0, 0.28, 1.08), Vector3(2.28, 1.96, 0.06))
 
-	# Moving brushed-brass pusher slab (AnimatableBody3D)
+	# Subtle frameless extended front & side glass panes (extending down to Y = -0.68 below deck!)
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.86, 0.94, 1.0, 0.11)
+	glass_mat.roughness = 0.06
+	glass_mat.metallic = 0.05
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var front_glass := MeshInstance3D.new()
+	front_glass.name = "PusherFrontGlass"
+	var fgm := QuadMesh.new()
+	fgm.size = Vector2(2.24, 1.90)
+	front_glass.mesh = fgm
+	front_glass.material_override = glass_mat
+	front_glass.position = Vector3(0.0, 0.28, 1.048)
+	front_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(front_glass)
+
+	# Long continuous moving brushed-brass pusher slab (100% FLUSH on Y=0.00 deck, ZERO air gap!)
 	_pusher_slab = AnimatableBody3D.new()
 	_pusher_slab.name = "PusherSlab"
 	_pusher_slab.sync_to_physics = false
@@ -92,7 +124,7 @@ func _build_housing() -> void:
 	_pusher_slab.collision_mask = 8
 	_pusher_slab.position = Vector3(0.0, 0.12, SHELF_MIN_Z)
 	add_child(_pusher_slab)
-	_add_box(_pusher_slab, Vector3.ZERO, Vector3(2.14, 0.24, 0.80), brass_slab_mat)
+	_add_box(_pusher_slab, Vector3.ZERO, Vector3(2.16, 0.24, 1.10), brass_slab_mat)
 
 
 func _build_multimeshes() -> void:
@@ -152,24 +184,27 @@ func _build_multimeshes() -> void:
 
 func _spawn_initial_bed() -> void:
 	var target_n := ProfileManager.profile.max_pusher_coins if ProfileManager.profile != null else 34
-	var lower_n := mini(target_n, 24)
+	var lower_n := mini(target_n, 22)
 	for i in range(lower_n):
-		var layer := i / 12
-		var idx := i % 12
+		var layer := i / 11
+		var idx := i % 11
 		var col := idx % 6
 		var row := idx / 6
-		var x := -0.80 + float(col) * 0.31 + (0.09 if layer == 1 else 0.0) + randf_range(-0.03, 0.03)
-		var z := 0.02 + float(row) * 0.32 + (0.14 if layer == 1 else 0.0) + randf_range(-0.03, 0.03)
-		_spawn_coin(Vector3(clampf(x, -0.92, 0.92), 0.025 + float(layer) * 0.034, clampf(z, -0.10, 0.80)))
+		var x := -0.82 + float(col) * 0.32 + (0.08 if layer == 1 else 0.0) + randf_range(-0.02, 0.02)
+		var z := 0.20 + float(row) * 0.26 + (0.06 if layer == 1 else 0.0) + randf_range(-0.02, 0.02)
+		_spawn_coin(Vector3(clampf(x, -0.94, 0.94), 0.022 + float(layer) * 0.032, clampf(z, 0.18, 0.57)))
 	var upper_n := maxi(0, target_n - lower_n)
 	for j in range(upper_n):
 		var ucol := j % 6
 		var urow := j / 6
-		var ux := -0.78 + float(ucol) * 0.31 + randf_range(-0.03, 0.03)
-		var uz := -0.68 + float(urow) * 0.22 + randf_range(-0.02, 0.02)
-		_spawn_coin(Vector3(clampf(ux, -0.90, 0.90), 0.43, clampf(uz, -0.78, -0.34)))
-	for orb_t in ["fire", "frost", "volt", "heal"]:
-		_spawn_orb(orb_t, Vector3(randf_range(-0.75, 0.75), 0.18, randf_range(0.15, 0.65)))
+		var ux := -0.78 + float(ucol) * 0.31 + randf_range(-0.02, 0.02)
+		var uz := -0.58 + float(urow) * 0.14 + randf_range(-0.015, 0.015)
+		_spawn_coin(Vector3(clampf(ux, -0.92, 0.92), 0.268, clampf(uz, -0.62, -0.40)))
+	# 2 orbs on lower deck, 2 orbs on top of flush moving upper pusher
+	_spawn_orb("frost", Vector3(-0.62, 0.12, 0.38))
+	_spawn_orb("volt", Vector3(0.58, 0.12, 0.42))
+	_spawn_orb("fire", Vector3(-0.48, 0.36, -0.50))
+	_spawn_orb("heal", Vector3(0.46, 0.36, -0.48))
 
 
 func _spawn_coin(pos: Vector3) -> void:
@@ -220,15 +255,16 @@ func _spawn_orb(orb_type: String, pos: Vector3) -> void:
 
 func _on_drop_requested(coin_count: int, orb_types: Array) -> void:
 	for i in range(coin_count):
-		_spawn_coin(Vector3(randf_range(-0.75, 0.75), 0.72 + float(i) * 0.08, randf_range(-0.48, -0.26)))
+		_spawn_coin(Vector3(randf_range(-0.78, 0.78), 0.68 + float(i) * 0.08, randf_range(-0.56, -0.36)))
 	for ot in orb_types:
-		_spawn_orb(String(ot), Vector3(randf_range(-0.65, 0.65), 0.85, randf_range(-0.42, -0.22)))
+		_spawn_orb(String(ot), Vector3(randf_range(-0.68, 0.68), 0.80, randf_range(-0.52, -0.34)))
 
 
 func _on_fever_changed(active: bool, _gauge: float) -> void:
 	if active:
 		_fever_timer = 8.0
 		_on_drop_requested(6, ["fire", "volt"])
+		AudioManager.play_sfx("fever_fanfare", 1.0)
 		EventBus.toast_requested.emit("★ 골든 피버 발동! 푸셔 2배 가속 & 코인 폭포!", Color("#ffe040"))
 
 
@@ -236,8 +272,8 @@ func drop_manual_coin() -> void:
 	if not stage_active or RunState.gold < 2:
 		return
 	RunState.add_gold(-2)
-	_spawn_coin(Vector3(randf_range(-0.68, 0.68), 0.68, -0.34))
-	AudioManager.play_sfx("hit", 1.25)
+	_spawn_coin(Vector3(randf_range(-0.72, 0.72), 0.68, -0.46))
+	AudioManager.play_sfx("coin_clink", randf_range(0.95, 1.08))
 
 
 func _physics_process(delta: float) -> void:
@@ -256,40 +292,40 @@ func _physics_process(delta: float) -> void:
 	var z := lerpf(SHELF_MIN_Z, SHELF_MAX_Z, (sin(_phase_t) + 1.0) * 0.5)
 	_pusher_slab.position.z = z
 
-	# Check scored coins
+	# Check scored coins falling through the wide open visible front drop chasm (lip at Z = +0.62)
 	for i in range(_coins.size() - 1, -1, -1):
 		var rb: RigidBody3D = _coins[i]
 		if not is_instance_valid(rb):
 			_coins.remove_at(i)
 			continue
-		if rb.position.y < -0.22 or rb.position.z > 1.05:
+		if rb.position.y < -0.42 or rb.position.z > 1.08:
 			var reward := 5 if _fever_timer > 0.0 else 3
 			RunState.add_gold(reward)
-			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.02, 0.96), Color("#ffd859"))
-			AudioManager.play_sfx("hit", 1.35)
+			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.18, 0.80), Color("#ffd859"))
+			AudioManager.play_sfx("coin_clink", randf_range(1.12, 1.28))
 			EventBus.pusher_coin_scored.emit(reward)
-			# Recycle coin back to upper ledge if fever or low count
+			# Recycle coin back onto upper moving pusher if count is low
 			if _coins.size() <= 14:
-				rb.position = Vector3(randf_range(-0.72, 0.72), 0.62, -0.36)
+				rb.position = Vector3(randf_range(-0.72, 0.72), 0.60, -0.46)
 				rb.linear_velocity = Vector3.ZERO
 			else:
 				unregister_body(rb)
 				rb.queue_free()
 				_coins.remove_at(i)
 
-	# Check scored elemental orbs
+	# Check scored elemental orbs falling through the open drop chasm
 	for i in range(_orbs.size() - 1, -1, -1):
 		var entry: Dictionary = _orbs[i]
 		var rb: RigidBody3D = entry["rb"]
 		if not is_instance_valid(rb):
 			_orbs.remove_at(i)
 			continue
-		if rb.position.y < -0.22 or rb.position.z > 1.05:
+		if rb.position.y < -0.42 or rb.position.z > 1.08:
 			var ot: String = entry["orb_type"]
 			RunState.add_orb_buff(ot)
 			AudioManager.play_sfx("jackpot", 1.15)
 			EventBus.pusher_orb_scored.emit(ot)
-			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), 0.02, 0.96), entry["color"])
+			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.14, 0.80), entry["color"])
 			var oname: String = GameCatalog.ORB_TYPES[ot]["name"]
 			EventBus.toast_requested.emit("%s 획득! 다음 전투 시작 시 자동 발동" % oname, entry["color"])
 			unregister_body(rb)

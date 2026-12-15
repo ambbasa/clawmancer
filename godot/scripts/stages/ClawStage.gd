@@ -60,6 +60,7 @@ var _chute_led_mat: StandardMaterial3D
 var _corner_led_mat: StandardMaterial3D
 var _ir_beam_mat: StandardMaterial3D
 var _chute_flash_t: float = 0.0
+var _motor_sfx_cd: float = 0.0
 var _glass_pane: MeshInstance3D
 
 # Dynamic Jolt 3D claw assembly
@@ -93,7 +94,18 @@ func _ready() -> void:
 
 
 func _build_cabinet() -> void:
-	var floor_mat := _make_mat(Color("#f0dfc0"), 0.48, 0.0)
+	var floor_mat := _make_mat(Color("#ffffff"), 0.36, 0.02)
+	var cream_alb: Texture2D = load("res://assets/textures/d1_cream_enamel_tile.jpg")
+	var cream_nrm: Texture2D = load("res://assets/textures/d1_cream_enamel_tile_normal.jpg")
+	if cream_alb != null:
+		floor_mat.albedo_texture = cream_alb
+		floor_mat.uv1_triplanar = true
+		floor_mat.uv1_world_triplanar = true
+		floor_mat.uv1_scale = Vector3(1.0, 1.0, 1.0)
+	if cream_nrm != null:
+		floor_mat.normal_enabled = true
+		floor_mat.normal_texture = cream_nrm
+		floor_mat.normal_scale = 0.7
 	var chute_mat := _make_mat(Color("#1a1412"), 0.78, 0.0)
 
 	# Exact 4-view blueprint cabinet (950x900x1920mm proportions -> ClawStage 1:1 physics space)
@@ -106,7 +118,7 @@ func _build_cabinet() -> void:
 	# 4 vertical glowing arcade LED light columns in inner corners (flash gold on capture!)
 	_corner_led_mat = _make_emissive_mat(Color("#ffe9b0"), Color("#ffbe55"), 1.45)
 	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
+		for sz in [-1.0]:
 			_add_visual_box(self, Vector3(sx * (BIN_W * 0.5 - 0.07), BIN_H * 0.5, sz * (BIN_D * 0.5 - 0.07)), Vector3(0.036, BIN_H - 0.20, 0.036), _corner_led_mat)
 
 	# Static collision body (Layer 1: Cabinet_Walls)
@@ -156,13 +168,13 @@ func _build_cabinet() -> void:
 	_ir_beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_add_visual_box(self, Vector3(-0.84, 0.22, 0.72), Vector3(0.74, 0.016, 0.016), _ir_beam_mat)
 
-	# Single front glass pane + subtle diagonal reflection streak
+	# Full-width frameless panoramic front glass (통유리) spanning edge-to-edge with zero front pillars!
 	_glass_pane = MeshInstance3D.new()
 	_glass_pane.name = "FrontGlass"
 	var qm := QuadMesh.new()
-	qm.size = Vector2(BIN_W - 0.10, BIN_H - 0.24)
+	qm.size = Vector2(2.86, 3.44)
 	_glass_pane.mesh = qm
-	_glass_pane.position = Vector3(0.0, BIN_H * 0.5, BIN_D * 0.5 + 0.01)
+	_glass_pane.position = Vector3(0.0, 1.66, 1.335)
 	_glass_pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_glass_pane)
 
@@ -717,11 +729,12 @@ func _sync_claw_mods() -> void:
 	if prongs.size() != want_prongs:
 		_build_claw_assembly(want_prongs)
 	var grip_lv := RunState.get_mod_level("power_grip")
+	var rubber_lv := RunState.get_mod_level("rubber_tip")
 	if _prong_phys_mat != null:
-		_prong_phys_mat.friction = 0.95 + float(grip_lv) * 0.25
+		_prong_phys_mat.friction = 0.95 + float(grip_lv) * 0.25 + float(rubber_lv) * 0.30
 	for tm in tip_meshes:
 		if is_instance_valid(tm):
-			tm.material_override = _rubber_tip_mat if grip_lv >= 1 else _stock_tip_mat
+			tm.material_override = _rubber_tip_mat if (grip_lv >= 1 or rubber_lv >= 1) else _stock_tip_mat
 	if is_instance_valid(_mod_magnet_ring):
 		_mod_magnet_ring.visible = RunState.get_mod_level("magnet_coil") >= 1
 	if is_instance_valid(_mod_torque_collar):
@@ -762,7 +775,8 @@ func apply_profile(profile: RenderProfile) -> void:
 func trigger_drop() -> void:
 	if not stage_active:
 		return
-	if state == ClawState.DESCEND and _descend_elapsed >= 0.22:
+	var brake_delay := 0.10 if RunState.get_mod_level("drop_brake") >= 1 else 0.22
+	if state == ClawState.DESCEND and _descend_elapsed >= brake_delay:
 		_enter_close_state(true)
 		return
 	if state != ClawState.IDLE:
@@ -779,7 +793,7 @@ func trigger_drop() -> void:
 	_carrying_prize = false
 	state = ClawState.DESCEND
 	state_timer = 0.0
-	AudioManager.play_sfx("clamp", 0.92)
+	AudioManager.play_sfx("cable_drop", 1.0)
 	EventBus.claw_drop_started.emit()
 
 
@@ -846,9 +860,13 @@ func _step_claw_state(delta: float) -> void:
 
 	var max_spd := 1.82 + float(RunState.get_mod_level("precision_laser")) * 0.25
 	var grip_lv := RunState.get_mod_level("power_grip")
-	var vr1_torque := 2.6 + float(grip_lv) * 0.95
-	# Authentic 2-stage arcade solenoid: VR2 hold torque softens slightly mid-lift unless Power Grip is upgraded
-	var vr2_torque := vr1_torque * (0.78 if grip_lv == 0 else (0.90 if grip_lv == 1 else 1.0))
+	var vr2_lv := RunState.get_mod_level("vr2_hold")
+	var brake_lv := RunState.get_mod_level("drop_brake")
+	var vr1_torque := 2.6 + float(grip_lv) * 0.95 + float(brake_lv) * 0.35
+	# Authentic 2-stage arcade solenoid: VR2 hold torque boosted by vr2_hold or power_grip
+	var vr2_ratio := minf(1.0, (0.78 if grip_lv == 0 else (0.90 if grip_lv == 1 else 1.0)) + float(vr2_lv) * 0.10)
+	var vr2_torque := vr1_torque * vr2_ratio
+	_motor_sfx_cd = maxf(0.0, _motor_sfx_cd - delta)
 	state_timer += delta
 	var prev_trolley := trolley_pos
 
@@ -859,6 +877,9 @@ func _step_claw_state(delta: float) -> void:
 			trolley_vel = trolley_vel.lerp(target_vel, clampf(11.0 * delta, 0.0, 1.0))
 			trolley_pos.x = clampf(trolley_pos.x + trolley_vel.x * delta, -BIN_W * 0.5 + 0.26, BIN_W * 0.5 - 0.26)
 			trolley_pos.z = clampf(trolley_pos.z + trolley_vel.z * delta, -BIN_D * 0.5 + 0.26, BIN_D * 0.5 - 0.26)
+			if move.length() > 0.15 and _motor_sfx_cd <= 0.0:
+				AudioManager.play_sfx("motor_hum", randf_range(0.95, 1.05))
+				_motor_sfx_cd = 0.14
 			cable_len = lerpf(cable_len, MIN_CABLE_LEN, clampf(8.0 * delta, 0.0, 1.0))
 			_set_hinge_motor(-2.6, 1.6)
 
@@ -893,8 +914,9 @@ func _step_claw_state(delta: float) -> void:
 			if cable_len <= MIN_CABLE_LEN + 0.02:
 				if not _ceiling_thud_played:
 					_ceiling_thud_played = true
-					AudioManager.play_sfx("hit", 0.72)
-					EventBus.camera_shake_requested.emit(0.10)
+					var damp := 0.20 if RunState.get_mod_level("stopper") >= 1 else 1.0
+					AudioManager.play_sfx("ceiling_thud", 1.15 if damp < 0.5 else 0.95)
+					EventBus.camera_shake_requested.emit(0.10 * damp)
 				state = ClawState.TO_CHUTE
 				state_timer = 0.0
 

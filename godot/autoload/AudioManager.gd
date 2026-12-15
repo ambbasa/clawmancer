@@ -14,7 +14,7 @@ func _ready() -> void:
 	_bgm_player.volume_db = -12.0
 	add_child(_bgm_player)
 
-	for _i in range(6):
+	for _i in range(8):
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -6.0
 		add_child(p)
@@ -26,6 +26,13 @@ func _ready() -> void:
 	_preload_stream("hit", "res://assets/audio/sfx_paper_hit.wav")
 	_preload_stream("crit", "res://assets/audio/sfx_crit_slash.wav")
 	_preload_stream("jackpot", "res://assets/audio/sfx_jackpot.wav")
+	_preload_stream("motor_hum", "res://assets/audio/sfx_motor_hum.wav")
+	_preload_stream("cable_drop", "res://assets/audio/sfx_cable_drop.wav")
+	_preload_stream("ceiling_thud", "res://assets/audio/sfx_ceiling_thud.wav")
+	_preload_stream("chute_win", "res://assets/audio/sfx_chute_win.wav")
+	_preload_stream("coin_clink", "res://assets/audio/sfx_coin_clink.wav")
+	_preload_stream("fever_fanfare", "res://assets/audio/sfx_fever_fanfare.wav")
+	_preload_stream("merge_chime", "res://assets/audio/sfx_merge_chime.wav")
 
 	muted = bool(SaveManager.meta.get("muted", false))
 	_apply_mute()

@@ -19,6 +19,10 @@ var claw_mods: Dictionary = {
 	"magnet_coil": 0,
 	"precision_laser": 0,
 	"chaos_shockwave": 0,
+	"vr2_hold": 0,
+	"rubber_tip": 0,
+	"stopper": 0,
+	"drop_brake": 0,
 }
 
 # Owned units: Array of {uid: int, unit_id: String, star: int (1..3), grid_pos: Vector2i (-1,-1 = bench)}
@@ -37,7 +41,7 @@ func start_new_run(custom_seed: int = 0) -> void:
 	wave = 1
 	gold = 30
 	booth_hp = max_booth_hp
-	claw_mods = {"power_grip": 0, "magnet_coil": 0, "precision_laser": 0, "chaos_shockwave": 0}
+	claw_mods = {"power_grip": 0, "magnet_coil": 0, "precision_laser": 0, "chaos_shockwave": 0, "vr2_hold": 0, "rubber_tip": 0, "stopper": 0, "drop_brake": 0}
 	roster.clear()
 	_next_uid = 1
 	pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
@@ -114,6 +118,8 @@ func add_unit(unit_id: String, preferred_pos: Vector2i = Vector2i(-1, -1)) -> bo
 	})
 	_next_uid += 1
 	var merged := _try_auto_merge(unit_id)
+	if merged:
+		AudioManager.play_sfx("merge_chime", 1.05)
 	EventBus.unit_acquired.emit(unit_id, merged)
 	EventBus.roster_changed.emit()
 	return merged

@@ -1,6 +1,6 @@
 extends Node
 
-## Clawmancer 2.0 Orchestrator (<= 200 lines).
+## Clawmancer 2.0 Orchestrator (<= 210 lines).
 ## Zero platform `if web` branches — delegates all rendering & physics budgets to ProfileManager.profile.
 
 var sub_vp: SubViewport
@@ -58,14 +58,14 @@ func _build_viewport_and_world() -> void:
 	world_env = WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#2e2018")
+	env.background_color = Color("#141926")
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#6a4a34"); sky_mat.sky_horizon_color = Color("#f6d5a4")
-	sky_mat.ground_bottom_color = Color("#2c1d13"); sky_mat.ground_horizon_color = Color("#7a5539")
+	sky_mat.sky_top_color = Color("#8a6c4f"); sky_mat.sky_horizon_color = Color("#ffe8c2")
+	sky_mat.ground_bottom_color = Color("#47301e"); sky_mat.ground_horizon_color = Color("#9e744e")
 	env.sky = Sky.new(); env.sky.sky_material = sky_mat
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.58
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.68
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.08
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.12
 	world_env.environment = env
 	sub_vp.add_child(world_env)
 
@@ -73,29 +73,29 @@ func _build_viewport_and_world() -> void:
 	key_light = DirectionalLight3D.new()
 	key_light.name = "KeyLight"
 	key_light.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	key_light.light_color = Color("#fff4e0")
-	key_light.light_energy = 1.15
+	key_light.light_color = Color("#fff6e5")
+	key_light.light_energy = 1.25
 	key_light.shadow_bias = 0.04
 	sub_vp.add_child(key_light)
 
 	fill_light = DirectionalLight3D.new()
 	fill_light.name = "FillLight"
 	fill_light.rotation_degrees = Vector3(-28.0, 145.0, 0.0)
-	fill_light.light_color = Color("#cfe2ff")
-	fill_light.light_energy = 0.36
+	fill_light.light_color = Color("#d8e8ff")
+	fill_light.light_energy = 0.42
 	fill_light.shadow_enabled = false
 	sub_vp.add_child(fill_light)
 
-	# Warm table surface shared across stages (1 draw call)
+	# Compact floor underlay matching Layout 09 9.6 x 9.6 footprint
 	var table := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(36.0, 24.0)
+	pm.size = Vector2(9.6, 9.6)
 	table.mesh = pm
 	var tm := StandardMaterial3D.new()
 	tm.albedo_color = Color("#5a3b26")
 	tm.roughness = 0.62
 	table.material_override = tm
-	table.position = Vector3(5.0, -2.28, 0.5)
+	table.position = Vector3(0.0, -2.295, 0.0)
 	table.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sub_vp.add_child(table)
 
@@ -108,19 +108,23 @@ func _build_stages() -> void:
 	workshop_stage.name = "WorkshopStage"
 	sub_vp.add_child(workshop_stage)
 
+	# TRUE Layout 09 90-deg L-Corner (Claw on Z=-4.80 facing +Z, Pusher on X=+4.80 facing -X, Battle front-left)
 	claw_stage = ClawStage.new()
 	claw_stage.name = "ClawStage"
-	claw_stage.position = Vector3(-4.2, 0.0, 0.0)
+	claw_stage.position = Vector3(-1.85, 0.0, -3.18)
+	claw_stage.rotation_degrees = Vector3.ZERO
 	sub_vp.add_child(claw_stage)
 
 	pusher_stage = PusherStage.new()
 	pusher_stage.name = "PusherStage"
-	pusher_stage.position = Vector3(6.2, 0.0, 0.4)
+	pusher_stage.position = Vector3(3.52, 0.07, 1.25)
+	pusher_stage.rotation_degrees = Vector3(0.0, -90.0, 0.0)
 	sub_vp.add_child(pusher_stage)
 
 	battle_stage = BattleStage.new()
 	battle_stage.name = "BattleStage"
-	battle_stage.position = Vector3(14.2, 0.0, 0.2)
+	battle_stage.position = Vector3(-1.45, -0.730, 2.35)
+	battle_stage.scale = Vector3(0.68, 0.68, 0.68)
 	sub_vp.add_child(battle_stage)
 
 func _build_ui() -> void:
