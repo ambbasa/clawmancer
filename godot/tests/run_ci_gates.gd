@@ -346,6 +346,7 @@ func test_checkpoint_d_skills_qa() -> bool:
 		"res://scripts/shaders/hero_rim_glow.gdshader",
 		"res://scripts/shaders/orb_crystal.gdshader",
 		"res://scripts/shaders/hp_bar_frame.gdshader",
+		"res://scripts/shaders/capsule_glass_dome.gdshader",
 	]
 	var compiled_ok := 0
 	for sp in shader_paths:

@@ -73,11 +73,16 @@ func build_multimeshes() -> void:
 	var top_mesh := SphereMesh.new()
 	top_mesh.radius = 1.01; top_mesh.height = 1.01; top_mesh.is_hemisphere = true
 	top_mesh.radial_segments = rad_seg; top_mesh.rings = rings
-	var top_mat := StandardMaterial3D.new()
-	top_mat.albedo_color = Color(0.95, 0.98, 1.0, 0.24); top_mat.roughness = 0.05
-	top_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	top_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	top_mesh.material = top_mat
+	if ResourceLoader.exists("res://scripts/shaders/capsule_glass_dome.gdshader"):
+		var gsm := ShaderMaterial.new()
+		gsm.shader = load("res://scripts/shaders/capsule_glass_dome.gdshader")
+		top_mesh.material = gsm
+	else:
+		var top_mat := StandardMaterial3D.new()
+		top_mat.albedo_color = Color(0.95, 0.98, 1.0, 0.24); top_mat.roughness = 0.05
+		top_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		top_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		top_mesh.material = top_mat
 	_cap_top_mm = _make_mm("CapsuleTopMM", top_mesh, max_n, false)
 
 	# Variant 2 visual: Brass keyring loop on top of capsule_ring

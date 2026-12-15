@@ -49,9 +49,17 @@ func build_cabinet() -> void:
 
 	_mount_stage_glb("res://assets/stage_modular/claw_cabinet_blueprint.glb", Vector3.ZERO, Vector3.ONE)
 
-	var ceil_led := _make_emissive_mat(Color("#fffcf5"), Color("#fff7e0"), 1.8)
-	_add_visual_box(_stage, Vector3(0.0, 2.82 - 0.05, -0.55), Vector3(2.45 - 0.30, 0.04, 0.06), ceil_led)
-	_add_visual_box(_stage, Vector3(0.0, 2.82 - 0.05, 0.55), Vector3(2.45 - 0.30, 0.04, 0.06), ceil_led)
+	# Twin recessed circular showcase ceiling spotlights (matches final concept!)
+	var ceil_led := _make_emissive_mat(Color("#fff9eb"), Color("#ffe6a3"), 2.2)
+	var spot_m := CylinderMesh.new()
+	spot_m.top_radius = 0.14; spot_m.bottom_radius = 0.14; spot_m.height = 0.03; spot_m.radial_segments = 10
+	for sx in [-0.58, 0.58]:
+		var sp := MeshInstance3D.new()
+		sp.mesh = spot_m
+		sp.material_override = ceil_led
+		sp.position = Vector3(sx, 2.78, 0.12)
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_stage.add_child(sp)
 
 	_corner_led_mat = _make_emissive_mat(Color("#ffe9b0"), Color("#ffbe55"), 1.45)
 	for sx in [-1.0, 1.0]:
@@ -91,7 +99,22 @@ func build_cabinet() -> void:
 
 	# True recessed deep dark drop-well floor (Y=-0.26, well below Y=0.12 prize deck -> open drop shaft!)
 	var well_mat := _make_mat(Color("#080606"), 0.95, 0.0)
-	_add_visual_box(_stage, Vector3(-0.84, -0.26, 0.72), Vector3(0.78, 0.06, 0.76), well_mat)
+	_add_visual_box(_stage, Vector3(-0.84, 0.005, 0.72), Vector3(0.76, 0.015, 0.72), well_mat)
+	# Angled smoked-amber acrylic chute flap + brass deck trim
+	var flap_mat := StandardMaterial3D.new()
+	flap_mat.albedo_color = Color(0.55, 0.34, 0.16, 0.42)
+	flap_mat.roughness = 0.12
+	flap_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flap_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var flap_mi := MeshInstance3D.new()
+	var fqm := QuadMesh.new()
+	fqm.size = Vector2(0.70, 0.46)
+	flap_mi.mesh = fqm
+	flap_mi.material_override = flap_mat
+	flap_mi.position = Vector3(-0.84, 0.04, 0.88)
+	flap_mi.rotation_degrees = Vector3(-62.0, 0.0, 0.0)
+	flap_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_stage.add_child(flap_mi)
 	var lip_brass := _make_mat(Color("#d4a44a"), 0.28, 0.78)
 	_add_visual_box(_stage, Vector3(0.39, 0.125, 1.09), Vector3(1.68, 0.025, 0.032), lip_brass)
 

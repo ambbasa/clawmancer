@@ -69,30 +69,11 @@ func build_assembly(prong_count: int) -> void:
 	var spring_mat := _make_mat(Color("#252830"), 0.45, 0.60)
 
 	var hub_mi := MeshInstance3D.new()
-	var hub_m := CylinderMesh.new()
-	hub_m.top_radius = 0.12; hub_m.bottom_radius = 0.145; hub_m.height = 0.16; hub_m.radial_segments = 16
-	hub_mi.mesh = hub_m
+	hub_mi.name = "MechanicalClawHead"
+	hub_mi.mesh = _build_claw_head_assembly_mesh(prong_count)
 	hub_mi.material_override = brass_hub_mat
 	hub_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	claw_hub.add_child(hub_mi)
-
-	var cap_mi := MeshInstance3D.new()
-	var cap_m := CylinderMesh.new()
-	cap_m.top_radius = 0.095; cap_m.bottom_radius = 0.115; cap_m.height = 0.14; cap_m.radial_segments = 14
-	cap_mi.mesh = cap_m
-	cap_mi.position = Vector3(0.0, 0.08, 0.0)
-	cap_mi.material_override = brass_hub_mat
-	cap_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	claw_hub.add_child(cap_mi)
-
-	var spr_mi := MeshInstance3D.new()
-	var spr_m := CylinderMesh.new()
-	spr_m.top_radius = 0.042; spr_m.bottom_radius = 0.042; spr_m.height = 0.24; spr_m.radial_segments = 10
-	spr_mi.mesh = spr_m
-	spr_mi.position = Vector3(0.0, 0.25, 0.0)
-	spr_mi.material_override = spring_mat
-	spr_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	claw_hub.add_child(spr_mi)
 
 	_mod_magnet_ring = MeshInstance3D.new()
 	var mrm := TorusMesh.new()
@@ -461,5 +442,46 @@ func _build_tubular_prong_mesh() -> ArrayMesh:
 			var v11: Vector3 = r1[jn]
 			st.add_vertex(v00); st.add_vertex(v10); st.add_vertex(v11)
 			st.add_vertex(v00); st.add_vertex(v11); st.add_vertex(v01)
+	st.generate_normals()
+	return st.commit()
+
+
+func _build_claw_head_assembly_mesh(prong_count: int) -> ArrayMesh:
+	# Unified single-draw-call mechanical claw head: stepped brass housing + upper shaft + lower solenoid plunger + 3 linkage struts
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var add_cyl := func(y0: float, y1: float, r0: float, r1: float, segs: int):
+		for i in range(segs):
+			var a0 := (float(i) / float(segs)) * TAU
+			var a1 := (float(i + 1) / float(segs)) * TAU
+			var c0 := cos(a0); var s0 := sin(a0)
+			var c1 := cos(a1); var s1 := sin(a1)
+			var b0 := Vector3(c0 * r0, y0, s0 * r0); var b1 := Vector3(c1 * r0, y0, s1 * r0)
+			var t0 := Vector3(c0 * r1, y1, s0 * r1); var t1 := Vector3(c1 * r1, y1, s1 * r1)
+			st.add_vertex(b0); st.add_vertex(t0); st.add_vertex(t1)
+			st.add_vertex(b0); st.add_vertex(t1); st.add_vertex(b1)
+			st.add_vertex(Vector3(0.0, y1, 0.0)); st.add_vertex(t1); st.add_vertex(t0)
+			st.add_vertex(Vector3(0.0, y0, 0.0)); st.add_vertex(b0); st.add_vertex(b1)
+	# Upper cable collar & stepped brass solenoid housing
+	add_cyl.call(0.14, 0.34, 0.042, 0.042, 8)
+	add_cyl.call(0.06, 0.15, 0.105, 0.088, 10)
+	add_cyl.call(-0.07, 0.06, 0.138, 0.118, 10)
+	# Central lower solenoid plunger + actuator collar
+	add_cyl.call(-0.22, -0.07, 0.045, 0.045, 8)
+	add_cyl.call(-0.26, -0.21, 0.068, 0.068, 8)
+	# 3 angled mechanical linkage struts connecting plunger collar to prong shoulders
+	for k in range(prong_count):
+		var yaw := (float(k) / float(prong_count)) * TAU + 0.3
+		var dir := Vector3(cos(yaw), 0.0, sin(yaw))
+		var p_in := Vector3(0.0, -0.23, 0.0) + dir * 0.055
+		var p_out := Vector3(0.0, -0.09, 0.0) + dir * 0.175
+		var side := Vector3(-dir.z, 0.0, dir.x) * 0.014
+		var up := Vector3(0.0, 0.014, 0.0)
+		var v0 := p_in - side - up; var v1 := p_in + side - up; var v2 := p_in + side + up; var v3 := p_in - side + up
+		var u0 := p_out - side - up; var u1 := p_out + side - up; var u2 := p_out + side + up; var u3 := p_out - side + up
+		st.add_vertex(v0); st.add_vertex(u0); st.add_vertex(u1); st.add_vertex(v0); st.add_vertex(u1); st.add_vertex(v1)
+		st.add_vertex(v3); st.add_vertex(v2); st.add_vertex(u2); st.add_vertex(v3); st.add_vertex(u2); st.add_vertex(u3)
+		st.add_vertex(v0); st.add_vertex(v3); st.add_vertex(u3); st.add_vertex(v0); st.add_vertex(u3); st.add_vertex(u0)
+		st.add_vertex(v1); st.add_vertex(u1); st.add_vertex(u2); st.add_vertex(v1); st.add_vertex(u2); st.add_vertex(v2)
 	st.generate_normals()
 	return st.commit()
