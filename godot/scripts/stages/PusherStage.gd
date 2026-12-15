@@ -60,17 +60,12 @@ func _build_housing() -> void:
 				_led_mat.emission = Color("#ffb830")
 				_led_mat.emission_energy_multiplier = 1.4
 				mi.material_override = _led_mat
-			elif "Brass" in mi.name:
-				var bm := StandardMaterial3D.new()
-				bm.albedo_color = Color("#e2be6e")
-				bm.metallic = 0.85
-				bm.roughness = 0.24
-				var b_alb: Texture2D = load("res://assets/textures/d1_brushed_brass_tile.jpg")
-				if b_alb != null:
-					bm.albedo_texture = b_alb
-					bm.uv1_triplanar = true
-					bm.uv1_scale = Vector3(1.6, 1.6, 1.6)
-				mi.material_override = bm
+			elif "DarkInterior" in mi.name:
+				var dm := StandardMaterial3D.new()
+				dm.albedo_color = Color("#3b1a1d")
+				dm.roughness = 0.58
+				dm.metallic = 0.06
+				mi.material_override = dm
 	_vfx_root = Node3D.new()
 	_vfx_root.name = "PusherVFX"
 	add_child(_vfx_root)
@@ -152,22 +147,19 @@ func _build_multimeshes() -> void:
 	coin_mesh.height = 0.028
 	coin_mesh.radial_segments = 16
 	var coin_mat := StandardMaterial3D.new()
-	coin_mat.albedo_color = Color("#ffd966")
-	coin_mat.metallic = 0.92
-	coin_mat.roughness = 0.17
+	coin_mat.albedo_color = Color("#f5c23b")
+	coin_mat.metallic = 0.68
+	coin_mat.roughness = 0.22
 	coin_mat.emission_enabled = true
-	coin_mat.emission = Color("#8f5f14")
-	coin_mat.emission_energy_multiplier = 0.18
-	var c_alb: Texture2D = load("res://assets/textures/d1_brushed_brass_tile.jpg")
+	coin_mat.emission = Color("#d4961a")
+	coin_mat.emission_energy_multiplier = 0.14
 	var c_nrm: Texture2D = load("res://assets/textures/d1_brushed_brass_tile_normal.jpg")
-	if c_alb != null:
-		coin_mat.albedo_texture = c_alb
-		coin_mat.uv1_triplanar = true
-		coin_mat.uv1_scale = Vector3(3.2, 3.2, 3.2)
 	if c_nrm != null:
 		coin_mat.normal_enabled = true
 		coin_mat.normal_texture = c_nrm
-		coin_mat.normal_scale = 1.25
+		coin_mat.normal_scale = 0.30
+		coin_mat.uv1_triplanar = true
+		coin_mat.uv1_scale = Vector3(1.8, 1.8, 1.8)
 	coin_mesh.material = coin_mat
 
 	_coin_mm = MultiMeshInstance3D.new()

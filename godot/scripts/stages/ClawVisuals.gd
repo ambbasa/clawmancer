@@ -89,9 +89,9 @@ func build_cabinet() -> void:
 	_add_static_box(wall_body, Vector3(0.0, 2.82 * 0.5, -2.20 * 0.5 - 0.18), Vector3(2.45 + 0.4, 2.82 + 0.6, 0.36), null)
 	_add_static_box(wall_body, Vector3(0.0, 2.82 * 0.5, 2.20 * 0.5 + 0.18), Vector3(2.45 + 0.4, 2.82 + 0.6, 0.36), null)
 
-	# Single merged deep dark drop-well box + front brushed-brass deck trim (budget-neutral)
-	var well_mat := _make_mat(Color("#0c0908"), 0.92, 0.0)
-	_add_visual_box(_stage, Vector3(-0.84, -0.08, 0.72), Vector3(0.76, 0.42, 0.74), well_mat)
+	# True recessed deep dark drop-well floor (Y=-0.26, well below Y=0.12 prize deck -> open drop shaft!)
+	var well_mat := _make_mat(Color("#080606"), 0.95, 0.0)
+	_add_visual_box(_stage, Vector3(-0.84, -0.26, 0.72), Vector3(0.78, 0.06, 0.76), well_mat)
 	var lip_brass := _make_mat(Color("#d4a44a"), 0.28, 0.78)
 	_add_visual_box(_stage, Vector3(0.39, 0.125, 1.09), Vector3(1.68, 0.025, 0.032), lip_brass)
 
@@ -459,7 +459,7 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 
 	if _chute_flash_t > 0.0:
 		_chute_flash_t = maxf(0.0, _chute_flash_t - delta)
-		var strobe := Color("#fde047") if int(_chute_flash_t * 14.0) % 2 == 0 else Color("#34d399")
+		var strobe := Color("#fde047") if int(_chute_flash_t * 14.0) % 2 == 0 else Color("#f5c249")
 		_chute_led_mat.albedo_color = strobe
 		_chute_led_mat.emission = strobe
 		_corner_led_mat.albedo_color = strobe
@@ -470,8 +470,8 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 		_corner_led_mat.albedo_color = pulse
 		_corner_led_mat.emission = pulse
 	else:
-		_chute_led_mat.albedo_color = Color("#34d399")
-		_chute_led_mat.emission = Color("#34d399")
+		_chute_led_mat.albedo_color = Color("#f5c249")
+		_chute_led_mat.emission = Color("#f5c249")
 		_corner_led_mat.albedo_color = Color("#ffe9b0")
 		_corner_led_mat.emission = Color("#ffbe55")
 		_ir_beam_mat.emission = Color("#ff3b3b")

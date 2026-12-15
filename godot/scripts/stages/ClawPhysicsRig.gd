@@ -61,7 +61,7 @@ func build_assembly(prong_count: int) -> void:
 	claw_hub.add_child(hub_col)
 
 	var chrome_mat := _make_mat(Color("#eef4ff"), 0.18, 0.94)
-	_stock_tip_mat = _make_mat(Color("#1e2026"), 0.72, 0.05)
+	_stock_tip_mat = _make_mat(Color("#5e242a"), 0.56, 0.10)
 	_rubber_tip_mat = _make_mat(Color("#ff4757"), 0.32, 0.04)
 	_hook_mat = _make_mat(Color("#f59e0b"), 0.24, 0.88)
 
@@ -166,11 +166,10 @@ func build_assembly(prong_count: int) -> void:
 		prong.add_child(lower_col)
 
 		var arch_scn: PackedScene = load("res://assets/stage_modular/claw_prong_arch.glb")
-		var prong_brass := _make_mat(Color("#d8b674"), 0.28, 0.78)
-		var brass_tex: Texture2D = load("res://assets/textures/d1_brushed_brass_tile.jpg")
-		if brass_tex != null:
-			prong_brass.albedo_texture = brass_tex
-			prong_brass.uv1_triplanar = true
+		var prong_brass := _make_mat(Color("#e8ca84"), 0.36, 0.38)
+		prong_brass.emission_enabled = true
+		prong_brass.emission = Color("#5c4116")
+		prong_brass.emission_energy_multiplier = 0.22
 		if arch_scn != null:
 			var arch_inst := arch_scn.instantiate()
 			for ch in arch_inst.find_children("*", "GeometryInstance3D", true, false):
