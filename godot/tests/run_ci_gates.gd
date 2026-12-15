@@ -241,28 +241,28 @@ func test_checkpoint_b_prizes_tilt_and_11mods() -> bool:
 	# Verify ModShopModal ScrollContainer & 11 buttons
 	check(main.hud._mod_modal._scroll is ScrollContainer and main.hud._mod_modal._buy_buttons.size() == 11, "mod_shop_scroll_11_mods")
 
-	# Verify 4-type 2-tier prize ecosystem
+	# Verify Option A: unified 4-variant transparent capsule ecosystem
 	var counts: Dictionary = main.claw_stage.spawner.get_prize_counts()
-	check(int(counts["plush"]) >= 8 and int(counts["box"]) >= 4 and int(counts["capsule"]) >= 3 and int(counts["junk"]) >= 3,
-		"four_prize_types_spawned", str(counts))
+	check(int(counts["capsule_standard"]) >= 4 and int(counts["capsule_ring"]) >= 4 and int(counts["capsule_metal_hex"]) >= 4 and int(counts["capsule_tumbler"]) >= 4,
+		"four_capsule_variants_spawned", str(counts))
 
-	# Verify plush composite collider (>= 6 shapes incl. 'ㄷ' tag) & box eccentric CoM
-	var found_plush_ok := false
-	var found_box_ok := false
+	# Verify brass ring composite collider (>= 4 shapes incl. 'ㄷ' ring) & tumbler eccentric CoM
+	var found_ring_ok := false
+	var found_tumbler_ok := false
 	for entry in main.claw_stage.spawner.get_capsules():
 		var rb: RigidBody3D = entry["rb"]
-		if entry["prize_type"] == "plush":
+		if entry["phys_key"] == "capsule_ring":
 			var shapes := 0
 			for ch in rb.get_children():
 				if ch is CollisionShape3D:
 					shapes += 1
-			if shapes >= 7:
-				found_plush_ok = true
-		elif entry["prize_type"] == "box":
-			if rb.center_of_mass_mode == RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM and rb.center_of_mass.length() > 0.02:
-				found_box_ok = true
-	check(found_plush_ok, "plush_composite_collider_with_tag")
-	check(found_box_ok, "box_eccentric_center_of_mass")
+			if shapes >= 4:
+				found_ring_ok = true
+		elif entry["phys_key"] == "capsule_tumbler":
+			if rb.center_of_mass_mode == RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM and rb.center_of_mass.length() > 0.04:
+				found_tumbler_ok = true
+	check(found_ring_ok, "capsule_ring_composite_collider")
+	check(found_tumbler_ok, "capsule_tumbler_eccentric_com")
 
 	# Verify l_hook & swivel physical rig wiring
 	rs.add_gold(300)

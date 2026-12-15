@@ -1,7 +1,7 @@
 class_name GameCatalog
 extends RefCounted
 
-## Static game catalog: Heroes, Enemies, Bosses, 4 Synergies, 4 Prize Types (2-Tier Ecosystem), 11 Claw Mods.
+## Static game catalog: Heroes, Enemies, Bosses, 4 Synergies, 4 Capsule Physics Variants, 11 Claw Mods.
 
 const SYNERGIES := {
 	"iron": {"name": "철벽", "color": Color("#6488a8"), "desc": "방어력·체력 증가 (2/4)"},
@@ -86,80 +86,46 @@ const ENEMIES := {
 	},
 }
 
-## Legacy capsule physics presets (kept for compatibility)
+## Option A: Unified 4-Variant Transparent Capsule Ecosystem
 const CAPSULE_PHYSICS := {
-	"sphere_common": {
-		"label": "일반 캡슐", "shape": "sphere", "radius": 0.23,
-		"mass": 0.80, "friction": 0.65, "bounce": 0.14, "magnetic": false,
-		"com_offset": Vector3.ZERO, "shell_color": Color("#e8c86a"), "coins": 3,
+	"capsule_standard": {
+		"label": "일반 캡슐", "shape": "sphere", "radius": 0.185,
+		"mass": 0.82, "friction": 0.62, "bounce": 0.12, "magnetic": false,
+		"com_offset": Vector3.ZERO, "shell_color": Color("#38bdf8"), "coins": 3,
 	},
-	"box_rare": {
-		"label": "희귀 피규어 박스", "shape": "box", "radius": 0.23,
-		"mass": 1.30, "friction": 0.36, "bounce": 0.08, "magnetic": false,
-		"com_offset": Vector3.ZERO, "shell_color": Color("#64a6e8"), "coins": 4,
+	"capsule_ring": {
+		"label": "황동 고리 캡슐", "shape": "ring", "radius": 0.19,
+		"mass": 0.92, "friction": 0.48, "bounce": 0.10, "magnetic": false,
+		"com_offset": Vector3(0.0, -0.02, 0.0), "shell_color": Color("#34d399"), "coins": 4,
 	},
-	"metal_epic": {
-		"label": "에픽 자성 코어", "shape": "sphere", "radius": 0.24,
-		"mass": 1.68, "friction": 0.22, "bounce": 0.10, "magnetic": true,
-		"com_offset": Vector3.ZERO, "shell_color": Color("#d46be8"), "coins": 6,
+	"capsule_metal_hex": {
+		"label": "금속 자성 캡슐", "shape": "box", "radius": 0.195,
+		"mass": 1.55, "friction": 0.20, "bounce": 0.08, "magnetic": true,
+		"com_offset": Vector3(0.0, -0.02, 0.0), "shell_color": Color("#a78bfa"), "coins": 6,
 	},
-	"tumbler_eccentric": {
-		"label": "편심 오뚝이 캡슐", "shape": "sphere", "radius": 0.23,
-		"mass": 1.12, "friction": 0.50, "bounce": 0.16, "magnetic": true,
-		"com_offset": Vector3(0.0, -0.07, 0.04), "shell_color": Color("#e87a54"), "coins": 5,
-	},
-}
-
-## Phase 5-3: 4-Type 2-Tier Prize Ecosystem (plush / box / capsule / junk)
-const PRIZE_ECOSYSTEM := {
-	"plush": {
-		"label": "봉제인형", "tier": 2, "mass": 0.62, "friction": 0.84, "bounce": 0.06,
-		"magnetic": false, "coins": 3, "radius": 0.17,
-	},
-	"box": {
-		"label": "3D 피규어 박스", "tier": 1, "mass": 1.28, "friction": 0.34, "bounce": 0.06,
-		"magnetic": true, "coins": 5, "size": Vector3(0.24, 0.28, 0.19),
-		"com_offset": Vector3(0.04, -0.065, 0.025),
-	},
-	"capsule": {
-		"label": "가챠 캡슐", "tier": 1, "mass": 0.78, "friction": 0.22, "bounce": 0.18,
-		"magnetic": true, "coins": 4, "radius": 0.185,
-	},
-	"junk": {
-		"label": "실물 소품", "tier": 1, "mass": 0.90, "friction": 0.55, "bounce": 0.12,
-		"magnetic": false, "coins": 2, "radius": 0.14,
+	"capsule_tumbler": {
+		"label": "편심 오뚝이 캡슐", "shape": "sphere", "radius": 0.19,
+		"mass": 1.10, "friction": 0.34, "bounce": 0.16, "magnetic": true,
+		"com_offset": Vector3(0.035, -0.065, 0.03), "shell_color": Color("#fb923c"), "coins": 5,
 	},
 }
 
-## Real-world junk props that grant battle passive buffs when pulled
 const JUNK_PROPS := {
-	"rock": {
-		"id": "rock", "name": "무거운 돌멩이", "buff_key": "hp", "buff_val": 20,
-		"desc": "아군 최대 체력 +20", "mass": 1.85, "friction": 0.72, "bounce": 0.05,
-		"color": Color("#7c828d"), "coins": 2,
-	},
-	"can": {
-		"id": "can", "name": "구르는 깡통", "buff_key": "shield", "buff_val": 16,
-		"desc": "아군 전투 보호막 +16", "mass": 0.52, "friction": 0.24, "bounce": 0.14,
-		"color": Color("#d64545"), "coins": 2,
-	},
-	"rubberduck": {
-		"id": "rubberduck", "name": "고무 오리", "buff_key": "aps", "buff_val": 10,
-		"desc": "아군 공격 속도 +10%", "mass": 0.46, "friction": 0.96, "bounce": 0.22,
-		"color": Color("#facc15"), "coins": 2,
-	},
+	"rock": {"id": "rock", "name": "무거운 돌멩이", "buff_key": "hp", "buff_val": 20, "desc": "아군 최대 체력 +20"},
+	"can": {"id": "can", "name": "구르는 깡통", "buff_key": "shield", "buff_val": 16, "desc": "아군 전투 보호막 +16"},
+	"rubberduck": {"id": "rubberduck", "name": "고무 오리", "buff_key": "aps", "buff_val": 10, "desc": "아군 공격 속도 +10%"},
 }
 
 ## 11 Claw Mod Custom Parts — "순정 오락실 → 프로 커스텀 머신"
 const CLAW_MODS := {
 	"power_grip": {
 		"id": "power_grip", "name": "파워 그립 (고무·유압)",
-		"desc": "발톱 마찰계수·조임 토크 대폭 증가. 무거운 희귀/에픽 박스 강제 인양.",
+		"desc": "발톱 마찰계수·조임 토크 대폭 증가. 무거운 금속·자성 캡슐 강제 인양.",
 		"cost": 18, "max_lv": 3, "color": Color("#e05a36"),
 	},
 	"magnet_coil": {
 		"id": "magnet_coil", "name": "마그네틱 크레인",
-		"desc": "집게 중앙 전자석 활성화. 하강 시 주변 자성·에픽 경품을 끌어당겨 동시 인양.",
+		"desc": "집게 중앙 전자석 활성화. 하강 시 주변 자성·오뚝이 캡슐을 끌어당겨 동시 인양.",
 		"cost": 22, "max_lv": 3, "color": Color("#9c52c9"),
 	},
 	"precision_laser": {
@@ -169,22 +135,22 @@ const CLAW_MODS := {
 	},
 	"chaos_shockwave": {
 		"id": "chaos_shockwave", "name": "와일드 4발·충격파",
-		"desc": "집게 하강 시 충격파로 주변 경품을 배출구로 튕겨 넣고 푸셔 코인 +2 추가 투하.",
+		"desc": "집게 하강 시 충격파로 주변 캡슐을 배출구로 튕겨 넣고 푸셔 코인 +2 추가 투하.",
 		"cost": 24, "max_lv": 3, "color": Color("#f0c438"),
 	},
 	"vr2_hold": {
 		"id": "vr2_hold", "name": "VR2 홀드 전압 유지기",
-		"desc": "상승 중 집게 유지 토크 강화(0.78→0.96). 인양 도중 경품 미끄러짐 방지.",
+		"desc": "상승 중 집게 유지 토크 강화(0.78→0.96). 인양 도중 캡슐 미끄러짐 방지.",
 		"cost": 16, "max_lv": 2, "color": Color("#ff9f43"),
 	},
 	"rubber_tip": {
 		"id": "rubber_tip", "name": "고마찰 실리콘 골무",
-		"desc": "발톱 끝 고마찰 실리콘 장착. 매끄러운 캡슐·구형 오브 파지력 대폭 향상.",
+		"desc": "발톱 끝 고마찰 실리콘 장착. 매끄러운 오뚝이·자성 캡슐 파지력 대폭 향상.",
 		"cost": 15, "max_lv": 2, "color": Color("#ee5253"),
 	},
 	"l_hook": {
 		"id": "l_hook", "name": "L자 갈고리 팁",
-		"desc": "발톱 끝을 L자 갈고리로 교체. 봉제인형 태그 고리·피규어 박스 모서리 걸기 특화.",
+		"desc": "발톱 끝을 L자 갈고리로 교체. 황동 고리 캡슐·금속 프레임 모서리 걸기 특화.",
 		"cost": 17, "max_lv": 2, "color": Color("#f97316"),
 	},
 	"stopper": {
