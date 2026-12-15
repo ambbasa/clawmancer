@@ -2,7 +2,7 @@ class_name HUD
 extends Control
 
 ## Clean responsive Control-based HUD (desktop + phone touch):
-## - Top bar: Gold, Booth HP, Wave, Grabs Left, Live FPS + RenderProfile dev badge
+## - Top bar: Gold, Booth HP, Wave, Grabs Left, Per-Turn Timer (CLAW), Live FPS + RenderProfile badge
 ## - Synergy & Pusher Elemental Orb Buff readout
 ## - Bottom bar: Phase switcher (1:뽑기 / 2:푸셔 / 3:배치 / 4:전투), Claw D-pad + Action button, Mod Shop
 
@@ -16,6 +16,8 @@ var _lbl_gold: Label
 var _lbl_hp: Label
 var _lbl_wave: Label
 var _lbl_grabs: Label
+var _lbl_timer: Label
+var _timer_pill: PanelContainer
 var _lbl_perf: Label
 var _lbl_synergy: Label
 var _lbl_toast: Label
@@ -95,6 +97,8 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.roster_changed.connect(_refresh_labels)
 	EventBus.claw_drop_started.connect(func(): _refresh_labels(); if _btn_action != null and _current_phase == "CLAW": _btn_action.text = "STOP!\n(클램프)")
 	EventBus.claw_turn_finished.connect(func(_c): _refresh_labels())
+	EventBus.claw_turn_timer_updated.connect(_on_turn_timer_updated)
+	EventBus.claw_view_mode_changed.connect(_on_view_mode_changed)
 	EventBus.pusher_orb_scored.connect(func(_o): _refresh_labels())
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.toast_requested.connect(_show_toast)
@@ -120,7 +124,9 @@ func _build_top_bar() -> void:
 	_lbl_gold = _make_pill(hbox, "30G", Color("#9a5b08"))
 	_lbl_hp = _make_pill(hbox, "부스 HP 3/3", Color("#b82924"))
 	_lbl_wave = _make_pill(hbox, "WAVE 1/5", Color("#3b2412"))
-	_lbl_grabs = _make_pill(hbox, "뽑기 2회", Color("#1d688a"))
+	_lbl_grabs = _make_pill(hbox, "뽑기 3회", Color("#1d688a"))
+	_lbl_timer = _make_pill(hbox, "제한 18.0초", Color("#8a4b08"))
+	_timer_pill = _lbl_timer.get_parent() as PanelContainer
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -214,12 +220,7 @@ func _build_bottom_bar() -> void:
 	_btn_side.text = "시점: 정면"
 	_btn_side.custom_minimum_size = Vector2(104, 48)
 	_btn_side.pressed.connect(func():
-		_cam_mode = (_cam_mode + 1) % 3
-		var labels := ["시점: 정면", "시점: 측면", "시점: 360°"]
-		_btn_side.text = labels[_cam_mode]
-		side_view_toggled.emit(_cam_mode == 1)
-		if _cam_mode == 2:
-			EventBus.toast_requested.emit("360° 외관 모드: 화면 드래그(터치/마우스) 또는 Q/E로 회전!")
+		side_view_toggled.emit(_cam_mode == 0)
 	)
 	row.add_child(_btn_side)
 
@@ -249,6 +250,22 @@ func _build_bottom_bar() -> void:
 	_btn_action.add_theme_font_size_override("font_size", 18)
 	_btn_action.pressed.connect(_on_action_pressed)
 	row.add_child(_btn_action)
+
+
+func _on_view_mode_changed(mode: int) -> void:
+	_cam_mode = mode
+	var labels := ["시점: 정면", "시점: 측면", "시점: 360°"]
+	if _btn_side != null:
+		_btn_side.text = labels[posmod(mode, 3)]
+	if mode == 2:
+		EventBus.toast_requested.emit("360° 외관 모드: 화면 드래그(터치/마우스) 또는 Q/E로 회전!", Color("#fde047"))
+
+
+func _on_turn_timer_updated(time_left: float, _max_time: float) -> void:
+	if _lbl_timer == null:
+		return
+	_lbl_timer.text = "제한 %.1f초" % maxf(0.0, time_left)
+	_lbl_timer.add_theme_color_override("font_color", Color("#dc2626") if time_left <= 5.0 else Color("#8a4b08"))
 
 
 func _add_dir_btn(txt: String, key: String) -> void:
@@ -299,6 +316,8 @@ func _make_pill(parent: Control, txt: String, col: Color) -> Label:
 func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	_current_phase = new_phase
 	_dpad_box.visible = (new_phase == "CLAW")
+	if _timer_pill != null:
+		_timer_pill.visible = (new_phase == "CLAW")
 	_btn_side.visible = true
 	_btn_speed.visible = (new_phase == "BATTLE")
 	match new_phase:
@@ -338,7 +357,7 @@ func _refresh_labels() -> void:
 	_lbl_wave.text = "WAVE %d/%d" % [RunState.wave, RunState.max_waves]
 	_lbl_grabs.text = "뽑기 %d회" % RunState.grabs_left
 	if _current_phase == "CLAW" and _btn_action != null:
-		_btn_action.text = "배치/전투 ▶" if RunState.grabs_left <= 0 else "DROP!" 
+		_btn_action.text = "배치/전투 ▶" if RunState.grabs_left <= 0 else "DROP!"
 
 	var syn := RunState.compute_active_synergies()
 	var orbs := RunState.pending_orbs
@@ -385,7 +404,7 @@ func _update_responsive_controls() -> void:
 		return
 	_last_portrait = is_p
 	var pill_fs := 22 if is_p else 14
-	for lbl in [_lbl_gold, _lbl_hp, _lbl_wave, _lbl_grabs, _lbl_perf]:
+	for lbl in [_lbl_gold, _lbl_hp, _lbl_wave, _lbl_grabs, _lbl_timer, _lbl_perf]:
 		if lbl != null:
 			lbl.add_theme_font_size_override("font_size", pill_fs)
 	if _btn_mod_shop != null:

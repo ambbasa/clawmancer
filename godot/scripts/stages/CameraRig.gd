@@ -2,20 +2,29 @@ class_name CameraRig
 extends Node3D
 
 ## Smooth pivot camera controller for TRUE Layout 09 90-deg L-Corner Workshop.
+## Phase 5-2: 0.18s one-touch snap (Q/E, Tab, Right-Click) + ±10° mouse micro-parallax.
 
 var camera: Camera3D
 var _tween: Tween
-var _base_pos: Vector3 = Vector3(-1.85, 1.32, 4.65)
-var _base_look: Vector3 = Vector3(-1.85, 0.92, -3.18)
+var _base_pos: Vector3 = Vector3(-1.95, 1.15, 0.42)
+var _base_look: Vector3 = Vector3(-1.95, 0.62, -3.55)
 var _trauma: float = 0.0
 var _shake_t: float = 0.0
-var _claw_view_mode: int = 0   # 0=Front, 1=Side Aim, 2=360 Orbit
+var _claw_view_mode: int = 0   # 0=Front, 1=Side Aim (90 deg), 2=360 Orbit
 var _orbit_yaw: float = 0.62
 var _orbit_dist: float = 8.4
 var _orbit_dragging: bool = false
 var _current_phase: String = "CLAW"
+var _parallax_target := Vector2.ZERO
+var _parallax_cur := Vector2.ZERO
+var _mouse_moved: bool = false
 
 const CLAW_CENTER := Vector3(-1.95, 0.85, -3.55)
+const SNAP_DURATION := 0.18
+const PHASE_DURATION := 0.35
+const MAX_PARALLAX_YAW_DEG := 8.5
+const MAX_PARALLAX_PITCH_DEG := 4.5
+
 const STAGE_ORBIT := {
 	"CLAW": {"center": Vector3(-1.95, 0.85, -3.55), "dist": 8.4, "height": 1.25},
 	"PUSHER": {"center": Vector3(3.75, 0.45, 1.35), "dist": 6.8, "height": 1.65},
@@ -24,7 +33,7 @@ const STAGE_ORBIT := {
 }
 const PRESETS := {
 	"CLAW": {"pos": Vector3(-1.95, 1.15, 0.42), "look": Vector3(-1.95, 0.62, -3.55)},
-	"CLAW_SIDE": {"pos": Vector3(1.65, 1.35, -0.45), "look": Vector3(-1.95, 0.75, -3.55)},
+	"CLAW_SIDE": {"pos": Vector3(1.85, 1.15, -3.15), "look": Vector3(-1.95, 0.65, -3.55)},
 	"PUSHER": {"pos": Vector3(0.68, 1.10, 1.35), "look": Vector3(3.75, 0.22, 1.35)},
 	"PUSHER_SIDE": {"pos": Vector3(1.25, 1.95, 4.55), "look": Vector3(3.75, 0.35, 1.35)},
 	"PREP": {"pos": Vector3(-4.85, 3.45, 5.55), "look": Vector3(-1.35, -0.15, 2.05)},
@@ -65,14 +74,28 @@ func _apply_profile(profile: RenderProfile) -> void:
 		camera.attributes = null
 
 
-func cycle_claw_view() -> int:
-	_claw_view_mode = (_claw_view_mode + 1) % 3
+func get_claw_view_mode() -> int:
+	return _claw_view_mode
+
+
+func set_claw_view_mode(mode: int, fast_snap: bool = true) -> int:
+	_claw_view_mode = posmod(mode, 3)
 	if _claw_view_mode == 2:
 		var cfg: Dictionary = STAGE_ORBIT.get(_current_phase, STAGE_ORBIT["CLAW"])
 		_orbit_yaw = 0.62
 		_orbit_dist = float(cfg["dist"])
-	_transition_to_current()
+	_transition_to_current(SNAP_DURATION if fast_snap else PHASE_DURATION)
+	EventBus.claw_view_mode_changed.emit(_claw_view_mode)
 	return _claw_view_mode
+
+
+func toggle_front_side_snap() -> int:
+	var next_mode := 1 if _claw_view_mode == 0 else 0
+	return set_claw_view_mode(next_mode, true)
+
+
+func cycle_claw_view() -> int:
+	return set_claw_view_mode((_claw_view_mode + 1) % 3, true)
 
 
 func snap_to_phase(phase_name: String) -> void:
@@ -80,19 +103,20 @@ func snap_to_phase(phase_name: String) -> void:
 	var target := _resolve_target()
 	_base_pos = target["pos"]
 	_base_look = target["look"]
+	_parallax_cur = Vector2.ZERO
+	_parallax_target = Vector2.ZERO
 	camera.position = _base_pos
 	camera.look_at(_base_look, Vector3.UP)
 
 
 func _on_phase_changed(new_phase: String, _prev_phase: String) -> void:
 	_current_phase = new_phase
-	_transition_to_current()
+	_parallax_target = Vector2.ZERO
+	_transition_to_current(PHASE_DURATION)
 
 
 func _on_side_view_toggled(is_side: bool) -> void:
-	_claw_view_mode = 1 if is_side else 0
-	if _current_phase == "CLAW":
-		_transition_to_current()
+	set_claw_view_mode(1 if is_side else 0, true)
 
 
 func _resolve_target() -> Dictionary:
@@ -110,32 +134,59 @@ func _resolve_target() -> Dictionary:
 	return PRESETS.get(_current_phase, PRESETS["CLAW"])
 
 
-func _transition_to_current() -> void:
+func _transition_to_current(duration: float = PHASE_DURATION) -> void:
 	var p := _resolve_target()
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_tween.set_ignore_time_scale(true)
-	_tween.tween_property(self, "_base_pos", p["pos"], 0.35)
-	_tween.tween_property(self, "_base_look", p["look"], 0.35)
+	_tween.tween_property(self, "_base_pos", p["pos"], duration)
+	_tween.tween_property(self, "_base_look", p["look"], duration)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _claw_view_mode != 2:
-		_orbit_dragging = false
+	# Track subtle mouse parallax only after actual pointer motion (keeps headless captures centered)
+	if event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if _claw_view_mode == 2 and _orbit_dragging:
+			_orbit_yaw -= mm.relative.x * 0.0085
+			return
+		var vp := get_viewport()
+		if vp != null:
+			var sz := vp.get_visible_rect().size
+			if sz.x > 1.0 and sz.y > 1.0:
+				_mouse_moved = true
+				var nx := clampf((mm.position.x / sz.x) * 2.0 - 1.0, -1.0, 1.0)
+				var ny := clampf((mm.position.y / sz.y) * 2.0 - 1.0, -1.0, 1.0)
+				_parallax_target = Vector2(nx, ny)
 		return
+
+	# One-touch 0.18s snap (Q / E / Tab / Right-Click) during CLAW Front/Side views
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k := (event as InputEventKey).keycode
+		if _current_phase == "CLAW":
+			if k == KEY_TAB:
+				toggle_front_side_snap()
+				get_viewport().set_input_as_handled()
+				return
+			if _claw_view_mode != 2 and (k == KEY_Q or k == KEY_E):
+				toggle_front_side_snap()
+				get_viewport().set_input_as_handled()
+				return
+
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
-			_orbit_dragging = mb.pressed
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			_orbit_dist = clampf(_orbit_dist - 0.7, 5.2, 14.0)
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			_orbit_dist = clampf(_orbit_dist + 0.7, 5.2, 14.0)
-	elif event is InputEventMouseMotion and _orbit_dragging:
-		var mm := event as InputEventMouseMotion
-		_orbit_yaw -= mm.relative.x * 0.0085
-	elif event is InputEventScreenDrag:
+		if _claw_view_mode == 2:
+			if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
+				_orbit_dragging = mb.pressed
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+				_orbit_dist = clampf(_orbit_dist - 0.7, 5.2, 14.0)
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+				_orbit_dist = clampf(_orbit_dist + 0.7, 5.2, 14.0)
+		elif _current_phase == "CLAW" and mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			toggle_front_side_snap()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag and _claw_view_mode == 2:
 		var sd := event as InputEventScreenDrag
 		_orbit_yaw -= sd.relative.x * 0.0095
 
@@ -170,12 +221,27 @@ func _process(delta: float) -> void:
 			_base_pos = _base_pos.lerp(desired, clampf(10.0 * real_dt, 0.0, 1.0))
 			_base_look = ctr
 
+	# Apply ±10° micro-parallax around _base_look during CLAW Front/Side views
+	var cam_pos := _base_pos
+	if _current_phase == "CLAW" and _claw_view_mode != 2 and _mouse_moved:
+		_parallax_cur = _parallax_cur.lerp(_parallax_target, clampf(8.5 * real_dt, 0.0, 1.0))
+		var rel := _base_pos - _base_look
+		var yaw_rad := -_parallax_cur.x * deg_to_rad(MAX_PARALLAX_YAW_DEG)
+		var pitch_rad := -_parallax_cur.y * deg_to_rad(MAX_PARALLAX_PITCH_DEG)
+		rel = rel.rotated(Vector3.UP, yaw_rad)
+		var right_axis := rel.cross(Vector3.UP).normalized()
+		if right_axis.length_squared() > 0.001:
+			rel = rel.rotated(right_axis, pitch_rad)
+		cam_pos = _base_look + rel
+	else:
+		_parallax_cur = _parallax_cur.lerp(Vector2.ZERO, clampf(8.0 * real_dt, 0.0, 1.0))
+
 	var offset := Vector3.ZERO
 	if _trauma > 0.0:
 		_trauma = maxf(0.0, _trauma - 1.8 * real_dt)
 		var shake := _trauma * _trauma * 0.16
 		_shake_t += real_dt * 32.0
 		offset = Vector3(shake * sin(_shake_t * 1.7), shake * sin(_shake_t * 2.3), 0.0)
-	camera.position = _base_pos + offset
+	camera.position = cam_pos + offset
 	if camera.position.distance_squared_to(_base_look) > 0.001:
 		camera.look_at(_base_look, Vector3.UP)

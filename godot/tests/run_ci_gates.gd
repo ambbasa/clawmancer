@@ -15,6 +15,7 @@ func _initialize() -> void:
 		"test_profiles_and_budgets",
 		"test_phase_freezing_and_rendering",
 		"test_claw_mods_and_drop",
+		"test_claw_hybrid_timer_and_camera",
 		"test_roster_merge_and_synergies",
 		"test_save_atomic_and_recovery",
 	]:
@@ -116,7 +117,6 @@ func test_phase_freezing_and_rendering() -> bool:
 
 	# 1. Verify camera & warm AgX environment
 	check(main.camera_rig.camera.current, "single_current_camera")
-	# Verify HUD bottom bar (DROP button) is strictly inside viewport rect!
 	var vp_rect := Rect2(Vector2.ZERO, main.get_viewport().get_visible_rect().size)
 	var action_rect: Rect2 = main.hud._btn_action.get_global_rect()
 	check(vp_rect.encloses(action_rect), "hud_bottom_bar_onscreen", "action=%s inside %s" % [str(action_rect), str(vp_rect)])
@@ -162,19 +162,62 @@ func test_phase_freezing_and_rendering() -> bool:
 
 
 func test_claw_mods_and_drop() -> bool:
-	root.get_node("/root/RunState").start_new_run(4242)
-	root.get_node("/root/RunState").add_gold(200)
-	check(root.get_node("/root/RunState").buy_mod("power_grip"), "buy_power_grip")
-	check(root.get_node("/root/RunState").buy_mod("magnet_coil"), "buy_magnet_coil")
-	check(root.get_node("/root/RunState").buy_mod("precision_laser"), "buy_precision_laser")
-	check(root.get_node("/root/RunState").buy_mod("chaos_shockwave"), "buy_chaos_shockwave")
-	check(root.get_node("/root/RunState").get_grabs_per_round() == 3, "precision_adds_extra_grab")
+	var rs := root.get_node("/root/RunState")
+	rs.start_new_run(4242)
+	var base_grabs: int = rs.get_grabs_per_round()
+	rs.add_gold(200)
+	check(rs.buy_mod("power_grip"), "buy_power_grip")
+	check(rs.buy_mod("magnet_coil"), "buy_magnet_coil")
+	check(rs.buy_mod("precision_laser"), "buy_precision_laser")
+	check(rs.buy_mod("chaos_shockwave"), "buy_chaos_shockwave")
+	check(rs.get_grabs_per_round() == base_grabs + 1, "precision_adds_extra_grab", "%d == %d" % [rs.get_grabs_per_round(), base_grabs + 1])
+	return true
+
+
+func test_claw_hybrid_timer_and_camera() -> bool:
+	var rs := root.get_node("/root/RunState")
+	rs.start_new_run(5150)
+	check(rs.get_grabs_per_round() == 3 and is_equal_approx(rs.get_turn_time_limit(), 18.0), "normal_wave_hybrid_limits")
+	rs.wave = rs.max_waves
+	check(rs.get_grabs_per_round() == 2 and is_equal_approx(rs.get_turn_time_limit(), 12.0), "boss_wave_hybrid_limits")
+	rs.start_new_run(5150)
+
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	# Verify submodules + stock laser/reticle hidden
+	check(main.claw_stage.visuals != null and main.claw_stage.physics_rig != null and main.claw_stage.spawner != null, "claw_submodules_wired")
+	check(not main.claw_stage.visuals.is_laser_visible() and not main.claw_stage.visuals.is_reticle_visible(), "stock_laser_and_reticle_hidden")
+
+	# Verify precision_laser mod reveals laser & reticle
+	rs.add_gold(100)
+	rs.buy_mod("precision_laser")
+	await process_frame
+	check(main.claw_stage.visuals.is_laser_visible() and main.claw_stage.visuals.is_reticle_visible(), "mod_laser_and_reticle_visible")
+
+	# Verify one-touch camera snap Front <-> Side syncs HUD
+	var m1: int = main.camera_rig.toggle_front_side_snap()
+	check(m1 == 1 and main.hud._btn_side.text == "시점: 측면", "camera_snap_front_to_side", "mode=%d text=%s" % [m1, main.hud._btn_side.text])
+	var m0: int = main.camera_rig.toggle_front_side_snap()
+	check(m0 == 0 and main.hud._btn_side.text == "시점: 정면", "camera_snap_side_to_front", "mode=%d text=%s" % [m0, main.hud._btn_side.text])
+
+	# Verify turn timer timeout triggers auto-drop in place
+	var grabs_before: int = rs.grabs_left
+	main.claw_stage.turn_time_left = 0.02
+	main.claw_stage._step_turn_timer(0.05)
+	check(main.claw_stage.state == 1 and rs.grabs_left == grabs_before - 1, "turn_timer_timeout_auto_drops")
+
+	main.queue_free()
+	await process_frame
+	await process_frame
 	return true
 
 
 func test_roster_merge_and_synergies() -> bool:
 	root.get_node("/root/RunState").start_new_run(777)
-	# Starter is 1x hero_warrior; adding 2 more should auto-merge into 2-star!
 	root.get_node("/root/RunState").add_unit("hero_warrior")
 	var merged: bool = root.get_node("/root/RunState").add_unit("hero_warrior")
 	check(merged, "auto_merge_3_to_2star")
@@ -191,7 +234,6 @@ func test_save_atomic_and_recovery() -> bool:
 	root.get_node("/root/SaveManager").meta["best_wave"] = 1
 	var loaded: Dictionary = root.get_node("/root/SaveManager").load_meta(test_path)
 	check(int(loaded["best_wave"]) == 4, "atomic_save_roundtrip")
-	# Corrupt file test
 	var f := FileAccess.open(test_path, FileAccess.WRITE)
 	f.store_string("{corrupted_json!!")
 	f.close()

@@ -1,0 +1,367 @@
+class_name ClawPhysicsRig
+extends RefCounted
+
+## Manages Jolt 3D dynamic claw assembly (claw_hub pendulum, HingeJoint3D prongs, cradle grip, magnet & shockwave).
+
+var _stage: StageBase
+var claw_hub: RigidBody3D
+var prongs: Array[RigidBody3D] = []
+var hinges: Array[HingeJoint3D] = []
+var tip_meshes: Array[MeshInstance3D] = []
+var _mod_magnet_ring: MeshInstance3D
+var _mod_torque_collar: MeshInstance3D
+var _stock_tip_mat: StandardMaterial3D
+var _rubber_tip_mat: StandardMaterial3D
+var _prong_phys_mat: PhysicsMaterial
+
+
+func _init(stage: StageBase) -> void:
+	_stage = stage
+
+
+func build_assembly(prong_count: int) -> void:
+	for h in hinges:
+		if is_instance_valid(h):
+			h.queue_free()
+	hinges.clear()
+	for pr in prongs:
+		if is_instance_valid(pr):
+			_stage.unregister_body(pr)
+			pr.queue_free()
+	prongs.clear()
+	tip_meshes.clear()
+	if is_instance_valid(claw_hub):
+		_stage.unregister_body(claw_hub)
+		claw_hub.queue_free()
+
+	claw_hub = RigidBody3D.new()
+	claw_hub.name = "ClawHub"
+	claw_hub.mass = 1.8
+	claw_hub.continuous_cd = true
+	claw_hub.can_sleep = false
+	claw_hub.linear_damp = 0.35
+	claw_hub.angular_damp = 5.5
+	claw_hub.axis_lock_angular_y = true
+	claw_hub.contact_monitor = true
+	claw_hub.max_contacts_reported = 4
+	claw_hub.collision_layer = 4
+	claw_hub.collision_mask = 1 | 2
+	claw_hub.position = _stage.get("trolley_pos") - Vector3(0.0, float(_stage.get("cable_len")) + 0.12, 0.0)
+
+	var hub_col := CollisionShape3D.new()
+	var hub_sh := CylinderShape3D.new()
+	hub_sh.radius = 0.125; hub_sh.height = 0.16
+	hub_col.shape = hub_sh
+	claw_hub.add_child(hub_col)
+
+	var chrome_mat := _make_mat(Color("#eef4ff"), 0.18, 0.94)
+	_stock_tip_mat = _make_mat(Color("#1e2026"), 0.72, 0.05)
+	_rubber_tip_mat = _make_mat(Color("#ff4757"), 0.32, 0.04)
+
+	var brass_hub_mat := _make_mat(Color("#c89d4c"), 0.30, 0.84)
+	var spring_mat := _make_mat(Color("#252830"), 0.45, 0.60)
+
+	var hub_mi := MeshInstance3D.new()
+	var hub_m := CylinderMesh.new()
+	hub_m.top_radius = 0.12; hub_m.bottom_radius = 0.145; hub_m.height = 0.16; hub_m.radial_segments = 16
+	hub_mi.mesh = hub_m
+	hub_mi.material_override = brass_hub_mat
+	hub_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	claw_hub.add_child(hub_mi)
+
+	var cap_mi := MeshInstance3D.new()
+	var cap_m := CylinderMesh.new()
+	cap_m.top_radius = 0.095; cap_m.bottom_radius = 0.115; cap_m.height = 0.14; cap_m.radial_segments = 14
+	cap_mi.mesh = cap_m
+	cap_mi.position = Vector3(0.0, 0.08, 0.0)
+	cap_mi.material_override = brass_hub_mat
+	cap_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	claw_hub.add_child(cap_mi)
+
+	var spr_mi := MeshInstance3D.new()
+	var spr_m := CylinderMesh.new()
+	spr_m.top_radius = 0.042; spr_m.bottom_radius = 0.042; spr_m.height = 0.24; spr_m.radial_segments = 10
+	spr_mi.mesh = spr_m
+	spr_mi.position = Vector3(0.0, 0.25, 0.0)
+	spr_mi.material_override = spring_mat
+	spr_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	claw_hub.add_child(spr_mi)
+
+	_mod_magnet_ring = MeshInstance3D.new()
+	var mrm := TorusMesh.new()
+	mrm.inner_radius = 0.125; mrm.outer_radius = 0.165; mrm.rings = 16; mrm.ring_segments = 6
+	_mod_magnet_ring.mesh = mrm
+	_mod_magnet_ring.position = Vector3(0.0, -0.02, 0.0)
+	_mod_magnet_ring.material_override = _make_emissive_mat(Color("#7dd3fc"), Color("#38bdf8"), 2.2)
+	_mod_magnet_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mod_magnet_ring.visible = RunState.get_mod_level("magnet_coil") >= 1
+	claw_hub.add_child(_mod_magnet_ring)
+
+	_mod_torque_collar = MeshInstance3D.new()
+	var tcm := CylinderMesh.new()
+	tcm.top_radius = 0.145; tcm.bottom_radius = 0.145; tcm.height = 0.07; tcm.radial_segments = 14
+	_mod_torque_collar.mesh = tcm
+	_mod_torque_collar.position = Vector3(0.0, 0.15, 0.0)
+	_mod_torque_collar.material_override = _make_emissive_mat(Color("#e8be66"), Color("#d97706"), 0.55)
+	_mod_torque_collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mod_torque_collar.visible = RunState.get_mod_level("power_grip") >= 1
+	claw_hub.add_child(_mod_torque_collar)
+
+	_stage.add_child(claw_hub)
+	_stage.register_body(claw_hub)
+
+	_prong_phys_mat = PhysicsMaterial.new()
+	_prong_phys_mat.friction = 0.95
+	_prong_phys_mat.rough = true
+	_prong_phys_mat.bounce = 0.03
+
+	var upper_cm := CylinderMesh.new()
+	upper_cm.top_radius = 0.028; upper_cm.bottom_radius = 0.032; upper_cm.height = 0.36; upper_cm.radial_segments = 12
+	var tip_sm := SphereMesh.new()
+	tip_sm.radius = 0.042; tip_sm.height = 0.084; tip_sm.radial_segments = 10; tip_sm.rings = 6
+
+	var hub_pos := claw_hub.position
+	for i in range(prong_count):
+		var yaw := (float(i) / float(prong_count)) * TAU + 0.3
+		var radial := Vector3(cos(yaw), 0.0, sin(yaw))
+
+		var prong := RigidBody3D.new()
+		prong.name = "Prong_%d" % i
+		prong.mass = 0.26
+		prong.continuous_cd = true
+		prong.can_sleep = false
+		prong.linear_damp = 0.45
+		prong.angular_damp = 1.4
+		prong.contact_monitor = true
+		prong.max_contacts_reported = 4
+		prong.collision_layer = 4
+		prong.collision_mask = 1 | 2
+		prong.physics_material_override = _prong_phys_mat
+		prong.position = hub_pos + radial * 0.13 + Vector3(0.0, -0.06, 0.0)
+		prong.rotation = Vector3(0.0, -yaw, deg_to_rad(24.0))
+
+		var upper_col := CollisionShape3D.new()
+		var upper_sh := BoxShape3D.new()
+		upper_sh.size = Vector3(0.052, 0.36, 0.058)
+		upper_col.shape = upper_sh
+		upper_col.position = Vector3(0.125, -0.15, 0.0)
+		upper_col.rotation.z = deg_to_rad(38.0)
+		prong.add_child(upper_col)
+
+		var lower_col := CollisionShape3D.new()
+		var lower_sh := BoxShape3D.new()
+		lower_sh.size = Vector3(0.048, 0.30, 0.052)
+		lower_col.shape = lower_sh
+		lower_col.position = Vector3(0.165, -0.41, 0.0)
+		lower_col.rotation.z = deg_to_rad(-28.0)
+		prong.add_child(lower_col)
+
+		var arch_scn: PackedScene = load("res://assets/stage_modular/claw_prong_arch.glb")
+		if arch_scn != null:
+			var arch_inst := arch_scn.instantiate()
+			for ch in arch_inst.find_children("*", "GeometryInstance3D", true, false):
+				ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			prong.add_child(arch_inst)
+		else:
+			var upper_mi := MeshInstance3D.new()
+			upper_mi.mesh = upper_cm; upper_mi.material_override = chrome_mat; upper_mi.transform = upper_col.transform
+			prong.add_child(upper_mi)
+
+		var tip_col := CollisionShape3D.new()
+		var tip_sh := SphereShape3D.new()
+		tip_sh.radius = 0.042
+		tip_col.shape = tip_sh
+		tip_col.position = Vector3(0.10, -0.56, 0.0)
+		prong.add_child(tip_col)
+
+		var tip_mi := MeshInstance3D.new()
+		tip_mi.mesh = tip_sm; tip_mi.position = tip_col.position; tip_mi.material_override = _stock_tip_mat
+		tip_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		prong.add_child(tip_mi)
+		tip_meshes.append(tip_mi)
+
+		_stage.add_child(prong)
+		_stage.register_body(prong)
+		prongs.append(prong)
+
+		var hinge := HingeJoint3D.new()
+		hinge.position = prong.position
+		hinge.rotation = Vector3(0.0, -yaw, 0.0)
+		hinge.node_a = claw_hub.get_path()
+		hinge.node_b = prong.get_path()
+		hinge.exclude_nodes_from_collision = true
+		hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(6.0))
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(34.0))
+		hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
+		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.4)
+		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 1.4)
+		_stage.add_child(hinge)
+		hinges.append(hinge)
+
+
+func sync_mods() -> void:
+	var want_prongs := 4 if RunState.get_mod_level("chaos_shockwave") >= 1 else 3
+	if prongs.size() != want_prongs:
+		build_assembly(want_prongs)
+	var grip_lv := RunState.get_mod_level("power_grip")
+	var rubber_lv := RunState.get_mod_level("rubber_tip")
+	if _prong_phys_mat != null:
+		_prong_phys_mat.friction = 0.95 + float(grip_lv) * 0.25 + float(rubber_lv) * 0.30
+	for tm in tip_meshes:
+		if is_instance_valid(tm):
+			tm.material_override = _rubber_tip_mat if (grip_lv >= 1 or rubber_lv >= 1) else _stock_tip_mat
+	if is_instance_valid(_mod_magnet_ring):
+		_mod_magnet_ring.visible = RunState.get_mod_level("magnet_coil") >= 1
+	if is_instance_valid(_mod_torque_collar):
+		_mod_torque_collar.visible = grip_lv >= 1
+	var wide := RunState.get_mod_level("chaos_shockwave") >= 2
+	for h in hinges:
+		if is_instance_valid(h):
+			h.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(-2.0 if wide else 6.0))
+			h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(34.0))
+
+
+func set_hinge_motor(vel: float, impulse: float) -> void:
+	for h in hinges:
+		if is_instance_valid(h):
+			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, vel)
+			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, impulse)
+
+
+func apply_cable_pendulum(delta: float, trolley_pos: Vector3, trolley_vel: Vector3, cable_len: float) -> void:
+	if claw_hub == null:
+		return
+	var anchor := _stage.to_global(trolley_pos)
+	var eyebolt := claw_hub.to_global(Vector3(0.0, 0.14, 0.0))
+	var offset := eyebolt - anchor
+	var dist := offset.length()
+
+	if dist > cable_len and dist > 0.001:
+		var dir := offset / dist
+		var stretch := dist - cable_len
+		var rel_vel := claw_hub.linear_velocity - trolley_vel
+		var radial_vel := rel_vel.dot(dir)
+		if radial_vel > 0.0:
+			claw_hub.linear_velocity -= dir * radial_vel
+		claw_hub.linear_velocity -= dir * minf(stretch * 18.0, 3.5)
+		var arm := eyebolt - claw_hub.global_position
+		claw_hub.apply_torque(arm.cross(-dir * (claw_hub.mass * 9.8)))
+
+	var has_damper := RunState.get_mod_level("precision_laser") >= 1
+	var sway_damp := (12.0 if has_damper else 7.4) if cable_len < 0.45 else (8.0 if has_damper else 4.8)
+	var k_sway := clampf(sway_damp * delta, 0.0, 0.45)
+	claw_hub.linear_velocity.x -= (claw_hub.linear_velocity.x - trolley_vel.x) * k_sway
+	claw_hub.linear_velocity.z -= (claw_hub.linear_velocity.z - trolley_vel.z) * k_sway
+
+	var tilt_axis := claw_hub.global_transform.basis.y.cross(Vector3.UP)
+	if tilt_axis.length_squared() > 0.000001:
+		claw_hub.apply_torque(tilt_axis * (claw_hub.mass * 26.0))
+	claw_hub.angular_velocity.x *= maxf(0.0, 1.0 - 6.5 * delta)
+	claw_hub.angular_velocity.y = 0.0
+	claw_hub.angular_velocity.z *= maxf(0.0, 1.0 - 6.5 * delta)
+	claw_hub.rotation.y = 0.0
+	var max_tilt := deg_to_rad(22.0)
+	if absf(claw_hub.rotation.x) > max_tilt or absf(claw_hub.rotation.z) > max_tilt:
+		claw_hub.rotation.x = clampf(claw_hub.rotation.x, -max_tilt, max_tilt)
+		claw_hub.rotation.z = clampf(claw_hub.rotation.z, -max_tilt, max_tilt)
+		claw_hub.angular_velocity.x *= 0.2
+		claw_hub.angular_velocity.z *= 0.2
+
+	var spd := claw_hub.linear_velocity.length()
+	if spd > 8.5:
+		claw_hub.linear_velocity = claw_hub.linear_velocity * (8.5 / spd)
+	claw_hub.position.x = clampf(claw_hub.position.x, -2.45 * 0.5 + 0.18, 2.45 * 0.5 - 0.18)
+	claw_hub.position.z = clampf(claw_hub.position.z, -2.20 * 0.5 + 0.18, 2.20 * 0.5 - 0.18)
+	claw_hub.position.y = clampf(claw_hub.position.y, 0.28, 2.68 - 0.08)
+
+
+func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: bool, vr2_switched: bool, capsules: Array[Dictionary]) -> bool:
+	if claw_hub == null or not active_carry_state:
+		return false
+	var pocket_center := claw_hub.global_position + Vector3(0.0, -0.44, 0.0)
+	var hub_cols := claw_hub.get_colliding_bodies()
+	var grip_lv := RunState.get_mod_level("power_grip")
+	var any_carried := false
+
+	for entry in capsules:
+		var b: RigidBody3D = entry["rb"]
+		if not is_instance_valid(b):
+			continue
+		var rel_p := b.global_position - claw_hub.global_position
+		var xz_dist := Vector2(rel_p.x, rel_p.z).length()
+		if xz_dist > 0.24 or rel_p.y > -0.20 or rel_p.y < -0.68:
+			continue
+		var contacts := 0
+		for pr in prongs:
+			if is_instance_valid(pr) and pr.get_colliding_bodies().has(b):
+				contacts += 1
+		if hub_cols.has(b):
+			contacts += 1
+		if contacts < 2:
+			continue
+		any_carried = true
+		var rel_v := b.linear_velocity - claw_hub.linear_velocity
+		var base_damp := (2.6 if (vr2_switched and grip_lv == 0) else 3.8) + float(grip_lv) * 1.4
+		var damp_f := -rel_v * (base_damp * clampf(b.mass, 0.65, 1.55))
+		if contacts >= 3 and lifting_or_chute:
+			var to_p := pocket_center - b.global_position
+			damp_f += Vector3(to_p.x, 0.0, to_p.z) * (3.4 * b.mass)
+		b.sleeping = false
+		b.apply_central_force(damp_f)
+		b.angular_velocity *= maxf(0.0, 1.0 - (4.5 if contacts >= 3 else 2.0) * delta)
+	return any_carried
+
+
+func apply_magnet_pull(delta: float, capsules: Array[Dictionary]) -> void:
+	var mag_lv := RunState.get_mod_level("magnet_coil")
+	if mag_lv <= 0 or claw_hub == null:
+		return
+	var pocket := claw_hub.global_position + Vector3(0.0, -0.40, 0.0)
+	var radius := 0.56 + float(mag_lv) * 0.16
+	var force_mag := 16.0 + float(mag_lv) * 8.0
+	for entry in capsules:
+		if not bool(entry["magnetic"]) and mag_lv < 3:
+			continue
+		var rb: RigidBody3D = entry["rb"]
+		if not is_instance_valid(rb):
+			continue
+		var d := pocket - rb.global_position
+		var dist := d.length()
+		if dist > 0.06 and dist < radius:
+			rb.sleeping = false
+			rb.apply_central_force(d.normalized() * force_mag * delta * 60.0)
+
+
+func apply_chaos_shockwave(capsules: Array[Dictionary]) -> void:
+	var chaos_lv := RunState.get_mod_level("chaos_shockwave")
+	if chaos_lv <= 0 or claw_hub == null:
+		return
+	var origin := claw_hub.global_position + Vector3(0.0, -0.42, 0.0)
+	var chute_dir := _stage.to_global(Vector3(-0.84, 0.45, 0.72)) - origin
+	for entry in capsules:
+		var rb: RigidBody3D = entry["rb"]
+		if not is_instance_valid(rb):
+			continue
+		if rb.global_position.distance_to(origin) < 0.88:
+			rb.sleeping = false
+			rb.apply_central_impulse(chute_dir.normalized() * (1.2 + float(chaos_lv) * 0.65))
+	EventBus.camera_shake_requested.emit(0.28)
+
+
+func _make_mat(col: Color, rough: float, metal: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	m.metallic = metal
+	return m
+
+
+func _make_emissive_mat(albedo: Color, emit: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = albedo
+	m.emission_enabled = true
+	m.emission = emit
+	m.emission_energy_multiplier = energy
+	m.roughness = 0.2
+	return m

@@ -10,7 +10,7 @@ var max_waves: int = 5
 var gold: int = 30
 var booth_hp: int = 3
 var max_booth_hp: int = 3
-var grabs_left: int = 2
+var grabs_left: int = 3
 var max_deploy_slots: int = 4
 
 # Claw mod levels: {"power_grip": 0..3, "magnet_coil": 0..3, "precision_laser": 0..3, "chaos_shockwave": 0..3}
@@ -57,8 +57,17 @@ func start_new_run(custom_seed: int = 0) -> void:
 	EventBus.roster_changed.emit()
 
 
+func is_boss_wave() -> bool:
+	return wave >= max_waves
+
+
 func get_grabs_per_round() -> int:
-	return 2 + int(claw_mods.get("precision_laser", 0))
+	var base_grabs := 2 if is_boss_wave() else 3
+	return base_grabs + int(claw_mods.get("precision_laser", 0))
+
+
+func get_turn_time_limit() -> float:
+	return 12.0 if is_boss_wave() else 18.0
 
 
 func get_mod_level(mod_id: String) -> int:

@@ -11,7 +11,9 @@ signal claw_drop_started()
 signal claw_grab_feedback(strength: float, world_pos: Vector3)
 signal prize_captured(capsule_spec: Dictionary)
 signal claw_turn_finished(captured: bool)
+signal claw_turn_timer_updated(time_left: float, max_time: float)
 signal claw_side_view_toggled(is_side: bool)
+signal claw_view_mode_changed(mode: int)
 
 # Pusher arcade events
 signal pusher_drop_requested(coin_count: int, orb_types: Array)
