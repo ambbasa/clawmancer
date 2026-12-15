@@ -42,13 +42,24 @@ func apply_to_subviewport(svp: SubViewport, host_viewport: Viewport) -> void:
 	if svp == null or profile == null:
 		return
 	svp.msaa_3d = profile.msaa_3d
+	var target := profile.viewport_size
 	if profile.use_native_window_size and host_viewport != null:
 		var win := host_viewport as Window
-		var base_sz := host_viewport.get_visible_rect().size
-		if win != null and win.size.x > 0 and win.size.y > 0 and base_sz.x > 0.0 and base_sz.y > 0.0:
-			var sf := minf(float(win.size.x) / base_sz.x, float(win.size.y) / base_sz.y)
-			svp.size = Vector2i(maxi(320, int(roundf(base_sz.x * sf))), maxi(180, int(roundf(base_sz.y * sf))))
+		if win != null and win.size.x > 0 and win.size.y > 0:
+			var max_dim := maxf(float(win.size.x), float(win.size.y))
+			var cap := minf(1.0, 2560.0 / max_dim)
+			svp.size = Vector2i(maxi(320, int(roundf(float(win.size.x) * cap))), maxi(180, int(roundf(float(win.size.y) * cap))))
 		else:
-			svp.size = profile.viewport_size
+			svp.size = target
 	else:
-		svp.size = profile.viewport_size
+		var ws := DisplayServer.window_get_size()
+		var host_sz := Vector2(ws.x, ws.y) if (ws.x > 0 and ws.y > 0) else (host_viewport.get_visible_rect().size if host_viewport != null else Vector2(target.x, target.y))
+		var short_side := mini(target.x, target.y)
+		if host_sz.y > host_sz.x and host_sz.x > 0.0:
+			var aspect_h := clampf(host_sz.y / host_sz.x, 1.0, 2.25)
+			svp.size = Vector2i(short_side, int(roundf(float(short_side) * aspect_h)))
+		elif host_sz.x > host_sz.y and host_sz.y > 0.0:
+			var aspect_w := clampf(host_sz.x / host_sz.y, 1.0, 2.25)
+			svp.size = Vector2i(int(roundf(float(short_side) * aspect_w)), short_side)
+		else:
+			svp.size = target

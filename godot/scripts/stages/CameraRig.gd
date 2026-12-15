@@ -27,7 +27,7 @@ const STAGE_ORBIT := {
 const PRESETS := {
 	"CLAW": {"pos": Vector3(-4.2, 1.32, 11.15), "look": Vector3(-4.2, 0.92, 0.0)},
 	"CLAW_SIDE": {"pos": Vector3(0.45, 1.65, 4.65), "look": Vector3(-4.2, 1.05, 0.0)},
-	"PUSHER": {"pos": Vector3(6.2, 2.25, 6.75), "look": Vector3(6.2, 0.25, 0.2)},
+	"PUSHER": {"pos": Vector3(6.2, 2.25, 7.15), "look": Vector3(6.2, 0.14, 0.2)},
 	"PUSHER_SIDE": {"pos": Vector3(10.6, 2.1, 4.2), "look": Vector3(6.2, 0.25, 0.3)},
 	"PREP": {"pos": Vector3(14.2, 5.6, 5.9), "look": Vector3(14.2, 0.2, 0.2)},
 	"PREP_SIDE": {"pos": Vector3(18.8, 4.6, 4.4), "look": Vector3(14.2, 0.2, 0.2)},
@@ -150,7 +150,8 @@ func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 	var root_vp := get_tree().root if get_tree() != null else null
 	if root_vp != null and camera != null:
-		var sz := root_vp.get_visible_rect().size
+		var ws := DisplayServer.window_get_size()
+		var sz := Vector2(ws.x, ws.y) if (ws.x > 0 and ws.y > 0) else root_vp.get_visible_rect().size
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
 		if sz.y > 0.0 and sz.x < sz.y:
 			var aspect := sz.x / sz.y

@@ -26,6 +26,9 @@ var _btn_action: Button
 var _btn_side: Button
 var _btn_speed: Button
 var _btn_mod_shop: Button
+var _btn_mute: Button
+var _side_panel: PanelContainer
+var _bottom_margin: MarginContainer
 var _dpad_box: GridContainer
 var _mod_modal: ModShopModal
 
@@ -118,18 +121,19 @@ func _build_top_bar() -> void:
 	_btn_mod_shop.pressed.connect(func(): _mod_modal.open_modal())
 	hbox.add_child(_btn_mod_shop)
 
-	var btn_mute := Button.new()
-	btn_mute.text = "음소거"
-	btn_mute.custom_minimum_size = Vector2(72, 36)
-	btn_mute.pressed.connect(func():
+	_btn_mute = Button.new()
+	_btn_mute.text = "음소거"
+	_btn_mute.custom_minimum_size = Vector2(72, 36)
+	_btn_mute.pressed.connect(func():
 		var m := AudioManager.toggle_mute()
-		btn_mute.text = "소리켬" if m else "음소거"
+		_btn_mute.text = "소리켬" if m else "음소거"
 	)
-	hbox.add_child(btn_mute)
+	hbox.add_child(_btn_mute)
 
 
 func _build_side_panel() -> void:
 	var panel := PanelContainer.new()
+	_side_panel = panel
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	panel.offset_left = -220
 	panel.offset_right = -12
@@ -154,6 +158,7 @@ func _build_side_panel() -> void:
 
 func _build_bottom_bar() -> void:
 	var margin := MarginContainer.new()
+	_bottom_margin = margin
 	margin.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	margin.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	margin.offset_top = -104
@@ -371,14 +376,45 @@ func _update_responsive_controls() -> void:
 	if is_p == _last_portrait:
 		return
 	_last_portrait = is_p
-	var dsz := Vector2(66, 66) if is_p else Vector2(44, 42)
+	var pill_fs := 22 if is_p else 14
+	for lbl in [_lbl_gold, _lbl_hp, _lbl_wave, _lbl_grabs, _lbl_perf]:
+		if lbl != null:
+			lbl.add_theme_font_size_override("font_size", pill_fs)
+	if _btn_mod_shop != null:
+		_btn_mod_shop.custom_minimum_size = Vector2(128, 52) if is_p else Vector2(96, 36)
+		_btn_mod_shop.add_theme_font_size_override("font_size", 20 if is_p else 14)
+	if _btn_mute != null:
+		_btn_mute.custom_minimum_size = Vector2(96, 52) if is_p else Vector2(72, 36)
+		_btn_mute.add_theme_font_size_override("font_size", 20 if is_p else 14)
+	if _side_panel != null and _lbl_synergy != null:
+		_side_panel.offset_left = -336 if is_p else -220
+		_side_panel.offset_top = 80 if is_p else 58
+		_side_panel.offset_bottom = 264 if is_p else 200
+		_lbl_synergy.add_theme_font_size_override("font_size", 19 if is_p else 13)
+	if _bottom_margin != null:
+		_bottom_margin.offset_top = -208 if is_p else -104
+	var dsz := Vector2(88, 88) if is_p else Vector2(44, 42)
 	for c in _dpad_box.get_children():
 		if c is Button:
 			var btn := c as Button
 			btn.custom_minimum_size = dsz
-			btn.add_theme_font_size_override("font_size", 22 if is_p else 14)
+			btn.add_theme_font_size_override("font_size", 28 if is_p else 14)
+	for b in _phase_btns.values():
+		var pb := b as Button
+		pb.custom_minimum_size = Vector2(96, 74) if is_p else Vector2(76, 48)
+		pb.add_theme_font_size_override("font_size", 20 if is_p else 14)
+	if _btn_side != null:
+		_btn_side.custom_minimum_size = Vector2(132, 74) if is_p else Vector2(104, 48)
+		_btn_side.add_theme_font_size_override("font_size", 20 if is_p else 14)
+	if _btn_speed != null:
+		_btn_speed.custom_minimum_size = Vector2(110, 74) if is_p else Vector2(82, 48)
+		_btn_speed.add_theme_font_size_override("font_size", 20 if is_p else 14)
 	if _btn_action != null:
-		_btn_action.custom_minimum_size = Vector2(156, 68) if is_p else Vector2(126, 56)
+		_btn_action.custom_minimum_size = Vector2(194, 92) if is_p else Vector2(126, 56)
+		_btn_action.add_theme_font_size_override("font_size", 26 if is_p else 18)
+	if _lbl_toast != null:
+		_lbl_toast.offset_top = 92 if is_p else 62
+		_lbl_toast.add_theme_font_size_override("font_size", 24 if is_p else 16)
 
 
 func _process(delta: float) -> void:
