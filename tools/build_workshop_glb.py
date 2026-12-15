@@ -229,26 +229,29 @@ def build_workshop():
 
     # 6. GUILD PROPS: D1 GUILD BANNER, 3 FRAMED PAINTINGS, PARCHMENT NOTICE
     #Note: PIL top-left (0..0.5, 0..0.5) corresponds to GLTF UV v in [0.5, 1.0] (since PIL y=0 is top = UV v=1)
-    # Banner on Wall B (X=+RH, near corner)
-    atlas_quads.append(uv_quad((RH - 0.04, 2.55, -3.55), (1.15, 1.45), "-x", uv_rect=(0.02, 0.51, 0.49, 0.99)))
-    # Notice parchment on Wall B
-    atlas_quads.append(uv_quad((RH - 0.04, 1.85, -1.65), (0.68, 0.72), "-x", uv_rect=(0.52, 0.51, 0.74, 0.74)))
+    # Banner on Wall B (X=+RH, near corner) — aspect 0.677
+    atlas_quads.append(uv_quad((RH - 0.04, 2.45, -3.45), (1.18, 1.74), "-x", uv_rect=(0.0947, 0.5156, 0.4053, 0.9746)))
+    # Notice parchment on Wall B — aspect 0.743
+    atlas_quads.append(uv_quad((RH - 0.04, 1.85, -1.55), (0.72, 0.97), "-x", uv_rect=(0.1006, 0.0479, 0.3994, 0.4502)))
     # 3 Framed paintings on Wall A (Z=-RH, between Claw and corner)
-    atlas_quads.append(uv_quad((1.85, 2.65, -RH + 0.04), (0.88, 0.82), "+z", uv_rect=(0.51, 0.76, 0.75, 0.98)))
-    atlas_quads.append(uv_quad((3.05, 2.75, -RH + 0.04), (0.72, 0.68), "+z", uv_rect=(0.76, 0.76, 0.98, 0.98)))
-    atlas_quads.append(uv_quad((2.45, 1.55, -RH + 0.04), (0.76, 0.72), "+z", uv_rect=(0.76, 0.51, 0.98, 0.74)))
+    atlas_quads.append(uv_quad((1.75, 2.65, -RH + 0.04), (0.80, 1.05), "+z", uv_rect=(0.5234, 0.5986, 0.7402, 0.8828)))
+    atlas_quads.append(uv_quad((2.85, 2.75, -RH + 0.04), (0.72, 0.94), "+z", uv_rect=(0.7598, 0.5986, 0.9766, 0.8828)))
+    atlas_quads.append(uv_quad((2.30, 1.48, -RH + 0.04), (0.98, 0.89), "+z", uv_rect=(0.5234, 0.0410, 0.9756, 0.4531)))
 
-    # 7. TWO ROUND VELVET STOOLS & CORNER SIDE TABLE
+    # 7. TWO PLUMP TUFTED VELVET STOOLS & CORNER SIDE TABLE
+    navy_parts = []
     for (stx, stz) in [(-4.15, -1.35), (0.55, -3.65)]:
-        # Cushion (navy velvet using BL quadrant of atlas: u=[0.02..0.48], v=[0.02..0.48])
-        cush = cyl_at(stx, Y_FLOOR + 0.92, stz, 0.46, 0.24, axis="y", sections=14)
-        apply_box_uv(cush, scale=0.40)
-        # Remap UVs into BL quadrant [0.05..0.45, 0.05..0.45]
-        cush.visual.uv = np.clip(cush.visual.uv * 0.2 + 0.22, 0.04, 0.46)
-        atlas_quads.append(cush)
-        gold_parts.append(cyl_at(stx, Y_FLOOR + 0.80, stz, 0.47, 0.05, axis="y", sections=14))
+        # Plump rounded velvet cushion
+        cush = trimesh.creation.icosphere(subdivisions=2, radius=0.48)
+        cush.apply_scale([1.0, 0.38, 1.0])
+        cush.apply_translation([stx, Y_FLOOR + 0.92, stz])
+        navy_parts.append(cush)
+        gold_parts.append(cyl_at(stx, Y_FLOOR + 0.78, stz, 0.47, 0.06, axis="y", sections=14))
+        walnut_parts.append(cyl_at(stx, Y_FLOOR + 0.72, stz, 0.44, 0.08, axis="y", sections=14))
+        # Footrest ring
+        walnut_parts.append(cyl_at(stx, Y_FLOOR + 0.28, stz, 0.34, 0.05, axis="y", sections=12))
         for lx, lz in [(-0.26, -0.26), (0.26, -0.26), (-0.26, 0.26), (0.26, 0.26)]:
-            walnut_parts.append(cyl_at(stx + lx, Y_FLOOR + 0.40, stz + lz, 0.055, 0.80, axis="y", sections=8))
+            walnut_parts.append(cyl_at(stx + lx, Y_FLOOR + 0.36, stz + lz, 0.055, 0.72, axis="y", sections=8))
 
     # Corner Wooden Side Table (at X=3.55, Z=-3.85)
     tx, tz = 3.55, -3.85
@@ -277,6 +280,10 @@ def build_workshop():
     brass_nrm = make_normal_from_albedo(brass_alb, strength=1.4)
 
     atlas_alb = load_tex("d1_guild_props_atlas.png", 1024)
+    navy_alb = load_tex("d1_royal_blue_enamel_tile.png", 512)
+    atlas_mat = pbr_tex_mat("D1GuildPropsMat", atlas_alb, 0.04, 0.65)
+    atlas_mat.alphaMode = "MASK"
+    atlas_mat.alphaCutoff = 0.45
 
     q_floor = uv_quad((0.0, Y_FLOOR + 0.002, 0.0), (W, W), "+y", uv_rect=(0.0, 0.0, 2.4, 2.4))
     q_floor.visual = trimesh.visual.TextureVisuals(
@@ -291,7 +298,8 @@ def build_workshop():
     scene.add_geometry(concat_with_mat(sconce_glow, pbr_color_mat("D1SconceGlow", lin(1.0, 0.88, 0.58), 0.0, 0.15, emissive=[1.0, 0.78, 0.36])), node_name="D1SconceGlow")
     scene.add_geometry(q_floor, node_name="D1RoyalCarpet")
     scene.add_geometry(concat_with_mat(wall_quads, pbr_tex_mat("D1WallPanelMat", wall_alb, 0.02, 0.74, normal_img=wall_nrm)), node_name="D1WallPanels")
-    scene.add_geometry(concat_with_mat(atlas_quads, pbr_tex_mat("D1GuildPropsMat", atlas_alb, 0.04, 0.65)), node_name="D1GuildProps")
+    scene.add_geometry(concat_with_mat(atlas_quads, atlas_mat), node_name="D1GuildProps")
+    scene.add_geometry(concat_with_mat(navy_parts, pbr_tex_mat("D1VelvetStools", navy_alb, 0.02, 0.85), box_uv_scale=0.5), node_name="D1VelvetStools")
 
     os.makedirs(OUT_DIR, exist_ok=True)
     scene.export(OUT_GLB)
