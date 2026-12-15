@@ -59,11 +59,13 @@ func _build_viewport_and_world() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#2e2018")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#fff0dc")
-	env.ambient_light_energy = 0.42
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.05
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#6a4a34"); sky_mat.sky_horizon_color = Color("#f6d5a4")
+	sky_mat.ground_bottom_color = Color("#2c1d13"); sky_mat.ground_horizon_color = Color("#7a5539")
+	env.sky = Sky.new(); env.sky.sky_material = sky_mat
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.58
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.08
 	world_env.environment = env
 	sub_vp.add_child(world_env)
 

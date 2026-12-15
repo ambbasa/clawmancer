@@ -258,6 +258,8 @@ func _build_toast() -> void:
 	_lbl_toast.offset_right = 240
 	_lbl_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_toast.add_theme_font_size_override("font_size", 16)
+	_lbl_toast.add_theme_color_override("font_outline_color", Color("#121620"))
+	_lbl_toast.add_theme_constant_override("outline_size", 5)
 	_lbl_toast.visible = false
 	_lbl_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_lbl_toast)
@@ -363,17 +365,20 @@ func _update_responsive_controls() -> void:
 	var vp := get_viewport()
 	if vp == null or _dpad_box == null:
 		return
-	var sz := vp.get_visible_rect().size
+	var ws := DisplayServer.window_get_size()
+	var sz := Vector2(ws.x, ws.y) if (ws.x > 0 and ws.y > 0) else vp.get_visible_rect().size
 	var is_p := sz.y > 0.0 and sz.x < sz.y
 	if is_p == _last_portrait:
 		return
 	_last_portrait = is_p
-	var dsz := Vector2(58, 58) if is_p else Vector2(44, 44)
+	var dsz := Vector2(66, 66) if is_p else Vector2(44, 42)
 	for c in _dpad_box.get_children():
 		if c is Button:
-			(c as Button).custom_minimum_size = dsz
+			var btn := c as Button
+			btn.custom_minimum_size = dsz
+			btn.add_theme_font_size_override("font_size", 22 if is_p else 14)
 	if _btn_action != null:
-		_btn_action.custom_minimum_size = Vector2(144, 62) if is_p else Vector2(126, 54)
+		_btn_action.custom_minimum_size = Vector2(156, 68) if is_p else Vector2(126, 56)
 
 
 func _process(delta: float) -> void:

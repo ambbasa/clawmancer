@@ -57,7 +57,9 @@ func _build_board() -> void:
 	tile_mesh.size = Vector3(TILE_SIZE - 0.04, 0.05, TILE_SIZE - 0.04)
 	var tile_mat := StandardMaterial3D.new()
 	tile_mat.vertex_color_use_as_albedo = true
-	tile_mat.roughness = 0.62
+	tile_mat.albedo_texture = _make_tile_texture()
+	tile_mat.roughness = 0.56
+	tile_mat.metallic = 0.06
 	tile_mesh.material = tile_mat
 
 	_tiles_mm = MultiMeshInstance3D.new()
@@ -80,6 +82,26 @@ func _build_board() -> void:
 	_tiles_mm.multimesh = mm
 	add_child(_tiles_mm)
 
+
+
+func _make_tile_texture() -> ImageTexture:
+	var sz := 64
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	for y in range(sz):
+		for x in range(sz):
+			var d := mini(mini(x, sz - 1 - x), mini(y, sz - 1 - y))
+			var v := 0.95
+			if d < 3:
+				v = 0.56
+			elif d < 5:
+				v = 0.78 if (x > y) else 1.0
+			elif d == 8:
+				v = 0.84
+			else:
+				var n := float(((x * 37 + y * 17) ^ (x * 13 - y * 29)) & 15) / 15.0
+				v = 0.91 + n * 0.07
+			img.set_pixel(x, y, Color(v, v * 0.985, v * 0.95, 1.0))
+	return ImageTexture.create_from_image(img)
 
 func grid_to_local(gp: Vector2i) -> Vector3:
 	var ox := (float(gp.x) - float(COLS - 1) * 0.5) * TILE_SIZE
@@ -149,12 +171,13 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 
 	# Simple HP bar quad above head (1 mesh per actor)
 	var hp_bar := MeshInstance3D.new()
-	var qm := BoxMesh.new()
-	qm.size = Vector3(0.58, 0.06, 0.04)
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.58, 0.08)
 	hp_bar.mesh = qm
 	var hm := StandardMaterial3D.new()
 	hm.albedo_color = Color("#46e078") if is_ally else Color("#e64c4c")
 	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	hp_bar.material_override = hm
 	hp_bar.position = Vector3(0.0, 1.05 * base_scale + 0.18, 0.0)
 	hp_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

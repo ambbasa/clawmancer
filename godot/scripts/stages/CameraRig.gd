@@ -20,15 +20,15 @@ var _current_phase: String = "CLAW"
 const CLAW_CENTER := Vector3(-4.2, 0.92, 0.0)
 const STAGE_ORBIT := {
 	"CLAW": {"center": Vector3(-4.2, 0.92, 0.0), "dist": 11.4, "height": 1.35},
-	"PUSHER": {"center": Vector3(6.2, 0.42, 0.4), "dist": 5.6, "height": 1.85},
+	"PUSHER": {"center": Vector3(6.2, 0.25, 0.4), "dist": 6.8, "height": 2.0},
 	"PREP": {"center": Vector3(14.2, 0.25, 0.2), "dist": 8.8, "height": 4.4},
 	"BATTLE": {"center": Vector3(14.2, 0.35, 0.2), "dist": 8.8, "height": 4.0},
 }
 const PRESETS := {
 	"CLAW": {"pos": Vector3(-4.2, 1.32, 11.15), "look": Vector3(-4.2, 0.92, 0.0)},
 	"CLAW_SIDE": {"pos": Vector3(0.45, 1.65, 4.65), "look": Vector3(-4.2, 1.05, 0.0)},
-	"PUSHER": {"pos": Vector3(6.2, 1.95, 5.45), "look": Vector3(6.2, 0.38, 0.4)},
-	"PUSHER_SIDE": {"pos": Vector3(9.65, 1.85, 3.25), "look": Vector3(6.2, 0.38, 0.4)},
+	"PUSHER": {"pos": Vector3(6.2, 2.25, 6.75), "look": Vector3(6.2, 0.25, 0.2)},
+	"PUSHER_SIDE": {"pos": Vector3(10.6, 2.1, 4.2), "look": Vector3(6.2, 0.25, 0.3)},
 	"PREP": {"pos": Vector3(14.2, 5.6, 5.9), "look": Vector3(14.2, 0.2, 0.2)},
 	"PREP_SIDE": {"pos": Vector3(18.8, 4.6, 4.4), "look": Vector3(14.2, 0.2, 0.2)},
 	"BATTLE": {"pos": Vector3(14.2, 4.8, 6.4), "look": Vector3(14.2, 0.35, 0.2)},

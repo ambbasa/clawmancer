@@ -104,14 +104,14 @@ func _build_multimeshes() -> void:
 
 	# 1 draw call for all coins
 	var coin_mesh := CylinderMesh.new()
-	coin_mesh.top_radius = 0.135
-	coin_mesh.bottom_radius = 0.135
-	coin_mesh.height = 0.042
-	coin_mesh.radial_segments = 14
+	coin_mesh.top_radius = 0.118
+	coin_mesh.bottom_radius = 0.118
+	coin_mesh.height = 0.028
+	coin_mesh.radial_segments = 16
 	var coin_mat := StandardMaterial3D.new()
-	coin_mat.albedo_color = Color("#f0be3c")
-	coin_mat.metallic = 0.72
-	coin_mat.roughness = 0.26
+	coin_mat.albedo_color = Color("#f6c94d")
+	coin_mat.metallic = 0.88
+	coin_mat.roughness = 0.22
 	coin_mesh.material = coin_mat
 
 	_coin_mm = MultiMeshInstance3D.new()
@@ -151,15 +151,25 @@ func _build_multimeshes() -> void:
 
 
 func _spawn_initial_bed() -> void:
-	var target_n := ProfileManager.profile.max_pusher_coins if ProfileManager.profile != null else 24
-	for i in range(target_n):
-		var col := i % 6
-		var row := i / 6
-		var x := -0.78 + float(col) * 0.31 + randf_range(-0.04, 0.04)
-		var z := -0.05 + float(row) * 0.26 + randf_range(-0.03, 0.03)
-		_spawn_coin(Vector3(x, 0.05, z))
+	var target_n := ProfileManager.profile.max_pusher_coins if ProfileManager.profile != null else 34
+	var lower_n := mini(target_n, 24)
+	for i in range(lower_n):
+		var layer := i / 12
+		var idx := i % 12
+		var col := idx % 6
+		var row := idx / 6
+		var x := -0.80 + float(col) * 0.31 + (0.09 if layer == 1 else 0.0) + randf_range(-0.03, 0.03)
+		var z := 0.02 + float(row) * 0.32 + (0.14 if layer == 1 else 0.0) + randf_range(-0.03, 0.03)
+		_spawn_coin(Vector3(clampf(x, -0.92, 0.92), 0.025 + float(layer) * 0.034, clampf(z, -0.10, 0.80)))
+	var upper_n := maxi(0, target_n - lower_n)
+	for j in range(upper_n):
+		var ucol := j % 6
+		var urow := j / 6
+		var ux := -0.78 + float(ucol) * 0.31 + randf_range(-0.03, 0.03)
+		var uz := -0.68 + float(urow) * 0.22 + randf_range(-0.02, 0.02)
+		_spawn_coin(Vector3(clampf(ux, -0.90, 0.90), 0.43, clampf(uz, -0.78, -0.34)))
 	for orb_t in ["fire", "frost", "volt", "heal"]:
-		_spawn_orb(orb_t, Vector3(randf_range(-0.75, 0.75), 0.16, randf_range(0.15, 0.65)))
+		_spawn_orb(orb_t, Vector3(randf_range(-0.75, 0.75), 0.18, randf_range(0.15, 0.65)))
 
 
 func _spawn_coin(pos: Vector3) -> void:
@@ -177,8 +187,8 @@ func _spawn_coin(pos: Vector3) -> void:
 	rb.physics_material_override = pm
 	var cs := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
-	cyl.radius = 0.135
-	cyl.height = 0.042
+	cyl.radius = 0.118
+	cyl.height = 0.028
 	cs.shape = cyl
 	rb.add_child(cs)
 	rb.position = pos
