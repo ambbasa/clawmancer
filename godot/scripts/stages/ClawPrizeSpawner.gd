@@ -12,6 +12,7 @@ var _stage: StageBase
 var _cap_container: Node3D
 var _capsules: Array[Dictionary] = []
 var _lod_cache: Dictionary = {}
+var _last_contact_sfx_ms: int = 0
 
 # Shared Capsule MultiMeshes
 var _cap_bottom_mm: MultiMeshInstance3D
@@ -166,6 +167,10 @@ func respawn_bin_capsules() -> void:
 		rb.linear_damp = 0.24
 		rb.angular_damp = 0.36
 		rb.continuous_cd = true
+		if prof != null and prof.enable_capsule_contact_sfx:
+			rb.contact_monitor = true
+			rb.max_contacts_reported = 2
+			rb.body_entered.connect(_on_capsule_contact.bind(rb, pkey))
 		rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 		rb.center_of_mass = Vector3(0.0, -cap_r * 0.20, 0.0) + (pdef["com_offset"] as Vector3)
 
@@ -274,7 +279,7 @@ func check_chute_captures() -> bool:
 
 			var merged := RunState.add_unit(unit_id)
 			SaveManager.meta["total_grabs"] = int(SaveManager.meta.get("total_grabs", 0)) + 1
-			AudioManager.play_sfx("jackpot", 1.08 if merged else 1.0)
+			AudioManager.play_sfx("jackpot" if merged else "chute_win", 1.08 if merged else 1.0)
 			EventBus.camera_shake_requested.emit(0.38)
 			EventBus.prize_captured.emit({"phys_key": pkey, "unit_id": unit_id, "merged": merged, "coins": bonus_coins})
 			var orb_pool := ["fire", "frost", "volt", "heal"]
@@ -359,3 +364,25 @@ func _disable_shadows_and_apply_vcol(node: Node) -> void:
 		mi.material_override = m
 	for c in node.get_children():
 		_disable_shadows_and_apply_vcol(c)
+
+func _on_capsule_contact(_other: Node, rb: RigidBody3D, pkey: String) -> void:
+	if not is_instance_valid(rb):
+		return
+	var prof := ProfileManager.profile
+	if prof == null or not prof.enable_capsule_contact_sfx:
+		return
+	var spd := rb.linear_velocity.length()
+	if spd < 0.72:
+		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_contact_sfx_ms < 85:
+		return
+	_last_contact_sfx_ms = now_ms
+	var sfx_key := "capsule_metal" if pkey in ["capsule_metal_hex", "capsule_ring"] else "capsule_plastic"
+	var vol_db := clampf((spd - 1.5) * 2.5, -10.0, -2.0)
+	AudioManager.play_sfx(sfx_key, randf_range(0.92, 1.10), vol_db)
+
+
+func ensure_min_capsules(min_count: int = 8) -> void:
+	if _capsules.size() < min_count:
+		respawn_bin_capsules()

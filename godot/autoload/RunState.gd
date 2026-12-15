@@ -1,6 +1,8 @@
 extends Node
 
-## Authoritative run state (gold, wave, HP, 11 claw mods, roster with 1->2->3★ auto-merge, pusher & junk battle buffs).
+## Authoritative run state (gold, wave, HP, 11 claw mods, roster with 6-slot bench auto-merge priority + gold refund, pusher & junk battle buffs).
+
+const MAX_BENCH_SLOTS := 6
 
 var seed_value: int = 0
 var rng := RandomNumberGenerator.new()
@@ -31,10 +33,12 @@ var claw_mods: Dictionary = {
 # Owned units: Array of {uid: int, unit_id: String, star: int (1..3), grid_pos: Vector2i (-1,-1 = bench)}
 var roster: Array[Dictionary] = []
 var _next_uid: int = 1
+var last_unit_refunded: bool = false
+var last_refund_gold: int = 0
 
 # Elemental orb buffs earned from PusherStage for the upcoming battle
 var pending_orbs: Dictionary = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
-# Passive battle buffs earned from pulling Junk props (rock=hp, can=shield, rubberduck=aps)
+# Passive battle buffs earned from junk props (rock=hp, can=shield, rubberduck=aps)
 var pending_junk_buffs: Dictionary = {"hp": 0, "shield": 0, "aps": 0}
 var fever_gauge: float = 0.0
 var fever_active: bool = false
@@ -53,6 +57,8 @@ func start_new_run(custom_seed: int = 0) -> void:
 	}
 	roster.clear()
 	_next_uid = 1
+	last_unit_refunded = false
+	last_refund_gold = 0
 	pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
 	pending_junk_buffs = {"hp": 0, "shield": 0, "aps": 0}
 	fever_gauge = 0.0
@@ -67,8 +73,9 @@ func start_new_run(custom_seed: int = 0) -> void:
 	EventBus.roster_changed.emit()
 
 
+## Mid-Boss (Wave 3) and Final Boss (Wave 5) both follow Boss Wave rules.
 func is_boss_wave() -> bool:
-	return wave >= max_waves
+	return wave in [3, 5] or wave >= max_waves
 
 
 func get_grabs_per_round() -> int:
@@ -142,23 +149,68 @@ func consume_pending_junk_buffs() -> Dictionary:
 	return copy
 
 
+func get_bench_units() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for u in roster:
+		if (u["grid_pos"] as Vector2i).x < 0:
+			out.append(u)
+	return out
+
+
+func _get_refund_gold(unit_id: String) -> int:
+	var rarity := String(GameCatalog.UNITS.get(unit_id, {}).get("rarity", "common"))
+	match rarity:
+		"epic": return 14
+		"rare": return 10
+		_: return 6
+
+
+## Phase 6-2: Bench 6-slot cap with auto-merge priority; refunds rarity-scaled gold if full & unmergeable.
 func add_unit(unit_id: String, preferred_pos: Vector2i = Vector2i(-1, -1)) -> bool:
+	last_unit_refunded = false
+	last_refund_gold = 0
+
 	var deploy_pos := preferred_pos
 	if deploy_pos == Vector2i(-1, -1) and get_deployed_units().size() < max_deploy_slots:
 		deploy_pos = _find_open_grid_slot()
+
+	var bench_full := (deploy_pos == Vector2i(-1, -1) and get_bench_units().size() >= MAX_BENCH_SLOTS)
+	var new_uid := _next_uid
+	_next_uid += 1
 	roster.append({
-		"uid": _next_uid,
+		"uid": new_uid,
 		"unit_id": unit_id,
 		"star": 1,
 		"grid_pos": deploy_pos,
 	})
-	_next_uid += 1
+
+	# Priority 1: Always attempt auto-merge first (even when bench is at 6/6)
 	var merged := _try_auto_merge(unit_id)
 	if merged:
 		AudioManager.play_sfx("merge_chime", 1.05)
-	EventBus.unit_acquired.emit(unit_id, merged)
+		EventBus.unit_acquired.emit(unit_id, true)
+		EventBus.roster_changed.emit()
+		return true
+
+	# Priority 2: If bench exceeded 6 slots and could not merge, refund gold
+	if bench_full and get_bench_units().size() > MAX_BENCH_SLOTS:
+		for i in range(roster.size() - 1, -1, -1):
+			if int(roster[i]["uid"]) == new_uid:
+				roster.remove_at(i)
+				break
+		var refund := _get_refund_gold(unit_id)
+		last_unit_refunded = true
+		last_refund_gold = refund
+		add_gold(refund)
+		AudioManager.play_sfx("coin_clink", 1.12)
+		var uname := String(GameCatalog.UNITS.get(unit_id, {}).get("name", unit_id))
+		EventBus.toast_requested.emit("대기석 가득(6/6)! %s → +%dG 환급" % [uname, refund], Color("#fbbf24"))
+		EventBus.roster_changed.emit()
+		return false
+
+	EventBus.unit_acquired.emit(unit_id, false)
 	EventBus.roster_changed.emit()
-	return merged
+	return false
 
 
 func _try_auto_merge(unit_id: String) -> bool:

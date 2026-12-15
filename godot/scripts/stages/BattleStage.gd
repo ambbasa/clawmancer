@@ -228,6 +228,12 @@ func _strip_shadows(node: Node) -> void:
 		_strip_shadows(c)
 
 
+static func calc_orb_stack(n: int) -> float:
+	if n <= 0:
+		return 0.0
+	return float(n) if n <= 3 else 3.0 + float(n - 3) * 0.5
+
+
 func start_battle() -> void:
 	_refresh_prep_preview()
 	_in_battle = true
@@ -266,18 +272,32 @@ func start_battle() -> void:
 	var frost_n := int(orbs.get("frost", 0))
 	var volt_n := int(orbs.get("volt", 0))
 	var heal_n := int(orbs.get("heal", 0))
+	# Balanced enemy wave scaling across Waves 1..5
+	var enemy_scale := 1.0 + float(maxi(0, RunState.wave - 1)) * 0.08
+	for a in _actors:
+		if not a["ally"]:
+			a["max_hp"] = int(roundf(float(a["max_hp"]) * enemy_scale))
+			a["hp"] = a["max_hp"]
+			a["atk"] = int(roundf(float(a["atk"]) * (1.0 + float(maxi(0, RunState.wave - 1)) * 0.05)))
+
 	if fire_n + frost_n + volt_n + heal_n > 0:
+		var eff_fire := calc_orb_stack(fire_n)
+		var eff_frost := calc_orb_stack(frost_n)
+		var eff_volt := calc_orb_stack(volt_n)
+		var eff_heal := calc_orb_stack(heal_n)
 		for a in _actors:
 			if a["ally"]:
-				if volt_n > 0:
-					a["aps"] = float(a["aps"]) * (1.0 + 0.25 * float(volt_n))
-				if heal_n > 0:
-					a["shield"] = int(a["shield"]) + 35 * heal_n
+				if eff_volt > 0.0:
+					a["aps"] = float(a["aps"]) * (1.0 + 0.28 * eff_volt)
+				if eff_heal > 0.0:
+					a["shield"] = int(a["shield"]) + int(roundf(40.0 * eff_heal))
+					a["hp"] = mini(int(a["max_hp"]), int(a["hp"]) + int(roundf(25.0 * eff_heal)))
 			else:
-				if fire_n > 0:
-					_damage_actor(a, 38 * fire_n)
-				if frost_n > 0:
-					a["slow_t"] = 4.0 * float(frost_n)
+				if eff_fire > 0.0:
+					_damage_actor(a, int(roundf(42.0 * eff_fire)))
+				if eff_frost > 0.0:
+					a["slow_t"] = 4.5 * eff_frost
+					a["aps"] = float(a["aps"]) * 0.80
 		if fire_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.18, 0.0), Color("#ff6b35"), 0.5, 5.2, 0.52)
 		if frost_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.22, 0.0), Color("#60d8ff"), 0.5, 5.2, 0.56)
 		if volt_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.26, 0.0), Color("#ffd93d"), 0.5, 5.2, 0.48)

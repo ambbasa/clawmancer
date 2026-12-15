@@ -391,7 +391,7 @@ func _refresh_labels() -> void:
 	var jb := RunState.pending_junk_buffs
 	var junk_line := ("\n소품 버프: HP+%d 보호+%d 공속+%d%%" % [jb["hp"], jb["shield"], jb["aps"]]) if (int(jb["hp"]) + int(jb["shield"]) + int(jb["aps"]) > 0) else ""
 	_lbl_synergy.text = (
-		"배치 영웅: %d/%d\n" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots]
+		"배치 %d/%d · 대기석 %d/%d\n" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
 		+ "철벽 %d · 화염 %d\n빙결 %d · 번개 %d\n" % [syn["iron"], syn["fire"], syn["frost"], syn["volt"]]
 		+ "푸셔 오브: 화%d 빙%d 번%d 치%d" % [orbs["fire"], orbs["frost"], orbs["volt"], orbs["heal"]]
 		+ junk_line

@@ -17,6 +17,7 @@ func _initialize() -> void:
 		"test_claw_mods_and_drop",
 		"test_claw_hybrid_timer_and_camera",
 		"test_checkpoint_b_prizes_tilt_and_11mods",
+		"test_checkpoint_c_audio_bench_and_balance",
 		"test_roster_merge_and_synergies",
 		"test_save_atomic_and_recovery",
 	]:
@@ -285,6 +286,55 @@ func test_checkpoint_b_prizes_tilt_and_11mods() -> bool:
 	main.queue_free()
 	await process_frame
 	await process_frame
+	return true
+
+
+func test_checkpoint_c_audio_bench_and_balance() -> bool:
+	var am := root.get_node("/root/AudioManager")
+	var all_sfx: bool = am.has_sfx("countdown_beep") and am.has_sfx("tilt_alarm") and am.has_sfx("joystick_click") and am.has_sfx("capsule_plastic") and am.has_sfx("capsule_metal")
+	check(all_sfx, "phase6_five_arcade_sfx_loaded")
+
+	# Boss wave rules apply to both Wave 3 (Mid-Boss) and Wave 5 (Final Boss)
+	var rs := root.get_node("/root/RunState")
+	rs.start_new_run(9090)
+	rs.wave = 3
+	check(rs.is_boss_wave() and rs.get_grabs_per_round() == 2 and is_equal_approx(rs.get_turn_time_limit(), 12.0), "wave3_midboss_rules")
+	rs.wave = 4
+	check(not rs.is_boss_wave() and rs.get_grabs_per_round() == 3 and is_equal_approx(rs.get_turn_time_limit(), 18.0), "wave4_normal_rules")
+
+	# Bench 6-slot cap: auto-merge takes priority over refund!
+	rs.start_new_run(9091)
+	# Board already has 1 hero_warrior; fill remaining 3 board slots
+	rs.add_unit("hero_archer")
+	rs.add_unit("hero_spearman")
+	rs.add_unit("hero_mage")
+	# Fill all 6 bench slots (2x hero_cavalry, 2x hero_duelist, 1x hero_archer, 1x hero_spearman)
+	rs.add_unit("hero_cavalry")
+	rs.add_unit("hero_cavalry")
+	rs.add_unit("hero_duelist")
+	rs.add_unit("hero_duelist")
+	rs.add_unit("hero_archer")
+	rs.add_unit("hero_spearman")
+	check(rs.get_bench_units().size() == 6, "bench_filled_to_6_slots", "bench=%d" % rs.get_bench_units().size())
+
+	# Priority 1: Adding 3rd hero_cavalry while bench is 6/6 MUST auto-merge (not refund)
+	var merged_on_full: bool = rs.add_unit("hero_cavalry")
+	check(merged_on_full and not rs.last_unit_refunded and rs.get_bench_units().size() == 5,
+		"bench_full_prioritizes_auto_merge", "merged=%s bench=%d" % [str(merged_on_full), rs.get_bench_units().size()])
+
+	# Refill 6th slot with non-mergeable unit, then test Priority 2: gold refund on overflow
+	rs.add_unit("hero_mage")
+	check(rs.get_bench_units().size() == 6, "bench_refilled_to_6")
+	var gold_before: int = rs.gold
+	var merged_overflow: bool = rs.add_unit("hero_warrior")
+	check(not merged_overflow and rs.last_unit_refunded and rs.last_refund_gold == 6 and rs.gold == gold_before + 6 and rs.get_bench_units().size() == 6,
+		"bench_overflow_refunds_gold", "refund=%d bench=%d" % [rs.last_refund_gold, rs.get_bench_units().size()])
+
+	# Verify elemental orb diminishing returns helper
+	var bs_script := load("res://scripts/stages/BattleStage.gd")
+	var s3: float = bs_script.calc_orb_stack(3)
+	var s5: float = bs_script.calc_orb_stack(5)
+	check(is_equal_approx(s3, 3.0) and is_equal_approx(s5, 4.0), "orb_diminishing_returns_math", "s3=%.1f s5=%.1f" % [s3, s5])
 	return true
 
 func test_roster_merge_and_synergies() -> bool:

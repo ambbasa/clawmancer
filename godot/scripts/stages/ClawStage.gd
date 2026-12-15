@@ -32,6 +32,7 @@ var cable_len: float = MIN_CABLE_LEN
 var input_move := Vector2.ZERO
 var _captured_this_turn: bool = false
 var _motor_sfx_cd: float = 0.0
+var _prev_move_active: bool = false
 
 # Arcade Hybrid Per-Turn Timer (18s normal / 12s boss; timeout triggers auto-drop in place)
 var turn_time_max: float = 18.0
@@ -76,6 +77,7 @@ func _ready() -> void:
 	EventBus.profile_changed.connect(apply_profile)
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.claw_shake_requested.connect(trigger_shake)
+	EventBus.wave_changed.connect(func(_w): spawner.ensure_min_capsules(8))
 	apply_profile(ProfileManager.profile)
 	_sync_claw_mods()
 	reset_turn_timer()
@@ -107,7 +109,7 @@ func trigger_shake() -> bool:
 	if not stage_active:
 		return false
 	if tilt_lock_timer > 0.0:
-		AudioManager.play_sfx("hit", 0.6)
+		AudioManager.play_sfx("tilt_alarm", 1.15)
 		return false
 	if _shake_cd > 0.0:
 		return false
@@ -119,12 +121,13 @@ func trigger_shake() -> bool:
 	AudioManager.play_sfx("ceiling_thud", 0.78)
 
 	if tilt_strikes == 1:
+		AudioManager.play_sfx("countdown_beep", 0.72)
 		EventBus.toast_requested.emit("⚠ 캐비닛 흔들기 경고 (1/2) — 한 번 더 흔들면 TILT 잠금!", Color("#facc15"))
 		EventBus.claw_tilt_state_changed.emit(1, 0.0)
 	else:
 		tilt_lock_timer = 3.0
 		trolley_vel = Vector3.ZERO
-		AudioManager.play_sfx("hit", 0.62)
+		AudioManager.play_sfx("tilt_alarm", 1.0)
 		EventBus.toast_requested.emit("TILT! 기계 3.0초 잠금", Color("#ef4444"))
 		EventBus.claw_tilt_state_changed.emit(2, tilt_lock_timer)
 	return true
@@ -268,7 +271,7 @@ func _step_turn_timer(delta: float) -> void:
 		var sec := int(ceilf(turn_time_left))
 		if sec < _last_countdown_sec:
 			_last_countdown_sec = sec
-			AudioManager.play_sfx("coin_clink", 1.55)
+			AudioManager.play_sfx("countdown_beep", 1.0 + float(5 - sec) * 0.09)
 	if turn_time_left <= 0.0:
 		_turn_timer_active = false
 		EventBus.toast_requested.emit("턴 시간 초과! 자동 하강!", Color("#f87171"))
@@ -287,6 +290,10 @@ func _step_claw_state(delta: float) -> void:
 			raw_move = raw_move.normalized()
 
 	var move := _camera_relative_move(raw_move)
+	var move_active := move.length() > 0.15
+	if move_active and not _prev_move_active and state == ClawState.IDLE:
+		AudioManager.play_sfx("joystick_click", randf_range(0.95, 1.08), -4.0)
+	_prev_move_active = move_active
 	visuals.update_console_controls(delta, raw_move, state)
 
 	var max_spd := 1.82 + float(RunState.get_mod_level("precision_laser")) * 0.25

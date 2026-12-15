@@ -14,7 +14,7 @@ func _ready() -> void:
 	_bgm_player.volume_db = -12.0
 	add_child(_bgm_player)
 
-	for _i in range(8):
+	for _i in range(10):
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -6.0
 		add_child(p)
@@ -33,6 +33,12 @@ func _ready() -> void:
 	_preload_stream("coin_clink", "res://assets/audio/sfx_coin_clink.wav")
 	_preload_stream("fever_fanfare", "res://assets/audio/sfx_fever_fanfare.wav")
 	_preload_stream("merge_chime", "res://assets/audio/sfx_merge_chime.wav")
+	# Phase 6-1: Material collision, countdown, tilt alarm, and joystick microswitch SFX
+	_preload_stream("countdown_beep", "res://assets/audio/sfx_countdown_beep.wav")
+	_preload_stream("tilt_alarm", "res://assets/audio/sfx_tilt_alarm.wav")
+	_preload_stream("joystick_click", "res://assets/audio/sfx_joystick_click.wav")
+	_preload_stream("capsule_plastic", "res://assets/audio/sfx_capsule_plastic.wav")
+	_preload_stream("capsule_metal", "res://assets/audio/sfx_capsule_metal.wav")
 
 	muted = bool(SaveManager.meta.get("muted", false))
 	_apply_mute()
@@ -41,6 +47,10 @@ func _ready() -> void:
 func _preload_stream(key: String, path: String) -> void:
 	if ResourceLoader.exists(path):
 		_streams[key] = load(path)
+
+
+func has_sfx(key: String) -> bool:
+	return _streams.has(key) and _streams[key] != null
 
 
 func play_bgm(key: String = "bgm_workshop") -> void:
@@ -53,7 +63,7 @@ func play_bgm(key: String = "bgm_workshop") -> void:
 	_bgm_player.play()
 
 
-func play_sfx(key: String, pitch: float = 1.0) -> void:
+func play_sfx(key: String, pitch: float = 1.0, volume_offset_db: float = 0.0) -> void:
 	if muted or DisplayServer.get_name() == "headless":
 		return
 	var stream: AudioStream = _streams.get(key, null)
@@ -63,6 +73,7 @@ func play_sfx(key: String, pitch: float = 1.0) -> void:
 	_sfx_idx = (_sfx_idx + 1) % _sfx_pool.size()
 	p.stream = stream
 	p.pitch_scale = pitch
+	p.volume_db = -6.0 + volume_offset_db
 	p.play()
 
 
