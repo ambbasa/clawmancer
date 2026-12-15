@@ -60,12 +60,12 @@ func _build_viewport_and_world() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#141926")
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#8a6c4f"); sky_mat.sky_horizon_color = Color("#ffe8c2")
-	sky_mat.ground_bottom_color = Color("#47301e"); sky_mat.ground_horizon_color = Color("#9e744e")
+	sky_mat.sky_top_color = Color("#b8d4ff"); sky_mat.sky_horizon_color = Color("#fff7e8")
+	sky_mat.ground_bottom_color = Color("#635244"); sky_mat.ground_horizon_color = Color("#ebd0aa")
 	env.sky = Sky.new(); env.sky.sky_material = sky_mat
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.68
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.78
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.12
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.12; env.adjustment_enabled = true; env.adjustment_brightness = 1.00; env.adjustment_contrast = 1.10; env.adjustment_saturation = 1.26
 	world_env.environment = env
 	sub_vp.add_child(world_env)
 
@@ -73,16 +73,16 @@ func _build_viewport_and_world() -> void:
 	key_light = DirectionalLight3D.new()
 	key_light.name = "KeyLight"
 	key_light.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	key_light.light_color = Color("#fff6e5")
-	key_light.light_energy = 1.25
+	key_light.light_color = Color("#fffaf2")
+	key_light.light_energy = 1.32
 	key_light.shadow_bias = 0.04
 	sub_vp.add_child(key_light)
 
 	fill_light = DirectionalLight3D.new()
 	fill_light.name = "FillLight"
 	fill_light.rotation_degrees = Vector3(-28.0, 145.0, 0.0)
-	fill_light.light_color = Color("#d8e8ff")
-	fill_light.light_energy = 0.42
+	fill_light.light_color = Color("#d4e9ff")
+	fill_light.light_energy = 0.50
 	fill_light.shadow_enabled = false
 	sub_vp.add_child(fill_light)
 

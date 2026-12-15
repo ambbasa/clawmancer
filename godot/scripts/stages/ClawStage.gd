@@ -386,6 +386,7 @@ func _build_claw_assembly(prong_count: int) -> void:
 	claw_hub.can_sleep = false
 	claw_hub.linear_damp = 0.35
 	claw_hub.angular_damp = 5.5
+	claw_hub.axis_lock_angular_y = true
 	claw_hub.contact_monitor = true
 	claw_hub.max_contacts_reported = 4
 	claw_hub.collision_layer = 4
@@ -974,7 +975,9 @@ func _apply_cable_pendulum(delta: float) -> void:
 	if tilt_axis.length_squared() > 0.000001:
 		claw_hub.apply_torque(tilt_axis * (claw_hub.mass * 26.0))
 	claw_hub.angular_velocity.x *= maxf(0.0, 1.0 - 6.5 * delta)
+	claw_hub.angular_velocity.y = 0.0
 	claw_hub.angular_velocity.z *= maxf(0.0, 1.0 - 6.5 * delta)
+	claw_hub.rotation.y = 0.0
 	var max_tilt := deg_to_rad(22.0)
 	if absf(claw_hub.rotation.x) > max_tilt or absf(claw_hub.rotation.z) > max_tilt:
 		claw_hub.rotation.x = clampf(claw_hub.rotation.x, -max_tilt, max_tilt)
