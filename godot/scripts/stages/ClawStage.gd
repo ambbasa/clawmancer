@@ -15,10 +15,10 @@ enum ClawState { IDLE, DESCEND, CLOSE, LIFT, TO_CHUTE, RELEASE }
 
 const BIN_W := 2.45
 const BIN_D := 2.20
-const BIN_H := 3.35
+const BIN_H := 2.82
 const CEILING_Y := BIN_H - 0.14
 const MIN_CABLE_LEN := 0.28
-const MAX_CABLE_LEN := 2.66
+const MAX_CABLE_LEN := 2.13
 const CHUTE_POS := Vector3(-0.82, CEILING_Y, 0.70)
 const CHUTE_MAX_X := -0.44
 const CHUTE_MIN_Z := 0.34
@@ -172,9 +172,9 @@ func _build_cabinet() -> void:
 	_glass_pane = MeshInstance3D.new()
 	_glass_pane.name = "FrontGlass"
 	var qm := QuadMesh.new()
-	qm.size = Vector2(2.86, 3.44)
+	qm.size = Vector2(2.84, 2.86)
 	_glass_pane.mesh = qm
-	_glass_pane.position = Vector3(0.0, 1.66, 1.335)
+	_glass_pane.position = Vector3(0.0, 1.40, 1.335)
 	_glass_pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_glass_pane)
 

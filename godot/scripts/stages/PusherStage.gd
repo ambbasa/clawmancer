@@ -112,7 +112,7 @@ func _build_housing() -> void:
 	fgm.size = Vector2(2.24, 1.90)
 	front_glass.mesh = fgm
 	front_glass.material_override = glass_mat
-	front_glass.position = Vector3(0.0, 0.28, 1.048)
+	front_glass.position = Vector3(0.0, 0.56, 1.048)
 	front_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(front_glass)
 

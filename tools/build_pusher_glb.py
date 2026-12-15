@@ -325,22 +325,22 @@ def build_pusher():
 
     # 1. D1 CRIMSON ENAMEL CABINET BODY (real hand-painted texture!)
     # Lower cabinet base strictly below the extended front glass (Y in [-2.20, -0.72])
-    crimson.append(box_at(0.0, -1.46, -0.09, 2.48, 1.48, 2.30))
+    crimson.append(box_at(0.0, -1.46, -0.09, 2.68, 1.48, 2.26))
     # Rear retraction chamber housing (Z in [-1.24, -0.68], Y in [-0.72, +1.34])
-    crimson.append(box_at(0.0, 0.31, -0.96, 2.48, 2.06, 0.56))
+    crimson.append(box_at(0.0, 0.60, -0.96, 2.68, 2.64, 0.56))
     # Left & right side glass-window framing columns (clean vertical walls, ZERO raised side shelves!)
-    for sx in (-1.18, 1.18):
+    for sx in (-1.28, 1.28):
         # Front vertical corner frame post (tall, flanking extended glass)
-        crimson.append(box_at(sx, 0.30, 1.00, 0.12, 2.04, 0.12))
+        crimson.append(box_at(sx, 0.58, 1.00, 0.16, 2.60, 0.12))
         # Side glass bottom sill bar (at Y = -0.68)
-        crimson.append(box_at(sx, -0.66, 0.16, 0.12, 0.12, 1.72))
+        crimson.append(box_at(sx, -0.66, 0.16, 0.16, 0.12, 1.72))
         # Side glass top rail (at Y = +1.26)
-        crimson.append(box_at(sx, 1.24, 0.16, 0.12, 0.14, 1.72))
+        crimson.append(box_at(sx, 1.82, 0.16, 0.16, 0.14, 1.72))
     # Top marquee crown box (Y in [+1.28, +1.88], Z in [-1.24, +1.06] -> fits 2.10x0.50m 4:1 marquee!)
-    crimson.append(box_at(0.0, 1.58, -0.09, 2.48, 0.60, 2.30))
+    crimson.append(box_at(0.0, 2.18, -0.09, 2.68, 0.64, 2.26))
     # Arched crest cap above marquee
-    crimson.append(box_at(0.0, 1.96, 0.25, 1.74, 0.18, 1.48))
-    crimson.append(box_at(0.0, 2.08, 0.25, 1.12, 0.12, 1.38))
+    crimson.append(box_at(0.0, 2.58, 0.25, 1.86, 0.20, 1.48))
+    crimson.append(box_at(0.0, 2.74, 0.25, 1.20, 0.14, 1.38))
 
     # 2. SOLID UNDER-DECK BASE & DARK DROP-PIT BACKING + RECESSED COLLECT BASIN
     # Solid under-deck enclosure supporting the fixed lower deck (Z in [-0.68, +0.58])
@@ -352,19 +352,19 @@ def build_pusher():
 
     # 3. BRUSHED ANTIQUE-GOLD TRIM, CORNERS, VISIBLE ANGLED WIN-FUNNEL & UPPER-RIGHT COIN SLOT
     # Top arched crown brass moldings
-    brass.append(box_at(0.0, 1.90, -0.09, 2.56, 0.07, 2.38))
-    brass.append(box_at(0.0, 1.29, -0.09, 2.54, 0.06, 2.36))
-    brass.append(box_at(0.0, 2.06, 0.96, 1.80, 0.06, 0.10))
-    brass.append(box_at(0.0, 2.16, 0.96, 1.18, 0.06, 0.10))
-    brass.append(cyl_at(0.0, 2.20, 0.96, 0.14, 0.08, axis="z", sections=16))
+    brass.append(box_at(0.0, 2.52, -0.09, 2.76, 0.07, 2.34))
+    brass.append(box_at(0.0, 1.86, -0.09, 2.74, 0.06, 2.32))
+    brass.append(box_at(0.0, 2.68, 0.96, 1.92, 0.06, 0.10))
+    brass.append(box_at(0.0, 2.81, 0.96, 1.26, 0.06, 0.10))
+    brass.append(cyl_at(0.0, 2.82, 0.96, 0.12, 0.08, axis="z", sections=14))
     # Mid divider brass sill right below extended front glass (Y = -0.71)
-    brass.append(box_at(0.0, -0.71, -0.09, 2.54, 0.08, 2.36))
+    brass.append(box_at(0.0, -0.71, -0.09, 2.74, 0.08, 2.32))
     # Base plinth brass trim (Y = -2.20)
-    brass.append(box_at(0.0, -2.20, -0.09, 2.56, 0.10, 2.36))
+    brass.append(box_at(0.0, -2.20, -0.09, 2.76, 0.10, 2.32))
     # 4 vertical antique-gold corner edge moldings
-    for sx in (-1.23, 1.23):
+    for sx in (-1.34, 1.34):
         for sz in (-1.22, 1.04):
-            brass.append(box_at(sx, -0.22, sz, 0.08, 3.96, 0.08))
+            brass.append(box_at(sx, 0.12, sz, 0.08, 4.64, 0.08))
     # Fixed lower playfield front brass lip bar at Z = +0.62 (overhanging the wide open drop pit!)
     brass.append(box_at(0.0, -0.04, 0.62, 2.20, 0.08, 0.05))
     # Inner backwall bottom brass trim bar right above the 80mm pusher slot (Y = +0.255, Z = -0.66)
@@ -394,12 +394,12 @@ def build_pusher():
             brass.append(cyl_at(sx, -2.24, sz, 0.12, 0.08, axis="y", sections=12))
 
     # 4. WARM AMBER MARQUEE BULBS (pulsed by PusherStage._led_mat)
-    for bx in np.linspace(-1.08, 1.08, 13):
-        amber_led.append(cyl_at(float(bx), 1.85, 1.08, 0.028, 0.03, axis="z", sections=10))
-        amber_led.append(cyl_at(float(bx), 1.33, 1.08, 0.028, 0.03, axis="z", sections=10))
-    for by in (1.44, 1.54, 1.64, 1.74):
-        amber_led.append(cyl_at(-1.14, by, 1.08, 0.028, 0.03, axis="z", sections=10))
-        amber_led.append(cyl_at(1.14, by, 1.08, 0.028, 0.03, axis="z", sections=10))
+    for bx in np.linspace(-1.14, 1.14, 13):
+        amber_led.append(cyl_at(float(bx), 2.46, 1.06, 0.028, 0.03, axis="z", sections=10))
+        amber_led.append(cyl_at(float(bx), 1.90, 1.06, 0.028, 0.03, axis="z", sections=10))
+    for by in (2.02, 2.13, 2.24, 2.35):
+        amber_led.append(cyl_at(-1.20, by, 1.06, 0.028, 0.03, axis="z", sections=10))
+        amber_led.append(cyl_at(1.20, by, 1.06, 0.028, 0.03, axis="z", sections=10))
 
     # 5. HAND-PAINTED 2D UV TEXTURED HERO SURFACES + SOBEL NORMAL MAPS
     def load_or_fallback(filename: str, fallback_fn):
@@ -421,14 +421,14 @@ def build_pusher():
     )
 
     # Backlit arched COIN PUSHER marquee face (2.12 x 0.48m -> matches 4:1 marquee artwork!)
-    q_marquee = uv_quad((0.0, 1.59, 1.072), (2.12, 0.48), "+z")
+    q_marquee = uv_quad((0.0, 2.18, 1.055), (2.26, 0.54), "+z")
     q_marquee.visual = trimesh.visual.TextureVisuals(
         uv=q_marquee.visual.uv,
         material=pbr_tex_mat("PusherMarqueeMat", marquee_img, 0.06, 0.24, emissive=[0.24, 0.08, 0.03]),
     )
 
     # D1 Guild Crest Backwall (above the 80mm pusher slot: Y in [0.26, 1.24], 2.20 x 0.98m)
-    q_backwall = uv_quad((0.0, 0.75, -0.672), (2.20, 0.98), "+z")
+    q_backwall = uv_quad((0.0, 1.03, -0.672), (2.36, 1.54), "+z")
     q_backwall.visual = trimesh.visual.TextureVisuals(
         uv=q_backwall.visual.uv,
         material=pbr_tex_mat("PusherGuildCrestMat", backwall_img, 0.28, 0.34, normal_img=make_sobel_normal(backwall_img, 2.4)),
@@ -437,9 +437,9 @@ def build_pusher():
     # D1 Royal-Blue & Antique-Gold Scrollwork Lower Panels (front + both sides)
     blue_mat = pbr_tex_mat("PusherRoyalBlueMat", blue_tex, 0.18, 0.30, normal_img=make_sobel_normal(blue_tex, 2.4))
     blue_quads = [
-        uv_quad((0.0, -1.46, 1.066), (2.22, 1.34), "+z"),
-        uv_quad((-1.246, -1.46, -0.09), (2.06, 1.34), "-x"),
-        uv_quad((1.246, -1.46, -0.09), (2.06, 1.34), "+x"),
+        uv_quad((0.0, -1.46, 1.045), (2.42, 1.34), "+z"),
+        uv_quad((-1.346, -1.46, -0.09), (2.06, 1.34), "-x"),
+        uv_quad((1.346, -1.46, -0.09), (2.06, 1.34), "+x"),
     ]
     q_blue = trimesh.util.concatenate(blue_quads)
     q_blue.visual = trimesh.visual.TextureVisuals(uv=q_blue.visual.uv, material=blue_mat)

@@ -1,36 +1,39 @@
 #!/usr/bin/env python3
 """
 Build the D1 Fantasy Guild Arcade 90-Degree L-Corner Room GLB (workshop_room.glb)
-matching Panel D1 of watermarked_img_14359377685636578816.png:
-  - 9.60 x 9.60 x 7.66 compact 90-deg L-corner cutaway (Wall A Z=-4.80, Wall B X=+4.80)
-  - Real hand-painted 2D PBR textures + Sobel normal maps:
-      * d1_wall_panel.png (cream molded panels + royal-blue wainscoting + coral-gold trim)
-      * d1_carpet.png (royal-blue & antique-gold diamond-star velvet arcade carpet)
-  - Royal-blue architectural cutaway shell, gold crown cornice & corner pilaster,
-    and warm brass wall sconces with glowing warm lantern globes (NO wooden workshop beams!)
-  - 5 merged draw calls total!
+strictly matching the measured D1 concept art (3,400 x 3,400 x 2,600 mm @ MM=0.003):
+  - 10.200 x 10.200 x 7.800 u (Y_FLOOR=-2.280, Y_CEIL=5.520)
+  - Dark walnut ceiling beams, floor frame & side table + antique brass brackets
+  - Carved limestone outer cutaway pilasters
+  - Central brass chandelier + warm wall sconces
+  - D1 GUILD hanging banner, 3 framed paintings, parchment notice, 2 velvet stools
+  - All materials UV-textured + Sobel normal maps (no flat untextured surfaces)
 """
 import math
 import os
+import sys
 import numpy as np
 import trimesh
 from PIL import Image
 
-OUT_DIR = "/working_dir/c_2b94d5cf110b86e6/clawmancer/godot/assets/stage_modular"
-TEX_DIR = os.path.join(os.path.dirname(__file__), "textures")
-OUT_GLB = os.path.join(OUT_DIR, "workshop_room.glb")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from d1_dimensions import ROOM_W, ROOM_H, ROOM_HALF, Y_FLOOR, Y_CEIL
 
-Y_FLOOR = -2.280
-Y_CEIL = 5.380
-ROOM_HALF = 4.800
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+OUT_DIR = os.path.join(REPO_ROOT, "godot", "assets", "stage_modular")
+TEX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures")
+OUT_GLB = os.path.join(OUT_DIR, "workshop_room.glb")
 
 
 def lin(r: float, g: float, b: float, a: float = 1.0):
     return [r ** 2.2, g ** 2.2, b ** 2.2, a]
 
 
-def make_normal_from_albedo(img: Image.Image, strength: float = 2.4) -> Image.Image:
-    gray = np.asarray(img.convert("L"), dtype=np.float32) / 255.0
+def make_normal_from_albedo(img: Image.Image, strength: float = 2.2, max_w: int = 512) -> Image.Image:
+    im = img.convert("L")
+    if im.width > max_w:
+        im = im.resize((max_w, max(64, int(im.height * max_w / im.width))), Image.Resampling.BILINEAR)
+    gray = np.asarray(im, dtype=np.float32) / 255.0
     gx = np.gradient(gray, axis=1) * strength
     gy = np.gradient(gray, axis=0) * strength
     nz = np.ones_like(gx)
@@ -52,7 +55,7 @@ def box_at(cx, cy, cz, sx, sy, sz):
     return m
 
 
-def cyl_at(cx, cy, cz, r, h, axis="y", sections=16):
+def cyl_at(cx, cy, cz, r, h, axis="y", sections=12):
     m = trimesh.creation.cylinder(radius=r, height=h, sections=sections)
     if axis == "y":
         m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2.0, [1, 0, 0]))
@@ -62,13 +65,13 @@ def cyl_at(cx, cy, cz, r, h, axis="y", sections=16):
     return m
 
 
-def sphere_at(cx, cy, cz, r, subs=2):
+def sphere_at(cx, cy, cz, r, subs=1):
     m = trimesh.creation.icosphere(subdivisions=subs, radius=r)
     m.apply_translation([cx, cy, cz])
     return m
 
 
-def uv_quad(center, size, normal_axis="+z", uv_scale=(1.0, 1.0)):
+def uv_quad(center, size, normal_axis="+z", uv_rect=(0.0, 0.0, 1.0, 1.0)):
     w, h = size
     hw, hh = w * 0.5, h * 0.5
     if normal_axis == "+z":
@@ -80,12 +83,32 @@ def uv_quad(center, size, normal_axis="+z", uv_scale=(1.0, 1.0)):
     else:
         raise ValueError(normal_axis)
     faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=int)
-    su, sv = uv_scale
-    uv = np.array([[0.0, 0.0], [su, 0.0], [su, sv], [0.0, sv]], dtype=float)
+    u0, v0, u1, v1 = uv_rect
+    uv = np.array([[u0, v0], [u1, v0], [u1, v1], [u0, v1]], dtype=float)
     m = trimesh.Trimesh(vertices=verts, faces=faces, process=False)
     m.apply_translation(list(center))
     m.visual = trimesh.visual.TextureVisuals(uv=uv)
     return m
+
+
+def apply_box_uv(mesh: trimesh.Trimesh, scale: float = 0.45):
+    v = mesh.vertices
+    n = np.abs(mesh.face_normals)
+    uv = np.zeros((len(v), 2), dtype=float)
+    # Assign simple planar projection per vertex via nearest face normal
+    v_n = np.zeros_like(v)
+    for fi, f in enumerate(mesh.faces):
+        v_n[f] += n[fi]
+    for i in range(len(v)):
+        ax = np.argmax(v_n[i])
+        if ax == 0:
+            uv[i] = [v[i, 2] * scale, v[i, 1] * scale]
+        elif ax == 1:
+            uv[i] = [v[i, 0] * scale, v[i, 2] * scale]
+        else:
+            uv[i] = [v[i, 0] * scale, v[i, 1] * scale]
+    mesh.visual = trimesh.visual.TextureVisuals(uv=uv)
+    return mesh
 
 
 def pbr_color_mat(name, rgba, metallic, roughness, emissive=None):
@@ -104,9 +127,12 @@ def pbr_tex_mat(name, img, metallic, roughness, normal_img=None):
     return trimesh.visual.material.PBRMaterial(**kw)
 
 
-def concat_with_mat(meshes, mat):
+def concat_with_mat(meshes, mat, box_uv_scale=None):
     c = trimesh.util.concatenate(meshes)
-    if hasattr(c.visual, "uv") and c.visual.uv is not None and len(c.visual.uv) == len(c.vertices):
+    if box_uv_scale is not None:
+        apply_box_uv(c, scale=box_uv_scale)
+        c.visual.material = mat
+    elif hasattr(c.visual, "uv") and c.visual.uv is not None and len(c.visual.uv) == len(c.vertices):
         c.visual = trimesh.visual.TextureVisuals(uv=c.visual.uv, material=mat)
     else:
         c.visual = trimesh.visual.TextureVisuals(material=mat)
@@ -114,77 +140,158 @@ def concat_with_mat(meshes, mat):
 
 
 def build_workshop():
-    royal_trim = []
-    gold_trim = []
+    walnut_parts = []
+    stone_parts = []
+    gold_parts = []
     sconce_glow = []
     wall_quads = []
+    atlas_quads = []
 
-    H = Y_CEIL - Y_FLOOR  # 7.66
-    W = ROOM_HALF * 2.0   # 9.60
+    H = ROOM_H      # 7.800
+    W = ROOM_W      # 10.200
+    RH = ROOM_HALF  # 5.100
     y_mid = (Y_FLOOR + Y_CEIL) * 0.5
 
-    # 1. TWO D1 MOLDED CREAM & ROYAL-BLUE WALLS (90° L-Corner Cutaway)
-    wall_quads.append(uv_quad((0.0, y_mid, -ROOM_HALF), (W, H), "+z", uv_scale=(2.0, 1.0)))
-    wall_quads.append(uv_quad((ROOM_HALF, y_mid, 0.0), (W, H), "-x", uv_scale=(2.0, 1.0)))
+    # 1. TWO D1 MOLDED PARCHMENT & NAVY WALLS (90° L-Corner Cutaway)
+    wall_quads.append(uv_quad((0.0, y_mid, -RH), (W, H), "+z", uv_rect=(0.0, 0.0, 2.0, 1.0)))
+    wall_quads.append(uv_quad((RH, y_mid, 0.0), (W, H), "-x", uv_rect=(0.0, 0.0, 2.0, 1.0)))
 
-    # 2. ROYAL-BLUE ARCHITECTURAL CUTAWAY SHELL & BASE PLINTH
-    royal_trim.append(box_at(0.0, Y_FLOOR - 0.18, 0.0, W + 0.56, 0.36, W + 0.56))
-    royal_trim.append(box_at(0.14, y_mid, -ROOM_HALF - 0.16, W + 0.56, H + 0.30, 0.28))
-    royal_trim.append(box_at(ROOM_HALF + 0.16, y_mid, -0.14, 0.28, H + 0.30, W + 0.56))
+    # 2. DARK WALNUT CUTAWAY SHELL, BASE PLINTH & CEILING RAFTERS (Concept Art!)
+    # Floor platform & dark walnut perimeter frame
+    walnut_parts.append(box_at(0.0, Y_FLOOR - 0.18, 0.0, W + 0.72, 0.36, W + 0.72))
+    # Back wall backing & top header beam
+    walnut_parts.append(box_at(0.14, y_mid, -RH - 0.18, W + 0.70, H + 0.36, 0.32))
+    walnut_parts.append(box_at(RH + 0.18, y_mid, -0.14, 0.32, H + 0.36, W + 0.70))
+    # Top overhanging dark walnut ceiling beams
+    walnut_parts.append(box_at(0.0, Y_CEIL + 0.14, -RH + 0.22, W + 0.56, 0.34, 0.62))
+    walnut_parts.append(box_at(RH - 0.22, Y_CEIL + 0.14, 0.0, 0.62, 0.34, W + 0.56))
+    # Exposed dark walnut cross-rafters along top beam
+    for off in (-3.6, -1.2, 1.2, 3.6):
+        walnut_parts.append(box_at(off, Y_CEIL - 0.04, -RH + 0.38, 0.30, 0.28, 0.72))
+        gold_parts.append(box_at(off, Y_CEIL - 0.04, -RH + 0.72, 0.34, 0.18, 0.08))
+        walnut_parts.append(box_at(RH - 0.38, Y_CEIL - 0.04, off, 0.72, 0.28, 0.30))
+        gold_parts.append(box_at(RH - 0.72, Y_CEIL - 0.04, off, 0.08, 0.18, 0.34))
 
-    # Corner pilaster & outer frame posts in deep royal-blue with sculpted gold capitals
-    post_w = 0.28
-    inset = ROOM_HALF - post_w * 0.5
-    for (px, pz) in [(inset, -inset), (-inset, -inset), (inset, inset)]:
-        royal_trim.append(box_at(px, y_mid, pz, post_w, H, post_w))
-        gold_trim.append(box_at(px, Y_CEIL - 0.22, pz, post_w + 0.08, 0.26, post_w + 0.08))
-        gold_trim.append(box_at(px, Y_FLOOR + 0.18, pz, post_w + 0.06, 0.22, post_w + 0.06))
+    # Front open cutaway wooden frame & brass corner brackets
+    walnut_parts.append(box_at(0.0, Y_FLOOR - 0.02, RH + 0.22, W + 0.72, 0.24, 0.34))
+    walnut_parts.append(box_at(-RH - 0.22, Y_FLOOR - 0.02, 0.0, 0.34, 0.24, W + 0.72))
+    gold_parts.append(box_at(-RH - 0.18, Y_FLOOR + 0.03, RH + 0.18, 0.44, 0.28, 0.44))
+    gold_parts.append(box_at(0.0, Y_FLOOR + 0.03, RH + 0.22, 0.42, 0.26, 0.38))
+    gold_parts.append(box_at(-RH - 0.22, Y_FLOOR + 0.03, 0.0, 0.38, 0.26, 0.42))
 
-    # 3. SCULPTED ANTIQUE-GOLD CROWN CORNICE, FLOOR BORDER TRIM & BASEBOARD
-    gold_trim.append(box_at(0.0, Y_CEIL - 0.14, -ROOM_HALF + 0.12, W + 0.18, 0.26, 0.26))
-    gold_trim.append(box_at(ROOM_HALF - 0.12, Y_CEIL - 0.14, 0.0, 0.26, 0.26, W + 0.18))
-    # Gold carpet perimeter molding on open front cutaway edges
-    gold_trim.append(box_at(0.0, Y_FLOOR + 0.02, ROOM_HALF + 0.16, W + 0.52, 0.08, 0.14))
-    gold_trim.append(box_at(-ROOM_HALF - 0.16, Y_FLOOR + 0.02, 0.0, 0.14, 0.08, W + 0.52))
+    # 3. CARVED LIMESTONE END-PILASTERS & CORNER WOOD POST
+    for (sx, sz) in [(-RH - 0.18, RH + 0.06), (RH + 0.06, RH + 0.18), (-RH - 0.18, -RH - 0.18)]:
+        if sx < 0 and sz > 0:
+            continue
+        stone_parts.append(box_at(sx, y_mid, sz, 0.48, H + 0.32, 0.48))
+        stone_parts.append(box_at(sx, Y_FLOOR + 0.16, sz, 0.58, 0.32, 0.58))
+        stone_parts.append(box_at(sx, Y_CEIL - 0.04, sz, 0.58, 0.32, 0.58))
+    # Left front stone column & right front stone column
+    stone_parts.append(box_at(-RH - 0.12, y_mid, -RH - 0.08, 0.52, H + 0.34, 0.52))
+    stone_parts.append(box_at(RH + 0.08, y_mid, RH + 0.12, 0.52, H + 0.34, 0.52))
+    # Inner corner walnut pilaster with brass cap
+    walnut_parts.append(box_at(RH - 0.14, y_mid, -RH + 0.14, 0.28, H, 0.28))
+    gold_parts.append(box_at(RH - 0.14, Y_CEIL - 0.22, -RH + 0.14, 0.36, 0.24, 0.36))
 
-    # 4. WARM BRASS WALL SCONCES ON BOTH WALLS (matching Panel D1!)
-    # Wall A sconces (near back corner & left side, facing +Z)
-    for sx in (2.35, 3.85):
-        sy = 2.95
-        sz = -ROOM_HALF + 0.06
-        gold_trim.append(box_at(sx, sy, sz, 0.24, 0.42, 0.08))
-        gold_trim.append(cyl_at(sx, sy - 0.08, sz + 0.14, 0.05, 0.20, axis="z", sections=10))
-        gold_trim.append(cyl_at(sx, sy + 0.04, sz + 0.22, 0.14, 0.08, axis="y", sections=14))
-        sconce_glow.append(sphere_at(sx, sy + 0.22, sz + 0.22, 0.13, subs=2))
-    # Wall B sconce (near back corner, facing -X)
-    for sz_s in (-2.35, -3.75):
-        sy = 2.95
-        sx = ROOM_HALF - 0.06
-        gold_trim.append(box_at(sx, sy, sz_s, 0.08, 0.42, 0.24))
-        gold_trim.append(cyl_at(sx - 0.14, sy - 0.08, sz_s, 0.05, 0.20, axis="x", sections=10))
-        gold_trim.append(cyl_at(sx - 0.22, sy + 0.04, sz_s, 0.14, 0.08, axis="y", sections=14))
-        sconce_glow.append(sphere_at(sx - 0.22, sy + 0.22, sz_s, 0.13, subs=2))
+    # Gold crown molding
+    gold_parts.append(box_at(0.0, Y_CEIL - 0.20, -RH + 0.10, W + 0.10, 0.16, 0.20))
+    gold_parts.append(box_at(RH - 0.10, Y_CEIL - 0.20, 0.0, 0.20, 0.16, W + 0.10))
 
-    # 5. HAND-PAINTED 2D PBR TEXTURES + SOBEL NORMAL MAPS
+    # 4. CENTRAL BRASS CHANDELIER (in upper 90° corner)
+    cx_ch, cz_ch = 1.65, -1.65
+    y_ch = Y_CEIL - 1.35
+    gold_parts.append(cyl_at(cx_ch, (Y_CEIL + y_ch) * 0.5 + 0.15, cz_ch, 0.04, 1.25, axis="y", sections=8))
+    gold_parts.append(cyl_at(cx_ch, y_ch, cz_ch, 0.16, 0.24, axis="y", sections=10))
+    for i in range(6):
+        ang = i * (math.pi * 2.0 / 6.0)
+        arm_x = cx_ch + math.cos(ang) * 0.58
+        arm_z = cz_ch + math.sin(ang) * 0.58
+        gold_parts.append(box_at((cx_ch + arm_x) * 0.5, y_ch - 0.05, (cz_ch + arm_z) * 0.5, 0.34, 0.05, 0.05))
+        gold_parts.append(cyl_at(arm_x, y_ch + 0.04, arm_z, 0.09, 0.06, axis="y", sections=8))
+        sconce_glow.append(cyl_at(arm_x, y_ch + 0.18, arm_z, 0.045, 0.20, axis="y", sections=8))
+        sconce_glow.append(sphere_at(arm_x, y_ch + 0.32, arm_z, 0.065, subs=1))
+
+    # 5. WARM BRASS WALL SCONCES
+    for sx in (-4.25, 0.45):
+        sy = 2.15
+        sz = -RH + 0.06
+        gold_parts.append(box_at(sx, sy, sz, 0.22, 0.42, 0.08))
+        gold_parts.append(cyl_at(sx, sy - 0.06, sz + 0.15, 0.045, 0.22, axis="z", sections=8))
+        gold_parts.append(cyl_at(sx, sy + 0.04, sz + 0.24, 0.12, 0.06, axis="y", sections=10))
+        sconce_glow.append(sphere_at(sx, sy + 0.20, sz + 0.24, 0.11, subs=1))
+    for sz_s in (-2.15, 3.65):
+        sy = 2.15
+        sx = RH - 0.06
+        gold_parts.append(box_at(sx, sy, sz_s, 0.08, 0.42, 0.22))
+        gold_parts.append(cyl_at(sx - 0.15, sy - 0.06, sz_s, 0.045, 0.22, axis="x", sections=8))
+        gold_parts.append(cyl_at(sx - 0.24, sy + 0.04, sz_s, 0.12, 0.06, axis="y", sections=10))
+        sconce_glow.append(sphere_at(sx - 0.24, sy + 0.20, sz_s, 0.11, subs=1))
+
+    # 6. GUILD PROPS: D1 GUILD BANNER, 3 FRAMED PAINTINGS, PARCHMENT NOTICE
+    #Note: PIL top-left (0..0.5, 0..0.5) corresponds to GLTF UV v in [0.5, 1.0] (since PIL y=0 is top = UV v=1)
+    # Banner on Wall B (X=+RH, near corner)
+    atlas_quads.append(uv_quad((RH - 0.04, 2.55, -3.55), (1.15, 1.45), "-x", uv_rect=(0.02, 0.51, 0.49, 0.99)))
+    # Notice parchment on Wall B
+    atlas_quads.append(uv_quad((RH - 0.04, 1.85, -1.65), (0.68, 0.72), "-x", uv_rect=(0.52, 0.51, 0.74, 0.74)))
+    # 3 Framed paintings on Wall A (Z=-RH, between Claw and corner)
+    atlas_quads.append(uv_quad((1.85, 2.65, -RH + 0.04), (0.88, 0.82), "+z", uv_rect=(0.51, 0.76, 0.75, 0.98)))
+    atlas_quads.append(uv_quad((3.05, 2.75, -RH + 0.04), (0.72, 0.68), "+z", uv_rect=(0.76, 0.76, 0.98, 0.98)))
+    atlas_quads.append(uv_quad((2.45, 1.55, -RH + 0.04), (0.76, 0.72), "+z", uv_rect=(0.76, 0.51, 0.98, 0.74)))
+
+    # 7. TWO ROUND VELVET STOOLS & CORNER SIDE TABLE
+    for (stx, stz) in [(-4.15, -1.35), (0.55, -3.65)]:
+        # Cushion (navy velvet using BL quadrant of atlas: u=[0.02..0.48], v=[0.02..0.48])
+        cush = cyl_at(stx, Y_FLOOR + 0.92, stz, 0.46, 0.24, axis="y", sections=14)
+        apply_box_uv(cush, scale=0.40)
+        # Remap UVs into BL quadrant [0.05..0.45, 0.05..0.45]
+        cush.visual.uv = np.clip(cush.visual.uv * 0.2 + 0.22, 0.04, 0.46)
+        atlas_quads.append(cush)
+        gold_parts.append(cyl_at(stx, Y_FLOOR + 0.80, stz, 0.47, 0.05, axis="y", sections=14))
+        for lx, lz in [(-0.26, -0.26), (0.26, -0.26), (-0.26, 0.26), (0.26, 0.26)]:
+            walnut_parts.append(cyl_at(stx + lx, Y_FLOOR + 0.40, stz + lz, 0.055, 0.80, axis="y", sections=8))
+
+    # Corner Wooden Side Table (at X=3.55, Z=-3.85)
+    tx, tz = 3.55, -3.85
+    walnut_parts.append(box_at(tx, Y_FLOOR + 1.38, tz, 1.35, 0.12, 0.95))
+    walnut_parts.append(box_at(tx, Y_FLOOR + 0.68, tz, 1.18, 0.08, 0.80))
+    for lx, lz in [(-0.56, -0.38), (0.56, -0.38), (-0.56, 0.38), (0.56, 0.38)]:
+        walnut_parts.append(box_at(tx + lx, Y_FLOOR + 0.69, tz + lz, 0.10, 1.38, 0.10))
+    # Brass coin bowl on side table
+    gold_parts.append(cyl_at(tx - 0.30, Y_FLOOR + 1.54, tz + 0.05, 0.22, 0.20, axis="y", sections=10))
+    gold_parts.append(cyl_at(tx + 0.26, Y_FLOOR + 1.50, tz - 0.08, 0.18, 0.14, axis="y", sections=10))
+
+    # 8. LOAD TEXTURES & BUILD SOBEL NORMALS
     wall_alb = load_tex("d1_wall_panel.png", 1024)
-    wall_nrm = make_normal_from_albedo(wall_alb, strength=2.2)
+    wall_nrm = make_normal_from_albedo(wall_alb, strength=2.0)
 
     carpet_alb = load_tex("d1_carpet.png", 1024)
-    carpet_nrm = make_normal_from_albedo(carpet_alb, strength=2.0)
+    carpet_nrm = make_normal_from_albedo(carpet_alb, strength=1.8)
 
-    q_floor = uv_quad((0.0, Y_FLOOR + 0.002, 0.0), (W, W), "+y", uv_scale=(2.2, 2.2))
+    walnut_alb = load_tex("dark_oak_timber.png", 512)
+    walnut_nrm = make_normal_from_albedo(walnut_alb, strength=1.8)
+
+    stone_alb = load_tex("d1_stone_pilaster.png", 512)
+    stone_nrm = make_normal_from_albedo(stone_alb, strength=2.2)
+
+    brass_alb = load_tex("d1_brushed_brass_tile.png", 512)
+    brass_nrm = make_normal_from_albedo(brass_alb, strength=1.4)
+
+    atlas_alb = load_tex("d1_guild_props_atlas.png", 1024)
+
+    q_floor = uv_quad((0.0, Y_FLOOR + 0.002, 0.0), (W, W), "+y", uv_rect=(0.0, 0.0, 2.4, 2.4))
     q_floor.visual = trimesh.visual.TextureVisuals(
         uv=q_floor.visual.uv,
-        material=pbr_tex_mat("D1RoyalCarpetMat", carpet_alb, 0.02, 0.86, normal_img=carpet_nrm),
+        material=pbr_tex_mat("D1RoyalCarpetMat", carpet_alb, 0.02, 0.88, normal_img=carpet_nrm),
     )
 
-    # 6. MERGE BY MATERIAL (5 draw calls total!)
     scene = trimesh.Scene()
-    scene.add_geometry(concat_with_mat(royal_trim, pbr_color_mat("D1RoyalTrim", lin(0.14, 0.22, 0.36), 0.08, 0.48)), node_name="D1RoyalTrim")
-    scene.add_geometry(concat_with_mat(gold_trim, pbr_color_mat("D1AntiqueGold", lin(0.86, 0.68, 0.30), 0.84, 0.28)), node_name="D1AntiqueGold")
-    scene.add_geometry(concat_with_mat(sconce_glow, pbr_color_mat("D1SconceGlow", lin(1.0, 0.90, 0.65), 0.0, 0.15, emissive=[1.0, 0.82, 0.42])), node_name="D1SconceGlow")
+    scene.add_geometry(concat_with_mat(walnut_parts, pbr_tex_mat("D1WalnutTimber", walnut_alb, 0.04, 0.58, normal_img=walnut_nrm), box_uv_scale=0.35), node_name="D1WalnutTimber")
+    scene.add_geometry(concat_with_mat(stone_parts, pbr_tex_mat("D1StonePilaster", stone_alb, 0.02, 0.82, normal_img=stone_nrm), box_uv_scale=0.45), node_name="D1StonePilaster")
+    scene.add_geometry(concat_with_mat(gold_parts, pbr_tex_mat("D1AntiqueGold", brass_alb, 0.85, 0.28, normal_img=brass_nrm), box_uv_scale=0.50), node_name="D1AntiqueGold")
+    scene.add_geometry(concat_with_mat(sconce_glow, pbr_color_mat("D1SconceGlow", lin(1.0, 0.88, 0.58), 0.0, 0.15, emissive=[1.0, 0.78, 0.36])), node_name="D1SconceGlow")
     scene.add_geometry(q_floor, node_name="D1RoyalCarpet")
-    scene.add_geometry(concat_with_mat(wall_quads, pbr_tex_mat("D1WallPanelMat", wall_alb, 0.02, 0.72, normal_img=wall_nrm)), node_name="D1WallPanels")
+    scene.add_geometry(concat_with_mat(wall_quads, pbr_tex_mat("D1WallPanelMat", wall_alb, 0.02, 0.74, normal_img=wall_nrm)), node_name="D1WallPanels")
+    scene.add_geometry(concat_with_mat(atlas_quads, pbr_tex_mat("D1GuildPropsMat", atlas_alb, 0.04, 0.65)), node_name="D1GuildProps")
 
     os.makedirs(OUT_DIR, exist_ok=True)
     scene.export(OUT_GLB)

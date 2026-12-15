@@ -58,14 +58,14 @@ func _build_viewport_and_world() -> void:
 	world_env = WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#141926")
+	env.background_color = Color("#080c16")
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#b8d4ff"); sky_mat.sky_horizon_color = Color("#fff7e8")
-	sky_mat.ground_bottom_color = Color("#635244"); sky_mat.ground_horizon_color = Color("#ebd0aa")
+	sky_mat.sky_top_color = Color("#4a3b2e"); sky_mat.sky_horizon_color = Color("#ffdca8")
+	sky_mat.ground_bottom_color = Color("#2e2017"); sky_mat.ground_horizon_color = Color("#b8915e")
 	env.sky = Sky.new(); env.sky.sky_material = sky_mat
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.78
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.54
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.12; env.adjustment_enabled = true; env.adjustment_brightness = 1.00; env.adjustment_contrast = 1.10; env.adjustment_saturation = 1.26
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.02; env.adjustment_enabled = true; env.adjustment_brightness = 1.00; env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.05
 	world_env.environment = env
 	sub_vp.add_child(world_env)
 
@@ -73,23 +73,23 @@ func _build_viewport_and_world() -> void:
 	key_light = DirectionalLight3D.new()
 	key_light.name = "KeyLight"
 	key_light.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	key_light.light_color = Color("#fffaf2")
-	key_light.light_energy = 1.32
+	key_light.light_color = Color("#ffeed4")
+	key_light.light_energy = 1.08
 	key_light.shadow_bias = 0.04
 	sub_vp.add_child(key_light)
 
 	fill_light = DirectionalLight3D.new()
 	fill_light.name = "FillLight"
 	fill_light.rotation_degrees = Vector3(-28.0, 145.0, 0.0)
-	fill_light.light_color = Color("#d4e9ff")
-	fill_light.light_energy = 0.50
+	fill_light.light_color = Color("#9cb6d9")
+	fill_light.light_energy = 0.34
 	fill_light.shadow_enabled = false
 	sub_vp.add_child(fill_light)
 
 	# Compact floor underlay matching Layout 09 9.6 x 9.6 footprint
 	var table := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(9.6, 9.6)
+	pm.size = Vector2(10.2, 10.2)
 	table.mesh = pm
 	var tm := StandardMaterial3D.new()
 	tm.albedo_color = Color("#5a3b26")
@@ -111,20 +111,20 @@ func _build_stages() -> void:
 	# TRUE Layout 09 90-deg L-Corner (Claw on Z=-4.80 facing +Z, Pusher on X=+4.80 facing -X, Battle front-left)
 	claw_stage = ClawStage.new()
 	claw_stage.name = "ClawStage"
-	claw_stage.position = Vector3(-1.85, 0.0, -3.18)
+	claw_stage.position = Vector3(-1.95, 0.0, -3.55)
 	claw_stage.rotation_degrees = Vector3.ZERO
 	sub_vp.add_child(claw_stage)
 
 	pusher_stage = PusherStage.new()
 	pusher_stage.name = "PusherStage"
-	pusher_stage.position = Vector3(3.52, 0.07, 1.25)
+	pusher_stage.position = Vector3(3.75, 0.0, 1.35)
 	pusher_stage.rotation_degrees = Vector3(0.0, -90.0, 0.0)
 	sub_vp.add_child(pusher_stage)
 
 	battle_stage = BattleStage.new()
 	battle_stage.name = "BattleStage"
-	battle_stage.position = Vector3(-1.45, -0.730, 2.35)
-	battle_stage.scale = Vector3(0.68, 0.68, 0.68)
+	battle_stage.position = Vector3(-1.35, 0.0, 2.05)
+	battle_stage.scale = Vector3.ONE
 	sub_vp.add_child(battle_stage)
 
 func _build_ui() -> void:

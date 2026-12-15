@@ -19,28 +19,33 @@ import numpy as np
 import trimesh
 from PIL import Image, ImageDraw, ImageFont
 
-OUT_DIR = "/working_dir/c_2b94d5cf110b86e6/clawmancer/godot/assets/stage_modular"
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from d1_dimensions import CLAW_W, CLAW_D, CLAW_TOP_Y, Y_FLOOR as D1_Y_FLOOR
+
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+OUT_DIR = os.path.join(REPO_ROOT, "godot", "assets", "stage_modular")
 OUT_CABINET_GLB = os.path.join(OUT_DIR, "claw_cabinet_blueprint.glb")
 OUT_TROLLEY_GLB = os.path.join(OUT_DIR, "claw_trolley_brass.glb")
 OUT_PRONG_GLB = os.path.join(OUT_DIR, "claw_prong_arch.glb")
 
-# Exact ClawStage.gd coordinate anchor (Y=0.00 at showcase prize bed):
-OUT_W = 2.825       # X: -1.4125 .. +1.4125
-OUT_D = 2.675       # Z: -1.3375 .. +1.3375
+# Exact ClawStage.gd + D1 measured 950x900x1920mm @ MM=0.003:
+OUT_W = CLAW_W      # 2.850
+OUT_D = CLAW_D      # 2.700
 IN_W = 2.450        # X: -1.225  .. +1.225
 IN_D = 2.200        # Z: -1.100  .. +1.100
-PILLAR_W = (OUT_W - IN_W) * 0.5   # 0.1875
-PILLAR_D = (OUT_D - IN_D) * 0.5   # 0.2375
+PILLAR_W = (OUT_W - IN_W) * 0.5   # 0.200
+PILLAR_D = (OUT_D - IN_D) * 0.5   # 0.250
 
-Y_FLOOR = -2.280
+Y_FLOOR = D1_Y_FLOOR # -2.280
 Y_BASE_BOT = -2.020
 Y_TRIM_BOT = -1.890
 Y_SPLIT = -0.580
 Y_SILL_BOT = -0.110
 Y_BED = 0.000
-Y_GLASS_TOP = 3.350
-Y_MARQUEE_TOP = 4.020
-Y_CROWN_TOP = 4.150
+Y_GLASS_TOP = 2.820
+Y_MARQUEE_TOP = 3.360
+Y_CROWN_TOP = CLAW_TOP_Y  # 3.480
 
 
 def lin(r: float, g: float, b: float, a: float = 1.0):
@@ -422,9 +427,9 @@ def build_cabinet():
 
     # Cream upper fascia + double crimson/cream horizontal pinstripes
     fascia_h = Y_SILL_BOT - Y_SPLIT
-    cream_parts.append(chamfer_pillar(0.0, (Y_SILL_BOT + Y_SPLIT) * 0.5, 0.0, OUT_W - 0.01, fascia_h, OUT_D - 0.01, bevel=0.020))
+    crimson_parts.append(chamfer_pillar(0.0, (Y_SILL_BOT + Y_SPLIT) * 0.5, 0.0, OUT_W - 0.01, fascia_h, OUT_D - 0.01, bevel=0.020))
     crimson_parts.append(box_at(0.0, Y_SPLIT - 0.035, 0.0, OUT_W + 0.004, 0.07, OUT_D + 0.004))
-    cream_parts.append(box_at(0.0, Y_SPLIT - 0.095, 0.0, OUT_W + 0.006, 0.032, OUT_D + 0.006))
+    crimson_parts.append(box_at(0.0, Y_SPLIT - 0.095, 0.0, OUT_W + 0.006, 0.032, OUT_D + 0.006))
 
     # Lower crimson pedestal body with REAL 3D RECESSED PUSH CAVITY on front-left!
     lower_top = Y_SPLIT - 0.11
@@ -438,10 +443,10 @@ def build_cabinet():
     # Front-left CREAM surround framing a REAL 0.22m deep PUSH cavity (X: -1.407 .. -0.18)
     # 4 framing bars around PUSH opening (opening: X = -1.16 .. -0.32, Y = -1.68 .. -0.94)
     zf = OUT_D * 0.5 - 0.11
-    cream_parts.append(box_at(-1.285, lower_cy, zf, 0.245, lower_h, 0.22))   # left jamb
-    cream_parts.append(box_at(-0.250, lower_cy, zf, 0.140, lower_h, 0.22))   # right jamb
-    cream_parts.append(box_at(-0.740, -0.815, zf, 0.90, 0.25, 0.22))         # top header
-    cream_parts.append(box_at(-0.740, -1.785, zf, 0.90, 0.21, 0.22))         # bottom sill
+    crimson_parts.append(box_at(-1.285, lower_cy, zf, 0.245, lower_h, 0.22))   # left jamb
+    crimson_parts.append(box_at(-0.250, lower_cy, zf, 0.140, lower_h, 0.22))   # right jamb
+    crimson_parts.append(box_at(-0.740, -0.815, zf, 0.90, 0.25, 0.22))         # top header
+    crimson_parts.append(box_at(-0.740, -1.785, zf, 0.90, 0.21, 0.22))         # bottom sill
     # 4-sided raised BRASS bezel frame around PUSH recess
     zb = OUT_D * 0.5 + 0.012
     brass_parts.append(box_at(-0.740, -0.925, zb, 0.94, 0.045, 0.045))       # top bar
@@ -532,7 +537,7 @@ def build_cabinet():
     for ci in range(5):
         lx = -0.96 + ci * 0.48
         for ri in range(6):
-            ly = 2.68 - ri * 0.14
+            ly = 2.28 - ri * 0.14
             slat = box_at(lx, ly, z_rear - 0.012, 0.34, 0.042, 0.036)
             slat.apply_transform(trimesh.transformations.rotation_matrix(math.radians(-20.0), [1, 0, 0], [lx, ly, z_rear]))
             crimson_parts.append(slat)
@@ -649,7 +654,7 @@ def build_cabinet():
     _chrome_tex = Image.open(os.path.join(_tex_dir, "d1_brushed_chrome_tile.png")).convert("RGB")
     _dark_tex = Image.open(os.path.join(_tex_dir, "d1_dark_forged_metal_tile.png")).convert("RGB")
 
-    m_cream = concat_with_mat(cream_parts, pbr_tex_mat("CreamEnamel", _cream_tex, 0.02, 0.36, normal_img=make_sobel_normal(_cream_tex, 1.2, max_w=256)), tile_m=1.0)
+    
     m_brass = concat_with_mat(brass_parts, pbr_tex_mat("BrushedBrass", _brass_tex, 0.84, 0.28, normal_img=make_sobel_normal(_brass_tex, 1.8, max_w=256)), tile_m=0.8)
     m_chrome = concat_with_mat(chrome_parts, pbr_tex_mat("BrushedChrome", _chrome_tex, 0.88, 0.22, normal_img=make_sobel_normal(_chrome_tex, 1.5, max_w=256)), tile_m=0.6)
     m_steel = concat_with_mat(dark_steel_parts, pbr_tex_mat("DarkSteel", _dark_tex, 0.68, 0.40, normal_img=make_sobel_normal(_dark_tex, 2.0, max_w=256)), tile_m=0.8)
@@ -658,7 +663,7 @@ def build_cabinet():
     scene = trimesh.Scene()
     for node_name, geom in [
         ("CabinetCrimsonBody", m_crimson),
-        ("CabinetCreamFascia", m_cream),
+        
         ("CabinetBrassTrim", m_brass),
         ("CabinetChromeHardware", m_chrome),
         ("CabinetDarkSteel", m_steel),

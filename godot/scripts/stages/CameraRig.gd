@@ -15,29 +15,29 @@ var _orbit_dist: float = 8.4
 var _orbit_dragging: bool = false
 var _current_phase: String = "CLAW"
 
-const CLAW_CENTER := Vector3(-1.85, 0.92, -3.18)
+const CLAW_CENTER := Vector3(-1.95, 0.85, -3.55)
 const STAGE_ORBIT := {
-	"CLAW": {"center": Vector3(-1.85, 0.92, -3.18), "dist": 8.2, "height": 1.35},
-	"PUSHER": {"center": Vector3(3.52, 0.30, 1.25), "dist": 6.2, "height": 1.85},
-	"PREP": {"center": Vector3(-1.45, -0.45, 2.35), "dist": 6.8, "height": 3.5},
-	"BATTLE": {"center": Vector3(-1.45, -0.35, 2.35), "dist": 7.0, "height": 3.2},
+	"CLAW": {"center": Vector3(-1.95, 0.85, -3.55), "dist": 8.4, "height": 1.25},
+	"PUSHER": {"center": Vector3(3.75, 0.45, 1.35), "dist": 6.8, "height": 1.65},
+	"PREP": {"center": Vector3(-1.35, -0.10, 2.05), "dist": 6.2, "height": 3.2},
+	"BATTLE": {"center": Vector3(-1.35, -0.05, 2.05), "dist": 6.4, "height": 3.0},
 }
 const PRESETS := {
-	"CLAW": {"pos": Vector3(-1.85, 1.32, 4.65), "look": Vector3(-1.85, 0.92, -3.18)},
-	"CLAW_SIDE": {"pos": Vector3(2.45, 1.55, 0.85), "look": Vector3(-1.85, 1.05, -3.18)},
-	"PUSHER": {"pos": Vector3(-1.15, 1.25, 1.25), "look": Vector3(3.52, -0.05, 1.25)},
-	"PUSHER_SIDE": {"pos": Vector3(0.45, 2.00, 4.85), "look": Vector3(3.52, 0.30, 1.25)},
-	"PREP": {"pos": Vector3(-5.15, 3.65, 6.05), "look": Vector3(-1.45, -0.45, 2.35)},
-	"PREP_SIDE": {"pos": Vector3(-1.45, 3.85, 6.95), "look": Vector3(-1.45, -0.45, 2.35)},
-	"BATTLE": {"pos": Vector3(-5.05, 3.35, 5.95), "look": Vector3(-1.45, -0.35, 2.35)},
-	"BATTLE_SIDE": {"pos": Vector3(-1.45, 3.55, 6.95), "look": Vector3(-1.45, -0.35, 2.35)},
+	"CLAW": {"pos": Vector3(-1.95, 1.15, 0.42), "look": Vector3(-1.95, 0.62, -3.55)},
+	"CLAW_SIDE": {"pos": Vector3(1.65, 1.35, -0.45), "look": Vector3(-1.95, 0.75, -3.55)},
+	"PUSHER": {"pos": Vector3(0.68, 1.10, 1.35), "look": Vector3(3.75, 0.22, 1.35)},
+	"PUSHER_SIDE": {"pos": Vector3(1.25, 1.95, 4.55), "look": Vector3(3.75, 0.35, 1.35)},
+	"PREP": {"pos": Vector3(-4.85, 3.45, 5.55), "look": Vector3(-1.35, -0.15, 2.05)},
+	"PREP_SIDE": {"pos": Vector3(-1.35, 3.65, 6.45), "look": Vector3(-1.35, -0.15, 2.05)},
+	"BATTLE": {"pos": Vector3(-4.75, 3.15, 5.45), "look": Vector3(-1.35, -0.10, 2.05)},
+	"BATTLE_SIDE": {"pos": Vector3(-1.35, 3.35, 6.45), "look": Vector3(-1.35, -0.10, 2.05)},
 }
 
 
 func _ready() -> void:
 	camera = Camera3D.new()
 	camera.name = "MainCamera"
-	camera.fov = 44.0
+	camera.fov = 50.0
 	camera.near = 0.1
 	camera.far = 90.0
 	camera.current = true
@@ -153,9 +153,9 @@ func _process(delta: float) -> void:
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
 		if sz.y > 0.0 and sz.x < sz.y:
 			var aspect := sz.x / sz.y
-			camera.fov = clampf(44.0 + (1.0 - aspect) * 24.0, 44.0, 56.0)
+			camera.fov = clampf(50.0 + (1.0 - aspect) * 22.0, 50.0, 62.0)
 		else:
-			camera.fov = 44.0
+			camera.fov = 50.0
 	if _claw_view_mode == 2:
 		var q := Input.is_key_pressed(KEY_Q)
 		var e := Input.is_key_pressed(KEY_E)

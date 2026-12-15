@@ -9,7 +9,7 @@ extends StageBase
 
 const COLS := 5
 const ROWS := 4
-const TILE_SIZE := 1.08
+const TILE_SIZE := 0.630
 
 var _tiles_mm: MultiMeshInstance3D
 var _units_root: Node3D
@@ -157,7 +157,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 	if ProfileManager.is_lightweight() and def.has("lod_glb"):
 		glb_path = String(def["lod_glb"])
 	var model := _instantiate_model(glb_path)
-	var base_scale := float(def.get("scale", 0.85)) * (1.0 + float(star - 1) * 0.16)
+	var base_scale := float(def.get("scale", 0.85)) * 0.72 * (1.0 + float(star - 1) * 0.16)
 	if model != null:
 		model.scale = Vector3.ONE * base_scale
 		holder.add_child(model)
