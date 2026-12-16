@@ -24,6 +24,7 @@ func _initialize() -> void:
 		"test_pusher_flow_and_release_dev_tools",
 		"test_battle_pusher_loop_and_end_drop_sweep",
 		"test_run_over_beats_battle_to_pusher",
+		"test_tutorial_chapter1_regression",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -595,6 +596,97 @@ func test_run_over_beats_battle_to_pusher() -> bool:
 		await process_frame
 	check(main.current_phase == "CLAW", "run_clear_stays_claw_not_pusher", "phase=%s" % main.current_phase)
 	check(rs.wave == 1, "run_clear_fresh_wave_one", "wave=%d" % rs.wave)
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_tutorial_chapter1_regression() -> bool:
+	var sm := root.get_node("/root/SaveManager")
+	sm.meta["tutorial_done"] = false
+	sm.meta["tutorial_skipped"] = false
+	sm.meta["total_runs"] = 0
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	await process_frame
+	var rs := root.get_node("/root/RunState")
+	var tm: Node = root.get_node("/root/TutorialManager")
+	var claw_ok := 0
+	for i in range(20):
+		sm.meta["tutorial_done"] = false
+		sm.meta["tutorial_skipped"] = false
+		sm.meta["total_runs"] = 0
+		rs.start_new_run(8800 + i)
+		tm.call("_advance_to_step_id", "claw1_drop")
+		main.set_phase("CLAW")
+		await process_frame
+		main.claw_stage.spawner.prepare_tutorial_grab(1)
+		var caps: Array = main.claw_stage.spawner.get_capsules()
+		if caps.size() > 0:
+			var rb: RigidBody3D = caps[0]["rb"]
+			rb.position = Vector3(-0.55, -0.08, 0.42)
+			if main.claw_stage.spawner.check_chute_captures():
+				claw_ok += 1
+	check(claw_ok == 20, "tutorial_first_claw_success_20_20", "ok=%d" % claw_ok)
+
+	rs.start_new_run(8810)
+	tm.call("_advance_to_step_id", "battle")
+	rs.add_unit("hero_warrior", Vector2i(1, 1))
+	rs.add_unit("hero_archer", Vector2i(0, 1))
+	main.set_phase("BATTLE")
+	await process_frame
+	var defeats := 0
+	for _r in range(5):
+		rs.start_new_run(8820 + _r)
+		rs.add_unit("hero_warrior", Vector2i(1, 1))
+		rs.add_unit("hero_archer", Vector2i(0, 1))
+		main.set_phase("BATTLE")
+		await process_frame
+		for _t in range(80):
+			if not main.battle_stage._in_battle:
+				break
+			main.battle_stage._process(0.05)
+			await process_frame
+		if main.battle_stage._in_battle:
+			defeats += 1
+	check(defeats == 0, "tutorial_wave1_zero_defeats", "defeats=%d" % defeats)
+
+	tm.skip_tutorial()
+	check(bool(sm.meta.get("tutorial_done", false)), "tutorial_skip_persists_done")
+	rs.start_new_run(8830)
+	check(not bool(tm.call("should_play_tutorial")), "tutorial_hidden_second_run")
+
+	sm.meta["tutorial_done"] = false
+	sm.meta["tutorial_skipped"] = false
+	sm.meta["total_runs"] = 0
+	rs.start_new_run(8840)
+	rs.add_unit("hero_warrior")
+	rs.add_unit("hero_archer")
+	main.set_phase("PREP")
+	await process_frame
+	var u_w := int(rs.roster[0]["uid"])
+	var u_a := int(rs.roster[1]["uid"])
+	tm.call("_advance_to_step_id", "place_front")
+	check(main.battle_stage.prep_place_unit(u_w, Vector2i(1, 2)) == false, "tutorial_placement_restricted")
+	check(main.battle_stage.prep_place_unit(u_w, Vector2i(1, 1)), "tutorial_placement_front")
+	tm.call("_advance_to_step_id", "place_back")
+	check(main.battle_stage.prep_place_unit(u_a, Vector2i(0, 1)), "tutorial_placement_back")
+	rs.move_unit_to_grid(u_w, Vector2i(-1, -1))
+	rs.move_unit_to_grid(u_a, Vector2i(-1, -1))
+	check(main.battle_stage.prep_place_unit(u_w, Vector2i(0, 0)), "prep_bench_to_board")
+	check(main.battle_stage.prep_place_unit(u_a, Vector2i(1, 0)), "prep_within_board_move")
+
+	rs.pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+	main.hud._refresh_labels()
+	rs.add_orb_buff("volt")
+	check(int(rs.pending_orbs["volt"]) == 1, "orb_buff_increment")
+	await process_frame
+	check(main.hud._lbl_synergy.text.find("번1") != -1, "orb_hud_updates_pending_orbs", "text=%s" % main.hud._lbl_synergy.text)
+
 	main.queue_free()
 	await process_frame
 	await process_frame
