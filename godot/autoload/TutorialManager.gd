@@ -69,7 +69,6 @@ func begin_run() -> void:
 	_pull3_failed = false
 	if run_active:
 		_apply_step_ui()
-		call_deferred("_maybe_dim_lights")
 
 
 func skip_tutorial() -> void:
@@ -121,11 +120,11 @@ func claw_grip_multiplier() -> float:
 
 
 func hide_claw_timer() -> bool:
-	return run_active and claw_pull_index == 0
+	return run_active and claw_captures == 0 and claw_pull_index < 2
 
 
 func force_claw_success() -> bool:
-	return run_active and claw_pull_index == 0
+	return run_active and claw_pull_index == 1 and claw_captures == 0
 
 
 func on_claw_turn_started() -> void:
@@ -340,10 +339,11 @@ func _apply_step_ui() -> void:
 		_hide_overlay()
 		return
 	var sid := String(STEPS[step].get("id", ""))
-	if sid == "claw1_intro" and _main != null and _main.claw_stage != null:
-		_main.claw_stage.spawner.prepare_tutorial_grab(1)
-	if sid == "claw2_intro" and _main != null and _main.claw_stage != null:
-		_main.claw_stage.spawner.ensure_min_capsules(6)
+	var scene: Node = _main if is_instance_valid(_main) else get_tree().current_scene
+	if sid == "claw1_intro" and scene != null and scene.get("claw_stage") != null:
+		scene.claw_stage.spawner.prepare_tutorial_grab(1)
+	if sid == "claw2_intro" and scene != null and scene.get("claw_stage") != null:
+		scene.claw_stage.spawner.ensure_min_capsules(6)
 	(_overlay as TutorialOverlay).show_step(STEPS[step], STEPS[step].get("grid", Vector2i(-9, -9)))
 
 
@@ -372,10 +372,6 @@ func _show_hint_once(key: String, line: String, highlight: Control = null) -> vo
 	SaveManager.save_meta()
 	if _overlay != null:
 		(_overlay as TutorialOverlay).show_hint(line, highlight)
-
-
-func _maybe_dim_lights() -> void:
-	pass
 
 
 func _attach_when_main_ready() -> void:

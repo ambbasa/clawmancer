@@ -27,7 +27,7 @@ func _process(_delta: float) -> bool:
 		var packed := load("res://scenes/Main.tscn") as PackedScene
 		_main = packed.instantiate()
 		root.add_child(_main)
-		_wait = 12
+		_wait = 16
 		return false
 	if _pending_path != "":
 		if _wait > 0:
@@ -53,15 +53,14 @@ func _process(_delta: float) -> bool:
 	else:
 		_main.set_phase("CLAW")
 	_pending_path = OUT_DIR + sid + ".png"
-	_wait = 6
+	_wait = 10
 	return false
 
 
 func _save_png(path: String) -> void:
-	var img: Image
-	var tex: Texture2D = _main.sub_vp.get_texture()
-	if tex != null:
-		img = tex.get_image()
+	var vp: Viewport = get_root().get_viewport()
+	var tex: ViewportTexture = vp.get_texture() if vp != null else null
+	var img: Image = tex.get_image() if tex != null else null
 	if img != null and not img.is_empty():
 		img.save_png(path)
 		print("CAPTURED ", path)

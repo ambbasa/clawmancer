@@ -602,57 +602,160 @@ func test_run_over_beats_battle_to_pusher() -> bool:
 	return true
 
 
-func test_tutorial_chapter1_regression() -> bool:
-	var sm := root.get_node("/root/SaveManager")
+func _tutorial_reset_save(sm: Node) -> void:
 	sm.meta["tutorial_done"] = false
 	sm.meta["tutorial_skipped"] = false
 	sm.meta["total_runs"] = 0
-	var packed := load("res://scenes/Main.tscn") as PackedScene
+
+
+func _roster_has_unit(rs: Node, unit_id: String) -> bool:
+	for u in rs.roster:
+		if String(u["unit_id"]) == unit_id:
+			return true
+	return false
+
+
+func _uid_for_unit(rs: Node, unit_id: String) -> int:
+	for u in rs.roster:
+		if String(u["unit_id"]) == unit_id:
+			return int(u["uid"])
+	return -1
+
+
+func _align_claw_over_tutorial_capsule(main: Node) -> void:
+	for entry in main.claw_stage.spawner.get_capsules():
+		if bool(entry.get("tutorial_target", false)):
+			var rb: RigidBody3D = entry["rb"]
+			if is_instance_valid(rb):
+				main.claw_stage.trolley_pos = Vector3(rb.position.x, main.claw_stage.CEILING_Y, rb.position.z)
+				main.claw_stage.trolley_vel = Vector3.ZERO
+			return
+
+
+func _run_claw_drop_to_idle(main: Node, eb: Node, use_tutorial_align: bool) -> Dictionary:
+	var out := {"finished": false, "captured": false}
+	var hook := func(captured: bool):
+		out["finished"] = true
+		out["captured"] = captured
+	eb.claw_turn_finished.connect(hook, CONNECT_ONE_SHOT)
+	main.claw_stage.state = main.claw_stage.ClawState.IDLE
+	main.claw_stage.state_timer = 0.0
+	if use_tutorial_align:
+		_align_claw_over_tutorial_capsule(main)
+	else:
+		main.claw_stage.trolley_pos = Vector3(0.84, main.claw_stage.CEILING_Y, -0.84)
+		main.claw_stage.trolley_vel = Vector3.ZERO
+	if root.get_node("/root/RunState").grabs_left <= 0:
+		return out
+	main.claw_stage.trigger_drop()
+	var frames := 0
+	while not bool(out["finished"]) and frames < 1800:
+		main.claw_stage._physics_process(1.0 / 120.0)
+		await process_frame
+		frames += 1
+	return out
+
+
+func _setup_tutorial_wave1_deployed(main: Node, rs: Node, tm: Node, sm: Node, seed: int) -> bool:
+	_tutorial_reset_save(sm)
+	rs.start_new_run(seed)
+	await process_frame
+	await process_frame
+	tm.call("_advance_to_step_id", "claw1_intro")
+	tm.call("_advance_to_step_id", "claw1_drop")
+	main.set_phase("CLAW")
+	await process_frame
+	var pull1: Dictionary = await _run_claw_drop_to_idle(main, root.get_node("/root/EventBus"), true)
+	if not _roster_has_unit(rs, "hero_warrior"):
+		return false
+	var uw := _uid_for_unit(rs, "hero_warrior")
+	if uw < 0:
+		return false
+	var grid: Vector2i = Vector2i(-99, -99)
+	for u in rs.roster:
+		if int(u["uid"]) == uw:
+			grid = u["grid_pos"]
+			break
+	if grid != Vector2i(1, 1):
+		tm.call("_advance_to_step_id", "place_front")
+		main.set_phase("PREP")
+		await process_frame
+		if not main.battle_stage.prep_place_unit(uw, Vector2i(1, 1)):
+			return false
+	return true
+
+
+func _spawn_main_scene(packed: PackedScene) -> Node:
+	for c in root.get_children():
+		if c.get("claw_stage") != null:
+			c.queue_free()
+			break
+	await process_frame
+	await process_frame
 	var main := packed.instantiate()
 	root.add_child(main)
+	for _w in 10:
+		await process_frame
+	root.get_node("/root/TutorialManager").attach_main(main)
 	await process_frame
-	await process_frame
-	await process_frame
+	return main
+
+
+func test_tutorial_chapter1_regression() -> bool:
+	var sm := root.get_node("/root/SaveManager")
+	_tutorial_reset_save(sm)
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main: Node = await _spawn_main_scene(packed)
 	var rs := root.get_node("/root/RunState")
 	var tm: Node = root.get_node("/root/TutorialManager")
+	var eb := root.get_node("/root/EventBus")
 	var claw_ok := 0
 	for i in range(20):
-		sm.meta["tutorial_done"] = false
-		sm.meta["tutorial_skipped"] = false
-		sm.meta["total_runs"] = 0
-		rs.start_new_run(8800 + i)
+		_tutorial_reset_save(sm)
+		main = await _spawn_main_scene(packed)
+		rs.start_new_run(9100 + i)
+		await process_frame
+		tm.call("_advance_to_step_id", "claw1_intro")
 		tm.call("_advance_to_step_id", "claw1_drop")
 		main.set_phase("CLAW")
 		await process_frame
-		main.claw_stage.spawner.prepare_tutorial_grab(1)
-		var caps: Array = main.claw_stage.spawner.get_capsules()
-		if caps.size() > 0:
-			var rb: RigidBody3D = caps[0]["rb"]
-			rb.position = Vector3(-0.55, -0.08, 0.42)
-			if main.claw_stage.spawner.check_chute_captures():
-				claw_ok += 1
+		var before_n: int = rs.roster.size()
+		var turn: Dictionary = await _run_claw_drop_to_idle(main, eb, true)
+		if bool(turn["finished"]) and rs.roster.size() > before_n and _roster_has_unit(rs, "hero_warrior"):
+			claw_ok += 1
 	check(claw_ok == 20, "tutorial_first_claw_success_20_20", "ok=%d" % claw_ok)
 
-	rs.start_new_run(8810)
-	tm.call("_advance_to_step_id", "battle")
-	rs.add_unit("hero_warrior", Vector2i(1, 1))
-	rs.add_unit("hero_archer", Vector2i(0, 1))
-	main.set_phase("BATTLE")
-	await process_frame
 	var defeats := 0
-	for _r in range(5):
-		rs.start_new_run(8820 + _r)
-		rs.add_unit("hero_warrior", Vector2i(1, 1))
-		rs.add_unit("hero_archer", Vector2i(0, 1))
+	var stale := 0
+	for si in range(5):
+		_tutorial_reset_save(sm)
+		main = await _spawn_main_scene(packed)
+		rs = root.get_node("/root/RunState")
+		tm = root.get_node("/root/TutorialManager")
+		eb = root.get_node("/root/EventBus")
+		if not await _setup_tutorial_wave1_deployed(main, rs, tm, sm, 9100 + si):
+			stale += 1
+			continue
+		tm.call("_advance_to_step_id", "battle")
+		var battle_out := {"done": false, "victory": false}
+		var fin := func(v: bool, _d: int) -> void:
+			battle_out["done"] = true
+			battle_out["victory"] = v
+		eb.battle_finished.connect(fin, CONNECT_ONE_SHOT)
 		main.set_phase("BATTLE")
 		await process_frame
-		for _t in range(80):
-			if not main.battle_stage._in_battle:
-				break
-			main.battle_stage._process(0.05)
+		await process_frame
+		var frames := 0
+		while not bool(battle_out["done"]) and frames < 3600:
+			if main.battle_stage._in_battle:
+				main.battle_stage._process(0.05)
 			await process_frame
-		if main.battle_stage._in_battle:
+			frames += 1
+		if not bool(battle_out["done"]):
+			stale += 1
+		elif battle_out["victory"] == false:
 			defeats += 1
+	check(stale == 0, "tutorial_wave1_battle_finishes", "stale=%d" % stale)
 	check(defeats == 0, "tutorial_wave1_zero_defeats", "defeats=%d" % defeats)
 
 	tm.skip_tutorial()
@@ -660,31 +763,46 @@ func test_tutorial_chapter1_regression() -> bool:
 	rs.start_new_run(8830)
 	check(not bool(tm.call("should_play_tutorial")), "tutorial_hidden_second_run")
 
-	sm.meta["tutorial_done"] = false
-	sm.meta["tutorial_skipped"] = false
-	sm.meta["total_runs"] = 0
+	_tutorial_reset_save(sm)
 	rs.start_new_run(8840)
+	await process_frame
 	rs.add_unit("hero_warrior")
 	rs.add_unit("hero_archer")
 	main.set_phase("PREP")
 	await process_frame
 	var u_w := int(rs.roster[0]["uid"])
 	var u_a := int(rs.roster[1]["uid"])
+	tm.set("run_active", true)
 	tm.call("_advance_to_step_id", "place_front")
 	check(main.battle_stage.prep_place_unit(u_w, Vector2i(1, 2)) == false, "tutorial_placement_restricted")
 	check(main.battle_stage.prep_place_unit(u_w, Vector2i(1, 1)), "tutorial_placement_front")
 	tm.call("_advance_to_step_id", "place_back")
 	check(main.battle_stage.prep_place_unit(u_a, Vector2i(0, 1)), "tutorial_placement_back")
+	tm.set("run_active", false)
+	rs.move_unit_to_grid(u_w, Vector2i(1, 1))
+	rs.move_unit_to_grid(u_a, Vector2i(0, 1))
+	main.set_phase("PREP")
+	await process_frame
+	check(main.battle_stage.prep_place_unit(u_w, Vector2i(0, 0)), "prep_within_board_move")
+	check(main.battle_stage.prep_place_unit(u_a, Vector2i(-1, -1)), "prep_board_to_bench")
+	rs.move_unit_to_grid(u_a, Vector2i(0, 1))
 	rs.move_unit_to_grid(u_w, Vector2i(-1, -1))
-	rs.move_unit_to_grid(u_a, Vector2i(-1, -1))
-	check(main.battle_stage.prep_place_unit(u_w, Vector2i(0, 0)), "prep_bench_to_board")
-	check(main.battle_stage.prep_place_unit(u_a, Vector2i(1, 0)), "prep_within_board_move")
+	check(main.battle_stage.prep_place_unit(u_w, Vector2i(1, 0)), "prep_bench_to_board")
 
 	rs.pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
 	main.hud._refresh_labels()
 	rs.add_orb_buff("volt")
 	check(int(rs.pending_orbs["volt"]) == 1, "orb_buff_increment")
-	await process_frame
+	check(main.hud._lbl_synergy.text.find("번1") != -1, "orb_hud_updates_on_add_orb_buff", "text=%s" % main.hud._lbl_synergy.text)
+	eb.pending_orbs_changed.disconnect(main.hud._refresh_labels)
+	rs.pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+	main.hud._refresh_labels()
+	var before_buff: String = main.hud._lbl_synergy.text
+	rs.add_orb_buff("volt")
+	var stale_txt: String = main.hud._lbl_synergy.text
+	check(before_buff.find("번1") == -1 and stale_txt.find("번1") == -1, "orb_hud_stale_without_signal", "text=%s" % stale_txt)
+	eb.pending_orbs_changed.connect(main.hud._refresh_labels)
+	main.hud._refresh_labels()
 	check(main.hud._lbl_synergy.text.find("번1") != -1, "orb_hud_updates_pending_orbs", "text=%s" % main.hud._lbl_synergy.text)
 
 	main.queue_free()

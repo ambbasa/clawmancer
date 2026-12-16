@@ -329,12 +329,18 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 			contacts += 1
 		var pkey := String(entry.get("phys_key", "capsule_standard"))
 		var min_contacts := 1 if (hook_lv >= 1 and pkey in ["capsule_ring", "capsule_metal_hex"]) else 2
-		if TutorialManager.force_claw_success() and bool(entry.get("tutorial_target", false)):
+		var tutorial_force := TutorialManager.force_claw_success() and bool(entry.get("tutorial_target", false))
+		if tutorial_force:
 			min_contacts = 0
 			contacts = 3
 		if contacts < min_contacts:
 			continue
 		any_carried = true
+		if tutorial_force and lifting_or_chute:
+			b.global_position = pocket_center
+			b.linear_velocity = Vector3.ZERO
+			b.angular_velocity = Vector3.ZERO
+			continue
 		var rel_v := b.linear_velocity - claw_hub.linear_velocity
 		var base_damp := ((2.6 if (vr2_switched and grip_lv == 0) else 3.8) + float(grip_lv) * 1.4 + float(hook_lv) * (0.95 if pkey in ["capsule_ring", "capsule_metal_hex"] else 0.0)) * grip_mult
 		var damp_f := -rel_v * (base_damp * clampf(b.mass, 0.65, 1.55))
