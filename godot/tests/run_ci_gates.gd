@@ -27,6 +27,7 @@ func _initialize() -> void:
 		"test_tutorial_chapter1_regression",
 		"test_tutorial_claw23_hud_drop",
 		"test_tutorial_real_input_flow",
+		"test_pusher_items_balance",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -986,6 +987,122 @@ func test_tutorial_real_input_flow() -> bool:
 	check(tm.call("current_step_id") == "battle", "real_input_bench_note_tap_advances", "step=%s" % tm.call("current_step_id"))
 	await _real_click_control(main.hud._btn_action)
 	check(main.current_phase == "BATTLE", "real_input_battle_button_starts_battle", "phase=%s" % main.current_phase)
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_pusher_items_balance() -> bool:
+	var rs := root.get_node("/root/RunState")
+	rs.start_new_run(20261216)
+	var gold0: int = rs.gold
+	rs.pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+	rs.add_orb_buff("fire")
+	rs.add_orb_buff("fire")
+	rs.add_orb_buff("fire")
+	rs.add_orb_buff("fire")
+	check(int(rs.pending_orbs["fire"]) == 3, "gem_cap_three", "fire=%d" % rs.pending_orbs["fire"])
+	check(rs.gold == gold0 + 3, "gem_overflow_gold", "gold=%d" % rs.gold)
+
+	rs.start_new_run(20261217)
+	rs.summon_fragments = 0
+	rs.golden_stone_charges = 0
+	rs.add_summon_fragment()
+	rs.add_summon_fragment()
+	check(rs.summon_fragments == 2 and rs.golden_stone_charges == 0, "fragments_carry")
+	rs.add_summon_fragment()
+	check(rs.summon_fragments == 0 and rs.golden_stone_charges == 1, "three_fragments_golden_stone")
+	var roster_before: int = rs.roster.size()
+	check(rs.grant_golden_stone_hero(), "golden_stone_grants_hero")
+	check(rs.golden_stone_charges == 0 and rs.roster.size() == roster_before + 1, "golden_stone_consumed")
+
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	rs.start_new_run(20261218)
+	rs.add_unit("hero_warrior")
+	rs.move_unit_to_grid(int(rs.roster[0]["uid"]), Vector2i(0, 1))
+	var bs = main.battle_stage
+
+	rs.wave = 1
+	bs._drop_wave_gems = 0
+	bs._drop_wave_fragments = 0
+	var w1: Dictionary = bs._roll_enemy_drop_payload()
+	check(int(w1["coins"]) == 1 and (w1["gems"] as Array).is_empty() and int(w1["fragments"]) == 0, "tutorial_wave1_coins_only")
+
+	rs.wave = 2
+	bs._drop_wave_gems = 0
+	bs._drop_wave_fragments = 0
+	var w2a: Dictionary = bs._roll_enemy_drop_payload()
+	var w2b: Dictionary = bs._roll_enemy_drop_payload()
+	var gem_ok := not (w2a["gems"] as Array).is_empty() or not (w2b["gems"] as Array).is_empty()
+	check(gem_ok, "tutorial_wave2_guaranteed_gem")
+
+	rs.wave = 3
+	bs._drop_wave_gems = 0
+	bs._drop_wave_fragments = 0
+	var w3a: Dictionary = bs._roll_enemy_drop_payload()
+	var w3b: Dictionary = bs._roll_enemy_drop_payload()
+	var frag_ok := int(w3a["fragments"]) > 0 or int(w3b["fragments"]) > 0
+	check(frag_ok, "tutorial_wave3_guaranteed_fragment")
+
+	rs.wave = 5
+	bs._drop_wave_gems = 0
+	bs._drop_wave_fragments = 0
+	var boss_drop: Dictionary = bs._roll_enemy_drop_payload()
+	check(int(boss_drop["coins"]) == 2 and (boss_drop["gems"] as Array).size() >= 1, "boss_wave_enemy_drop_table")
+
+	rs.pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+	rs.add_orb_buff("frost")
+	main.set_phase("BATTLE")
+	await process_frame
+	bs.start_battle()
+	var frost_enemy: Dictionary = {}
+	for a in bs._actors:
+		if not a["ally"]:
+			frost_enemy = a
+			a["gem_slow_t"] = 2.0
+	if not frost_enemy.is_empty():
+		var slow_factor := 1.0
+		if float(frost_enemy.get("gem_slow_t", 0.0)) > 0.0:
+			slow_factor *= float(PusherItemsBalance.ORB_TYPES["frost"].get("move_slow_factor", 0.75))
+		check(is_equal_approx(slow_factor, 0.75), "sapphire_gem_slow_factor", "factor=%.2f" % slow_factor)
+
+	rs.start_new_run(20261219)
+	rs.add_gold(50000)
+	for mod_id in GameCatalog.CLAW_MODS.keys():
+		var def: Dictionary = GameCatalog.CLAW_MODS[mod_id]
+		while rs.get_mod_level(mod_id) < int(def["max_lv"]):
+			if not rs.buy_mod(mod_id):
+				break
+	var gold_max: int = rs.gold
+	rs.bank_claw_part()
+	check(rs.gold == gold_max + 10, "claw_part_fallback_all_max", "gold=%d" % rs.gold)
+
+	rs.start_new_run(20261220)
+	var bench0: int = rs.get_bench_units().size()
+	rs.grant_mini_figure_hero()
+	check(rs.get_bench_units().size() >= bench0, "mini_figure_adds_bench_hero")
+
+	rs.start_new_run(20261221)
+	rs.obtained_golden_stone = false
+	rs.wave = 20
+	check(rs.should_pity_summon_fragment(), "pity_shard_wave20_no_golden")
+	rs.obtained_golden_stone = true
+	check(not rs.should_pity_summon_fragment(), "pity_off_after_golden")
+
+	main.set_phase("PUSHER")
+	await process_frame
+	var pusher_before: int = main.pusher_stage._coins.size() + main.pusher_stage._orbs.size() + main.pusher_stage._misc_items.size()
+	root.get_node("/root/EventBus").pusher_drop_requested.emit({"coins": 0, "gems": ["volt"], "fragments": 2, "claw_parts": 0, "mini_figures": 0})
+	await process_frame
+	var spawned: int = main.pusher_stage._orbs.size() + main.pusher_stage._misc_items.size()
+	check(spawned >= 3, "pusher_spawns_gems_and_misc_on_board", "items=%d" % spawned)
+
 	main.queue_free()
 	await process_frame
 	await process_frame

@@ -327,6 +327,8 @@ func check_chute_captures() -> bool:
 			_capsules.remove_at(i)
 
 			var merged := RunState.add_unit(unit_id)
+			if RunState.golden_stone_charges > 0:
+				RunState.grant_golden_stone_hero()
 			SaveManager.meta["total_grabs"] = int(SaveManager.meta.get("total_grabs", 0)) + 1
 			AudioManager.play_sfx("jackpot" if merged else "chute_win", 1.08 if merged else 1.0)
 			EventBus.camera_shake_requested.emit(0.38)
