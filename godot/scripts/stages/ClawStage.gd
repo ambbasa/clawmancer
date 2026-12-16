@@ -77,10 +77,34 @@ func _ready() -> void:
 	EventBus.profile_changed.connect(apply_profile)
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.claw_shake_requested.connect(trigger_shake)
-	EventBus.wave_changed.connect(func(_w): spawner.ensure_min_capsules(8))
+	EventBus.wave_changed.connect(func(_w):
+		if not TutorialManager.lock_claw_to_tutorial_target():
+			spawner.ensure_min_capsules(8)
+	)
 	apply_profile(ProfileManager.profile)
 	_sync_claw_mods()
 	reset_turn_timer()
+
+
+func align_to_tutorial_target() -> void:
+	var xz := ClawPrizeSpawner.TUTORIAL_TARGET_XZ
+	for entry in spawner.get_capsules():
+		if bool(entry.get("tutorial_target", false)):
+			var rb: RigidBody3D = entry["rb"]
+			if is_instance_valid(rb):
+				var cap_r := float(entry.get("radius", 0.19))
+				rb.position = Vector3(xz.x, 0.12 + cap_r + 0.005, xz.y)
+				rb.linear_velocity = Vector3.ZERO
+				rb.angular_velocity = Vector3.ZERO
+			break
+	trolley_pos = Vector3(xz.x, CEILING_Y, xz.y)
+	trolley_vel = Vector3.ZERO
+	input_move = Vector2.ZERO
+	cable_len = MIN_CABLE_LEN
+	state = ClawState.IDLE
+	state_timer = 0.0
+	if physics_rig != null:
+		physics_rig.snap_to_trolley(trolley_pos, cable_len)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -106,7 +130,7 @@ func reset_turn_timer() -> void:
 
 ## Phase 5-4: Free cabinet shake (R key / HUD button). 1st -> warning, 2nd within window -> 3.0s TILT lock.
 func trigger_shake() -> bool:
-	if not stage_active:
+	if not stage_active or not TutorialManager.allows_hud_action("shake"):
 		return false
 	if tilt_lock_timer > 0.0:
 		AudioManager.play_sfx("tilt_alarm", 1.15)
@@ -157,7 +181,7 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 		EventBus.toast_requested.emit("TILT 잠금 중! (%.1f초)" % tilt_lock_timer, Color("#ef4444"))
 		return
 	var brake_delay := 0.10 if RunState.get_mod_level("drop_brake") >= 1 else 0.22
-	if not auto_timeout and state == ClawState.DESCEND and _descend_elapsed >= brake_delay:
+	if not auto_timeout and not TutorialManager.force_claw_success() and state == ClawState.DESCEND and _descend_elapsed >= brake_delay:
 		_enter_close_state(true)
 		return
 	if state != ClawState.IDLE:
@@ -229,7 +253,7 @@ func _physics_process(delta: float) -> void:
 	var active_carry := state in [ClawState.CLOSE, ClawState.LIFT, ClawState.TO_CHUTE]
 	var lift_or_chute := state in [ClawState.LIFT, ClawState.TO_CHUTE]
 	var tut_release := state == ClawState.RELEASE and TutorialManager.force_claw_success()
-	_carrying_prize = physics_rig.step_cradle_grip(delta, active_carry, lift_or_chute, _vr2_switched, spawner.get_capsules(), trolley_pos, tut_release)
+	_carrying_prize = physics_rig.step_cradle_grip(delta, active_carry, lift_or_chute, _vr2_switched, spawner.get_capsules(), trolley_pos, tut_release, state_timer)
 	if spawner.check_chute_captures():
 		_captured_this_turn = true
 		visuals.trigger_capture_fx()
@@ -318,14 +342,25 @@ func _step_claw_state(delta: float) -> void:
 
 	match state:
 		ClawState.IDLE:
-			var target_vel := Vector3(move.x * max_spd, 0.0, move.y * max_spd)
-			trolley_vel = trolley_vel.lerp(target_vel, clampf(11.0 * delta, 0.0, 1.0))
-			trolley_pos.x = clampf(trolley_pos.x + trolley_vel.x * delta, -BIN_W * 0.5 + 0.26, BIN_W * 0.5 - 0.26)
-			trolley_pos.z = clampf(trolley_pos.z + trolley_vel.z * delta, -BIN_D * 0.5 + 0.26, BIN_D * 0.5 - 0.26)
-			if move.length() > 0.15 and _motor_sfx_cd <= 0.0:
-				AudioManager.play_sfx("motor_hum", randf_range(0.95, 1.05))
-				_motor_sfx_cd = 0.14
-			cable_len = lerpf(cable_len, MIN_CABLE_LEN, clampf(8.0 * delta, 0.0, 1.0))
+			if TutorialManager.lock_claw_to_tutorial_target():
+				var txz := ClawPrizeSpawner.TUTORIAL_TARGET_XZ
+				trolley_pos = Vector3(txz.x, CEILING_Y, txz.y)
+				trolley_vel = Vector3.ZERO
+				cable_len = MIN_CABLE_LEN
+				if physics_rig != null and physics_rig.claw_hub != null:
+					physics_rig.claw_hub.position.x = txz.x
+					physics_rig.claw_hub.position.z = txz.y
+					physics_rig.claw_hub.linear_velocity.x = 0.0
+					physics_rig.claw_hub.linear_velocity.z = 0.0
+			else:
+				var target_vel := Vector3(move.x * max_spd, 0.0, move.y * max_spd)
+				trolley_vel = trolley_vel.lerp(target_vel, clampf(11.0 * delta, 0.0, 1.0))
+				trolley_pos.x = clampf(trolley_pos.x + trolley_vel.x * delta, -BIN_W * 0.5 + 0.26, BIN_W * 0.5 - 0.26)
+				trolley_pos.z = clampf(trolley_pos.z + trolley_vel.z * delta, -BIN_D * 0.5 + 0.26, BIN_D * 0.5 - 0.26)
+				if move.length() > 0.15 and _motor_sfx_cd <= 0.0:
+					AudioManager.play_sfx("motor_hum", randf_range(0.95, 1.05))
+					_motor_sfx_cd = 0.14
+				cable_len = lerpf(cable_len, MIN_CABLE_LEN, clampf(8.0 * delta, 0.0, 1.0))
 			physics_rig.set_hinge_motor(-2.6, 1.6)
 
 		ClawState.DESCEND:
@@ -334,12 +369,28 @@ func _step_claw_state(delta: float) -> void:
 			cable_len = minf(MAX_CABLE_LEN, cable_len + 1.92 * delta)
 			physics_rig.set_hinge_motor(-3.0, 1.8)
 			physics_rig.apply_magnet_pull(delta, spawner.get_capsules())
+			var tut_reached := false
+			if TutorialManager.force_claw_success() and physics_rig.claw_hub != null:
+				var txz2 := ClawPrizeSpawner.TUTORIAL_TARGET_XZ
+				physics_rig.claw_hub.position.x = lerpf(physics_rig.claw_hub.position.x, txz2.x, clampf(14.0 * delta, 0.0, 1.0))
+				physics_rig.claw_hub.position.z = lerpf(physics_rig.claw_hub.position.z, txz2.y, clampf(14.0 * delta, 0.0, 1.0))
+				physics_rig.claw_hub.linear_velocity.x *= 0.5
+				physics_rig.claw_hub.linear_velocity.z *= 0.5
+				for entry in spawner.get_capsules():
+					if bool(entry.get("tutorial_target", false)) and is_instance_valid(entry["rb"]):
+						var cap_rb: RigidBody3D = entry["rb"]
+						if physics_rig.claw_hub.position.y <= cap_rb.position.y + 0.38:
+							tut_reached = true
+						break
 			var dist := physics_rig.claw_hub.position.distance_to(trolley_pos)
 			if cable_len - dist > 0.16 and _descend_elapsed > 0.36:
 				_slack_timer += delta
 			else:
 				_slack_timer = 0.0
-			if cable_len >= MAX_CABLE_LEN - 0.02 or _slack_timer >= 0.15 or _descend_elapsed >= 1.75:
+			if TutorialManager.force_claw_success():
+				if tut_reached or _descend_elapsed >= 2.6:
+					_enter_close_state(false)
+			elif cable_len >= MAX_CABLE_LEN - 0.02 or _slack_timer >= 0.15 or _descend_elapsed >= 1.75:
 				_enter_close_state(false)
 
 		ClawState.CLOSE:
@@ -384,8 +435,11 @@ func _step_claw_state(delta: float) -> void:
 		ClawState.RELEASE:
 			trolley_vel = Vector3.ZERO
 			physics_rig.set_hinge_motor(-3.4, 2.4)
-			if state_timer >= 0.90:
+			var release_done := state_timer >= 0.95
+			if TutorialManager.force_claw_success() and not _captured_this_turn:
+				release_done = state_timer >= 1.75
+			if release_done:
 				state = ClawState.IDLE
 				state_timer = 0.0
-				reset_turn_timer()
 				EventBus.claw_turn_finished.emit(_captured_this_turn)
+				reset_turn_timer()

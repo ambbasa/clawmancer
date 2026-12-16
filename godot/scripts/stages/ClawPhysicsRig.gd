@@ -303,13 +303,33 @@ func apply_cable_pendulum(delta: float, trolley_pos: Vector3, trolley_vel: Vecto
 	claw_hub.position.y = clampf(claw_hub.position.y, 0.28, 2.68 - 0.08)
 
 
-const TUTORIAL_CHUTE_DEPOSIT := Vector3(-0.55, -0.10, 0.42)
+func snap_to_trolley(trolley_pos: Vector3, cable_len: float) -> void:
+	if claw_hub == null:
+		return
+	var hub_pos := trolley_pos - Vector3(0.0, cable_len + 0.12, 0.0)
+	claw_hub.position = hub_pos
+	claw_hub.rotation = Vector3.ZERO
+	claw_hub.linear_velocity = Vector3.ZERO
+	claw_hub.angular_velocity = Vector3.ZERO
+	claw_hub.sleeping = false
+	var prong_count := prongs.size()
+	for i in range(prong_count):
+		var pr := prongs[i]
+		if not is_instance_valid(pr):
+			continue
+		var yaw := (float(i) / float(prong_count)) * TAU + 0.3
+		var radial := Vector3(cos(yaw), 0.0, sin(yaw))
+		pr.position = hub_pos + radial * 0.13 + Vector3(0.0, -0.06, 0.0)
+		pr.rotation = Vector3(0.0, -yaw, deg_to_rad(24.0))
+		pr.linear_velocity = Vector3.ZERO
+		pr.angular_velocity = Vector3.ZERO
+		pr.sleeping = false
 
 
-func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: bool, vr2_switched: bool, capsules: Array[Dictionary], trolley_pos: Vector3, tutorial_release_drop: bool) -> bool:
+func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: bool, vr2_switched: bool, capsules: Array[Dictionary], _trolley_pos: Vector3, tutorial_release_drop: bool, release_elapsed: float = 0.0) -> bool:
 	if claw_hub == null or not (active_carry_state or tutorial_release_drop):
 		return false
-	var pocket_center := _stage.to_global(trolley_pos) + Vector3(0.0, -0.44, 0.0)
+	var pocket_center := claw_hub.global_position + Vector3(0.0, -0.34, 0.0)
 	var hub_cols := claw_hub.get_colliding_bodies()
 	var grip_lv := RunState.get_mod_level("power_grip")
 	var hook_lv := RunState.get_mod_level("l_hook")
@@ -322,16 +342,23 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 			continue
 		var tutorial_force := TutorialManager.force_claw_success() and bool(entry.get("tutorial_target", false))
 		if tutorial_force and tutorial_release_drop:
-			any_carried = true
-			b.global_position = _stage.to_global(TUTORIAL_CHUTE_DEPOSIT)
-			b.linear_velocity = Vector3.ZERO
-			b.angular_velocity = Vector3.ZERO
+			# Let gravity drop naturally from the open prongs directly into the chute below
+			b.sleeping = false
+			b.linear_damp = 0.12
+			b.angular_damp = 0.20
+			if release_elapsed >= 0.48 and b.position.y > -0.02:
+				b.linear_velocity = Vector3(0.0, minf(b.linear_velocity.y, -4.8), 0.0)
 			continue
 		if tutorial_force and active_carry_state:
-			any_carried = true
-			b.global_position = pocket_center
-			b.linear_velocity = Vector3.ZERO
-			b.angular_velocity = Vector3.ZERO
+			var d_pocket := b.global_position.distance_to(pocket_center)
+			if d_pocket <= 0.65:
+				any_carried = true
+				b.sleeping = false
+				var max_step := maxf(0.08, claw_hub.linear_velocity.length() * delta + 0.04)
+				var step_dist := max_step if lifting_or_chute else minf(max_step, d_pocket * clampf(16.0 * delta, 0.0, 1.0))
+				b.global_position = b.global_position.move_toward(pocket_center, step_dist)
+				b.linear_velocity = claw_hub.linear_velocity
+				b.angular_velocity = Vector3.ZERO
 			continue
 		var rel_p := b.global_position - claw_hub.global_position
 		var xz_dist := Vector2(rel_p.x, rel_p.z).length()

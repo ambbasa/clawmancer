@@ -154,7 +154,10 @@ func _build_top_bar() -> void:
 	_btn_mod_shop = Button.new()
 	_btn_mod_shop.text = "기계 개조"
 	_btn_mod_shop.custom_minimum_size = Vector2(96, 36)
-	_btn_mod_shop.pressed.connect(func(): _mod_modal.open_modal())
+	_btn_mod_shop.pressed.connect(func():
+		if TutorialManager.allows_hud_action("mod_shop"):
+			_mod_modal.open_modal()
+	)
 	hbox.add_child(_btn_mod_shop)
 
 	_btn_mute = Button.new()
@@ -239,14 +242,18 @@ func _build_bottom_bar() -> void:
 	_btn_shake = Button.new()
 	_btn_shake.text = "흔들기 (R)"
 	_btn_shake.custom_minimum_size = Vector2(96, 48)
-	_btn_shake.pressed.connect(func(): EventBus.claw_shake_requested.emit())
+	_btn_shake.pressed.connect(func():
+		if TutorialManager.allows_hud_action("shake"):
+			EventBus.claw_shake_requested.emit()
+	)
 	row.add_child(_btn_shake)
 
 	_btn_side = Button.new()
 	_btn_side.text = "시점: 정면"
 	_btn_side.custom_minimum_size = Vector2(104, 48)
 	_btn_side.pressed.connect(func():
-		side_view_toggled.emit(_cam_mode == 0)
+		if TutorialManager.allows_hud_action("side"):
+			side_view_toggled.emit(_cam_mode == 0)
 	)
 	row.add_child(_btn_side)
 
@@ -267,9 +274,9 @@ func _build_bottom_bar() -> void:
 	_btn_next_wave.visible = false
 	_btn_next_wave.pressed.connect(func():
 		if TutorialManager.allows_hud_action("next_wave"):
-			next_wave_pressed.emit()
 			if TutorialManager.is_run_active():
 				TutorialManager.on_step_action_done()
+			next_wave_pressed.emit()
 	)
 	row.add_child(_btn_next_wave)
 
@@ -362,6 +369,8 @@ func _on_turn_timer_updated(time_left: float, _max_time: float) -> void:
 	if TutorialManager.hide_claw_timer():
 		_timer_pill.visible = false
 		return
+	if _timer_pill != null:
+		_timer_pill.visible = (_current_phase == "CLAW")
 	_lbl_timer.text = "제한 %.1f초" % maxf(0.0, time_left)
 	_lbl_timer.add_theme_color_override("font_color", Color("#dc2626") if time_left <= 5.0 else Color("#8a4b08"))
 
@@ -493,9 +502,8 @@ func _on_action_pressed() -> void:
 				coin_drop_pressed.emit()
 		"PREP":
 			if TutorialManager.allows_hud_action("action"):
+				TutorialManager.on_battle_started()
 				EventBus.phase_requested.emit("BATTLE")
-				if TutorialManager.is_run_active() and TutorialManager.current_step_id() == "battle":
-					TutorialManager.on_step_action_done()
 
 
 func _refresh_labels() -> void:

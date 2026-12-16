@@ -201,9 +201,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if ProfileManager.dev_phase_shortcuts_enabled():
 					set_phase((["CLAW", "PUSHER", "PREP", "BATTLE"] as Array)[event.keycode - KEY_1])
 			KEY_SPACE:
-				if current_phase == "CLAW":
-					claw_stage.trigger_drop()
-				elif current_phase == "PUSHER":
-					pusher_stage.drop_manual_coin()
-				elif current_phase == "PREP":
-					set_phase("BATTLE")
+				if current_phase == "CLAW": claw_stage.trigger_drop()
+				elif current_phase == "PUSHER" and TutorialManager.allows_hud_action("action"): pusher_stage.drop_manual_coin()
+				elif current_phase == "PREP" and TutorialManager.allows_hud_action("action"):
+					TutorialManager.on_battle_started(); set_phase("BATTLE")

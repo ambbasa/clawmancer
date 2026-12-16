@@ -127,6 +127,16 @@ func _make_mm(node_name: String, mesh: Mesh, count: int, use_colors: bool) -> Mu
 	return mmi
 
 
+const TUTORIAL_TARGET_XZ := Vector2(0.35, -0.22)
+
+
+func has_tutorial_target_capsule() -> bool:
+	if _capsules.size() != 1:
+		return false
+	var e: Dictionary = _capsules[0]
+	return bool(e.get("tutorial_target", false)) and is_instance_valid(e.get("rb"))
+
+
 func prepare_tutorial_grab(pull: int) -> void:
 	for entry in _capsules:
 		var rb: RigidBody3D = entry["rb"]
@@ -144,13 +154,19 @@ func prepare_tutorial_grab(pull: int) -> void:
 	rb.collision_layer = 2
 	rb.collision_mask = 1 | 2 | 4
 	rb.mass = float(pdef["mass"])
+	rb.linear_damp = 4.5
+	rb.angular_damp = 4.5
 	rb.continuous_cd = true
+	var tpm := PhysicsMaterial.new()
+	tpm.friction = 0.95
+	tpm.bounce = 0.0
+	rb.physics_material_override = tpm
 	var cs := CollisionShape3D.new()
 	var ss := SphereShape3D.new()
 	ss.radius = cap_r
 	cs.shape = ss
 	rb.add_child(cs)
-	rb.position = Vector3(0.35, 0.42, -0.22)
+	rb.position = Vector3(TUTORIAL_TARGET_XZ.x, 0.12 + cap_r + 0.005, TUTORIAL_TARGET_XZ.y)
 	_cap_container.add_child(rb)
 	_stage.register_body(rb)
 	var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))

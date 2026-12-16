@@ -16,21 +16,23 @@ var claw_failures: int = 0
 var placement_moves_done: int = 0
 var _pull2_failed: bool = false
 var _pull3_failed: bool = false
+var _force_replay: bool = false
+var _tutorial_pull1_prepared: bool = false
+var _battle_loot_hint_shown: bool = false
+var _pusher_coins_dropped: int = 0
 var _main: Node = null
 var _overlay: Control = null
 
 const STEPS := [
 	{"id": "opening", "line": "진열장 속 모험가 길드에 온 걸 환영해!", "tap": true},
-	{"id": "claw1_intro", "line": "반짝이는 소환석을 집게로 옮겨 봐.", "hud": "dpad", "tap": true},
-	{"id": "claw1_drop", "line": "지금 내려!", "hud": "action"},
+	{"id": "claw1_drop", "line": "집게가 소환석 바로 위에 고정됐어! DROP!을 눌러 봐.", "hud": "action"},
 	{"id": "claw1_done", "line": "첫 동료가 생겼어!", "tap": true},
-	{"id": "claw2_intro", "line": "시간 안에 뽑아야 해."},
-	{"id": "claw3_intro", "line": "이번엔 직접 도전해 봐!"},
+	{"id": "claw2_intro", "line": "이제 방향키/WASD로 움직여서 시간 안에 뽑아 봐!"},
+	{"id": "claw3_intro", "line": "마지막 한 번! 직접 도전해 봐!"},
 	{"id": "place_front", "line": "끌어서 앞줄에 놓아 봐.", "grid": Vector2i(1, 1)},
 	{"id": "place_back", "line": "원거리는 뒤에.", "grid": Vector2i(0, 1)},
 	{"id": "bench_note", "line": "남는 동료는 여기서 대기.", "tap": true},
 	{"id": "battle", "line": "전투 시작!", "hud": "action"},
-	{"id": "battle_loot", "line": "떨어진 전리품은 동료가 주워!", "tap": true},
 	{"id": "pusher_intro", "line": "금화를 넣어서 밀어 봐!", "hud": "action"},
 	{"id": "pusher_next", "line": "준비됐으면 다음 모험으로!", "hud": "next_wave"},
 	{"id": "wrap", "line": "튜토리얼 완료! 이제 본격 모험!", "tap": true},
@@ -46,11 +48,15 @@ func attach_main(main: Node) -> void:
 		_overlay.name = "TutorialOverlay"
 		main.get_node("UILayer").add_child(_overlay)
 		(_overlay as TutorialOverlay).bind_hud(main.hud)
+	if _overlay != null:
+		(_overlay as TutorialOverlay).bind_main(main)
 	if run_active:
 		_apply_step_ui()
 
 
 func should_play_tutorial() -> bool:
+	if _force_replay:
+		return true
 	if bool(SaveManager.meta.get("tutorial_done", false)):
 		return false
 	if bool(SaveManager.meta.get("tutorial_skipped", false)):
@@ -64,6 +70,7 @@ func wants_tutorial_run() -> bool:
 
 func begin_run() -> void:
 	run_active = should_play_tutorial()
+	_force_replay = false
 	step = 0
 	claw_pull_index = 0
 	claw_captures = 0
@@ -71,15 +78,27 @@ func begin_run() -> void:
 	placement_moves_done = 0
 	_pull2_failed = false
 	_pull3_failed = false
+	_tutorial_pull1_prepared = false
+	_battle_loot_hint_shown = false
+	_pusher_coins_dropped = 0
 	if run_active:
 		_apply_step_ui()
+	else:
+		_hide_overlay()
 
 
 func skip_tutorial() -> void:
 	SaveManager.meta["tutorial_skipped"] = true
 	_finish_persist()
 	run_active = false
+	_tutorial_pull1_prepared = false
 	_hide_overlay()
+	if RunState.roster.is_empty():
+		RunState.add_unit("hero_warrior", Vector2i(1, 1))
+	var scene := _get_scene()
+	if scene != null and scene.get("claw_stage") != null:
+		scene.claw_stage.spawner.ensure_min_capsules(8)
+		scene.claw_stage.reset_turn_timer()
 	EventBus.tutorial_completed.emit(true)
 
 
@@ -89,14 +108,12 @@ func replay_help() -> void:
 	for k in HINT_KEYS:
 		SaveManager.meta[k] = false
 	SaveManager.save_meta()
-	run_active = true
-	step = 0
-	claw_pull_index = 0
-	claw_captures = 0
-	claw_failures = 0
-	placement_moves_done = 0
+	_force_replay = true
+	_tutorial_pull1_prepared = false
+	_battle_loot_hint_shown = false
+	_pusher_coins_dropped = 0
 	RunState.start_new_run()
-	if _main != null:
+	if _main != null and is_instance_valid(_main):
 		_main.set_phase("CLAW")
 	_apply_step_ui()
 
@@ -115,16 +132,25 @@ func claw_grabs_done() -> int:
 	return claw_captures
 
 
+func lock_claw_to_tutorial_target() -> bool:
+	return run_active and claw_captures == 0 and claw_pull_index == 0 and current_step_id() in ["opening", "claw1_drop"]
+
+
 func claw_grip_multiplier() -> float:
 	if not run_active:
 		return 1.0
-	if claw_pull_index == 1:
-		return 3.5
+	if claw_pull_index == 2:
+		return 2.4
 	return 1.0
 
 
 func hide_claw_timer() -> bool:
-	return run_active and claw_captures == 0 and claw_pull_index < 2
+	if not run_active:
+		return false
+	var sid := current_step_id()
+	if sid in ["opening", "claw1_drop", "claw1_done", "wrap"]:
+		return true
+	return claw_captures == 0 and claw_pull_index < 2
 
 
 func force_claw_success() -> bool:
@@ -136,7 +162,7 @@ func on_claw_turn_started() -> void:
 		return
 	claw_pull_index += 1
 	if claw_pull_index == 1:
-		_advance_to_step_id("claw1_drop")
+		_hide_overlay()
 	elif claw_pull_index == 2:
 		_advance_to_step_id("claw2_intro")
 	elif claw_pull_index == 3:
@@ -156,10 +182,17 @@ func on_claw_turn_finished(captured: bool) -> void:
 			_pull3_failed = true
 	if claw_pull_index == 1 and captured:
 		_advance_to_step_id("claw1_done")
+	elif claw_pull_index == 1 and not captured:
+		RunState.grabs_left = maxi(RunState.grabs_left, 3)
+		claw_pull_index = 0
+		_tutorial_pull1_prepared = false
+		_advance_to_step_id("claw1_drop")
 	elif claw_pull_index >= 2 and RunState.grabs_left <= 0:
 		_maybe_gift_ranged()
 		_advance_to_step_id("place_front")
 		call_deferred("_enter_prep")
+	elif claw_pull_index == 2 and RunState.grabs_left > 0:
+		_advance_to_step_id("claw3_intro")
 
 
 func on_placement_committed() -> void:
@@ -190,23 +223,17 @@ func allows_hud_action(action: String) -> bool:
 	match action:
 		"phase":
 			return false
-		"dpad", "shake", "side", "mod_shop", "mute", "settings":
-			if sid.begins_with("claw1"):
-				return action == "dpad" or (sid == "claw1_drop" and action == "action")
-			if sid == "pusher_intro":
-				return action == "action"
-			if sid == "pusher_next":
-				return action == "next_wave"
-			if sid == "battle":
-				return action == "action"
-			return sid == "bench_note" or sid.ends_with("_intro") or sid == "opening"
+		"dpad":
+			return sid in ["claw2_intro", "claw3_intro"]
+		"shake", "mod_shop":
+			return false
+		"side", "mute":
+			return sid in ["claw2_intro", "claw3_intro", "battle", "pusher_intro", "pusher_next"]
+		"settings":
+			return false
 		"action":
-			if sid == "claw1_drop" or sid == "claw1_intro" or sid == "claw2_intro" or sid == "claw3_intro":
+			if sid in ["claw1_drop", "claw2_intro", "claw3_intro", "battle", "pusher_intro"]:
 				return true
-			if sid == "battle" or sid == "pusher_intro":
-				return true
-			if sid == "pusher_next":
-				return false
 			return false
 		"next_wave":
 			return sid == "pusher_next"
@@ -216,13 +243,13 @@ func allows_hud_action(action: String) -> bool:
 func allows_claw_drop() -> bool:
 	if not run_active:
 		return true
-	return current_step_id() in ["claw1_drop", "claw2_intro", "claw3_intro"] or claw_pull_index >= 1
+	return current_step_id() in ["claw1_drop", "claw2_intro", "claw3_intro"]
 
 
 func allows_claw_move() -> bool:
 	if not run_active:
 		return true
-	return current_step_id() in ["claw1_intro", "claw1_drop", "claw2_intro", "claw3_intro"]
+	return current_step_id() in ["claw2_intro", "claw3_intro"]
 
 
 func tutorial_wave_rules() -> bool:
@@ -244,6 +271,29 @@ func on_step_action_done() -> void:
 	_advance_step()
 
 
+func on_battle_started() -> void:
+	if not run_active:
+		return
+	if current_step_id() == "battle":
+		_hide_overlay()
+
+
+func notify_battle_loot() -> void:
+	if not run_active or _battle_loot_hint_shown:
+		return
+	_battle_loot_hint_shown = true
+	if _overlay != null:
+		(_overlay as TutorialOverlay).show_hint("떨어진 전리품은 동료가 주워!", null, 3.2)
+
+
+func on_pusher_coin_dropped() -> void:
+	if not run_active or current_step_id() != "pusher_intro":
+		return
+	_pusher_coins_dropped += 1
+	if (_pusher_coins_dropped >= 2 and RunState.gold < 2) or _pusher_coins_dropped >= 5:
+		_advance_to_step_id("pusher_next")
+
+
 func on_pusher_orb_banked() -> void:
 	if run_active and current_step_id() == "pusher_intro":
 		_advance_to_step_id("pusher_next")
@@ -252,15 +302,17 @@ func on_pusher_orb_banked() -> void:
 func on_battle_victory_wave1() -> void:
 	if not run_active:
 		return
-	_advance_to_step_id("battle_loot")
+	_advance_to_step_id("pusher_intro")
 
 
 func check_first_encounter_hints() -> void:
-	if bool(SaveManager.meta.get("tutorial_done", false)) == false and run_active:
+	if run_active:
+		return
+	if _main == null or not is_instance_valid(_main) or _main.get("hud") == null:
 		return
 	if RunState.wave == 2 and not bool(SaveManager.meta.get("hint_wave2_timer", false)):
 		_show_hint_once("hint_wave2_timer", "시간 안에 못 이기면 진열장이 흔들려!", _main.hud._lbl_hp)
-	if not bool(SaveManager.meta.get("hint_first_mod_shop", false)) and RunState.gold >= 20:
+	elif not bool(SaveManager.meta.get("hint_first_mod_shop", false)) and RunState.gold >= 20:
 		_show_hint_once("hint_first_mod_shop", "골드로 집게 기계를 개조해 봐!", _main.hud._btn_mod_shop)
 
 
@@ -272,6 +324,8 @@ func notify_orb_used_in_battle() -> void:
 
 
 func notify_bench_full() -> void:
+	if bool(SaveManager.meta.get("hint_bench_full", false)):
+		return
 	_show_hint_once("hint_bench_full", "대기석이 가득 차면 드래그로 교체해!")
 
 
@@ -291,12 +345,8 @@ func _ready() -> void:
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.battle_finished.connect(_on_battle_finished)
 	EventBus.pusher_orb_scored.connect(func(_t): on_pusher_orb_banked())
-	EventBus.unit_acquired.connect(func(_id, _m):
-		if run_active and current_step_id() == "claw1_done":
-			pass
-	)
 	EventBus.roster_changed.connect(func():
-		if run_active and RunState.get_bench_units().size() >= RunState.MAX_BENCH_SLOTS:
+		if (not run_active) and RunState.get_bench_units().size() >= RunState.MAX_BENCH_SLOTS:
 			notify_bench_full()
 	)
 
@@ -304,17 +354,19 @@ func _ready() -> void:
 func _on_battle_finished(victory: bool, _dmg: int) -> void:
 	if victory and run_active and RunState.wave == 1:
 		on_battle_victory_wave1()
-		if _main != null:
-			_main.set_phase("PUSHER")
 
 
 func _on_phase_changed(phase: String, _prev: String) -> void:
+	if _overlay != null and is_instance_valid(_overlay):
+		(_overlay as TutorialOverlay).on_phase_changed(phase)
 	if not run_active:
+		if (phase == "BATTLE" and RunState.wave == 2) or (phase == "CLAW" and RunState.gold >= 20):
+			call_deferred("check_first_encounter_hints")
 		return
-	if phase == "PUSHER" and current_step_id() == "battle_loot":
-		_advance_to_step_id("pusher_intro")
-	if phase == "BATTLE" and RunState.wave == 2:
-		call_deferred("check_first_encounter_hints")
+	if phase == "CLAW" and lock_claw_to_tutorial_target():
+		var scene := _get_scene()
+		if scene != null and scene.get("claw_stage") != null:
+			scene.claw_stage.align_to_tutorial_target()
 
 
 func _advance_step() -> void:
@@ -323,9 +375,12 @@ func _advance_step() -> void:
 		_finish_persist()
 		run_active = false
 		_hide_overlay()
+		_reset_claw_timer_if_ready()
 		EventBus.tutorial_completed.emit(false)
 		return
 	_apply_step_ui()
+	if current_step_id() == "claw2_intro":
+		_reset_claw_timer_if_ready()
 
 
 func _advance_to_step_id(id: String) -> void:
@@ -336,6 +391,19 @@ func _advance_to_step_id(id: String) -> void:
 			return
 
 
+func _get_scene() -> Node:
+	if _main != null and is_instance_valid(_main):
+		return _main
+	var tree := get_tree()
+	return tree.current_scene if tree != null else null
+
+
+func _reset_claw_timer_if_ready() -> void:
+	var scene := _get_scene()
+	if scene != null and scene.get("claw_stage") != null:
+		scene.claw_stage.reset_turn_timer()
+
+
 func _apply_step_ui() -> void:
 	if _overlay == null:
 		return
@@ -343,16 +411,19 @@ func _apply_step_ui() -> void:
 		_hide_overlay()
 		return
 	var sid := String(STEPS[step].get("id", ""))
-	var scene: Node = _main if is_instance_valid(_main) else get_tree().current_scene
-	if sid == "claw1_intro" and scene != null and scene.get("claw_stage") != null:
-		scene.claw_stage.spawner.prepare_tutorial_grab(1)
+	var scene := _get_scene()
+	if sid in ["opening", "claw1_drop"] and scene != null and scene.get("claw_stage") != null:
+		if not scene.claw_stage.spawner.has_tutorial_target_capsule():
+			scene.claw_stage.spawner.prepare_tutorial_grab(1)
+		_tutorial_pull1_prepared = true
+		scene.claw_stage.align_to_tutorial_target()
 	if sid == "claw1_done" and scene != null and scene.get("claw_stage") != null:
 		scene.claw_stage.spawner.ensure_min_capsules(6)
 	(_overlay as TutorialOverlay).show_step(STEPS[step], STEPS[step].get("grid", Vector2i(-9, -9)))
 
 
 func _hide_overlay() -> void:
-	if _overlay != null:
+	if _overlay != null and is_instance_valid(_overlay):
 		(_overlay as TutorialOverlay).hide_step()
 
 
@@ -363,7 +434,7 @@ func _finish_persist() -> void:
 
 func _maybe_gift_ranged() -> void:
 	if _pull2_failed and _pull3_failed:
-		RunState.add_unit("hero_archer")
+		RunState.add_unit("hero_archer", Vector2i(0, 0))
 		EventBus.toast_requested.emit("길드 지원 도착!", Color("#7dd3fc"))
 
 
@@ -374,8 +445,8 @@ func _enter_prep() -> void:
 func _show_hint_once(key: String, line: String, highlight: Control = null) -> void:
 	SaveManager.meta[key] = true
 	SaveManager.save_meta()
-	if _overlay != null:
-		(_overlay as TutorialOverlay).show_hint(line, highlight)
+	if _overlay != null and is_instance_valid(_overlay):
+		(_overlay as TutorialOverlay).show_hint(line, highlight, 4.2)
 
 
 func _attach_when_main_ready() -> void:

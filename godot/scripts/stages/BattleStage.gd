@@ -326,6 +326,7 @@ func _spawn_field_drop(world_pos: Vector3, _is_boss_unit: bool) -> void:
 	_drops_root.add_child(marker)
 	payload["node"] = marker
 	_field_drops.append(payload)
+	TutorialManager.notify_battle_loot()
 
 
 func _roll_enemy_drop_payload() -> Dictionary:

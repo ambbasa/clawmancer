@@ -358,6 +358,7 @@ func drop_manual_coin() -> void:
 	RunState.add_gold(-2)
 	_spawn_coin(Vector3(randf_range(-0.72, 0.72), 0.68, -0.46))
 	AudioManager.play_sfx("coin_clink", randf_range(0.95, 1.08))
+	TutorialManager.on_pusher_coin_dropped()
 
 
 func _physics_process(delta: float) -> void:
