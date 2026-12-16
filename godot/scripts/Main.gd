@@ -4,7 +4,7 @@ extends Node
 ## Zero platform `if web` branches — delegates all rendering & physics budgets to ProfileManager.profile.
 
 var sub_vp: SubViewport
-var vp_view: TextureRect
+var vp_view: WorldView
 var world_env: WorldEnvironment
 var key_light: DirectionalLight3D
 var fill_light: DirectionalLight3D
@@ -45,13 +45,13 @@ func _build_viewport_and_world() -> void:
 	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	world_layer.add_child(sub_vp)
 
-	vp_view = TextureRect.new()
+	vp_view = WorldView.new()
 	vp_view.name = "WorldTextureRect"
 	vp_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vp_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	vp_view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	vp_view.texture = sub_vp.get_texture()
-	vp_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vp_view.world = sub_vp
 	world_layer.add_child(vp_view)
 
 	# Warm AgX Environment (explicit ambient color so Web Compatibility never renders black)

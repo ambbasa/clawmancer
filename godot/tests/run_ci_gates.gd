@@ -883,6 +883,44 @@ func _real_click(pos: Vector2) -> void:
 	await process_frame
 
 
+func _real_drag(from: Vector2, to: Vector2) -> void:
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.position = from
+	down.global_position = from
+	down.pressed = true
+	root.push_input(down, true)
+	await process_frame
+	var move := InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	move.position = to
+	move.global_position = to
+	move.relative = to - from
+	root.push_input(move, true)
+	await process_frame
+	var up := down.duplicate() as InputEventMouseButton
+	up.position = to
+	up.global_position = to
+	up.pressed = false
+	root.push_input(up, true)
+	await process_frame
+	await process_frame
+
+
+func _world_to_screen(main: Node, world: Vector3) -> Vector2:
+	var cam: Camera3D = main.sub_vp.get_camera_3d()
+	return main.vp_view.get_global_transform() * main.vp_view.view_transform() * cam.unproject_position(world)
+
+
+func _ally_not_at(bs: Node, gp: Vector2i) -> Node3D:
+	var avoid: Vector3 = bs.grid_to_local(gp)
+	for a in bs._actors:
+		var node: Node3D = a["node"]
+		if a["ally"] and int(a.get("roster_uid", -1)) >= 0 and Vector2(node.position.x - avoid.x, node.position.z - avoid.z).length() > 0.1:
+			return node
+	return null
+
+
 func _real_click_control(c: Control) -> void:
 	await _real_click(c.get_global_rect().get_center())
 
@@ -936,6 +974,18 @@ func test_tutorial_real_input_flow() -> bool:
 		await _run_claw_until_finished(main, eb)
 		for _f in 4:
 			await process_frame
+	for _f in 120:
+		await process_frame
+	check(tm.call("current_step_id") == "place_front", "real_input_place_front_step", "step=%s" % tm.call("current_step_id"))
+	for leg in [["place_front", Vector2i(1, 1), "place_back"], ["place_back", Vector2i(0, 1), "bench_note"]]:
+		var target: Vector2i = leg[1]
+		var unit := _ally_not_at(main.battle_stage, Vector2i(1, 1))
+		await _real_drag(_world_to_screen(main, unit.global_position), _world_to_screen(main, main.battle_stage.to_global(main.battle_stage.grid_to_local(target))))
+		check(tm.call("current_step_id") == leg[2], "real_input_drag_%s" % leg[0], "step=%s" % tm.call("current_step_id"))
+	await _real_click(center)
+	check(tm.call("current_step_id") == "battle", "real_input_bench_note_tap_advances", "step=%s" % tm.call("current_step_id"))
+	await _real_click_control(main.hud._btn_action)
+	check(main.current_phase == "BATTLE", "real_input_battle_button_starts_battle", "phase=%s" % main.current_phase)
 	main.queue_free()
 	await process_frame
 	await process_frame
