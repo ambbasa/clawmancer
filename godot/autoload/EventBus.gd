@@ -18,10 +18,15 @@ signal claw_shake_requested()
 signal claw_tilt_state_changed(strikes: int, locked_time: float)
 
 # Pusher arcade events
-signal pusher_drop_requested(coin_count: int, orb_types: Array)
+signal pusher_drop_requested(bundle: Dictionary)
 signal pusher_coin_scored(gold_amount: int)
 signal pusher_orb_scored(orb_type: String)
+signal pusher_fragment_scored()
+signal pusher_claw_part_scored()
+signal pusher_mini_figure_scored()
 signal pusher_fever_changed(active: bool, gauge: float)
+signal pusher_items_changed()
+signal claw_part_pick_requested()
 
 # Battle & Run events
 signal unit_acquired(unit_id: String, star_merged: bool)

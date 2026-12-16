@@ -18,6 +18,9 @@ var _model_cache: Dictionary = {}
 
 var _actors: Array[Dictionary] = []  # Runtime combat actors
 var _field_drops: Array[Dictionary] = []
+var _drop_wave_gems: int = 0
+var _drop_wave_fragments: int = 0
+var _boss_wave_bonus_pending: bool = false
 var _drops_root: Node3D
 var _in_battle: bool = false
 var _battle_timer: float = 0.0
@@ -255,6 +258,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		"aps": float(def["aps"]),
 		"cd": randf_range(0.05, 0.25),
 		"slow_t": 0.0,
+		"gem_slow_t": 0.0,
 		"lunge_t": 0.0,
 		"is_boss": bool(def.get("is_boss", false)),
 		"phase2_triggered": false,
@@ -304,10 +308,8 @@ static func calc_orb_stack(n: int) -> float:
 	return float(n) if n <= 3 else 3.0 + float(n - 3) * 0.5
 
 
-func _spawn_field_drop(world_pos: Vector3, is_boss: bool) -> void:
-	var orb_pool := ["fire", "frost", "volt", "heal"]
-	var orb_pick: String = orb_pool[RunState.rng.randi() % orb_pool.size()]
-	var coin_n := 5 if is_boss else 3
+func _spawn_field_drop(world_pos: Vector3, _is_boss_unit: bool) -> void:
+	var payload := _roll_enemy_drop_payload()
 	var marker := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.11
@@ -322,14 +324,84 @@ func _spawn_field_drop(world_pos: Vector3, is_boss: bool) -> void:
 	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	marker.position = Vector3(world_pos.x, 0.22, world_pos.z)
 	_drops_root.add_child(marker)
-	_field_drops.append({"node": marker, "coins": coin_n, "orbs": [orb_pick]})
+	payload["node"] = marker
+	_field_drops.append(payload)
+
+
+func _roll_enemy_drop_payload() -> Dictionary:
+	var wave := RunState.wave
+	var tut: Dictionary = PusherItemsBalance.DROP_TABLE["tutorial_overrides"]
+	var coins := 0
+	var gems: Array[String] = []
+	var fragments := 0
+	if tut.has(str(wave)) and bool(tut[str(wave)].get("coins_only", false)):
+		coins = int(tut[str(wave)].get("coins_per_enemy", 1))
+	else:
+		var table_key := "boss_wave_enemy" if PusherItemsBalance.is_drop_boss_wave(wave) else "normal_wave_enemy"
+		var row: Dictionary = PusherItemsBalance.DROP_TABLE[table_key]
+		coins = int(row["coins"])
+		if table_key == "boss_wave_enemy":
+			for _i in range(int(row.get("gem_count", 1))):
+				gems.append(PusherItemsBalance.roll_gem_type(RunState.rng))
+			if RunState.rng.randf() < float(row.get("fragment_chance", 0.0)):
+				fragments = 1
+		else:
+			if RunState.rng.randf() < float(row.get("gem_chance", 0.0)):
+				gems.append(PusherItemsBalance.roll_gem_type(RunState.rng))
+			if RunState.rng.randf() < float(row.get("fragment_chance", 0.0)):
+				fragments = 1
+		if tut.has(str(wave)) and bool(tut[str(wave)].get("guarantee_first_gem", false)) and _drop_wave_gems == 0 and gems.is_empty():
+			gems.append(PusherItemsBalance.roll_gem_type(RunState.rng))
+		if tut.has(str(wave)) and bool(tut[str(wave)].get("guarantee_first_fragment", false)) and _drop_wave_fragments == 0 and fragments == 0:
+			fragments = 1
+	_drop_wave_gems += gems.size()
+	_drop_wave_fragments += fragments
+	return {"coins": coins, "gems": gems, "fragments": fragments, "claw_parts": 0, "mini_figures": 0}
+
+
+func _spawn_boss_wave_bonus_drop(world_pos: Vector3) -> void:
+	var row: Dictionary = PusherItemsBalance.DROP_TABLE["boss_wave_bonus"]
+	var claw_parts := int(row.get("claw_part", 0))
+	var mini := 1 if RunState.rng.randf() < float(row.get("mini_figure_chance", 0.0)) else 0
+	if RunState.should_pity_summon_fragment():
+		var payload := {"coins": 0, "gems": [], "fragments": 1, "claw_parts": claw_parts, "mini_figures": mini}
+		_drop_wave_fragments += 1
+		_spawn_field_drop_visual(world_pos, payload)
+		return
+	var payload := {"coins": 0, "gems": [], "fragments": 0, "claw_parts": claw_parts, "mini_figures": mini}
+	_spawn_field_drop_visual(world_pos, payload)
+
+
+func _spawn_field_drop_visual(world_pos: Vector3, payload: Dictionary) -> void:
+	var marker := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.11
+	marker.mesh = sm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#ffd859")
+	mat.emission_enabled = true
+	mat.emission = Color("#ffd859")
+	mat.emission_energy_multiplier = 2.0
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker.material_override = mat
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	marker.position = Vector3(world_pos.x, 0.22, world_pos.z)
+	_drops_root.add_child(marker)
+	payload["node"] = marker
+	_field_drops.append(payload)
 
 
 func _pickup_field_drop(index: int) -> bool:
 	if index < 0 or index >= _field_drops.size():
 		return false
 	var d: Dictionary = _field_drops[index]
-	EventBus.pusher_drop_requested.emit(int(d["coins"]), d["orbs"])
+	EventBus.pusher_drop_requested.emit({
+		"coins": int(d.get("coins", 0)),
+		"gems": d.get("gems", []),
+		"fragments": int(d.get("fragments", 0)),
+		"claw_parts": int(d.get("claw_parts", 0)),
+		"mini_figures": int(d.get("mini_figures", 0)),
+	})
 	var n: Node3D = d.get("node")
 	if is_instance_valid(n):
 		n.queue_free()
@@ -365,6 +437,9 @@ func start_battle() -> void:
 	_in_battle = true
 	_battle_timer = 0.0
 	_hitstop_timer = 0.0
+	_drop_wave_gems = 0
+	_drop_wave_fragments = 0
+	_boss_wave_bonus_pending = PusherItemsBalance.is_drop_boss_wave(RunState.wave)
 
 	# Apply 4 core synergies
 	var syn := RunState.compute_active_synergies()
@@ -413,23 +488,22 @@ func start_battle() -> void:
 				a["atk"] = maxi(3, int(float(a["atk"]) * 0.28))
 
 	if fire_n + frost_n + volt_n + heal_n > 0:
-		var eff_fire := calc_orb_stack(fire_n)
-		var eff_frost := calc_orb_stack(frost_n)
-		var eff_volt := calc_orb_stack(volt_n)
-		var eff_heal := calc_orb_stack(heal_n)
+		var fire_def: Dictionary = PusherItemsBalance.ORB_TYPES["fire"]
+		var frost_def: Dictionary = PusherItemsBalance.ORB_TYPES["frost"]
+		var volt_def: Dictionary = PusherItemsBalance.ORB_TYPES["volt"]
+		var heal_def: Dictionary = PusherItemsBalance.ORB_TYPES["heal"]
 		for a in _actors:
 			if a["ally"]:
-				if eff_volt > 0.0:
-					a["aps"] = float(a["aps"]) * (1.0 + 0.28 * eff_volt)
-				if eff_heal > 0.0:
-					a["shield"] = int(a["shield"]) + int(roundf(40.0 * eff_heal))
-					a["hp"] = mini(int(a["max_hp"]), int(a["hp"]) + int(roundf(25.0 * eff_heal)))
+				if volt_n > 0:
+					a["aps"] = float(a["aps"]) * (1.0 + float(volt_def["value_per_gem"]) * float(volt_n))
+				if heal_n > 0:
+					var sh: int = int(roundf(float(a["max_hp"]) * float(heal_def["value_per_gem"]) * float(heal_n)))
+					a["shield"] = int(a["shield"]) + sh
 			else:
-				if eff_fire > 0.0:
-					_damage_actor(a, int(roundf(42.0 * eff_fire)))
-				if eff_frost > 0.0:
-					a["slow_t"] = 4.5 * eff_frost
-					a["aps"] = float(a["aps"]) * 0.80
+				if fire_n > 0:
+					_damage_actor(a, int(roundf(float(a["max_hp"]) * float(fire_def["value_per_gem"]) * float(fire_n))))
+				if frost_n > 0:
+					a["gem_slow_t"] = float(frost_def["duration_s_per_gem"]) * float(frost_n)
 		if fire_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.18, 0.0), Color("#ff6b35"), 0.5, 5.2, 0.52)
 		if frost_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.22, 0.0), Color("#60d8ff"), 0.5, 5.2, 0.56)
 		if volt_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.26, 0.0), Color("#ffd93d"), 0.5, 5.2, 0.48)
@@ -475,6 +549,8 @@ func _process(delta: float) -> void:
 
 		if float(a["slow_t"]) > 0.0:
 			a["slow_t"] = maxf(0.0, float(a["slow_t"]) - dt)
+		if float(a.get("gem_slow_t", 0.0)) > 0.0:
+			a["gem_slow_t"] = maxf(0.0, float(a["gem_slow_t"]) - dt)
 
 		# Boss-design: Idempotent Phase 2 Enrage at <= 50% HP with 0.65s telegraph -> Shockwave Slam
 		if not a["ally"] and bool(a.get("is_boss", false)):
@@ -505,7 +581,11 @@ func _process(delta: float) -> void:
 		var diff := tgt_node.position - my_node.position
 		diff.y = 0.0
 		var dist := diff.length()
-		var slow_factor := 0.55 if float(a["slow_t"]) > 0.0 else 1.0
+		var slow_factor := 1.0
+		if float(a.get("gem_slow_t", 0.0)) > 0.0:
+			slow_factor *= float(PusherItemsBalance.ORB_TYPES["frost"].get("move_slow_factor", 0.75))
+		if float(a["slow_t"]) > 0.0:
+			slow_factor *= 0.55
 
 		if dist > float(a["range"]):
 			my_node.position += diff.normalized() * 1.45 * slow_factor * dt
@@ -532,6 +612,9 @@ func _process(delta: float) -> void:
 	var timed_out := _battle_timer >= 32.0 and not TutorialManager.tutorial_wave_rules()
 	if enemies_alive == 0 or allies_alive == 0 or timed_out:
 		_in_battle = false
+		if _boss_wave_bonus_pending and enemies_alive == 0:
+			_boss_wave_bonus_pending = false
+			_spawn_boss_wave_bonus_drop(Vector3(0.0, 0.18, 0.0))
 		_collect_all_field_drops_for_pusher()
 		var victory := enemies_alive == 0 and allies_alive > 0
 		if not victory:

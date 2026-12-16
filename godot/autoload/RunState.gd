@@ -38,6 +38,10 @@ var last_refund_gold: int = 0
 
 # Elemental orb buffs earned from PusherStage for the upcoming battle
 var pending_orbs: Dictionary = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+var summon_fragments: int = 0
+var golden_stone_charges: int = 0
+var obtained_golden_stone: bool = false
+var claw_parts_pending: int = 0
 # Passive battle buffs earned from junk props (rock=hp, can=shield, rubberduck=aps)
 var pending_junk_buffs: Dictionary = {"hp": 0, "shield": 0, "aps": 0}
 var fever_gauge: float = 0.0
@@ -60,6 +64,10 @@ func start_new_run(custom_seed: int = 0) -> void:
 	last_unit_refunded = false
 	last_refund_gold = 0
 	pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+	summon_fragments = 0
+	golden_stone_charges = 0
+	obtained_golden_stone = false
+	claw_parts_pending = 0
 	pending_junk_buffs = {"hp": 0, "shield": 0, "aps": 0}
 	fever_gauge = 0.0
 	fever_active = false
@@ -117,7 +125,12 @@ func add_gold(amount: int) -> void:
 
 
 func add_orb_buff(orb_type: String) -> void:
-	if pending_orbs.has(orb_type):
+	if not pending_orbs.has(orb_type):
+		return
+	var max_st: int = int(PusherItemsBalance.GEM_RULES["max_stack_per_type"])
+	if int(pending_orbs[orb_type]) >= max_st:
+		add_gold(int(PusherItemsBalance.GEM_RULES["overflow_gold_per_gem"]))
+	else:
 		pending_orbs[orb_type] = int(pending_orbs[orb_type]) + 1
 	EventBus.pending_orbs_changed.emit()
 	fever_gauge = minf(1.0, fever_gauge + 0.25)
@@ -133,6 +146,76 @@ func consume_pending_orbs() -> Dictionary:
 	pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
 	EventBus.pending_orbs_changed.emit()
 	return copy
+
+
+func add_summon_fragment() -> void:
+	summon_fragments += 1
+	var need: int = int(PusherItemsBalance.PUSHER_ITEMS["summon_fragment"]["fragments_per_golden_stone"])
+	while summon_fragments >= need:
+		summon_fragments -= need
+		golden_stone_charges += 1
+		obtained_golden_stone = true
+	EventBus.pusher_items_changed.emit()
+
+
+func bank_claw_part() -> void:
+	if not any_mod_below_max():
+		add_gold(int(PusherItemsBalance.PUSHER_ITEMS["claw_part"]["fallback_gold_if_all_max"]))
+		EventBus.pusher_items_changed.emit()
+		return
+	claw_parts_pending += 1
+	EventBus.pusher_items_changed.emit()
+	EventBus.claw_part_pick_requested.emit()
+
+
+func any_mod_below_max() -> bool:
+	for mod_id in GameCatalog.CLAW_MODS.keys():
+		var def: Dictionary = GameCatalog.CLAW_MODS[mod_id]
+		if get_mod_level(mod_id) < int(def["max_lv"]):
+			return true
+	return false
+
+
+func apply_free_mod_level(mod_id: String) -> bool:
+	if claw_parts_pending <= 0:
+		return false
+	if not GameCatalog.CLAW_MODS.has(mod_id):
+		return false
+	var def: Dictionary = GameCatalog.CLAW_MODS[mod_id]
+	var cur: int = get_mod_level(mod_id)
+	if cur >= int(def["max_lv"]):
+		return false
+	claw_mods[mod_id] = cur + 1
+	if mod_id == "precision_laser":
+		grabs_left += 1
+	claw_parts_pending -= 1
+	EventBus.gold_changed.emit(gold)
+	EventBus.mods_changed.emit()
+	EventBus.pusher_items_changed.emit()
+	return true
+
+
+func grant_golden_stone_hero() -> bool:
+	if golden_stone_charges <= 0:
+		return false
+	golden_stone_charges -= 1
+	var hid := PusherItemsBalance.roll_hero_id(rng)
+	add_unit(hid)
+	EventBus.pusher_items_changed.emit()
+	return true
+
+
+func grant_mini_figure_hero() -> void:
+	add_unit(PusherItemsBalance.roll_hero_id(rng))
+	EventBus.pusher_items_changed.emit()
+
+
+func should_pity_summon_fragment() -> bool:
+	if obtained_golden_stone:
+		return false
+	if wave < int(PusherItemsBalance.DROP_TABLE["pity_first_golden_from_wave"]):
+		return false
+	return PusherItemsBalance.is_drop_boss_wave(wave)
 
 
 func add_junk_buff(junk_id: String) -> void:

@@ -175,14 +175,6 @@ const CLAW_MODS := {
 	},
 }
 
-const ORB_TYPES := {
-	"fire": {"name": "화염 오브", "color": Color("#ff5a2a"), "desc": "전투 시작 시 적 전체 화염 폭발"},
-	"frost": {"name": "빙결 오브", "color": Color("#38c6ff"), "desc": "전투 시작 시 적 4초 빙결 감속"},
-	"volt": {"name": "번개 오브", "color": Color("#ffe040"), "desc": "전투 시작 시 아군 공속 +30%"},
-	"heal": {"name": "치유 오브", "color": Color("#46e078"), "desc": "전투 시작 시 아군 보호막 +35"},
-}
-
-
 static func get_hero_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for k in UNITS.keys():

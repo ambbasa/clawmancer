@@ -346,7 +346,7 @@ func _apply_step_ui() -> void:
 	var scene: Node = _main if is_instance_valid(_main) else get_tree().current_scene
 	if sid == "claw1_intro" and scene != null and scene.get("claw_stage") != null:
 		scene.claw_stage.spawner.prepare_tutorial_grab(1)
-	if sid == "claw2_intro" and scene != null and scene.get("claw_stage") != null:
+	if sid == "claw1_done" and scene != null and scene.get("claw_stage") != null:
 		scene.claw_stage.spawner.ensure_min_capsules(6)
 	(_overlay as TutorialOverlay).show_step(STEPS[step], STEPS[step].get("grid", Vector2i(-9, -9)))
 

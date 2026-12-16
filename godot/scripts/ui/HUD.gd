@@ -38,6 +38,7 @@ var _side_panel: PanelContainer
 var _bottom_margin: MarginContainer
 var _dpad_box: GridContainer
 var _mod_modal: ModShopModal
+var _claw_part_modal: ClawPartPickModal
 
 var _current_phase: String = "CLAW"
 var _cam_mode: int = 0
@@ -95,6 +96,8 @@ func _apply_obsidian_brass_theme() -> void:
 
 	_mod_modal = ModShopModal.new()
 	add_child(_mod_modal)
+	_claw_part_modal = ClawPartPickModal.new()
+	add_child(_claw_part_modal)
 
 	EventBus.gold_changed.connect(func(_g): _refresh_labels())
 	EventBus.hp_changed.connect(func(_h, _m): _refresh_labels())
@@ -106,6 +109,11 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.claw_tilt_state_changed.connect(_on_tilt_state_changed)
 	EventBus.claw_view_mode_changed.connect(_on_view_mode_changed)
 	EventBus.pusher_orb_scored.connect(_on_pusher_orb_scored)
+	EventBus.pusher_fragment_scored.connect(func(): _on_pusher_item_fly("fragment"))
+	EventBus.pusher_claw_part_scored.connect(func(): _on_pusher_item_fly("claw_part"))
+	EventBus.pusher_mini_figure_scored.connect(func(): _on_pusher_item_fly("mini_figure"))
+	EventBus.pusher_items_changed.connect(_refresh_labels)
+	EventBus.claw_part_pick_requested.connect(func(): _claw_part_modal.open_modal())
 	EventBus.pending_orbs_changed.connect(_refresh_labels)
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.toast_requested.connect(_show_toast)
@@ -309,17 +317,37 @@ func _on_view_mode_changed(mode: int) -> void:
 
 func _on_pusher_orb_scored(orb_type: String) -> void:
 	_refresh_labels()
-	_play_orb_hud_fly(orb_type)
+	_on_pusher_item_fly(orb_type)
 
 
-func _play_orb_hud_fly(orb_type: String) -> void:
+func _on_pusher_item_fly(kind: String) -> void:
+	_refresh_labels()
 	if _side_panel == null:
 		return
-	var def: Dictionary = GameCatalog.ORB_TYPES.get(orb_type, {})
+	var label_text := ""
+	var col := Color.WHITE
+	if PusherItemsBalance.ORB_TYPES.has(kind):
+		var def: Dictionary = PusherItemsBalance.ORB_TYPES[kind]
+		label_text = "+1 %s" % String(def.get("name", kind))
+		col = def.get("color", Color.WHITE)
+	elif kind == "fragment":
+		var fd: Dictionary = PusherItemsBalance.PUSHER_ITEMS["summon_fragment"]
+		label_text = "+1 %s" % String(fd.get("name", "조각"))
+		col = fd.get("color", Color.WHITE)
+	elif kind == "claw_part":
+		var cd: Dictionary = PusherItemsBalance.PUSHER_ITEMS["claw_part"]
+		label_text = "+1 %s" % String(cd.get("name", "부품"))
+		col = cd.get("color", Color.WHITE)
+	elif kind == "mini_figure":
+		var md: Dictionary = PusherItemsBalance.PUSHER_ITEMS["mini_figure"]
+		label_text = "+1 %s" % String(md.get("name", "피규어"))
+		col = md.get("color", Color.WHITE)
+	else:
+		return
 	var floater := Label.new()
-	floater.text = "+1 %s" % String(def.get("name", orb_type))
+	floater.text = label_text
 	floater.add_theme_font_size_override("font_size", 18)
-	floater.add_theme_color_override("font_color", def.get("color", Color.WHITE))
+	floater.add_theme_color_override("font_color", col)
 	floater.position = get_viewport().get_visible_rect().size * Vector2(0.42, 0.36)
 	add_child(floater)
 	var tw := create_tween()
@@ -487,7 +515,8 @@ func _refresh_labels() -> void:
 	_lbl_synergy.text = (
 		"배치 %d/%d · 대기석 %d/%d\n" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
 		+ "철벽 %d · 화염 %d\n빙결 %d · 번개 %d\n" % [syn["iron"], syn["fire"], syn["frost"], syn["volt"]]
-		+ "푸셔 오브: 화%d 빙%d 번%d 치%d" % [orbs["fire"], orbs["frost"], orbs["volt"], orbs["heal"]]
+		+ "보석: 화%d 빙%d 번%d 치%d\n" % [orbs["fire"], orbs["frost"], orbs["volt"], orbs["heal"]]
+		+ "조각 %d · 황금석 %d · 부품 %d" % [RunState.summon_fragments, RunState.golden_stone_charges, RunState.claw_parts_pending]
 		+ junk_line
 	)
 

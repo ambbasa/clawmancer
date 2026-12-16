@@ -10,6 +10,7 @@ extends StageBase
 ## - Strictly freezes all RigidBody3Ds when inactive (zero Jolt cost during Claw/Battle)
 
 const MAX_ORBS := 16
+const MAX_MISC_ITEMS := 20
 const SHELF_MIN_Z := -0.92
 const SHELF_MAX_Z := -0.38
 
@@ -20,7 +21,8 @@ var _fever_timer: float = 0.0
 var _coin_mm: MultiMeshInstance3D
 var _orb_mm: MultiMeshInstance3D
 var _coins: Array[RigidBody3D] = []
-var _orbs: Array[Dictionary] = []  # {rb, orb_type, color}
+var _orbs: Array[Dictionary] = []
+var _misc_items: Array[Dictionary] = []
 var _items_root: Node3D
 var _led_mat: StandardMaterial3D
 var _vfx_root: Node3D
@@ -261,10 +263,55 @@ func _spawn_coin(pos: Vector3) -> void:
 	_coins.append(rb)
 
 
+func _spawn_misc_item(kind: String, pos: Vector3) -> void:
+	if _misc_items.size() >= MAX_MISC_ITEMS:
+		return
+	var def_key := kind if kind != "fragment" else "summon_fragment"
+	var def: Dictionary = PusherItemsBalance.PUSHER_ITEMS.get(def_key, {})
+	var col: Color = def.get("color", Color.WHITE)
+	var rb := RigidBody3D.new()
+	rb.collision_layer = 8
+	rb.collision_mask = 1 | 8
+	rb.mass = 0.40
+	rb.linear_damp = 0.30
+	rb.angular_damp = 0.45
+	var cs := CollisionShape3D.new()
+	if kind == "claw_part":
+		var bx := BoxShape3D.new()
+		bx.size = Vector3(0.16, 0.10, 0.16)
+		cs.shape = bx
+	else:
+		var ss := SphereShape3D.new()
+		ss.radius = 0.10 if kind == "fragment" else 0.115
+		cs.shape = ss
+	rb.add_child(cs)
+	var mi := MeshInstance3D.new()
+	if kind == "claw_part":
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.14, 0.08, 0.14)
+		mi.mesh = bm
+	else:
+		var sm := SphereMesh.new()
+		sm.radius = 0.10 if kind == "fragment" else 0.11
+		mi.mesh = sm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 1.6
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rb.add_child(mi)
+	rb.position = pos
+	_items_root.add_child(rb)
+	register_body(rb)
+	_misc_items.append({"rb": rb, "kind": kind, "color": col})
+
+
 func _spawn_orb(orb_type: String, pos: Vector3) -> void:
 	if _orbs.size() >= MAX_ORBS:
 		return
-	var def: Dictionary = GameCatalog.ORB_TYPES.get(orb_type, GameCatalog.ORB_TYPES["fire"])
+	var def: Dictionary = PusherItemsBalance.ORB_TYPES.get(orb_type, PusherItemsBalance.ORB_TYPES["fire"])
 	var rb := RigidBody3D.new()
 	rb.collision_layer = 8
 	rb.collision_mask = 1 | 8
@@ -282,17 +329,25 @@ func _spawn_orb(orb_type: String, pos: Vector3) -> void:
 	_orbs.append({"rb": rb, "orb_type": orb_type, "color": def["color"]})
 
 
-func _on_drop_requested(coin_count: int, orb_types: Array) -> void:
-	for i in range(coin_count):
+func _on_drop_requested(bundle: Dictionary) -> void:
+	var coin_n := int(bundle.get("coins", 0))
+	var gems: Array = bundle.get("gems", [])
+	for i in range(coin_n):
 		_spawn_coin(Vector3(randf_range(-0.78, 0.78), 0.68 + float(i) * 0.08, randf_range(-0.56, -0.36)))
-	for ot in orb_types:
+	for ot in gems:
 		_spawn_orb(String(ot), Vector3(randf_range(-0.68, 0.68), 0.80, randf_range(-0.52, -0.34)))
+	for _f in range(int(bundle.get("fragments", 0))):
+		_spawn_misc_item("fragment", Vector3(randf_range(-0.68, 0.68), 0.82, randf_range(-0.52, -0.34)))
+	for _p in range(int(bundle.get("claw_parts", 0))):
+		_spawn_misc_item("claw_part", Vector3(randf_range(-0.68, 0.68), 0.84, randf_range(-0.52, -0.34)))
+	for _m in range(int(bundle.get("mini_figures", 0))):
+		_spawn_misc_item("mini_figure", Vector3(randf_range(-0.68, 0.68), 0.86, randf_range(-0.52, -0.34)))
 
 
 func _on_fever_changed(active: bool, _gauge: float) -> void:
 	if active:
 		_fever_timer = 8.0
-		_on_drop_requested(6, ["fire", "volt"])
+		_on_drop_requested({"coins": 6, "gems": ["fire", "volt"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 		AudioManager.play_sfx("fever_fanfare", 1.0)
 		EventBus.toast_requested.emit("★ 골든 피버 발동! 푸셔 2배 가속 & 코인 폭포!", Color("#ffe040"))
 
@@ -328,7 +383,8 @@ func _physics_process(delta: float) -> void:
 			_coins.remove_at(i)
 			continue
 		if rb.position.y < -0.42 or rb.position.z > 1.08:
-			var reward := 5 if _fever_timer > 0.0 else 3
+			var coin_def: Dictionary = PusherItemsBalance.PUSHER_ITEMS["coin"]
+			var reward := int(coin_def["gold_per_coin_fever"]) if _fever_timer > 0.0 else int(coin_def["gold_per_coin"])
 			RunState.add_gold(reward)
 			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.18, 0.80), Color("#ffd859"))
 			AudioManager.play_sfx("coin_clink", randf_range(1.12, 1.28))
@@ -355,11 +411,41 @@ func _physics_process(delta: float) -> void:
 			AudioManager.play_sfx("jackpot", 1.15)
 			EventBus.pusher_orb_scored.emit(ot)
 			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.14, 0.80), entry["color"])
-			var oname: String = GameCatalog.ORB_TYPES[ot]["name"]
+			var oname: String = PusherItemsBalance.ORB_TYPES[ot]["name"]
 			EventBus.toast_requested.emit("%s 획득! 다음 전투 시작 시 자동 발동" % oname, entry["color"])
 			unregister_body(rb)
 			rb.queue_free()
 			_orbs.remove_at(i)
+
+	for i in range(_misc_items.size() - 1, -1, -1):
+		var ment: Dictionary = _misc_items[i]
+		var mrb: RigidBody3D = ment["rb"]
+		if not is_instance_valid(mrb):
+			_misc_items.remove_at(i)
+			continue
+		if mrb.position.y < -0.42 or mrb.position.z > 1.08:
+			var kind: String = ment["kind"]
+			match kind:
+				"fragment":
+					RunState.add_summon_fragment()
+					EventBus.pusher_fragment_scored.emit()
+				"claw_part":
+					RunState.bank_claw_part()
+					EventBus.pusher_claw_part_scored.emit()
+				"mini_figure":
+					RunState.grant_mini_figure_hero()
+					EventBus.pusher_mini_figure_scored.emit()
+			AudioManager.play_sfx("jackpot", 1.12)
+			_spawn_drop_spark(Vector3(clampf(mrb.position.x, -0.95, 0.95), -0.14, 0.80), ment["color"])
+			if kind == "fragment":
+				EventBus.toast_requested.emit("소환석 조각 획득!", ment["color"])
+			elif kind == "claw_part":
+				EventBus.toast_requested.emit("집게 부품 획득! 모드를 선택해 무료 강화!", ment["color"])
+			elif kind == "mini_figure":
+				EventBus.toast_requested.emit("미니 피규어! 대기석에 영웅 합류!", ment["color"])
+			unregister_body(mrb)
+			mrb.queue_free()
+			_misc_items.remove_at(i)
 
 
 func _spawn_drop_spark(pos: Vector3, col: Color) -> void:
