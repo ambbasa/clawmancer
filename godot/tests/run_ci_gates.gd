@@ -25,6 +25,7 @@ func _initialize() -> void:
 		"test_battle_pusher_loop_and_end_drop_sweep",
 		"test_run_over_beats_battle_to_pusher",
 		"test_tutorial_chapter1_regression",
+		"test_tutorial_claw23_hud_drop",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -812,6 +813,57 @@ func test_tutorial_chapter1_regression() -> bool:
 	check(int(rs.pending_orbs["volt"]) == 1, "orb_buff_increment")
 	check(main.hud._lbl_synergy.text.find("번1") != -1, "orb_hud_updates_on_add_orb_buff", "text=%s" % main.hud._lbl_synergy.text)
 
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_tutorial_claw23_hud_drop() -> bool:
+	var sm := root.get_node("/root/SaveManager")
+	var rs := root.get_node("/root/RunState")
+	var tm: Node = root.get_node("/root/TutorialManager")
+	var eb := root.get_node("/root/EventBus")
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	_tutorial_reset_save(sm)
+	var main: Node = await _spawn_main_scene(packed)
+	rs.start_new_run(9200)
+	await process_frame
+	tm.call("on_tap_advance")
+	tm.call("on_tap_advance")
+	main.set_phase("CLAW")
+	await process_frame
+	await _run_claw_drop_to_idle(main, eb, true)
+	if tm.call("current_step_id") == "claw1_done":
+		tm.call("on_tap_advance")
+	await process_frame
+	for want in ["claw2_intro", "claw3_intro"]:
+		var sid: String = tm.call("current_step_id")
+		check(sid == want, "tutorial_%s_reached" % want, "step=%s phase=%s grabs=%d" % [sid, main.current_phase, rs.grabs_left])
+		main.claw_stage.state = main.claw_stage.ClawState.IDLE
+		main.claw_stage.state_timer = 0.0
+		main.hud._btn_action.pressed.emit()
+		await process_frame
+		var st: int = main.claw_stage.state
+		check(st != main.claw_stage.ClawState.IDLE, "tutorial_%s_hud_drop_starts_claw" % want, "state=%d" % st)
+		if st == main.claw_stage.ClawState.IDLE:
+			main.claw_stage.trigger_drop()
+		var done := {"v": false}
+		var hook := func(_c: bool) -> void:
+			done["v"] = true
+		eb.claw_turn_finished.connect(hook, CONNECT_ONE_SHOT)
+		var frames := 0
+		while not bool(done["v"]) and frames < 2400:
+			main.claw_stage._physics_process(1.0 / 120.0)
+			await process_frame
+			frames += 1
+		if not bool(done["v"]):
+			eb.claw_turn_finished.disconnect(hook)
+		for _f in 4:
+			await process_frame
+		if want == "claw2_intro" and tm.call("current_step_id") == "claw2_intro":
+			tm.call("on_tap_advance")
+			await process_frame
 	main.queue_free()
 	await process_frame
 	await process_frame

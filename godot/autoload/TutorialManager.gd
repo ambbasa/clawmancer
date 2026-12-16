@@ -201,7 +201,7 @@ func allows_hud_action(action: String) -> bool:
 				return action == "action"
 			return sid == "bench_note" or sid.ends_with("_intro") or sid == "opening"
 		"action":
-			if sid == "claw1_drop" or sid == "claw1_intro":
+			if sid == "claw1_drop" or sid == "claw1_intro" or sid == "claw2_intro" or sid == "claw3_intro":
 				return true
 			if sid == "battle" or sid == "pusher_intro":
 				return true
