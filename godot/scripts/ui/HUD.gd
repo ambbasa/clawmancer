@@ -215,6 +215,7 @@ func _build_bottom_bar() -> void:
 		b.pressed.connect(func(): EventBus.phase_requested.emit(p[0]))
 		row.add_child(b)
 		_phase_btns[p[0]] = b
+	_apply_dev_phase_shortcuts()
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -369,6 +370,14 @@ func _make_pill(parent: Control, txt: String, col: Color) -> Label:
 	l.add_theme_color_override("font_color", col)
 	pc.add_child(l)
 	return l
+
+
+func _apply_dev_phase_shortcuts() -> void:
+	var show_dev := ProfileManager.dev_phase_shortcuts_enabled()
+	for k in _phase_btns:
+		var b: Button = _phase_btns[k]
+		b.visible = show_dev
+		b.disabled = not show_dev
 
 
 func _on_phase_changed(new_phase: String, _prev: String) -> void:

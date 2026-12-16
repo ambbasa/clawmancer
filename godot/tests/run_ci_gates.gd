@@ -21,6 +21,7 @@ func _initialize() -> void:
 		"test_checkpoint_d_skills_qa",
 		"test_roster_merge_and_synergies",
 		"test_save_atomic_and_recovery",
+		"test_pusher_flow_and_release_dev_tools",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -437,6 +438,62 @@ func test_roster_merge_and_synergies() -> bool:
 	root.get_node("/root/RunState").add_unit("hero_spearman")
 	var syn: Dictionary = root.get_node("/root/RunState").compute_active_synergies()
 	check(int(syn["iron"]) == 2, "iron_synergy_2_active", "iron=%d" % syn["iron"])
+	return true
+
+
+func test_pusher_flow_and_release_dev_tools() -> bool:
+	var pm := root.get_node("/root/ProfileManager")
+	check(pm.dev_phase_shortcuts_enabled() == OS.is_debug_build(), "dev_tools_gate_matches_os_debug")
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	var show_dev: bool = pm.dev_phase_shortcuts_enabled()
+	for phase_name in ["CLAW", "PUSHER", "PREP", "BATTLE"]:
+		var b: Button = main.hud._phase_btns[phase_name]
+		check(b.visible == show_dev and b.disabled == (not show_dev), "phase_btn_dev_gate_%s" % phase_name)
+	var pusher_n: int = main.pusher_stage._coins.size() + main.pusher_stage._orbs.size()
+	if main.claw_stage.spawner.get_capsules().size() > 0:
+		var entry: Dictionary = main.claw_stage.spawner.get_capsules()[0]
+		var rb: RigidBody3D = entry["rb"]
+		rb.position = Vector3(-0.50, -0.10, 0.40)
+		main.claw_stage.spawner.check_chute_captures()
+		await process_frame
+	var pusher_after_claw: int = main.pusher_stage._coins.size() + main.pusher_stage._orbs.size()
+	check(pusher_after_claw == pusher_n, "claw_capture_skips_pusher_rewards", "before=%d after=%d" % [pusher_n, pusher_after_claw])
+	var rs := root.get_node("/root/RunState")
+	rs.start_new_run(424242)
+	rs.add_unit("hero_warrior")
+	rs.move_unit_to_grid(int(rs.roster[0]["uid"]), Vector2i(0, 1))
+	main.set_phase("BATTLE")
+	await process_frame
+	var enemy: Dictionary = {}
+	for a in main.battle_stage._actors:
+		if not a["ally"]:
+			enemy = a
+			break
+	check(not enemy.is_empty(), "battle_enemy_present_for_drop_test")
+	var pusher_before_pickup: int = main.pusher_stage._coins.size() + main.pusher_stage._orbs.size()
+	main.battle_stage._damage_actor(enemy, int(enemy["hp"]) + 99)
+	await process_frame
+	check(main.battle_stage.get_field_drop_count() == 1, "enemy_death_spawns_field_drop")
+	var ally: Dictionary = {}
+	for a in main.battle_stage._actors:
+		if a["ally"] and a["alive"]:
+			ally = a
+			break
+	if not ally.is_empty():
+		var drop_node: Node3D = main.battle_stage._field_drops[0]["node"]
+		(ally["node"] as Node3D).position = drop_node.position + Vector3(0.1, 0.0, 0.0)
+	main.battle_stage._try_auto_pickup_field_drops()
+	await process_frame
+	check(main.battle_stage.get_field_drop_count() == 0, "battle_drop_pickup_consumed")
+	var pusher_after_pickup: int = main.pusher_stage._coins.size() + main.pusher_stage._orbs.size()
+	check(pusher_after_pickup > pusher_before_pickup, "battle_drop_feeds_pusher", "before=%d after=%d" % [pusher_before_pickup, pusher_after_pickup])
+	main.queue_free()
+	await process_frame
+	await process_frame
 	return true
 
 

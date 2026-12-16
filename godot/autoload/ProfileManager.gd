@@ -38,6 +38,10 @@ func is_lightweight() -> bool:
 	return profile != null and profile.profile_id == "web_phone"
 
 
+func dev_phase_shortcuts_enabled() -> bool:
+	return OS.is_debug_build()
+
+
 func apply_to_subviewport(svp: SubViewport, host_viewport: Viewport) -> void:
 	if svp == null or profile == null:
 		return

@@ -196,10 +196,9 @@ func _on_run_over(victory: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_1: set_phase("CLAW")
-			KEY_2: set_phase("PUSHER")
-			KEY_3: set_phase("PREP")
-			KEY_4: set_phase("BATTLE")
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				if ProfileManager.dev_phase_shortcuts_enabled():
+					set_phase((["CLAW", "PUSHER", "PREP", "BATTLE"] as Array)[event.keycode - KEY_1])
 			KEY_SPACE:
 				if current_phase == "CLAW":
 					claw_stage.trigger_drop()
