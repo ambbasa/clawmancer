@@ -23,6 +23,7 @@ func _initialize() -> void:
 		"test_save_atomic_and_recovery",
 		"test_pusher_flow_and_release_dev_tools",
 		"test_battle_pusher_loop_and_end_drop_sweep",
+		"test_run_over_beats_battle_to_pusher",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -550,6 +551,50 @@ func test_battle_pusher_loop_and_end_drop_sweep() -> bool:
 	var pusher_after: int = main.pusher_stage._coins.size() + main.pusher_stage._orbs.size()
 	check(pusher_after > pusher_before, "battle_end_sweeps_feed_pusher", "before=%d after=%d" % [pusher_before, pusher_after])
 	pm.set_dev_phase_shortcuts_override(0)
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_run_over_beats_battle_to_pusher() -> bool:
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	var rs := root.get_node("/root/RunState")
+	rs.start_new_run(77701)
+	rs.booth_hp = 1
+	rs.add_unit("hero_warrior")
+	rs.move_unit_to_grid(int(rs.roster[0]["uid"]), Vector2i(0, 1))
+	main.set_phase("BATTLE")
+	await process_frame
+	for a in main.battle_stage._actors:
+		if a["ally"] and bool(a["alive"]):
+			main.battle_stage._damage_actor(a, 9999)
+	for _t in 40:
+		if not main.battle_stage._in_battle:
+			break
+		main.battle_stage._process(0.05)
+		await process_frame
+	check(main.current_phase == "CLAW", "game_over_stays_claw_not_pusher", "phase=%s" % main.current_phase)
+	check(rs.wave == 1 and rs.booth_hp == rs.max_booth_hp, "game_over_fresh_run_state", "wave=%d hp=%d" % [rs.wave, rs.booth_hp])
+	rs.wave = rs.max_waves
+	rs.add_unit("hero_warrior")
+	rs.move_unit_to_grid(int(rs.roster[0]["uid"]), Vector2i(0, 1))
+	main.set_phase("BATTLE")
+	await process_frame
+	for a in main.battle_stage._actors:
+		if not a["ally"] and bool(a["alive"]):
+			main.battle_stage._damage_actor(a, 9999)
+	for _t in 40:
+		if not main.battle_stage._in_battle:
+			break
+		main.battle_stage._process(0.05)
+		await process_frame
+	check(main.current_phase == "CLAW", "run_clear_stays_claw_not_pusher", "phase=%s" % main.current_phase)
+	check(rs.wave == 1, "run_clear_fresh_wave_one", "wave=%d" % rs.wave)
 	main.queue_free()
 	await process_frame
 	await process_frame

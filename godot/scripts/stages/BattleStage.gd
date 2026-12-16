@@ -509,8 +509,8 @@ func _process(delta: float) -> void:
 		_in_battle = false
 		_collect_all_field_drops_for_pusher()
 		var victory := enemies_alive == 0 and allies_alive > 0
-		RunState.resolve_wave(victory)
 		EventBus.battle_finished.emit(victory, 0)
+		RunState.resolve_wave(victory)
 		AudioManager.play_bgm("bgm_workshop")
 
 
