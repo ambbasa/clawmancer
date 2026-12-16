@@ -103,8 +103,19 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.hp_changed.connect(func(_h, _m): _refresh_labels())
 	EventBus.wave_changed.connect(func(_w): _refresh_labels())
 	EventBus.roster_changed.connect(_refresh_labels)
-	EventBus.claw_drop_started.connect(func(): _refresh_labels(); if _btn_action != null and _current_phase == "CLAW": _btn_action.text = "STOP!\n(클램프)")
-	EventBus.claw_turn_finished.connect(func(_c): _refresh_labels())
+	EventBus.claw_drop_started.connect(func():
+		_refresh_labels()
+		if _btn_action != null and _current_phase == "CLAW":
+			if TutorialManager.force_claw_success():
+				_btn_action.text = "집는 중..."
+				_btn_action.disabled = true
+			else:
+				_btn_action.text = "STOP!\n(클램프)"
+	)
+	EventBus.claw_turn_finished.connect(func(_c):
+		_refresh_labels()
+		sync_tutorial_locks()
+	)
 	EventBus.claw_turn_timer_updated.connect(_on_turn_timer_updated)
 	EventBus.claw_tilt_state_changed.connect(_on_tilt_state_changed)
 	EventBus.claw_view_mode_changed.connect(_on_view_mode_changed)
@@ -485,6 +496,51 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 			_btn_action.text = "전투 중..."
 			_btn_action.disabled = true
 	_refresh_labels()
+	sync_tutorial_locks()
+
+
+func sync_tutorial_locks() -> void:
+	var tut := TutorialManager.is_run_active()
+	var dpad_ok := (not tut) or TutorialManager.allows_hud_action("dpad")
+	if _dpad_box != null:
+		_dpad_box.modulate.a = 1.0 if dpad_ok else 0.38
+		for c in _dpad_box.get_children():
+			if c is Button:
+				(c as Button).disabled = not dpad_ok
+	var phase_ok := (not tut) or TutorialManager.allows_hud_action("phase")
+	for b in _phase_btns.values():
+		var pb := b as Button
+		if pb.visible:
+			pb.disabled = not phase_ok
+			pb.modulate.a = 1.0 if phase_ok else 0.42
+	if _btn_shake != null:
+		var shake_ok := (not tut) or TutorialManager.allows_hud_action("shake")
+		if not _btn_shake.text.begins_with("TILT"):
+			_btn_shake.disabled = not shake_ok
+		_btn_shake.modulate.a = 1.0 if shake_ok else 0.42
+	if _btn_side != null:
+		var side_ok := (not tut) or TutorialManager.allows_hud_action("side")
+		_btn_side.disabled = not side_ok
+		_btn_side.modulate.a = 1.0 if side_ok else 0.42
+	if _btn_mod_shop != null:
+		var shop_ok := (not tut) or TutorialManager.allows_hud_action("mod_shop")
+		_btn_mod_shop.disabled = not shop_ok
+		_btn_mod_shop.modulate.a = 1.0 if shop_ok else 0.42
+	if _btn_next_wave != null:
+		var nw_ok := (not tut) or TutorialManager.allows_hud_action("next_wave")
+		_btn_next_wave.disabled = not nw_ok
+		_btn_next_wave.modulate.a = 1.0 if nw_ok else 0.42
+	if _btn_action != null:
+		if _current_phase == "BATTLE":
+			_btn_action.disabled = true
+			_btn_action.modulate.a = 0.72
+		elif _current_phase == "CLAW" and TutorialManager.force_claw_success():
+			_btn_action.disabled = true
+			_btn_action.modulate.a = 0.78
+		else:
+			var act_ok := (not tut) or TutorialManager.allows_hud_action("action")
+			_btn_action.disabled = not act_ok
+			_btn_action.modulate.a = 1.0 if act_ok else 0.45
 
 
 func _on_action_pressed() -> void:

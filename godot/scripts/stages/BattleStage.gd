@@ -734,7 +734,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			var hit: Variant = _drag_plane.intersects_ray(from, dir)
 			if hit is Vector3:
 				var gp := local_to_grid(to_local(hit as Vector3))
-				prep_place_unit(_drag_uid, gp)
+				if not prep_place_unit(_drag_uid, gp):
+					_refresh_prep_preview()
+					if TutorialManager.is_run_active():
+						EventBus.toast_requested.emit("노란 칸으로 끌어 놓아 봐!", Color("#ffd859"))
+			else:
+				_refresh_prep_preview()
 			_drag_uid = -1
 	elif event is InputEventMouseMotion and _drag_uid >= 0:
 		var cam2 := get_viewport().get_camera_3d()

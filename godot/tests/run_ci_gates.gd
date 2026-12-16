@@ -970,9 +970,16 @@ func test_tutorial_real_input_flow() -> bool:
 	var center := Vector2(root.size) * 0.5
 	check(tm.call("current_step_id") == "opening", "real_input_starts_opening", "step=%s" % tm.call("current_step_id"))
 	check(not overlay._skip.get_global_rect().intersects(main.hud._btn_mute.get_global_rect()), "tutorial_skip_no_overlap_mute")
+	check(not overlay._panel.get_global_rect().intersects(main.hud._side_panel.get_global_rect()), "tutorial_banner_no_overlap_side_panel")
+	check(overlay._tap_hint.visible, "tutorial_opening_tap_hint_visible")
 	check(not overlay._settings.visible, "tutorial_replay_hidden_during_tutorial")
 	await _real_click(center)
 	check(tm.call("current_step_id") == "claw1_drop", "real_input_tap_center_advances_to_claw1_drop", "step=%s" % tm.call("current_step_id"))
+	var dpad_disabled := true
+	for c in main.hud._dpad_box.get_children():
+		if c is Button and not (c as Button).disabled:
+			dpad_disabled = false
+	check(dpad_disabled and main.hud._btn_shake.disabled and main.hud._btn_mod_shop.disabled and not main.hud._btn_action.disabled, "real_input_claw1_hud_locks_visual")
 	check(overlay.visible and not overlay._dim.visible, "real_input_claw1_drop_bright_overlay")
 	# Verify claw is locked dead-center over capsule & ignores movement input
 	var cap0: RigidBody3D = main.claw_stage.spawner.get_capsules()[0]["rb"]
@@ -985,6 +992,7 @@ func test_tutorial_real_input_flow() -> bool:
 	var before_n: int = rs.roster.size()
 	await _real_click_control(main.hud._btn_action)
 	check(main.claw_stage.state != main.claw_stage.ClawState.IDLE, "real_input_claw1_drop_button_starts_claw", "state=%d" % main.claw_stage.state)
+	check(main.hud._btn_action.disabled and main.hud._btn_action.text == "집는 중...", "real_input_claw1_button_locked_while_grabbing", "dis=%s txt=%s" % [main.hud._btn_action.disabled, main.hud._btn_action.text])
 	# Ensure ZERO ceiling teleport during Pull 1 carry
 	var t1 := {"finished": false, "captured": false}
 	var hook1 := func(captured: bool) -> void:
@@ -1028,6 +1036,7 @@ func test_tutorial_real_input_flow() -> bool:
 	var real_pf_box: Vector2 = _world_to_screen(main, main.battle_stage.to_global(main.battle_stage.grid_to_local(Vector2i(1, 1)))) - Vector2(43, 43)
 	var pf_err: float = overlay._highlight.global_position.distance_to(real_pf_box)
 	check(pf_err < 20.0, "real_input_place_front_highlight_tracked", "err=%.1fpx" % pf_err)
+	check(overlay._finger.text == "▲" and main.hud._btn_action.disabled, "real_input_place_front_finger_up_and_battle_locked", "f=%s dis=%s" % [overlay._finger.text, main.hud._btn_action.disabled])
 	var ev_sp := InputEventKey.new()
 	ev_sp.keycode = KEY_SPACE
 	ev_sp.pressed = true
@@ -1039,8 +1048,13 @@ func test_tutorial_real_input_flow() -> bool:
 		var unit := _ally_not_at(main.battle_stage, target)
 		await _real_drag(_world_to_screen(main, unit.global_position), _world_to_screen(main, main.battle_stage.to_global(main.battle_stage.grid_to_local(target))))
 		check(tm.call("current_step_id") == leg[2], "real_input_drag_%s" % leg[0], "step=%s" % tm.call("current_step_id"))
-	await _real_click(center)
-	check(tm.call("current_step_id") == "battle", "real_input_bench_note_tap_advances", "step=%s" % tm.call("current_step_id"))
+	check(overlay._highlight.visible and overlay._tap_hint.visible, "real_input_bench_note_highlights_and_hints")
+	var ev_ret := InputEventKey.new()
+	ev_ret.keycode = KEY_SPACE
+	ev_ret.pressed = true
+	overlay._input(ev_ret)
+	await process_frame
+	check(tm.call("current_step_id") == "battle", "real_input_bench_note_space_advances", "step=%s" % tm.call("current_step_id"))
 	await _real_click_control(main.hud._btn_action)
 	check(main.current_phase == "BATTLE", "real_input_battle_button_starts_battle", "phase=%s" % main.current_phase)
 	check(not overlay._dim.visible, "real_input_battle_not_dimmed")
@@ -1052,13 +1066,16 @@ func test_tutorial_real_input_flow() -> bool:
 		bf += 1
 	await process_frame
 	check(main.current_phase == "PUSHER" and tm.call("current_step_id") == "pusher_intro", "real_input_victory_enters_pusher_intro", "phase=%s step=%s" % [main.current_phase, tm.call("current_step_id")])
-	# Coin drop fallback unlocks pusher_next even without orb score
-	for _ci in 5:
+	check(main.hud._btn_next_wave.disabled, "real_input_pusher_intro_locks_next_wave")
+	tm.call("on_pusher_orb_banked")
+	check(tm.call("current_step_id") == "pusher_intro", "real_input_pusher_ignores_passive_orb_before_drop", "step=%s" % tm.call("current_step_id"))
+	# Manual coin drop unlocks pusher_next
+	for _ci in 4:
 		if tm.call("current_step_id") == "pusher_next":
 			break
 		main.pusher_stage.drop_manual_coin()
 		await process_frame
-	check(tm.call("current_step_id") == "pusher_next", "real_input_pusher_unlocks_next_wave", "step=%s" % tm.call("current_step_id"))
+	check(tm.call("current_step_id") == "pusher_next" and not main.hud._btn_next_wave.disabled, "real_input_pusher_unlocks_next_wave", "step=%s dis=%s" % [tm.call("current_step_id"), main.hud._btn_next_wave.disabled])
 	# Click next_wave -> wrap pauses Wave 2 timer until tapped
 	await _real_click_control(main.hud._btn_next_wave)
 	await process_frame

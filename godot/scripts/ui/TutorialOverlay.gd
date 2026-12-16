@@ -5,6 +5,7 @@ var _hud: HUD
 var _main: Node
 var _panel: PanelContainer
 var _lbl: Label
+var _tap_hint: Label
 var _finger: Label
 var _skip: Button
 var _settings: Button
@@ -13,14 +14,16 @@ var _highlight: Panel
 
 var _active_grid: Vector2i = Vector2i(-9, -9)
 var _active_hud_target: Control = null
+var _is_tap_step: bool = false
 var _is_hint_mode: bool = false
 var _hint_timer: float = 0.0
+var _pulse_t: float = 0.0
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim = ColorRect.new()
-	_dim.color = Color(0, 0, 0, 0.35)
+	_dim.color = Color(0, 0, 0, 0.34)
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim.visible = false
 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -38,11 +41,17 @@ func _ready() -> void:
 	add_child(_highlight)
 
 	_panel = PanelContainer.new()
-	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_panel.offset_top = 112
-	_panel.custom_minimum_size = Vector2(540, 0)
+	_panel.anchor_left = 0.5
+	_panel.anchor_right = 0.5
+	_panel.anchor_top = 0.0
+	_panel.anchor_bottom = 0.0
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.offset_left = -285
+	_panel.offset_right = 285
+	_panel.offset_top = 100
+	_panel.custom_minimum_size = Vector2(570, 0)
 	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color("#f6ebd4f2")
+	ps.bg_color = Color("#f6ebd4f5")
 	ps.border_color = Color("#b8893c")
 	ps.set_border_width_all(3)
 	ps.set_corner_radius_all(14)
@@ -54,10 +63,15 @@ func _ready() -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(_panel)
 
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	vbox.mouse_filter = Control.MOUSE_FILTER_PASS
+	_panel.add_child(vbox)
+
 	var hbox := HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 12)
 	hbox.mouse_filter = Control.MOUSE_FILTER_PASS
-	_panel.add_child(hbox)
+	vbox.add_child(hbox)
 
 	_lbl = Label.new()
 	_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -70,11 +84,21 @@ func _ready() -> void:
 
 	_skip = Button.new()
 	_skip.text = "건너뛰기"
-	_skip.custom_minimum_size = Vector2(82, 32)
+	_skip.custom_minimum_size = Vector2(80, 32)
 	_skip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_skip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_style_cream_button(_skip)
 	_skip.pressed.connect(func(): TutorialManager.skip_tutorial())
 	hbox.add_child(_skip)
+
+	_tap_hint = Label.new()
+	_tap_hint.text = "화면을 클릭하거나 Space / Enter로 계속 ▶"
+	_tap_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tap_hint.add_theme_font_size_override("font_size", 13)
+	_tap_hint.add_theme_color_override("font_color", Color("#8a5a18"))
+	_tap_hint.visible = false
+	_tap_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_tap_hint)
 
 	_finger = Label.new()
 	_finger.text = "▲"
@@ -88,6 +112,30 @@ func _ready() -> void:
 
 	gui_input.connect(_on_gui_input)
 	hide_step()
+
+
+func _style_cream_button(btn: Button) -> void:
+	var n := StyleBoxFlat.new()
+	n.bg_color = Color("#ecd9b5")
+	n.border_color = Color("#a87b32")
+	n.set_border_width_all(2)
+	n.set_corner_radius_all(8)
+	n.content_margin_left = 10
+	n.content_margin_right = 10
+	n.content_margin_top = 4
+	n.content_margin_bottom = 4
+	var h := n.duplicate() as StyleBoxFlat
+	h.bg_color = Color("#f7e7c8")
+	var p := n.duplicate() as StyleBoxFlat
+	p.bg_color = Color("#d9be8c")
+	btn.add_theme_stylebox_override("normal", n)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("focus", h)
+	btn.add_theme_stylebox_override("pressed", p)
+	btn.add_theme_color_override("font_color", Color("#3b2412"))
+	btn.add_theme_color_override("font_hover_color", Color("#261508"))
+	btn.add_theme_color_override("font_pressed_color", Color("#5c3618"))
+	btn.add_theme_font_size_override("font_size", 13)
 
 
 func bind_main(main: Node) -> void:
@@ -104,16 +152,18 @@ func bind_hud(hud: HUD) -> void:
 		_settings.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 		_settings.offset_left = 12
 		_settings.offset_top = 52
-	_sync_replay_button()
+	_sync_hud_state()
 
 
-func _sync_replay_button() -> void:
+func _sync_hud_state() -> void:
 	if _settings != null and is_instance_valid(_settings):
 		_settings.visible = not TutorialManager.is_run_active()
+	if _hud != null and is_instance_valid(_hud):
+		_hud.sync_tutorial_locks()
 
 
 func on_phase_changed(_phase: String) -> void:
-	_sync_replay_button()
+	_sync_hud_state()
 	if _is_hint_mode and visible:
 		hide_step()
 
@@ -124,11 +174,12 @@ func show_step(st: Dictionary, grid: Vector2i) -> void:
 	_active_grid = Vector2i(-9, -9)
 	_active_hud_target = null
 	visible = true
-	var is_tap := bool(st.get("tap", false))
-	mouse_filter = Control.MOUSE_FILTER_STOP if is_tap else Control.MOUSE_FILTER_IGNORE
-	_skip.visible = TutorialManager.is_run_active()
+	_is_tap_step = bool(st.get("tap", false))
+	mouse_filter = Control.MOUSE_FILTER_STOP if _is_tap_step else Control.MOUSE_FILTER_IGNORE
+	_skip.visible = TutorialManager.is_run_active() and String(st.get("id", "")) != "wrap"
+	_tap_hint.visible = _is_tap_step
 	_lbl.text = String(st.get("line", ""))
-	_sync_replay_button()
+	_sync_hud_state()
 
 	var hud_key: String = String(st.get("hud", ""))
 	if hud_key != "" and _hud != null:
@@ -140,6 +191,8 @@ func show_step(st: Dictionary, grid: Vector2i) -> void:
 				target = _hud._btn_next_wave
 			"dpad":
 				target = _hud._dpad_box
+			"bench":
+				target = _hud._side_panel
 		if target != null and target.visible:
 			_active_hud_target = target
 			_position_highlight(target)
@@ -154,11 +207,12 @@ func show_step(st: Dictionary, grid: Vector2i) -> void:
 	else:
 		_highlight.visible = false
 		_finger.visible = false
-	_dim.visible = is_tap
+	_dim.visible = _is_tap_step
 
 
 func show_hint(line: String, highlight: Control = null, duration: float = 4.2) -> void:
 	_is_hint_mode = true
+	_is_tap_step = false
 	_hint_timer = maxf(1.5, duration)
 	_active_grid = Vector2i(-9, -9)
 	_active_hud_target = null
@@ -166,6 +220,7 @@ func show_hint(line: String, highlight: Control = null, duration: float = 4.2) -
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lbl.text = line
 	_skip.visible = false
+	_tap_hint.visible = false
 	_dim.visible = false
 	if highlight != null and highlight.visible:
 		_active_hud_target = highlight
@@ -177,6 +232,7 @@ func show_hint(line: String, highlight: Control = null, duration: float = 4.2) -
 
 func hide_step() -> void:
 	_is_hint_mode = false
+	_is_tap_step = false
 	_hint_timer = 0.0
 	_active_grid = Vector2i(-9, -9)
 	_active_hud_target = null
@@ -185,12 +241,14 @@ func hide_step() -> void:
 	_highlight.visible = false
 	_finger.visible = false
 	_dim.visible = false
-	_sync_replay_button()
+	_tap_hint.visible = false
+	_sync_hud_state()
 
 
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	_pulse_t += delta
 	if _is_hint_mode and _hint_timer > 0.0:
 		_hint_timer = maxf(0.0, _hint_timer - delta)
 		if _hint_timer <= 0.0:
@@ -225,10 +283,12 @@ func _position_grid_highlight(grid: Vector2i) -> bool:
 	var vp_pt: Vector2 = cam.unproject_position(world_pt)
 	var screen_pt: Vector2 = vp_view.get_global_transform() * vp_view.view_transform() * vp_pt
 	var box := Vector2(86.0, 86.0)
+	var bob := sin(_pulse_t * 6.0) * 4.0
 	_highlight.global_position = screen_pt - box * 0.5
 	_highlight.size = box
 	_highlight.visible = true
-	_finger.global_position = screen_pt + Vector2(-12.0, box.y * 0.5 + 4.0)
+	_finger.text = "▲"
+	_finger.global_position = screen_pt + Vector2(-12.0, box.y * 0.5 + 4.0 + bob)
 	_finger.visible = true
 	return true
 
@@ -239,21 +299,31 @@ func _position_highlight(target: Control) -> void:
 		_highlight.visible = false
 		_finger.visible = false
 		return
+	var bob := sin(_pulse_t * 6.0) * 4.0
 	_highlight.global_position = r.position - Vector2(6, 6)
 	_highlight.size = r.size + Vector2(12, 12)
 	_highlight.visible = true
 	var vp_h := get_viewport_rect().size.y
-	if r.position.y + r.size.y + 34.0 <= vp_h:
+	if r.position.y + r.size.y + 38.0 <= vp_h:
 		_finger.text = "▲"
-		_finger.global_position = r.position + Vector2(r.size.x * 0.5 - 12.0, r.size.y + 4.0)
+		_finger.global_position = r.position + Vector2(r.size.x * 0.5 - 12.0, r.size.y + 6.0 + bob)
 	else:
 		_finger.text = "▼"
-		_finger.global_position = r.position + Vector2(r.size.x * 0.5 - 12.0, -34.0)
+		_finger.global_position = r.position + Vector2(r.size.x * 0.5 - 12.0, -36.0 - bob)
 	_finger.visible = true
 
 
+func _input(event: InputEvent) -> void:
+	if not visible or not _is_tap_step:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+			get_viewport().set_input_as_handled()
+			TutorialManager.on_tap_advance()
+
+
 func _on_gui_input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or not _is_tap_step:
 		return
 	if event is InputEventScreenTouch and event.pressed:
 		TutorialManager.on_tap_advance()

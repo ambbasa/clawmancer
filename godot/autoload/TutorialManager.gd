@@ -20,18 +20,19 @@ var _force_replay: bool = false
 var _tutorial_pull1_prepared: bool = false
 var _battle_loot_hint_shown: bool = false
 var _pusher_coins_dropped: int = 0
+var _pusher_orb_seen_in_intro: bool = false
 var _main: Node = null
 var _overlay: Control = null
 
 const STEPS := [
 	{"id": "opening", "line": "진열장 속 모험가 길드에 온 걸 환영해!", "tap": true},
-	{"id": "claw1_drop", "line": "집게가 소환석 바로 위에 고정됐어! DROP!을 눌러 봐.", "hud": "action"},
+	{"id": "claw1_drop", "line": "집게가 소환석 위에 고정됐어! DROP!을 눌러 봐.", "hud": "action"},
 	{"id": "claw1_done", "line": "첫 동료가 생겼어!", "tap": true},
-	{"id": "claw2_intro", "line": "이제 방향키/WASD로 움직여서 시간 안에 뽑아 봐!"},
+	{"id": "claw2_intro", "line": "이제 방향키/WASD로 움직여 시간 안에 뽑아 봐!"},
 	{"id": "claw3_intro", "line": "마지막 한 번! 직접 도전해 봐!"},
 	{"id": "place_front", "line": "끌어서 앞줄에 놓아 봐.", "grid": Vector2i(1, 1)},
 	{"id": "place_back", "line": "원거리는 뒤에.", "grid": Vector2i(0, 1)},
-	{"id": "bench_note", "line": "남는 동료는 여기서 대기.", "tap": true},
+	{"id": "bench_note", "line": "배치 한도를 넘긴 동료는 대기석에서 대기해!", "hud": "bench", "tap": true},
 	{"id": "battle", "line": "전투 시작!", "hud": "action"},
 	{"id": "pusher_intro", "line": "금화를 넣어서 밀어 봐!", "hud": "action"},
 	{"id": "pusher_next", "line": "준비됐으면 다음 모험으로!", "hud": "next_wave"},
@@ -81,6 +82,7 @@ func begin_run() -> void:
 	_tutorial_pull1_prepared = false
 	_battle_loot_hint_shown = false
 	_pusher_coins_dropped = 0
+	_pusher_orb_seen_in_intro = false
 	if run_active:
 		_apply_step_ui()
 	else:
@@ -112,6 +114,7 @@ func replay_help() -> void:
 	_tutorial_pull1_prepared = false
 	_battle_loot_hint_shown = false
 	_pusher_coins_dropped = 0
+	_pusher_orb_seen_in_intro = false
 	RunState.start_new_run()
 	if _main != null and is_instance_valid(_main):
 		_main.set_phase("CLAW")
@@ -161,12 +164,7 @@ func on_claw_turn_started() -> void:
 	if not run_active:
 		return
 	claw_pull_index += 1
-	if claw_pull_index == 1:
-		_hide_overlay()
-	elif claw_pull_index == 2:
-		_advance_to_step_id("claw2_intro")
-	elif claw_pull_index == 3:
-		_advance_to_step_id("claw3_intro")
+	_hide_overlay()
 
 
 func on_claw_turn_finished(captured: bool) -> void:
@@ -188,7 +186,7 @@ func on_claw_turn_finished(captured: bool) -> void:
 		_tutorial_pull1_prepared = false
 		_advance_to_step_id("claw1_drop")
 	elif claw_pull_index >= 2 and RunState.grabs_left <= 0:
-		_maybe_gift_ranged()
+		_prepare_tutorial_prep()
 		_advance_to_step_id("place_front")
 		call_deferred("_enter_prep")
 	elif claw_pull_index == 2 and RunState.grabs_left > 0:
@@ -232,7 +230,7 @@ func allows_hud_action(action: String) -> bool:
 		"settings":
 			return false
 		"action":
-			if sid in ["claw1_drop", "claw2_intro", "claw3_intro", "battle", "pusher_intro"]:
+			if sid in ["claw1_drop", "claw2_intro", "claw3_intro", "battle", "pusher_intro", "pusher_next"]:
 				return true
 			return false
 		"next_wave":
@@ -290,12 +288,15 @@ func on_pusher_coin_dropped() -> void:
 	if not run_active or current_step_id() != "pusher_intro":
 		return
 	_pusher_coins_dropped += 1
-	if (_pusher_coins_dropped >= 2 and RunState.gold < 2) or _pusher_coins_dropped >= 5:
+	if _pusher_orb_seen_in_intro or (_pusher_coins_dropped >= 2 and RunState.gold < 2) or _pusher_coins_dropped >= 4:
 		_advance_to_step_id("pusher_next")
 
 
 func on_pusher_orb_banked() -> void:
-	if run_active and current_step_id() == "pusher_intro":
+	if not run_active or current_step_id() != "pusher_intro":
+		return
+	_pusher_orb_seen_in_intro = true
+	if _pusher_coins_dropped >= 1:
 		_advance_to_step_id("pusher_next")
 
 
@@ -432,10 +433,32 @@ func _finish_persist() -> void:
 	SaveManager.save_meta()
 
 
-func _maybe_gift_ranged() -> void:
-	if _pull2_failed and _pull3_failed:
+func _prepare_tutorial_prep() -> void:
+	var has_ranged := false
+	for u in RunState.roster:
+		var def: Dictionary = GameCatalog.UNITS.get(String(u.get("unit_id", "")), {})
+		if float(def.get("range", 1.0)) >= 2.2:
+			has_ranged = true
+			break
+	if (_pull2_failed and _pull3_failed) or RunState.roster.size() < 2 or not has_ranged:
 		RunState.add_unit("hero_archer", Vector2i(0, 0))
 		EventBus.toast_requested.emit("길드 지원 도착!", Color("#7dd3fc"))
+	# Keep tutorial drag targets (1, 1) and (0, 1) clear so the player always has clean slots to drag into
+	var staging_slots: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 0), Vector2i(1, 2), Vector2i(0, 2), Vector2i(1, 3), Vector2i(0, 3)]
+	var used := {}
+	for u in RunState.roster:
+		var gp: Vector2i = u["grid_pos"]
+		if gp.x >= 0 and gp != Vector2i(1, 1) and gp != Vector2i(0, 1):
+			used[gp] = true
+	for u in RunState.roster:
+		var gp: Vector2i = u["grid_pos"]
+		if gp == Vector2i(1, 1) or gp == Vector2i(0, 1):
+			for cand in staging_slots:
+				if not used.has(cand):
+					u["grid_pos"] = cand
+					used[cand] = true
+					break
+	EventBus.roster_changed.emit()
 
 
 func _enter_prep() -> void:

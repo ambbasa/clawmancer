@@ -3,8 +3,8 @@ extends SceneTree
 const OUT_DIR := "/opt/cursor/artifacts/tutorial/"
 
 const STEP_IDS := [
-	"opening", "claw1_intro", "claw1_drop", "claw1_done", "claw2_intro", "claw3_intro",
-	"place_front", "place_back", "bench_note", "battle", "battle_loot",
+	"opening", "claw1_drop", "claw1_done", "claw2_intro", "claw3_intro",
+	"place_front", "place_back", "bench_note", "battle",
 	"pusher_intro", "pusher_next", "wrap",
 ]
 
@@ -158,7 +158,7 @@ func _run_battle_to_victory(main: Node) -> void:
 	await process_frame
 	await process_frame
 	var frames := 0
-	while root.get_node("/root/TutorialManager").call("current_step_id") != "battle_loot" and frames < 4800:
+	while root.get_node("/root/TutorialManager").call("current_step_id") != "pusher_intro" and frames < 4800:
 		if main.battle_stage._in_battle:
 			main.battle_stage._process(0.05)
 		await process_frame
