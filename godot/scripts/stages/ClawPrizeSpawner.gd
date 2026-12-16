@@ -288,12 +288,9 @@ func check_chute_captures() -> bool:
 			AudioManager.play_sfx("jackpot" if merged else "chute_win", 1.08 if merged else 1.0)
 			EventBus.camera_shake_requested.emit(0.38)
 			EventBus.prize_captured.emit({"phys_key": pkey, "unit_id": unit_id, "merged": merged, "coins": bonus_coins})
-			var orb_pool := ["fire", "frost", "volt", "heal"]
-			var orb_pick: String = orb_pool[RunState.rng.randi() % orb_pool.size()]
-			EventBus.pusher_drop_requested.emit(bonus_coins, [orb_pick])
 			var uname: String = GameCatalog.UNITS[unit_id]["name"]
 			var plabel: String = GameCatalog.CAPSULE_PHYSICS[pkey]["label"]
-			var msg := "★ %s 2성/3성 합성!" % uname if merged else "🎉 [%s] %s 획득! (+코인 %d & 오브)" % [plabel, uname, bonus_coins]
+			var msg := "★ %s 2성/3성 합성!" % uname if merged else "🎉 [%s] %s 획득!" % [plabel, uname]
 			EventBus.toast_requested.emit(msg, Color("#fde047"))
 	return any_captured
 

@@ -149,6 +149,7 @@ func _connect_events() -> void:
 	hud.side_view_toggled.connect(func(_s): camera_rig.cycle_claw_view())
 	hud.virtual_move_changed.connect(claw_stage.set_virtual_move)
 	hud.speed_toggled.connect(battle_stage.set_speed_multiplier)
+	hud.next_wave_pressed.connect(func(): set_phase("CLAW"))
 
 func _apply_world_profile(profile: RenderProfile) -> void:
 	if profile == null:
@@ -182,7 +183,7 @@ func set_phase(next_phase: String) -> void:
 func _on_battle_finished(victory: bool, _dmg: int) -> void:
 	var msg := "웨이브 승리! 다음 라운드 뽑기 준비" if victory else "웨이브 패배... 부스 HP -1"
 	EventBus.toast_requested.emit(msg, Color("#8fe4ff") if victory else Color("#ff7a7a"))
-	set_phase("CLAW")
+	set_phase("PUSHER")
 
 func _on_run_over(victory: bool) -> void:
 	SaveManager.meta["total_runs"] = int(SaveManager.meta.get("total_runs", 0)) + 1
@@ -196,10 +197,9 @@ func _on_run_over(victory: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_1: set_phase("CLAW")
-			KEY_2: set_phase("PUSHER")
-			KEY_3: set_phase("PREP")
-			KEY_4: set_phase("BATTLE")
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				if ProfileManager.dev_phase_shortcuts_enabled():
+					set_phase((["CLAW", "PUSHER", "PREP", "BATTLE"] as Array)[event.keycode - KEY_1])
 			KEY_SPACE:
 				if current_phase == "CLAW":
 					claw_stage.trigger_drop()

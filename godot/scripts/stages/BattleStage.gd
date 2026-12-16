@@ -17,10 +17,13 @@ var _vfx_root: Node3D
 var _model_cache: Dictionary = {}
 
 var _actors: Array[Dictionary] = []  # Runtime combat actors
+var _field_drops: Array[Dictionary] = []
+var _drops_root: Node3D
 var _in_battle: bool = false
 var _battle_timer: float = 0.0
 var _hitstop_timer: float = 0.0
 var _speed_mult: float = 1.0
+const DROP_PICKUP_RADIUS := 0.72
 
 
 func _ready() -> void:
@@ -31,6 +34,9 @@ func _ready() -> void:
 	_vfx_root = Node3D.new()
 	_vfx_root.name = "BattleVFX"
 	add_child(_vfx_root)
+	_drops_root = Node3D.new()
+	_drops_root.name = "BattleFieldDrops"
+	add_child(_drops_root)
 
 	EventBus.roster_changed.connect(_on_roster_changed)
 	EventBus.wave_changed.connect(func(_w): _refresh_prep_preview())
@@ -125,6 +131,19 @@ func _clear_actors() -> void:
 		if is_instance_valid(root_node):
 			root_node.queue_free()
 	_actors.clear()
+	_clear_field_drops()
+
+
+func _clear_field_drops() -> void:
+	for d in _field_drops:
+		var n: Node3D = d.get("node")
+		if is_instance_valid(n):
+			n.queue_free()
+	_field_drops.clear()
+
+
+func get_field_drop_count() -> int:
+	return _field_drops.size()
 
 
 func _refresh_prep_preview() -> void:
@@ -267,6 +286,62 @@ static func calc_orb_stack(n: int) -> float:
 	if n <= 0:
 		return 0.0
 	return float(n) if n <= 3 else 3.0 + float(n - 3) * 0.5
+
+
+func _spawn_field_drop(world_pos: Vector3, is_boss: bool) -> void:
+	var orb_pool := ["fire", "frost", "volt", "heal"]
+	var orb_pick: String = orb_pool[RunState.rng.randi() % orb_pool.size()]
+	var coin_n := 5 if is_boss else 3
+	var marker := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.11
+	marker.mesh = sm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#ffd859")
+	mat.emission_enabled = true
+	mat.emission = Color("#ffd859")
+	mat.emission_energy_multiplier = 2.0
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker.material_override = mat
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	marker.position = Vector3(world_pos.x, 0.22, world_pos.z)
+	_drops_root.add_child(marker)
+	_field_drops.append({"node": marker, "coins": coin_n, "orbs": [orb_pick]})
+
+
+func _pickup_field_drop(index: int) -> bool:
+	if index < 0 or index >= _field_drops.size():
+		return false
+	var d: Dictionary = _field_drops[index]
+	EventBus.pusher_drop_requested.emit(int(d["coins"]), d["orbs"])
+	var n: Node3D = d.get("node")
+	if is_instance_valid(n):
+		n.queue_free()
+	_field_drops.remove_at(index)
+	AudioManager.play_sfx("coin_clink", randf_range(0.96, 1.10))
+	return true
+
+
+func _ally_near_drop(drop_pos: Vector3) -> bool:
+	for a in _actors:
+		if not a["ally"] or not a["alive"]:
+			continue
+		var p := (a["node"] as Node3D).position
+		if Vector2(p.x, p.z).distance_to(Vector2(drop_pos.x, drop_pos.z)) <= DROP_PICKUP_RADIUS:
+			return true
+	return false
+
+
+func _try_auto_pickup_field_drops() -> void:
+	for i in range(_field_drops.size() - 1, -1, -1):
+		var n: Node3D = _field_drops[i]["node"]
+		if is_instance_valid(n) and _ally_near_drop(n.position):
+			_pickup_field_drop(i)
+
+
+func _collect_all_field_drops_for_pusher() -> void:
+	while _field_drops.size() > 0:
+		_pickup_field_drop(0)
 
 
 func start_battle() -> void:
@@ -428,11 +503,14 @@ func _process(delta: float) -> void:
 					_hitstop_timer = 0.035
 					EventBus.camera_shake_requested.emit(0.14)
 
+	_try_auto_pickup_field_drops()
+
 	if enemies_alive == 0 or allies_alive == 0 or _battle_timer >= 32.0:
 		_in_battle = false
+		_collect_all_field_drops_for_pusher()
 		var victory := enemies_alive == 0 and allies_alive > 0
-		RunState.resolve_wave(victory)
 		EventBus.battle_finished.emit(victory, 0)
+		RunState.resolve_wave(victory)
 		AudioManager.play_bgm("bgm_workshop")
 
 
@@ -503,4 +581,6 @@ func _damage_actor(target: Dictionary, amount: int) -> void:
 		target["alive"] = false
 		var n: Node3D = target["node"]
 		if is_instance_valid(n):
+			if not bool(target["ally"]) and _in_battle:
+				_spawn_field_drop(n.position, bool(target.get("is_boss", false)))
 			n.visible = false
