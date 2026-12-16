@@ -8,6 +8,7 @@ const WEB_PROFILE_PATH := "res://resources/profiles/profile_web_phone.tres"
 var profile: RenderProfile = null
 var _steam_profile: RenderProfile = null
 var _web_profile: RenderProfile = null
+var _dev_phase_shortcuts_override: int = 0
 
 
 func _ready() -> void:
@@ -38,7 +39,15 @@ func is_lightweight() -> bool:
 	return profile != null and profile.profile_id == "web_phone"
 
 
+func set_dev_phase_shortcuts_override(mode: int) -> void:
+	_dev_phase_shortcuts_override = mode
+
+
 func dev_phase_shortcuts_enabled() -> bool:
+	if _dev_phase_shortcuts_override < 0:
+		return false
+	if _dev_phase_shortcuts_override > 0:
+		return true
 	return OS.is_debug_build()
 
 

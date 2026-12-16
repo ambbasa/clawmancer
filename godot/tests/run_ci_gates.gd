@@ -22,6 +22,7 @@ func _initialize() -> void:
 		"test_roster_merge_and_synergies",
 		"test_save_atomic_and_recovery",
 		"test_pusher_flow_and_release_dev_tools",
+		"test_battle_pusher_loop_and_end_drop_sweep",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -491,6 +492,64 @@ func test_pusher_flow_and_release_dev_tools() -> bool:
 	check(main.battle_stage.get_field_drop_count() == 0, "battle_drop_pickup_consumed")
 	var pusher_after_pickup: int = main.pusher_stage._coins.size() + main.pusher_stage._orbs.size()
 	check(pusher_after_pickup > pusher_before_pickup, "battle_drop_feeds_pusher", "before=%d after=%d" % [pusher_before_pickup, pusher_after_pickup])
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_battle_pusher_loop_and_end_drop_sweep() -> bool:
+	var pm := root.get_node("/root/ProfileManager")
+	pm.set_dev_phase_shortcuts_override(-1)
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	main.hud._apply_dev_phase_shortcuts()
+	for phase_name in ["CLAW", "PUSHER", "PREP", "BATTLE"]:
+		var b: Button = main.hud._phase_btns[phase_name]
+		check(not b.visible and b.disabled, "release_phase_btn_hidden_%s" % phase_name)
+	var rs := root.get_node("/root/RunState")
+	rs.start_new_run(515151)
+	rs.add_unit("hero_warrior")
+	rs.move_unit_to_grid(int(rs.roster[0]["uid"]), Vector2i(0, 1))
+	main.set_phase("BATTLE")
+	await process_frame
+	for a in main.battle_stage._actors.duplicate():
+		if not a["ally"] and bool(a["alive"]):
+			main.battle_stage._damage_actor(a, 9999)
+	for _t in 40:
+		if not main.battle_stage._in_battle:
+			break
+		main.battle_stage._process(0.05)
+		await process_frame
+	check(main.current_phase == "PUSHER", "battle_end_routes_to_pusher", "phase=%s" % main.current_phase)
+	check(main.hud._btn_next_wave.visible, "next_wave_btn_visible_in_pusher")
+	main.hud._btn_next_wave.emit_signal("pressed")
+	await process_frame
+	check(main.current_phase == "CLAW", "next_wave_returns_to_claw", "phase=%s" % main.current_phase)
+	rs.start_new_run(616161)
+	rs.add_unit("hero_warrior")
+	rs.move_unit_to_grid(int(rs.roster[0]["uid"]), Vector2i(0, 1))
+	var pusher_before: int = main.pusher_stage._coins.size() + main.pusher_stage._orbs.size()
+	main.set_phase("BATTLE")
+	await process_frame
+	var kill_n := 0
+	for a in main.battle_stage._actors:
+		if not a["ally"] and bool(a["alive"]):
+			kill_n += 1
+			main.battle_stage._damage_actor(a, 9999)
+	check(kill_n >= 2, "multi_enemy_wave_for_drop_sweep", "kills=%d" % kill_n)
+	for _t in 40:
+		if not main.battle_stage._in_battle:
+			break
+		main.battle_stage._process(0.05)
+		await process_frame
+	check(main.battle_stage.get_field_drop_count() == 0, "battle_end_sweeps_unpicked_drops")
+	var pusher_after: int = main.pusher_stage._coins.size() + main.pusher_stage._orbs.size()
+	check(pusher_after > pusher_before, "battle_end_sweeps_feed_pusher", "before=%d after=%d" % [pusher_before, pusher_after])
+	pm.set_dev_phase_shortcuts_override(0)
 	main.queue_free()
 	await process_frame
 	await process_frame

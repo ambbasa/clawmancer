@@ -15,74 +15,53 @@ func _initialize() -> void:
 func _process(_delta: float) -> bool:
 	match _step:
 		0:
+			var pm := root.get_node("/root/ProfileManager")
+			pm.set_dev_phase_shortcuts_override(-1)
 			var packed := load("res://scenes/Main.tscn") as PackedScene
 			_main = packed.instantiate()
 			root.add_child(_main)
 			_step = 1
-			_wait = 10
+			_wait = 12
 		1:
 			_wait -= 1
 			if _wait > 0:
 				return false
+			_main.hud._apply_dev_phase_shortcuts()
 			var rs := root.get_node("/root/RunState")
 			rs.start_new_run(90909)
 			rs.add_unit("hero_warrior")
 			rs.move_unit_to_grid(int(rs.roster[0]["uid"]), Vector2i(0, 1))
-			var bus := root.get_node("/root/EventBus")
-			if bus.battle_finished.is_connected(_main._on_battle_finished):
-				bus.battle_finished.disconnect(_main._on_battle_finished)
 			_main.set_phase("BATTLE")
 			_step = 2
-			_wait = 8
+			_wait = 6
 		2:
 			_wait -= 1
 			if _wait > 0:
 				return false
-			var enemy: Dictionary = {}
 			for a in _main.battle_stage._actors:
-				if not a["ally"]:
-					enemy = a
-					break
-			if not enemy.is_empty():
-				_main.battle_stage._damage_actor(enemy, int(enemy["hp"]) + 50)
+				if not a["ally"] and bool(a["alive"]):
+					_main.battle_stage._damage_actor(a, 9999)
 			_step = 3
-			_wait = 2
+			_wait = 24
 		3:
 			_wait -= 1
-			if _wait > 0:
+			if _main.battle_stage._in_battle:
+				_main.battle_stage._process(0.05)
+			if _wait > 0 and _main.current_phase != "PUSHER":
 				return false
-			if _main.battle_stage.get_field_drop_count() > 0:
-				var ally: Dictionary = {}
-				for a in _main.battle_stage._actors:
-					if a["ally"] and a["alive"]:
-						ally = a
-						break
-				if not ally.is_empty():
-					var drop_node: Node3D = _main.battle_stage._field_drops[0]["node"]
-					(ally["node"] as Node3D).position = drop_node.position + Vector3(0.08, 0.0, 0.0)
-					_main.battle_stage._try_auto_pickup_field_drops()
-			_main.set_phase("PUSHER")
+			if _main.current_phase != "PUSHER":
+				push_error("capture expected PUSHER phase, got %s" % _main.current_phase)
+				quit(1)
+				return true
 			_main.camera_rig.snap_to_phase("PUSHER")
 			_step = 4
-			_wait = 12
+			_wait = 14
 		4:
 			_wait -= 1
 			if _wait > 0:
 				return false
-			_save_png(_main.sub_vp, OUT_DIR + "battle_drop_to_pusher.png")
-			for phase_name in ["CLAW", "PUSHER", "PREP", "BATTLE"]:
-				var b: Button = _main.hud._phase_btns[phase_name]
-				b.visible = false
-				b.disabled = true
-			_main.set_phase("CLAW")
-			_main.camera_rig.snap_to_phase("CLAW")
-			_step = 5
-			_wait = 10
-		5:
-			_wait -= 1
-			if _wait > 0:
-				return false
-			_save_png(_main.sub_vp, OUT_DIR + "release_hud_no_stage_buttons.png")
+			_save_png(_main.sub_vp, OUT_DIR + "release_pusher_next_wave.png")
+			root.get_node("/root/ProfileManager").set_dev_phase_shortcuts_override(0)
 			_main.queue_free()
 			quit(0)
 	return false

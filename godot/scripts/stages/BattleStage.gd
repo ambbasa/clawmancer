@@ -339,6 +339,11 @@ func _try_auto_pickup_field_drops() -> void:
 			_pickup_field_drop(i)
 
 
+func _collect_all_field_drops_for_pusher() -> void:
+	while _field_drops.size() > 0:
+		_pickup_field_drop(0)
+
+
 func start_battle() -> void:
 	_refresh_prep_preview()
 	_in_battle = true
@@ -502,6 +507,7 @@ func _process(delta: float) -> void:
 
 	if enemies_alive == 0 or allies_alive == 0 or _battle_timer >= 32.0:
 		_in_battle = false
+		_collect_all_field_drops_for_pusher()
 		var victory := enemies_alive == 0 and allies_alive > 0
 		RunState.resolve_wave(victory)
 		EventBus.battle_finished.emit(victory, 0)

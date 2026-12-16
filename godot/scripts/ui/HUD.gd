@@ -11,6 +11,7 @@ signal coin_drop_pressed()
 signal side_view_toggled(is_side: bool)
 signal virtual_move_changed(vec: Vector2)
 signal speed_toggled(mult: float)
+signal next_wave_pressed()
 
 var _lbl_gold: Label
 var _lbl_hp: Label
@@ -27,6 +28,7 @@ var _toast_tween: Tween
 
 var _phase_btns: Dictionary = {}
 var _btn_action: Button
+var _btn_next_wave: Button
 var _btn_side: Button
 var _btn_shake: Button
 var _btn_speed: Button
@@ -246,6 +248,14 @@ func _build_bottom_bar() -> void:
 	)
 	row.add_child(_btn_speed)
 
+	_btn_next_wave = Button.new()
+	_btn_next_wave.text = "다음 웨이브"
+	_btn_next_wave.custom_minimum_size = Vector2(112, 56)
+	_btn_next_wave.add_theme_font_size_override("font_size", 16)
+	_btn_next_wave.visible = false
+	_btn_next_wave.pressed.connect(func(): next_wave_pressed.emit())
+	row.add_child(_btn_next_wave)
+
 	_btn_action = Button.new()
 	_btn_action.text = "DROP!"
 	_btn_action.custom_minimum_size = Vector2(126, 56)
@@ -389,6 +399,8 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 		_btn_shake.visible = (new_phase == "CLAW")
 	_btn_side.visible = true
 	_btn_speed.visible = (new_phase == "BATTLE")
+	if _btn_next_wave != null:
+		_btn_next_wave.visible = (new_phase == "PUSHER")
 	match new_phase:
 		"CLAW":
 			_btn_action.text = "DROP!"
