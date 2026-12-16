@@ -26,6 +26,7 @@ func _initialize() -> void:
 		"test_run_over_beats_battle_to_pusher",
 		"test_tutorial_chapter1_regression",
 		"test_tutorial_claw23_hud_drop",
+		"test_tutorial_real_input_flow",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -838,12 +839,12 @@ func test_tutorial_claw23_hud_drop() -> bool:
 		tm.call("on_tap_advance")
 	await process_frame
 	for want in ["claw2_intro", "claw3_intro"]:
-		var sid: String = tm.call("current_step_id")
-		check(sid == want, "tutorial_%s_reached" % want, "step=%s phase=%s grabs=%d" % [sid, main.current_phase, rs.grabs_left])
 		main.claw_stage.state = main.claw_stage.ClawState.IDLE
 		main.claw_stage.state_timer = 0.0
 		main.hud._btn_action.pressed.emit()
 		await process_frame
+		var sid: String = tm.call("current_step_id")
+		check(sid == want, "tutorial_%s_reached" % want, "step=%s phase=%s grabs=%d" % [sid, main.current_phase, rs.grabs_left])
 		var st: int = main.claw_stage.state
 		check(st != main.claw_stage.ClawState.IDLE, "tutorial_%s_hud_drop_starts_claw" % want, "state=%d" % st)
 		if st == main.claw_stage.ClawState.IDLE:
@@ -861,8 +862,79 @@ func test_tutorial_claw23_hud_drop() -> bool:
 			eb.claw_turn_finished.disconnect(hook)
 		for _f in 4:
 			await process_frame
-		if want == "claw2_intro" and tm.call("current_step_id") == "claw2_intro":
-			tm.call("on_tap_advance")
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func _real_click(pos: Vector2) -> void:
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.position = pos
+	down.global_position = pos
+	down.pressed = true
+	root.push_input(down, true)
+	await process_frame
+	var up := down.duplicate() as InputEventMouseButton
+	up.pressed = false
+	root.push_input(up, true)
+	await process_frame
+	await process_frame
+
+
+func _real_click_control(c: Control) -> void:
+	await _real_click(c.get_global_rect().get_center())
+
+
+func _run_claw_until_finished(main: Node, eb: Node) -> Dictionary:
+	var out := {"finished": false, "captured": false}
+	var hook := func(captured: bool) -> void:
+		out["finished"] = true
+		out["captured"] = captured
+	eb.claw_turn_finished.connect(hook, CONNECT_ONE_SHOT)
+	var frames := 0
+	while not bool(out["finished"]) and frames < 2400:
+		main.claw_stage._physics_process(1.0 / 120.0)
+		await process_frame
+		frames += 1
+	if not bool(out["finished"]):
+		eb.claw_turn_finished.disconnect(hook)
+	return out
+
+
+func test_tutorial_real_input_flow() -> bool:
+	var sm := root.get_node("/root/SaveManager")
+	var rs := root.get_node("/root/RunState")
+	var tm: Node = root.get_node("/root/TutorialManager")
+	var eb := root.get_node("/root/EventBus")
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	_tutorial_reset_save(sm)
+	var main: Node = await _spawn_main_scene(packed)
+	var overlay: Control = main.get_node("UILayer/TutorialOverlay") as Control
+	var center := Vector2(root.size) * 0.5
+	check(tm.call("current_step_id") == "opening", "real_input_starts_opening", "step=%s" % tm.call("current_step_id"))
+	await _real_click(center)
+	check(tm.call("current_step_id") == "claw1_intro", "real_input_tap_center_advances_opening", "step=%s" % tm.call("current_step_id"))
+	check(overlay.visible, "real_input_overlay_visible_claw1_intro")
+	await _real_click_control(overlay._panel)
+	check(tm.call("current_step_id") == "claw1_drop", "real_input_tap_bubble_advances_claw1_intro", "step=%s" % tm.call("current_step_id"))
+	_align_claw_over_tutorial_capsule(main)
+	var before_n: int = rs.roster.size()
+	await _real_click_control(main.hud._btn_action)
+	check(main.claw_stage.state != main.claw_stage.ClawState.IDLE, "real_input_claw1_drop_button_starts_claw", "state=%d" % main.claw_stage.state)
+	var t1: Dictionary = await _run_claw_until_finished(main, eb)
+	check(bool(t1["captured"]) and rs.roster.size() > before_n and _roster_has_unit(rs, "hero_warrior"), "real_input_claw1_captures_warrior", "t=%s n=%d" % [t1, rs.roster.size()])
+	await process_frame
+	check(tm.call("current_step_id") == "claw1_done", "real_input_claw1_done_step", "step=%s" % tm.call("current_step_id"))
+	await _real_click(center)
+	for want in ["claw2_intro", "claw3_intro"]:
+		main.claw_stage.state = main.claw_stage.ClawState.IDLE
+		await _real_click_control(main.hud._btn_action)
+		check(main.claw_stage.state != main.claw_stage.ClawState.IDLE, "real_input_%s_drop_button_starts_claw" % want, "state=%d step=%s" % [main.claw_stage.state, tm.call("current_step_id")])
+		check(tm.call("current_step_id") == want, "real_input_%s_step" % want, "step=%s" % tm.call("current_step_id"))
+		await _run_claw_until_finished(main, eb)
+		for _f in 4:
 			await process_frame
 	main.queue_free()
 	await process_frame

@@ -13,11 +13,11 @@ var _highlight: Panel
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
 	_dim = ColorRect.new()
 	_dim.color = Color(0, 0, 0, 0.35)
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim.visible = false
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_dim)
 	_highlight = Panel.new()
 	var hs := StyleBoxFlat.new()
@@ -27,6 +27,7 @@ func _ready() -> void:
 	hs.set_corner_radius_all(8)
 	_highlight.add_theme_stylebox_override("panel", hs)
 	_highlight.visible = false
+	_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_highlight)
 	_panel = PanelContainer.new()
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -42,6 +43,7 @@ func _ready() -> void:
 	ps.content_margin_top = 12
 	ps.content_margin_bottom = 12
 	_panel.add_theme_stylebox_override("panel", ps)
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_panel)
 	_lbl = Label.new()
 	_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -79,6 +81,7 @@ func bind_hud(hud: HUD) -> void:
 
 func show_step(st: Dictionary, grid: Vector2i) -> void:
 	visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP if bool(st.get("tap", false)) else Control.MOUSE_FILTER_IGNORE
 	_skip.visible = TutorialManager.should_play_tutorial()
 	_lbl.text = String(st.get("line", ""))
 	var hud_key: String = String(st.get("hud", ""))
@@ -103,6 +106,7 @@ func show_step(st: Dictionary, grid: Vector2i) -> void:
 
 func show_hint(line: String, highlight: Control = null) -> void:
 	visible = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lbl.text = line
 	_skip.visible = false
 	_dim.visible = false
