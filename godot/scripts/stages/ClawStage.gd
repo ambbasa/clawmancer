@@ -98,7 +98,7 @@ func _on_phase_changed(new_phase: String, _prev_phase: String) -> void:
 func reset_turn_timer() -> void:
 	turn_time_max = RunState.get_turn_time_limit()
 	turn_time_left = turn_time_max
-	_turn_timer_active = (RunState.grabs_left > 0)
+	_turn_timer_active = (RunState.grabs_left > 0) and not TutorialManager.hide_claw_timer()
 	_last_countdown_sec = 99
 	_timer_emit_accum = 0.0
 	EventBus.claw_turn_timer_updated.emit(turn_time_left, turn_time_max)
@@ -150,6 +150,8 @@ func apply_profile(profile: RenderProfile) -> void:
 ## 2nd press in DESCEND (after delay) -> instant mid-air STOP & CLAMP
 func trigger_drop(auto_timeout: bool = false) -> void:
 	if not stage_active:
+		return
+	if not TutorialManager.allows_claw_drop():
 		return
 	if not auto_timeout and tilt_lock_timer > 0.0:
 		EventBus.toast_requested.emit("TILT 잠금 중! (%.1f초)" % tilt_lock_timer, Color("#ef4444"))
@@ -290,6 +292,8 @@ func _step_claw_state(delta: float) -> void:
 			raw_move = raw_move.normalized()
 
 	var move := _camera_relative_move(raw_move)
+	if not TutorialManager.allows_claw_move():
+		move = Vector2.ZERO
 	var move_active := move.length() > 0.15
 	if move_active and not _prev_move_active and state == ClawState.IDLE:
 		AudioManager.play_sfx("joystick_click", randf_range(0.95, 1.08), -4.0)

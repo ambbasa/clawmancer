@@ -105,7 +105,8 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.claw_turn_timer_updated.connect(_on_turn_timer_updated)
 	EventBus.claw_tilt_state_changed.connect(_on_tilt_state_changed)
 	EventBus.claw_view_mode_changed.connect(_on_view_mode_changed)
-	EventBus.pusher_orb_scored.connect(func(_o): _refresh_labels())
+	EventBus.pusher_orb_scored.connect(_on_pusher_orb_scored)
+	EventBus.pending_orbs_changed.connect(_refresh_labels)
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.toast_requested.connect(_show_toast)
 	EventBus.unit_acquired.connect(_on_unit_acquired_banner)
@@ -214,7 +215,10 @@ func _build_bottom_bar() -> void:
 		var b := Button.new()
 		b.text = p[1]
 		b.custom_minimum_size = Vector2(76, 48)
-		b.pressed.connect(func(): EventBus.phase_requested.emit(p[0]))
+		b.pressed.connect(func():
+			if TutorialManager.allows_hud_action("phase"):
+				EventBus.phase_requested.emit(p[0])
+		)
 		row.add_child(b)
 		_phase_btns[p[0]] = b
 	_apply_dev_phase_shortcuts()
@@ -253,7 +257,12 @@ func _build_bottom_bar() -> void:
 	_btn_next_wave.custom_minimum_size = Vector2(112, 56)
 	_btn_next_wave.add_theme_font_size_override("font_size", 16)
 	_btn_next_wave.visible = false
-	_btn_next_wave.pressed.connect(func(): next_wave_pressed.emit())
+	_btn_next_wave.pressed.connect(func():
+		if TutorialManager.allows_hud_action("next_wave"):
+			next_wave_pressed.emit()
+			if TutorialManager.is_run_active():
+				TutorialManager.on_step_action_done()
+	)
 	row.add_child(_btn_next_wave)
 
 	_btn_action = Button.new()
@@ -298,8 +307,32 @@ func _on_view_mode_changed(mode: int) -> void:
 		EventBus.toast_requested.emit("360° 외관 모드: 화면 드래그(터치/마우스) 또는 Q/E로 회전!", Color("#fde047"))
 
 
+func _on_pusher_orb_scored(orb_type: String) -> void:
+	_refresh_labels()
+	_play_orb_hud_fly(orb_type)
+
+
+func _play_orb_hud_fly(orb_type: String) -> void:
+	if _side_panel == null:
+		return
+	var def: Dictionary = GameCatalog.ORB_TYPES.get(orb_type, {})
+	var floater := Label.new()
+	floater.text = "+1 %s" % String(def.get("name", orb_type))
+	floater.add_theme_font_size_override("font_size", 18)
+	floater.add_theme_color_override("font_color", def.get("color", Color.WHITE))
+	floater.position = get_viewport().get_visible_rect().size * Vector2(0.42, 0.36)
+	add_child(floater)
+	var tw := create_tween()
+	tw.tween_property(floater, "global_position", _side_panel.global_position + Vector2(20, 40), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(floater, "modulate:a", 0.0, 0.55)
+	tw.chain().tween_callback(floater.queue_free)
+
+
 func _on_turn_timer_updated(time_left: float, _max_time: float) -> void:
 	if _lbl_timer == null:
+		return
+	if TutorialManager.hide_claw_timer():
+		_timer_pill.visible = false
 		return
 	_lbl_timer.text = "제한 %.1f초" % maxf(0.0, time_left)
 	_lbl_timer.add_theme_color_override("font_color", Color("#dc2626") if time_left <= 5.0 else Color("#8a4b08"))
@@ -394,7 +427,7 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	_current_phase = new_phase
 	_dpad_box.visible = (new_phase == "CLAW")
 	if _timer_pill != null:
-		_timer_pill.visible = (new_phase == "CLAW")
+		_timer_pill.visible = (new_phase == "CLAW") and not TutorialManager.hide_claw_timer()
 	if _btn_shake != null:
 		_btn_shake.visible = (new_phase == "CLAW")
 	_btn_side.visible = true
@@ -420,14 +453,21 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 func _on_action_pressed() -> void:
 	match _current_phase:
 		"CLAW":
+			if not TutorialManager.allows_hud_action("action"):
+				return
 			if RunState.grabs_left <= 0:
-				EventBus.phase_requested.emit("PREP")
+				if TutorialManager.allows_hud_action("phase"):
+					EventBus.phase_requested.emit("PREP")
 			else:
 				drop_pressed.emit()
 		"PUSHER":
-			coin_drop_pressed.emit()
+			if TutorialManager.allows_hud_action("action"):
+				coin_drop_pressed.emit()
 		"PREP":
-			EventBus.phase_requested.emit("BATTLE")
+			if TutorialManager.allows_hud_action("action"):
+				EventBus.phase_requested.emit("BATTLE")
+				if TutorialManager.is_run_active() and TutorialManager.current_step_id() == "battle":
+					TutorialManager.on_step_action_done()
 
 
 func _refresh_labels() -> void:

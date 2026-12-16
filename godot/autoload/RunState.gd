@@ -64,8 +64,9 @@ func start_new_run(custom_seed: int = 0) -> void:
 	fever_gauge = 0.0
 	fever_active = false
 	grabs_left = get_grabs_per_round()
-	# Starter hero on board so battle is immediately playable
-	add_unit("hero_warrior", Vector2i(1, 1))
+	if not TutorialManager.wants_tutorial_run():
+		add_unit("hero_warrior", Vector2i(1, 1))
+	TutorialManager.begin_run()
 	EventBus.gold_changed.emit(gold)
 	EventBus.hp_changed.emit(booth_hp, max_booth_hp)
 	EventBus.wave_changed.emit(wave)
@@ -118,6 +119,7 @@ func add_gold(amount: int) -> void:
 func add_orb_buff(orb_type: String) -> void:
 	if pending_orbs.has(orb_type):
 		pending_orbs[orb_type] = int(pending_orbs[orb_type]) + 1
+	EventBus.pending_orbs_changed.emit()
 	fever_gauge = minf(1.0, fever_gauge + 0.25)
 	if fever_gauge >= 1.0 and not fever_active:
 		fever_active = true
@@ -129,6 +131,7 @@ func add_orb_buff(orb_type: String) -> void:
 func consume_pending_orbs() -> Dictionary:
 	var copy := pending_orbs.duplicate()
 	pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+	EventBus.pending_orbs_changed.emit()
 	return copy
 
 
@@ -307,8 +310,9 @@ func resolve_wave(victory: bool) -> void:
 		grabs_left = get_grabs_per_round()
 		EventBus.wave_changed.emit(wave)
 	else:
-		booth_hp = maxi(0, booth_hp - 1)
-		EventBus.hp_changed.emit(booth_hp, max_booth_hp)
+		if not (TutorialManager.tutorial_wave_rules() and wave == 1):
+			booth_hp = maxi(0, booth_hp - 1)
+			EventBus.hp_changed.emit(booth_hp, max_booth_hp)
 		if booth_hp <= 0:
 			EventBus.run_over.emit(false)
 			return

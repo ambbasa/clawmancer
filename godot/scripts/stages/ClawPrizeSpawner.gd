@@ -127,6 +127,49 @@ func _make_mm(node_name: String, mesh: Mesh, count: int, use_colors: bool) -> Mu
 	return mmi
 
 
+func prepare_tutorial_grab(pull: int) -> void:
+	for entry in _capsules:
+		var rb: RigidBody3D = entry["rb"]
+		if is_instance_valid(rb):
+			_stage.unregister_body(rb)
+			rb.queue_free()
+	_capsules.clear()
+	var pkey := "capsule_standard"
+	var pdef: Dictionary = GameCatalog.CAPSULE_PHYSICS[pkey]
+	var hid := "hero_warrior" if pull == 1 else "hero_archer"
+	var udef: Dictionary = GameCatalog.UNITS[hid]
+	var cap_r := float(pdef["radius"])
+	var rb := RigidBody3D.new()
+	rb.name = "Cap_Tutorial"
+	rb.collision_layer = 2
+	rb.collision_mask = 1 | 2 | 4
+	rb.mass = float(pdef["mass"])
+	rb.continuous_cd = true
+	var cs := CollisionShape3D.new()
+	var ss := SphereShape3D.new()
+	ss.radius = cap_r
+	cs.shape = ss
+	rb.add_child(cs)
+	rb.position = Vector3(0.35, 0.42, -0.22)
+	_cap_container.add_child(rb)
+	_stage.register_body(rb)
+	var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
+	if lod_node != null:
+		lod_node.scale = Vector3.ONE * (cap_r * 1.52)
+		lod_node.position = Vector3(0.0, -cap_r * 0.34, 0.0)
+		rb.add_child(lod_node)
+	_capsules.append({
+		"rb": rb,
+		"unit_id": hid,
+		"phys_key": pkey,
+		"radius": cap_r,
+		"color": Color("#fde047"),
+		"magnetic": true,
+		"coins": 0,
+		"tutorial_target": true,
+	})
+
+
 func respawn_bin_capsules() -> void:
 	for entry in _capsules:
 		var rb: RigidBody3D = entry["rb"]
