@@ -60,15 +60,16 @@ func _process(_delta: float) -> bool:
 			_wait -= 1
 			if _wait > 0:
 				return false
-			_save_png(_main.sub_vp, OUT_DIR + "release_pusher_next_wave.png")
+			_save_png(OUT_DIR + "release_pusher_next_wave.png")
 			root.get_node("/root/ProfileManager").set_dev_phase_shortcuts_override(0)
 			_main.queue_free()
 			quit(0)
 	return false
 
 
-func _save_png(svp: SubViewport, path: String) -> void:
-	var tex: Texture2D = svp.get_texture()
+func _save_png(path: String) -> void:
+	await RenderingServer.frame_post_draw
+	var tex: Texture2D = root.get_viewport().get_texture()
 	if tex == null:
 		push_error("capture failed: %s" % path)
 		return
