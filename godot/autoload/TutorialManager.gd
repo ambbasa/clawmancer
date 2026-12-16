@@ -39,11 +39,15 @@ const STEPS := [
 
 func attach_main(main: Node) -> void:
 	_main = main
+	if _overlay != null and (not is_instance_valid(_overlay) or not _overlay.is_inside_tree()):
+		_overlay = null
 	if _overlay == null and main.has_node("UILayer"):
 		_overlay = TutorialOverlay.new()
 		_overlay.name = "TutorialOverlay"
 		main.get_node("UILayer").add_child(_overlay)
 		(_overlay as TutorialOverlay).bind_hud(main.hud)
+	if run_active:
+		_apply_step_ui()
 
 
 func should_play_tutorial() -> bool:

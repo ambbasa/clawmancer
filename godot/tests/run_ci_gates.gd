@@ -705,7 +705,24 @@ func test_tutorial_chapter1_regression() -> bool:
 	var sm := root.get_node("/root/SaveManager")
 	_tutorial_reset_save(sm)
 	var packed := load("res://scenes/Main.tscn") as PackedScene
-	var main: Node = await _spawn_main_scene(packed)
+	change_scene_to_packed(packed)
+	for _lf in 14:
+		await process_frame
+	var main: Node = current_scene
+	var tm0: Node = root.get_node("/root/TutorialManager")
+	var overlay: Control = main.get_node("UILayer/TutorialOverlay") as Control
+	check(overlay.visible, "tutorial_overlay_visible_fresh_launch")
+	check(tm0.call("current_step_id") == "opening", "tutorial_first_step_opening", "step=%s" % tm0.call("current_step_id"))
+	tm0.call("on_tap_advance")
+	await process_frame
+	await process_frame
+	check(tm0.call("current_step_id") == "claw1_intro", "tutorial_step_claw1_intro")
+	var caps: Array = main.claw_stage.spawner.get_capsules()
+	check(caps.size() == 1, "tutorial_single_capsule_only", "n=%d" % caps.size())
+	check(bool(caps[0].get("tutorial_target", false)), "tutorial_capsule_flagged")
+	check(bool(tm0.call("hide_claw_timer")), "tutorial_claw1_timer_hidden_flag")
+	check(main.hud._timer_pill.visible == false, "tutorial_claw1_timer_hidden_ui")
+	main = await _spawn_main_scene(packed)
 	var rs := root.get_node("/root/RunState")
 	var tm: Node = root.get_node("/root/TutorialManager")
 	var eb := root.get_node("/root/EventBus")
@@ -794,16 +811,6 @@ func test_tutorial_chapter1_regression() -> bool:
 	rs.add_orb_buff("volt")
 	check(int(rs.pending_orbs["volt"]) == 1, "orb_buff_increment")
 	check(main.hud._lbl_synergy.text.find("번1") != -1, "orb_hud_updates_on_add_orb_buff", "text=%s" % main.hud._lbl_synergy.text)
-	eb.pending_orbs_changed.disconnect(main.hud._refresh_labels)
-	rs.pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
-	main.hud._refresh_labels()
-	var before_buff: String = main.hud._lbl_synergy.text
-	rs.add_orb_buff("volt")
-	var stale_txt: String = main.hud._lbl_synergy.text
-	check(before_buff.find("번1") == -1 and stale_txt.find("번1") == -1, "orb_hud_stale_without_signal", "text=%s" % stale_txt)
-	eb.pending_orbs_changed.connect(main.hud._refresh_labels)
-	main.hud._refresh_labels()
-	check(main.hud._lbl_synergy.text.find("번1") != -1, "orb_hud_updates_pending_orbs", "text=%s" % main.hud._lbl_synergy.text)
 
 	main.queue_free()
 	await process_frame

@@ -180,16 +180,6 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 
 
 func _enter_close_state(manual_brake: bool) -> void:
-	if TutorialManager.force_claw_success():
-		var pocket: Vector3 = physics_rig.claw_hub.global_position + Vector3(0.0, -0.44, 0.0)
-		for entry in spawner.get_capsules():
-			if bool(entry.get("tutorial_target", false)):
-				var rb: RigidBody3D = entry["rb"]
-				if is_instance_valid(rb):
-					rb.global_position = pocket
-					rb.linear_velocity = Vector3.ZERO
-					rb.angular_velocity = Vector3.ZERO
-				break
 	var dist := physics_rig.claw_hub.position.distance_to(trolley_pos)
 	cable_len = clampf(dist + 0.02, MIN_CABLE_LEN, MAX_CABLE_LEN)
 	physics_rig.apply_chaos_shockwave(spawner.get_capsules())
@@ -238,7 +228,8 @@ func _physics_process(delta: float) -> void:
 	physics_rig.apply_cable_pendulum(delta, trolley_pos, trolley_vel, cable_len)
 	var active_carry := state in [ClawState.CLOSE, ClawState.LIFT, ClawState.TO_CHUTE]
 	var lift_or_chute := state in [ClawState.LIFT, ClawState.TO_CHUTE]
-	_carrying_prize = physics_rig.step_cradle_grip(delta, active_carry, lift_or_chute, _vr2_switched, spawner.get_capsules())
+	var tut_release := state == ClawState.RELEASE and TutorialManager.force_claw_success()
+	_carrying_prize = physics_rig.step_cradle_grip(delta, active_carry, lift_or_chute, _vr2_switched, spawner.get_capsules(), trolley_pos, tut_release)
 	if spawner.check_chute_captures():
 		_captured_this_turn = true
 		visuals.trigger_capture_fx()
@@ -393,15 +384,6 @@ func _step_claw_state(delta: float) -> void:
 		ClawState.RELEASE:
 			trolley_vel = Vector3.ZERO
 			physics_rig.set_hinge_motor(-3.4, 2.4)
-			if TutorialManager.force_claw_success() and state_timer <= 0.06:
-				for entry in spawner.get_capsules():
-					if bool(entry.get("tutorial_target", false)):
-						var rb_t: RigidBody3D = entry["rb"]
-						if is_instance_valid(rb_t):
-							rb_t.position = Vector3(-0.55, -0.10, 0.42)
-							rb_t.linear_velocity = Vector3.ZERO
-							rb_t.angular_velocity = Vector3.ZERO
-						break
 			if state_timer >= 0.90:
 				state = ClawState.IDLE
 				state_timer = 0.0
