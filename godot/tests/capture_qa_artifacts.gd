@@ -8,6 +8,7 @@ var _wait := 0
 
 
 func _initialize() -> void:
+	DisplayServer.window_set_size(Vector2i(1280, 720))
 	_step = 0
 	_wait = 0
 
@@ -68,12 +69,13 @@ func _process(_delta: float) -> bool:
 
 
 func _save_png(path: String) -> void:
-	await RenderingServer.frame_post_draw
-	var tex: Texture2D = root.get_viewport().get_texture()
-	if tex == null:
-		push_error("capture failed: %s" % path)
-		return
-	var img: Image = tex.get_image()
+	var img: Image = DisplayServer.screen_get_image(DisplayServer.window_get_current_screen())
+	if img == null or img.is_empty():
+		var tex: Texture2D = _main.sub_vp.get_texture()
+		if tex != null:
+			img = tex.get_image()
 	if img != null and not img.is_empty():
 		img.save_png(path)
 		print("CAPTURED ", path)
+	else:
+		push_error("capture failed: %s" % path)
