@@ -18,6 +18,7 @@ ProfileManager="*res://autoload/ProfileManager.gd"
 RunState="*res://autoload/RunState.gd"
 SaveManager="*res://autoload/SaveManager.gd"
 AudioManager="*res://autoload/AudioManager.gd"
+TutorialManager="*res://autoload/TutorialManager.gd"
 
 [display]
 

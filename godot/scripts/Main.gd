@@ -150,6 +150,7 @@ func _connect_events() -> void:
 	hud.virtual_move_changed.connect(claw_stage.set_virtual_move)
 	hud.speed_toggled.connect(battle_stage.set_speed_multiplier)
 	hud.next_wave_pressed.connect(func(): set_phase("CLAW"))
+	TutorialManager.attach_main(self)
 
 func _apply_world_profile(profile: RenderProfile) -> void:
 	if profile == null:
@@ -171,7 +172,6 @@ func set_phase(next_phase: String) -> void:
 	var prev := current_phase
 	current_phase = next_phase
 	var cull := ProfileManager.profile.cull_inactive_stages if ProfileManager.profile != null else false
-
 	claw_stage.set_stage_active(next_phase == "CLAW", cull)
 	pusher_stage.set_stage_active(next_phase == "PUSHER", cull)
 	battle_stage.set_stage_active(next_phase in ["PREP", "BATTLE"], cull)

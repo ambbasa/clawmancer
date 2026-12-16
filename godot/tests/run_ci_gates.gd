@@ -24,6 +24,8 @@ func _initialize() -> void:
 		"test_pusher_flow_and_release_dev_tools",
 		"test_battle_pusher_loop_and_end_drop_sweep",
 		"test_run_over_beats_battle_to_pusher",
+		"test_tutorial_chapter1_regression",
+		"test_tutorial_claw23_hud_drop",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -595,6 +597,273 @@ func test_run_over_beats_battle_to_pusher() -> bool:
 		await process_frame
 	check(main.current_phase == "CLAW", "run_clear_stays_claw_not_pusher", "phase=%s" % main.current_phase)
 	check(rs.wave == 1, "run_clear_fresh_wave_one", "wave=%d" % rs.wave)
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func _tutorial_reset_save(sm: Node) -> void:
+	sm.meta["tutorial_done"] = false
+	sm.meta["tutorial_skipped"] = false
+	sm.meta["total_runs"] = 0
+
+
+func _roster_has_unit(rs: Node, unit_id: String) -> bool:
+	for u in rs.roster:
+		if String(u["unit_id"]) == unit_id:
+			return true
+	return false
+
+
+func _uid_for_unit(rs: Node, unit_id: String) -> int:
+	for u in rs.roster:
+		if String(u["unit_id"]) == unit_id:
+			return int(u["uid"])
+	return -1
+
+
+func _align_claw_over_tutorial_capsule(main: Node) -> void:
+	for entry in main.claw_stage.spawner.get_capsules():
+		if bool(entry.get("tutorial_target", false)):
+			var rb: RigidBody3D = entry["rb"]
+			if is_instance_valid(rb):
+				main.claw_stage.trolley_pos = Vector3(rb.position.x, main.claw_stage.CEILING_Y, rb.position.z)
+				main.claw_stage.trolley_vel = Vector3.ZERO
+			return
+
+
+func _run_claw_drop_to_idle(main: Node, eb: Node, use_tutorial_align: bool) -> Dictionary:
+	var out := {"finished": false, "captured": false}
+	var hook := func(captured: bool):
+		out["finished"] = true
+		out["captured"] = captured
+	eb.claw_turn_finished.connect(hook, CONNECT_ONE_SHOT)
+	main.claw_stage.state = main.claw_stage.ClawState.IDLE
+	main.claw_stage.state_timer = 0.0
+	if use_tutorial_align:
+		_align_claw_over_tutorial_capsule(main)
+	else:
+		main.claw_stage.trolley_pos = Vector3(0.84, main.claw_stage.CEILING_Y, -0.84)
+		main.claw_stage.trolley_vel = Vector3.ZERO
+	if root.get_node("/root/RunState").grabs_left <= 0:
+		return out
+	main.claw_stage.trigger_drop()
+	var frames := 0
+	while not bool(out["finished"]) and frames < 1800:
+		main.claw_stage._physics_process(1.0 / 120.0)
+		await process_frame
+		frames += 1
+	return out
+
+
+func _setup_tutorial_wave1_deployed(main: Node, rs: Node, tm: Node, sm: Node, seed: int) -> bool:
+	_tutorial_reset_save(sm)
+	rs.start_new_run(seed)
+	await process_frame
+	await process_frame
+	tm.call("_advance_to_step_id", "claw1_intro")
+	tm.call("_advance_to_step_id", "claw1_drop")
+	main.set_phase("CLAW")
+	await process_frame
+	var pull1: Dictionary = await _run_claw_drop_to_idle(main, root.get_node("/root/EventBus"), true)
+	if not _roster_has_unit(rs, "hero_warrior"):
+		return false
+	var uw := _uid_for_unit(rs, "hero_warrior")
+	if uw < 0:
+		return false
+	var grid: Vector2i = Vector2i(-99, -99)
+	for u in rs.roster:
+		if int(u["uid"]) == uw:
+			grid = u["grid_pos"]
+			break
+	if grid != Vector2i(1, 1):
+		tm.call("_advance_to_step_id", "place_front")
+		main.set_phase("PREP")
+		await process_frame
+		if not main.battle_stage.prep_place_unit(uw, Vector2i(1, 1)):
+			return false
+	return true
+
+
+func _spawn_main_scene(packed: PackedScene) -> Node:
+	for c in root.get_children():
+		if c.get("claw_stage") != null:
+			c.queue_free()
+			break
+	await process_frame
+	await process_frame
+	var main := packed.instantiate()
+	root.add_child(main)
+	for _w in 10:
+		await process_frame
+	root.get_node("/root/TutorialManager").attach_main(main)
+	await process_frame
+	return main
+
+
+func test_tutorial_chapter1_regression() -> bool:
+	var sm := root.get_node("/root/SaveManager")
+	_tutorial_reset_save(sm)
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	change_scene_to_packed(packed)
+	for _lf in 14:
+		await process_frame
+	var main: Node = current_scene
+	var tm0: Node = root.get_node("/root/TutorialManager")
+	var overlay: Control = main.get_node("UILayer/TutorialOverlay") as Control
+	check(overlay.visible, "tutorial_overlay_visible_fresh_launch")
+	check(tm0.call("current_step_id") == "opening", "tutorial_first_step_opening", "step=%s" % tm0.call("current_step_id"))
+	tm0.call("on_tap_advance")
+	await process_frame
+	await process_frame
+	check(tm0.call("current_step_id") == "claw1_intro", "tutorial_step_claw1_intro")
+	var caps: Array = main.claw_stage.spawner.get_capsules()
+	check(caps.size() == 1, "tutorial_single_capsule_only", "n=%d" % caps.size())
+	check(bool(caps[0].get("tutorial_target", false)), "tutorial_capsule_flagged")
+	check(bool(tm0.call("hide_claw_timer")), "tutorial_claw1_timer_hidden_flag")
+	check(main.hud._timer_pill.visible == false, "tutorial_claw1_timer_hidden_ui")
+	main = await _spawn_main_scene(packed)
+	var rs := root.get_node("/root/RunState")
+	var tm: Node = root.get_node("/root/TutorialManager")
+	var eb := root.get_node("/root/EventBus")
+	var claw_ok := 0
+	for i in range(20):
+		_tutorial_reset_save(sm)
+		main = await _spawn_main_scene(packed)
+		rs.start_new_run(9100 + i)
+		await process_frame
+		tm.call("_advance_to_step_id", "claw1_intro")
+		tm.call("_advance_to_step_id", "claw1_drop")
+		main.set_phase("CLAW")
+		await process_frame
+		var before_n: int = rs.roster.size()
+		var turn: Dictionary = await _run_claw_drop_to_idle(main, eb, true)
+		if bool(turn["finished"]) and rs.roster.size() > before_n and _roster_has_unit(rs, "hero_warrior"):
+			claw_ok += 1
+	check(claw_ok == 20, "tutorial_first_claw_success_20_20", "ok=%d" % claw_ok)
+
+	var defeats := 0
+	var stale := 0
+	for si in range(5):
+		_tutorial_reset_save(sm)
+		main = await _spawn_main_scene(packed)
+		rs = root.get_node("/root/RunState")
+		tm = root.get_node("/root/TutorialManager")
+		eb = root.get_node("/root/EventBus")
+		if not await _setup_tutorial_wave1_deployed(main, rs, tm, sm, 9100 + si):
+			stale += 1
+			continue
+		tm.call("_advance_to_step_id", "battle")
+		var battle_out := {"done": false, "victory": false}
+		var fin := func(v: bool, _d: int) -> void:
+			battle_out["done"] = true
+			battle_out["victory"] = v
+		eb.battle_finished.connect(fin, CONNECT_ONE_SHOT)
+		main.set_phase("BATTLE")
+		await process_frame
+		await process_frame
+		var frames := 0
+		while not bool(battle_out["done"]) and frames < 3600:
+			if main.battle_stage._in_battle:
+				main.battle_stage._process(0.05)
+			await process_frame
+			frames += 1
+		if not bool(battle_out["done"]):
+			stale += 1
+		elif battle_out["victory"] == false:
+			defeats += 1
+	check(stale == 0, "tutorial_wave1_battle_finishes", "stale=%d" % stale)
+	check(defeats == 0, "tutorial_wave1_zero_defeats", "defeats=%d" % defeats)
+
+	tm.skip_tutorial()
+	check(bool(sm.meta.get("tutorial_done", false)), "tutorial_skip_persists_done")
+	rs.start_new_run(8830)
+	check(not bool(tm.call("should_play_tutorial")), "tutorial_hidden_second_run")
+
+	_tutorial_reset_save(sm)
+	rs.start_new_run(8840)
+	await process_frame
+	rs.add_unit("hero_warrior")
+	rs.add_unit("hero_archer")
+	main.set_phase("PREP")
+	await process_frame
+	var u_w := int(rs.roster[0]["uid"])
+	var u_a := int(rs.roster[1]["uid"])
+	tm.set("run_active", true)
+	tm.call("_advance_to_step_id", "place_front")
+	check(main.battle_stage.prep_place_unit(u_w, Vector2i(1, 2)) == false, "tutorial_placement_restricted")
+	check(main.battle_stage.prep_place_unit(u_w, Vector2i(1, 1)), "tutorial_placement_front")
+	tm.call("_advance_to_step_id", "place_back")
+	check(main.battle_stage.prep_place_unit(u_a, Vector2i(0, 1)), "tutorial_placement_back")
+	tm.set("run_active", false)
+	rs.move_unit_to_grid(u_w, Vector2i(1, 1))
+	rs.move_unit_to_grid(u_a, Vector2i(0, 1))
+	main.set_phase("PREP")
+	await process_frame
+	check(main.battle_stage.prep_place_unit(u_w, Vector2i(0, 0)), "prep_within_board_move")
+	check(main.battle_stage.prep_place_unit(u_a, Vector2i(-1, -1)), "prep_board_to_bench")
+	rs.move_unit_to_grid(u_a, Vector2i(0, 1))
+	rs.move_unit_to_grid(u_w, Vector2i(-1, -1))
+	check(main.battle_stage.prep_place_unit(u_w, Vector2i(1, 0)), "prep_bench_to_board")
+
+	rs.pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+	main.hud._refresh_labels()
+	rs.add_orb_buff("volt")
+	check(int(rs.pending_orbs["volt"]) == 1, "orb_buff_increment")
+	check(main.hud._lbl_synergy.text.find("번1") != -1, "orb_hud_updates_on_add_orb_buff", "text=%s" % main.hud._lbl_synergy.text)
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_tutorial_claw23_hud_drop() -> bool:
+	var sm := root.get_node("/root/SaveManager")
+	var rs := root.get_node("/root/RunState")
+	var tm: Node = root.get_node("/root/TutorialManager")
+	var eb := root.get_node("/root/EventBus")
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	_tutorial_reset_save(sm)
+	var main: Node = await _spawn_main_scene(packed)
+	rs.start_new_run(9200)
+	await process_frame
+	tm.call("on_tap_advance")
+	tm.call("on_tap_advance")
+	main.set_phase("CLAW")
+	await process_frame
+	await _run_claw_drop_to_idle(main, eb, true)
+	if tm.call("current_step_id") == "claw1_done":
+		tm.call("on_tap_advance")
+	await process_frame
+	for want in ["claw2_intro", "claw3_intro"]:
+		var sid: String = tm.call("current_step_id")
+		check(sid == want, "tutorial_%s_reached" % want, "step=%s phase=%s grabs=%d" % [sid, main.current_phase, rs.grabs_left])
+		main.claw_stage.state = main.claw_stage.ClawState.IDLE
+		main.claw_stage.state_timer = 0.0
+		main.hud._btn_action.pressed.emit()
+		await process_frame
+		var st: int = main.claw_stage.state
+		check(st != main.claw_stage.ClawState.IDLE, "tutorial_%s_hud_drop_starts_claw" % want, "state=%d" % st)
+		if st == main.claw_stage.ClawState.IDLE:
+			main.claw_stage.trigger_drop()
+		var done := {"v": false}
+		var hook := func(_c: bool) -> void:
+			done["v"] = true
+		eb.claw_turn_finished.connect(hook, CONNECT_ONE_SHOT)
+		var frames := 0
+		while not bool(done["v"]) and frames < 2400:
+			main.claw_stage._physics_process(1.0 / 120.0)
+			await process_frame
+			frames += 1
+		if not bool(done["v"]):
+			eb.claw_turn_finished.disconnect(hook)
+		for _f in 4:
+			await process_frame
+		if want == "claw2_intro" and tm.call("current_step_id") == "claw2_intro":
+			tm.call("on_tap_advance")
+			await process_frame
 	main.queue_free()
 	await process_frame
 	await process_frame

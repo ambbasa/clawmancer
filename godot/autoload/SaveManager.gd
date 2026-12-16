@@ -13,6 +13,13 @@ var meta: Dictionary = {
 	"total_grabs": 0,
 	"muted": false,
 	"daily_seed_done": "",
+	"tutorial_done": false,
+	"tutorial_skipped": false,
+	"hint_wave2_timer": false,
+	"hint_first_orb_combat": false,
+	"hint_first_mod_shop": false,
+	"hint_bench_full": false,
+	"hint_first_defeat": false,
 }
 
 

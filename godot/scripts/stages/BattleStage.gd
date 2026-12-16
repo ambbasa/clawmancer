@@ -24,6 +24,9 @@ var _battle_timer: float = 0.0
 var _hitstop_timer: float = 0.0
 var _speed_mult: float = 1.0
 const DROP_PICKUP_RADIUS := 0.72
+var _prep_phase: bool = false
+var _drag_uid: int = -1
+var _drag_plane := Plane(Vector3.UP, 0.0)
 
 
 func _ready() -> void:
@@ -41,6 +44,7 @@ func _ready() -> void:
 	EventBus.roster_changed.connect(_on_roster_changed)
 	EventBus.wave_changed.connect(func(_w): _refresh_prep_preview())
 	EventBus.battle_start_requested.connect(start_battle)
+	EventBus.phase_changed.connect(func(p, _prev): _prep_phase = stage_active and not _in_battle and p == "PREP")
 	EventBus.unit_acquired.connect(func(_uid: String, merged: bool):
 		if merged:
 			_spawn_vfx_ring(Vector3(0.0, 0.25, 0.0), Color("#ffd859"), 0.4, 4.2, 0.55)
@@ -153,10 +157,22 @@ func _refresh_prep_preview() -> void:
 		var uid_key: String = u["unit_id"]
 		var star: int = int(u["star"])
 		var gp: Vector2i = u["grid_pos"]
-		_spawn_actor(true, uid_key, star, grid_to_local(gp))
+		var act := _spawn_actor(true, uid_key, star, grid_to_local(gp))
+		act["roster_uid"] = int(u["uid"])
+	var b := 0
+	for u in RunState.get_bench_units():
+		var uid_key: String = u["unit_id"]
+		var star: int = int(u["star"])
+		var bench_pos := Vector3(-1.95, 0.0, -0.95 + float(b) * 0.72)
+		b += 1
+		var act_b := _spawn_actor(true, uid_key, star, bench_pos)
+		act_b["roster_uid"] = int(u["uid"])
+		act_b["bench_preview"] = true
 
 	# Spawn wave enemies preview on right side (cols 3-4)
 	var enemies := GameCatalog.get_wave_enemies(RunState.wave)
+	if TutorialManager.tutorial_wave_rules():
+		enemies = ["enemy_dust", "enemy_dust"]
 	for i in range(enemies.size()):
 		var eid: String = enemies[i]
 		var col := 4 if i % 2 == 0 else 3
@@ -389,6 +405,12 @@ func start_battle() -> void:
 			a["max_hp"] = int(roundf(float(a["max_hp"]) * enemy_scale))
 			a["hp"] = a["max_hp"]
 			a["atk"] = int(roundf(float(a["atk"]) * (1.0 + float(maxi(0, RunState.wave - 1)) * 0.05)))
+	if TutorialManager.tutorial_wave_rules():
+		for a in _actors:
+			if not a["ally"]:
+				a["max_hp"] = maxi(24, int(float(a["max_hp"]) * 0.22))
+				a["hp"] = a["max_hp"]
+				a["atk"] = maxi(3, int(float(a["atk"]) * 0.28))
 
 	if fire_n + frost_n + volt_n + heal_n > 0:
 		var eff_fire := calc_orb_stack(fire_n)
@@ -415,8 +437,10 @@ func start_battle() -> void:
 		EventBus.camera_shake_requested.emit(0.32)
 		AudioManager.play_sfx("crit", 1.0)
 		EventBus.toast_requested.emit("푸셔 원소 오브 버프 발동! (화%d/빙%d/번%d/치%d)" % [fire_n, frost_n, volt_n, heal_n], Color("#ff9840"))
+		TutorialManager.notify_orb_used_in_battle()
 
 	AudioManager.play_bgm("bgm_boss" if RunState.wave in [3, 5] else "bgm_workshop")
+	EventBus.pending_orbs_changed.emit()
 
 
 func _process(delta: float) -> void:
@@ -505,10 +529,15 @@ func _process(delta: float) -> void:
 
 	_try_auto_pickup_field_drops()
 
-	if enemies_alive == 0 or allies_alive == 0 or _battle_timer >= 32.0:
+	var timed_out := _battle_timer >= 32.0 and not TutorialManager.tutorial_wave_rules()
+	if enemies_alive == 0 or allies_alive == 0 or timed_out:
 		_in_battle = false
 		_collect_all_field_drops_for_pusher()
 		var victory := enemies_alive == 0 and allies_alive > 0
+		if not victory:
+			var reason := "timeout" if timed_out else "wiped"
+			EventBus.battle_defeat_reason.emit(reason)
+			TutorialManager.notify_defeat(reason)
 		EventBus.battle_finished.emit(victory, 0)
 		RunState.resolve_wave(victory)
 		AudioManager.play_bgm("bgm_workshop")
@@ -584,3 +613,76 @@ func _damage_actor(target: Dictionary, amount: int) -> void:
 			if not bool(target["ally"]) and _in_battle:
 				_spawn_field_drop(n.position, bool(target.get("is_boss", false)))
 			n.visible = false
+
+
+func local_to_grid(local: Vector3) -> Vector2i:
+	var col := int(roundf(local.x / TILE_SIZE + float(COLS - 1) * 0.5))
+	var row := int(roundf(local.z / TILE_SIZE + float(ROWS - 1) * 0.5))
+	return Vector2i(clampi(col, 0, COLS - 1), clampi(row, 0, ROWS - 1))
+
+
+func prep_place_unit(roster_uid: int, grid: Vector2i) -> bool:
+	if _in_battle or not _prep_phase:
+		return false
+	if grid.x > 1:
+		return false
+	if not TutorialManager.allowed_grid_pos(grid):
+		return false
+	RunState.move_unit_to_grid(roster_uid, grid)
+	TutorialManager.on_placement_committed()
+	EventBus.tutorial_placement_done.emit()
+	_refresh_prep_preview()
+	return true
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _prep_phase or _in_battle or not stage_active:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var cam := get_viewport().get_camera_3d()
+		if cam == null:
+			return
+		var from := cam.project_ray_origin(event.position)
+		var dir := cam.project_ray_normal(event.position)
+		if event.pressed:
+			_drag_uid = _pick_roster_uid_ray(from, dir)
+		elif _drag_uid >= 0:
+			var hit: Variant = _drag_plane.intersects_ray(from, dir)
+			if hit is Vector3:
+				var gp := local_to_grid(to_local(hit as Vector3))
+				prep_place_unit(_drag_uid, gp)
+			_drag_uid = -1
+	elif event is InputEventMouseMotion and _drag_uid >= 0:
+		var cam2 := get_viewport().get_camera_3d()
+		if cam2 == null:
+			return
+		var hit2: Variant = _drag_plane.intersects_ray(cam2.project_ray_origin(event.position), cam2.project_ray_normal(event.position))
+		if hit2 is Vector3:
+			_move_preview_unit(_drag_uid, to_local(hit2 as Vector3))
+
+
+func _pick_roster_uid_ray(from: Vector3, dir: Vector3) -> int:
+	var best_uid := -1
+	var best_d := 0.85
+	for a in _actors:
+		if not a["ally"] or int(a.get("roster_uid", -1)) < 0:
+			continue
+		var node: Node3D = a["node"]
+		var local_hit: Variant = _drag_plane.intersects_ray(from, dir)
+		if not local_hit is Vector3:
+			continue
+		var lp := to_local(local_hit as Vector3)
+		var ap := node.position
+		var d := Vector2(lp.x, lp.z).distance_to(Vector2(ap.x, ap.z))
+		if d < best_d:
+			best_d = d
+			best_uid = int(a["roster_uid"])
+	return best_uid
+
+
+func _move_preview_unit(roster_uid: int, local_pos: Vector3) -> void:
+	for a in _actors:
+		if a["ally"] and int(a.get("roster_uid", -1)) == roster_uid:
+			var node: Node3D = a["node"]
+			node.position = Vector3(local_pos.x, node.position.y, local_pos.z)
+			break
