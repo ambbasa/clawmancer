@@ -47,6 +47,8 @@ var pending_junk_buffs: Dictionary = {"hp": 0, "shield": 0, "aps": 0}
 var fever_gauge: float = 0.0
 var fever_active: bool = false
 var run_over_modal_open: bool = false
+var pusher_manual_drops_left: int = 5
+var pusher_manual_drops_max: int = 5
 
 
 func start_new_run(custom_seed: int = 0) -> void:
@@ -73,7 +75,9 @@ func start_new_run(custom_seed: int = 0) -> void:
 	pending_junk_buffs = {"hp": 0, "shield": 0, "aps": 0}
 	fever_gauge = 0.0
 	fever_active = false
+	run_over_modal_open = false
 	grabs_left = get_grabs_per_round()
+	reset_pusher_drops_for_wave(1)
 	if not TutorialManager.wants_tutorial_run():
 		add_unit("hero_warrior", Vector2i(1, 1))
 	TutorialManager.begin_run()
@@ -96,6 +100,42 @@ func get_grabs_per_round() -> int:
 
 func get_turn_time_limit() -> float:
 	return 12.0 if is_boss_wave() else 18.0
+
+
+func get_pusher_drops_for_wave(w: int = -1) -> int:
+	var target_w := wave if w < 0 else w
+	return 7 if (target_w == 3 or target_w >= max_waves) else 5
+
+
+func reset_pusher_drops_for_wave(w: int = -1) -> void:
+	pusher_manual_drops_max = get_pusher_drops_for_wave(w)
+	pusher_manual_drops_left = pusher_manual_drops_max
+	EventBus.pusher_drops_changed.emit(pusher_manual_drops_left, pusher_manual_drops_max)
+
+
+func consume_pusher_manual_drop() -> bool:
+	var cost := int(PusherItemsBalance.PUSHER_ITEMS["coin"].get("manual_drop_cost", 3))
+	if pusher_manual_drops_left <= 0 or gold < cost:
+		return false
+	pusher_manual_drops_left -= 1
+	add_gold(-cost)
+	EventBus.pusher_drops_changed.emit(pusher_manual_drops_left, pusher_manual_drops_max)
+	return true
+
+
+func grant_bonus_pusher_drops(amount: int) -> void:
+	if amount <= 0:
+		return
+	pusher_manual_drops_left += amount
+	pusher_manual_drops_max = maxi(pusher_manual_drops_max, pusher_manual_drops_left)
+	EventBus.pusher_drops_changed.emit(pusher_manual_drops_left, pusher_manual_drops_max)
+
+
+func is_run_ending_result(victory: bool) -> bool:
+	if victory:
+		return wave >= max_waves
+	var dmg := 0 if (TutorialManager.tutorial_wave_rules() and wave == 1) else 1
+	return (booth_hp - dmg) <= 0
 
 
 func get_mod_level(mod_id: String) -> int:
@@ -390,6 +430,7 @@ func resolve_wave(victory: bool) -> void:
 		if wave >= max_waves:
 			EventBus.run_over.emit(true)
 			return
+		reset_pusher_drops_for_wave(wave)
 		wave += 1
 		max_deploy_slots = mini(6, 3 + wave)
 		grabs_left = get_grabs_per_round()
@@ -401,5 +442,6 @@ func resolve_wave(victory: bool) -> void:
 		if booth_hp <= 0:
 			EventBus.run_over.emit(false)
 			return
+		reset_pusher_drops_for_wave(wave)
 		add_gold(10)
 		grabs_left = get_grabs_per_round()

@@ -45,7 +45,7 @@ const GEM_RULES := {
 }
 
 const PUSHER_ITEMS := {
-	"coin": {"gold_per_coin": 3, "gold_per_coin_fever": 5},
+	"coin": {"gold_per_coin": 3, "gold_per_coin_fever": 5, "manual_drop_cost": 3},
 	"summon_fragment": {
 		"name": "소환석 조각",
 		"color": Color("#c084fc"),
@@ -63,19 +63,19 @@ const PUSHER_ITEMS := {
 }
 
 const DROP_TABLE := {
-	"normal_wave_enemy": {"coins": 1, "gem_chance": 0.3, "fragment_chance": 0.0},
-	"boss_wave_enemy": {"coins": 2, "gem_count": 1, "fragment_chance": 0.15},
-	"boss_wave_bonus": {"claw_part": 1, "mini_figure_chance": 0.2},
+	"normal_wave_enemy": {"coins": 2, "gem_chance": 0.3, "fragment_chance": 0.18},
+	"boss_wave_enemy": {"coins": 2, "gem_count": 1, "fragment_chance": 0.35},
+	"boss_wave_bonus": {"claw_part": 1, "mini_figure_chance": 0.35},
 	"tutorial_overrides": {
 		"1": {"coins_only": true, "coins_per_enemy": 1},
 		"2": {"guarantee_first_gem": true},
 		"3": {"guarantee_first_fragment": true},
 	},
-	"pity_first_golden_from_wave": 20,
+	"pity_first_golden_from_wave": 3,
 }
 
 static func is_drop_boss_wave(wave: int) -> bool:
-	return wave > 0 and wave % 5 == 0
+	return wave > 0 and (wave == 3 or wave % 5 == 0)
 
 
 static func roll_gem_type(rng: RandomNumberGenerator) -> String:

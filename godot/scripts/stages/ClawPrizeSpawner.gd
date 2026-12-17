@@ -342,8 +342,9 @@ func check_chute_captures() -> bool:
 			_capsules.remove_at(i)
 
 			var merged := RunState.add_unit(unit_id)
+			var golden_bonus := false
 			if RunState.golden_stone_charges > 0:
-				RunState.grant_golden_stone_hero()
+				golden_bonus = RunState.grant_golden_stone_hero()
 			SaveManager.meta["total_grabs"] = int(SaveManager.meta.get("total_grabs", 0)) + 1
 			AudioManager.play_sfx("jackpot" if merged else "chute_win", 1.08 if merged else 1.0)
 			EventBus.camera_shake_requested.emit(0.38)
@@ -351,6 +352,8 @@ func check_chute_captures() -> bool:
 			var uname: String = GameCatalog.UNITS[unit_id]["name"]
 			var plabel: String = GameCatalog.CAPSULE_PHYSICS[pkey]["label"]
 			var msg := "★ %s 2성/3성 합성!" % uname if merged else "★ [%s] %s 획득!" % [plabel, uname]
+			if golden_bonus:
+				msg += " (+황금석 보너스 영웅!)"
 			EventBus.toast_requested.emit(msg, Color("#fde047"))
 	return any_captured
 
@@ -380,7 +383,8 @@ func sync_multimeshes(_delta: float = 0.016) -> void:
 				mm_top.set_instance_transform(i, xf)
 				mm_seam.set_instance_transform(i, xf)
 				mm_bot.set_instance_transform(i, Transform3D(scaled_basis * flip_bot, rb.transform.origin))
-				mm_bot.set_instance_color(i, entry["color"])
+				var col: Color = Color("#ffd859") if (i == 0 and RunState.golden_stone_charges > 0) else entry["color"]
+				mm_bot.set_instance_color(i, col)
 
 				var pkey := String(entry["phys_key"])
 				if pkey == "capsule_ring" and ring_i < _ring_loop_mm.multimesh.instance_count:

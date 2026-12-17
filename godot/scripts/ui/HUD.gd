@@ -12,6 +12,7 @@ signal side_view_toggled(is_side: bool)
 signal virtual_move_changed(vec: Vector2)
 signal speed_toggled(mult: float)
 signal next_wave_pressed()
+signal run_restart_requested()
 
 var _lbl_gold: Label
 var _lbl_hp: Label
@@ -50,6 +51,8 @@ var _run_over_modal: RunOverModal
 var _current_phase: String = "CLAW"
 var _claw_busy: bool = false
 var _claw_descending: bool = false
+var _claw_voltage_low: bool = false
+var _claw_voltage_ratio: float = 1.0
 var _cam_mode: int = 0
 var _speed_2x: bool = false
 var _held_dirs := {"L": false, "R": false, "U": false, "D": false}
@@ -110,6 +113,7 @@ func _apply_obsidian_brass_theme() -> void:
 	_claw_part_modal = ClawPartPickModal.new()
 	add_child(_claw_part_modal)
 	_run_over_modal = RunOverModal.new()
+	_run_over_modal.restart_confirmed.connect(func(): run_restart_requested.emit())
 	add_child(_run_over_modal)
 
 	EventBus.gold_changed.connect(func(_g): _refresh_labels())
@@ -136,6 +140,8 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.claw_turn_timer_updated.connect(_on_turn_timer_updated)
 	EventBus.claw_tilt_state_changed.connect(_on_tilt_state_changed)
 	EventBus.claw_view_mode_changed.connect(_on_view_mode_changed)
+	EventBus.claw_voltage_updated.connect(_on_claw_voltage_updated)
+	EventBus.pusher_drops_changed.connect(func(_l, _m): _refresh_labels())
 	EventBus.pusher_orb_scored.connect(_on_pusher_orb_scored)
 	EventBus.pusher_fragment_scored.connect(func(): _on_pusher_item_fly("fragment"))
 	EventBus.pusher_claw_part_scored.connect(func(): _on_pusher_item_fly("claw_part"))
@@ -367,6 +373,14 @@ func _build_bottom_bar() -> void:
 	row.add_child(_btn_action)
 
 
+func _on_claw_voltage_updated(is_low: bool, _weak_idx: int, ratio: float) -> void:
+	_claw_voltage_low = is_low
+	_claw_voltage_ratio = ratio
+	_refresh_labels()
+	if is_low and _current_phase == "CLAW" and not TutorialManager.is_run_active():
+		TutorialManager.notify_low_voltage()
+
+
 func _on_view_mode_changed(mode: int) -> void:
 	_cam_mode = mode
 	var labels := ["시점: 정면", "시점: 측면", "시점: 360°"]
@@ -535,8 +549,9 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 			_btn_action.text = "DROP!"
 			_btn_action.disabled = false
 		"PUSHER":
-			_btn_action.text = "코인 투하\n(2G)"
-			_btn_action.disabled = false
+			var pcost := int(PusherItemsBalance.PUSHER_ITEMS["coin"].get("manual_drop_cost", 3))
+			_btn_action.text = "코인 투하 (%dG)\n남은 %d/%d" % [pcost, RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max]
+			_btn_action.disabled = (RunState.pusher_manual_drops_left <= 0 or RunState.gold < pcost)
 		"PREP":
 			_btn_action.text = "전투 시작!"
 			_btn_action.disabled = false
@@ -589,6 +604,11 @@ func sync_tutorial_locks() -> void:
 		elif _current_phase == "CLAW" and TutorialManager.force_claw_success():
 			_btn_action.disabled = true
 			_btn_action.modulate.a = 0.78
+		elif _current_phase == "PUSHER":
+			var pcost2 := int(PusherItemsBalance.PUSHER_ITEMS["coin"].get("manual_drop_cost", 3))
+			var act_ok_p := ((not tut) or TutorialManager.allows_hud_action("action")) and RunState.pusher_manual_drops_left > 0 and RunState.gold >= pcost2
+			_btn_action.disabled = not act_ok_p
+			_btn_action.modulate.a = 1.0 if act_ok_p else 0.50
 		else:
 			var act_ok := (not tut) or TutorialManager.allows_hud_action("action")
 			_btn_action.disabled = not act_ok
@@ -630,17 +650,29 @@ func _refresh_labels() -> void:
 			_btn_action.text = "STOP!\n(클램프)" if (_claw_descending and not TutorialManager.force_claw_success()) else "집는 중..."
 		else:
 			_btn_action.text = "배치/전투 ▶" if RunState.grabs_left <= 0 else "DROP!"
+	elif _current_phase == "PUSHER" and _btn_action != null:
+		var pcost := int(PusherItemsBalance.PUSHER_ITEMS["coin"].get("manual_drop_cost", 3))
+		_btn_action.text = "코인 투하 (%dG)\n남은 %d/%d" % [pcost, RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max]
+		var can_drop := RunState.pusher_manual_drops_left > 0 and RunState.gold >= pcost and ((not TutorialManager.is_run_active()) or TutorialManager.allows_hud_action("action"))
+		_btn_action.disabled = not can_drop
+		_btn_action.modulate.a = 1.0 if can_drop else 0.50
 
 	var syn := RunState.compute_active_synergies()
 	var orbs := RunState.pending_orbs
 	var jb := RunState.pending_junk_buffs
 	var junk_line := ("\n소품 버프: HP+%d 보호+%d 공속+%d%%" % [jb["hp"], jb["shield"], jb["aps"]]) if (int(jb["hp"]) + int(jb["shield"]) + int(jb["aps"]) > 0) else ""
+	var extra_line := ""
+	if _current_phase == "CLAW":
+		extra_line = "\n전압: ⚠ 저전압 (가벼운 캡슐 추천)" if _claw_voltage_low else "\n전압: ● 정상 (100%)"
+	elif _current_phase == "PUSHER":
+		extra_line = "\n푸셔 투하 %d/%d · 피버 %d%%" % [RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max, int(roundf(RunState.fever_gauge * 100.0))]
 	_lbl_synergy.text = (
 		"배치 %d/%d · 대기석 %d/%d\n" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
 		+ "철벽 %d · 화염 %d\n빙결 %d · 번개 %d\n" % [syn["iron"], syn["fire"], syn["frost"], syn["volt"]]
 		+ "보석: 화%d 빙%d 번%d 치%d\n" % [orbs["fire"], orbs["frost"], orbs["volt"], orbs["heal"]]
 		+ "조각 %d · 황금석 %d · 부품 %d" % [RunState.summon_fragments, RunState.golden_stone_charges, RunState.claw_parts_pending]
 		+ junk_line
+		+ extra_line
 	)
 
 

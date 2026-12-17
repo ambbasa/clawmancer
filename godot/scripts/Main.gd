@@ -85,16 +85,9 @@ func _build_viewport_and_world() -> void:
 	sub_vp.add_child(fill_light)
 
 	# Compact floor underlay matching Layout 09 9.6 x 9.6 footprint
-	var table := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(24.0, 24.0)
-	table.mesh = pm
-	var tm := StandardMaterial3D.new()
-	tm.albedo_color = Color("#3a2518")
-	tm.roughness = 0.62
-	table.material_override = tm
-	table.position = Vector3(0.0, -2.295, 0.0)
-	table.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var table := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(24.0, 24.0); table.mesh = pm
+	var tm := StandardMaterial3D.new(); tm.albedo_color = Color("#3a2518"); tm.roughness = 0.62
+	table.material_override = tm; table.position = Vector3(0.0, -2.295, 0.0); table.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sub_vp.add_child(table)
 
 func _build_stages() -> void:
@@ -146,6 +139,7 @@ func _connect_events() -> void:
 	hud.virtual_move_changed.connect(claw_stage.set_virtual_move)
 	hud.speed_toggled.connect(battle_stage.set_speed_multiplier)
 	hud.next_wave_pressed.connect(func(): set_phase("CLAW"))
+	hud.run_restart_requested.connect(_on_run_restart_confirmed)
 	TutorialManager.attach_main(self)
 
 func _apply_world_profile(profile: RenderProfile) -> void:
@@ -176,23 +170,23 @@ func set_phase(next_phase: String) -> void:
 	claw_stage.set_stage_active(next_phase == "CLAW", cull)
 	pusher_stage.set_stage_active(next_phase == "PUSHER", cull)
 	battle_stage.set_stage_active(next_phase in ["PREP", "BATTLE"], cull)
+	if next_phase == "PUSHER": pusher_stage.ensure_wave_floor_bed()
 	EventBus.phase_changed.emit(next_phase, prev)
-	if next_phase == "BATTLE":
-		EventBus.battle_start_requested.emit()
+	if next_phase == "BATTLE": EventBus.battle_start_requested.emit()
 
 func _on_battle_finished(victory: bool, _dmg: int) -> void:
-	var msg := "웨이브 승리! 다음 라운드 뽑기 준비" if victory else "웨이브 패배... 부스 HP -1"
-	EventBus.toast_requested.emit(msg, Color("#8fe4ff") if victory else Color("#ff7a7a"))
+	if RunState.is_run_ending_result(victory):
+		return
+	EventBus.toast_requested.emit("웨이브 승리! 푸셔에서 전리품을 밀어 보세요" if victory else "웨이브 패배... 부스 HP -1", Color("#8fe4ff") if victory else Color("#ff7a7a"))
 	set_phase("PUSHER")
 
 func _on_run_over(victory: bool) -> void:
 	SaveManager.meta["total_runs"] = int(SaveManager.meta.get("total_runs", 0)) + 1
 	SaveManager.meta["best_wave"] = maxi(int(SaveManager.meta.get("best_wave", 1)), RunState.wave)
 	SaveManager.save_meta()
-	var msg := "★ 클로맨서 클리어! 새 런을 시작합니다." if victory else "게임 오버! 새 런을 시작합니다."
-	EventBus.toast_requested.emit(msg, Color("#ffe040") if victory else Color("#ff6a6a"))
-	RunState.start_new_run()
-	set_phase("CLAW")
+	EventBus.toast_requested.emit("★ 클로맨서 클리어!" if victory else "게임 오버 — 부스 내구도 소진", Color("#ffe040") if victory else Color("#ff6a6a"))
+func _on_run_restart_confirmed() -> void:
+	RunState.start_new_run(); set_phase("CLAW")
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:

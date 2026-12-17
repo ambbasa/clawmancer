@@ -20,6 +20,7 @@ var meta: Dictionary = {
 	"hint_first_mod_shop": false,
 	"hint_bench_full": false,
 	"hint_first_defeat": false,
+	"hint_first_low_voltage": false,
 }
 
 

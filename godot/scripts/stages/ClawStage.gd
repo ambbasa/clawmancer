@@ -30,6 +30,9 @@ var _ceiling_thud_timer: float = 0.0
 var _ceiling_thud_damp: float = 1.0
 var _drop_vr2_jitter: float = 1.0
 var _drop_prong_scales: Array[float] = []
+var _turn_solenoid_ready: bool = false
+var _current_weak_prong_idx: int = -1
+var _current_voltage_is_low: bool = false
 
 var trolley_pos := Vector3(0.22, CEILING_Y, -0.08)
 var trolley_vel := Vector3.ZERO
@@ -88,6 +91,7 @@ func _ready() -> void:
 	)
 	apply_profile(ProfileManager.profile)
 	_sync_claw_mods()
+	_init_drop_solenoid_profile()
 	reset_turn_timer()
 
 
@@ -136,6 +140,8 @@ func _on_phase_changed(new_phase: String, _prev_phase: String) -> void:
 			physics_rig.set_free_open_limit(false)
 			physics_rig.snap_to_trolley(trolley_pos, cable_len)
 	if new_phase == "CLAW" and state == ClawState.IDLE:
+		if not _turn_solenoid_ready:
+			_init_drop_solenoid_profile()
 		reset_turn_timer()
 
 
@@ -180,6 +186,8 @@ func trigger_shake() -> bool:
 func _sync_claw_mods() -> void:
 	if physics_rig != null:
 		physics_rig.sync_mods()
+	if state == ClawState.IDLE:
+		_init_drop_solenoid_profile()
 
 
 func apply_profile(profile: RenderProfile) -> void:
@@ -219,7 +227,9 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 	_carrying_prize = false
 	_chute_settle_timer = 0.0
 	_ceiling_thud_timer = 0.0
-	_init_drop_solenoid_profile()
+	if not _turn_solenoid_ready:
+		_init_drop_solenoid_profile()
+	_turn_solenoid_ready = false
 	state = ClawState.DESCEND
 	state_timer = 0.0
 	if physics_rig != null:
@@ -229,31 +239,54 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 
 
 
+func is_voltage_low() -> bool:
+	return _current_voltage_is_low
+
+
+func get_weak_prong_index() -> int:
+	return _current_weak_prong_idx
+
+
 func _init_drop_solenoid_profile() -> void:
 	_drop_prong_scales.clear()
+	_turn_solenoid_ready = true
 	var n := physics_rig.hinges.size() if physics_rig != null else 3
-	if TutorialManager.force_claw_success():
+	if TutorialManager.force_claw_success() or TutorialManager.lock_claw_to_tutorial_target():
 		_drop_vr2_jitter = 1.0
+		_current_voltage_is_low = false
+		_current_weak_prong_idx = -1
 		for _i in range(n):
 			_drop_prong_scales.append(1.0)
+		if visuals != null:
+			visuals.set_voltage_state(false, 1.0)
+		if physics_rig != null:
+			physics_rig.set_weak_prong_indicator(-1, 1.0)
+		EventBus.claw_voltage_updated.emit(false, -1, 1.0)
 		return
 	var vr2_lv := RunState.get_mod_level("vr2_hold")
 	var grip_lv := RunState.get_mod_level("power_grip")
-	# Real-world arcade solenoid VR2 PWM voltage profile & worn-linkage 1-prong asymmetry (stabilized by mods)
+	# Readable arcade solenoid VR2 PWM voltage profile & worn-linkage 1-prong asymmetry (pre-rolled at turn start)
 	var stopper_lv := RunState.get_mod_level("stopper")
 	var dip_roll := randf()
 	if vr2_lv == 0:
-		var dip_p := maxf(0.05, 0.27 - float(stopper_lv) * 0.07 - float(grip_lv) * 0.045)
-		_drop_vr2_jitter = randf_range(0.30, 0.44) if dip_roll < dip_p else randf_range(0.96, 1.24)
+		var dip_p := maxf(0.04, 0.22 - float(stopper_lv) * 0.06 - float(grip_lv) * 0.055)
+		_drop_vr2_jitter = randf_range(0.42, 0.56) if dip_roll < dip_p else randf_range(0.96, 1.24)
 	elif vr2_lv == 1:
-		_drop_vr2_jitter = randf_range(0.54, 0.70) if dip_roll < 0.10 else randf_range(0.98, 1.24)
+		_drop_vr2_jitter = randf_range(0.58, 0.72) if dip_roll < 0.08 else randf_range(0.98, 1.24)
 	else:
 		_drop_vr2_jitter = randf_range(1.02, 1.26)
+	_current_voltage_is_low = _drop_vr2_jitter < 0.75
 	var weak_idx := randi() % maxi(1, n)
-	var weak_scale := clampf(0.66 + float(grip_lv) * 0.06 + float(vr2_lv) * 0.10, 0.66, 1.0)
+	var weak_scale := clampf(0.68 + float(grip_lv) * 0.08 + float(vr2_lv) * 0.12, 0.68, 1.0)
+	_current_weak_prong_idx = weak_idx if weak_scale < 0.92 else -1
 	var strong_scale := 1.0 + (1.0 - weak_scale) * 0.22
 	for i in range(n):
 		_drop_prong_scales.append(weak_scale if i == weak_idx else strong_scale)
+	if visuals != null:
+		visuals.set_voltage_state(_current_voltage_is_low, _drop_vr2_jitter)
+	if physics_rig != null:
+		physics_rig.set_weak_prong_indicator(_current_weak_prong_idx, weak_scale)
+	EventBus.claw_voltage_updated.emit(_current_voltage_is_low, _current_weak_prong_idx, _drop_vr2_jitter)
 
 
 func _enter_close_state(manual_brake: bool) -> void:
@@ -476,6 +509,8 @@ func _step_claw_state(delta: float) -> void:
 			var vr2_switch_len := 1.35 - float(stopper_lv2) * 0.25
 			if not _vr2_switched and cable_len < vr2_switch_len:
 				_vr2_switched = true
+				if _current_voltage_is_low:
+					AudioManager.play_sfx("countdown_beep", 0.58, -5.0)
 			physics_rig.set_hinge_motor(2.8, vr2_torque if _vr2_switched else vr1_torque, delta, _drop_prong_scales if _vr2_switched else [])
 			physics_rig.apply_magnet_pull(delta, spawner.get_capsules())
 			if cable_len <= MIN_CABLE_LEN + 0.08 and not _ceiling_thud_played:
@@ -553,4 +588,5 @@ func _step_claw_state(delta: float) -> void:
 				state = ClawState.IDLE
 				state_timer = 0.0
 				EventBus.claw_turn_finished.emit(_captured_this_turn)
+				_init_drop_solenoid_profile()
 				reset_turn_timer()

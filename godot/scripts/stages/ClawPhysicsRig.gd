@@ -11,6 +11,7 @@ var hinges: Array[HingeJoint3D] = []
 var tip_meshes: Array[MeshInstance3D] = []
 var hook_meshes: Array[MeshInstance3D] = []
 var hook_cols: Array[CollisionShape3D] = []
+var weak_prong_markers: Array[MeshInstance3D] = []
 var _mod_magnet_ring: MeshInstance3D
 var _mod_torque_collar: MeshInstance3D
 var _stock_tip_mat: StandardMaterial3D
@@ -37,6 +38,7 @@ func build_assembly(prong_count: int) -> void:
 	tip_meshes.clear()
 	hook_meshes.clear()
 	hook_cols.clear()
+	weak_prong_markers.clear()
 	if is_instance_valid(claw_hub):
 		_stage.unregister_body(claw_hub)
 		claw_hub.queue_free()
@@ -189,6 +191,22 @@ func build_assembly(prong_count: int) -> void:
 		prong.add_child(h_mi)
 		hook_meshes.append(h_mi)
 
+		# Weak-prong worn-linkage indicator ring at upper knuckle (visible when this prong is weakened)
+		var w_mi := MeshInstance3D.new()
+		var w_tm := TorusMesh.new()
+		w_tm.inner_radius = 0.032
+		w_tm.outer_radius = 0.052
+		w_tm.rings = 10
+		w_tm.ring_segments = 6
+		w_mi.mesh = w_tm
+		w_mi.position = Vector3(0.115, -0.14, 0.0)
+		w_mi.rotation.z = deg_to_rad(38.0)
+		w_mi.material_override = _make_emissive_mat(Color("#fb923c"), Color("#ef4444"), 2.2)
+		w_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		w_mi.visible = false
+		prong.add_child(w_mi)
+		weak_prong_markers.append(w_mi)
+
 		_stage.add_child(prong)
 		_stage.register_body(prong)
 		prongs.append(prong)
@@ -243,6 +261,14 @@ func sync_mods() -> void:
 			var lower_deg := 11.0 if wide else (17.2 if hook_lv >= 1 else 21.2)
 			h.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(lower_deg))
 			h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(31.0 if wide else 27.0))
+
+
+func set_weak_prong_indicator(weak_idx: int, weak_scale: float) -> void:
+	var show_weak := weak_idx >= 0 and weak_scale < 0.92
+	for i in range(weak_prong_markers.size()):
+		var wm := weak_prong_markers[i]
+		if is_instance_valid(wm):
+			wm.visible = show_weak and (i == weak_idx)
 
 
 func set_free_open_limit(free_open: bool) -> void:

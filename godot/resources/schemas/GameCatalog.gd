@@ -13,7 +13,7 @@ const SYNERGIES := {
 const UNITS := {
 	"hero_warrior": {
 		"id": "hero_warrior", "name": "철갑 기사", "rarity": "common",
-		"synergies": ["iron", "fire"], "hp": 220, "atk": 24, "range": 1.35, "aps": 0.95,
+		"synergies": ["iron", "fire"], "hp": 235, "atk": 25, "range": 1.35, "aps": 0.95,
 		"battle_glb": "res://assets/battle_rigged/hero_warrior.glb",
 		"lod_glb": "res://assets/capsule_lod/hero_warrior.glb",
 		"color": Color("#d94b3d"),
@@ -27,7 +27,7 @@ const UNITS := {
 	},
 	"hero_spearman": {
 		"id": "hero_spearman", "name": "창병 파수꾼", "rarity": "common",
-		"synergies": ["iron", "frost"], "hp": 195, "atk": 26, "range": 1.9, "aps": 1.0,
+		"synergies": ["iron", "frost"], "hp": 210, "atk": 27, "range": 1.9, "aps": 1.0,
 		"battle_glb": "res://assets/battle_rigged/hero_spearman.glb",
 		"lod_glb": "res://assets/capsule_lod/hero_spearman.glb",
 		"color": Color("#3f82c4"),
@@ -48,7 +48,7 @@ const UNITS := {
 	},
 	"hero_duelist": {
 		"id": "hero_duelist", "name": "섬광 검사", "rarity": "epic",
-		"synergies": ["fire", "frost"], "hp": 185, "atk": 46, "range": 1.4, "aps": 1.35,
+		"synergies": ["fire", "frost"], "hp": 190, "atk": 39, "range": 1.4, "aps": 1.24,
 		"battle_glb": "res://assets/battle_rigged/hero_duelist.glb",
 		"lod_glb": "res://assets/capsule_lod/hero_duelist.glb",
 		"color": Color("#e64c7a"),
@@ -57,31 +57,31 @@ const UNITS := {
 
 const ENEMIES := {
 	"enemy_screw": {
-		"id": "enemy_screw", "name": "태엽 나사", "hp": 130, "atk": 16, "range": 1.3, "aps": 0.9,
+		"id": "enemy_screw", "name": "태엽 나사", "hp": 155, "atk": 17, "range": 1.3, "aps": 0.9,
 		"battle_glb": "res://assets/battle_rigged/enemy_screw.glb", "scale": 0.92,
 	},
 	"enemy_dust": {
-		"id": "enemy_dust", "name": "먼지 뭉치", "hp": 110, "atk": 14, "range": 1.25, "aps": 1.05,
+		"id": "enemy_dust", "name": "먼지 뭉치", "hp": 135, "atk": 15, "range": 1.25, "aps": 1.05,
 		"battle_glb": "res://assets/battle_rigged/enemy_dust.glb", "scale": 0.88,
 	},
 	"enemy_mold": {
-		"id": "enemy_mold", "name": "녹 곰팡이", "hp": 170, "atk": 18, "range": 2.4, "aps": 0.8,
+		"id": "enemy_mold", "name": "녹 곰팡이", "hp": 195, "atk": 20, "range": 2.4, "aps": 0.82,
 		"battle_glb": "res://assets/battle_rigged/enemy_mold.glb", "scale": 0.95,
 	},
 	"enemy_vac": {
-		"id": "enemy_vac", "name": "진공 청소병", "hp": 210, "atk": 24, "range": 1.5, "aps": 0.85,
+		"id": "enemy_vac", "name": "진공 청소병", "hp": 245, "atk": 26, "range": 1.5, "aps": 0.88,
 		"battle_glb": "res://assets/battle_rigged/enemy_vac.glb", "scale": 1.02,
 	},
 	"enemy_collector": {
-		"id": "enemy_collector", "name": "고물 수집가", "hp": 260, "atk": 28, "range": 2.8, "aps": 0.9,
+		"id": "enemy_collector", "name": "고물 수집가", "hp": 310, "atk": 30, "range": 2.8, "aps": 0.92,
 		"battle_glb": "res://assets/battle_rigged/enemy_collector.glb", "scale": 1.05,
 	},
 	"boss_red_stamp": {
-		"id": "boss_red_stamp", "name": "보스: 붉은 도장", "hp": 620, "atk": 42, "range": 1.65, "aps": 0.78,
+		"id": "boss_red_stamp", "name": "보스: 붉은 도장", "hp": 760, "atk": 44, "range": 1.65, "aps": 0.80,
 		"battle_glb": "res://assets/battle_rigged/boss_red_stamp.glb", "scale": 1.38, "is_boss": true,
 	},
 	"boss_shred_roller": {
-		"id": "boss_shred_roller", "name": "보스: 파쇄 롤러", "hp": 840, "atk": 50, "range": 1.75, "aps": 0.85,
+		"id": "boss_shred_roller", "name": "보스: 파쇄 롤러", "hp": 1080, "atk": 54, "range": 1.75, "aps": 0.88,
 		"battle_glb": "res://assets/battle_rigged/boss_shred_roller.glb", "scale": 1.42, "is_boss": true,
 	},
 }

@@ -17,6 +17,7 @@ signal claw_side_view_toggled(is_side: bool)
 signal claw_view_mode_changed(mode: int)
 signal claw_shake_requested()
 signal claw_tilt_state_changed(strikes: int, locked_time: float)
+signal claw_voltage_updated(is_low: bool, weak_prong_idx: int, voltage_ratio: float)
 
 # Pusher arcade events
 signal pusher_drop_requested(bundle: Dictionary)
@@ -27,6 +28,7 @@ signal pusher_claw_part_scored()
 signal pusher_mini_figure_scored()
 signal pusher_fever_changed(active: bool, gauge: float)
 signal pusher_items_changed()
+signal pusher_drops_changed(drops_left: int, max_drops: int)
 signal claw_part_pick_requested()
 
 # Battle & Run events

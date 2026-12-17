@@ -26,6 +26,11 @@ var _corner_led_mat: StandardMaterial3D
 var _ir_beam_mat: StandardMaterial3D
 var _chute_flash_t: float = 0.0
 var _glass_pane: MeshInstance3D
+var _voltage_led_mesh: MeshInstance3D
+var _voltage_led_mat: StandardMaterial3D
+var _voltage_is_low: bool = false
+var _voltage_ratio: float = 1.0
+var _voltage_blink_t: float = 0.0
 
 
 func _init(stage: StageBase) -> void:
@@ -132,8 +137,10 @@ func build_cabinet() -> void:
 	_add_visual_box(_stage, Vector3(0.39, 0.125, 1.09), Vector3(1.68, 0.025, 0.032), lip_brass)
 
 	_chute_led_mat = _make_emissive_mat(Color("#ff4d4d"), Color("#ff3b3b"), 1.55)
-	_add_visual_box(_stage, Vector3(-0.44, 0.63, 0.72), Vector3(0.055, 0.032, 0.78), _chute_led_mat)
-	_add_visual_box(_stage, Vector3(-0.84, 0.63, 0.34), Vector3(0.82, 0.032, 0.055), _chute_led_mat)
+	_add_batched_boxes(_stage, "ChuteLEDBars", [
+		[Vector3(-0.44, 0.63, 0.72), Vector3(0.055, 0.032, 0.78)],
+		[Vector3(-0.84, 0.63, 0.34), Vector3(0.82, 0.032, 0.055)],
+	], _chute_led_mat)
 
 	_ir_beam_mat = _make_emissive_mat(Color(1.0, 0.25, 0.25, 0.65), Color("#ff3b3b"), 2.0)
 	_ir_beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -154,8 +161,10 @@ func build_gantry_and_console() -> void:
 	var gold_mat := _make_mat(Color("#f5b82e"), 0.22, 0.70)
 	var red_mat := _make_mat(Color("#e63946"), 0.20, 0.08)
 
-	for sx in [-1.0, 1.0]:
-		_add_visual_box(_stage, Vector3(sx * (2.45 * 0.5 - 0.10), 2.68 + 0.12, 0.0), Vector3(0.055, 0.055, 2.20 - 0.14), rail_mat)
+	_add_batched_boxes(_stage, "GantrySideRails", [
+		[Vector3(-(2.45 * 0.5 - 0.10), 2.68 + 0.12, 0.0), Vector3(0.055, 0.055, 2.20 - 0.14)],
+		[Vector3(+(2.45 * 0.5 - 0.10), 2.68 + 0.12, 0.0), Vector3(0.055, 0.055, 2.20 - 0.14)],
+	], rail_mat)
 
 	# Brass depth-ruler tick marks along both Z side rails (1 batched MultiMesh draw call for stock depth aiming!)
 	_build_rail_depth_ticks()
@@ -179,6 +188,22 @@ func build_gantry_and_console() -> void:
 		_trolley_box.add_child(ti)
 	else:
 		_add_visual_box(_trolley_box, Vector3.ZERO, Vector3(0.32, 0.20, 0.26), gold_mat)
+
+	# Front-facing solenoid voltage status LED on brass trolley (emerald = normal, flashing red/amber = low voltage)
+	_voltage_led_mesh = MeshInstance3D.new()
+	_voltage_led_mesh.name = "VoltageStatusLED"
+	var vlm := CylinderMesh.new()
+	vlm.top_radius = 0.052
+	vlm.bottom_radius = 0.052
+	vlm.height = 0.024
+	vlm.radial_segments = 14
+	_voltage_led_mesh.mesh = vlm
+	_voltage_led_mat = _make_emissive_mat(Color("#34d399"), Color("#10b981"), 1.8)
+	_voltage_led_mesh.material_override = _voltage_led_mat
+	_voltage_led_mesh.position = Vector3(0.0, -0.01, 0.145)
+	_voltage_led_mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_voltage_led_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_trolley_box.add_child(_voltage_led_mesh)
 
 	_power_cord_mm = MultiMeshInstance3D.new()
 	_power_cord_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -397,6 +422,20 @@ func is_reticle_visible() -> bool:
 	return _reticle_ring != null and _reticle_ring.visible
 
 
+func set_voltage_state(is_low: bool, voltage_ratio: float) -> void:
+	_voltage_is_low = is_low
+	_voltage_ratio = voltage_ratio
+	if _voltage_led_mat != null:
+		if is_low:
+			_voltage_led_mat.albedo_color = Color("#ef4444")
+			_voltage_led_mat.emission = Color("#ef4444")
+			_voltage_led_mat.emission_energy_multiplier = 2.6
+		else:
+			_voltage_led_mat.albedo_color = Color("#34d399")
+			_voltage_led_mat.emission = Color("#10b981")
+			_voltage_led_mat.emission_energy_multiplier = 1.7
+
+
 func update_console_controls(delta: float, move: Vector2, state: int) -> void:
 	if _console_stick != null:
 		_console_stick.rotation.z = lerpf(_console_stick.rotation.z, -move.x * 0.38, clampf(14.0 * delta, 0.0, 1.0))
@@ -493,6 +532,19 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 		else:
 			_push_flap_pivot.rotation.x = lerpf(_push_flap_pivot.rotation.x, 0.0, clampf(10.0 * delta, 0.0, 1.0))
 
+	if _voltage_led_mat != null:
+		_voltage_blink_t += delta
+		if _voltage_is_low:
+			var blink_on := sin(_voltage_blink_t * TAU * 3.2) >= 0.0
+			var col := Color("#ef4444") if blink_on else Color("#f97316")
+			_voltage_led_mat.albedo_color = col
+			_voltage_led_mat.emission = col
+			_voltage_led_mat.emission_energy_multiplier = 3.0 if blink_on else 0.9
+		else:
+			_voltage_led_mat.albedo_color = Color("#34d399")
+			_voltage_led_mat.emission = Color("#10b981")
+			_voltage_led_mat.emission_energy_multiplier = 1.6 + 0.25 * sin(_voltage_blink_t * 2.5)
+
 	if _chute_flash_t > 0.0:
 		_chute_flash_t = maxf(0.0, _chute_flash_t - delta)
 		var strobe := Color("#fde047") if int(_chute_flash_t * 14.0) % 2 == 0 else Color("#f5c249")
@@ -575,3 +627,22 @@ func _add_visual_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material, r
 	mi.rotation = rot
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+
+
+func _add_batched_boxes(parent: Node3D, node_name: String, specs: Array, mat: Material) -> void:
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var bm := BoxMesh.new()
+	bm.size = Vector3.ONE
+	bm.material = mat
+	mm.mesh = bm
+	mm.instance_count = specs.size()
+	for i in range(specs.size()):
+		var pos: Vector3 = specs[i][0]
+		var sz: Vector3 = specs[i][1]
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(sz), pos))
+	mmi.multimesh = mm
+	parent.add_child(mmi)

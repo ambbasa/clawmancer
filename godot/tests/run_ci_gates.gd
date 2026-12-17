@@ -30,6 +30,8 @@ func _initialize() -> void:
 		"test_pusher_items_balance",
 		"test_web_qa_and_last_pull_regressions",
 		"test_p0_battle_modal_and_audio_regressions",
+		"test_combat_balance_floaters_and_juice",
+		"test_sprint1_experience_gates",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -584,8 +586,10 @@ func test_run_over_beats_battle_to_pusher() -> bool:
 			break
 		main.battle_stage._process(0.05)
 		await process_frame
-	check(main.current_phase == "CLAW", "game_over_stays_claw_not_pusher", "phase=%s" % main.current_phase)
-	check(rs.wave == 1 and rs.booth_hp == rs.max_booth_hp, "game_over_fresh_run_state", "wave=%d hp=%d" % [rs.wave, rs.booth_hp])
+	check(main.current_phase == "BATTLE" and main.hud._run_over_modal.visible and rs.booth_hp == 0, "game_over_holds_battle_behind_modal", "phase=%s vis=%s hp=%d" % [main.current_phase, main.hud._run_over_modal.visible, rs.booth_hp])
+	main.hud._run_over_modal.dismiss()
+	await process_frame
+	check(main.current_phase == "CLAW" and rs.wave == 1 and rs.booth_hp == rs.max_booth_hp, "game_over_resets_after_restart_confirmed", "phase=%s wave=%d hp=%d" % [main.current_phase, rs.wave, rs.booth_hp])
 	rs.wave = rs.max_waves
 	rs.add_unit("hero_warrior")
 	rs.move_unit_to_grid(int(rs.roster[0]["uid"]), Vector2i(0, 1))
@@ -599,8 +603,10 @@ func test_run_over_beats_battle_to_pusher() -> bool:
 			break
 		main.battle_stage._process(0.05)
 		await process_frame
-	check(main.current_phase == "CLAW", "run_clear_stays_claw_not_pusher", "phase=%s" % main.current_phase)
-	check(rs.wave == 1, "run_clear_fresh_wave_one", "wave=%d" % rs.wave)
+	check(main.current_phase == "BATTLE" and main.hud._run_over_modal.visible and rs.wave == rs.max_waves, "run_clear_holds_battle_behind_modal", "phase=%s vis=%s wave=%d" % [main.current_phase, main.hud._run_over_modal.visible, rs.wave])
+	main.hud._run_over_modal.dismiss()
+	await process_frame
+	check(main.current_phase == "CLAW" and rs.wave == 1, "run_clear_resets_after_restart_confirmed", "phase=%s wave=%d" % [main.current_phase, rs.wave])
 	main.queue_free()
 	await process_frame
 	await process_frame
@@ -1413,6 +1419,207 @@ func test_p0_battle_modal_and_audio_regressions() -> bool:
 	var unlocked_after: bool = am.is_audio_unlocked()
 	am._audio_unlocked = prev_unlocked
 	check(queued_locked and unlocked_after, "audio_manager_gesture_unlock_flow", "queued=%s unlocked=%s" % [queued_locked, unlocked_after])
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_combat_balance_floaters_and_juice() -> bool:
+	var sm := root.get_node("/root/SaveManager")
+	var rs := root.get_node("/root/RunState")
+	var eb := root.get_node("/root/EventBus")
+	var tm := root.get_node("/root/TutorialManager")
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+	rs.start_new_run(77441)
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	if tm.call("is_run_active"):
+		tm.call("skip_tutorial")
+		await process_frame
+
+	# Build a squad with Iron 2 (warrior+spearman) + Volt 2 (archer+cavalry) + Heal orb shield
+	rs.start_new_run(77442)
+	rs.add_unit("hero_spearman")
+	rs.add_unit("hero_archer")
+	rs.add_unit("hero_cavalry")
+	rs.add_orb_buff("heal")
+	main.set_phase("BATTLE")
+	await process_frame
+
+	var bs: Node = main.battle_stage
+	var ally: Dictionary = {}
+	var enemy: Dictionary = {}
+	for a in bs._actors:
+		if a["ally"] and ally.is_empty():
+			ally = a
+		elif not a["ally"] and enemy.is_empty():
+			enemy = a
+
+	# 1. Iron 2 armor + Heal orb shield reflected on hp_bar ShaderMaterial
+	var bar_sm := (ally["hp_bar"] as MeshInstance3D).material_override as ShaderMaterial
+	var init_sh_ratio: float = float(bar_sm.get_shader_parameter("shield_ratio"))
+	check(int(ally.get("armor", 0)) == 4 and int(ally["shield"]) > 0 and init_sh_ratio > 0.05,
+		"iron_armor_and_shield_bar_shader", "armor=%d sh=%d sh_r=%.2f" % [int(ally.get("armor", 0)), int(ally["shield"]), init_sh_ratio])
+
+	# 2. Damage floaters spawn on hit (normal/crit/shield) and trail_ratio catches up smoothly
+	var hp_before: int = int(enemy["hp"])
+	bs._damage_actor(enemy, 50, "crit", Vector3.RIGHT)
+	bs._damage_actor(ally, 12, "normal", Vector3.LEFT)
+	await process_frame
+	var fl_cnt: int = bs.get_active_floater_count()
+	var e_sm := (enemy["hp_bar"] as MeshInstance3D).material_override as ShaderMaterial
+	var e_fill: float = float(e_sm.get_shader_parameter("fill_ratio"))
+	var e_trail_before: float = float(e_sm.get_shader_parameter("trail_ratio"))
+	var vp: Node3D = enemy["visual_pivot"]
+	var hp_after_hit: int = int(enemy["hp"])
+	check(fl_cnt >= 2 and fl_cnt <= bs.MAX_ACTIVE_FLOATERS and hp_after_hit == hp_before - 50 and e_trail_before > e_fill,
+		"damage_floaters_and_hp_trail_spawn", "fl=%d fill=%.2f trail=%.2f" % [fl_cnt, e_fill, e_trail_before])
+
+	# 3. Visual pivot lunge + hit recoil return to exact rest state (Vector3.ZERO, Vector3.ONE)
+	for act in bs._actors:
+		act["cd"] = 99.0
+	enemy["lunge_t"] = 1.0
+	enemy["hit_t"] = 1.0
+	bs._process(0.05)
+	var mid_scale_changed: bool = (not vp.scale.is_equal_approx(Vector3.ONE)) or (not vp.position.is_equal_approx(Vector3.ZERO))
+	for _s in range(18):
+		if not bs._in_battle:
+			break
+		bs._process(0.05)
+	var rest_ok: bool = vp.scale.is_equal_approx(Vector3.ONE) and vp.position.is_equal_approx(Vector3.ZERO)
+	var e_trail_after: float = float(e_sm.get_shader_parameter("trail_ratio"))
+	check(mid_scale_changed and rest_ok and e_trail_after <= e_trail_before,
+		"visual_pivot_juice_returns_to_rest", "moved=%s rest=%s trail=%.2f->%.2f" % [mid_scale_changed, rest_ok, e_trail_before, e_trail_after])
+
+	# 4. Real battle_finished emits positive damage_dealt & floaters clear cleanly on reset
+	var fin_out := {"done": false, "dmg": 0}
+	var cb := func(_v: bool, d: int):
+		fin_out["done"] = true
+		fin_out["dmg"] = d
+	eb.battle_finished.connect(cb, CONNECT_ONE_SHOT)
+	for a in bs._actors.duplicate():
+		if not a["ally"] and bool(a["alive"]):
+			bs._damage_actor(a, 9999, "crit", Vector3.RIGHT)
+	for _t in range(20):
+		if not bs._in_battle:
+			break
+		bs._process(0.05)
+		await process_frame
+	check(bool(fin_out["done"]) and int(fin_out["dmg"]) > 0 and int(fin_out["dmg"]) == bs.get_last_battle_damage_dealt(),
+		"battle_finished_emits_real_damage_dealt", "dmg=%d" % int(fin_out["dmg"]))
+
+	bs._clear_actors()
+	await process_frame
+	check(bs.get_active_floater_count() == 0, "floaters_cleaned_on_battle_clear", "fl=%d" % bs.get_active_floater_count())
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_sprint1_experience_gates() -> bool:
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	var rs := root.get_node("/root/RunState")
+	var sm := root.get_node("/root/SaveManager")
+	sm.meta["tutorial_done"] = true
+	rs.start_new_run(20261217)
+	await process_frame
+
+	# 1. Pusher aiming X + manual drop cap (5/wave, 3G cost) + zero within-wave coin recycling
+	rs.add_gold(100)
+	main.set_phase("PUSHER")
+	await process_frame
+	var ps = main.pusher_stage
+	ps.set_aim_x(0.42)
+	var coins_before: int = ps._coins.size()
+	var gold_before: int = rs.gold
+	var first_ok: bool = ps.drop_manual_coin()
+	var spawned_x := 99.0
+	if ps._coins.size() > coins_before:
+		spawned_x = (ps._coins[ps._coins.size() - 1] as RigidBody3D).position.x
+	check(first_ok and absf(spawned_x - 0.42) < 0.02 and rs.gold == gold_before - 3 and rs.pusher_manual_drops_left == 4,
+		"pusher_aim_and_cost_3g", "ok=%s x=%.2f gold_d=%d left=%d" % [first_ok, spawned_x, gold_before - rs.gold, rs.pusher_manual_drops_left])
+	for _k in range(4):
+		ps.drop_manual_coin()
+	var over_cap_ok: bool = ps.drop_manual_coin()
+	check(rs.pusher_manual_drops_left == 0 and not over_cap_ok,
+		"pusher_manual_drop_cap_enforced", "left=%d over=%s" % [rs.pusher_manual_drops_left, over_cap_ok])
+	# Trim coins below 14 and force one coin to fall: must be freed, NOT recycled
+	while ps._coins.size() > 6:
+		var c_rb: RigidBody3D = ps._coins.pop_back()
+		ps.unregister_body(c_rb)
+		c_rb.queue_free()
+	var cnt_pre_fall: int = ps._coins.size()
+	(ps._coins[0] as RigidBody3D).position = Vector3(0.0, -0.8, 1.2)
+	ps._physics_process(0.016)
+	check(ps._coins.size() == cnt_pre_fall - 1,
+		"pusher_no_within_wave_coin_recycle", "pre=%d post=%d" % [cnt_pre_fall, ps._coins.size()])
+
+	# 2. Wave 3 Mid-Boss drop table + golden stone pity + ClawPartPickModal activation
+	rs.start_new_run(20261218)
+	rs.wave = 3
+	rs.obtained_golden_stone = false
+	check(PusherItemsBalance.is_drop_boss_wave(3) and rs.should_pity_summon_fragment(),
+		"wave3_midboss_drop_and_pity_active")
+	rs.add_unit("hero_warrior")
+	rs.move_unit_to_grid(int(rs.roster[0]["uid"]), Vector2i(1, 1))
+	main.set_phase("BATTLE")
+	await process_frame
+	var parts_before: int = main.pusher_stage._misc_items.size()
+	for a in main.battle_stage._actors.duplicate():
+		if not a["ally"] and bool(a["alive"]):
+			main.battle_stage._damage_actor(a, 9999)
+	for _t in range(30):
+		if not main.battle_stage._in_battle:
+			break
+		main.battle_stage._process(0.05)
+		await process_frame
+	var has_part_on_pusher := false
+	for mi in main.pusher_stage._misc_items:
+		if String(mi.get("kind", "")) == "claw_part":
+			has_part_on_pusher = true
+			break
+	check(main.current_phase == "PUSHER" and has_part_on_pusher and rs.pusher_manual_drops_left == 7,
+		"wave3_boss_spawns_claw_part_and_7_drops", "phase=%s part=%s drops=%d misc=%d->%d" % [main.current_phase, has_part_on_pusher, rs.pusher_manual_drops_left, parts_before, main.pusher_stage._misc_items.size()])
+	rs.bank_claw_part()
+	await process_frame
+	check(main.hud._claw_part_modal.visible, "claw_part_opens_pick_modal")
+	main.hud._claw_part_modal.close_modal()
+
+	# 3. Claw solenoid voltage signifier parity (LED + weak prong indicator + vr2_hold Lv2 stabilization)
+	rs.start_new_run(20261219)
+	main.set_phase("CLAW")
+	await process_frame
+	var cs = main.claw_stage
+	check(cs.visuals._voltage_is_low == cs.is_voltage_low(),
+		"claw_voltage_led_matches_solenoid_roll", "led=%s stage=%s" % [cs.visuals._voltage_is_low, cs.is_voltage_low()])
+	var w_idx: int = cs.get_weak_prong_index()
+	var marker_ok := true
+	for i in range(cs.physics_rig.weak_prong_markers.size()):
+		var expected: bool = (w_idx >= 0 and i == w_idx)
+		if cs.physics_rig.weak_prong_markers[i].visible != expected:
+			marker_ok = false
+	check(marker_ok, "claw_weak_prong_marker_parity", "weak_idx=%d" % w_idx)
+	rs.add_gold(200)
+	rs.buy_mod("vr2_hold")
+	rs.buy_mod("vr2_hold")
+	var any_low_at_lv2 := false
+	for _r in range(20):
+		cs._init_drop_solenoid_profile()
+		if cs.is_voltage_low():
+			any_low_at_lv2 = true
+	check(not any_low_at_lv2, "vr2_hold_lv2_eliminates_low_voltage")
 
 	main.queue_free()
 	await process_frame

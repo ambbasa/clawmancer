@@ -6,6 +6,7 @@ const HINT_KEYS := [
 	"hint_first_mod_shop",
 	"hint_bench_full",
 	"hint_first_defeat",
+	"hint_first_low_voltage",
 ]
 
 var run_active: bool = false
@@ -288,7 +289,8 @@ func on_pusher_coin_dropped() -> void:
 	if not run_active or current_step_id() != "pusher_intro":
 		return
 	_pusher_coins_dropped += 1
-	if _pusher_orb_seen_in_intro or (_pusher_coins_dropped >= 2 and RunState.gold < 2) or _pusher_coins_dropped >= 4:
+	var drop_cost := int(PusherItemsBalance.PUSHER_ITEMS["coin"].get("manual_drop_cost", 3))
+	if _pusher_orb_seen_in_intro or (_pusher_coins_dropped >= 2 and (RunState.gold < drop_cost or RunState.pusher_manual_drops_left <= 0)) or _pusher_coins_dropped >= 4:
 		_advance_to_step_id("pusher_next")
 
 
@@ -337,6 +339,12 @@ func notify_defeat(reason: String) -> void:
 	if reason == "timeout":
 		tip = "32초 안에 적을 모두 쓰러뜨려야 해!"
 	_show_hint_once("hint_first_defeat", "패배 원인: %s · %s" % [reason, tip])
+
+
+func notify_low_voltage() -> void:
+	if run_active or bool(SaveManager.meta.get("hint_first_low_voltage", false)):
+		return
+	_show_hint_once("hint_first_low_voltage", "전압 불안정! 가벼운 캡슐을 노리거나 기계 개조로 안정화해 봐!")
 
 
 func _ready() -> void:

@@ -13,10 +13,20 @@ const MAX_ORBS := 16
 const MAX_MISC_ITEMS := 20
 const SHELF_MIN_Z := -0.92
 const SHELF_MAX_Z := -0.38
+const AIM_MIN_X := -0.78
+const AIM_MAX_X := 0.78
+const AIM_OSC_SPEED := 1.15
+const AIM_MANUAL_SPEED := 1.65
 
 var _pusher_slab: AnimatableBody3D
+var _drop_nozzle: MeshInstance3D
+var _drop_guide_dot: MeshInstance3D
+var _drop_guide_mat: StandardMaterial3D
 var _phase_t: float = 0.0
 var _fever_timer: float = 0.0
+var _aim_x: float = 0.0
+var _aim_dir: float = 1.0
+var _manual_aim_hold_t: float = 0.0
 
 var _coin_mm: MultiMeshInstance3D
 var _orb_mm: MultiMeshInstance3D
@@ -34,6 +44,14 @@ func _ready() -> void:
 	_spawn_initial_bed()
 	EventBus.pusher_drop_requested.connect(_on_drop_requested)
 	EventBus.pusher_fever_changed.connect(_on_fever_changed)
+
+
+func set_stage_active(active: bool, cull_when_inactive: bool = false) -> void:
+	super.set_stage_active(active, cull_when_inactive)
+	if _drop_nozzle != null:
+		_drop_nozzle.visible = active
+	if _drop_guide_dot != null:
+		_drop_guide_dot.visible = active
 
 
 func _add_col_only(parent: Node3D, pos: Vector3, sz: Vector3) -> void:
@@ -143,6 +161,41 @@ func _build_housing() -> void:
 	_pusher_slab.position = Vector3(0.0, 0.12, SHELF_MIN_Z)
 	add_child(_pusher_slab)
 	_add_box(_pusher_slab, Vector3.ZERO, Vector3(2.16, 0.24, 1.10), brass_slab_mat)
+
+	# Aiming brass drop chute nozzle + shelf drop-target ring (auto-oscillates; A/D or Left/Right fine-aims)
+	_drop_nozzle = MeshInstance3D.new()
+	_drop_nozzle.name = "DropAimNozzle"
+	var noz_m := CylinderMesh.new()
+	noz_m.top_radius = 0.095
+	noz_m.bottom_radius = 0.068
+	noz_m.height = 0.20
+	noz_m.radial_segments = 14
+	_drop_nozzle.mesh = noz_m
+	_drop_nozzle.material_override = brass_slab_mat
+	_drop_nozzle.position = Vector3(0.0, 0.80, -0.46)
+	_drop_nozzle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_drop_nozzle.visible = false
+	add_child(_drop_nozzle)
+
+	_drop_guide_dot = MeshInstance3D.new()
+	_drop_guide_dot.name = "DropAimGuideRing"
+	var gtm := TorusMesh.new()
+	gtm.inner_radius = 0.085
+	gtm.outer_radius = 0.125
+	gtm.rings = 14
+	gtm.ring_segments = 6
+	_drop_guide_dot.mesh = gtm
+	_drop_guide_mat = StandardMaterial3D.new()
+	_drop_guide_mat.albedo_color = Color("#fde047")
+	_drop_guide_mat.emission_enabled = true
+	_drop_guide_mat.emission = Color("#f59e0b")
+	_drop_guide_mat.emission_energy_multiplier = 1.6
+	_drop_guide_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_drop_guide_dot.material_override = _drop_guide_mat
+	_drop_guide_dot.position = Vector3(0.0, 0.258, -0.46)
+	_drop_guide_dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_drop_guide_dot.visible = false
+	add_child(_drop_guide_dot)
 
 
 func _build_multimeshes() -> void:
@@ -347,18 +400,50 @@ func _on_drop_requested(bundle: Dictionary) -> void:
 func _on_fever_changed(active: bool, _gauge: float) -> void:
 	if active:
 		_fever_timer = 8.0
+		RunState.grant_bonus_pusher_drops(2)
 		_on_drop_requested({"coins": 6, "gems": ["fire", "volt"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 		AudioManager.play_sfx("fever_fanfare", 1.0)
-		EventBus.toast_requested.emit("★ 골든 피버 발동! 푸셔 2배 가속 & 코인 폭포!", Color("#ffe040"))
+		EventBus.toast_requested.emit("★ 골든 피버 발동! 코인 폭포 + 추가 투하 2회!", Color("#ffe040"))
 
 
-func drop_manual_coin() -> void:
-	if not stage_active or RunState.gold < 2:
-		return
-	RunState.add_gold(-2)
-	_spawn_coin(Vector3(randf_range(-0.72, 0.72), 0.68, -0.46))
+func get_aim_x() -> float:
+	return _aim_x
+
+
+func set_aim_x(x: float) -> void:
+	_aim_x = clampf(x, AIM_MIN_X, AIM_MAX_X)
+	_manual_aim_hold_t = 0.85
+	if _drop_nozzle != null:
+		_drop_nozzle.position.x = _aim_x
+	if _drop_guide_dot != null:
+		_drop_guide_dot.position.x = _aim_x
+
+
+func ensure_wave_floor_bed() -> void:
+	# Restore baseline coin bed ONLY between waves (prevents within-wave infinite coin copy exploit)
+	var target_min := 14
+	var idx := 0
+	while _coins.size() < target_min:
+		var ux := lerpf(-0.76, 0.76, float(idx % 6) / 5.0) + randf_range(-0.03, 0.03)
+		var uz := -0.56 + float((idx / 6) % 2) * 0.14
+		_spawn_coin(Vector3(clampf(ux, -0.88, 0.88), 0.28 + float(idx / 12) * 0.04, uz))
+		idx += 1
+
+
+func drop_manual_coin() -> bool:
+	if not stage_active or RunState.run_over_modal_open:
+		return false
+	if RunState.pusher_manual_drops_left <= 0:
+		EventBus.toast_requested.emit("이번 웨이브 코인 투하를 모두 사용했습니다! 다음 웨이브로 이동하세요.", Color("#fbbf24"))
+		return false
+	if not RunState.consume_pusher_manual_drop():
+		var cost := int(PusherItemsBalance.PUSHER_ITEMS["coin"].get("manual_drop_cost", 3))
+		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
+		return false
+	_spawn_coin(Vector3(_aim_x, 0.68, -0.46))
 	AudioManager.play_sfx("coin_clink", randf_range(0.95, 1.08))
 	TutorialManager.on_pusher_coin_dropped()
+	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -377,6 +462,37 @@ func _physics_process(delta: float) -> void:
 	var z := lerpf(SHELF_MIN_Z, SHELF_MAX_Z, (sin(_phase_t) + 1.0) * 0.5)
 	_pusher_slab.position.z = z
 
+	# Aiming rail: manual A/D or Left/Right fine-aiming, otherwise smooth auto-oscillation
+	var manual_dir := 0.0
+	if not RunState.run_over_modal_open:
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+			manual_dir -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+			manual_dir += 1.0
+	if absf(manual_dir) > 0.01:
+		_aim_x = clampf(_aim_x + manual_dir * AIM_MANUAL_SPEED * delta, AIM_MIN_X, AIM_MAX_X)
+		_manual_aim_hold_t = 0.85
+	elif _manual_aim_hold_t > 0.0:
+		_manual_aim_hold_t = maxf(0.0, _manual_aim_hold_t - delta)
+	else:
+		var osc_spd := 1.55 if _fever_timer > 0.0 else AIM_OSC_SPEED
+		_aim_x += _aim_dir * osc_spd * delta
+		if _aim_x >= AIM_MAX_X:
+			_aim_x = AIM_MAX_X
+			_aim_dir = -1.0
+		elif _aim_x <= AIM_MIN_X:
+			_aim_x = AIM_MIN_X
+			_aim_dir = 1.0
+	if _drop_nozzle != null:
+		_drop_nozzle.position.x = _aim_x
+	if _drop_guide_dot != null:
+		_drop_guide_dot.position.x = _aim_x
+		var sweet_spot := z < -0.70
+		if _drop_guide_mat != null:
+			_drop_guide_mat.albedo_color = Color("#fef08a") if sweet_spot else Color("#f59e0b")
+			_drop_guide_mat.emission = Color("#fde047") if sweet_spot else Color("#b45309")
+			_drop_guide_mat.emission_energy_multiplier = 2.4 if sweet_spot else 0.9
+
 	# Check scored coins falling through the wide open visible front drop chasm (lip at Z = +0.62)
 	for i in range(_coins.size() - 1, -1, -1):
 		var rb: RigidBody3D = _coins[i]
@@ -390,14 +506,9 @@ func _physics_process(delta: float) -> void:
 			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.18, 0.80), Color("#ffd859"))
 			AudioManager.play_sfx("coin_clink", randf_range(1.12, 1.28))
 			EventBus.pusher_coin_scored.emit(reward)
-			# Recycle coin back onto upper moving pusher if count is low
-			if _coins.size() <= 14:
-				rb.position = Vector3(randf_range(-0.72, 0.72), 0.60, -0.46)
-				rb.linear_velocity = Vector3.ZERO
-			else:
-				unregister_body(rb)
-				rb.queue_free()
-				_coins.remove_at(i)
+			unregister_body(rb)
+			rb.queue_free()
+			_coins.remove_at(i)
 
 	# Check scored elemental orbs falling through the open drop chasm
 	for i in range(_orbs.size() - 1, -1, -1):
