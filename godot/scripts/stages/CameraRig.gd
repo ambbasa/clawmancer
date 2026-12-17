@@ -34,8 +34,8 @@ const STAGE_ORBIT := {
 const PRESETS := {
 	"CLAW": {"pos": Vector3(-1.95, 1.15, 0.26), "look": Vector3(-1.95, 0.62, -3.55)},
 	"CLAW_SIDE": {"pos": Vector3(1.55, 1.18, -3.55), "look": Vector3(-1.95, 0.65, -3.55)},
-	"PUSHER": {"pos": Vector3(0.58, 1.32, 1.35), "look": Vector3(3.55, 0.14, 1.35)},
-	"PUSHER_SIDE": {"pos": Vector3(0.85, 2.15, 4.75), "look": Vector3(3.55, 0.25, 1.35)},
+	"PUSHER": {"pos": Vector3(0.42, 1.56, 1.35), "look": Vector3(3.55, 0.34, 1.35)},
+	"PUSHER_SIDE": {"pos": Vector3(0.75, 2.25, 4.75), "look": Vector3(3.55, 0.35, 1.35)},
 	"PREP": {"pos": Vector3(-5.65, 4.20, 6.40), "look": Vector3(-1.50, -0.15, 2.05)},
 	"PREP_SIDE": {"pos": Vector3(-1.50, 4.45, 7.45), "look": Vector3(-1.50, -0.15, 2.05)},
 	"BATTLE": {"pos": Vector3(-5.50, 3.85, 6.30), "look": Vector3(-1.35, -0.10, 2.05)},

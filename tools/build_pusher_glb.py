@@ -43,8 +43,9 @@ def cyl_at(cx: float, cy: float, cz: float, r: float, h: float, axis: str = "y",
     m = trimesh.creation.cylinder(radius=r, height=h, sections=sections)
     if axis == "x":
         m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2.0, [0, 1, 0]))
-    elif axis == "z":
+    elif axis == "y":
         m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2.0, [1, 0, 0]))
+    # trimesh.creation.cylinder is natively aligned along Z, so axis == "z" needs no rotation
     m.apply_translation([cx, cy, cz])
     return m
 
@@ -147,10 +148,29 @@ def make_sobel_normal(img: Image.Image, strength: float = 2.2, max_w: int = 512)
     return Image.fromarray(np.clip(rgb * 255.0, 0, 255).astype(np.uint8), mode="RGB")
 
 
-def pbr_tex_mat(name: str, img: Image.Image, metallic: float, roughness: float, emissive=None, normal_img=None):
+def make_luminous_brass_tex(img: Image.Image) -> Image.Image:
+    arr = np.asarray(img.convert("RGB"), dtype=np.float32)
+    arr[:, :, 0] = np.clip(arr[:, :, 0] * 1.18 + 20.0, 0, 255)
+    arr[:, :, 1] = np.clip(arr[:, :, 1] * 1.14 + 14.0, 0, 255)
+    arr[:, :, 2] = np.clip(arr[:, :, 2] * 0.98 + 4.0, 0, 255)
+    return Image.fromarray(arr.astype(np.uint8), mode="RGB")
+
+
+def make_gold_emissive_mask(img: Image.Image) -> Image.Image:
+    arr = np.asarray(img.convert("RGB"), dtype=np.float32)
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+    gold_score = np.clip((r - b * 0.72) / 135.0, 0.0, 1.0) * np.clip((g - 65.0) / 145.0, 0.0, 1.0)
+    mask = gold_score[:, :, None]
+    em = np.clip(arr * mask, 0, 255).astype(np.uint8)
+    return Image.fromarray(em, mode="RGB")
+
+
+def pbr_tex_mat(name: str, img: Image.Image, metallic: float, roughness: float, emissive=None, normal_img=None, emissive_img=None):
     kw = dict(name=name, baseColorTexture=img, metallicFactor=metallic, roughnessFactor=roughness)
     if emissive is not None:
         kw["emissiveFactor"] = emissive
+    if emissive_img is not None:
+        kw["emissiveTexture"] = emissive_img
     if normal_img is not None:
         kw["normalTexture"] = normal_img
     return trimesh.visual.material.PBRMaterial(**kw)
@@ -358,10 +378,10 @@ def build_pusher():
     crimson.append(box_at(0.0, 2.73, 0.09, 1.36, 0.14, 2.54))
 
     # 2. SOLID UNDER-DECK BASE & DARK DROP-PIT BACKING + RECESSED COLLECT BASIN
-    # Solid under-deck enclosure supporting the fixed lower deck (Z in [-0.68, +0.94])
-    crimson.append(box_at(0.0, -0.36, 0.13, 2.24, 0.68, 1.62))
-    # Dark interior backing face right under the front deck lip (Z = +0.95)
-    dark_interior.append(box_at(0.0, -0.36, 0.95, 2.16, 0.68, 0.04))
+    # Solid under-deck enclosure supporting the extended lower deck (Z in [-0.68, +1.16])
+    crimson.append(box_at(0.0, -0.36, 0.24, 2.24, 0.68, 1.84))
+    # Dark interior backing face right under the front deck lip (Z = +1.17)
+    dark_interior.append(box_at(0.0, -0.36, 1.17, 2.16, 0.68, 0.04))
     # Deep recessed COLLECT coin basin cavity centered on lower front
     dark_interior.append(box_at(0.0, -1.48, 1.39, 0.96, 0.62, 0.12))
 
@@ -384,17 +404,30 @@ def build_pusher():
     for sx in (-1.34, 1.34):
         for sz in (-1.22, 1.40):
             brass.append(box_at(sx, 0.12, sz, 0.08, 4.64, 0.08))
-    # Fixed lower playfield front brass lip bar at Z = +0.98 (overhanging the wide open drop pit!)
-    brass.append(box_at(0.0, -0.04, 0.98, 2.20, 0.08, 0.05))
-    # Inner backwall bottom brass trim bar right above the 80mm pusher slot (Y = +0.255, Z = -0.66)
+    # Extended lower playfield front brass lip bar at Z = +1.20 (sleek 0.20m front drop slot!)
+    brass.append(box_at(0.0, -0.04, 1.20, 2.20, 0.08, 0.05))
+    # Inner backwall bottom brass trim bar right above the pusher slot (Y = +0.255, Z = -0.66)
     brass.append(box_at(0.0, 0.255, -0.66, 2.20, 0.035, 0.04))
 
-    # VISIBLE ANGLED BRUSHED-BRASS WIN-FUNNEL INSIDE THE OPEN FRONT DROP PIT!
-    # Slopes DOWNWARD & FORWARD from under the front deck lip (Y=-0.26, Z=+0.60) to bottom front (Y=-0.64, Z=+1.02)
-    brass.append(tilted_plate(0.0, -0.46, 1.17, 2.12, 0.035, 0.58, rx_deg=-42.0))
-    # Low side funnel guide rails inside drop chasm (keeps drop pit wide open visually!)
+    # 17 STAGGERED ANTIQUE-BRASS PACHINKO BOUNCE PEGS ON BACKWALL + TOP DISPENSER RAIL (0 extra draws!)
+    brass.append(box_at(0.0, 1.46, -0.56, 2.18, 0.048, 0.054))
+    for sx in (-1.06, 1.06):
+        brass.append(box_at(sx, 1.46, -0.62, 0.055, 0.075, 0.14))
+    peg_rows = [
+        (1.14, [-0.825, -0.495, -0.165, 0.165, 0.495, 0.825]),
+        (0.86, [-0.660, -0.330,  0.000, 0.330, 0.660]),
+        (0.58, [-0.825, -0.495, -0.165, 0.165, 0.495, 0.825]),
+    ]
+    for py, pxs in peg_rows:
+        for px in pxs:
+            brass.append(cyl_at(px, py, -0.663, 0.038, 0.018, axis="z", sections=8))
+            brass.append(cyl_at(px, py, -0.562, 0.022, 0.22, axis="z", sections=8))
+            brass.append(cyl_at(px, py, -0.450, 0.034, 0.024, axis="z", sections=8))
+
+    # COMPACT ANGLED BRUSHED-BRASS WIN-FUNNEL INSIDE THE SLEEK 0.20m FRONT DROP SLOT!
+    brass.append(tilted_plate(0.0, -0.46, 1.29, 2.12, 0.035, 0.34, rx_deg=-52.0))
     for sx in (-1.05, 1.05):
-        brass.append(box_at(sx, -0.52, 1.18, 0.05, 0.30, 0.42))
+        brass.append(box_at(sx, -0.52, 1.29, 0.05, 0.30, 0.22))
 
     # Centered recessed COLLECT brass frame & slanted scoop on royal-blue front panel
     brass.append(box_at(0.0, -1.14, 1.44, 1.08, 0.06, 0.07))
@@ -420,6 +453,9 @@ def build_pusher():
     for by in (2.04, 2.18, 2.32):
         amber_led.append(cyl_at(-1.21, by, 1.425, 0.028, 0.032, axis="z", sections=6))
         amber_led.append(cyl_at(1.21, by, 1.425, 0.028, 0.032, axis="z", sections=6))
+    # Interior warm-amber showcase strip bars flanking the guild crest & pegboard
+    for sx in (-1.12, 1.12):
+        amber_led.append(box_at(sx, 0.96, -0.635, 0.028, 1.38, 0.028))
 
     # 5. HAND-PAINTED 2D UV TEXTURED HERO SURFACES + SOBEL NORMAL MAPS
     def load_or_fallback(filename: str, fallback_fn):
@@ -433,25 +469,27 @@ def build_pusher():
     backwall_img = load_or_fallback("d1_pusher_backwall.png", make_guild_backwall_tex)
     blue_tex = load_or_fallback("d1_pusher_royal_blue.png", make_royal_blue_scroll_tex)
 
-    # Fixed lower playfield deck (Y = 0.002, Z in [-0.68, +0.98] -> 2.20 x 1.66m)
-    q_bed = uv_quad((0.0, 0.002, 0.15), (2.20, 1.66), "+y")
+    # Extended lower playfield deck (Y = 0.002, Z in [-0.68, +1.20] -> 2.20 x 1.88m)
+    playfield_lum = make_luminous_brass_tex(playfield_img)
+    q_bed = uv_quad((0.0, 0.002, 0.26), (2.20, 1.88), "+y")
     q_bed.visual = trimesh.visual.TextureVisuals(
         uv=q_bed.visual.uv,
-        material=pbr_tex_mat("PusherPlayfieldMat", playfield_img, 0.24, 0.34, normal_img=make_sobel_normal(playfield_img, 1.8)),
+        material=pbr_tex_mat("PusherPlayfieldMat", playfield_lum, 0.38, 0.28, emissive=[0.045, 0.032, 0.010], emissive_img=playfield_lum, normal_img=make_sobel_normal(playfield_img, 1.8)),
     )
 
-    # Backlit arched COIN PUSHER marquee face (2.12 x 0.48m -> matches 4:1 marquee artwork!)
+    # Backlit arched COIN PUSHER marquee face
     q_marquee = uv_quad((0.0, 2.18, 1.415), (2.26, 0.54), "+z")
     q_marquee.visual = trimesh.visual.TextureVisuals(
         uv=q_marquee.visual.uv,
-        material=pbr_tex_mat("PusherMarqueeMat", marquee_img, 0.06, 0.24, emissive=[0.24, 0.08, 0.03]),
+        material=pbr_tex_mat("PusherMarqueeMat", marquee_img, 0.06, 0.22, emissive=[0.34, 0.14, 0.05], emissive_img=marquee_img),
     )
 
-    # D1 Guild Crest Backwall (above the 80mm pusher slot: Y in [0.26, 1.24], 2.20 x 0.98m)
+    # D1 Guild Crest Backwall with warm glowing gold sword-and-wings relief behind brass pegboard
+    backwall_em = make_gold_emissive_mask(backwall_img)
     q_backwall = uv_quad((0.0, 1.03, -0.672), (2.36, 1.54), "+z")
     q_backwall.visual = trimesh.visual.TextureVisuals(
         uv=q_backwall.visual.uv,
-        material=pbr_tex_mat("PusherGuildCrestMat", backwall_img, 0.28, 0.34, normal_img=make_sobel_normal(backwall_img, 2.4)),
+        material=pbr_tex_mat("PusherGuildCrestMat", backwall_img, 0.28, 0.30, emissive=[0.20, 0.14, 0.05], emissive_img=backwall_em, normal_img=make_sobel_normal(backwall_img, 2.4)),
     )
 
     # D1 Royal-Blue & Antique-Gold Scrollwork Lower Panels (front + both sides)
@@ -481,9 +519,9 @@ def build_pusher():
         crimson_mat = pbr_color_mat("PusherCrimson", lin(0.74, 0.14, 0.11), 0.14, 0.28)
         crimson_mesh = concat_with_mat(crimson, crimson_mat)
 
-    p_brass_img = Image.open(os.path.join(TEX_DIR, "d1_brushed_brass_tile.png")).convert("RGB")
+    p_brass_img = make_luminous_brass_tex(Image.open(os.path.join(TEX_DIR, "d1_brushed_brass_tile.png")).convert("RGB"))
     p_dark_img = Image.open(os.path.join(TEX_DIR, "d1_dark_forged_metal_tile.png")).convert("RGB")
-    p_brass_mat = pbr_tex_mat("PusherBrass", p_brass_img, 0.86, 0.26, normal_img=make_sobel_normal(p_brass_img, 1.8, max_w=256))
+    p_brass_mat = pbr_tex_mat("PusherBrass", p_brass_img, 0.64, 0.24, emissive=[0.075, 0.052, 0.015], emissive_img=p_brass_img, normal_img=make_sobel_normal(p_brass_img, 1.8, max_w=256))
     p_dark_mat = pbr_tex_mat("PusherDarkInterior", p_dark_img, 0.32, 0.62, normal_img=make_sobel_normal(p_dark_img, 1.8, max_w=256))
 
     scene = trimesh.Scene()

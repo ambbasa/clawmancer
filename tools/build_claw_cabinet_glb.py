@@ -290,7 +290,7 @@ def cyl_at(cx: float, cy: float, cz: float, r: float, h: float, axis: str = "y",
 
 def ring_at(cx: float, cy: float, cz: float, r_major: float, r_minor: float, axis: str = "z", sections: int = 24) -> trimesh.Trimesh:
     """3D torus bezel ring (used for speaker bezels, joystick collar, DROP button ring)."""
-    m = trimesh.creation.torus(major_radius=r_major, minor_radius=r_minor, major_sections=sections, minor_sections=10)
+    m = trimesh.creation.torus(major_radius=r_major, minor_radius=r_minor, major_sections=sections, minor_sections=6)
     if axis == "y":
         m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2.0, [1, 0, 0]))
     elif axis == "x":
@@ -349,6 +349,25 @@ def make_sobel_normal(img: Image.Image, strength: float = 2.2, max_w: int = 512)
     return Image.fromarray(np.clip(rgb * 255.0, 0, 255).astype(np.uint8), mode="RGB")
 
 
+def make_luminous_brass_tex(img: Image.Image) -> Image.Image:
+    arr = np.asarray(img.convert("RGB"), dtype=np.float32)
+    arr[:, :, 0] = np.clip(arr[:, :, 0] * 1.18 + 20.0, 0, 255)
+    arr[:, :, 1] = np.clip(arr[:, :, 1] * 1.14 + 14.0, 0, 255)
+    arr[:, :, 2] = np.clip(arr[:, :, 2] * 0.98 + 4.0, 0, 255)
+    return Image.fromarray(arr.astype(np.uint8), mode="RGB")
+
+
+def make_gold_emissive_mask(img: Image.Image) -> Image.Image:
+    arr = np.asarray(img.convert("RGB"), dtype=np.float32)
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+    # Highlight warm gold filigree, astrolabe rings & bright stars
+    gold_score = np.clip((r - b * 0.72) / 140.0, 0.0, 1.0) * np.clip((g - 60.0) / 150.0, 0.0, 1.0)
+    star_score = np.clip((np.minimum(r, g) - 185.0) / 70.0, 0.0, 1.0)
+    mask = np.clip(np.maximum(gold_score, star_score), 0.0, 1.0)[:, :, None]
+    em = np.clip(arr * mask, 0, 255).astype(np.uint8)
+    return Image.fromarray(em, mode="RGB")
+
+
 def pbr_tex_mat(name: str, img: Image.Image, metallic: float, roughness: float, emissive_img=None, emissive_factor=None, normal_img=None):
     mat = trimesh.visual.material.PBRMaterial(
         name=name, baseColorTexture=img, metallicFactor=metallic, roughnessFactor=roughness
@@ -395,11 +414,17 @@ def build_cabinet():
     pillar_cy = (Y_GLASS_TOP + Y_SILL_BOT) * 0.5
     px = OUT_W * 0.5 - PILLAR_W * 0.5
     pz = OUT_D * 0.5 - PILLAR_D * 0.5
-    # Rear-only corner pillars (sz = -1.0) so front & front-corners are seamless panoramic glass (통유리)!
+    # Rear corner pillars + ultra-slim gilded antique-brass front showcase corner frames (matches D1 concept art!)
     for sx in (-1.0, 1.0):
-        for sz in (-1.0,):
-            crimson_parts.append(chamfer_pillar(sx * px, pillar_cy, sz * pz, PILLAR_W, pillar_h, PILLAR_D, bevel=0.022))
-            brass_parts.append(chamfer_pillar(sx * (OUT_W * 0.5 + 0.008), pillar_cy, sz * (OUT_D * 0.5 + 0.008), 0.038, pillar_h, 0.038, bevel=0.008))
+        crimson_parts.append(chamfer_pillar(sx * px, pillar_cy, -pz, PILLAR_W, pillar_h, PILLAR_D, bevel=0.022))
+        brass_parts.append(chamfer_pillar(sx * (OUT_W * 0.5 + 0.008), pillar_cy, -(OUT_D * 0.5 + 0.008), 0.038, pillar_h, 0.038, bevel=0.008))
+        # Ultra-slim front corner gilded glass frame edge (0.042m wide — frames panoramic glass without blocking view)
+        fx_edge = sx * (OUT_W * 0.5 - 0.012)
+        fz_edge = OUT_D * 0.5 - 0.012
+        brass_parts.append(box_at(fx_edge, pillar_cy, fz_edge, 0.042, pillar_h, 0.042))
+        # Small sculpted corner bracket accents at top & bottom of front showcase glass
+        brass_parts.append(box_at(sx * (OUT_W * 0.5 - 0.08), Y_GLASS_TOP - 0.04, fz_edge + 0.006, 0.14, 0.045, 0.048))
+        brass_parts.append(box_at(sx * (OUT_W * 0.5 - 0.08), Y_BED + 0.025, fz_edge + 0.006, 0.14, 0.045, 0.048))
 
     # 2. UPPER MARQUEE CROWN (Y = 3.35 .. 4.03)
     marq_h = Y_MARQUEE_TOP - Y_GLASS_TOP
@@ -416,10 +441,10 @@ def build_cabinet():
             brass_parts.append(box_at(sx * (OUT_W * 0.5 + 0.025), Y_CROWN_TOP - 0.07, sz * (OUT_D * 0.5 + 0.025), 0.145, 0.16, 0.145))
             brass_parts.append(box_at(sx * (OUT_W * 0.5 + 0.025), Y_GLASS_TOP + 0.02, sz * (OUT_D * 0.5 + 0.025), 0.145, 0.13, 0.145))
     for rx in np.linspace(-1.22, 1.22, 7):
-        brass_parts.append(sphere_at(rx, Y_CROWN_TOP - 0.065, OUT_D * 0.5 + 0.036, 0.018, subs=1))
-        brass_parts.append(sphere_at(rx, Y_GLASS_TOP + 0.01, OUT_D * 0.5 + 0.032, 0.016, subs=1))
-        brass_parts.append(sphere_at(rx, Y_SILL_BOT + 0.055, OUT_D * 0.5 + 0.032, 0.016, subs=1))
-        brass_parts.append(sphere_at(rx, (Y_BASE_BOT + Y_TRIM_BOT) * 0.5, OUT_D * 0.5 + 0.034, 0.018, subs=1))
+        brass_parts.append(cyl_at(rx, Y_CROWN_TOP - 0.065, OUT_D * 0.5 + 0.036, 0.020, 0.018, axis="z", sections=6))
+        brass_parts.append(cyl_at(rx, Y_GLASS_TOP + 0.01, OUT_D * 0.5 + 0.032, 0.018, 0.016, axis="z", sections=6))
+        brass_parts.append(cyl_at(rx, Y_SILL_BOT + 0.055, OUT_D * 0.5 + 0.032, 0.018, 0.016, axis="z", sections=6))
+        brass_parts.append(cyl_at(rx, (Y_BASE_BOT + Y_TRIM_BOT) * 0.5, OUT_D * 0.5 + 0.034, 0.020, 0.018, axis="z", sections=6))
 
     # 3. SHOWCASE LOWER BRASS SILL & PEDESTAL BODY (Y = -2.02 .. 0.00)
     sill_h = Y_BED - Y_SILL_BOT
@@ -470,7 +495,7 @@ def build_cabinet():
     # Dual 3D raised brass speaker bezels (torus rings) + dark backing discs
     spk_y = -1.03
     for spk_x in (0.24, 0.92):
-        brass_parts.append(ring_at(spk_x, spk_y, OUT_D * 0.5 + 0.018, 0.145, 0.022, axis="z", sections=24))
+        brass_parts.append(ring_at(spk_x, spk_y, OUT_D * 0.5 + 0.018, 0.145, 0.022, axis="z", sections=16))
         dark_steel_parts.append(cyl_at(spk_x, spk_y, OUT_D * 0.5 + 0.008, 0.142, 0.016, axis="z", sections=20))
 
     # 3D protruding brushed-chrome COIN ACCEPTOR housing + brass collar + crimson 25c reject button
@@ -596,13 +621,14 @@ def build_cabinet():
     q_marq = uv_quad((0.0, marq_cy, OUT_D * 0.5 + 0.008), (OUT_W - 0.12, marq_h - 0.06), "+z")
     q_marq.visual = trimesh.visual.TextureVisuals(
         uv=q_marq.visual.uv,
-        material=pbr_tex_mat("MarqueeFrontMat", marq_img, 0.06, 0.24, emissive_img=marq_img, emissive_factor=[0.28, 0.20, 0.12]),
+        material=pbr_tex_mat("MarqueeFrontMat", marq_img, 0.06, 0.22, emissive_img=marq_img, emissive_factor=[0.36, 0.25, 0.14]),
     )
 
+    back_em = make_gold_emissive_mask(back_img)
     q_back = uv_quad((0.0, Y_GLASS_TOP * 0.5, -IN_D * 0.5 + 0.012), (IN_W + 0.04, Y_GLASS_TOP - 0.04), "+z")
     q_back.visual = trimesh.visual.TextureVisuals(
         uv=q_back.visual.uv,
-        material=pbr_tex_mat("BackwallMat", back_img, 0.14, 0.42, normal_img=make_sobel_normal(back_img, 2.2)),
+        material=pbr_tex_mat("BackwallMat", back_img, 0.16, 0.36, emissive_img=back_em, emissive_factor=[0.26, 0.20, 0.09], normal_img=make_sobel_normal(back_img, 2.2)),
     )
 
     # Recessed embossed PUSH flap seated 0.06m INSIDE the 3D brass frame!
@@ -655,7 +681,8 @@ def build_cabinet():
     _dark_tex = Image.open(os.path.join(_tex_dir, "d1_dark_forged_metal_tile.png")).convert("RGB")
 
     
-    m_brass = concat_with_mat(brass_parts, pbr_tex_mat("BrushedBrass", _brass_tex, 0.84, 0.28, normal_img=make_sobel_normal(_brass_tex, 1.8, max_w=256)), tile_m=0.8)
+    _brass_lum = make_luminous_brass_tex(_brass_tex)
+    m_brass = concat_with_mat(brass_parts, pbr_tex_mat("BrushedBrass", _brass_lum, 0.64, 0.24, emissive_img=_brass_lum, emissive_factor=[0.075, 0.052, 0.015], normal_img=make_sobel_normal(_brass_tex, 1.8, max_w=256)), tile_m=0.8)
     m_chrome = concat_with_mat(chrome_parts, pbr_tex_mat("BrushedChrome", _chrome_tex, 0.88, 0.22, normal_img=make_sobel_normal(_chrome_tex, 1.5, max_w=256)), tile_m=0.6)
     m_steel = concat_with_mat(dark_steel_parts, pbr_tex_mat("DarkSteel", _dark_tex, 0.68, 0.40, normal_img=make_sobel_normal(_dark_tex, 2.0, max_w=256)), tile_m=0.8)
     m_rubber = concat_with_mat(rubber_parts, pbr_tex_mat("CasterRubber", _dark_tex, 0.04, 0.85, normal_img=make_sobel_normal(_dark_tex, 1.6, max_w=256)), tile_m=0.4)

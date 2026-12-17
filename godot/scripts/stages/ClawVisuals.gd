@@ -38,18 +38,16 @@ func _init(stage: StageBase) -> void:
 
 
 func build_cabinet() -> void:
-	var floor_mat := _make_mat(Color("#dfd1b6"), 0.46, 0.04)
-	var cream_alb: Texture2D = load("res://assets/textures/d1_cream_enamel_tile.jpg")
+	var floor_mat := _make_mat(Color("#f2e6cf"), 0.30, 0.10)
+	floor_mat.albedo_texture = _build_inlaid_marble_floor_tex()
+	floor_mat.uv1_triplanar = true
+	floor_mat.uv1_world_triplanar = true
+	floor_mat.uv1_scale = Vector3(1.18, 1.18, 1.18)
 	var cream_nrm: Texture2D = load("res://assets/textures/d1_cream_enamel_tile_normal.jpg")
-	if cream_alb != null:
-		floor_mat.albedo_texture = cream_alb
-		floor_mat.uv1_triplanar = true
-		floor_mat.uv1_world_triplanar = true
-		floor_mat.uv1_scale = Vector3(1.85, 1.85, 1.85)
 	if cream_nrm != null:
 		floor_mat.normal_enabled = true
 		floor_mat.normal_texture = cream_nrm
-		floor_mat.normal_scale = 1.15
+		floor_mat.normal_scale = 0.85
 	var chute_mat := _make_mat(Color("#1a1412"), 0.78, 0.0)
 
 	_mount_stage_glb("res://assets/stage_modular/claw_cabinet_blueprint.glb", Vector3.ZERO, Vector3.ONE)
@@ -100,8 +98,9 @@ func build_cabinet() -> void:
 	_stage.add_child(acrylic_body)
 
 	var acrylic_mat := StandardMaterial3D.new()
-	acrylic_mat.albedo_color = Color(0.96, 0.88, 0.72, 0.28)
-	acrylic_mat.roughness = 0.08
+	acrylic_mat.albedo_color = Color(0.96, 0.93, 0.86, 0.18)
+	acrylic_mat.roughness = 0.05
+	acrylic_mat.metallic = 0.08
 	acrylic_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	# Slim vertical acrylic panels + invisible 45-deg top knife-edge bevels (0 extra draw calls; prevents rim perching)
 	_add_static_box(acrylic_body, Vector3(-0.44, 0.34, 0.72), Vector3(0.022, 0.48, 0.76), acrylic_mat)
@@ -133,13 +132,18 @@ func build_cabinet() -> void:
 	flap_mi.rotation_degrees = Vector3(-62.0, 0.0, 0.0)
 	flap_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_stage.add_child(flap_mi)
-	var lip_brass := _make_mat(Color("#d4a44a"), 0.28, 0.78)
+	var lip_brass := _make_mat(Color("#f0c562"), 0.22, 0.74)
+	lip_brass.emission_enabled = true
+	lip_brass.emission = Color("#6e4c14")
+	lip_brass.emission_energy_multiplier = 0.14
 	_add_visual_box(_stage, Vector3(0.39, 0.125, 1.09), Vector3(1.68, 0.025, 0.032), lip_brass)
 
-	_chute_led_mat = _make_emissive_mat(Color("#ff4d4d"), Color("#ff3b3b"), 1.55)
+	_chute_led_mat = _make_emissive_mat(Color("#e8b648"), Color("#d4961a"), 0.72)
+	_chute_led_mat.metallic = 0.55
+	_chute_led_mat.roughness = 0.24
 	_add_batched_boxes(_stage, "ChuteLEDBars", [
-		[Vector3(-0.44, 0.63, 0.72), Vector3(0.055, 0.032, 0.78)],
-		[Vector3(-0.84, 0.63, 0.34), Vector3(0.82, 0.032, 0.055)],
+		[Vector3(-0.44, 0.60, 0.72), Vector3(0.024, 0.022, 0.78)],
+		[Vector3(-0.84, 0.60, 0.34), Vector3(0.82, 0.022, 0.024)],
 	], _chute_led_mat)
 
 	_ir_beam_mat = _make_emissive_mat(Color(1.0, 0.25, 0.25, 0.65), Color("#ff3b3b"), 2.0)
@@ -159,7 +163,10 @@ func build_cabinet() -> void:
 func build_gantry_and_console() -> void:
 	var rail_mat := _make_mat(Color("#dce4f0"), 0.22, 0.85)
 	var gold_mat := _make_mat(Color("#f5b82e"), 0.22, 0.70)
-	var red_mat := _make_mat(Color("#e63946"), 0.20, 0.08)
+	var red_mat := _make_mat(Color("#d92638"), 0.08, 0.06)
+	red_mat.clearcoat_enabled = true
+	red_mat.clearcoat = 0.92
+	red_mat.clearcoat_roughness = 0.06
 
 	_add_batched_boxes(_stage, "GantrySideRails", [
 		[Vector3(-(2.45 * 0.5 - 0.10), 2.68 + 0.12, 0.0), Vector3(0.055, 0.055, 2.20 - 0.14)],
@@ -222,8 +229,8 @@ func build_gantry_and_console() -> void:
 
 	_interior_light = OmniLight3D.new()
 	_interior_light.position = Vector3(0.0, 2.82 - 0.35, 0.15)
-	_interior_light.light_color = Color("#ffe7ba")
-	_interior_light.light_energy = 1.55
+	_interior_light.light_color = Color("#ffebca")
+	_interior_light.light_energy = 1.82
 	_interior_light.omni_range = 5.2
 	_interior_light.shadow_enabled = false
 	_stage.add_child(_interior_light)
@@ -308,9 +315,14 @@ func build_gantry_and_console() -> void:
 
 	_console_btn = MeshInstance3D.new()
 	var bcm := CylinderMesh.new()
-	bcm.top_radius = 0.095; bcm.bottom_radius = 0.105; bcm.height = 0.065; bcm.radial_segments = 16
+	bcm.top_radius = 0.086; bcm.bottom_radius = 0.106; bcm.height = 0.062; bcm.radial_segments = 16
 	_console_btn.mesh = bcm
-	_console_btn_mat = _make_emissive_mat(Color("#f4b63e"), Color("#d97706"), 0.58)
+	_console_btn_mat = _make_emissive_mat(Color("#d48212"), Color("#b45309"), 0.18)
+	_console_btn_mat.roughness = 0.14
+	_console_btn_mat.metallic = 0.14
+	_console_btn_mat.clearcoat_enabled = true
+	_console_btn_mat.clearcoat = 0.85
+	_console_btn_mat.clearcoat_roughness = 0.08
 	_console_btn.material_override = _console_btn_mat
 	_console_btn.position = Vector3(0.425, -0.142, 1.582)
 	_console_btn.rotation.x = deg_to_rad(28.0)
@@ -444,7 +456,7 @@ func update_console_controls(delta: float, move: Vector2, state: int) -> void:
 	if _console_btn != null:
 		var pressed := (state == 1 or state == 2)
 		_console_btn.position.y = lerpf(_console_btn.position.y, -0.168 if pressed else -0.142, clampf(16.0 * delta, 0.0, 1.0))
-		_console_btn_mat.emission_energy_multiplier = 2.2 if state == 1 else (1.3 if state == 0 else 0.4)
+		_console_btn_mat.emission_energy_multiplier = 0.85 if state == 1 else (0.18 if state == 0 else 0.10)
 
 
 func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hub: RigidBody3D, carrying_prize: bool, turn_time_left: float, turn_timer_active: bool) -> void:
@@ -551,6 +563,7 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 		var strobe := Color("#fde047") if int(_chute_flash_t * 14.0) % 2 == 0 else Color("#f5c249")
 		_chute_led_mat.albedo_color = strobe
 		_chute_led_mat.emission = strobe
+		_chute_led_mat.emission_energy_multiplier = 1.95
 		_corner_led_mat.albedo_color = strobe
 		_corner_led_mat.emission = strobe
 		_ir_beam_mat.emission = Color("#fde047")
@@ -559,8 +572,9 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 		_corner_led_mat.albedo_color = pulse
 		_corner_led_mat.emission = pulse
 	else:
-		_chute_led_mat.albedo_color = Color("#f5c249")
-		_chute_led_mat.emission = Color("#f5c249")
+		_chute_led_mat.albedo_color = Color("#e8b648")
+		_chute_led_mat.emission = Color("#d4961a")
+		_chute_led_mat.emission_energy_multiplier = 0.72
 		_corner_led_mat.albedo_color = Color("#ffe9b0")
 		_corner_led_mat.emission = Color("#ffbe55")
 		_ir_beam_mat.emission = Color("#ff3b3b")
@@ -667,3 +681,31 @@ func apply_guild_skin_tint() -> void:
 		else:
 			for sub in child.find_children("*", "MeshInstance3D", true, false):
 				(sub as MeshInstance3D).material_override = gold_mat
+
+func _build_inlaid_marble_floor_tex() -> ImageTexture:
+	var s := 128
+	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	var base := Color("#e9dcc2")
+	var vein := Color("#d3bfa0")
+	var gold := Color("#d7a645")
+	var gold_hi := Color("#f2d07a")
+	for y in range(s):
+		for x in range(s):
+			var u := float(x) / float(s)
+			var v := float(y) / float(s)
+			var wave := sin((u * 2.0 + v * 1.4) * TAU) * 0.5 + sin((u * 5.0 - v * 3.0) * TAU) * 0.25
+			var t := clampf(absf(wave) * 0.22, 0.0, 0.28)
+			var col := base.lerp(vein, t)
+			var d_edge := mini(mini(x, s - 1 - x), mini(y, s - 1 - y))
+			if d_edge <= 1 or d_edge == 6:
+				col = gold
+			elif d_edge == 2 or d_edge == 7:
+				col = gold_hi
+			else:
+				var dx := absf(float(x) - float(s) * 0.5)
+				var dy := absf(float(y) - float(s) * 0.5)
+				var diamond := absf(dx + dy - float(s) * 0.34)
+				if diamond < 1.2:
+					col = gold.lerp(base, 0.35)
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)

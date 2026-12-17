@@ -58,8 +58,8 @@ func build_multimeshes() -> void:
 	bot_mesh.radius = 1.0; bot_mesh.height = 1.0; bot_mesh.is_hemisphere = true
 	bot_mesh.radial_segments = rad_seg; bot_mesh.rings = rings
 	var bot_mat := StandardMaterial3D.new()
-	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.16; bot_mat.metallic = 0.05
-	bot_mat.clearcoat_enabled = true; bot_mat.clearcoat = 0.45; bot_mat.clearcoat_roughness = 0.15
+	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.13; bot_mat.metallic = 0.06
+	bot_mat.clearcoat_enabled = true; bot_mat.clearcoat = 0.68; bot_mat.clearcoat_roughness = 0.09
 	bot_mesh.material = bot_mat
 	_cap_bottom_mm = _make_mm("CapsuleBottomMM", bot_mesh, max_n, true)
 
@@ -67,7 +67,8 @@ func build_multimeshes() -> void:
 	seam_mesh.inner_radius = 0.94; seam_mesh.outer_radius = 1.04
 	seam_mesh.rings = rad_seg; seam_mesh.ring_segments = 6
 	var seam_mat := StandardMaterial3D.new()
-	seam_mat.albedo_color = Color("#fff8ec"); seam_mat.roughness = 0.16
+	seam_mat.albedo_color = Color("#f0c96a"); seam_mat.metallic = 0.68; seam_mat.roughness = 0.20
+	seam_mat.emission_enabled = true; seam_mat.emission = Color("#8f6214"); seam_mat.emission_energy_multiplier = 0.14
 	seam_mesh.material = seam_mat
 	_cap_seam_mm = _make_mm("CapsuleSeamMM", seam_mesh, max_n, false)
 
