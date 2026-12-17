@@ -58,7 +58,8 @@ func build_multimeshes() -> void:
 	bot_mesh.radius = 1.0; bot_mesh.height = 1.0; bot_mesh.is_hemisphere = true
 	bot_mesh.radial_segments = rad_seg; bot_mesh.rings = rings
 	var bot_mat := StandardMaterial3D.new()
-	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.22
+	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.16; bot_mat.metallic = 0.05
+	bot_mat.clearcoat_enabled = true; bot_mat.clearcoat = 0.45; bot_mat.clearcoat_roughness = 0.15
 	bot_mesh.material = bot_mat
 	_cap_bottom_mm = _make_mm("CapsuleBottomMM", bot_mesh, max_n, true)
 
@@ -171,8 +172,8 @@ func prepare_tutorial_grab(pull: int) -> void:
 	_stage.register_body(rb)
 	var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
 	if lod_node != null:
-		lod_node.scale = Vector3.ONE * (cap_r * 1.52)
-		lod_node.position = Vector3(0.0, -cap_r * 0.34, 0.0)
+		lod_node.scale = Vector3.ONE * (cap_r * 1.78)
+		lod_node.position = Vector3(0.0, -cap_r * 0.42, 0.0)
 		rb.add_child(lod_node)
 	_capsules.append({
 		"rb": rb,
@@ -286,8 +287,8 @@ func respawn_bin_capsules() -> void:
 
 		var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
 		if lod_node != null:
-			lod_node.scale = Vector3.ONE * (cap_r * 1.52)
-			lod_node.position = Vector3(0.0, -cap_r * 0.34, 0.0)
+			lod_node.scale = Vector3.ONE * (cap_r * 1.78)
+			lod_node.position = Vector3(0.0, -cap_r * 0.42, 0.0)
 			rb.add_child(lod_node)
 
 		var cup_col: Color = pdef["shell_color"] if pkey != "capsule_standard" else cap_palette[i % cap_palette.size()]

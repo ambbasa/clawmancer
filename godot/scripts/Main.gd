@@ -52,18 +52,18 @@ func _build_viewport_and_world() -> void:
 	vp_view.world = sub_vp
 	world_layer.add_child(vp_view)
 
-	# Warm AgX Environment (explicit ambient color so Web Compatibility never renders black)
+	# Warm D1 Guild AgX Environment (amber workshop warmth vs twilight slate cutaway void)
 	world_env = WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#261912")
+	env.background_color = Color("#080a10")
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#4a3b2e"); sky_mat.sky_horizon_color = Color("#ffdca8")
-	sky_mat.ground_bottom_color = Color("#2e2017"); sky_mat.ground_horizon_color = Color("#b8915e")
+	sky_mat.sky_top_color = Color("#3a3242"); sky_mat.sky_horizon_color = Color("#ffdfb0")
+	sky_mat.ground_bottom_color = Color("#281c14"); sky_mat.ground_horizon_color = Color("#ba905a")
 	env.sky = Sky.new(); env.sky.sky_material = sky_mat
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.44
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.42
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.02; env.adjustment_enabled = true; env.adjustment_brightness = 1.00; env.adjustment_contrast = 1.10; env.adjustment_saturation = 1.08
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.05; env.adjustment_enabled = true; env.adjustment_brightness = 1.00; env.adjustment_contrast = 1.13; env.adjustment_saturation = 1.11
 	world_env.environment = env
 	sub_vp.add_child(world_env)
 
@@ -71,16 +71,16 @@ func _build_viewport_and_world() -> void:
 	key_light = DirectionalLight3D.new()
 	key_light.name = "KeyLight"
 	key_light.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	key_light.light_color = Color("#ffeed4")
-	key_light.light_energy = 1.08
+	key_light.light_color = Color("#ffebc4")
+	key_light.light_energy = 1.16
 	key_light.shadow_bias = 0.04
 	sub_vp.add_child(key_light)
 
 	fill_light = DirectionalLight3D.new()
 	fill_light.name = "FillLight"
 	fill_light.rotation_degrees = Vector3(-28.0, 145.0, 0.0)
-	fill_light.light_color = Color("#9cb6d9")
-	fill_light.light_energy = 0.34
+	fill_light.light_color = Color("#8faed9")
+	fill_light.light_energy = 0.36
 	fill_light.shadow_enabled = false
 	sub_vp.add_child(fill_light)
 

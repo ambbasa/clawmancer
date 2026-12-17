@@ -24,17 +24,30 @@ func _build_workshop() -> void:
 			ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(inst)
 
-	# Lightweight 2-tri left wall backdrop (eliminates black void in 21:9 & 360° while auto-culling from outside)
+	# Seamless 2-tri left wall matching exact D1 cream plaster & slate wainscot texture
+	# (auto backface-culls from isometric front-left outside camera while filling interior views)
 	var left_wall := MeshInstance3D.new()
 	left_wall.name = "LeftWallBackdrop"
 	var qm := QuadMesh.new()
-	qm.size = Vector2(11.0, 5.6)
+	qm.size = Vector2(10.20, 7.80)
 	left_wall.mesh = qm
 	var wm := StandardMaterial3D.new()
-	wm.albedo_color = Color("#4a3525")
-	wm.roughness = 0.88
+	wm.albedo_color = Color("#ffffff")
+	wm.roughness = 0.84
+	wm.metallic = 0.0
+	var wall_alb: Texture2D = load("res://assets/stage_modular/workshop_room_8.jpg")
+	var wall_nrm: Texture2D = load("res://assets/stage_modular/workshop_room_9.jpg")
+	if wall_alb != null:
+		wm.albedo_texture = wall_alb
+		wm.uv1_scale = Vector3(2.0, 1.0, 1.0)
+	else:
+		wm.albedo_color = Color("#d8ccb4")
+	if wall_nrm != null:
+		wm.normal_enabled = true
+		wm.normal_texture = wall_nrm
+		wm.normal_scale = 0.85
 	left_wall.material_override = wm
-	left_wall.position = Vector3(-4.90, 1.85, -0.35)
+	left_wall.position = Vector3(-5.10, 1.62, 0.0)
 	left_wall.rotation.y = PI * 0.5
 	left_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(left_wall)

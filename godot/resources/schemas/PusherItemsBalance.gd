@@ -4,7 +4,7 @@ extends RefCounted
 const ORB_TYPES := {
 	"fire": {
 		"name": "루비 (화염 보석)",
-		"color": Color("#ff5a2a"),
+		"color": Color("#ff3a12"),
 		"desc": "전투 시작 시 적 전체에게 최대 HP 8% 피해 (1개당)",
 		"effect": "enemy_max_hp_damage_pct",
 		"value_per_gem": 0.08,
@@ -12,7 +12,7 @@ const ORB_TYPES := {
 	},
 	"frost": {
 		"name": "사파이어 (빙결 보석)",
-		"color": Color("#38c6ff"),
+		"color": Color("#16b8ff"),
 		"desc": "전투 시작 시 적 이동·공격 속도 -25%, 4초 (1개당 지속 +4초)",
 		"effect": "enemy_slow",
 		"slow_pct": 0.25,
@@ -22,7 +22,7 @@ const ORB_TYPES := {
 	},
 	"volt": {
 		"name": "토파즈 (번개 보석)",
-		"color": Color("#ffe040"),
+		"color": Color("#ffaa00"),
 		"desc": "전투 시작 시 아군 공격 속도 +25% (1개당)",
 		"effect": "ally_aps_pct",
 		"value_per_gem": 0.25,
@@ -30,7 +30,7 @@ const ORB_TYPES := {
 	},
 	"heal": {
 		"name": "에메랄드 (치유 보석)",
-		"color": Color("#46e078"),
+		"color": Color("#22de64"),
 		"desc": "전투 시작 시 아군 최대 HP 12% 보호막 (1개당)",
 		"effect": "ally_shield_max_hp_pct",
 		"value_per_gem": 0.12,

@@ -64,8 +64,8 @@ func build_assembly(prong_count: int) -> void:
 	claw_hub.add_child(hub_col)
 
 	var chrome_mat := _make_mat(Color("#eef4ff"), 0.18, 0.94)
-	_stock_tip_mat = _make_mat(Color("#d8e0ec"), 0.24, 0.80)
-	_rubber_tip_mat = _make_mat(Color("#ff4757"), 0.32, 0.04)
+	_stock_tip_mat = _make_mat(Color("#a82c36"), 0.34, 0.06)
+	_rubber_tip_mat = _make_mat(Color("#ff3548"), 0.22, 0.04)
 	_hook_mat = _make_mat(Color("#f59e0b"), 0.24, 0.88)
 
 	var brass_hub_mat := _make_mat(Color("#c89d4c"), 0.30, 0.84)

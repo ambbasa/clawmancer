@@ -19,9 +19,11 @@ const SWAP_RADIUS := 0.36
 const MIN_UNIT_SPACING := 0.48
 
 var _tiles_mm: MultiMeshInstance3D
+var _shadow_mm: MultiMeshInstance3D
 var _units_root: Node3D
 var _vfx_root: Node3D
 var _model_cache: Dictionary = {}
+var _vinyl_mat_cache: Dictionary = {}
 
 var _actors: Array[Dictionary] = []  # Runtime combat actors
 var _field_drops: Array[Dictionary] = []
@@ -127,7 +129,70 @@ func _build_board() -> void:
 	_tiles_mm.multimesh = mm
 	_tiles_mm.visible = false  # D1 hand-painted 5x4 marble UV board renders directly on battle_board_artisan.glb
 	add_child(_tiles_mm)
+	_build_unit_shadows()
 	_build_prep_zone_guide()
+
+
+func _build_unit_shadows() -> void:
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.92, 0.92)
+	var smat := StandardMaterial3D.new()
+	smat.albedo_texture = _make_contact_shadow_texture()
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	qm.material = smat
+	_shadow_mm = MultiMeshInstance3D.new()
+	_shadow_mm.name = "UnitContactShadowsMM"
+	_shadow_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shadow_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var smm := MultiMesh.new()
+	smm.transform_format = MultiMesh.TRANSFORM_3D
+	smm.mesh = qm
+	smm.instance_count = 24
+	for i in range(24):
+		smm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0)))
+	_shadow_mm.multimesh = smm
+	add_child(_shadow_mm)
+
+
+func _make_contact_shadow_texture() -> ImageTexture:
+	var sz := 64
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half := float(sz - 1) * 0.5
+	for y in range(sz):
+		for x in range(sz):
+			var dx := (float(x) - half) / half
+			var dy := (float(y) - half) / half
+			var r := sqrt(dx * dx + dy * dy)
+			var a := clampf(1.0 - smoothstep(0.18, 0.96, r), 0.0, 1.0)
+			a = pow(a, 1.55) * 0.56
+			img.set_pixel(x, y, Color(0.10, 0.06, 0.04, a))
+	return ImageTexture.create_from_image(img)
+
+
+func _sync_unit_shadows() -> void:
+	if _shadow_mm == null or _shadow_mm.multimesh == null:
+		return
+	var mm := _shadow_mm.multimesh
+	var cap := mm.instance_count
+	var flat_rot := Basis(Vector3.RIGHT, -PI * 0.5)
+	var slot := 0
+	for a in _actors:
+		if slot >= cap:
+			break
+		if not bool(a.get("alive", true)):
+			continue
+		var n: Node3D = a.get("node")
+		if not is_instance_valid(n):
+			continue
+		var sh_s := float(a.get("shadow_scale", 0.78))
+		var b := flat_rot.scaled(Vector3(sh_s, sh_s, sh_s))
+		mm.set_instance_transform(slot, Transform3D(b, Vector3(n.position.x, 0.012, n.position.z)))
+		slot += 1
+	var hidden := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
+	for i in range(slot, cap):
+		mm.set_instance_transform(i, hidden)
 
 
 
@@ -171,6 +236,7 @@ func _clear_actors() -> void:
 		if is_instance_valid(root_node):
 			root_node.queue_free()
 	_actors.clear()
+	_sync_unit_shadows()
 	_clear_field_drops()
 	_clear_transient_vfx()
 
@@ -292,6 +358,7 @@ func _refresh_prep_preview(include_bench: bool = true) -> void:
 		var col := 4 if i % 2 == 0 else 3
 		var row := i % ROWS
 		_spawn_actor(false, eid, 1, grid_to_local(Vector2i(col, row)))
+	_sync_unit_shadows()
 
 
 func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dictionary:
@@ -389,6 +456,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		"is_boss": bool(def.get("is_boss", false)),
 		"phase2_triggered": false,
 		"telegraph_t": 0.0,
+		"shadow_scale": clampf(base_scale * (1.28 if is_boss_unit else 1.08), 0.62, 1.45),
 		"alive": true,
 	}
 	_actors.append(actor)
@@ -416,9 +484,31 @@ func _instantiate_model(path: String) -> Node3D:
 	if ps == null:
 		return null
 	var inst := ps.instantiate() as Node3D
-	if inst != null and ProfileManager.profile != null and not ProfileManager.profile.enable_shadows:
-		_strip_shadows(inst)
+	if inst != null:
+		_apply_vinyl_sheen(inst)
+		if ProfileManager.profile != null and not ProfileManager.profile.enable_shadows:
+			_strip_shadows(inst)
 	return inst
+
+
+func _apply_vinyl_sheen(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			for s in range(mi.mesh.get_surface_count()):
+				var mat := mi.get_active_material(s)
+				if mat is StandardMaterial3D:
+					var key := mat.get_instance_id()
+					if not _vinyl_mat_cache.has(key):
+						var dup := mat.duplicate() as StandardMaterial3D
+						dup.roughness = clampf(dup.roughness, 0.28, 0.44)
+						dup.clearcoat_enabled = true
+						dup.clearcoat = 0.32
+						dup.clearcoat_roughness = 0.22
+						_vinyl_mat_cache[key] = dup
+					mi.set_surface_override_material(s, _vinyl_mat_cache[key])
+	for c in node.get_children():
+		_apply_vinyl_sheen(c)
 
 
 func _strip_shadows(node: Node) -> void:
@@ -849,6 +939,7 @@ func _process(delta: float) -> void:
 					EventBus.camera_shake_requested.emit(0.04)
 
 	_try_auto_pickup_field_drops()
+	_sync_unit_shadows()
 
 	var timed_out := _battle_timer >= 32.0 and not TutorialManager.tutorial_wave_rules()
 	if enemies_alive == 0 or allies_alive == 0 or timed_out:
@@ -1541,6 +1632,7 @@ func _move_preview_unit(roster_uid: int, local_pos: Vector3) -> void:
 		if a["ally"] and int(a.get("roster_uid", -1)) == roster_uid:
 			var node: Node3D = a["node"]
 			node.position = Vector3(local_pos.x, node.position.y, local_pos.z)
+			_sync_unit_shadows()
 			_ensure_inspect_rings()
 			if _select_ring != null:
 				_select_ring.position = Vector3(local_pos.x, 0.04, local_pos.z)

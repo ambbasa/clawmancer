@@ -56,6 +56,16 @@ def tilted_plate(cx: float, cy: float, cz: float, sx: float, sy: float, sz: floa
     return m
 
 
+def arch_seg(x0: float, y0: float, x1: float, y1: float, cz: float, thickness: float, depth: float) -> trimesh.Trimesh:
+    cx, cy = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+    length = math.hypot(x1 - x0, y1 - y0) + 0.045
+    rz = math.atan2(y1 - y0, x1 - x0)
+    m = trimesh.creation.box(extents=[length, thickness, depth])
+    m.apply_transform(trimesh.transformations.rotation_matrix(rz, [0, 0, 1]))
+    m.apply_translation([cx, cy, cz])
+    return m
+
+
 def uv_quad(center, size, normal="+z") -> trimesh.Trimesh:
     w, h = size
     cx, cy, cz = center
@@ -338,9 +348,14 @@ def build_pusher():
         crimson.append(box_at(sx, 1.82, 0.34, 0.16, 0.14, 2.08))
     # Top marquee crown box (Y in [+1.28, +1.88], Z in [-1.24, +1.06] -> fits 2.10x0.50m 4:1 marquee!)
     crimson.append(box_at(0.0, 2.18, 0.09, 2.68, 0.64, 2.62))
-    # Arched crest cap above marquee
-    crimson.append(box_at(0.0, 2.58, 0.43, 1.86, 0.20, 1.84))
-    crimson.append(box_at(0.0, 2.74, 0.43, 1.20, 0.14, 1.74))
+    # Smooth curved-arch crimson crest canopy above marquee (matches D1 concept sheet!)
+    arch_xs = np.linspace(-1.32, 1.32, 7)
+    arch_ys = [2.49 + 0.36 * math.cos((float(x) / 1.32) * (math.pi * 0.5)) for x in arch_xs]
+    for i in range(len(arch_xs) - 1):
+        crimson.append(arch_seg(float(arch_xs[i]), arch_ys[i], float(arch_xs[i + 1]), arch_ys[i + 1], 0.09, 0.14, 2.60))
+    # Clean interior tympanum infill tucked strictly inside the curved arch
+    crimson.append(box_at(0.0, 2.58, 0.09, 2.18, 0.20, 2.54))
+    crimson.append(box_at(0.0, 2.73, 0.09, 1.36, 0.14, 2.54))
 
     # 2. SOLID UNDER-DECK BASE & DARK DROP-PIT BACKING + RECESSED COLLECT BASIN
     # Solid under-deck enclosure supporting the fixed lower deck (Z in [-0.68, +0.94])
@@ -351,12 +366,16 @@ def build_pusher():
     dark_interior.append(box_at(0.0, -1.48, 1.39, 0.96, 0.62, 0.12))
 
     # 3. BRUSHED ANTIQUE-GOLD TRIM, CORNERS, VISIBLE ANGLED WIN-FUNNEL & UPPER-RIGHT COIN SLOT
-    # Top arched crown brass moldings
-    brass.append(box_at(0.0, 2.52, 0.09, 2.76, 0.07, 2.70))
+    # Top curved-arch crown brass moldings + apex guild crest medallion
+    brass.append(box_at(0.0, 2.50, 0.09, 2.76, 0.065, 2.70))
     brass.append(box_at(0.0, 1.86, 0.09, 2.74, 0.06, 2.68))
-    brass.append(box_at(0.0, 2.68, 1.32, 1.92, 0.06, 0.10))
-    brass.append(box_at(0.0, 2.81, 1.32, 1.26, 0.06, 0.10))
-    brass.append(cyl_at(0.0, 2.82, 1.32, 0.12, 0.08, axis="z", sections=14))
+    for i in range(len(arch_xs) - 1):
+        brass.append(arch_seg(float(arch_xs[i]), arch_ys[i] + 0.065, float(arch_xs[i + 1]), arch_ys[i + 1] + 0.065, 1.39, 0.065, 0.12))
+    brass.append(cyl_at(0.0, 2.94, 1.40, 0.13, 0.085, axis="z", sections=10))
+    # Sculpted arcade brass corner gussets framing the side glass showcases
+    for sx in (-1.28, 1.28):
+        brass.append(tilted_plate(sx, 1.66, 1.20, 0.18, 0.055, 0.34, rx_deg=45.0))
+        brass.append(tilted_plate(sx, -0.50, 1.20, 0.18, 0.055, 0.34, rx_deg=-45.0))
     # Mid divider brass sill right below extended front glass (Y = -0.71)
     brass.append(box_at(0.0, -0.71, 0.09, 2.74, 0.08, 2.68))
     # Base plinth brass trim (Y = -2.20)
@@ -384,22 +403,23 @@ def build_pusher():
     brass.append(box_at(0.51, -1.48, 1.44, 0.06, 0.74, 0.07))
     brass.append(tilted_plate(0.0, -1.72, 1.42, 0.94, 0.04, 0.22, rx_deg=24.0))
 
-    # Small brass coin-insert slot mounted cleanly on upper-right glass frame (NOT blocking drop pit!)
-    brass.append(box_at(0.95, 1.02, 1.40, 0.22, 0.30, 0.06))
-    dark_interior.append(box_at(0.95, 1.05, 1.432, 0.035, 0.14, 0.02))
+    # Sleek brass coin-insert bezel mounted FLUSH on the right crimson pillar (zero glass obstruction!)
+    brass.append(box_at(1.28, 0.26, 1.432, 0.14, 0.28, 0.045))
+    dark_interior.append(box_at(1.28, 0.28, 1.456, 0.028, 0.13, 0.018))
 
     # 4 sturdy brass cabinet feet contacting floor at Y = -2.28
     for sx in (-1.04, 1.04):
         for sz in (-1.04, 1.24):
             brass.append(cyl_at(sx, -2.24, sz, 0.12, 0.08, axis="y", sections=12))
 
-    # 4. WARM AMBER MARQUEE BULBS (pulsed by PusherStage._led_mat)
-    for bx in np.linspace(-1.14, 1.14, 13):
-        amber_led.append(cyl_at(float(bx), 2.46, 1.42, 0.028, 0.03, axis="z", sections=10))
-        amber_led.append(cyl_at(float(bx), 1.90, 1.42, 0.028, 0.03, axis="z", sections=10))
-    for by in (2.02, 2.13, 2.24, 2.35):
-        amber_led.append(cyl_at(-1.20, by, 1.42, 0.028, 0.03, axis="z", sections=10))
-        amber_led.append(cyl_at(1.20, by, 1.42, 0.028, 0.03, axis="z", sections=10))
+    # 4. WARM AMBER MARQUEE BULBS (curved arch halo + lower rail, sections=6 for lean tri budget)
+    for bx in np.linspace(-1.16, 1.16, 11):
+        arch_y = 2.49 + 0.34 * math.cos((float(bx) / 1.28) * (math.pi * 0.5))
+        amber_led.append(cyl_at(float(bx), arch_y, 1.445, 0.031, 0.035, axis="z", sections=6))
+        amber_led.append(cyl_at(float(bx), 1.90, 1.425, 0.028, 0.032, axis="z", sections=6))
+    for by in (2.04, 2.18, 2.32):
+        amber_led.append(cyl_at(-1.21, by, 1.425, 0.028, 0.032, axis="z", sections=6))
+        amber_led.append(cyl_at(1.21, by, 1.425, 0.028, 0.032, axis="z", sections=6))
 
     # 5. HAND-PAINTED 2D UV TEXTURED HERO SURFACES + SOBEL NORMAL MAPS
     def load_or_fallback(filename: str, fallback_fn):

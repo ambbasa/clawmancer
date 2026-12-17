@@ -138,19 +138,28 @@ func _build_housing() -> void:
 	# 4. Extended clear front glass collider (keeps falling coins inside the open drop chasm!)
 	_add_col_only(walls, Vector3(0.0, 0.28, DROP_SCORE_Z), Vector3(2.28, 1.96, 0.06))
 
-	# Subtle frameless extended front & side glass panes (extending down to Y = -0.68 below deck!)
-	var glass_mat := StandardMaterial3D.new()
-	glass_mat.albedo_color = Color(0.86, 0.94, 1.0, 0.11)
-	glass_mat.roughness = 0.06
-	glass_mat.metallic = 0.05
-	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Crisp frameless arcade showcase front glass (Fresnel specular rim + diagonal studio glare)
 	var front_glass := MeshInstance3D.new()
 	front_glass.name = "PusherFrontGlass"
 	var fgm := QuadMesh.new()
 	fgm.size = Vector2(2.24, 1.90)
 	front_glass.mesh = fgm
-	front_glass.material_override = glass_mat
+	if ResourceLoader.exists("res://scripts/shaders/arcade_glass_fresnel.gdshader"):
+		var fg_sm := ShaderMaterial.new()
+		fg_sm.shader = load("res://scripts/shaders/arcade_glass_fresnel.gdshader")
+		fg_sm.set_shader_parameter("tint_color", Color(0.88, 0.95, 1.0, 0.055))
+		fg_sm.set_shader_parameter("rim_color", Color(1.0, 0.94, 0.80, 0.28))
+		fg_sm.set_shader_parameter("fresnel_power", 3.6)
+		fg_sm.set_shader_parameter("glare_strength", 0.11)
+		front_glass.material_override = fg_sm
+	else:
+		var glass_mat := StandardMaterial3D.new()
+		glass_mat.albedo_color = Color(0.86, 0.94, 1.0, 0.09)
+		glass_mat.roughness = 0.05
+		glass_mat.metallic = 0.06
+		glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		front_glass.material_override = glass_mat
 	front_glass.position = Vector3(0.0, 0.56, 1.408)
 	front_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(front_glass)
@@ -173,8 +182,15 @@ func _build_housing() -> void:
 	noz_m.bottom_radius = 0.068
 	noz_m.height = 0.20
 	noz_m.radial_segments = 14
+	var nozzle_gold_mat := StandardMaterial3D.new()
+	nozzle_gold_mat.albedo_color = Color("#f6cf6e")
+	nozzle_gold_mat.metallic = 0.72
+	nozzle_gold_mat.roughness = 0.24
+	nozzle_gold_mat.emission_enabled = true
+	nozzle_gold_mat.emission = Color("#7a5414")
+	nozzle_gold_mat.emission_energy_multiplier = 0.24
 	_drop_nozzle.mesh = noz_m
-	_drop_nozzle.material_override = brass_slab_mat
+	_drop_nozzle.material_override = nozzle_gold_mat
 	_drop_nozzle.position = Vector3(0.0, 0.80, NOZZLE_Z)
 	_drop_nozzle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_drop_nozzle.visible = false
