@@ -181,9 +181,7 @@ func _on_battle_finished(victory: bool, _dmg: int) -> void:
 	set_phase("PUSHER")
 
 func _on_run_over(victory: bool) -> void:
-	SaveManager.meta["total_runs"] = int(SaveManager.meta.get("total_runs", 0)) + 1
-	SaveManager.meta["best_wave"] = maxi(int(SaveManager.meta.get("best_wave", 1)), RunState.wave)
-	SaveManager.save_meta()
+	SaveManager.record_current_run(victory)
 	EventBus.toast_requested.emit("★ 클로맨서 클리어!" if victory else "게임 오버 — 부스 내구도 소진", Color("#ffe040") if victory else Color("#ff6a6a"))
 func _on_run_restart_confirmed() -> void:
 	RunState.start_new_run(); set_phase("CLAW")
@@ -199,3 +197,4 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif current_phase == "PUSHER" and TutorialManager.allows_hud_action("action"): pusher_stage.drop_manual_coin()
 				elif current_phase == "PREP" and TutorialManager.allows_hud_action("action"):
 					TutorialManager.on_battle_started(); set_phase("BATTLE")
+				elif current_phase == "BATTLE": EventBus.battle_orbs_trigger_requested.emit()

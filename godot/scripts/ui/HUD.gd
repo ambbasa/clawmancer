@@ -35,6 +35,14 @@ var _btn_shake: Button
 var _btn_speed: Button
 var _btn_mod_shop: Button
 var _btn_mute: Button
+var _btn_settings: Button
+var _settings_popup: PanelContainer
+var _btn_set_shake: Button
+var _btn_set_bgm: Button
+var _btn_set_sfx: Button
+var _btn_set_asc: Button
+var _btn_set_daily: Button
+var _btn_set_help: Button
 var _top_vbox: VBoxContainer
 var _top_row1: HBoxContainer
 var _top_row2: HBoxContainer
@@ -58,6 +66,8 @@ var _claw_busy: bool = false
 var _claw_descending: bool = false
 var _claw_voltage_low: bool = false
 var _claw_voltage_ratio: float = 1.0
+var _battle_orbs_ready: int = 0
+var _battle_orbs_auto_left: float = 0.0
 var _cam_mode: int = 0
 var _speed_2x: bool = false
 var _held_dirs := {"L": false, "R": false, "U": false, "D": false}
@@ -162,6 +172,8 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.unit_inspected.connect(_on_unit_inspected)
 	EventBus.pusher_fever_changed.connect(func(_a, _g): _refresh_labels())
 	EventBus.run_over.connect(_on_run_over_summary)
+	EventBus.battle_orbs_state_changed.connect(_on_battle_orbs_state_changed)
+	EventBus.settings_changed.connect(_refresh_settings_labels)
 	_refresh_labels()
 	_on_phase_changed("CLAW", "")
 
@@ -221,13 +233,25 @@ func _build_top_bar() -> void:
 	_top_row1.add_child(_btn_mod_shop)
 
 	_btn_mute = Button.new()
-	_btn_mute.text = "음소거"
+	_btn_mute.text = "소리켬" if AudioManager.muted else "음소거"
 	_btn_mute.custom_minimum_size = Vector2(72, 36)
 	_btn_mute.pressed.connect(func():
 		var m := AudioManager.toggle_mute()
 		_btn_mute.text = "소리켬" if m else "음소거"
 	)
 	_top_row1.add_child(_btn_mute)
+
+	_btn_settings = Button.new()
+	_btn_settings.text = "설정"
+	_btn_settings.custom_minimum_size = Vector2(62, 36)
+	_btn_settings.pressed.connect(func():
+		if _settings_popup != null:
+			_settings_popup.visible = not _settings_popup.visible
+			if _settings_popup.visible:
+				_refresh_settings_labels()
+	)
+	_top_row1.add_child(_btn_settings)
+	_build_settings_popup()
 
 
 func _build_side_panel() -> void:
@@ -614,6 +638,11 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 		_btn_next_wave.visible = (new_phase == "PUSHER")
 	if _syn_help_popup != null:
 		_syn_help_popup.visible = false
+	if _settings_popup != null:
+		_settings_popup.visible = false
+	if new_phase != "BATTLE":
+		_battle_orbs_ready = 0
+		_battle_orbs_auto_left = 0.0
 	if _unit_inspect_card != null and new_phase != "PREP":
 		_unit_inspect_card.visible = false
 	match new_phase:
@@ -667,8 +696,9 @@ func sync_tutorial_locks() -> void:
 		_btn_next_wave.modulate.a = 1.0 if nw_ok else 0.42
 	if _btn_action != null:
 		if _current_phase == "BATTLE":
-			_btn_action.disabled = true
-			_btn_action.modulate.a = 0.72
+			var can_orb := _battle_orbs_ready > 0
+			_btn_action.disabled = not can_orb
+			_btn_action.modulate.a = 1.0 if can_orb else 0.72
 		elif _current_phase == "CLAW" and _claw_busy:
 			var can_brake := _claw_descending and not TutorialManager.force_claw_success()
 			_btn_action.disabled = not can_brake
@@ -708,6 +738,9 @@ func _on_action_pressed() -> void:
 			if TutorialManager.allows_hud_action("action"):
 				TutorialManager.on_battle_started()
 				EventBus.phase_requested.emit("BATTLE")
+		"BATTLE":
+			if _battle_orbs_ready > 0:
+				EventBus.battle_orbs_trigger_requested.emit()
 
 
 func _refresh_labels() -> void:
@@ -715,7 +748,8 @@ func _refresh_labels() -> void:
 		return
 	_lbl_gold.text = "%dG" % RunState.gold
 	_lbl_hp.text = "부스 HP %d/%d" % [RunState.booth_hp, RunState.max_booth_hp]
-	_lbl_wave.text = "WAVE %d/%d" % [RunState.wave, RunState.max_waves]
+	var w_tag := (" · 일일" if RunState.is_daily_run else "") + ((" · A%d" % RunState.ascension_level) if RunState.ascension_level > 0 else "")
+	_lbl_wave.text = "WAVE %d/%d%s" % [RunState.wave, RunState.max_waves, w_tag]
 	_lbl_grabs.text = "뽑기 %d회" % RunState.grabs_left
 	if _current_phase == "CLAW" and _btn_action != null:
 		if _claw_busy:
@@ -728,6 +762,15 @@ func _refresh_labels() -> void:
 		var can_drop := RunState.pusher_manual_drops_left > 0 and RunState.gold >= pcost and ((not TutorialManager.is_run_active()) or TutorialManager.allows_hud_action("action"))
 		_btn_action.disabled = not can_drop
 		_btn_action.modulate.a = 1.0 if can_drop else 0.50
+	elif _current_phase == "BATTLE" and _btn_action != null:
+		if _battle_orbs_ready > 0:
+			_btn_action.text = "보석 해방! (%d개)\n(%d초 후 자동)" % [_battle_orbs_ready, maxi(1, int(ceilf(_battle_orbs_auto_left)))]
+			_btn_action.disabled = false
+			_btn_action.modulate.a = 1.0
+		else:
+			_btn_action.text = "전투 중..."
+			_btn_action.disabled = true
+			_btn_action.modulate.a = 0.72
 
 	var syn := RunState.compute_active_synergies()
 	var orbs := RunState.pending_orbs
@@ -806,7 +849,9 @@ func _on_run_over_summary(victory: bool) -> void:
 		"roster_count": RunState.roster.size(),
 		"max_star": max_star,
 		"gold": RunState.gold,
-		"total_runs": int(SaveManager.meta.get("total_runs", 0)) + 1,
+		"total_runs": int(SaveManager.meta.get("total_runs", 0)),
+		"ascension_level": RunState.ascension_level,
+		"is_daily_run": RunState.is_daily_run,
 	}
 	_run_over_modal.open_summary(summary)
 
@@ -880,6 +925,7 @@ func _update_responsive_controls() -> void:
 			_reparent_keep_order(perf_pill, _top_row2)
 			_reparent_keep_order(_btn_mod_shop, _top_row2)
 			_reparent_keep_order(_btn_mute, _top_row2)
+			_reparent_keep_order(_btn_settings, _top_row2)
 		else:
 			_top_row2.visible = false
 			_top_spacer1.visible = true
@@ -888,6 +934,7 @@ func _update_responsive_controls() -> void:
 			_reparent_keep_order(perf_pill, _top_row1)
 			_reparent_keep_order(_btn_mod_shop, _top_row1)
 			_reparent_keep_order(_btn_mute, _top_row1)
+			_reparent_keep_order(_btn_settings, _top_row1)
 
 	var pill_fs := int(roundf(32.0 * k)) if is_p else 14
 	for lbl in [_lbl_gold, _lbl_hp, _lbl_wave, _lbl_grabs, _lbl_timer, _lbl_perf]:
@@ -897,8 +944,15 @@ func _update_responsive_controls() -> void:
 		_btn_mod_shop.custom_minimum_size = Vector2(210.0 * k, 68.0 * k) if is_p else Vector2(96, 36)
 		_btn_mod_shop.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 14)
 	if _btn_mute != null:
-		_btn_mute.custom_minimum_size = Vector2(156.0 * k, 68.0 * k) if is_p else Vector2(72, 36)
+		_btn_mute.custom_minimum_size = Vector2(146.0 * k, 68.0 * k) if is_p else Vector2(72, 36)
 		_btn_mute.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 14)
+	if _btn_settings != null:
+		_btn_settings.custom_minimum_size = Vector2(128.0 * k, 68.0 * k) if is_p else Vector2(62, 36)
+		_btn_settings.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 14)
+	if _settings_popup != null:
+		_settings_popup.offset_top = int(roundf(166.0 * k)) if is_p else 54
+		_settings_popup.offset_bottom = _settings_popup.offset_top
+		_settings_popup.offset_left = -int(roundf(500.0 * k)) if is_p else -256
 	if _side_panel != null and _lbl_synergy != null:
 		var base_side_top := int(roundf(166.0 * k)) if is_p else 58
 		var final_side_top := maxi(base_side_top, int(roundf(_tutorial_banner_clearance_y)))
@@ -965,3 +1019,111 @@ func _process(delta: float) -> void:
 		var fps := Engine.get_frames_per_second()
 		var pid := ProfileManager.profile.profile_id if ProfileManager.profile != null else "?"
 		_lbl_perf.text = "%d FPS | %s" % [fps, pid]
+
+
+func _on_battle_orbs_state_changed(orb_count: int, triggered: bool, auto_left: float) -> void:
+	_battle_orbs_ready = 0 if triggered else orb_count
+	_battle_orbs_auto_left = 0.0 if triggered else auto_left
+	_refresh_labels()
+
+
+func _build_settings_popup() -> void:
+	_settings_popup = PanelContainer.new()
+	_settings_popup.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_settings_popup.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_settings_popup.grow_vertical = Control.GROW_DIRECTION_END
+	_settings_popup.offset_left = -256
+	_settings_popup.offset_right = -12
+	_settings_popup.offset_top = 54
+	_settings_popup.offset_bottom = 54
+	_settings_popup.visible = false
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#16233df2")
+	sb.border_color = Color("#d9a94e")
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(12)
+	sb.set_content_margin_all(12)
+	_settings_popup.add_theme_stylebox_override("panel", sb)
+	add_child(_settings_popup)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	_settings_popup.add_child(vb)
+
+	var title := Label.new()
+	title.text = "설정 · 접근성 · 도전"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 13)
+	title.add_theme_color_override("font_color", Color("#ffd859"))
+	vb.add_child(title)
+
+	_btn_set_shake = Button.new()
+	_btn_set_shake.custom_minimum_size = Vector2(220, 32)
+	_btn_set_shake.pressed.connect(func():
+		SaveManager.cycle_screen_shake()
+		_refresh_settings_labels()
+	)
+	vb.add_child(_btn_set_shake)
+
+	_btn_set_bgm = Button.new()
+	_btn_set_bgm.custom_minimum_size = Vector2(220, 32)
+	_btn_set_bgm.pressed.connect(func():
+		SaveManager.cycle_bgm_volume()
+		_refresh_settings_labels()
+	)
+	vb.add_child(_btn_set_bgm)
+
+	_btn_set_sfx = Button.new()
+	_btn_set_sfx.custom_minimum_size = Vector2(220, 32)
+	_btn_set_sfx.pressed.connect(func():
+		SaveManager.cycle_sfx_volume()
+		_refresh_settings_labels()
+	)
+	vb.add_child(_btn_set_sfx)
+
+	_btn_set_asc = Button.new()
+	_btn_set_asc.custom_minimum_size = Vector2(220, 32)
+	_btn_set_asc.pressed.connect(func():
+		var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, 3)
+		if max_u > 0:
+			var cur := int(SaveManager.meta.get("selected_ascension", 0))
+			SaveManager.set_selected_ascension((cur + 1) % (max_u + 1))
+			_refresh_settings_labels()
+	)
+	vb.add_child(_btn_set_asc)
+
+	_btn_set_daily = Button.new()
+	_btn_set_daily.custom_minimum_size = Vector2(220, 32)
+	_btn_set_daily.pressed.connect(func():
+		_settings_popup.visible = false
+		RunState.queue_next_run_options(int(SaveManager.meta.get("selected_ascension", 0)), true)
+		run_restart_requested.emit()
+	)
+	vb.add_child(_btn_set_daily)
+
+	_btn_set_help = Button.new()
+	_btn_set_help.text = "도움말 다시 보기"
+	_btn_set_help.custom_minimum_size = Vector2(220, 32)
+	_btn_set_help.pressed.connect(func():
+		_settings_popup.visible = false
+		TutorialManager.replay_help()
+	)
+	vb.add_child(_btn_set_help)
+	_refresh_settings_labels()
+
+
+func _refresh_settings_labels() -> void:
+	if _btn_set_shake == null:
+		return
+	var sc := SaveManager.get_screen_shake_scale()
+	var sc_txt := "기본 (100%)" if sc > 0.7 else ("약하게 (35%)" if sc > 0.1 else "끄기 (0%)")
+	_btn_set_shake.text = "화면 흔들림: " + sc_txt
+	var bgm_v := int(roundf(float(SaveManager.meta.get("bgm_volume_scale", 1.0)) * 100.0))
+	var sfx_v := int(roundf(float(SaveManager.meta.get("sfx_volume_scale", 1.0)) * 100.0))
+	_btn_set_bgm.text = "BGM 볼륨: %d%%" % bgm_v
+	_btn_set_sfx.text = "효과음 볼륨: %d%%" % sfx_v
+	var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, 3)
+	var sel_u := clampi(int(SaveManager.meta.get("selected_ascension", 0)), 0, max_u)
+	_btn_set_asc.text = ("승천 난이도: A%d (최대 A%d)" % [sel_u, max_u]) if max_u > 0 else "승천: 첫 클리어 시 해금"
+	_btn_set_asc.disabled = (max_u <= 0)
+	_btn_set_daily.text = "오늘의 진열장 " + ("✓ (재도전)" if SaveManager.is_daily_cleared_today() else "시작 ▶")

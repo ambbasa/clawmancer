@@ -209,9 +209,9 @@ func allowed_grid_pos(pos: Vector2i) -> bool:
 		return true
 	var sid := current_step_id()
 	if sid == "place_front":
-		return pos == Vector2i(1, 1)
+		return pos.x == 1 and pos.y >= 0 and pos.y < 4
 	if sid == "place_back":
-		return pos == Vector2i(0, 1)
+		return pos.x == 0 and pos.y >= 0 and pos.y < 4
 	return true
 
 

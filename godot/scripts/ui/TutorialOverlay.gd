@@ -161,7 +161,7 @@ func bind_hud(hud: HUD) -> void:
 
 func _sync_hud_state() -> void:
 	if _settings != null and is_instance_valid(_settings):
-		_settings.visible = not TutorialManager.is_run_active()
+		_settings.visible = false
 	if _hud != null and is_instance_valid(_hud):
 		_hud.sync_tutorial_locks()
 		var clr := 0.0

@@ -33,6 +33,8 @@ func _initialize() -> void:
 		"test_combat_balance_floaters_and_juice",
 		"test_sprint1_experience_gates",
 		"test_sprint2_experience_gates",
+		"test_sprint3_experience_gates",
+		"test_freeform_board_gates",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -810,7 +812,7 @@ func test_tutorial_chapter1_regression() -> bool:
 	var u_a := int(rs.roster[1]["uid"])
 	tm.set("run_active", true)
 	tm.call("_advance_to_step_id", "place_front")
-	check(main.battle_stage.prep_place_unit(u_w, Vector2i(1, 2)) == false, "tutorial_placement_restricted")
+	check(main.battle_stage.prep_place_unit(u_w, Vector2i(0, 2)) == false, "tutorial_placement_restricted")
 	check(main.battle_stage.prep_place_unit(u_w, Vector2i(1, 1)), "tutorial_placement_front")
 	tm.call("_advance_to_step_id", "place_back")
 	check(main.battle_stage.prep_place_unit(u_a, Vector2i(0, 1)), "tutorial_placement_back")
@@ -1452,6 +1454,8 @@ func test_combat_balance_floaters_and_juice() -> bool:
 	rs.add_orb_buff("heal")
 	main.set_phase("BATTLE")
 	await process_frame
+	main.battle_stage.trigger_battle_orbs_now(false)
+	await process_frame
 
 	var bs: Node = main.battle_stage
 	var ally: Dictionary = {}
@@ -1737,6 +1741,204 @@ func test_sprint2_experience_gates() -> bool:
 	win.size = prev_sz
 	tm.skip_tutorial()
 	await process_frame
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_sprint3_experience_gates() -> bool:
+	var rs := root.get_node("/root/RunState")
+	var sm := root.get_node("/root/SaveManager")
+	var tm := root.get_node("/root/TutorialManager")
+	var am := root.get_node("/root/AudioManager")
+	var saved_meta: Dictionary = sm.meta.duplicate(true)
+	tm.skip_tutorial()
+	sm.meta["max_ascension_unlocked"] = 0
+	sm.meta["selected_ascension"] = 0
+	sm.meta["ach_first_clear"] = false
+	sm.meta["ach_three_star"] = false
+	sm.meta["ach_synergy4"] = false
+	sm.meta["screen_shake_scale"] = 1.0
+	sm.meta["bgm_volume_scale"] = 1.0
+	sm.meta["sfx_volume_scale"] = 1.0
+
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	# 1. P2-1: Ascension 0..3 ladder, Daily Seed determinism, RunOverModal buttons, and 3 Guild Achievements
+	rs.start_new_run(20261221, 0, false)
+	var rec: Dictionary = sm.record_current_run(true)
+	check(bool(rec.get("newly_unlocked_asc", false)) and int(sm.meta["max_ascension_unlocked"]) == 1
+		and bool(sm.meta["ach_first_clear"]),
+		"p2_first_clear_unlocks_ascension1_and_perk", str(rec))
+	main.hud._on_run_over_summary(true)
+	await process_frame
+	check(main.hud._run_over_modal._btn_ascension.visible and main.hud._run_over_modal._btn_daily.visible,
+		"p2_run_over_shows_ascension_and_daily_buttons")
+	main.hud._run_over_modal.visible = false
+	rs.run_over_modal_open = false
+
+	rs.start_new_run(1001, 1, false)
+	check(is_equal_approx(rs.get_ascension_enemy_hp_mult(), 1.12) and rs.gold == 34,
+		"p2_asc1_hp_mult_and_first_clear_gold_perk", "hp_m=%.2f gold=%d" % [rs.get_ascension_enemy_hp_mult(), rs.gold])
+	rs.start_new_run(1002, 2, false)
+	check(is_equal_approx(rs.get_turn_time_limit(), 16.0) and is_equal_approx(rs.get_ascension_boss_atk_mult(), 1.10),
+		"p2_asc2_timer_minus2_and_boss_atk_mult", "t=%.1f atk=%.2f" % [rs.get_turn_time_limit(), rs.get_ascension_boss_atk_mult()])
+	rs.start_new_run(1003, 3, false)
+	check(rs.max_booth_hp == 2 and rs.booth_hp == 2,
+		"p2_asc3_booth_hp_2", "hp=%d/%d" % [rs.booth_hp, rs.max_booth_hp])
+
+	rs.start_new_run(0, 0, true)
+	var d_seed1: int = rs.seed_value
+	var sub1: int = rs.get_wave_subseed("claw", 2)
+	rs.start_new_run(0, 0, true)
+	var d_seed2: int = rs.seed_value
+	var sub2: int = rs.get_wave_subseed("claw", 2)
+	check(rs.is_daily_run and d_seed1 == d_seed2 and d_seed1 == sm.get_daily_seed() and sub1 == sub2,
+		"p2_daily_seed_and_wave_subseed_deterministic", "seed=%d sub=%d" % [d_seed1, sub1])
+
+	sm.unlock_achievement("ach_synergy4")
+	main.claw_stage.visuals.apply_guild_skin_tint()
+	check(bool(sm.meta["ach_synergy4"]), "p2_synergy4_gold_crane_achievement_applied")
+
+	# 2. P2-2: Battle hybrid elemental orb activation (manual release + hitstop, AND 6.0s elastic-floor auto-fallback)
+	rs.start_new_run(20261222, 0, false)
+	rs.add_orb_buff("heal")
+	rs.add_orb_buff("fire")
+	main.set_phase("BATTLE")
+	await process_frame
+	var bs = main.battle_stage
+	check(not main.hud._btn_action.disabled and main.hud._btn_action.text.find("보석 해방!") != -1
+		and not bs._battle_orbs_triggered,
+		"p2_battle_orb_button_ready_on_enter", "txt=%s dis=%s" % [main.hud._btn_action.text.replace("\n", " "), str(main.hud._btn_action.disabled)])
+	main.hud._on_action_pressed()
+	await process_frame
+	var ally_sh_manual := 0
+	for a in bs._actors:
+		if bool(a.get("ally", false)):
+			ally_sh_manual += int(a.get("shield", 0))
+	check(bs._battle_orbs_triggered and ally_sh_manual > 0 and main.hud._btn_action.disabled,
+		"p2_battle_orb_manual_release_applies_and_locks", "sh=%d trig=%s" % [ally_sh_manual, str(bs._battle_orbs_triggered)])
+
+	rs.start_new_run(20261223, 0, false)
+	rs.add_orb_buff("heal")
+	main.set_phase("BATTLE")
+	await process_frame
+	check(not bs._battle_orbs_triggered, "p2_battle_orb_waiting_before_6s")
+	for _step in range(14):
+		if bs._battle_orbs_triggered or not bs._in_battle:
+			break
+		bs._process(0.5)
+		await process_frame
+	var ally_sh_auto := 0
+	for a in bs._actors:
+		if bool(a.get("ally", false)):
+			ally_sh_auto += int(a.get("shield", 0))
+	check(bs._battle_orbs_triggered and ally_sh_auto > 0,
+		"p2_battle_orb_auto_fallback_at_6s", "sh=%d trig=%s" % [ally_sh_auto, str(bs._battle_orbs_triggered)])
+
+	# 3. P2-3: Tutorial placement relaxation + Settings popover (Screen Shake 0%, BGM/SFX vol, Replay Help)
+	tm.set("run_active", true)
+	tm.call("_advance_to_step_id", "place_front")
+	check(tm.allowed_grid_pos(Vector2i(1, 0)) and tm.allowed_grid_pos(Vector2i(1, 3)) and not tm.allowed_grid_pos(Vector2i(0, 1)),
+		"p2_tutorial_place_front_allows_any_front_row")
+	tm.call("_advance_to_step_id", "place_back")
+	check(tm.allowed_grid_pos(Vector2i(0, 0)) and tm.allowed_grid_pos(Vector2i(0, 3)) and not tm.allowed_grid_pos(Vector2i(1, 1)),
+		"p2_tutorial_place_back_allows_any_back_row")
+	tm.set("run_active", false)
+
+	main.hud._btn_settings.pressed.emit()
+	await process_frame
+	check(main.hud._settings_popup.visible, "p2_settings_popup_opens")
+	sm.set_screen_shake_scale(0.0)
+	main.camera_rig._trauma = 0.0
+	main.camera_rig.add_trauma(0.8)
+	check(is_equal_approx(main.camera_rig._trauma, 0.0), "p2_screen_shake_off_suppresses_trauma", "trauma=%.2f" % main.camera_rig._trauma)
+	sm.set_screen_shake_scale(0.35)
+	main.camera_rig.add_trauma(1.0)
+	check(is_equal_approx(main.camera_rig._trauma, 0.35), "p2_screen_shake_low_scales_trauma", "trauma=%.2f" % main.camera_rig._trauma)
+	main.hud._btn_set_bgm.pressed.emit()
+	main.hud._btn_set_sfx.pressed.emit()
+	check(is_equal_approx(am.bgm_volume_scale, 0.5) and is_equal_approx(am.sfx_volume_scale, 0.5),
+		"p2_settings_bgm_sfx_volume_steps", "bgm=%.2f sfx=%.2f" % [am.bgm_volume_scale, am.sfx_volume_scale])
+
+	# Restore saved meta cleanly so tests stay isolated
+	sm.meta = saved_meta
+	sm.save_meta()
+	am.apply_volume_settings()
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_freeform_board_gates() -> bool:
+	var rs := root.get_node("/root/RunState")
+	var sm := root.get_node("/root/SaveManager")
+	var tm := root.get_node("/root/TutorialManager")
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+	tm.set("run_active", false)
+
+	var main: Node = await _spawn_main_scene(packed)
+	rs.start_new_run(20261230, 0, false)
+	rs.add_unit("hero_archer")
+	var bs = main.battle_stage
+
+	# 1. Board scaled 1.3x and PREP zone guide hidden outside PREP
+	var artisan: Node3D = bs.get_node_or_null("ArtisanBattleBoard") as Node3D
+	check(artisan != null and is_equal_approx(artisan.scale.x, 1.3) and is_equal_approx(artisan.scale.z, 1.3)
+		and is_equal_approx(bs.TILE_SIZE, 0.819),
+		"freeform_board_130x_scale", "scale=%s tile=%.3f" % [str(artisan.scale if artisan else Vector3.ZERO), bs.TILE_SIZE])
+	check(bs._prep_zone_guide != null and not bs._prep_zone_guide.visible,
+		"freeform_prep_zone_guide_hidden_in_claw")
+
+	main.set_phase("PREP")
+	await process_frame
+	check(bs._prep_zone_guide.visible, "freeform_prep_zone_guide_visible_in_prep")
+
+	# 2. Freeform off-grid placement preserves exact XZ without tile snap
+	var dep: Array = rs.get_deployed_units()
+	var u0_uid: int = int(dep[0]["uid"])
+	var u1_uid: int = int(dep[1]["uid"])
+	var off_grid := Vector2(-1.05, 0.22)
+	check(bs.prep_place_unit_free(u0_uid, off_grid), "freeform_off_grid_place_ok")
+	var u0_xz: Vector2 = bs.get_unit_board_xz(bs._find_roster_entry(u0_uid))
+	var grid_center: Vector3 = bs.grid_to_local(bs._find_roster_entry(u0_uid)["grid_pos"])
+	check(u0_xz.distance_to(off_grid) < 0.02 and u0_xz.distance_to(Vector2(grid_center.x, grid_center.z)) > 0.15,
+		"freeform_exact_xz_not_snapped", "xz=%s grid=%s" % [str(u0_xz), str(Vector2(grid_center.x, grid_center.z))])
+
+	# 3. Anti-stacking minimum separation when placed near another ally (outside SWAP_RADIUS, inside MIN_UNIT_SPACING)
+	var near_pos := off_grid + Vector2(0.0, 0.40)
+	check(bs.prep_place_unit_free(u1_uid, near_pos), "freeform_near_place_ok")
+	var u1_xz: Vector2 = bs.get_unit_board_xz(bs._find_roster_entry(u1_uid))
+	var sep_d: float = u0_xz.distance_to(u1_xz)
+	check(sep_d >= bs.MIN_UNIT_SPACING - 0.02, "freeform_anti_stacking_separation", "dist=%.3f >= %.2f" % [sep_d, bs.MIN_UNIT_SPACING])
+
+	# 4. Close overlap triggers clean swap of positions
+	var u0_before: Vector2 = bs.get_unit_board_xz(bs._find_roster_entry(u0_uid))
+	var u1_before: Vector2 = bs.get_unit_board_xz(bs._find_roster_entry(u1_uid))
+	check(bs.prep_place_unit_free(u1_uid, u0_before + Vector2(0.10, 0.0)), "freeform_close_overlap_swap_ok")
+	var u0_after: Vector2 = bs.get_unit_board_xz(bs._find_roster_entry(u0_uid))
+	var u1_after: Vector2 = bs.get_unit_board_xz(bs._find_roster_entry(u1_uid))
+	check(u1_after.distance_to(u0_before) < 0.02 and u0_after.distance_to(u1_before) < 0.02,
+		"freeform_swap_exchanged_positions", "u0=%s u1=%s" % [str(u0_after), str(u1_after)])
+
+	# 5. Enemy half rejected, bench drop undeploys
+	check(not bs.prep_place_unit_free(u0_uid, Vector2(0.85, 0.0)), "freeform_enemy_half_rejected")
+	check(bs.prep_place_unit_free(u1_uid, Vector2(-2.60, 0.0)) and (bs._find_roster_entry(u1_uid)["grid_pos"] as Vector2i).x < 0,
+		"freeform_bench_drop_undeploys")
+
+	# 6. PREP zone guide hides cleanly upon entering BATTLE
+	main.set_phase("BATTLE")
+	await process_frame
+	check(not bs._prep_zone_guide.visible, "freeform_prep_zone_guide_hidden_in_battle")
 
 	main.queue_free()
 	await process_frame

@@ -28,18 +28,18 @@ const MAX_PARALLAX_PITCH_DEG := 4.5
 const STAGE_ORBIT := {
 	"CLAW": {"center": Vector3(-1.95, 0.85, -3.55), "dist": 8.4, "height": 1.25},
 	"PUSHER": {"center": Vector3(3.75, 0.45, 1.35), "dist": 6.8, "height": 1.65},
-	"PREP": {"center": Vector3(-1.35, -0.10, 2.05), "dist": 6.2, "height": 3.2},
-	"BATTLE": {"center": Vector3(-1.35, -0.05, 2.05), "dist": 6.4, "height": 3.0},
+	"PREP": {"center": Vector3(-1.45, -0.10, 2.05), "dist": 7.6, "height": 3.85},
+	"BATTLE": {"center": Vector3(-1.35, -0.05, 2.05), "dist": 7.8, "height": 3.65},
 }
 const PRESETS := {
 	"CLAW": {"pos": Vector3(-1.95, 1.15, 0.26), "look": Vector3(-1.95, 0.62, -3.55)},
 	"CLAW_SIDE": {"pos": Vector3(1.55, 1.18, -3.55), "look": Vector3(-1.95, 0.65, -3.55)},
 	"PUSHER": {"pos": Vector3(1.08, 1.06, 1.35), "look": Vector3(3.75, 0.22, 1.35)},
 	"PUSHER_SIDE": {"pos": Vector3(1.25, 1.95, 4.55), "look": Vector3(3.75, 0.35, 1.35)},
-	"PREP": {"pos": Vector3(-4.85, 3.45, 5.55), "look": Vector3(-1.35, -0.15, 2.05)},
-	"PREP_SIDE": {"pos": Vector3(-1.35, 3.65, 6.45), "look": Vector3(-1.35, -0.15, 2.05)},
-	"BATTLE": {"pos": Vector3(-4.75, 3.15, 5.45), "look": Vector3(-1.35, -0.10, 2.05)},
-	"BATTLE_SIDE": {"pos": Vector3(-1.35, 3.35, 6.45), "look": Vector3(-1.35, -0.10, 2.05)},
+	"PREP": {"pos": Vector3(-5.65, 4.20, 6.40), "look": Vector3(-1.50, -0.15, 2.05)},
+	"PREP_SIDE": {"pos": Vector3(-1.50, 4.45, 7.45), "look": Vector3(-1.50, -0.15, 2.05)},
+	"BATTLE": {"pos": Vector3(-5.50, 3.85, 6.30), "look": Vector3(-1.35, -0.10, 2.05)},
+	"BATTLE_SIDE": {"pos": Vector3(-1.35, 4.10, 7.40), "look": Vector3(-1.35, -0.10, 2.05)},
 }
 
 
@@ -192,7 +192,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func add_trauma(amount: float) -> void:
-	_trauma = clampf(_trauma + amount, 0.0, 1.0)
+	var shake_scale := SaveManager.get_screen_shake_scale()
+	if shake_scale <= 0.001:
+		_trauma = 0.0
+		return
+	_trauma = clampf(_trauma + amount * shake_scale, 0.0, 1.0)
 
 
 func _process(delta: float) -> void:

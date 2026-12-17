@@ -1,8 +1,8 @@
 extends Node
 
-## Atomic JSON save/load with schema versioning and corruption fallback.
+## Atomic JSON save/load with schema versioning, corruption fallback, meta progression (Ascension 0..3, Daily Seed, 3 Guild Achievements), and accessibility settings.
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const SAVE_PATH := "user://clawmancer_v2_save.json"
 const TMP_PATH := "user://clawmancer_v2_save.tmp"
 
@@ -10,9 +10,19 @@ var meta: Dictionary = {
 	"version": SAVE_VERSION,
 	"best_wave": 1,
 	"total_runs": 0,
+	"total_clears": 0,
 	"total_grabs": 0,
 	"muted": false,
+	"screen_shake_scale": 1.0,
+	"bgm_volume_scale": 1.0,
+	"sfx_volume_scale": 1.0,
+	"max_ascension_unlocked": 0,
+	"selected_ascension": 0,
 	"daily_seed_done": "",
+	"daily_best_score": 0,
+	"ach_first_clear": false,
+	"ach_three_star": false,
+	"ach_synergy4": false,
 	"tutorial_done": false,
 	"tutorial_skipped": false,
 	"hint_wave2_timer": false,
@@ -39,11 +49,7 @@ func load_meta(path: String = SAVE_PATH) -> Dictionary:
 	var jp := JSON.new()
 	if jp.parse(raw) != OK or typeof(jp.data) != TYPE_DICTIONARY:
 		return meta
-	var parsed: Variant = jp.data
-	if false:
-		# Corrupted save file: preserve defaults cleanly
-		return meta
-	meta = _migrate(parsed as Dictionary)
+	meta = _migrate(jp.data as Dictionary)
 	return meta
 
 
@@ -60,7 +66,6 @@ func save_meta(path: String = SAVE_PATH) -> bool:
 	var abs_dst := ProjectSettings.globalize_path(path)
 	var err := DirAccess.rename_absolute(abs_tmp, abs_dst)
 	if err != OK:
-		# Fallback direct write if rename not supported on platform FS (e.g. Web IndexedDB)
 		var f2 := FileAccess.open(path, FileAccess.WRITE)
 		if f2 == null:
 			return false
@@ -74,9 +79,116 @@ func _migrate(data: Dictionary) -> Dictionary:
 	for k in data.keys():
 		out[k] = data[k]
 	out["version"] = SAVE_VERSION
+	out["max_ascension_unlocked"] = clampi(int(out.get("max_ascension_unlocked", 0)), 0, 3)
+	out["selected_ascension"] = clampi(int(out.get("selected_ascension", 0)), 0, int(out["max_ascension_unlocked"]))
+	out["screen_shake_scale"] = clampf(float(out.get("screen_shake_scale", 1.0)), 0.0, 1.0)
+	out["bgm_volume_scale"] = clampf(float(out.get("bgm_volume_scale", 1.0)), 0.0, 1.0)
+	out["sfx_volume_scale"] = clampf(float(out.get("sfx_volume_scale", 1.0)), 0.0, 1.0)
 	return out
 
 
+func get_daily_seed_key() -> String:
+	var d := Time.get_date_dict_from_system(true)
+	return "%04d%02d%02d" % [int(d["year"]), int(d["month"]), int(d["day"])]
+
+
 func get_daily_seed() -> int:
-	var d := Time.get_date_dict_from_system()
-	return int(d["year"]) * 10000 + int(d["month"]) * 100 + int(d["day"])
+	var d := Time.get_date_dict_from_system(true)
+	var ymd := int(d["year"]) * 10000 + int(d["month"]) * 100 + int(d["day"])
+	return (ymd * 2654435761) & 0x7FFFFFFF
+
+
+func is_daily_cleared_today() -> bool:
+	return String(meta.get("daily_seed_done", "")) == get_daily_seed_key()
+
+
+func get_screen_shake_scale() -> float:
+	return clampf(float(meta.get("screen_shake_scale", 1.0)), 0.0, 1.0)
+
+
+func set_screen_shake_scale(v: float) -> float:
+	meta["screen_shake_scale"] = clampf(v, 0.0, 1.0)
+	save_meta()
+	EventBus.settings_changed.emit()
+	return float(meta["screen_shake_scale"])
+
+
+func cycle_screen_shake() -> float:
+	var cur := get_screen_shake_scale()
+	var nxt := 0.35 if cur > 0.7 else (0.0 if cur > 0.1 else 1.0)
+	return set_screen_shake_scale(nxt)
+
+
+func cycle_bgm_volume() -> float:
+	var cur := float(meta.get("bgm_volume_scale", 1.0))
+	var nxt := 0.5 if cur > 0.75 else (0.0 if cur > 0.1 else 1.0)
+	meta["bgm_volume_scale"] = nxt
+	save_meta()
+	AudioManager.apply_volume_settings()
+	EventBus.settings_changed.emit()
+	return nxt
+
+
+func cycle_sfx_volume() -> float:
+	var cur := float(meta.get("sfx_volume_scale", 1.0))
+	var nxt := 0.5 if cur > 0.75 else (0.0 if cur > 0.1 else 1.0)
+	meta["sfx_volume_scale"] = nxt
+	save_meta()
+	AudioManager.apply_volume_settings()
+	EventBus.settings_changed.emit()
+	return nxt
+
+
+func set_selected_ascension(lv: int) -> int:
+	var max_u := clampi(int(meta.get("max_ascension_unlocked", 0)), 0, 3)
+	var clamped := clampi(lv, 0, max_u)
+	meta["selected_ascension"] = clamped
+	save_meta()
+	EventBus.settings_changed.emit()
+	return clamped
+
+
+func unlock_achievement(key: String) -> bool:
+	if not meta.has(key) or bool(meta.get(key, false)):
+		return false
+	meta[key] = true
+	save_meta()
+	return true
+
+
+func record_current_run(victory: bool) -> Dictionary:
+	meta["total_runs"] = int(meta.get("total_runs", 0)) + 1
+	meta["best_wave"] = maxi(int(meta.get("best_wave", 1)), RunState.wave)
+	var newly_unlocked_asc := false
+	var newly_unlocked_achs: PackedStringArray = []
+	var max_star := 1
+	for u in RunState.roster:
+		max_star = maxi(max_star, int(u.get("star", 1)))
+	var syn := RunState.compute_active_synergies()
+	var max_syn := 0
+	for v in syn.values():
+		max_syn = maxi(max_syn, int(v))
+	if max_star >= 3 and unlock_achievement("ach_three_star"):
+		newly_unlocked_achs.append("3성 영웅 합성")
+	if max_syn >= 4 and unlock_achievement("ach_synergy4"):
+		newly_unlocked_achs.append("4시너지 황금 크레인")
+	if victory:
+		meta["total_clears"] = int(meta.get("total_clears", 0)) + 1
+		if unlock_achievement("ach_first_clear"):
+			newly_unlocked_achs.append("첫 클리어 (+4G 특전)")
+		var cur_max := clampi(int(meta.get("max_ascension_unlocked", 0)), 0, 3)
+		var next_max := clampi(maxi(cur_max, RunState.ascension_level + 1), 0, 3)
+		if next_max > cur_max:
+			meta["max_ascension_unlocked"] = next_max
+			newly_unlocked_asc = true
+		if RunState.is_daily_run:
+			var dkey := get_daily_seed_key()
+			var score := RunState.booth_hp * 1000 + RunState.gold * 10 + RunState.ascension_level * 500
+			meta["daily_seed_done"] = dkey
+			meta["daily_best_score"] = maxi(int(meta.get("daily_best_score", 0)), score)
+	save_meta()
+	return {
+		"newly_unlocked_asc": newly_unlocked_asc,
+		"max_ascension_unlocked": int(meta.get("max_ascension_unlocked", 0)),
+		"newly_unlocked_achs": newly_unlocked_achs,
+	}

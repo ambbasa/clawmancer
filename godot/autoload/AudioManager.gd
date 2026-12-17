@@ -7,6 +7,8 @@ var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_idx: int = 0
 var _streams: Dictionary = {}
 var muted: bool = false
+var bgm_volume_scale: float = 1.0
+var sfx_volume_scale: float = 1.0
 var _audio_unlocked: bool = true
 var _pending_bgm_key: String = ""
 
@@ -44,6 +46,7 @@ func _ready() -> void:
 
 	_audio_unlocked = not OS.has_feature("web")
 	muted = bool(SaveManager.meta.get("muted", false))
+	apply_volume_settings()
 	_apply_mute()
 
 
@@ -91,8 +94,15 @@ func play_bgm(key: String = "bgm_workshop") -> void:
 	_bgm_player.play()
 
 
+func apply_volume_settings() -> void:
+	bgm_volume_scale = clampf(float(SaveManager.meta.get("bgm_volume_scale", 1.0)), 0.0, 1.0)
+	sfx_volume_scale = clampf(float(SaveManager.meta.get("sfx_volume_scale", 1.0)), 0.0, 1.0)
+	if _bgm_player != null:
+		_bgm_player.volume_db = -80.0 if bgm_volume_scale <= 0.001 else (-12.0 + linear_to_db(bgm_volume_scale))
+
+
 func play_sfx(key: String, pitch: float = 1.0, volume_offset_db: float = 0.0) -> void:
-	if muted or not _audio_unlocked or DisplayServer.get_name() == "headless":
+	if muted or sfx_volume_scale <= 0.001 or not _audio_unlocked or DisplayServer.get_name() == "headless":
 		return
 	var stream: AudioStream = _streams.get(key, null)
 	if stream == null:
@@ -101,7 +111,7 @@ func play_sfx(key: String, pitch: float = 1.0, volume_offset_db: float = 0.0) ->
 	_sfx_idx = (_sfx_idx + 1) % _sfx_pool.size()
 	p.stream = stream
 	p.pitch_scale = pitch
-	p.volume_db = -6.0 + volume_offset_db
+	p.volume_db = -6.0 + volume_offset_db + linear_to_db(sfx_volume_scale)
 	p.play()
 
 

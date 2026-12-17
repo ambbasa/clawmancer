@@ -6,6 +6,10 @@ const MAX_BENCH_SLOTS := 6
 
 var seed_value: int = 0
 var rng := RandomNumberGenerator.new()
+var ascension_level: int = 0
+var is_daily_run: bool = false
+var _queued_next_ascension: int = -1
+var _queued_next_daily: bool = false
 
 var wave: int = 1
 var max_waves: int = 5
@@ -54,11 +58,30 @@ var pusher_manual_drops_left: int = 5
 var pusher_manual_drops_max: int = 5
 
 
-func start_new_run(custom_seed: int = 0) -> void:
-	seed_value = custom_seed if custom_seed != 0 else int(Time.get_unix_time_from_system()) % 1000000
+func queue_next_run_options(asc_lv: int = -1, daily: bool = false) -> void:
+	_queued_next_ascension = asc_lv
+	_queued_next_daily = daily
+
+
+func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: bool = false) -> void:
+	var use_daily := daily_mode or _queued_next_daily
+	var use_asc := asc_override if asc_override >= 0 else _queued_next_ascension
+	_queued_next_ascension = -1
+	_queued_next_daily = false
+	is_daily_run = use_daily
+	if use_daily:
+		seed_value = SaveManager.get_daily_seed()
+	else:
+		seed_value = custom_seed if custom_seed != 0 else int(Time.get_unix_time_from_system()) % 1000000
 	rng.seed = seed_value
+	var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, 3)
+	if use_asc >= 0:
+		ascension_level = clampi(use_asc, 0, 3)
+	else:
+		ascension_level = clampi(int(SaveManager.meta.get("selected_ascension", 0)), 0, max_u)
 	wave = 1
-	gold = 30
+	max_booth_hp = 2 if ascension_level >= 3 else 3
+	gold = 34 if (bool(SaveManager.meta.get("ach_first_clear", false)) and not TutorialManager.wants_tutorial_run()) else 30
 	booth_hp = max_booth_hp
 	max_deploy_slots = 4
 	claw_mods = {
@@ -101,7 +124,24 @@ func get_grabs_per_round() -> int:
 
 
 func get_turn_time_limit() -> float:
-	return 12.0 if is_boss_wave() else 18.0
+	var base_t := 12.0 if is_boss_wave() else 18.0
+	return maxf(8.0, base_t - (2.0 if ascension_level >= 2 else 0.0))
+
+
+func get_ascension_enemy_hp_mult() -> float:
+	return 1.12 if ascension_level >= 1 else 1.0
+
+
+func get_ascension_boss_atk_mult() -> float:
+	return 1.10 if ascension_level >= 2 else 1.0
+
+
+func get_wave_subseed(purpose: String, w: int = -1) -> int:
+	var tw := wave if w < 0 else w
+	var h: int = (seed_value ^ (tw * 73856093)) & 0x7FFFFFFF
+	for i in range(purpose.length()):
+		h = ((h * 33) ^ purpose.unicode_at(i)) & 0x7FFFFFFF
+	return h
 
 
 func get_pusher_drops_for_wave(w: int = -1) -> int:
@@ -317,6 +357,8 @@ func add_unit(unit_id: String, preferred_pos: Vector2i = Vector2i(-1, -1)) -> bo
 		"unit_id": unit_id,
 		"star": 1,
 		"grid_pos": deploy_pos,
+		"has_free_pos": false,
+		"board_pos": Vector2.ZERO,
 	})
 
 	# Priority 1: Always attempt auto-merge first (even when bench is at 6/6)
@@ -362,6 +404,8 @@ func _try_auto_merge(unit_id: String) -> bool:
 					keeper = u
 					break
 			keeper["star"] = star_lv + 1
+			if int(keeper["star"]) >= 3:
+				SaveManager.unlock_achievement("ach_three_star")
 			var removed := 0
 			for i in range(roster.size() - 1, -1, -1):
 				if roster[i]["uid"] != keeper["uid"] and roster[i]["unit_id"] == unit_id and int(roster[i]["star"]) == star_lv:
@@ -410,10 +454,71 @@ func move_unit_to_grid(uid: int, target: Vector2i) -> void:
 			break
 	if not occupant.is_empty():
 		occupant["grid_pos"] = moving["grid_pos"]
+		occupant["has_free_pos"] = false
+		occupant["board_pos"] = Vector2.ZERO
 		moving["grid_pos"] = target
+		moving["has_free_pos"] = false
+		moving["board_pos"] = Vector2.ZERO
 	elif target.x < 0 or get_deployed_units().size() < max_deploy_slots or (moving["grid_pos"] as Vector2i).x >= 0:
 		moving["grid_pos"] = target
+		moving["has_free_pos"] = false
+		moving["board_pos"] = Vector2.ZERO
 	EventBus.roster_changed.emit()
+
+
+func move_unit_free(uid: int, local_xz: Vector2, nearest_grid: Vector2i, swap_uid: int = -1) -> bool:
+	var moving: Dictionary = {}
+	for u in roster:
+		if int(u["uid"]) == uid:
+			moving = u
+			break
+	if moving.is_empty():
+		return false
+	var moving_on_board := (moving["grid_pos"] as Vector2i).x >= 0
+	if swap_uid >= 0 and swap_uid != uid:
+		var other: Dictionary = {}
+		for u in roster:
+			if int(u["uid"]) == swap_uid:
+				other = u
+				break
+		if other.is_empty():
+			return false
+		var other_on_board := (other["grid_pos"] as Vector2i).x >= 0
+		var prev_gp: Vector2i = moving["grid_pos"]
+		var prev_has := bool(moving.get("has_free_pos", false))
+		var prev_bp: Vector2 = moving.get("board_pos", Vector2.ZERO)
+		if moving_on_board and other_on_board:
+			moving["grid_pos"] = other["grid_pos"]
+			moving["has_free_pos"] = bool(other.get("has_free_pos", false))
+			moving["board_pos"] = other.get("board_pos", Vector2.ZERO)
+			other["grid_pos"] = prev_gp
+			other["has_free_pos"] = prev_has
+			other["board_pos"] = prev_bp
+		elif not moving_on_board and other_on_board:
+			moving["grid_pos"] = nearest_grid
+			moving["has_free_pos"] = true
+			moving["board_pos"] = local_xz
+			other["grid_pos"] = Vector2i(-1, -1)
+			other["has_free_pos"] = false
+			other["board_pos"] = Vector2.ZERO
+		elif moving_on_board and not other_on_board:
+			other["grid_pos"] = prev_gp
+			other["has_free_pos"] = prev_has
+			other["board_pos"] = prev_bp
+			moving["grid_pos"] = Vector2i(-1, -1)
+			moving["has_free_pos"] = false
+			moving["board_pos"] = Vector2.ZERO
+		else:
+			return false
+		EventBus.roster_changed.emit()
+		return true
+	if not moving_on_board and get_deployed_units().size() >= max_deploy_slots:
+		return false
+	moving["grid_pos"] = nearest_grid
+	moving["has_free_pos"] = true
+	moving["board_pos"] = local_xz
+	EventBus.roster_changed.emit()
+	return true
 
 
 func compute_active_synergies() -> Dictionary:

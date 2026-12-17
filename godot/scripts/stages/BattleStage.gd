@@ -9,7 +9,14 @@ extends StageBase
 
 const COLS := 5
 const ROWS := 4
-const TILE_SIZE := 0.630
+const BOARD_SCALE := 1.30
+const TILE_SIZE := 0.630 * BOARD_SCALE
+const ALLY_MIN_X := -TILE_SIZE * 2.34
+const ALLY_MAX_X := -TILE_SIZE * 0.56
+const ALLY_MIN_Z := -TILE_SIZE * 1.82
+const ALLY_MAX_Z := TILE_SIZE * 1.82
+const SWAP_RADIUS := 0.36
+const MIN_UNIT_SPACING := 0.48
 
 var _tiles_mm: MultiMeshInstance3D
 var _units_root: Node3D
@@ -28,9 +35,15 @@ var _hitstop_timer: float = 0.0
 var _hitstop_cd: float = 0.0
 var _battle_damage_dealt: int = 0
 var _active_floaters: int = 0
+var _battle_pending_orbs: Dictionary = {}
+var _battle_orbs_total: int = 0
+var _battle_orbs_triggered: bool = true
+var _battle_orbs_auto_timer: float = 0.0
+var _battle_orbs_last_sec: int = -1
+const BATTLE_ORB_AUTO_DELAY := 6.0
 var _speed_mult: float = 1.0
 const MAX_ACTIVE_FLOATERS := 26
-const DROP_PICKUP_RADIUS := 0.72
+const DROP_PICKUP_RADIUS := 0.72 * BOARD_SCALE
 var _prep_phase: bool = false
 var _drag_uid: int = -1
 var _selected_uid: int = -1
@@ -38,8 +51,9 @@ var _inspected_actor: Dictionary = {}
 var _press_screen_pos: Vector2 = Vector2.ZERO
 var _select_ring: MeshInstance3D
 var _range_ring: MeshInstance3D
+var _prep_zone_guide: MeshInstance3D
 var _drag_plane := Plane(Vector3.UP, 0.0)
-const BENCH_DROP_MAX_X := -1.55
+const BENCH_DROP_MAX_X := -2.18
 const WAVE_ENEMY_HP_SCALE := [1.0, 1.40, 1.50, 2.15, 2.38]
 const WAVE_ENEMY_ATK_SCALE := [1.0, 1.20, 1.24, 1.52, 1.58]
 
@@ -59,8 +73,10 @@ func _ready() -> void:
 	EventBus.roster_changed.connect(_on_roster_changed)
 	EventBus.wave_changed.connect(func(_w): _refresh_prep_preview())
 	EventBus.battle_start_requested.connect(start_battle)
+	EventBus.battle_orbs_trigger_requested.connect(func(): trigger_battle_orbs_now(true))
 	EventBus.phase_changed.connect(func(p, _prev):
 		_prep_phase = stage_active and not _in_battle and p == "PREP"
+		_sync_prep_zone_guide()
 		clear_inspection()
 	)
 	EventBus.unit_acquired.connect(func(_uid: String, merged: bool):
@@ -74,8 +90,9 @@ func _build_board() -> void:
 	# Artisan Walnut & Brushed Brass Tabletop Diorama Board (4 draws, 852 tris)
 	var board_scene: PackedScene = load("res://assets/stage_modular/battle_board_artisan.glb")
 	if board_scene != null:
-		var bmodel := board_scene.instantiate()
+		var bmodel := board_scene.instantiate() as Node3D
 		bmodel.name = "ArtisanBattleBoard"
+		bmodel.scale = Vector3(BOARD_SCALE, 1.0, BOARD_SCALE)
 		add_child(bmodel)
 		for child in bmodel.find_children("*", "MeshInstance3D", true, false):
 			(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -110,6 +127,7 @@ func _build_board() -> void:
 	_tiles_mm.multimesh = mm
 	_tiles_mm.visible = false  # D1 hand-painted 5x4 marble UV board renders directly on battle_board_artisan.glb
 	add_child(_tiles_mm)
+	_build_prep_zone_guide()
 
 
 
@@ -170,8 +188,62 @@ func _clear_transient_vfx() -> void:
 	if _vfx_root == null:
 		return
 	for ch in _vfx_root.get_children():
-		if ch != _select_ring and is_instance_valid(ch):
+		if ch != _select_ring and ch != _range_ring and is_instance_valid(ch):
 			ch.queue_free()
+
+
+func _build_prep_zone_guide() -> void:
+	var w := (ALLY_MAX_X - ALLY_MIN_X) + 0.16
+	var d := (ALLY_MAX_Z - ALLY_MIN_Z) + 0.18
+	var qm := QuadMesh.new()
+	qm.size = Vector2(w, d)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = _make_prep_zone_texture()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.no_depth_test = false
+	_prep_zone_guide = MeshInstance3D.new()
+	_prep_zone_guide.name = "PrepAllyZoneGuide"
+	_prep_zone_guide.mesh = qm
+	_prep_zone_guide.material_override = mat
+	_prep_zone_guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_prep_zone_guide.rotation.x = -PI * 0.5
+	_prep_zone_guide.position = Vector3((ALLY_MIN_X + ALLY_MAX_X) * 0.5, 0.015, (ALLY_MIN_Z + ALLY_MAX_Z) * 0.5)
+	_prep_zone_guide.visible = false
+	add_child(_prep_zone_guide)
+
+
+func _make_prep_zone_texture() -> ImageTexture:
+	var w := 128
+	var h := 256
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var fill_col := Color(0.32, 0.85, 0.56, 0.12)
+	var border_col := Color(0.55, 0.96, 0.70, 0.62)
+	var mid_col := Color(1.0, 0.88, 0.45, 0.48)
+	for y in range(h):
+		for x in range(w):
+			var edge := mini(mini(x, w - 1 - x), mini(y, h - 1 - y))
+			if edge < 4:
+				img.set_pixel(x, y, border_col)
+			elif absi(x - (w / 2)) <= 1 and ((y / 10) % 2 == 0):
+				img.set_pixel(x, y, mid_col)
+			else:
+				img.set_pixel(x, y, fill_col)
+	return ImageTexture.create_from_image(img)
+
+
+func _sync_prep_zone_guide() -> void:
+	if _prep_zone_guide != null and is_instance_valid(_prep_zone_guide):
+		_prep_zone_guide.visible = _prep_phase and stage_active and not _in_battle
+
+
+func get_unit_board_xz(u: Dictionary) -> Vector2:
+	if bool(u.get("has_free_pos", false)) and u.get("board_pos") is Vector2:
+		var bp: Vector2 = u["board_pos"]
+		return Vector2(clampf(bp.x, ALLY_MIN_X, ALLY_MAX_X), clampf(bp.y, ALLY_MIN_Z, ALLY_MAX_Z))
+	var p := grid_to_local(u["grid_pos"])
+	return Vector2(p.x, p.z)
 
 
 func get_field_drop_count() -> int:
@@ -188,12 +260,12 @@ func get_last_battle_damage_dealt() -> int:
 
 func _refresh_prep_preview(include_bench: bool = true) -> void:
 	_clear_actors()
-	# Spawn deployed heroes on left side (cols 0-1)
+	# Spawn deployed heroes on left ally half (freeform XZ or default grid center)
 	for u in RunState.get_deployed_units():
 		var uid_key: String = u["unit_id"]
 		var star: int = int(u["star"])
-		var gp: Vector2i = u["grid_pos"]
-		var act := _spawn_actor(true, uid_key, star, grid_to_local(gp))
+		var xz := get_unit_board_xz(u)
+		var act := _spawn_actor(true, uid_key, star, Vector3(xz.x, 0.0, xz.y))
 		act["roster_uid"] = int(u["uid"])
 	if include_bench:
 		# Compact 2-column x 3-row bench rack on left keeps all 6 bench units inside camera frame
@@ -203,11 +275,12 @@ func _refresh_prep_preview(include_bench: bool = true) -> void:
 			var star: int = int(u["star"])
 			var b_col := b / 3
 			var b_row := b % 3
-			var bench_pos := Vector3(-1.92 - float(b_col) * 0.54, 0.0, -0.68 + float(b_row) * 0.68)
+			var bench_pos := Vector3(-2.58 - float(b_col) * 0.56, 0.0, -0.68 + float(b_row) * 0.68)
 			b += 1
 			var act_b := _spawn_actor(true, uid_key, star, bench_pos)
 			act_b["roster_uid"] = int(u["uid"])
 			act_b["bench_preview"] = true
+	_sync_prep_zone_guide()
 	_update_select_ring()
 
 	# Spawn wave enemies preview on right side (cols 3-4)
@@ -488,8 +561,9 @@ func _collect_all_field_drops_for_pusher() -> void:
 
 func start_battle() -> void:
 	_selected_uid = -1
-	_refresh_prep_preview(false)
+	_prep_phase = false
 	_in_battle = true
+	_refresh_prep_preview(false)
 	_battle_timer = 0.0
 	_hitstop_timer = 0.0
 	_hitstop_cd = 0.0
@@ -498,8 +572,11 @@ func start_battle() -> void:
 	_drop_wave_fragments = 0
 	_boss_wave_bonus_pending = PusherItemsBalance.is_drop_boss_wave(RunState.wave) and RunState.wave < RunState.max_waves
 
-	# Apply 4 core synergies
+	# Apply 4 core synergies (+ unlock 4-synergy guild achievement)
 	var syn := RunState.compute_active_synergies()
+	for sv in syn.values():
+		if int(sv) >= 4:
+			SaveManager.unlock_achievement("ach_synergy4")
 	var iron_lv: int = int(syn.get("iron", 0))
 	var volt_lv: int = int(syn.get("volt", 0))
 	for a in _actors:
@@ -525,21 +602,23 @@ func start_battle() -> void:
 				if j_aps > 0:
 					a["aps"] = float(a["aps"]) * (1.0 + float(j_aps) * 0.01)
 
-	# Trigger Pusher Elemental Orb Start-of-Battle Bursts!
-	var orbs := RunState.consume_pending_orbs()
-	var fire_n := int(orbs.get("fire", 0))
-	var frost_n := int(orbs.get("frost", 0))
-	var volt_n := int(orbs.get("volt", 0))
-	var heal_n := int(orbs.get("heal", 0))
-	# Balanced enemy wave scaling across Waves 1..5 (S-curve progression)
+	# Stage Pusher Elemental Orbs for hybrid activation (manual button/Space OR 6.0s elastic-floor auto-trigger)
+	_battle_pending_orbs = RunState.consume_pending_orbs()
+	_battle_orbs_total = int(_battle_pending_orbs.get("fire", 0)) + int(_battle_pending_orbs.get("frost", 0)) + int(_battle_pending_orbs.get("volt", 0)) + int(_battle_pending_orbs.get("heal", 0))
+	_battle_orbs_triggered = (_battle_orbs_total <= 0)
+	_battle_orbs_auto_timer = BATTLE_ORB_AUTO_DELAY if _battle_orbs_total > 0 else 0.0
+	_battle_orbs_last_sec = int(ceilf(_battle_orbs_auto_timer))
+	# Balanced enemy wave + Ascension scaling across Waves 1..5
 	var w_idx := clampi(RunState.wave - 1, 0, WAVE_ENEMY_HP_SCALE.size() - 1)
-	var enemy_hp_scale: float = float(WAVE_ENEMY_HP_SCALE[w_idx])
+	var enemy_hp_scale: float = float(WAVE_ENEMY_HP_SCALE[w_idx]) * RunState.get_ascension_enemy_hp_mult()
 	var enemy_atk_scale: float = float(WAVE_ENEMY_ATK_SCALE[w_idx])
+	var boss_atk_mult: float = RunState.get_ascension_boss_atk_mult()
 	for a in _actors:
 		if not a["ally"]:
 			a["max_hp"] = int(roundf(float(a["max_hp"]) * enemy_hp_scale))
 			a["hp"] = a["max_hp"]
-			a["atk"] = int(roundf(float(a["atk"]) * enemy_atk_scale))
+			var atk_m := enemy_atk_scale * (boss_atk_mult if bool(a.get("is_boss", false)) else 1.0)
+			a["atk"] = int(roundf(float(a["atk"]) * atk_m))
 	if TutorialManager.tutorial_wave_rules():
 		for a in _actors:
 			if not a["ally"]:
@@ -547,36 +626,55 @@ func start_battle() -> void:
 				a["hp"] = a["max_hp"]
 				a["atk"] = maxi(3, int(float(a["atk"]) * 0.28))
 
-	if fire_n + frost_n + volt_n + heal_n > 0:
-		var fire_def: Dictionary = PusherItemsBalance.ORB_TYPES["fire"]
-		var frost_def: Dictionary = PusherItemsBalance.ORB_TYPES["frost"]
-		var volt_def: Dictionary = PusherItemsBalance.ORB_TYPES["volt"]
-		var heal_def: Dictionary = PusherItemsBalance.ORB_TYPES["heal"]
-		for a in _actors:
-			if a["ally"]:
-				if volt_n > 0:
-					a["aps"] = float(a["aps"]) * (1.0 + float(volt_def["value_per_gem"]) * float(volt_n))
-				if heal_n > 0:
-					var sh: int = int(roundf(float(a["max_hp"]) * float(heal_def["value_per_gem"]) * float(heal_n)))
-					a["shield"] = int(a["shield"]) + sh
-			else:
-				if fire_n > 0:
-					_damage_actor(a, int(roundf(float(a["max_hp"]) * float(fire_def["value_per_gem"]) * float(fire_n))))
-				if frost_n > 0:
-					a["gem_slow_t"] = float(frost_def["duration_s_per_gem"]) * float(frost_n)
-		if fire_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.18, 0.0), Color("#ff6b35"), 0.5, 5.2, 0.52)
-		if frost_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.22, 0.0), Color("#60d8ff"), 0.5, 5.2, 0.56)
-		if volt_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.26, 0.0), Color("#ffd93d"), 0.5, 5.2, 0.48)
-		if heal_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.30, 0.0), Color("#4ade80"), 0.5, 5.2, 0.52)
-		EventBus.camera_shake_requested.emit(0.32)
-		AudioManager.play_sfx("crit", 1.0)
-		EventBus.toast_requested.emit("푸셔 원소 오브 버프 발동! (화%d/빙%d/번%d/치%d)" % [fire_n, frost_n, volt_n, heal_n], Color("#ff9840"))
-		TutorialManager.notify_orb_used_in_battle()
-
 	for a in _actors:
 		_sync_hp_bar(a)
 	AudioManager.play_bgm("bgm_boss" if RunState.wave in [3, 5] else "bgm_workshop")
 	EventBus.pending_orbs_changed.emit()
+	EventBus.battle_orbs_state_changed.emit(_battle_orbs_total, _battle_orbs_triggered, _battle_orbs_auto_timer)
+
+
+func trigger_battle_orbs_now(manual: bool = true) -> bool:
+	if not _in_battle or _battle_orbs_triggered or _battle_orbs_total <= 0:
+		return false
+	_battle_orbs_triggered = true
+	_battle_orbs_auto_timer = 0.0
+	var fire_n := int(_battle_pending_orbs.get("fire", 0))
+	var frost_n := int(_battle_pending_orbs.get("frost", 0))
+	var volt_n := int(_battle_pending_orbs.get("volt", 0))
+	var heal_n := int(_battle_pending_orbs.get("heal", 0))
+	var fire_def: Dictionary = PusherItemsBalance.ORB_TYPES["fire"]
+	var frost_def: Dictionary = PusherItemsBalance.ORB_TYPES["frost"]
+	var volt_def: Dictionary = PusherItemsBalance.ORB_TYPES["volt"]
+	var heal_def: Dictionary = PusherItemsBalance.ORB_TYPES["heal"]
+	for a in _actors:
+		if not bool(a.get("alive", true)) or bool(a.get("bench_preview", false)):
+			continue
+		if a["ally"]:
+			if volt_n > 0:
+				a["aps"] = float(a["aps"]) * (1.0 + float(volt_def["value_per_gem"]) * float(volt_n))
+			if heal_n > 0:
+				var sh: int = int(roundf(float(a["max_hp"]) * float(heal_def["value_per_gem"]) * float(heal_n)))
+				a["shield"] = int(a["shield"]) + sh
+		else:
+			if fire_n > 0:
+				_damage_actor(a, int(roundf(float(a["max_hp"]) * float(fire_def["value_per_gem"]) * float(fire_n))), "crit", Vector3.UP)
+			if frost_n > 0:
+				a["gem_slow_t"] = float(frost_def["duration_s_per_gem"]) * float(frost_n)
+		_sync_hp_bar(a)
+	if fire_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.18, 0.0), Color("#ff6b35"), 0.5, 5.2, 0.52)
+	if frost_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.22, 0.0), Color("#60d8ff"), 0.5, 5.2, 0.56)
+	if volt_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.26, 0.0), Color("#ffd93d"), 0.5, 5.2, 0.48)
+	if heal_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.30, 0.0), Color("#4ade80"), 0.5, 5.2, 0.52)
+	if manual:
+		_hitstop_timer = maxf(_hitstop_timer, 0.05)
+	EventBus.camera_shake_requested.emit(0.32)
+	AudioManager.play_sfx("crit", 1.08 if manual else 1.0)
+	var label := "★ 보석 해방!" if manual else "원소 보석 자동 발동!"
+	EventBus.toast_requested.emit("%s (화%d/빙%d/번%d/치%d)" % [label, fire_n, frost_n, volt_n, heal_n], Color("#ffd859") if manual else Color("#ff9840"))
+	TutorialManager.notify_orb_used_in_battle()
+	_battle_orbs_total = 0
+	EventBus.battle_orbs_state_changed.emit(0, true, 0.0)
+	return true
 
 
 func _process(delta: float) -> void:
@@ -589,6 +687,14 @@ func _process(delta: float) -> void:
 		return
 	var dt := delta * _speed_mult
 	_battle_timer += dt
+	if _battle_orbs_total > 0 and not _battle_orbs_triggered:
+		_battle_orbs_auto_timer = maxf(0.0, _battle_orbs_auto_timer - dt)
+		var cur_sec := int(ceilf(_battle_orbs_auto_timer))
+		if _battle_orbs_auto_timer <= 0.0:
+			trigger_battle_orbs_now(false)
+		elif cur_sec != _battle_orbs_last_sec:
+			_battle_orbs_last_sec = cur_sec
+			EventBus.battle_orbs_state_changed.emit(_battle_orbs_total, false, _battle_orbs_auto_timer)
 
 	var allies_alive := 0
 	var enemies_alive := 0
@@ -687,8 +793,8 @@ func _process(delta: float) -> void:
 		if float(a["slow_t"]) > 0.0:
 			slow_factor *= float(a.get("slow_mult", 0.55))
 
-		if dist > float(a["range"]):
-			my_node.position += diff.normalized() * 1.45 * slow_factor * dt
+		if dist > float(a["range"]) * BOARD_SCALE:
+			my_node.position += diff.normalized() * (1.45 * BOARD_SCALE) * slow_factor * dt
 			my_node.rotation.y = atan2(diff.x, diff.z)
 		else:
 			my_node.rotation.y = atan2(diff.x, diff.z)
@@ -707,7 +813,7 @@ func _process(delta: float) -> void:
 					target["slow_t"] = maxf(float(target["slow_t"]), 3.0 if frost_lv >= 4 else 2.0)
 					target["slow_mult"] = 0.55 if frost_lv >= 4 else 0.72
 				var hit_dir := diff.normalized() if dist > 0.001 else Vector3.RIGHT
-				if dist > 1.85:
+				if dist > 1.85 * BOARD_SCALE:
 					_spawn_projectile_bolt(my_node.position + Vector3(0.0, 0.52, 0.0), tgt_node.position + Vector3(0.0, 0.48, 0.0), _projectile_color_for(a))
 				var is_heavy: bool = (dmg >= 44) or (bool(a["ally"]) and int(a["star"]) >= 2 and dmg >= 38)
 				var dmg_kind: String = "crit" if (bool(a["ally"]) and is_heavy) else ("fire" if (bool(a["ally"]) and fire_lv >= 2) else "normal")
@@ -718,7 +824,7 @@ func _process(delta: float) -> void:
 					for other in _actors:
 						if not other["ally"] and bool(other["alive"]) and other != target:
 							var op := (other["node"] as Node3D).position
-							if op.distance_to(tp) <= 1.25:
+							if op.distance_to(tp) <= 1.25 * BOARD_SCALE:
 								_damage_actor(other, 14, "fire", (op - tp).normalized())
 				if a["ally"] and volt_lv >= 2 and int(a["atk_count"]) % 3 == 0:
 					var tp_v := tgt_node.position
@@ -728,7 +834,7 @@ func _process(delta: float) -> void:
 					for other in _actors:
 						if not other["ally"] and bool(other["alive"]) and other != target:
 							var op_v := (other["node"] as Node3D).position
-							if op_v.distance_to(tp_v) <= 2.15:
+							if op_v.distance_to(tp_v) <= 2.15 * BOARD_SCALE:
 								_spawn_lightning_arc(tp_v + Vector3(0.0, 0.50, 0.0), op_v + Vector3(0.0, 0.50, 0.0))
 								_damage_actor(other, chain_dmg, "volt", (op_v - tp_v).normalized())
 								chained += 1
@@ -747,6 +853,9 @@ func _process(delta: float) -> void:
 	var timed_out := _battle_timer >= 32.0 and not TutorialManager.tutorial_wave_rules()
 	if enemies_alive == 0 or allies_alive == 0 or timed_out:
 		_in_battle = false
+		_battle_orbs_total = 0
+		_battle_orbs_triggered = true
+		EventBus.battle_orbs_state_changed.emit(0, true, 0.0)
 		if _boss_wave_bonus_pending and enemies_alive == 0:
 			_boss_wave_bonus_pending = false
 			_spawn_boss_wave_bonus_drop(Vector3(0.0, 0.18, 0.0))
@@ -1125,8 +1234,9 @@ func _build_inspect_info(actor: Dictionary) -> Dictionary:
 			})
 	else:
 		var w_idx := clampi(RunState.wave - 1, 0, WAVE_ENEMY_HP_SCALE.size() - 1)
-		hp_val = int(roundf(float(hp_val) * float(WAVE_ENEMY_HP_SCALE[w_idx])))
-		atk_val = int(roundf(float(atk_val) * float(WAVE_ENEMY_ATK_SCALE[w_idx])))
+		hp_val = int(roundf(float(hp_val) * float(WAVE_ENEMY_HP_SCALE[w_idx]) * RunState.get_ascension_enemy_hp_mult()))
+		var b_atk := RunState.get_ascension_boss_atk_mult() if is_boss else 1.0
+		atk_val = int(roundf(float(atk_val) * float(WAVE_ENEMY_ATK_SCALE[w_idx]) * b_atk))
 	var special_txt := String(def.get("special", "WAVE %d %s 적군" % [RunState.wave, role]))
 	return {
 		"ally": is_ally,
@@ -1238,6 +1348,71 @@ func prep_place_unit(roster_uid: int, grid: Vector2i) -> bool:
 	return true
 
 
+func _resolve_free_separation(roster_uid: int, desired: Vector2) -> Vector2:
+	var pos := Vector2(clampf(desired.x, ALLY_MIN_X, ALLY_MAX_X), clampf(desired.y, ALLY_MIN_Z, ALLY_MAX_Z))
+	var others: Array[Vector2] = []
+	for u in RunState.get_deployed_units():
+		if int(u["uid"]) != roster_uid:
+			others.append(get_unit_board_xz(u))
+	for _iter in range(8):
+		var moved := false
+		for o in others:
+			var diff := pos - o
+			var d := diff.length()
+			if d < MIN_UNIT_SPACING:
+				var dir := (diff / d) if d > 0.001 else Vector2(0.0, 1.0 if pos.y <= 0.0 else -1.0)
+				pos = o + dir * (MIN_UNIT_SPACING + 0.01)
+				pos.x = clampf(pos.x, ALLY_MIN_X, ALLY_MAX_X)
+				pos.y = clampf(pos.y, ALLY_MIN_Z, ALLY_MAX_Z)
+				moved = true
+		if not moved:
+			break
+	return pos
+
+
+func prep_place_unit_free(roster_uid: int, local_xz: Vector2) -> bool:
+	if _in_battle or not _prep_phase:
+		return false
+	if local_xz.x < BENCH_DROP_MAX_X:
+		return prep_place_unit(roster_uid, Vector2i(-1, -1))
+	if local_xz.x > 0.05:
+		return false
+	var clamped := Vector2(clampf(local_xz.x, ALLY_MIN_X, ALLY_MAX_X), clampf(local_xz.y, ALLY_MIN_Z, ALLY_MAX_Z))
+	var target_grid := local_to_grid(Vector3(clamped.x, 0.0, clamped.y))
+	if target_grid.x < 0 or target_grid.x > 1:
+		return false
+	if not TutorialManager.allowed_grid_pos(target_grid):
+		return false
+	var swap_uid := -1
+	var best_swap_d := SWAP_RADIUS
+	for u in RunState.get_deployed_units():
+		var ouid := int(u["uid"])
+		if ouid == roster_uid:
+			continue
+		var d := get_unit_board_xz(u).distance_to(clamped)
+		if d <= best_swap_d:
+			best_swap_d = d
+			swap_uid = ouid
+	var final_xz := clamped
+	if swap_uid < 0:
+		final_xz = _resolve_free_separation(roster_uid, clamped)
+		if TutorialManager.is_run_active():
+			var mid_x := -TILE_SIZE * 1.5
+			if target_grid.x == 1:
+				final_xz.x = clampf(final_xz.x, mid_x + 0.08, ALLY_MAX_X)
+			else:
+				final_xz.x = clampf(final_xz.x, ALLY_MIN_X, mid_x - 0.08)
+		target_grid = local_to_grid(Vector3(final_xz.x, 0.0, final_xz.y))
+	var ok := RunState.move_unit_free(roster_uid, final_xz, target_grid, swap_uid)
+	if not ok:
+		EventBus.toast_requested.emit("최대 배치 인원(%d명)입니다! 기존 영웅 위에 놓아 교체하세요." % RunState.max_deploy_slots, Color("#fbbf24"))
+		return false
+	TutorialManager.on_placement_committed()
+	EventBus.tutorial_placement_done.emit()
+	_refresh_prep_preview()
+	return true
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not _prep_phase or _in_battle or not stage_active or RunState.run_over_modal_open:
 		return
@@ -1258,11 +1433,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				_selected_uid = -1
 				if hit is Vector3:
 					var lp := to_local(hit as Vector3)
-					var gp := Vector2i(-1, -1) if lp.x < BENCH_DROP_MAX_X else local_to_grid(lp)
-					if not prep_place_unit(_drag_uid, gp):
+					if not prep_place_unit_free(_drag_uid, Vector2(lp.x, lp.z)):
 						_refresh_prep_preview()
 						if TutorialManager.is_run_active():
-							EventBus.toast_requested.emit("노란 칸으로 끌어 놓아 봐!", Color("#ffd859"))
+							EventBus.toast_requested.emit("노란 표시 영역으로 끌어 놓아 봐!", Color("#ffd859"))
+						elif lp.x > 0.05:
+							EventBus.toast_requested.emit("아군 진영(왼쪽 녹색 영역) 안에 배치하세요!", Color("#fbbf24"))
 				else:
 					_refresh_prep_preview()
 			elif moved < 18.0:
@@ -1280,7 +1456,15 @@ func _unhandled_input(event: InputEvent) -> void:
 					else:
 						var tgt_entry := _find_roster_entry(_drag_uid)
 						var tgt_gp: Vector2i = tgt_entry.get("grid_pos", Vector2i(-1, -1))
-						var ok_swap := prep_place_unit(_selected_uid, tgt_gp)
+						var ok_swap := false
+						if tgt_gp.x >= 0:
+							ok_swap = prep_place_unit_free(_selected_uid, get_unit_board_xz(tgt_entry))
+						elif not TutorialManager.is_run_active():
+							var sel_entry := _find_roster_entry(_selected_uid)
+							if not sel_entry.is_empty() and (sel_entry["grid_pos"] as Vector2i).x >= 0:
+								ok_swap = RunState.move_unit_free(_selected_uid, Vector2.ZERO, Vector2i(-1, -1), _drag_uid)
+								if ok_swap:
+									_refresh_prep_preview()
 						if ok_swap:
 							clear_inspection()
 						else:
@@ -1293,8 +1477,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						inspect_actor(picked_any)
 					elif _selected_uid >= 0 and hit is Vector3:
 						var lp2 := to_local(hit as Vector3)
-						var gp2 := Vector2i(-1, -1) if lp2.x < BENCH_DROP_MAX_X else local_to_grid(lp2)
-						prep_place_unit(_selected_uid, gp2)
+						prep_place_unit_free(_selected_uid, Vector2(lp2.x, lp2.z))
 						clear_inspection()
 					else:
 						clear_inspection()
@@ -1321,7 +1504,7 @@ func _pick_any_actor_ray(from: Vector3, dir: Vector3) -> Dictionary:
 		return {}
 	var lp := to_local(local_hit as Vector3)
 	var best_act: Dictionary = {}
-	var best_d := 0.85
+	var best_d := 0.72
 	for a in _actors:
 		var node: Node3D = a["node"]
 		if not is_instance_valid(node):
@@ -1336,7 +1519,7 @@ func _pick_any_actor_ray(from: Vector3, dir: Vector3) -> Dictionary:
 
 func _pick_roster_uid_ray(from: Vector3, dir: Vector3) -> int:
 	var best_uid := -1
-	var best_d := 0.85
+	var best_d := 0.72
 	var local_hit: Variant = _drag_plane.intersects_ray(from, dir)
 	if not local_hit is Vector3:
 		return -1
@@ -1358,4 +1541,13 @@ func _move_preview_unit(roster_uid: int, local_pos: Vector3) -> void:
 		if a["ally"] and int(a.get("roster_uid", -1)) == roster_uid:
 			var node: Node3D = a["node"]
 			node.position = Vector3(local_pos.x, node.position.y, local_pos.z)
+			_ensure_inspect_rings()
+			if _select_ring != null:
+				_select_ring.position = Vector3(local_pos.x, 0.04, local_pos.z)
+				_select_ring.visible = true
+			if _range_ring != null:
+				var rad := maxf(0.45, float(a.get("range", 1.3)) * TILE_SIZE)
+				_range_ring.position = Vector3(local_pos.x, 0.032, local_pos.z)
+				_range_ring.scale = Vector3(rad, 1.0, rad)
+				_range_ring.visible = true
 			break

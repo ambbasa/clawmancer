@@ -204,6 +204,7 @@ func build_gantry_and_console() -> void:
 	_voltage_led_mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	_voltage_led_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_trolley_box.add_child(_voltage_led_mesh)
+	apply_guild_skin_tint()
 
 	_power_cord_mm = MultiMeshInstance3D.new()
 	_power_cord_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -646,3 +647,23 @@ func _add_batched_boxes(parent: Node3D, node_name: String, specs: Array, mat: Ma
 		mm.set_instance_transform(i, Transform3D(Basis().scaled(sz), pos))
 	mmi.multimesh = mm
 	parent.add_child(mmi)
+
+
+func apply_guild_skin_tint() -> void:
+	if _trolley_box == null or not is_instance_valid(_trolley_box):
+		return
+	var unlocked := bool(SaveManager.meta.get("ach_synergy4", false))
+	var gold_mat: StandardMaterial3D = null
+	if unlocked:
+		gold_mat = _make_mat(Color("#ffd54a"), 0.16, 0.88)
+		gold_mat.emission_enabled = true
+		gold_mat.emission = Color("#f59e0b")
+		gold_mat.emission_energy_multiplier = 0.28
+	for child in _trolley_box.get_children():
+		if child == _voltage_led_mesh:
+			continue
+		if child is MeshInstance3D:
+			(child as MeshInstance3D).material_override = gold_mat
+		else:
+			for sub in child.find_children("*", "MeshInstance3D", true, false):
+				(sub as MeshInstance3D).material_override = gold_mat
