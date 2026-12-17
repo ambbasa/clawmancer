@@ -36,6 +36,7 @@ func _initialize() -> void:
 		"test_sprint3_experience_gates",
 		"test_freeform_board_gates",
 		"test_battle_weapon_sockets",
+		"test_sprint_b_combat_vfx_and_contact_timing",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -362,6 +363,8 @@ func test_checkpoint_d_skills_qa() -> bool:
 		"res://scripts/shaders/orb_crystal.gdshader",
 		"res://scripts/shaders/hp_bar_frame.gdshader",
 		"res://scripts/shaders/capsule_glass_dome.gdshader",
+		"res://scripts/shaders/weapon_slash_ribbon.gdshader",
+		"res://scripts/shaders/impact_decal_cool.gdshader",
 	]
 	var compiled_ok := 0
 	for sp in shader_paths:
@@ -2016,6 +2019,107 @@ func test_battle_weapon_sockets() -> bool:
 				all_sockets_ok = false
 				detail += "%s_bad_mesh " % eid
 	check(all_sockets_ok, "sprint_a_all_11_armed_units_have_live_weapon_sockets", detail)
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_sprint_b_combat_vfx_and_contact_timing() -> bool:
+	# Sprint B regression gate: stepped-clock determinism, melee contact delay & standoff,
+	# ranged projectile arrival sync, all 6 hero combat signatures, and zero VFX leak on CLAW.
+	var vf := FileAccess.open("res://scripts/stages/BattleCombatVfx.gd", FileAccess.READ)
+	var vtxt := vf.get_as_text() if vf != null else ""
+	if vf != null:
+		vf.close()
+	var has_tween := false
+	for ln: String in vtxt.split("\n"):
+		var st_ln := ln.strip_edges()
+		if not st_ln.begins_with("#") and st_ln.find("create_tween(") != -1:
+			has_tween = true
+	check(vtxt != "" and not has_tween, "sprint_b_vfx_zero_create_tween")
+
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	var bs = main.battle_stage
+	main.set_phase("BATTLE")
+	await process_frame
+	bs.set_process(false)
+
+	# 1. Melee contact delay + no body interpenetration (hero_warrior)
+	bs._clear_actors()
+	bs._in_battle = true
+	bs._hitstop_timer = 0.0
+	bs._hitstop_cd = 0.0
+	bs._battle_orbs_total = 0
+	bs._battle_orbs_triggered = true
+	var w_act: Dictionary = bs._spawn_actor(true, "hero_warrior", 1, Vector3(-0.48, 0.0, 0.0))
+	var w_tgt: Dictionary = bs._spawn_actor(false, "enemy_collector", 1, Vector3(0.48, 0.0, 0.0))
+	w_act["hp"] = 9999; w_act["max_hp"] = 9999; w_act["cd"] = 0.01; w_act["aps"] = 1.0
+	w_tgt["hp"] = 9999; w_tgt["max_hp"] = 9999; w_tgt["cd"] = 999.0; w_tgt["range"] = 0.85
+	var w_hp0 := int(w_tgt["hp"])
+	var w_hit_step := -1
+	var w_min_dist := 999.0
+	var w_vfx_peak := 0
+	for s in range(14):
+		bs.step_qa_frame(0.05)
+		w_vfx_peak = maxi(w_vfx_peak, int(bs._combat_vfx.get_active_vfx_count()))
+		var d_now := (w_act["node"] as Node3D).position.distance_to((w_tgt["node"] as Node3D).position)
+		w_min_dist = minf(w_min_dist, d_now)
+		if w_hit_step < 0 and int(w_tgt["hp"]) < w_hp0:
+			w_hit_step = s + 1
+	check(w_hit_step >= 5 and w_hit_step <= 10, "sprint_b_melee_waits_for_contact_frame", "hit_step=%d (%.2fs)" % [w_hit_step, float(w_hit_step) * 0.05])
+	check(w_min_dist >= 0.70 * bs.BOARD_SCALE, "sprint_b_melee_standoff_no_clipping", "min_dist=%.3f >= %.3f" % [w_min_dist, 0.70 * bs.BOARD_SCALE])
+	check(w_vfx_peak >= 4, "sprint_b_melee_emits_layered_vfx", "peak=%d" % w_vfx_peak)
+
+	# 2. Ranged projectile arrival sync (hero_archer & hero_mage)
+	for rid: String in ["hero_archer", "hero_mage"]:
+		bs._clear_actors()
+		bs._in_battle = true
+		bs._hitstop_timer = 0.0
+		bs._hitstop_cd = 0.0
+		var r_act: Dictionary = bs._spawn_actor(true, rid, 1, Vector3(-1.15, 0.0, 0.0))
+		var r_tgt: Dictionary = bs._spawn_actor(false, "enemy_collector", 1, Vector3(1.15, 0.0, 0.0))
+		r_act["hp"] = 9999; r_act["max_hp"] = 9999; r_act["cd"] = 0.01; r_act["aps"] = 1.0
+		r_tgt["hp"] = 9999; r_tgt["max_hp"] = 9999; r_tgt["cd"] = 999.0; r_tgt["range"] = 0.85
+		var r_hp0 := int(r_tgt["hp"])
+		var saw_proj_before_hit := false
+		var r_hit_step := -1
+		for s in range(16):
+			bs.step_qa_frame(0.05)
+			if int(r_tgt["hp"]) == r_hp0 and bs._combat_vfx._projectiles.size() > 0:
+				saw_proj_before_hit = true
+			if r_hit_step < 0 and int(r_tgt["hp"]) < r_hp0:
+				r_hit_step = s + 1
+		check(saw_proj_before_hit and r_hit_step >= 8 and r_hit_step <= 15, "sprint_b_ranged_arrival_sync_" + rid, "proj=%s hit_step=%d" % [str(saw_proj_before_hit), r_hit_step])
+
+	# 3. Remaining hero styles emit active VFX and clean cleanly to 0 on CLAW phase switch
+	var all_styles_ok := true
+	for hid: String in ["hero_spearman", "hero_cavalry", "hero_duelist"]:
+		bs._clear_actors()
+		bs._in_battle = true
+		var h_act: Dictionary = bs._spawn_actor(true, hid, 1, Vector3(-0.48, 0.0, 0.0))
+		var h_tgt: Dictionary = bs._spawn_actor(false, "enemy_collector", 1, Vector3(0.48, 0.0, 0.0))
+		h_act["hp"] = 9999; h_act["max_hp"] = 9999; h_act["cd"] = 0.01; h_act["aps"] = 1.0
+		h_tgt["hp"] = 9999; h_tgt["max_hp"] = 9999; h_tgt["cd"] = 999.0; h_tgt["range"] = 0.85
+		var peak := 0
+		for _s in range(11):
+			bs.step_qa_frame(0.05)
+			peak = maxi(peak, int(bs._combat_vfx.get_active_vfx_count()))
+		if peak < 4:
+			all_styles_ok = false
+	check(all_styles_ok, "sprint_b_all_6_hero_styles_emit_vfx")
+
+	# Switch back to CLAW and verify zero transient VFX leak
+	bs.set_process(true)
+	main.set_phase("CLAW")
+	await process_frame
+	check(int(bs._combat_vfx.get_active_vfx_count()) == 0, "sprint_b_zero_vfx_leak_in_claw", "active=%d" % int(bs._combat_vfx.get_active_vfx_count()))
 
 	main.queue_free()
 	await process_frame

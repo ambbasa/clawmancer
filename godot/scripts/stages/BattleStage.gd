@@ -47,6 +47,8 @@ var _battle_orbs_auto_timer: float = 0.0
 var _battle_orbs_last_sec: int = -1
 const BATTLE_ORB_AUTO_DELAY := 6.0
 var _speed_mult: float = 1.0
+var _combat_vfx: BattleCombatVfx = BattleCombatVfx.new()
+var _hit_flash_mat: StandardMaterial3D = null
 const MAX_ACTIVE_FLOATERS := 26
 const DROP_PICKUP_RADIUS := 0.72 * BOARD_SCALE
 var _prep_phase: bool = false
@@ -71,6 +73,13 @@ func _ready() -> void:
 	_vfx_root = Node3D.new()
 	_vfx_root.name = "BattleVFX"
 	add_child(_vfx_root)
+	_combat_vfx.bind_root(_vfx_root)
+	_hit_flash_mat = StandardMaterial3D.new()
+	_hit_flash_mat.albedo_color = Color(1.0, 0.82, 0.48, 0.34)
+	_hit_flash_mat.emission_enabled = false
+	_hit_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_hit_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_hit_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_drops_root = Node3D.new()
 	_drops_root.name = "BattleFieldDrops"
 	add_child(_drops_root)
@@ -95,6 +104,8 @@ func set_stage_active(active: bool, cull_when_inactive: bool = false) -> void:
 	super.set_stage_active(active, cull_when_inactive)
 	for a in _actors:
 		BattleWeaponSockets.set_actor_stage_active(a, active)
+	if not active:
+		_clear_transient_vfx()
 	_sync_prep_zone_guide()
 
 
@@ -342,6 +353,7 @@ func _clear_field_drops() -> void:
 
 func _clear_transient_vfx() -> void:
 	_active_floaters = 0
+	_combat_vfx.clear()
 	if _vfx_root == null:
 		return
 	for ch in _vfx_root.get_children():
@@ -545,6 +557,10 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		"visual_pivot": visual_pivot,
 		"model": model,
 		"weapons": attached_weapons,
+		"body_meshes": model.find_children("*", "MeshInstance3D", true, false) if model != null else [],
+		"hit_flash_t": 0.0,
+		"pending_atk": {},
+		"windup_t": 0.0,
 		"anim_player": anim_player,
 		"hp_bar": hp_bar,
 		"badge": badge,
@@ -885,6 +901,8 @@ func _process(delta: float) -> void:
 		return
 	_idle_anim_t += delta
 	if not _in_battle:
+		if _combat_vfx.get_active_vfx_count() > 0:
+			_combat_vfx.update(delta)
 		# Lively tabletop idle breathing & battle-ready micro-stance during PREP
 		for a in _actors:
 			if not bool(a.get("alive", true)):
@@ -904,6 +922,7 @@ func _process(delta: float) -> void:
 		return
 	var dt := delta * _speed_mult
 	_battle_timer += dt
+	_combat_vfx.update(dt)
 	if _battle_orbs_total > 0 and not _battle_orbs_triggered:
 		_battle_orbs_auto_timer = maxf(0.0, _battle_orbs_auto_timer - dt)
 		var cur_sec := int(ceilf(_battle_orbs_auto_timer))
@@ -925,10 +944,19 @@ func _process(delta: float) -> void:
 		else:
 			enemies_alive += 1
 
-		# Unified procedural visual juice on visual_pivot (lunge jab + hit squash + recoil spring, zero tween conflict)
+		# Hit-flash material overlay timer (crisp 0.085s silhouette flash, 0 rest overhead)
+		var hft := float(a.get("hit_flash_t", 0.0))
+		if hft > 0.0:
+			hft = maxf(0.0, hft - dt)
+			a["hit_flash_t"] = hft
+			if hft <= 0.0:
+				_set_actor_hit_flash(a, false)
+
+		# Unified procedural visual juice on visual_pivot (windup coil + lunge jab + hit squash + recoil spring)
 		var vp: Node3D = a.get("visual_pivot")
 		var lt := float(a["lunge_t"])
 		var ht := float(a.get("hit_t", 0.0))
+		var wt := float(a.get("windup_t", 0.0))
 		if lt > 0.0:
 			lt = maxf(0.0, lt - dt * 5.2)
 			a["lunge_t"] = lt
@@ -938,20 +966,29 @@ func _process(delta: float) -> void:
 		if is_instance_valid(vp):
 			var p_scale := Vector3.ONE
 			var p_off := Vector3.ZERO
+			var p_pitch := 0.0
+			if wt > 0.0:
+				var w_coil := sin(wt * PI * 0.85)
+				p_scale *= Vector3(1.0 + w_coil * 0.06, 1.0 - w_coil * 0.07, 1.0 + w_coil * 0.06)
+				p_off.z -= w_coil * 0.07
+				p_pitch -= w_coil * 0.11
 			if lt > 0.0:
 				var l_wave := sin(lt * PI)
-				var sy := 1.0 + l_wave * 0.16
+				var sy := 1.0 + l_wave * 0.05
 				p_scale *= Vector3(1.0 / sqrt(sy), sy, 1.0 / sqrt(sy))
-				p_off.z += l_wave * 0.16
+				p_off.z += l_wave * 0.13
+				p_pitch += l_wave * 0.14
 			if ht > 0.0:
 				var h_wave := sin(ht * PI)
 				p_scale *= Vector3(1.0 + h_wave * 0.22, 1.0 - h_wave * 0.20, 1.0 + h_wave * 0.22)
 				var rdir: Vector3 = a.get("recoil_dir", Vector3.ZERO)
 				var n_rot := (a["node"] as Node3D).rotation.y
 				var local_r := rdir.rotated(Vector3.UP, -n_rot)
-				p_off += local_r * (h_wave * 0.11)
+				p_off += local_r * (h_wave * 0.12)
+				p_pitch -= h_wave * 0.10
 			vp.scale = p_scale
 			vp.position = p_off
+			vp.rotation.x = p_pitch
 
 		# Delayed white damage-trail catchup on HP bar
 		var hp_r := clampf(float(a["hp"]) / maxf(1.0, float(a["max_hp"])), 0.0, 1.0)
@@ -995,6 +1032,37 @@ func _process(delta: float) -> void:
 					EventBus.camera_shake_requested.emit(0.42)
 					AudioManager.play_sfx("crit", 0.78)
 
+		# Advance pending contact-frame attack windup (damage lands strictly on weapon contact or missile arrival)
+		var pend: Dictionary = a.get("pending_atk", {})
+		if not pend.is_empty():
+			var my_n: Node3D = a["node"]
+			var ptgt: Dictionary = pend.get("target", {})
+			if ptgt.is_empty() or not bool(ptgt.get("alive", false)):
+				ptgt = _find_nearest_enemy(a)
+				pend["target"] = ptgt
+			if not ptgt.is_empty():
+				var td := (ptgt["node"] as Node3D).position - my_n.position
+				td.y = 0.0
+				if td.length_squared() > 0.0001:
+					my_n.rotation.y = atan2(td.x, td.z)
+			var rem_d := float(pend["delay"]) - dt
+			pend["delay"] = rem_d
+			var tot_d := maxf(0.05, float(pend["dur"]))
+			a["windup_t"] = clampf(1.0 - rem_d / tot_d, 0.0, 1.0)
+			if not bool(pend.get("leadin_done", false)) and not bool(pend.get("is_ranged", false)) and rem_d <= 0.065 and rem_d > 0.0 and not ptgt.is_empty():
+				pend["leadin_done"] = true
+				_combat_vfx.spawn_melee_leadin(my_n.position, (ptgt["node"] as Node3D).position, String(a.get("id", "")), String(pend.get("elem", "")))
+			if rem_d <= 0.0:
+				a["pending_atk"] = {}
+				a["windup_t"] = 0.0
+				a["lunge_t"] = 0.55
+				if is_instance_valid(vp):
+					vp.scale = Vector3(0.976, 1.05, 0.976)
+					vp.position = Vector3(0.0, 0.0, 0.14)
+					vp.rotation.x = 0.15
+				_execute_attack_contact(a, ptgt, syn, String(pend.get("elem", "")), bool(pend.get("is_ranged", false)))
+			continue
+
 		var target := _find_nearest_enemy(a)
 		if target.is_empty():
 			continue
@@ -1010,8 +1078,10 @@ func _process(delta: float) -> void:
 		if float(a["slow_t"]) > 0.0:
 			slow_factor *= float(a.get("slow_mult", 0.55))
 
-		if dist > float(a["range"]) * BOARD_SCALE:
-			my_node.position += diff.normalized() * (1.45 * BOARD_SCALE) * slow_factor * dt
+		var stop_dist := maxf(float(a["range"]) * BOARD_SCALE, 0.72 * BOARD_SCALE)
+		if dist > stop_dist:
+			var step_len := minf((1.45 * BOARD_SCALE) * slow_factor * dt, dist - stop_dist)
+			my_node.position += diff.normalized() * step_len
 			my_node.rotation.y = atan2(diff.x, diff.z)
 			BattleWeaponSockets.play_rig_anim(a, "walk", false, clampf(slow_factor * _speed_mult, 0.5, 2.2))
 		else:
@@ -1020,53 +1090,21 @@ func _process(delta: float) -> void:
 			a["cd"] = float(a["cd"]) - dt * float(a["aps"]) * slow_factor
 			if float(a["cd"]) <= 0.0:
 				a["cd"] = 1.0
-				a["lunge_t"] = 1.0
-				BattleWeaponSockets.play_rig_anim(a, "attack", true, clampf(float(a["aps"]) * _speed_mult, 0.85, 2.5))
-				a["atk_count"] = int(a.get("atk_count", 0)) + 1
-				var dmg := int(a["atk"])
-				var fire_lv := int(syn.get("fire", 0))
-				var frost_lv := int(syn.get("frost", 0))
-				var volt_lv := int(syn.get("volt", 0))
-				if a["ally"] and fire_lv >= 2:
-					dmg += int(roundf(float(a["atk"]) * (0.38 if fire_lv >= 4 else 0.20))) + (8 if fire_lv >= 4 else 4)
-				if a["ally"] and frost_lv >= 2:
-					target["slow_t"] = maxf(float(target["slow_t"]), 3.0 if frost_lv >= 4 else 2.0)
-					target["slow_mult"] = 0.55 if frost_lv >= 4 else 0.72
-				var hit_dir := diff.normalized() if dist > 0.001 else Vector3.RIGHT
-				if dist > 1.85 * BOARD_SCALE:
-					_spawn_projectile_bolt(my_node.position + Vector3(0.0, 0.52, 0.0), tgt_node.position + Vector3(0.0, 0.48, 0.0), _projectile_color_for(a))
-				var is_heavy: bool = (dmg >= 44) or (bool(a["ally"]) and int(a["star"]) >= 2 and dmg >= 38)
-				var dmg_kind: String = "crit" if (bool(a["ally"]) and is_heavy) else ("fire" if (bool(a["ally"]) and fire_lv >= 2) else "normal")
-				_damage_actor(target, dmg, dmg_kind, hit_dir)
-				if a["ally"] and fire_lv >= 4:
-					var tp := tgt_node.position
-					_spawn_vfx_ring(tp + Vector3(0.0, 0.26, 0.0), Color("#ff6b35"), 0.35, 2.2, 0.28)
-					for other in _actors:
-						if not other["ally"] and bool(other["alive"]) and other != target:
-							var op := (other["node"] as Node3D).position
-							if op.distance_to(tp) <= 1.25 * BOARD_SCALE:
-								_damage_actor(other, 14, "fire", (op - tp).normalized())
-				if a["ally"] and volt_lv >= 2 and int(a["atk_count"]) % 3 == 0:
-					var tp_v := tgt_node.position
-					var max_chains := 2 if volt_lv >= 4 else 1
-					var chain_dmg := 24 if volt_lv >= 4 else 14
-					var chained := 0
-					for other in _actors:
-						if not other["ally"] and bool(other["alive"]) and other != target:
-							var op_v := (other["node"] as Node3D).position
-							if op_v.distance_to(tp_v) <= 2.15 * BOARD_SCALE:
-								_spawn_lightning_arc(tp_v + Vector3(0.0, 0.50, 0.0), op_v + Vector3(0.0, 0.50, 0.0))
-								_damage_actor(other, chain_dmg, "volt", (op_v - tp_v).normalized())
-								chained += 1
-								if chained >= max_chains:
-									break
-				AudioManager.play_sfx("crit" if is_heavy else "hit", randf_range(0.92, 1.12))
-				if is_heavy and _hitstop_cd <= 0.0:
-					_hitstop_timer = maxf(_hitstop_timer, 0.032)
-					_hitstop_cd = 0.18
-					EventBus.camera_shake_requested.emit(0.13)
-				elif a["ally"] and dmg >= 28:
-					EventBus.camera_shake_requested.emit(0.04)
+				var def_id := String(a.get("id", ""))
+				var anim_spd := clampf(float(a["aps"]) * _speed_mult, 0.85, 2.5)
+				BattleWeaponSockets.play_rig_anim(a, "attack", true, anim_spd)
+				var sc := BattleCombatVfx.get_schedule(def_id)
+				var is_ranged := bool(sc.get("ranged", false)) or dist > 1.85 * BOARD_SCALE
+				var elem := _dominant_element(a, syn)
+				var contact_delay := BattleCombatVfx.get_contact_delay(def_id, anim_spd)
+				_combat_vfx.spawn_windup_cue(a, def_id, contact_delay, elem)
+				a["pending_atk"] = {
+					"delay": contact_delay,
+					"dur": contact_delay,
+					"target": target,
+					"elem": elem,
+					"is_ranged": is_ranged,
+				}
 
 	_try_auto_pickup_field_drops()
 	_sync_unit_shadows()
@@ -1105,105 +1143,112 @@ func _find_nearest_enemy(actor: Dictionary) -> Dictionary:
 	return best
 
 
+func _dominant_element(actor: Dictionary, syn: Dictionary) -> String:
+	if not bool(actor.get("ally", false)):
+		return ""
+	if int(syn.get("fire", 0)) >= 2:
+		return "fire"
+	if int(syn.get("volt", 0)) >= 2:
+		return "volt"
+	if int(syn.get("frost", 0)) >= 2:
+		return "frost"
+	return ""
+
+
+func _set_actor_hit_flash(actor: Dictionary, active: bool) -> void:
+	var meshes: Array = actor.get("body_meshes", [])
+	for m in meshes:
+		if m is GeometryInstance3D and is_instance_valid(m):
+			(m as GeometryInstance3D).material_overlay = _hit_flash_mat if active else null
+
+
+func _execute_attack_contact(a: Dictionary, target: Dictionary, syn: Dictionary, elem: String, is_ranged: bool) -> void:
+	if not bool(a.get("alive", false)) or target.is_empty() or not bool(target.get("alive", false)):
+		return
+	var my_node: Node3D = a["node"]
+	var tgt_node: Node3D = target["node"]
+	if not is_instance_valid(my_node) or not is_instance_valid(tgt_node):
+		return
+	var def_id := String(a.get("id", ""))
+	if is_ranged:
+		_combat_vfx.spawn_ranged_projectile(my_node.position, target, def_id, elem, func(_arr_pos: Vector3, arr_dir: Vector3) -> void:
+			if _in_battle:
+				_resolve_attack_impact(a, target, RunState.compute_active_synergies(), arr_dir, true)
+		)
+	else:
+		var diff := tgt_node.position - my_node.position
+		diff.y = 0.0
+		var hit_dir := diff.normalized() if diff.length_squared() > 0.0001 else Vector3.RIGHT
+		var is_heavy := (int(a["atk"]) >= 44) or (bool(a["ally"]) and int(a["star"]) >= 2 and int(a["atk"]) >= 38)
+		_combat_vfx.spawn_melee_cast(my_node.position, tgt_node.position, def_id, is_heavy, elem)
+		_resolve_attack_impact(a, target, syn, hit_dir, false)
+
+
+func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, hit_dir: Vector3, from_projectile: bool) -> void:
+	if target.is_empty() or not bool(target.get("alive", false)):
+		return
+	var tgt_node: Node3D = target["node"]
+	if not is_instance_valid(tgt_node):
+		return
+	a["atk_count"] = int(a.get("atk_count", 0)) + 1
+	var dmg := int(a["atk"])
+	var fire_lv := int(syn.get("fire", 0))
+	var frost_lv := int(syn.get("frost", 0))
+	var volt_lv := int(syn.get("volt", 0))
+	if a["ally"] and fire_lv >= 2:
+		dmg += int(roundf(float(a["atk"]) * (0.38 if fire_lv >= 4 else 0.20))) + (8 if fire_lv >= 4 else 4)
+	if a["ally"] and frost_lv >= 2:
+		target["slow_t"] = maxf(float(target["slow_t"]), 3.0 if frost_lv >= 4 else 2.0)
+		target["slow_mult"] = 0.55 if frost_lv >= 4 else 0.72
+	var is_heavy: bool = (dmg >= 44) or (bool(a["ally"]) and int(a["star"]) >= 2 and dmg >= 38)
+	var dmg_kind: String = "crit" if (bool(a["ally"]) and is_heavy) else ("fire" if (bool(a["ally"]) and fire_lv >= 2) else "normal")
+	_damage_actor(target, dmg, dmg_kind, hit_dir, from_projectile)
+	if a["ally"] and fire_lv >= 4:
+		var tp := tgt_node.position
+		_spawn_vfx_ring(tp + Vector3(0.0, 0.26, 0.0), Color("#ff6b35"), 0.35, 2.2, 0.28)
+		for other in _actors:
+			if not other["ally"] and bool(other["alive"]) and other != target:
+				var op := (other["node"] as Node3D).position
+				if op.distance_to(tp) <= 1.25 * BOARD_SCALE:
+					_damage_actor(other, 14, "fire", (op - tp).normalized())
+	if a["ally"] and volt_lv >= 2 and int(a["atk_count"]) % 3 == 0:
+		var tp_v := tgt_node.position
+		var max_chains := 2 if volt_lv >= 4 else 1
+		var chain_dmg := 24 if volt_lv >= 4 else 14
+		var chained := 0
+		for other in _actors:
+			if not other["ally"] and bool(other["alive"]) and other != target:
+				var op_v := (other["node"] as Node3D).position
+				if op_v.distance_to(tp_v) <= 2.15 * BOARD_SCALE:
+					_spawn_lightning_arc(tp_v + Vector3(0.0, 0.50, 0.0), op_v + Vector3(0.0, 0.50, 0.0))
+					_damage_actor(other, chain_dmg, "volt", (op_v - tp_v).normalized())
+					chained += 1
+					if chained >= max_chains:
+						break
+	AudioManager.play_sfx("crit" if is_heavy else "hit", randf_range(0.92, 1.12))
+	if is_heavy and _hitstop_cd <= 0.0:
+		_hitstop_timer = maxf(_hitstop_timer, 0.032)
+		_hitstop_cd = 0.18
+		EventBus.camera_shake_requested.emit(0.13)
+	elif a["ally"] and dmg >= 28:
+		EventBus.camera_shake_requested.emit(0.04)
+
+
+func step_qa_frame(dt: float) -> void:
+	## Review-only stepped-clock hook: advances combat logic, VFX, and baked AnimationPlayers in lockstep.
+	_process(dt)
+	for a in _actors:
+		var ap: AnimationPlayer = a.get("anim_player") as AnimationPlayer
+		if ap != null and is_instance_valid(ap) and ap.is_playing():
+			ap.advance(dt * ap.speed_scale)
+
+
 func _spawn_vfx_ring(pos: Vector3, col: Color, start_s: float, end_s: float, dur: float) -> void:
-	if _vfx_root == null:
-		return
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.22
-	tm.outer_radius = 0.30
-	tm.rings = 14
-	tm.ring_segments = 6
-	ring.mesh = tm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 2.4
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring.material_override = mat
-	ring.position = pos
-	ring.scale = Vector3(start_s, 1.0, start_s)
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_vfx_root.add_child(ring)
-	var tw := ring.create_tween().set_parallel(true)
-	tw.tween_property(ring, "scale", Vector3(end_s, 1.0, end_s), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.0, dur)
-	tw.chain().tween_callback(ring.queue_free)
-
-
-func _projectile_color_for(actor: Dictionary) -> Color:
-	var aid := String(actor.get("id", ""))
-	match aid:
-		"hero_archer": return Color("#4ade80")
-		"hero_mage": return Color("#fb923c")
-		"enemy_mold": return Color("#a3e635")
-		"enemy_collector": return Color("#f59e0b")
-		_: return Color("#ffd859") if bool(actor["ally"]) else Color("#ef4444")
-
-
-func _spawn_projectile_bolt(from_pos: Vector3, to_pos: Vector3, col: Color) -> void:
-	if _vfx_root == null:
-		return
-	var bolt := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.065
-	sm.height = 0.13
-	sm.radial_segments = 8
-	sm.rings = 4
-	bolt.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 2.8
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bolt.material_override = mat
-	bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bolt.position = from_pos
-	bolt.scale = Vector3(0.85, 0.85, 2.2)
-	_vfx_root.add_child(bolt)
-	if from_pos.distance_squared_to(to_pos) > 0.001:
-		bolt.look_at(_vfx_root.to_global(to_pos), Vector3.UP)
-	var tw := bolt.create_tween()
-	tw.tween_property(bolt, "position", to_pos, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(bolt.queue_free)
+	_combat_vfx.spawn_ring_burst(pos, col, start_s, end_s, dur)
 
 
 func _spawn_lightning_arc(from_pos: Vector3, to_pos: Vector3) -> void:
-	if _vfx_root == null:
-		return
-	var span := to_pos - from_pos
-	var seg_len := span.length()
-	if seg_len < 0.05:
-		return
-	var beam := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.028
-	cm.bottom_radius = 0.028
-	cm.height = seg_len
-	cm.radial_segments = 6
-	beam.mesh = cm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#ffe040")
-	mat.emission_enabled = true
-	mat.emission = Color("#7dd3fc")
-	mat.emission_energy_multiplier = 3.2
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam.material_override = mat
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mid := (from_pos + to_pos) * 0.5
-	var dir := span / seg_len
-	var up_ref := Vector3.FORWARD if absf(dir.dot(Vector3.UP)) > 0.96 else Vector3.UP
-	var bx := dir.cross(up_ref).normalized()
-	var bz := bx.cross(dir).normalized()
-	beam.transform = Transform3D(Basis(bx, dir, bz), mid)
-	_vfx_root.add_child(beam)
-	var tw := beam.create_tween().set_parallel(true)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(beam, "scale", Vector3(0.2, 1.0, 0.2), 0.18)
-	tw.chain().tween_callback(beam.queue_free)
+	_combat_vfx.spawn_jagged_lightning(from_pos, to_pos, Color("#ffffff"), Color("#7dd3fc"), 0.20)
 
 
 func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = "normal") -> void:
@@ -1327,7 +1372,7 @@ func _play_death_pop(target: Dictionary) -> void:
 		n.visible = false
 
 
-func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal", hit_dir: Vector3 = Vector3.ZERO) -> void:
+func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal", hit_dir: Vector3 = Vector3.ZERO, skip_extra_sparks: bool = false) -> void:
 	if not bool(target["alive"]):
 		return
 	var armor := int(target.get("armor", 0))
@@ -1341,6 +1386,8 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 	if not bool(target["ally"]):
 		_battle_damage_dealt += rem + absorbed
 	target["hit_t"] = 1.0
+	target["hit_flash_t"] = 0.085
+	_set_actor_hit_flash(target, true)
 	BattleWeaponSockets.play_rig_anim(target, "hit", false, _speed_mult)
 	if hit_dir.length_squared() > 0.001:
 		target["recoil_dir"] = Vector3(hit_dir.x, 0.0, hit_dir.z).normalized()
@@ -1349,8 +1396,8 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 
 	var tn: Node3D = target["node"]
 	if is_instance_valid(tn):
-		var ring_col := Color("#fff2b2") if bool(target["ally"]) else (Color("#ffd859") if dmg_kind == "crit" else (Color("#ffe040") if dmg_kind == "volt" else Color("#ff8a5b")))
-		_spawn_vfx_ring(tn.position + Vector3(0.0, 0.35, 0.0), ring_col, 0.35, 2.0 if dmg_kind == "crit" else 1.55, 0.24 if dmg_kind == "crit" else 0.20)
+		if not skip_extra_sparks:
+			_combat_vfx.spawn_target_hit_sparks(tn.position + Vector3(0.0, 0.44, 0.0), hit_dir, dmg_kind, bool(target["ally"]))
 		var floater_pos := tn.position + Vector3(0.0, float(target.get("hp_bar_y", 1.15)) + 0.18, 0.0)
 		if absorbed > 0 and rem <= 0:
 			_spawn_damage_floater(floater_pos, "🛡%d" % absorbed, "shield")
