@@ -54,6 +54,7 @@ var _side_panel: PanelContainer
 var _fever_bar: ProgressBar
 var _syn_help_btn: Button
 var _syn_help_popup: PanelContainer
+var _lbl_syn_help: Label
 var _bottom_margin: MarginContainer
 var _dpad_box: GridContainer
 var _mod_modal: ModShopModal
@@ -64,6 +65,7 @@ var _relic_modal: RelicPickModal
 var _map_modal: RunMapModal
 var _slice2_row: HBoxContainer
 var _btn_reroll: Button
+var _btn_extra_grab: Button
 var _btn_slot_up: Button
 var _btn_run_map: Button
 var _unit_inspect_card: UnitInspectCard
@@ -343,12 +345,13 @@ func _build_side_panel() -> void:
 	side_v.add_child(_fever_bar)
 
 	_syn_help_btn = Button.new()
-	_syn_help_btn.text = "시너지 효과 ?"
+	_syn_help_btn.text = "시너지·유물 (0) ?"
 	_syn_help_btn.custom_minimum_size = Vector2(0, 24)
 	_syn_help_btn.add_theme_font_size_override("font_size", 11)
 	_syn_help_btn.visible = false
 	_syn_help_btn.pressed.connect(func():
 		if _syn_help_popup != null:
+			_refresh_syn_and_relic_popup()
 			_syn_help_popup.visible = not _syn_help_popup.visible
 	)
 	side_v.add_child(_syn_help_btn)
@@ -359,7 +362,7 @@ func _build_side_panel() -> void:
 	side_v.add_child(_slice2_row)
 
 	_btn_reroll = Button.new()
-	_btn_reroll.text = "리롤 (4G)"
+	_btn_reroll.text = "리롤 4G"
 	_btn_reroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_reroll.custom_minimum_size = Vector2(0, 24)
 	_btn_reroll.add_theme_font_size_override("font_size", 11)
@@ -368,6 +371,17 @@ func _build_side_panel() -> void:
 			RunState.reroll_claw_capsules()
 	)
 	_slice2_row.add_child(_btn_reroll)
+
+	_btn_extra_grab = Button.new()
+	_btn_extra_grab.text = "+1뽑 6G"
+	_btn_extra_grab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_extra_grab.custom_minimum_size = Vector2(0, 24)
+	_btn_extra_grab.add_theme_font_size_override("font_size", 11)
+	_btn_extra_grab.pressed.connect(func():
+		if _current_phase == "CLAW" and not _claw_busy:
+			RunState.buy_extra_claw_grab()
+	)
+	_slice2_row.add_child(_btn_extra_grab)
 
 	_btn_slot_up = Button.new()
 	_btn_slot_up.text = "슬롯+1 (12G)"
@@ -406,12 +420,38 @@ func _build_side_panel() -> void:
 	psb.set_corner_radius_all(10)
 	psb.set_content_margin_all(10)
 	_syn_help_popup.add_theme_stylebox_override("panel", psb)
-	var plbl := Label.new()
-	plbl.text = "6대 엔진 시너지 (2★ 전직으로 4시너지 도달)\n• 철벽(2/4): HP·방어 + 반사 가시 + 실드 파열 경직\n• 화염(2/4): 5중첩 화상 기폭(최대HP 광역폭발)\n• 빙결(2/4): 감속 + 15%/24% 이하 즉시 파쇄 처형\n• 번개(2/4): 공속 + 스킬 시 인접 마나·피버 전도\n• 태엽(1/2): 전투 시작 시 태엽 드론 소환\n• 잭팟(1/2): 치명타 + 적 처치 시 실시간 골드·피버"
-	plbl.add_theme_font_size_override("font_size", 12)
-	plbl.add_theme_color_override("font_color", Color("#f5efe2"))
-	_syn_help_popup.add_child(plbl)
+	_lbl_syn_help = Label.new()
+	_lbl_syn_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_syn_help.custom_minimum_size = Vector2(288, 0)
+	_lbl_syn_help.add_theme_font_size_override("font_size", 12)
+	_lbl_syn_help.add_theme_color_override("font_color", Color("#f5efe2"))
+	_syn_help_popup.add_child(_lbl_syn_help)
+	_refresh_syn_and_relic_popup()
 	add_child(_syn_help_popup)
+
+
+func _refresh_syn_and_relic_popup() -> void:
+	if _lbl_syn_help == null:
+		return
+	var lines: PackedStringArray = [
+		"◆ 6대 엔진 시너지 (2★ 전직으로 4시너지 도달)",
+		"• 철벽(2/4): HP·방어 + 반사 가시 + 실드 파열 경직",
+		"• 화염(2/4): 5중첩 화상 기폭(최대HP 광역폭발)",
+		"• 빙결(2/4): 감속 + 15%/24% 이하 즉시 파쇄 처형",
+		"• 번개(2/4): 공속 + 스킬 시 인접 마나·피버 전도",
+		"• 태엽(1/2): 전투 시작 드론 소환 · 2단계 사망 자폭",
+		"• 잭팟(1/2): 치명타·피해↑ + 치명타/처치 골드·피버",
+		"",
+		"★ 보유 유물 (%d개)" % RunState.relics.size(),
+	]
+	if RunState.relics.is_empty():
+		lines.append("• 아직 없음 (보스·엘리트·프리즘 잭팟에서 획득)")
+	else:
+		for rid_v in RunState.relics:
+			var rid := String(rid_v)
+			var rdef: Dictionary = GameCatalog.RELICS.get(rid, {})
+			lines.append("• %s: %s" % [String(rdef.get("name", rid)), String(rdef.get("desc", ""))])
+	_lbl_syn_help.text = "\n".join(lines)
 
 
 func _build_bottom_bar() -> void:
@@ -880,8 +920,13 @@ func _refresh_labels() -> void:
 		if show_s2:
 			var rr_cost := RunState.get_claw_reroll_cost()
 			_btn_reroll.visible = (_current_phase == "CLAW")
-			_btn_reroll.text = "리롤 (%dG)" % rr_cost
+			_btn_reroll.text = "리롤 %dG" % rr_cost
 			_btn_reroll.disabled = _claw_busy or RunState.gold < rr_cost
+			if _btn_extra_grab != null:
+				var eg_cost := RunState.get_claw_extra_grab_cost()
+				_btn_extra_grab.visible = (_current_phase == "CLAW")
+				_btn_extra_grab.text = "+1뽑 %dG" % eg_cost
+				_btn_extra_grab.disabled = _claw_busy or RunState.gold < eg_cost
 			var sl_cost := RunState.get_next_deploy_slot_cost()
 			_btn_slot_up.visible = (_current_phase == "PREP")
 			_btn_slot_up.text = ("슬롯+1 (%dG)" % sl_cost) if sl_cost >= 0 else "슬롯 MAX"
@@ -891,6 +936,9 @@ func _refresh_labels() -> void:
 			_btn_run_map.text = "%d막·%s" % [RunState.get_current_act(), nd_name.substr(0, 3)]
 	if _syn_help_btn != null:
 		_syn_help_btn.visible = (_current_phase in ["PREP", "BATTLE"]) and not TutorialManager.is_run_active()
+		_syn_help_btn.text = "시너지·유물 (%d) ?" % RunState.relics.size()
+		if _syn_help_popup != null and _syn_help_popup.visible:
+			_refresh_syn_and_relic_popup()
 
 	match _current_phase:
 		"CLAW":
@@ -1071,8 +1119,16 @@ func _update_responsive_controls() -> void:
 			_syn_help_btn.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 11)
 			_syn_help_btn.custom_minimum_size = Vector2(0, 44.0 * k) if is_p else Vector2(0, 24)
 		if _syn_help_popup != null:
+			_syn_help_popup.offset_left = -int(roundf(540.0 * k)) if is_p else -320
 			_syn_help_popup.offset_top = final_side_top + (int(roundf(220.0 * k)) if is_p else 132)
 			_syn_help_popup.offset_bottom = _syn_help_popup.offset_top
+			if _lbl_syn_help != null:
+				_lbl_syn_help.custom_minimum_size = Vector2(500.0 * k, 0) if is_p else Vector2(288, 0)
+				_lbl_syn_help.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 12)
+		for s2b in [_btn_reroll, _btn_extra_grab, _btn_slot_up, _btn_run_map]:
+			if s2b != null:
+				s2b.add_theme_font_size_override("font_size", int(roundf(20.0 * k)) if is_p else 11)
+				s2b.custom_minimum_size = Vector2(0, 44.0 * k) if is_p else Vector2(0, 24)
 	if _bottom_margin != null:
 		_bottom_margin.offset_top = -int(roundf(248.0 * k)) if is_p else -104
 	if _util_box != null:

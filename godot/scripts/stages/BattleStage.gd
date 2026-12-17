@@ -65,7 +65,9 @@ var _inspected_actor: Dictionary = {}
 var _press_screen_pos: Vector2 = Vector2.ZERO
 var _select_ring: MeshInstance3D
 var _range_ring: MeshInstance3D
+var _absorb_hover_lbl: Label3D
 var _prep_zone_guide: MeshInstance3D
+const ABSORB_DROP_RADIUS := 0.44
 var _drag_plane := Plane(Vector3.UP, 0.0)
 const BENCH_DROP_MAX_X := -2.35
 const WAVE_ENEMY_HP_SCALE := [1.0, 1.40, 1.50, 2.15, 2.38]
@@ -126,6 +128,8 @@ func set_stage_active(active: bool, cull_when_inactive: bool = false) -> void:
 	if not active:
 		_clear_transient_vfx()
 		_absorb_target_uid = -1
+		if _absorb_hover_lbl != null and is_instance_valid(_absorb_hover_lbl):
+			_absorb_hover_lbl.visible = false
 	_sync_prep_zone_guide()
 	if _env_tiles_mm != null and is_instance_valid(_env_tiles_mm):
 		_env_tiles_mm.visible = active and _floor_tiles.size() > 0
@@ -636,10 +640,11 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		holder.add_child(badge)
 
 	var star_mult := 1.0 + float(star - 1) * 0.65
+	var overfeed_mult := (1.0 + 0.10 * float(roster_entry.get("overfeed_lv", 0))) if is_ally else 1.0
 	var br_id := String(roster_entry.get("branch", "")) if is_ally else ""
 	var br_def: Dictionary = (def.get("branches", {}) as Dictionary).get(br_id, {}) if br_id != "" else {}
-	var max_hp := int(roundf((float(def["hp"]) * star_mult + float(roster_entry.get("bonus_hp", 0))) * float(br_def.get("hp_mult", 1.0))))
-	var atk := int(roundf((float(def["atk"]) * star_mult + float(roster_entry.get("bonus_atk", 0))) * float(br_def.get("atk_mult", 1.0))))
+	var max_hp := int(roundf((float(def["hp"]) * star_mult + float(roster_entry.get("bonus_hp", 0))) * float(br_def.get("hp_mult", 1.0)) * overfeed_mult))
+	var atk := int(roundf((float(def["atk"]) * star_mult + float(roster_entry.get("bonus_atk", 0))) * float(br_def.get("atk_mult", 1.0)) * overfeed_mult))
 	var aps_val := (float(def["aps"]) + float(roster_entry.get("bonus_aps", 0.0))) * float(br_def.get("aps_mult", 1.0))
 	var imps_copy: Array = (roster_entry.get("imprints", []) as Array).duplicate() if is_ally else []
 	var dps_key := "%s_%d" % [def_id, int(roster_entry.get("uid", _actors.size()))]
@@ -784,6 +789,7 @@ func _spawn_clockwork_drone(idx: int, cw_lv: int) -> Dictionary:
 		"had_bulwark_shield": false,
 		"floor_tile": "",
 		"is_drone": true,
+		"cw_lv": cw_lv,
 		"trail_ratio": 1.0,
 		"trail_hold_t": 0.0,
 		"shield": 0,
@@ -1448,22 +1454,31 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 	var fire_lv := int(syn.get("fire", 0))
 	var frost_lv := int(syn.get("frost", 0))
 	var volt_lv := int(syn.get("volt", 0))
+	var jp_lv := int(syn.get("jackpot", 0))
 	var imps: Array = a.get("imprints", [])
 	var rolled_crit := false
 	if a["ally"]:
 		_skills.gain_mana(a, 10.0)
 		_sync_hp_bar(a)
-		if imps.has("backline_hunter") and float(target.get("range", 1.3)) >= 2.2:
-			dmg = int(roundf(float(dmg) * 1.28))
+		if imps.has("backline_hunter") and (float(target.get("range", 1.3)) >= 2.2 or bool(target.get("is_boss", false))):
+			dmg = int(roundf(float(dmg) * 1.22))
 		if RunState.rng.randf() < float(a.get("crit_chance", 0.12)):
 			rolled_crit = true
-			dmg = int(roundf(float(dmg) * 1.45))
+			var crit_mult := 1.45 + (0.45 if jp_lv >= 2 else (0.20 if jp_lv >= 1 else 0.0))
+			dmg = int(roundf(float(dmg) * crit_mult))
 			if RunState.has_relic("tesla_coil"):
 				_skills.gain_mana(a, 6.0)
+			var is_assassin := String(a.get("branch", "")) == "assassin"
+			if jp_lv >= 1 or is_assassin:
+				var crit_gold := (2 if jp_lv >= 2 else (1 if jp_lv >= 1 else 0)) + (1 if is_assassin else 0)
+				RunState.add_gold(crit_gold)
+				RunState.add_fever_charge(0.08 if jp_lv >= 2 else 0.05)
+				_spawn_damage_floater(tgt_node.position + Vector3(0.0, 1.42, 0.0), "🪙+%dG" % crit_gold, "crit")
 	if a["ally"] and fire_lv >= 2:
 		dmg += int(roundf(float(a["atk"]) * (0.38 if fire_lv >= 4 else 0.20))) + (8 if fire_lv >= 4 else 4)
 	var tgt_tile := String(_floor_tiles.get(local_to_grid(tgt_node.position), ""))
-	if a["ally"] and tgt_tile == "oil" and (fire_lv >= 2 or imps.has("burn_edge") or String(a.get("id", "")) == "hero_mage"):
+	var oil_ignited: bool = bool(a["ally"]) and tgt_tile == "oil" and (fire_lv >= 2 or imps.has("burn_edge") or String(a.get("id", "")) == "hero_mage")
+	if oil_ignited:
 		dmg = int(roundf(float(dmg) * 1.25))
 	if a["ally"] and (frost_lv >= 2 or imps.has("frost_touch")):
 		var cryo_bonus := 1.5 if RunState.has_relic("cryo_prism") else 0.0
@@ -1472,6 +1487,22 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 	var is_heavy: bool = rolled_crit or (dmg >= 44) or (bool(a["ally"]) and int(a["star"]) >= 2 and dmg >= 38)
 	var dmg_kind: String = "crit" if (bool(a["ally"]) and is_heavy) else ("fire" if (bool(a["ally"]) and fire_lv >= 2) else "normal")
 	_damage_actor(target, dmg, dmg_kind, hit_dir, from_projectile, a)
+	if a["ally"] and rolled_crit and imps.has("chain_crit") and bool(target.get("alive", false)):
+		var src_n: Node3D = a.get("node")
+		if is_instance_valid(src_n):
+			_spawn_lightning_arc(src_n.position + Vector3(0.0, 0.55, 0.0), tgt_node.position + Vector3(0.0, 0.55, 0.0))
+		_damage_actor(target, 18, "volt", hit_dir, true, a)
+	if oil_ignited:
+		var tp_oil := tgt_node.position
+		_spawn_vfx_ring(tp_oil + Vector3(0.0, 0.16, 0.0), Color("#f97316"), 0.35, 2.35, 0.32)
+		var oil_splash := maxi(8, int(roundf(float(a["atk"]) * 0.25)))
+		for other_o in _actors:
+			if not bool(other_o["ally"]) and bool(other_o["alive"]) and other_o != target:
+				var op_o := (other_o["node"] as Node3D).position
+				if op_o.distance_to(tp_oil) <= 1.45 * BOARD_SCALE:
+					_damage_actor(other_o, oil_splash, "fire", (op_o - tp_oil).normalized(), true, a)
+					if bool(other_o["alive"]):
+						_skills.apply_burn_stacks(other_o, 1, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater)
 	if a["ally"] and float(a.get("lifesteal", 0.0)) > 0.0 and bool(a.get("alive", false)):
 		var heal_ls := maxi(2, int(roundf(float(dmg) * float(a["lifesteal"]))))
 		a["hp"] = mini(int(a["max_hp"]), int(a["hp"]) + heal_ls)
@@ -1673,7 +1704,10 @@ func _play_death_pop(target: Dictionary) -> void:
 
 
 func _skill_damage_proxy(target: Dictionary, amount: int, dmg_kind: String, hit_dir: Vector3, source: Dictionary) -> void:
-	_damage_actor(target, amount, dmg_kind, hit_dir, false, source)
+	var final_amt := amount
+	if dmg_kind == "fire" and not bool(target.get("ally", false)) and RunState.has_relic("ember_core"):
+		final_amt = int(roundf(float(final_amt) * 1.25))
+	_damage_actor(target, final_amt, dmg_kind, hit_dir, false, source)
 
 
 func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal", hit_dir: Vector3 = Vector3.ZERO, skip_extra_sparks: bool = false, attacker: Dictionary = {}) -> void:
@@ -1744,6 +1778,16 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 			if not bool(target["ally"]) and _in_battle:
 				_spawn_field_drop(tn.position, bool(target.get("is_boss", false)))
 				_skills.on_enemy_killed(attacker, RunState.compute_active_synergies(), _spawn_damage_floater)
+			elif bool(target.get("is_drone", false)) and _in_battle:
+				var cw_cur := maxi(int(target.get("cw_lv", 0)), int(RunState.compute_active_synergies().get("clockwork", 0)))
+				if cw_cur >= 2:
+					_spawn_vfx_ring(tn.position + Vector3(0.0, 0.24, 0.0), Color("#f97316"), 0.35, 2.55, 0.34)
+					_spawn_damage_floater(tn.position + Vector3(0.0, 1.12, 0.0), "💥 드론 자폭!", "fire")
+					for foe in _actors:
+						if not bool(foe["ally"]) and bool(foe["alive"]):
+							var fp_d := (foe["node"] as Node3D).position
+							if fp_d.distance_to(tn.position) <= 1.65 * BOARD_SCALE:
+								_skill_damage_proxy(foe, 48, "fire", (fp_d - tn.position).normalized(), target)
 			_play_death_pop(target)
 
 
@@ -1801,6 +1845,18 @@ func _ensure_inspect_rings() -> void:
 		_range_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_range_ring.visible = false
 		_vfx_root.add_child(_range_ring)
+	if _absorb_hover_lbl == null or not is_instance_valid(_absorb_hover_lbl):
+		_absorb_hover_lbl = Label3D.new()
+		_absorb_hover_lbl.name = "AbsorbHoverLabel"
+		_absorb_hover_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_absorb_hover_lbl.no_depth_test = true
+		_absorb_hover_lbl.font_size = 34
+		_absorb_hover_lbl.pixel_size = 0.0058
+		_absorb_hover_lbl.modulate = Color("#f5d0fe")
+		_absorb_hover_lbl.outline_modulate = Color("#1e0824")
+		_absorb_hover_lbl.outline_size = 10
+		_absorb_hover_lbl.visible = false
+		_vfx_root.add_child(_absorb_hover_lbl)
 
 
 func _build_inspect_info(actor: Dictionary) -> Dictionary:
@@ -1845,22 +1901,28 @@ func _build_inspect_info(actor: Dictionary) -> Dictionary:
 	if is_ally and br_id != "":
 		var bdef: Dictionary = (def.get("branches", {}) as Dictionary).get(br_id, {})
 		br_name = String(bdef.get("name", br_id))
-		var btrait := String(bdef.get("bonus_trait", ""))
-		if btrait != "" and GameCatalog.SYNERGIES.has(btrait):
-			var already := false
-			for se in syns_out:
-				if String(se["id"]) == btrait:
-					already = true
-					break
-			if not already:
-				var ts := RunState.compute_active_synergies()
-				var sdef2: Dictionary = GameCatalog.SYNERGIES[btrait]
-				var cnt2 := int(ts.get(btrait, 0))
-				syns_out.append({
-					"id": btrait, "name": String(sdef2.get("name", btrait)),
-					"count": cnt2, "next_tier": 4 if cnt2 >= 2 else 2, "active": cnt2 >= 2,
-					"summary": String(sdef2.get("tier4" if cnt2 >= 4 else "tier2", sdef2.get("desc", ""))),
-				})
+		var btraits: Array = bdef.get("bonus_traits", [])
+		if btraits.is_empty():
+			var btrait_single := String(bdef.get("bonus_trait", ""))
+			if btrait_single != "":
+				btraits = [btrait_single]
+		var ts := RunState.compute_active_synergies()
+		for bt_v in btraits:
+			var btrait := String(bt_v)
+			if btrait != "" and GameCatalog.SYNERGIES.has(btrait):
+				var already := false
+				for se in syns_out:
+					if String(se["id"]) == btrait:
+						already = true
+						break
+				if not already:
+					var sdef2: Dictionary = GameCatalog.SYNERGIES[btrait]
+					var cnt2 := int(ts.get(btrait, 0))
+					syns_out.append({
+						"id": btrait, "name": String(sdef2.get("name", btrait)),
+						"count": cnt2, "next_tier": 4 if cnt2 >= 2 else 2, "active": cnt2 >= 2,
+						"summary": String(sdef2.get("tier4" if cnt2 >= 4 else "tier2", sdef2.get("desc", ""))),
+					})
 	var imp_labels: Array[String] = []
 	for iv in r_entry.get("imprints", actor.get("imprints", [])):
 		var iid := String(iv)
@@ -1931,6 +1993,8 @@ func _update_select_ring() -> void:
 	_ensure_inspect_rings()
 	if _select_ring == null:
 		return
+	if _absorb_hover_lbl != null and is_instance_valid(_absorb_hover_lbl):
+		_absorb_hover_lbl.visible = false
 	if not _prep_phase:
 		_select_ring.visible = false
 		if _range_ring != null:
@@ -2086,9 +2150,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			var hit: Variant = _drag_plane.intersects_ray(from, dir)
 			if _drag_uid >= 0 and moved >= 18.0:
 				_selected_uid = -1
+				if _absorb_hover_lbl != null and is_instance_valid(_absorb_hover_lbl):
+					_absorb_hover_lbl.visible = false
 				if hit is Vector3:
 					var lp := to_local(hit as Vector3)
-					if not prep_place_unit_free(_drag_uid, Vector2(lp.x, lp.z)):
+					var absorb_res := prep_try_drag_absorb(_drag_uid, Vector2(lp.x, lp.z), Input.is_key_pressed(KEY_SHIFT) or _absorb_target_uid >= 0)
+					if bool(absorb_res.get("ok", false)):
+						_absorb_target_uid = -1
+						var t_uid_a := int(absorb_res["target_uid"])
+						_selected_uid = t_uid_a
+						inspect_actor(_find_actor_by_roster_uid(t_uid_a))
+					elif not prep_place_unit_free(_drag_uid, Vector2(lp.x, lp.z)):
 						_refresh_prep_preview()
 						if TutorialManager.is_run_active():
 							EventBus.toast_requested.emit("노란 표시 영역으로 끌어 놓아 봐!", Color("#ffd859"))
@@ -2204,6 +2276,82 @@ func _pick_roster_uid_ray(from: Vector3, dir: Vector3) -> int:
 	return best_uid
 
 
+func get_drag_absorb_preview(drag_uid: int, local_xz: Vector2, force_board_absorb: bool = false) -> Dictionary:
+	if not _prep_phase or _in_battle or TutorialManager.is_run_active():
+		return {}
+	var drag_entry := _find_roster_entry(drag_uid)
+	if drag_entry.is_empty():
+		return {}
+	var drag_on_board := (drag_entry["grid_pos"] as Vector2i).x >= 0
+	if drag_on_board and (not force_board_absorb or RunState.get_deployed_units().size() <= 1):
+		return {}
+	var best_uid := -1
+	var best_pos := Vector3.ZERO
+	var best_d := ABSORB_DROP_RADIUS
+	for a in _actors:
+		if not bool(a.get("ally", false)):
+			continue
+		var ouid := int(a.get("roster_uid", -1))
+		if ouid < 0 or ouid == drag_uid:
+			continue
+		var n: Node3D = a.get("node")
+		if not is_instance_valid(n):
+			continue
+		var d := Vector2(n.position.x, n.position.z).distance_to(local_xz)
+		if d <= best_d:
+			best_d = d
+			best_uid = ouid
+			best_pos = n.position
+	if best_uid < 0:
+		return {}
+	var target_entry := _find_roster_entry(best_uid)
+	if target_entry.is_empty():
+		return {}
+	var sac_star := int(drag_entry.get("star", 1))
+	var same_kind := String(target_entry["unit_id"]) == String(drag_entry["unit_id"])
+	var gain_xp := 35 if sac_star >= 2 else (15 if same_kind else 10)
+	if RunState.has_relic("glutton_spoon"):
+		gain_xp = int(roundf(float(gain_xp) * 1.5))
+	var cur_star := int(target_entry.get("star", 1))
+	var cur_xp := int(target_entry.get("xp", 0))
+	var will_evolve_2 := (cur_star == 1 and cur_xp + gain_xp >= RunState.XP_TO_STAR2)
+	var will_star_3 := (cur_star == 2 and cur_xp + gain_xp >= RunState.XP_TO_STAR3) or (cur_star == 1 and cur_xp + gain_xp >= RunState.XP_TO_STAR2 + RunState.XP_TO_STAR3)
+	var will_overfeed := (cur_star >= 3 and cur_xp + gain_xp >= RunState.XP_PER_OVERFEED)
+	var suffix := " → ★★★ 각성!" if will_star_3 else (" → ★★ 진화!" if will_evolve_2 else (" → 초월 +10%!" if will_overfeed else ""))
+	return {
+		"target_uid": best_uid,
+		"target_pos": best_pos,
+		"gain_xp": gain_xp,
+		"will_evolve_2": will_evolve_2,
+		"will_star_3": will_star_3,
+		"label": "★ 흡수 강화 +%d XP%s" % [gain_xp, suffix],
+	}
+
+
+func prep_try_drag_absorb(drag_uid: int, local_xz: Vector2, force_board_absorb: bool = false) -> Dictionary:
+	var prev := get_drag_absorb_preview(drag_uid, local_xz, force_board_absorb)
+	if prev.is_empty():
+		return {"ok": false}
+	var target_uid := int(prev["target_uid"])
+	var t_pos: Vector3 = prev["target_pos"]
+	var res := RunState.absorb_unit(target_uid, drag_uid)
+	if not bool(res.get("ok", false)):
+		return {"ok": false}
+	var promoted := bool(res.get("promoted", false))
+	var new_star := int(res.get("star", 1))
+	var gained := int(res.get("gained_xp", 0))
+	_spawn_vfx_ring(t_pos + Vector3(0.0, 0.24, 0.0), Color("#e879f9") if not promoted else Color("#fde047"), 0.35, 3.1 if promoted else 2.2, 0.45)
+	var flt_txt := "★ %d성 진화! (+%d XP)" % [new_star, gained] if promoted else "★ 흡수 +%d XP" % gained
+	_spawn_damage_floater(t_pos + Vector3(0.0, 1.35, 0.0), flt_txt, "crit" if promoted else "volt")
+	if promoted and new_star == 2:
+		EventBus.toast_requested.emit("★ 드래그 흡수 진화! XP +%d → ★★ 전직 분기를 선택하세요!" % gained, Color("#fde047"))
+	else:
+		EventBus.toast_requested.emit("★ 드래그 흡수 강화! XP +%d (현재 ★%d)" % [gained, new_star], Color("#e879f9"))
+	_refresh_prep_preview()
+	res["target_uid"] = target_uid
+	return res
+
+
 func _move_preview_unit(roster_uid: int, local_pos: Vector3) -> void:
 	for a in _actors:
 		if a["ally"] and int(a.get("roster_uid", -1)) == roster_uid:
@@ -2211,14 +2359,38 @@ func _move_preview_unit(roster_uid: int, local_pos: Vector3) -> void:
 			node.position = Vector3(local_pos.x, node.position.y, local_pos.z)
 			_sync_unit_shadows()
 			_ensure_inspect_rings()
-			if _select_ring != null:
-				_select_ring.position = Vector3(local_pos.x, 0.04, local_pos.z)
-				_select_ring.visible = true
-			if _range_ring != null:
-				var rad := maxf(0.45, float(a.get("range", 1.3)) * TILE_SIZE)
-				_range_ring.position = Vector3(local_pos.x, 0.032, local_pos.z)
-				_range_ring.scale = Vector3(rad, 1.0, rad)
-				_range_ring.visible = true
+			var abs_prev := get_drag_absorb_preview(roster_uid, Vector2(local_pos.x, local_pos.z), Input.is_key_pressed(KEY_SHIFT) or _absorb_target_uid >= 0)
+			if not abs_prev.is_empty():
+				var tp: Vector3 = abs_prev["target_pos"]
+				if _select_ring != null:
+					var smat := _select_ring.material_override as StandardMaterial3D
+					if smat != null:
+						smat.albedo_color = Color("#e879f9")
+						smat.emission = Color("#e879f9")
+					_select_ring.position = Vector3(tp.x, 0.06, tp.z)
+					_select_ring.visible = true
+				if _range_ring != null:
+					_range_ring.visible = false
+				if _absorb_hover_lbl != null and is_instance_valid(_absorb_hover_lbl):
+					_absorb_hover_lbl.text = String(abs_prev["label"])
+					_absorb_hover_lbl.modulate = Color("#fde047") if (bool(abs_prev.get("will_evolve_2", false)) or bool(abs_prev.get("will_star_3", false))) else Color("#f5d0fe")
+					_absorb_hover_lbl.position = Vector3(tp.x, 1.48, tp.z)
+					_absorb_hover_lbl.visible = true
+			else:
+				if _absorb_hover_lbl != null and is_instance_valid(_absorb_hover_lbl):
+					_absorb_hover_lbl.visible = false
+				if _select_ring != null:
+					var smat2 := _select_ring.material_override as StandardMaterial3D
+					if smat2 != null:
+						smat2.albedo_color = Color("#ffd859")
+						smat2.emission = Color("#ffd859")
+					_select_ring.position = Vector3(local_pos.x, 0.04, local_pos.z)
+					_select_ring.visible = true
+				if _range_ring != null:
+					var rad := maxf(0.45, float(a.get("range", 1.3)) * TILE_SIZE)
+					_range_ring.position = Vector3(local_pos.x, 0.032, local_pos.z)
+					_range_ring.scale = Vector3(rad, 1.0, rad)
+					_range_ring.visible = true
 			break
 
 

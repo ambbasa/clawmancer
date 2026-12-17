@@ -194,8 +194,9 @@ func show_info(info: Dictionary) -> void:
 			lines.append("시너지: " + " · ".join(syn_parts))
 		var ft := String(info.get("floor_tile", ""))
 		if ft != "":
-			var ft_name := "과부하 타일(공속+22%/마나+15)" if ft == "overclock" else ("방벽 타일(실드+100)" if ft == "bulwark" else "기름 타일(화상 증폭)")
+			var ft_name := "과부하 타일(공속+22%/마나+15)" if ft == "overclock" else ("방벽 타일(실드+100)" if ft == "bulwark" else "기름 타일(화상 증폭·광역 인화)")
 			lines.append("지형: %s" % ft_name)
+		lines.append("💡 대기석 영웅을 아군 위로 드래그(보드는 Shift+드래그) → 흡수 강화 (30XP→★★ 진화)")
 		_lbl_detail.add_theme_color_override("font_color", Color("#bbf7d0") if _has_any_active(syns) else Color("#cbd5e1"))
 
 		var uid := int(info.get("roster_uid", -1))
@@ -282,6 +283,6 @@ func _update_layout() -> void:
 		_lbl_detail.add_theme_font_size_override("font_size", 12)
 		_btn_close.custom_minimum_size = Vector2(28, 26)
 		_btn_close.add_theme_font_size_override("font_size", 13)
-		for ab in [_btn_absorb, _btn_feed_junk, _btn_evolve]:
+		for ab in [_btn_absorb, _btn_feed_junk, _btn_evolve, _btn_sell]:
 			ab.custom_minimum_size = Vector2(0, 30)
 			ab.add_theme_font_size_override("font_size", 12)

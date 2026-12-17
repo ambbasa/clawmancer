@@ -40,6 +40,7 @@ func _initialize() -> void:
 		"test_sprint_c_boss_tells_and_feedback_bus",
 		"test_v2_slice1_skills_synergies_absorption_and_dps",
 		"test_v2_slice2_economy_relics_map_and_prism_jackpot",
+		"test_v2_audit_p1_p2_and_drag_absorb",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -2677,6 +2678,196 @@ func test_v2_slice2_economy_relics_map_and_prism_jackpot() -> bool:
 		"v2_slice2_wave_clear_interest_elite_and_slot_persist",
 		"gold=%d->%d slots=%d wave=%d" % [gold_pre_res, rs.gold, rs.max_deploy_slots, rs.wave])
 
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_v2_audit_p1_p2_and_drag_absorb() -> bool:
+	var rs := root.get_node("/root/RunState")
+	var sm := root.get_node("/root/SaveManager")
+	var tm := root.get_node("/root/TutorialManager")
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	if tm.call("is_run_active"):
+		tm.call("skip_tutorial")
+		await process_frame
+
+	rs.start_new_run(77701)
+	var bs = main.battle_stage
+	var hud = main.hud
+
+	# 1. Extra Claw Grab (6G -> +1 grab)
+	rs.gold = 30
+	var g0: int = rs.grabs_left
+	var bought_grab: bool = rs.buy_extra_claw_grab()
+	check(bought_grab and rs.grabs_left == g0 + 1 and rs.gold == 24,
+		"v2_audit_extra_claw_grab_6g", "ok=%s grabs=%d->%d gold=%d" % [str(bought_grab), g0, rs.grabs_left, rs.gold])
+
+	# 2. Drag-to-Absorb from Bench onto Board Hero -> Live Preview + 30XP -> 2* Promotion & EvolutionPickModal!
+	rs.start_new_run(77702)
+	hud._evolution_modal.visible = false
+	var w_uid: int = int(rs.roster[0]["uid"])
+	rs.add_unit("hero_spearman", Vector2i(1, 0))
+	rs.add_unit("hero_warrior")
+	rs.add_unit("hero_mage")
+	rs.add_unit("hero_archer")
+	var sp_uid := int(rs.roster[1]["uid"])
+	var b1_uid := int(rs.roster[2]["uid"])
+	var b2_uid := int(rs.roster[3]["uid"])
+	var b3_uid := int(rs.roster[4]["uid"])
+	# Place the 3 sacrifice heroes explicitly onto the bench
+	rs.move_unit_to_grid(b1_uid, Vector2i(-1, -1))
+	rs.move_unit_to_grid(b2_uid, Vector2i(-1, -1))
+	rs.move_unit_to_grid(b3_uid, Vector2i(-1, -1))
+	main.set_phase("PREP")
+	await process_frame
+
+	var w_act: Dictionary = bs._find_actor_by_roster_uid(w_uid)
+	var w_pos: Vector3 = (w_act["node"] as Node3D).position
+	var w_xz := Vector2(w_pos.x, w_pos.z)
+
+	# Board -> Board without Shift does NOT trigger drag-absorb (preserves swap)
+	var board_prev: Dictionary = bs.get_drag_absorb_preview(sp_uid, w_xz, false)
+	var board_shift_prev: Dictionary = bs.get_drag_absorb_preview(sp_uid, w_xz, true)
+	check(board_prev.is_empty() and not board_shift_prev.is_empty(),
+		"v2_audit_drag_absorb_preserves_board_swap_and_allows_shift",
+		"no_shift=%s shift=%s" % [str(board_prev.is_empty()), str(not board_shift_prev.is_empty())])
+
+	# Bench -> Board drag absorb preview (+15 XP same kind, then +10 XP, then +10 XP -> 35 XP -> 2* Evolution!)
+	var p1: Dictionary = bs.get_drag_absorb_preview(b1_uid, w_xz)
+	var d1: Dictionary = bs.prep_try_drag_absorb(b1_uid, w_xz)
+	var d2: Dictionary = bs.prep_try_drag_absorb(b2_uid, w_xz)
+	var p3: Dictionary = bs.get_drag_absorb_preview(b3_uid, w_xz)
+	var d3: Dictionary = bs.prep_try_drag_absorb(b3_uid, w_xz)
+	await process_frame
+	var w_after: Dictionary = rs.get_roster_unit(w_uid)
+	var evo_modal_opened: bool = hud._evolution_modal.visible
+	hud._evolution_modal.visible = false
+	check(
+		int(p1.get("gain_xp", 0)) == 15
+		and bool(p3.get("will_evolve_2", false))
+		and bool(d1.get("ok", false)) and bool(d2.get("ok", false)) and bool(d3.get("ok", false))
+		and int(w_after["star"]) == 2
+		and bool(w_after["pending_branch_choice"])
+		and evo_modal_opened,
+		"v2_audit_bench_drag_absorb_triggers_star2_evolution_modal",
+		"p1=%d will2=%s star=%d modal=%s" % [int(p1.get("gain_xp", 0)), str(p3.get("will_evolve_2", false)), int(w_after["star"]), str(evo_modal_opened)]
+	)
+
+	# 3. Blademaster dual bonus_traits (+1 fire AND +1 frost) + Overfeed +10%/lv scaling
+	rs.add_unit("hero_duelist", Vector2i(0, 1))
+	var du_uid: int = int(rs.roster[rs.roster.size() - 1]["uid"])
+	var syn_pre_bm: Dictionary = rs.compute_active_synergies()
+	rs.get_roster_unit(du_uid)["star"] = 2
+	rs.choose_unit_branch(du_uid, "blademaster")
+	var syn_post_bm: Dictionary = rs.compute_active_synergies()
+	check(
+		int(syn_post_bm["fire"]) == int(syn_pre_bm["fire"]) + 1
+		and int(syn_post_bm["frost"]) == int(syn_pre_bm["frost"]) + 1,
+		"v2_audit_blademaster_dual_fire_and_frost_traits",
+		"fire=%d->%d frost=%d->%d" % [int(syn_pre_bm["fire"]), int(syn_post_bm["fire"]), int(syn_pre_bm["frost"]), int(syn_post_bm["frost"])]
+	)
+
+	# Overfeed +10%/lv stat scaling
+	var du_entry: Dictionary = rs.get_roster_unit(du_uid)
+	du_entry["star"] = 3
+	du_entry["overfeed_lv"] = 0
+	var act_of0: Dictionary = bs._spawn_actor(true, "hero_duelist", 3, Vector3(-1.0, 0.0, 0.0), du_entry)
+	du_entry["overfeed_lv"] = 2
+	var act_of2: Dictionary = bs._spawn_actor(true, "hero_duelist", 3, Vector3(-1.0, 0.0, 0.5), du_entry)
+	var ratio_hp: float = float(act_of2["max_hp"]) / maxf(1.0, float(act_of0["max_hp"]))
+	var ratio_atk: float = float(act_of2["atk"]) / maxf(1.0, float(act_of0["atk"]))
+	check(ratio_hp >= 1.18 and ratio_hp <= 1.22 and ratio_atk >= 1.18 and ratio_atk <= 1.22,
+		"v2_audit_overfeed_lv_10pct_scaling", "hp_r=%.3f atk_r=%.3f" % [ratio_hp, ratio_atk])
+
+	# 4. Owned Relics popup UI + Landscape UnitInspectCard _btn_sell sizing
+	rs.grant_relic("ember_core")
+	hud._refresh_labels()
+	hud._refresh_syn_and_relic_popup()
+	var relic_ui_ok: bool = hud._syn_help_btn.text.find("1") != -1 and hud._lbl_syn_help.text.find("화염 노심") != -1
+	check(relic_ui_ok, "v2_audit_hud_owned_relics_viewer_popup", "btn=%s" % hud._syn_help_btn.text)
+
+	root.size = Vector2i(1280, 720)
+	await process_frame
+	hud._unit_inspect_card._update_layout()
+	check(int(hud._unit_inspect_card._btn_sell.custom_minimum_size.y) == 30,
+		"v2_audit_inspect_card_landscape_sell_btn_height", "h=%.1f" % hud._unit_inspect_card._btn_sell.custom_minimum_size.y)
+
+	# 5. Combat P1 & P2 fixes: ember_core +25% fire skill, backline_hunter boss +22%, chain_crit +18 volt, jackpot+assassin crit gold, oil AoE splash, clockwork T2 drone death explosion, tesla_archmage chain arcs + 20% fever
+	main.set_phase("BATTLE")
+	await process_frame
+	bs.set_process(false)
+
+	# P1-1: ember_core +25% fire skill damage
+	var e_fire: Dictionary = bs._spawn_actor(false, "enemy_collector", 1, Vector3(1.2, 0.0, 0.0))
+	e_fire["max_hp"] = 500
+	e_fire["hp"] = 500
+	var a_src: Dictionary = bs._spawn_actor(true, "hero_mage", 2, Vector3(-0.8, 0.0, 0.0))
+	bs._skill_damage_proxy(e_fire, 100, "fire", Vector3.RIGHT, a_src)
+	check(int(e_fire["hp"]) == 375, "v2_audit_ember_core_fire_skill_plus_25pct", "hp=500->%d" % int(e_fire["hp"]))
+
+	# P1-2 + P1-3 + P1-4 + P2-4: guaranteed crit with backline_hunter + chain_crit + jackpot 2 + assassin on boss standing on oil tile with adjacent enemy
+	var boss_e: Dictionary = bs._spawn_actor(false, "boss_red_stamp", 1, Vector3(1.0, 0.0, 0.0))
+	boss_e["max_hp"] = 2000
+	boss_e["hp"] = 2000
+	var adj_e: Dictionary = bs._spawn_actor(false, "enemy_screw", 1, Vector3(1.3, 0.0, 0.2))
+	adj_e["max_hp"] = 400
+	adj_e["hp"] = 400
+	var boss_grid: Vector2i = bs.local_to_grid((boss_e["node"] as Node3D).position)
+	bs._floor_tiles[boss_grid] = "oil"
+	var atk_u: Dictionary = bs._spawn_actor(true, "hero_duelist", 2, Vector3(0.2, 0.0, 0.0))
+	atk_u["atk"] = 40
+	atk_u["crit_chance"] = 1.0
+	atk_u["branch"] = "assassin"
+	atk_u["imprints"] = ["backline_hunter", "chain_crit", "burn_edge"]
+	var g_pre_crit: int = rs.gold
+	var syn_jp := {"fire": 0, "frost": 0, "volt": 0, "iron": 0, "clockwork": 0, "jackpot": 2}
+	bs._resolve_attack_impact(atk_u, boss_e, syn_jp, Vector3.RIGHT, false)
+	# Expected: 40 * 1.22 = 49 -> * 1.90 (jp2 crit) = 93 -> * 1.25 (oil) = 116 + 18 (chain_crit) = 134 dmg to boss; +3G (jp2 +2, assassin +1); adj_e takes oil splash
+	var boss_dmg_taken: int = 2000 - int(boss_e["hp"])
+	check(
+		boss_dmg_taken >= 130 and rs.gold == g_pre_crit + 3 and int(adj_e["hp"]) < 400 and int(adj_e["burn_stacks"]) >= 1,
+		"v2_audit_crit_gold_chain_crit_backline_boss_and_oil_aoe",
+		"boss_dmg=%d gold=%d->%d adj_hp=%d adj_burn=%d" % [boss_dmg_taken, g_pre_crit, rs.gold, int(adj_e["hp"]), int(adj_e["burn_stacks"])]
+	)
+
+	# P1-5: Clockwork Tier 2 drone death AoE self-destruct
+	var dr2: Dictionary = bs._spawn_clockwork_drone(0, 2)
+	(dr2["node"] as Node3D).position = Vector3(1.1, 0.0, -0.3)
+	var dr_foe: Dictionary = bs._spawn_actor(false, "enemy_screw", 1, Vector3(1.3, 0.0, -0.3))
+	dr_foe["max_hp"] = 300
+	dr_foe["hp"] = 300
+	bs._damage_actor(dr2, 500, "normal", Vector3.LEFT, true, dr_foe)
+	# ember_core is owned -> 48 * 1.25 = 60 fire damage
+	check(not bool(dr2["alive"]) and int(dr_foe["hp"]) <= 252,
+		"v2_audit_clockwork_tier2_drone_death_explosion", "foe_hp=300->%d" % int(dr_foe["hp"]))
+
+	# P1-6: Tesla Archmage Meteor Ignition 2-target chain arcs + Volt 4 Fever Charge (+20%)
+	var mage_t: Dictionary = bs._spawn_actor(true, "hero_mage", 2, Vector3(-0.6, 0.0, 0.0))
+	mage_t["branch"] = "tesla_archmage"
+	mage_t["atk"] = 40
+	var te1: Dictionary = bs._spawn_actor(false, "enemy_collector", 1, Vector3(0.4, 0.0, 0.0))
+	var te2: Dictionary = bs._spawn_actor(false, "enemy_collector", 1, Vector3(0.9, 0.0, 0.4))
+	te1["max_hp"] = 500; te1["hp"] = 500
+	te2["max_hp"] = 500; te2["hp"] = 500
+	rs.fever_gauge = 0.0
+	rs.fever_active = false
+	mage_t["mana"] = float(mage_t["max_mana"])
+	var syn_v4 := {"fire": 0, "frost": 0, "volt": 4, "iron": 0, "clockwork": 0, "jackpot": 0}
+	bs._skills.execute_hero_skill(mage_t, te1, bs._actors, syn_v4, bs.BOARD_SCALE, bs._skill_damage_proxy, bs._spawn_vfx_ring, bs._spawn_lightning_arc, bs._spawn_damage_floater, bs._sync_hp_bar, bs._spawn_clockwork_drone)
+	check(int(te2["hp"]) < 500 and rs.fever_gauge >= 0.19,
+		"v2_audit_tesla_archmage_chain_arcs_and_volt4_fever",
+		"te2_hp=500->%d fever=%.2f" % [int(te2["hp"]), rs.fever_gauge])
+
+	bs.set_process(true)
 	main.queue_free()
 	await process_frame
 	await process_frame

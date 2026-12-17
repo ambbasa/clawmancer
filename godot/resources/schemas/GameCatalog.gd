@@ -190,7 +190,8 @@ const UNITS := {
 			},
 			"blademaster": {
 				"id": "blademaster", "name": "화빙 검성", "bonus_trait": "fire",
-				"desc": "[기폭 +1] 섬광 처형 시 화상 3스택 + 빙결 동시 부여, 공격력 +18%",
+				"bonus_traits": ["fire", "frost"],
+				"desc": "[기폭+1 · 파쇄+1] 섬광 처형 시 화상 3스택 + 빙결 동시 부여, 공격력 +18%",
 				"hp_mult": 1.10, "atk_mult": 1.18, "aps_mult": 1.14,
 			},
 		},
@@ -324,6 +325,7 @@ const GOLD_INTEREST_CAP_LEDGER := 8
 const MAX_DEPLOY_SLOTS := 7
 const DEPLOY_SLOT_COSTS := [12, 20, 30]
 const CLAW_REROLL_COST := 4
+const CLAW_EXTRA_GRAB_COST := 6
 const PRISM_PITY_MAX := 8
 const UNIT_SELL_VALUES := {
 	"common": 4,

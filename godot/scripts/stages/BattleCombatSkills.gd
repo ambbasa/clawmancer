@@ -384,6 +384,7 @@ func execute_hero_skill(
 						apply_burn_stacks(f, stacks, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn)
 			if br == "tesla_archmage":
 				_radiate_overload_mana(a, actors, 22.0, board_scale, arc_fn)
+				_trigger_chain_arcs(target, a, actors, 2, int(roundf(float(atk) * 0.85)), board_scale, damage_fn, arc_fn)
 		"volt_charge":
 			var stun_d := 1.6 if br == "lancer_knight" else 1.1
 			var charge_mult := 1.85 if br == "lancer_knight" else 1.45
@@ -419,9 +420,9 @@ func execute_hero_skill(
 	var volt_lv := int(syn.get("volt", 0))
 	if volt_lv >= 2:
 		_radiate_overload_mana(a, actors, 22.0 if volt_lv >= 4 else 12.0, board_scale, arc_fn)
-		RunState.add_fever_charge(0.15 if volt_lv >= 4 else 0.08)
+		RunState.add_fever_charge(0.20 if volt_lv >= 4 else 0.15)
 	else:
-		RunState.add_fever_charge(0.05)
+		RunState.add_fever_charge(0.12)
 
 	# Clockwork Core imprint: summon a mini drone on skill cast (respecting MAX_CLOCKWORK_DRONES)
 	if (a.get("imprints", []) as Array).has("clockwork_core"):

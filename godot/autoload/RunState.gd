@@ -499,8 +499,6 @@ func _promote_if_xp_ready(u: Dictionary) -> bool:
 		elif st >= 3 and cur_xp >= XP_PER_OVERFEED:
 			u["xp"] = cur_xp - XP_PER_OVERFEED
 			u["overfeed_lv"] = int(u.get("overfeed_lv", 0)) + 1
-			u["bonus_hp"] = int(u.get("bonus_hp", 0)) + 28
-			u["bonus_atk"] = int(u.get("bonus_atk", 0)) + 6
 			promoted = true
 		else:
 			break
@@ -668,10 +666,11 @@ func move_unit_to_grid(uid: int, target: Vector2i) -> void:
 	if moving.is_empty():
 		return
 	var occupant: Dictionary = {}
-	for u in roster:
-		if int(u["uid"]) != uid and u["grid_pos"] == target:
-			occupant = u
-			break
+	if target.x >= 0:
+		for u in roster:
+			if int(u["uid"]) != uid and u["grid_pos"] == target:
+				occupant = u
+				break
 	if not occupant.is_empty():
 		occupant["grid_pos"] = moving["grid_pos"]
 		occupant["has_free_pos"] = false
@@ -758,9 +757,15 @@ func compute_active_synergies() -> Dictionary:
 		if br != "" and not seen_branches.has(br):
 			seen_branches[br] = true
 			var bdef: Dictionary = def.get("branches", {}).get(br, {})
-			var btrait := String(bdef.get("bonus_trait", ""))
-			if btrait != "" and counts.has(btrait):
-				counts[btrait] = int(counts[btrait]) + 1
+			var btraits: Array = bdef.get("bonus_traits", [])
+			if btraits.is_empty():
+				var single_bt := String(bdef.get("bonus_trait", ""))
+				if single_bt != "":
+					btraits = [single_bt]
+			for bt_v in btraits:
+				var btrait := String(bt_v)
+				if btrait != "" and counts.has(btrait):
+					counts[btrait] = int(counts[btrait]) + 1
 	return counts
 
 
@@ -883,6 +888,23 @@ func reroll_claw_capsules() -> bool:
 	add_gold(-cost)
 	AudioManager.play_sfx("coin_clink", 1.05)
 	EventBus.claw_reroll_requested.emit()
+	return true
+
+
+func get_claw_extra_grab_cost() -> int:
+	return GameCatalog.CLAW_EXTRA_GRAB_COST
+
+
+func buy_extra_claw_grab() -> bool:
+	var cost := get_claw_extra_grab_cost()
+	if gold < cost:
+		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
+		return false
+	add_gold(-cost)
+	grabs_left += 1
+	AudioManager.play_sfx("coin_clink", 1.12)
+	EventBus.roster_changed.emit()
+	EventBus.toast_requested.emit("★ 크레인 뽑기 +1회 구매! (남은 %d회)" % grabs_left, Color("#38bdf8"))
 	return true
 
 
