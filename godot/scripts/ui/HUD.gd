@@ -42,11 +42,16 @@ var _top_spacer1: Control
 var _top_spacer2: Control
 var _util_box: BoxContainer
 var _side_panel: PanelContainer
+var _fever_bar: ProgressBar
+var _syn_help_btn: Button
+var _syn_help_popup: PanelContainer
 var _bottom_margin: MarginContainer
 var _dpad_box: GridContainer
 var _mod_modal: ModShopModal
 var _claw_part_modal: ClawPartPickModal
 var _run_over_modal: RunOverModal
+var _unit_inspect_card: UnitInspectCard
+var _tutorial_banner_clearance_y: float = 0.0
 
 var _current_phase: String = "CLAW"
 var _claw_busy: bool = false
@@ -115,6 +120,8 @@ func _apply_obsidian_brass_theme() -> void:
 	_run_over_modal = RunOverModal.new()
 	_run_over_modal.restart_confirmed.connect(func(): run_restart_requested.emit())
 	add_child(_run_over_modal)
+	_unit_inspect_card = UnitInspectCard.new()
+	add_child(_unit_inspect_card)
 
 	EventBus.gold_changed.connect(func(_g): _refresh_labels())
 	EventBus.hp_changed.connect(func(_h, _m): _refresh_labels())
@@ -152,6 +159,8 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.toast_requested.connect(_show_toast)
 	EventBus.unit_acquired.connect(_on_unit_acquired_banner)
+	EventBus.unit_inspected.connect(_on_unit_inspected)
+	EventBus.pusher_fever_changed.connect(func(_a, _g): _refresh_labels())
 	EventBus.run_over.connect(_on_run_over_summary)
 	_refresh_labels()
 	_on_phase_changed("CLAW", "")
@@ -225,19 +234,78 @@ func _build_side_panel() -> void:
 	var panel := PanelContainer.new()
 	_side_panel = panel
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	panel.offset_left = -220
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	panel.grow_vertical = Control.GROW_DIRECTION_END
+	panel.offset_left = -236
 	panel.offset_right = -12
 	panel.offset_top = 58
-	panel.offset_bottom = 200
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", _make_tex_box("res://assets/ui/hud_panel_cream.png", 32.0, 32.0, 12.0))
+	panel.offset_bottom = 58
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	panel.add_theme_stylebox_override("panel", _make_tex_box("res://assets/ui/hud_panel_cream.png", 32.0, 32.0, 10.0))
 	add_child(panel)
+
+	var side_v := VBoxContainer.new()
+	side_v.add_theme_constant_override("separation", 5)
+	side_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(side_v)
 
 	_lbl_synergy = Label.new()
 	_lbl_synergy.add_theme_font_size_override("font_size", 13)
 	_lbl_synergy.add_theme_color_override("font_color", Color("#3b2412"))
 	_lbl_synergy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	panel.add_child(_lbl_synergy)
+	_lbl_synergy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	side_v.add_child(_lbl_synergy)
+
+	_fever_bar = ProgressBar.new()
+	_fever_bar.min_value = 0.0
+	_fever_bar.max_value = 100.0
+	_fever_bar.value = 0.0
+	_fever_bar.show_percentage = false
+	_fever_bar.custom_minimum_size = Vector2(0, 10)
+	_fever_bar.visible = false
+	var fb_bg := StyleBoxFlat.new()
+	fb_bg.bg_color = Color("#3a2414")
+	fb_bg.set_corner_radius_all(4)
+	var fb_fill := StyleBoxFlat.new()
+	fb_fill.bg_color = Color("#f59e0b")
+	fb_fill.set_corner_radius_all(4)
+	_fever_bar.add_theme_stylebox_override("background", fb_bg)
+	_fever_bar.add_theme_stylebox_override("fill", fb_fill)
+	side_v.add_child(_fever_bar)
+
+	_syn_help_btn = Button.new()
+	_syn_help_btn.text = "시너지 효과 ?"
+	_syn_help_btn.custom_minimum_size = Vector2(0, 24)
+	_syn_help_btn.add_theme_font_size_override("font_size", 11)
+	_syn_help_btn.visible = false
+	_syn_help_btn.pressed.connect(func():
+		if _syn_help_popup != null:
+			_syn_help_popup.visible = not _syn_help_popup.visible
+	)
+	side_v.add_child(_syn_help_btn)
+
+	_syn_help_popup = PanelContainer.new()
+	_syn_help_popup.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_syn_help_popup.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_syn_help_popup.grow_vertical = Control.GROW_DIRECTION_END
+	_syn_help_popup.offset_left = -280
+	_syn_help_popup.offset_right = -12
+	_syn_help_popup.offset_top = 186
+	_syn_help_popup.offset_bottom = 186
+	_syn_help_popup.visible = false
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = Color("#1b130ef2")
+	psb.border_color = Color("#d8a444")
+	psb.set_border_width_all(2)
+	psb.set_corner_radius_all(10)
+	psb.set_content_margin_all(10)
+	_syn_help_popup.add_theme_stylebox_override("panel", psb)
+	var plbl := Label.new()
+	plbl.text = "4대 시너지 (2명 / 4명)\n• 철벽: HP+24%/+52%, 피해 -4/-9\n• 화염: 공격 시 화상 광역 폭발\n• 빙결: 적 이동·공속 감속\n• 번개: 공속+16%/+34%, 연쇄 번개"
+	plbl.add_theme_font_size_override("font_size", 12)
+	plbl.add_theme_color_override("font_color", Color("#f5efe2"))
+	_syn_help_popup.add_child(plbl)
+	add_child(_syn_help_popup)
 
 
 func _build_bottom_bar() -> void:
@@ -544,6 +612,10 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	_btn_speed.visible = (new_phase == "BATTLE")
 	if _btn_next_wave != null:
 		_btn_next_wave.visible = (new_phase == "PUSHER")
+	if _syn_help_popup != null:
+		_syn_help_popup.visible = false
+	if _unit_inspect_card != null and new_phase != "PREP":
+		_unit_inspect_card.visible = false
 	match new_phase:
 		"CLAW":
 			_btn_action.text = "DROP!"
@@ -660,20 +732,64 @@ func _refresh_labels() -> void:
 	var syn := RunState.compute_active_synergies()
 	var orbs := RunState.pending_orbs
 	var jb := RunState.pending_junk_buffs
-	var junk_line := ("\n소품 버프: HP+%d 보호+%d 공속+%d%%" % [jb["hp"], jb["shield"], jb["aps"]]) if (int(jb["hp"]) + int(jb["shield"]) + int(jb["aps"]) > 0) else ""
-	var extra_line := ""
-	if _current_phase == "CLAW":
-		extra_line = "\n전압: ⚠ 저전압 (가벼운 캡슐 추천)" if _claw_voltage_low else "\n전압: ● 정상 (100%)"
-	elif _current_phase == "PUSHER":
-		extra_line = "\n푸셔 투하 %d/%d · 피버 %d%%" % [RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max, int(roundf(RunState.fever_gauge * 100.0))]
-	_lbl_synergy.text = (
-		"배치 %d/%d · 대기석 %d/%d\n" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
-		+ "철벽 %d · 화염 %d\n빙결 %d · 번개 %d\n" % [syn["iron"], syn["fire"], syn["frost"], syn["volt"]]
-		+ "보석: 화%d 빙%d 번%d 치%d\n" % [orbs["fire"], orbs["frost"], orbs["volt"], orbs["heal"]]
-		+ "조각 %d · 황금석 %d · 부품 %d" % [RunState.summon_fragments, RunState.golden_stone_charges, RunState.claw_parts_pending]
-		+ junk_line
-		+ extra_line
-	)
+	var junk_line := ("\n소품: HP+%d 보호+%d 공속+%d%%" % [jb["hp"], jb["shield"], jb["aps"]]) if (int(jb["hp"]) + int(jb["shield"]) + int(jb["aps"]) > 0) else ""
+	var orb_parts: PackedStringArray = []
+	if int(orbs["fire"]) > 0: orb_parts.append("화%d" % int(orbs["fire"]))
+	if int(orbs["frost"]) > 0: orb_parts.append("빙%d" % int(orbs["frost"]))
+	if int(orbs["volt"]) > 0: orb_parts.append("번%d" % int(orbs["volt"]))
+	if int(orbs["heal"]) > 0: orb_parts.append("치%d" % int(orbs["heal"]))
+	var orb_line := ("\n보석: " + " ".join(orb_parts)) if orb_parts.size() > 0 else ""
+
+	if _fever_bar != null:
+		_fever_bar.visible = (_current_phase == "PUSHER")
+		_fever_bar.value = clampf(RunState.fever_gauge * 100.0, 0.0, 100.0)
+	if _syn_help_btn != null:
+		_syn_help_btn.visible = (_current_phase in ["PREP", "BATTLE"]) and not TutorialManager.is_run_active()
+
+	match _current_phase:
+		"CLAW":
+			var v_txt := "전압: ⚠ 저전압 (가벼운 캡슐)" if _claw_voltage_low else "전압: ● 정상 (100%)"
+			_lbl_synergy.text = (
+				"뽑기 %d회 · 배치 %d/%d\n" % [RunState.grabs_left, RunState.get_deployed_units().size(), RunState.max_deploy_slots]
+				+ v_txt + "\n"
+				+ "조각 %d/3 · 황금석 %d · 부품 %d" % [RunState.summon_fragments, RunState.golden_stone_charges, RunState.claw_parts_pending]
+				+ junk_line
+			)
+		"PUSHER":
+			_lbl_synergy.text = (
+				"수동 코인 %d/%d · 피버 %d%%\n" % [RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max, int(roundf(RunState.fever_gauge * 100.0))]
+				+ "조각 %d/3 · 황금석 %d · 부품 %d" % [RunState.summon_fragments, RunState.golden_stone_charges, RunState.claw_parts_pending]
+				+ orb_line
+			)
+		_:
+			var s_iron := ("★철벽%d" if int(syn["iron"]) >= 2 else "철벽%d") % int(syn["iron"])
+			var s_fire := ("★화염%d" if int(syn["fire"]) >= 2 else "화염%d") % int(syn["fire"])
+			var s_frost := ("★빙결%d" if int(syn["frost"]) >= 2 else "빙결%d") % int(syn["frost"])
+			var s_volt := ("★번개%d" if int(syn["volt"]) >= 2 else "번개%d") % int(syn["volt"])
+			_lbl_synergy.text = (
+				"배치 %d/%d · 대기석 %d/%d\n" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
+				+ "%s · %s\n%s · %s" % [s_iron, s_fire, s_frost, s_volt]
+				+ orb_line
+				+ junk_line
+			)
+
+
+func _on_unit_inspected(info: Dictionary) -> void:
+	if _unit_inspect_card == null:
+		return
+	if _current_phase != "PREP" or TutorialManager.is_run_active():
+		_unit_inspect_card.visible = false
+		return
+	_unit_inspect_card.show_info(info)
+
+
+func set_tutorial_banner_clearance(clearance_y: float) -> void:
+	var next_y := maxf(0.0, clearance_y)
+	if absf(next_y - _tutorial_banner_clearance_y) < 1.0:
+		return
+	_tutorial_banner_clearance_y = next_y
+	_last_layout_key = ""
+	_update_responsive_controls()
 
 
 func _on_run_over_summary(victory: bool) -> void:
@@ -784,10 +900,18 @@ func _update_responsive_controls() -> void:
 		_btn_mute.custom_minimum_size = Vector2(156.0 * k, 68.0 * k) if is_p else Vector2(72, 36)
 		_btn_mute.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 14)
 	if _side_panel != null and _lbl_synergy != null:
-		_side_panel.offset_left = -int(roundf(510.0 * k)) if is_p else -220
-		_side_panel.offset_top = int(roundf(166.0 * k)) if is_p else 58
-		_side_panel.offset_bottom = int(roundf(430.0 * k)) if is_p else 200
-		_lbl_synergy.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 13)
+		var base_side_top := int(roundf(166.0 * k)) if is_p else 58
+		var final_side_top := maxi(base_side_top, int(roundf(_tutorial_banner_clearance_y)))
+		_side_panel.offset_left = -int(roundf(510.0 * k)) if is_p else -236
+		_side_panel.offset_top = final_side_top
+		_side_panel.offset_bottom = final_side_top
+		_lbl_synergy.add_theme_font_size_override("font_size", int(roundf(26.0 * k)) if is_p else 13)
+		if _syn_help_btn != null:
+			_syn_help_btn.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 11)
+			_syn_help_btn.custom_minimum_size = Vector2(0, 44.0 * k) if is_p else Vector2(0, 24)
+		if _syn_help_popup != null:
+			_syn_help_popup.offset_top = final_side_top + (int(roundf(220.0 * k)) if is_p else 132)
+			_syn_help_popup.offset_bottom = _syn_help_popup.offset_top
 	if _bottom_margin != null:
 		_bottom_margin.offset_top = -int(roundf(248.0 * k)) if is_p else -104
 	if _util_box != null:

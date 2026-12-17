@@ -32,6 +32,7 @@ func _initialize() -> void:
 		"test_p0_battle_modal_and_audio_regressions",
 		"test_combat_balance_floaters_and_juice",
 		"test_sprint1_experience_gates",
+		"test_sprint2_experience_gates",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -234,9 +235,9 @@ func test_claw_hybrid_timer_and_camera() -> bool:
 func test_checkpoint_b_prizes_tilt_and_11mods() -> bool:
 	var rs := root.get_node("/root/RunState")
 	rs.start_new_run(8080)
-	check(GameCatalog.CLAW_MODS.size() == 11, "eleven_claw_mods_defined", "count=%d" % GameCatalog.CLAW_MODS.size())
+	check(GameCatalog.CLAW_MODS.size() == 6, "six_claw_mods_defined", "count=%d" % GameCatalog.CLAW_MODS.size())
 	rs.add_gold(500)
-	check(rs.buy_mod("l_hook") and rs.buy_mod("swivel") and rs.buy_mod("fine_gear"), "buy_new_phase55_mods")
+	check(rs.buy_mod("l_hook") and rs.buy_mod("swivel") and rs.buy_mod("precision_laser"), "buy_core_archetype_mods")
 
 	# Verify junk passive buffs accumulate & consume
 	rs.add_junk_buff("rock")
@@ -251,8 +252,8 @@ func test_checkpoint_b_prizes_tilt_and_11mods() -> bool:
 	await process_frame
 	await process_frame
 
-	# Verify ModShopModal ScrollContainer & 11 buttons
-	check(main.hud._mod_modal._scroll is ScrollContainer and main.hud._mod_modal._buy_buttons.size() == 11, "mod_shop_scroll_11_mods")
+	# Verify ModShopModal compact 6-archetype grid
+	check(main.hud._mod_modal._scroll is ScrollContainer and main.hud._mod_modal._buy_buttons.size() == 6, "mod_shop_6_mods_grid")
 
 	# Verify Option A: unified 4-variant transparent capsule ecosystem
 	var counts: Dictionary = main.claw_stage.spawner.get_prize_counts()
@@ -1597,7 +1598,7 @@ func test_sprint1_experience_gates() -> bool:
 	check(main.hud._claw_part_modal.visible, "claw_part_opens_pick_modal")
 	main.hud._claw_part_modal.close_modal()
 
-	# 3. Claw solenoid voltage signifier parity (LED + weak prong indicator + vr2_hold Lv2 stabilization)
+	# 3. Claw solenoid voltage signifier parity (LED + weak prong indicator + power_grip Lv2 stabilization)
 	rs.start_new_run(20261219)
 	main.set_phase("CLAW")
 	await process_frame
@@ -1612,14 +1613,130 @@ func test_sprint1_experience_gates() -> bool:
 			marker_ok = false
 	check(marker_ok, "claw_weak_prong_marker_parity", "weak_idx=%d" % w_idx)
 	rs.add_gold(200)
-	rs.buy_mod("vr2_hold")
-	rs.buy_mod("vr2_hold")
+	rs.buy_mod("power_grip")
+	rs.buy_mod("power_grip")
 	var any_low_at_lv2 := false
 	for _r in range(20):
 		cs._init_drop_solenoid_profile()
 		if cs.is_voltage_low():
 			any_low_at_lv2 = true
-	check(not any_low_at_lv2, "vr2_hold_lv2_eliminates_low_voltage")
+	check(not any_low_at_lv2 and rs.get_mod_level("vr2_hold") == 2, "power_grip_lv2_eliminates_low_voltage")
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_sprint2_experience_gates() -> bool:
+	var rs := root.get_node("/root/RunState")
+	var tm := root.get_node("/root/TutorialManager")
+	tm.skip_tutorial()
+	rs.start_new_run(20261220)
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	# 1. P1-1: 6 Core Claw Mods, legacy alias compatibility, and zero-scroll ModShopModal + 2x3 ClawPartPickModal summaries
+	check(GameCatalog.CLAW_MODS.size() == 6 and rs.claw_mods.size() == 6,
+		"p1_six_core_claw_mods_canonical", "cat=%d state=%d" % [GameCatalog.CLAW_MODS.size(), rs.claw_mods.size()])
+	check(rs.resolve_mod_id("vr2_hold") == "power_grip" and rs.resolve_mod_id("rubber_tip") == "power_grip"
+		and rs.resolve_mod_id("drop_brake") == "l_hook" and rs.resolve_mod_id("fine_gear") == "precision_laser"
+		and rs.resolve_mod_id("stopper") == "swivel",
+		"p1_legacy_mod_aliases_resolved")
+	main.hud._mod_modal.open_modal()
+	await process_frame
+	check(main.hud._mod_modal._buy_buttons.size() == 6 and not main.hud._mod_modal._scroll_hint.visible,
+		"p1_mod_shop_6_cards_no_scroll_hint")
+	main.hud._mod_modal.close_modal()
+	main.hud._claw_part_modal.open_modal()
+	await process_frame
+	var part_btns_ok: bool = (main.hud._claw_part_modal._buttons.size() == 6)
+	for mid in GameCatalog.CLAW_MODS.keys():
+		var b: Button = main.hud._claw_part_modal._buttons.get(mid, null)
+		var short_txt: String = String(GameCatalog.CLAW_MODS[mid].get("short", ""))
+		if b == null or short_txt.is_empty() or b.text.find(short_txt) == -1:
+			part_btns_ok = false
+	check(part_btns_ok, "p1_claw_part_modal_6_buttons_with_short_summaries")
+	main.hud._claw_part_modal.close_modal()
+
+	# 2. P1-2: PREP 1-tap ally & enemy inspector card + translucent 3D range ring
+	rs.add_unit("hero_warrior")
+	rs.add_unit("hero_archer")
+	main.set_phase("PREP")
+	await process_frame
+	await process_frame
+	var bs = main.battle_stage
+	var allies_p: Array[Dictionary] = []
+	var enemies_p: Array[Dictionary] = []
+	for a in bs._actors:
+		if bool(a.get("ally", false)):
+			allies_p.append(a)
+		else:
+			enemies_p.append(a)
+	check(allies_p.size() >= 1 and enemies_p.size() >= 1,
+		"p1_prep_spawned_allies_and_enemies", "a=%d e=%d" % [allies_p.size(), enemies_p.size()])
+	if allies_p.size() >= 1:
+		bs.inspect_actor(allies_p[0])
+		await process_frame
+		var a_info: Dictionary = main.hud._unit_inspect_card.get_last_info()
+		check(main.hud._unit_inspect_card.visible and bool(a_info.get("ally", false))
+			and bs._range_ring != null and bs._range_ring.visible,
+			"p1_inspect_ally_shows_card_and_range_ring", "vis=%s ring=%s" % [main.hud._unit_inspect_card.visible, bs._range_ring != null and bs._range_ring.visible])
+	if enemies_p.size() >= 1:
+		bs.inspect_actor(enemies_p[0])
+		await process_frame
+		var e_info: Dictionary = main.hud._unit_inspect_card.get_last_info()
+		check(main.hud._unit_inspect_card.visible and not bool(e_info.get("ally", true))
+			and bs._range_ring != null and bs._range_ring.visible,
+			"p1_inspect_enemy_shows_card_and_range_ring", "vis=%s ally=%s" % [main.hud._unit_inspect_card.visible, str(e_info.get("ally", true))])
+	bs.clear_inspection()
+	await process_frame
+	check(not main.hud._unit_inspect_card.visible and (bs._range_ring == null or not bs._range_ring.visible),
+		"p1_clear_inspection_hides_card_and_ring")
+
+	# 3. P1-3: Phase-contextual HUD compression + Pusher fever progress bar + synergy help toggle
+	main.set_phase("CLAW")
+	await process_frame
+	var claw_side_txt: String = main.hud._lbl_synergy.text
+	check(claw_side_txt.find("뽑기") != -1 and claw_side_txt.find("전압") != -1
+		and not main.hud._fever_bar.visible and not main.hud._syn_help_btn.visible,
+		"p1_claw_hud_contextual_side_panel", claw_side_txt.replace("\n", " | "))
+	main.set_phase("PREP")
+	await process_frame
+	var prep_side_txt: String = main.hud._lbl_synergy.text
+	check(prep_side_txt.find("배치") != -1 and main.hud._syn_help_btn.visible and not main.hud._fever_bar.visible,
+		"p1_prep_hud_contextual_and_syn_help_btn", prep_side_txt.replace("\n", " | "))
+	main.hud._syn_help_btn.pressed.emit()
+	await process_frame
+	check(main.hud._syn_help_popup.visible, "p1_syn_help_popup_toggles_open")
+	main.set_phase("PUSHER")
+	await process_frame
+	var pusher_side_txt: String = main.hud._lbl_synergy.text
+	check(pusher_side_txt.find("수동 코인") != -1 and main.hud._fever_bar.visible
+		and not main.hud._syn_help_btn.visible and not main.hud._syn_help_popup.visible,
+		"p1_pusher_hud_contextual_and_fever_bar", pusher_side_txt.replace("\n", " | "))
+
+	# 4. P1-3: Narrow landscape (960x540) tutorial banner vs HUD side panel zero overlap
+	var win := root as Window
+	var prev_sz := win.size
+	win.size = Vector2i(960, 540)
+	tm.begin_run()
+	main.set_phase("CLAW")
+	await process_frame
+	await process_frame
+	await process_frame
+	var tov: Control = main.get_node("UILayer/TutorialOverlay") as Control
+	var tut_rect: Rect2 = tov._panel.get_global_rect()
+	var side_rect: Rect2 = main.hud._side_panel.get_global_rect()
+	var overlap_narrow: bool = tov.visible and tov._panel.visible and main.hud._side_panel.visible and tut_rect.intersects(side_rect)
+	check(not overlap_narrow, "p1_narrow_landscape_960x540_tutorial_side_no_overlap",
+		"tut=%s side=%s" % [str(tut_rect), str(side_rect)])
+	win.size = prev_sz
+	tm.skip_tutorial()
+	await process_frame
 
 	main.queue_free()
 	await process_frame

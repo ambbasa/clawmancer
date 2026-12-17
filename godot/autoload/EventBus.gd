@@ -33,6 +33,7 @@ signal claw_part_pick_requested()
 
 # Battle & Run events
 signal unit_acquired(unit_id: String, star_merged: bool)
+signal unit_inspected(info: Dictionary)
 signal roster_changed()
 signal battle_start_requested()
 signal battle_finished(victory: bool, damage_dealt: int)

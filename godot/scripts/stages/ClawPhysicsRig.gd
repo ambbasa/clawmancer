@@ -232,19 +232,18 @@ func sync_mods() -> void:
 	if prongs.size() != want_prongs:
 		build_assembly(want_prongs)
 	var grip_lv := RunState.get_mod_level("power_grip")
-	var rubber_lv := RunState.get_mod_level("rubber_tip")
 	var hook_lv := RunState.get_mod_level("l_hook")
 	var swivel_lv := RunState.get_mod_level("swivel")
 
 	if is_instance_valid(claw_hub):
 		claw_hub.axis_lock_angular_y = (swivel_lv <= 0)
-	_grip_friction = 0.36 + float(grip_lv) * 0.09 + float(rubber_lv) * 0.20
+	_grip_friction = 0.36 + float(grip_lv) * 0.16
 	if _prong_phys_mat != null:
 		_prong_phys_mat.friction = _grip_friction
 		_prong_phys_mat.rough = (_grip_friction >= 0.68)
 	for tm in tip_meshes:
 		if is_instance_valid(tm):
-			tm.material_override = _rubber_tip_mat if rubber_lv >= 1 else _stock_tip_mat
+			tm.material_override = _rubber_tip_mat if grip_lv >= 1 else _stock_tip_mat
 	for hm in hook_meshes:
 		if is_instance_valid(hm):
 			hm.visible = hook_lv >= 1
@@ -489,23 +488,22 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 		if contacts < min_contacts:
 			continue
 		any_carried = true
-		var vr2_lv := RunState.get_mod_level("vr2_hold")
 		var rel_v := b.linear_velocity - claw_hub.linear_velocity
 		var stock_damp := 0.12 if vr2_switched else 1.12
-		var vr2_bonus := float(vr2_lv) * (0.85 if vr2_switched else 0.15)
+		var grip_vr2_bonus := float(grip_lv) * (0.68 if vr2_switched else 0.26)
 		var hook_bonus := float(hook_lv) * (1.20 if pkey in ["capsule_ring", "capsule_metal_hex"] else 0.0)
-		var base_damp := (stock_damp + float(grip_lv) * 0.32 + vr2_bonus + hook_bonus) * grip_mult
+		var base_damp := (stock_damp + grip_vr2_bonus + hook_bonus) * grip_mult
 		# Cap mass factor at 0.85 so heavy metal_hex (1.55 kg) truly resists lifting without upgrades
 		var damp_f := -rel_v * (base_damp * clampf(b.mass, 0.65, 0.85))
 		var to_p := pocket_center - b.global_position
 		if lifting_or_chute:
 			var center_k := 0.80 if contacts >= 3 else 0.20
-			if vr2_switched and grip_lv == 0 and vr2_lv == 0:
+			if vr2_switched and grip_lv == 0:
 				center_k *= 0.15
 			damp_f += Vector3(to_p.x, 0.0, to_p.z) * center_k
 		b.sleeping = false
 		b.apply_central_force(damp_f)
-		var cap_ang_k := (5.5 if contacts >= 3 else 3.0) * (0.65 if (vr2_switched and grip_lv == 0 and vr2_lv == 0) else 1.0)
+		var cap_ang_k := (5.5 if contacts >= 3 else 3.0) * (0.65 if (vr2_switched and grip_lv == 0) else 1.0)
 		b.angular_velocity *= exp(-cap_ang_k * delta)
 	return any_carried
 

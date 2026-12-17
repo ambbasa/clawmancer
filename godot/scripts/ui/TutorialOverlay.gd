@@ -164,6 +164,15 @@ func _sync_hud_state() -> void:
 		_settings.visible = not TutorialManager.is_run_active()
 	if _hud != null and is_instance_valid(_hud):
 		_hud.sync_tutorial_locks()
+		var clr := 0.0
+		if visible and _panel != null:
+			var vp := get_viewport()
+			if vp != null:
+				var sz := vp.get_visible_rect().size
+				var pr := _panel.get_global_rect()
+				if sz.y > 0.0 and pr.position.y < sz.y * 0.45 and pr.end.x > sz.x - 260.0:
+					clr = pr.end.y + 8.0
+		_hud.set_tutorial_banner_clearance(clr)
 
 
 func on_phase_changed(_phase: String) -> void:

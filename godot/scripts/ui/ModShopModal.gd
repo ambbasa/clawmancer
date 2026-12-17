@@ -1,8 +1,8 @@
 class_name ModShopModal
 extends PanelContainer
 
-## Claw Machine Mod Upgrade Modal (11 D1 Fantasy Guild Workshop Mods in ScrollContainer).
-## Follows godot-ui-control guidelines: ScrollContainer + GridContainer + initial focus + portrait 1-column scaling.
+## Claw Machine Mod Upgrade Modal (6 Core Archetype Mods — zero-scroll fit on desktop & portrait).
+## Follows godot-ui-control guidelines: responsive GridContainer + initial focus + clean overflow guard.
 
 signal closed()
 
@@ -23,11 +23,11 @@ func _ready() -> void:
 	anchor_bottom = 0.5
 	offset_left = -390.0
 	offset_right = 390.0
-	offset_top = -250.0
-	offset_bottom = 250.0
+	offset_top = -225.0
+	offset_bottom = 225.0
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
-	custom_minimum_size = Vector2(780, 500)
+	custom_minimum_size = Vector2(780, 450)
 	visible = false
 
 	var sb := StyleBoxFlat.new()
@@ -35,17 +35,17 @@ func _ready() -> void:
 	sb.border_color = Color("#d8a444")
 	sb.set_border_width_all(3)
 	sb.set_corner_radius_all(14)
-	sb.set_content_margin_all(16)
+	sb.set_content_margin_all(14)
 	add_theme_stylebox_override("panel", sb)
 
 	var root_v := VBoxContainer.new()
-	root_v.add_theme_constant_override("separation", 12)
+	root_v.add_theme_constant_override("separation", 10)
 	add_child(root_v)
 
 	var header := HBoxContainer.new()
 	root_v.add_child(header)
 	_title_lbl = Label.new()
-	_title_lbl.text = "기계 개조 공방 — 집게 커스텀 파츠 (11종)"
+	_title_lbl.text = "기계 개조 공방 — 핵심 커스텀 파츠 (6종)"
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_lbl.add_theme_font_size_override("font_size", 20)
 	_title_lbl.add_theme_color_override("font_color", Color("#f7d88b"))
@@ -66,14 +66,14 @@ func _ready() -> void:
 
 	var grid_pad := MarginContainer.new()
 	grid_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid_pad.add_theme_constant_override("margin_right", 10)
-	grid_pad.add_theme_constant_override("margin_bottom", 36)
+	grid_pad.add_theme_constant_override("margin_right", 4)
+	grid_pad.add_theme_constant_override("margin_bottom", 6)
 	_scroll.add_child(grid_pad)
 
 	_cards_grid = GridContainer.new()
 	_cards_grid.columns = 2
 	_cards_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_cards_grid.add_theme_constant_override("h_separation", 12)
+	_cards_grid.add_theme_constant_override("h_separation", 10)
 	_cards_grid.add_theme_constant_override("v_separation", 10)
 	grid_pad.add_child(_cards_grid)
 
@@ -96,6 +96,7 @@ func _ready() -> void:
 
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.add_theme_constant_override("separation", 3)
 		row.add_child(info)
 
 		var lbl_name := Label.new()
@@ -115,16 +116,14 @@ func _ready() -> void:
 		_desc_labels.append(lbl_desc)
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(96, 46)
+		btn.custom_minimum_size = Vector2(96, 48)
 		btn.pressed.connect(_on_buy_pressed.bind(String(mod_id)))
 		row.add_child(btn)
 		_buy_buttons[String(mod_id)] = btn
 
 	_scroll_hint = Label.new()
-	_scroll_hint.text = "▼ 아래로 스크롤하여 11종 파츠 전체를 확인하세요"
-	_scroll_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_scroll_hint.add_theme_font_size_override("font_size", 12)
-	_scroll_hint.add_theme_color_override("font_color", Color("#cbd5e1"))
+	_scroll_hint.text = ""
+	_scroll_hint.visible = false
 	root_v.add_child(_scroll_hint)
 
 	EventBus.gold_changed.connect(func(_g): refresh())
@@ -145,7 +144,7 @@ func _update_responsive_size() -> void:
 	var is_portrait := sz.y > sz.x
 	var k := clampf(sz.x / 1280.0, 0.56, 1.0)
 	var w := minf(sz.x - 40.0, 1140.0) if is_portrait else minf(780.0, maxf(320.0, sz.x - 28.0))
-	var h := minf(sz.y * 0.68, 1680.0) if is_portrait else minf(520.0, maxf(300.0, sz.y - 140.0))
+	var h := minf(sz.y * 0.66, 1520.0) if is_portrait else minf(440.0, maxf(290.0, sz.y - 120.0))
 	offset_left = -w * 0.5
 	offset_right = w * 0.5
 	offset_top = -h * 0.5
@@ -153,21 +152,19 @@ func _update_responsive_size() -> void:
 	custom_minimum_size = Vector2(w, h)
 	if _cards_grid != null:
 		_cards_grid.columns = 1 if (is_portrait or w < 640.0) else 2
-		_cards_grid.add_theme_constant_override("v_separation", int(roundf(16.0 * k)) if is_portrait else 10)
+		_cards_grid.add_theme_constant_override("v_separation", int(roundf(14.0 * k)) if is_portrait else 10)
 	if _title_lbl != null:
 		_title_lbl.add_theme_font_size_override("font_size", int(roundf(34.0 * k)) if is_portrait else 20)
-	if _scroll_hint != null:
-		_scroll_hint.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_portrait else 12)
 	if _close_btn != null:
 		_close_btn.custom_minimum_size = Vector2(138.0 * k, 64.0 * k) if is_portrait else Vector2(76, 34)
 		_close_btn.add_theme_font_size_override("font_size", int(roundf(26.0 * k)) if is_portrait else 14)
 	for lbl in _name_labels:
-		lbl.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_portrait else 14)
+		lbl.add_theme_font_size_override("font_size", int(roundf(27.0 * k)) if is_portrait else 14)
 	for lbl in _desc_labels:
-		lbl.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_portrait else 11)
+		lbl.add_theme_font_size_override("font_size", int(roundf(21.0 * k)) if is_portrait else 11)
 	for btn in _buy_buttons.values():
 		var b: Button = btn
-		b.custom_minimum_size = Vector2(204.0 * k, 84.0 * k) if is_portrait else Vector2(96, 46)
+		b.custom_minimum_size = Vector2(204.0 * k, 82.0 * k) if is_portrait else Vector2(96, 48)
 		b.add_theme_font_size_override("font_size", int(roundf(24.0 * k)) if is_portrait else 13)
 
 

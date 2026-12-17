@@ -208,7 +208,7 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 	if not auto_timeout and tilt_lock_timer > 0.0:
 		EventBus.toast_requested.emit("TILT 잠금 중! (%.1f초)" % tilt_lock_timer, Color("#ef4444"))
 		return
-	var brake_delay := 0.10 if RunState.get_mod_level("drop_brake") >= 1 else 0.22
+	var brake_delay := 0.10 if RunState.get_mod_level("l_hook") >= 1 else 0.22
 	if not auto_timeout and not TutorialManager.force_claw_success() and state == ClawState.DESCEND and _descend_elapsed >= brake_delay:
 		_enter_close_state(true)
 		return
@@ -263,21 +263,20 @@ func _init_drop_solenoid_profile() -> void:
 			physics_rig.set_weak_prong_indicator(-1, 1.0)
 		EventBus.claw_voltage_updated.emit(false, -1, 1.0)
 		return
-	var vr2_lv := RunState.get_mod_level("vr2_hold")
 	var grip_lv := RunState.get_mod_level("power_grip")
-	# Readable arcade solenoid VR2 PWM voltage profile & worn-linkage 1-prong asymmetry (pre-rolled at turn start)
-	var stopper_lv := RunState.get_mod_level("stopper")
+	var swivel_lv := RunState.get_mod_level("swivel")
+	# Readable arcade solenoid VR2 PWM voltage profile & worn-linkage 1-prong asymmetry (power_grip Lv2+ stabilizes 100%)
 	var dip_roll := randf()
-	if vr2_lv == 0:
-		var dip_p := maxf(0.04, 0.22 - float(stopper_lv) * 0.06 - float(grip_lv) * 0.055)
+	if grip_lv == 0:
+		var dip_p := maxf(0.05, 0.22 - float(swivel_lv) * 0.05)
 		_drop_vr2_jitter = randf_range(0.42, 0.56) if dip_roll < dip_p else randf_range(0.96, 1.24)
-	elif vr2_lv == 1:
-		_drop_vr2_jitter = randf_range(0.58, 0.72) if dip_roll < 0.08 else randf_range(0.98, 1.24)
+	elif grip_lv == 1:
+		_drop_vr2_jitter = randf_range(0.60, 0.74) if dip_roll < 0.08 else randf_range(0.98, 1.24)
 	else:
 		_drop_vr2_jitter = randf_range(1.02, 1.26)
 	_current_voltage_is_low = _drop_vr2_jitter < 0.75
 	var weak_idx := randi() % maxi(1, n)
-	var weak_scale := clampf(0.68 + float(grip_lv) * 0.08 + float(vr2_lv) * 0.12, 0.68, 1.0)
+	var weak_scale := clampf(0.68 + float(grip_lv) * 0.15, 0.68, 1.0)
 	_current_weak_prong_idx = weak_idx if weak_scale < 0.92 else -1
 	var strong_scale := 1.0 + (1.0 - weak_scale) * 0.22
 	for i in range(n):
@@ -415,21 +414,18 @@ func _step_claw_state(delta: float) -> void:
 	_prev_move_active = move_active
 	visuals.update_console_controls(delta, raw_move, state)
 
-	var max_spd := 1.82 + float(RunState.get_mod_level("precision_laser")) * 0.25
-	var fine_lv := RunState.get_mod_level("fine_gear")
-	if fine_lv >= 1 and (Input.is_key_pressed(KEY_SHIFT) or input_move.length_squared() > 0.001):
-		max_spd *= (0.38 if fine_lv == 1 else 0.30)
+	var laser_lv := RunState.get_mod_level("precision_laser")
+	var max_spd := 1.82 + float(laser_lv) * 0.25
+	if laser_lv >= 1 and Input.is_key_pressed(KEY_SHIFT):
+		max_spd *= (0.40 if laser_lv == 1 else 0.30)
 
 	var grip_lv := RunState.get_mod_level("power_grip")
-	var vr2_lv := RunState.get_mod_level("vr2_hold")
-	var brake_lv := RunState.get_mod_level("drop_brake")
+	var hook_lv := RunState.get_mod_level("l_hook")
 	var swivel_lv := RunState.get_mod_level("swivel")
 	var grip_mult := TutorialManager.claw_grip_multiplier()
 	# Calibrated physical solenoid torque in N*m (set_hinge_motor multiplies by dt for exact 60Hz/120Hz parity)
-	var hook_lv := RunState.get_mod_level("l_hook")
-	var stopper_lv2 := RunState.get_mod_level("stopper")
-	var vr1_torque := (15.6 + float(grip_lv) * 1.0 + float(brake_lv) * 2.0 + float(swivel_lv) * 1.8) * grip_mult
-	var vr2_ratio := clampf(0.172 + float(vr2_lv) * 0.024 + float(grip_lv) * 0.022 + float(swivel_lv) * 0.024 + float(stopper_lv2) * 0.024 + float(hook_lv) * 0.028, 0.12, 0.90)
+	var vr1_torque := (15.6 + float(grip_lv) * 1.4 + float(hook_lv) * 1.8 + float(swivel_lv) * 1.4) * grip_mult
+	var vr2_ratio := clampf(0.172 + float(grip_lv) * 0.042 + float(swivel_lv) * 0.036 + float(hook_lv) * 0.030, 0.12, 0.90)
 	if grip_mult > 1.1:
 		vr2_ratio = maxf(vr2_ratio, 0.85)
 	var vr2_torque := vr1_torque * vr2_ratio * _drop_vr2_jitter
@@ -496,7 +492,7 @@ func _step_claw_state(delta: float) -> void:
 			trolley_vel = Vector3.ZERO
 			physics_rig.set_hinge_motor(3.0, vr1_torque, delta)
 			physics_rig.apply_magnet_pull(delta, spawner.get_capsules())
-			var close_dur := maxf(0.46, 0.58 - float(brake_lv) * 0.06)
+			var close_dur := maxf(0.46, 0.58 - float(hook_lv) * 0.06)
 			if state_timer >= close_dur:
 				state = ClawState.LIFT
 				state_timer = 0.0
@@ -506,7 +502,7 @@ func _step_claw_state(delta: float) -> void:
 			var lift_rem := cable_len - MIN_CABLE_LEN
 			var lift_spd := clampf(lift_rem * 6.0, 0.45, 1.48)
 			cable_len = maxf(MIN_CABLE_LEN, cable_len - lift_spd * delta)
-			var vr2_switch_len := 1.35 - float(stopper_lv2) * 0.25
+			var vr2_switch_len := 1.35 - float(swivel_lv) * 0.22
 			if not _vr2_switched and cable_len < vr2_switch_len:
 				_vr2_switched = true
 				if _current_voltage_is_low:
@@ -515,8 +511,7 @@ func _step_claw_state(delta: float) -> void:
 			physics_rig.apply_magnet_pull(delta, spawner.get_capsules())
 			if cable_len <= MIN_CABLE_LEN + 0.08 and not _ceiling_thud_played:
 				_ceiling_thud_played = true
-				var stopper_lv := RunState.get_mod_level("stopper")
-				_ceiling_thud_damp = 1.0 if stopper_lv == 0 else (0.15 if stopper_lv == 1 else 0.03)
+				_ceiling_thud_damp = 1.0 if swivel_lv == 0 else (0.25 if swivel_lv == 1 else 0.05)
 				if not TutorialManager.force_claw_success():
 					_ceiling_thud_timer = 0.075
 				AudioManager.play_sfx("ceiling_thud", 1.15 if _ceiling_thud_damp < 0.5 else 0.95)

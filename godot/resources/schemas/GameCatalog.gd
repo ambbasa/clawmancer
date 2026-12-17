@@ -1,13 +1,33 @@
 class_name GameCatalog
 extends RefCounted
 
-## Static game catalog: Heroes, Enemies, Bosses, 4 Synergies, 4 Capsule Physics Variants, 11 Claw Mods.
+## Static game catalog: Heroes, Enemies, Bosses, 4 Synergies, 4 Capsule Physics Variants, 6 Core Claw Mods.
 
 const SYNERGIES := {
-	"iron": {"name": "철벽", "color": Color("#6488a8"), "desc": "방어력·체력 증가 (2/4)"},
-	"fire": {"name": "화염", "color": Color("#e05a36"), "desc": "공격 시 화상 폭발 (2/4)"},
-	"frost": {"name": "빙결", "color": Color("#4db8d8"), "desc": "적 이동·공격 감속 (2/4)"},
-	"volt": {"name": "번개", "color": Color("#f0c438"), "desc": "연쇄 번개·공속 증가 (2/4)"},
+	"iron": {
+		"name": "철벽", "color": Color("#6488a8"),
+		"desc": "방어력·체력 증가 (2/4)",
+		"tier2": "HP +24%, 피해 -4",
+		"tier4": "HP +52%, 피해 -9",
+	},
+	"fire": {
+		"name": "화염", "color": Color("#e05a36"),
+		"desc": "공격 시 화상 폭발 (2/4)",
+		"tier2": "공격마다 화상 광역 폭발",
+		"tier4": "강력한 화상 연쇄 폭발",
+	},
+	"frost": {
+		"name": "빙결", "color": Color("#4db8d8"),
+		"desc": "적 이동·공격 감속 (2/4)",
+		"tier2": "적 이동·공속 감속",
+		"tier4": "강한 빙결 감속 지속",
+	},
+	"volt": {
+		"name": "번개", "color": Color("#f0c438"),
+		"desc": "연쇄 번개·공속 증가 (2/4)",
+		"tier2": "공속 +16%, 연쇄 번개",
+		"tier4": "공속 +34%, 다중 연쇄 번개",
+	},
 }
 
 const UNITS := {
@@ -79,10 +99,12 @@ const ENEMIES := {
 	"boss_red_stamp": {
 		"id": "boss_red_stamp", "name": "보스: 붉은 도장", "hp": 760, "atk": 44, "range": 1.65, "aps": 0.80,
 		"battle_glb": "res://assets/battle_rigged/boss_red_stamp.glb", "scale": 1.38, "is_boss": true,
+		"special": "특수기: 3회 공격마다 전방 광역 충격파 · HP 50% 이하 분노 가속",
 	},
 	"boss_shred_roller": {
 		"id": "boss_shred_roller", "name": "보스: 파쇄 롤러", "hp": 1080, "atk": 54, "range": 1.75, "aps": 0.88,
 		"battle_glb": "res://assets/battle_rigged/boss_shred_roller.glb", "scale": 1.42, "is_boss": true,
+		"special": "특수기: 3회 공격마다 전방 분쇄 충격파 · HP 50% 이하 광폭화",
 	},
 }
 
@@ -116,64 +138,46 @@ const JUNK_PROPS := {
 	"rubberduck": {"id": "rubberduck", "name": "고무 오리", "buff_key": "aps", "buff_val": 10, "desc": "아군 공격 속도 +10%"},
 }
 
-## 11 Claw Mod Custom Parts — "순정 오락실 → 프로 커스텀 머신"
+## 6 Core Claw Mod Archetypes (consolidated from 11 — each mod transforms physics & strategy immediately)
 const CLAW_MODS := {
 	"power_grip": {
-		"id": "power_grip", "name": "파워 그립 (고무·유압)",
-		"desc": "발톱 마찰계수·조임 토크 대폭 증가. 무거운 금속·자성 캡슐 강제 인양.",
+		"id": "power_grip", "name": "유압 그립·전압 안정기",
+		"short": "실리콘 팁·토크↑ · Lv2부터 저전압 완전 차단",
+		"desc": "고마찰 실리콘 팁·조임 토크 강화 + 저전압 발생 억제(Lv2부터 완전 안정화). 무거운 금속·오뚝이 정공법.",
 		"cost": 18, "max_lv": 3, "color": Color("#e05a36"),
 	},
-	"magnet_coil": {
-		"id": "magnet_coil", "name": "마그네틱 크레인",
-		"desc": "집게 중앙 전자석 활성화. 하강 시 주변 자성·오뚝이 캡슐을 끌어당겨 동시 인양.",
-		"cost": 22, "max_lv": 3, "color": Color("#9c52c9"),
+	"l_hook": {
+		"id": "l_hook", "name": "L자 갈고리·중도 브레이크",
+		"short": "L자 갈고리 장착 · 하강 정밀 브레이크(0.10초)",
+		"desc": "발톱 끝 L자 갈고리 장착 + 하강 중 Space 재입력 정밀 멈춤 가속(0.10초) 및 즉각 물림 강화.",
+		"cost": 17, "max_lv": 2, "color": Color("#f97316"),
 	},
 	"precision_laser": {
 		"id": "precision_laser", "name": "정밀 레이저·추가 턴",
-		"desc": "바닥 레이저 조준선 + 크레인 흔들림 감쇄 + 라운드당 뽑기 횟수 +1.",
-		"cost": 20, "max_lv": 3, "color": Color("#4db8d8"),
+		"short": "바닥 레이저·감속 기어 · 라운드 뽑기 +1",
+		"desc": "바닥 레이저 조준선·링 + Shift 미세 감속 기어 해금 + 라운드당 뽑기 횟수 +1.",
+		"cost": 18, "max_lv": 3, "color": Color("#4db8d8"),
+	},
+	"magnet_coil": {
+		"id": "magnet_coil", "name": "마그네틱 크레인",
+		"short": "중앙 전자석 흡착 · 1턴 2캡슐 동시 인양",
+		"desc": "집게 중앙 전자석 가동. 하강·상승 중 주변 자성·오뚝이 캡슐을 흡착해 동시 인양.",
+		"cost": 22, "max_lv": 3, "color": Color("#9c52c9"),
 	},
 	"chaos_shockwave": {
 		"id": "chaos_shockwave", "name": "와일드 4발·충격파",
-		"desc": "집게 하강 시 충격파로 주변 캡슐을 배출구로 튕겨 넣고 푸셔 코인 +2 추가 투하.",
+		"short": "4발 크레인 전환 · 충격파 · 푸셔 코인 +2",
+		"desc": "3발→4발 크레인 전환 + 클램프 충격파로 주변 캡슐을 배출구로 튕기고 푸셔 보너스 코인 +2/Lv.",
 		"cost": 24, "max_lv": 3, "color": Color("#f0c438"),
 	},
-	"vr2_hold": {
-		"id": "vr2_hold", "name": "VR2 홀드 전압 유지기",
-		"desc": "상승 중 VR2 유지 토크 강화(0.46→0.94). 인양 도중 캡슐 미끄러짐 방지.",
-		"cost": 16, "max_lv": 2, "color": Color("#ff9f43"),
-	},
-	"rubber_tip": {
-		"id": "rubber_tip", "name": "고마찰 실리콘 골무",
-		"desc": "발톱 끝 고마찰 실리콘 장착. 매끄러운 오뚝이·자성 캡슐 파지력 대폭 향상.",
-		"cost": 15, "max_lv": 2, "color": Color("#ee5253"),
-	},
-	"l_hook": {
-		"id": "l_hook", "name": "L자 갈고리 팁",
-		"desc": "발톱 끝을 L자 갈고리로 교체. 황동 고리 캡슐·금속 프레임 모서리 걸기 특화.",
-		"cost": 17, "max_lv": 2, "color": Color("#f97316"),
-	},
-	"stopper": {
-		"id": "stopper", "name": "천장 완충 스토퍼",
-		"desc": "최상단 도달 시 '쿵' 물리 반동 70%/90% 감쇄. 천장 충격 낙하 차단.",
-		"cost": 14, "max_lv": 2, "color": Color("#1dd1a1"),
-	},
 	"swivel": {
-		"id": "swivel", "name": "롱 와이어·회전 스위블",
-		"desc": "와이어 진자 스윙 증폭 및 집게 Y축 자유 회전 해금. 스윙·회오리 낚시 특화.",
-		"cost": 18, "max_lv": 2, "color": Color("#a855f7"),
-	},
-	"drop_brake": {
-		"id": "drop_brake", "name": "하강 중도 브레이크",
-		"desc": "하강 중 Space 재입력 정밀 멈춤 반응 가속 및 솔레노이드 즉각 물림 강화.",
-		"cost": 16, "max_lv": 2, "color": Color("#54a0ff"),
-	},
-	"fine_gear": {
-		"id": "fine_gear", "name": "정밀 감속 기어",
-		"desc": "PC: Shift 유지 / 모바일: 터치 방향키 조작 시 크레인 속도를 38%로 정밀 감속.",
-		"cost": 14, "max_lv": 2, "color": Color("#06b6d4"),
+		"id": "swivel", "name": "회전 스위블·천장 스토퍼",
+		"short": "Y축 회전 스윙 · 천장 반동 75/95% 감쇄",
+		"desc": "집게 Y축 자유 회전·스윙 해금 + 천장 도달 '쿵' 물리 반동 75%/95% 감쇄.",
+		"cost": 16, "max_lv": 2, "color": Color("#a855f7"),
 	},
 }
+
 
 static func get_hero_ids() -> Array[String]:
 	var ids: Array[String] = []

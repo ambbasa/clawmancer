@@ -15,19 +15,22 @@ var max_booth_hp: int = 3
 var grabs_left: int = 3
 var max_deploy_slots: int = 4
 
-# 11 Claw mod levels
+# 6 Core Claw mod archetypes
+const LEGACY_MOD_ALIASES := {
+	"vr2_hold": "power_grip",
+	"rubber_tip": "power_grip",
+	"drop_brake": "l_hook",
+	"fine_gear": "precision_laser",
+	"stopper": "swivel",
+}
+
 var claw_mods: Dictionary = {
 	"power_grip": 0,
-	"magnet_coil": 0,
-	"precision_laser": 0,
-	"chaos_shockwave": 0,
-	"vr2_hold": 0,
-	"rubber_tip": 0,
 	"l_hook": 0,
-	"stopper": 0,
+	"precision_laser": 0,
+	"magnet_coil": 0,
+	"chaos_shockwave": 0,
 	"swivel": 0,
-	"drop_brake": 0,
-	"fine_gear": 0,
 }
 
 # Owned units: Array of {uid: int, unit_id: String, star: int (1..3), grid_pos: Vector2i (-1,-1 = bench)}
@@ -59,9 +62,8 @@ func start_new_run(custom_seed: int = 0) -> void:
 	booth_hp = max_booth_hp
 	max_deploy_slots = 4
 	claw_mods = {
-		"power_grip": 0, "magnet_coil": 0, "precision_laser": 0, "chaos_shockwave": 0,
-		"vr2_hold": 0, "rubber_tip": 0, "l_hook": 0, "stopper": 0,
-		"swivel": 0, "drop_brake": 0, "fine_gear": 0,
+		"power_grip": 0, "l_hook": 0, "precision_laser": 0,
+		"magnet_coil": 0, "chaos_shockwave": 0, "swivel": 0,
 	}
 	roster.clear()
 	_next_uid = 1
@@ -138,11 +140,16 @@ func is_run_ending_result(victory: bool) -> bool:
 	return (booth_hp - dmg) <= 0
 
 
+func resolve_mod_id(mod_id: String) -> String:
+	return String(LEGACY_MOD_ALIASES.get(mod_id, mod_id))
+
+
 func get_mod_level(mod_id: String) -> int:
-	return int(claw_mods.get(mod_id, 0))
+	return int(claw_mods.get(resolve_mod_id(mod_id), 0))
 
 
 func buy_mod(mod_id: String) -> bool:
+	mod_id = resolve_mod_id(mod_id)
 	if not GameCatalog.CLAW_MODS.has(mod_id):
 		return false
 	var def: Dictionary = GameCatalog.CLAW_MODS[mod_id]

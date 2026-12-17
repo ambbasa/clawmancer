@@ -34,8 +34,10 @@ const DROP_PICKUP_RADIUS := 0.72
 var _prep_phase: bool = false
 var _drag_uid: int = -1
 var _selected_uid: int = -1
+var _inspected_actor: Dictionary = {}
 var _press_screen_pos: Vector2 = Vector2.ZERO
 var _select_ring: MeshInstance3D
+var _range_ring: MeshInstance3D
 var _drag_plane := Plane(Vector3.UP, 0.0)
 const BENCH_DROP_MAX_X := -1.55
 const WAVE_ENEMY_HP_SCALE := [1.0, 1.40, 1.50, 2.15, 2.38]
@@ -59,8 +61,7 @@ func _ready() -> void:
 	EventBus.battle_start_requested.connect(start_battle)
 	EventBus.phase_changed.connect(func(p, _prev):
 		_prep_phase = stage_active and not _in_battle and p == "PREP"
-		_selected_uid = -1
-		_update_select_ring()
+		clear_inspection()
 	)
 	EventBus.unit_acquired.connect(func(_uid: String, merged: bool):
 		if merged:
@@ -1049,7 +1050,7 @@ func _find_roster_entry(roster_uid: int) -> Dictionary:
 	return {}
 
 
-func _update_select_ring() -> void:
+func _ensure_inspect_rings() -> void:
 	if _vfx_root == null:
 		return
 	if _select_ring == null or not is_instance_valid(_select_ring):
@@ -1065,20 +1066,147 @@ func _update_select_ring() -> void:
 		mat.emission_enabled = true
 		mat.emission = Color("#ffd859")
 		mat.emission_energy_multiplier = 2.0
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_select_ring.material_override = mat
 		_select_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_vfx_root.add_child(_select_ring)
-	if not _prep_phase or _selected_uid < 0:
 		_select_ring.visible = false
+		_vfx_root.add_child(_select_ring)
+	if _range_ring == null or not is_instance_valid(_range_ring):
+		_range_ring = MeshInstance3D.new()
+		_range_ring.name = "PrepRangeRing"
+		var rtm := TorusMesh.new()
+		rtm.inner_radius = 0.96
+		rtm.outer_radius = 1.00
+		rtm.rings = 28
+		rtm.ring_segments = 6
+		_range_ring.mesh = rtm
+		var rmat := StandardMaterial3D.new()
+		rmat.albedo_color = Color(0.22, 0.74, 0.97, 0.45)
+		rmat.emission_enabled = true
+		rmat.emission = Color("#38bdf8")
+		rmat.emission_energy_multiplier = 1.4
+		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_range_ring.material_override = rmat
+		_range_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_range_ring.visible = false
+		_vfx_root.add_child(_range_ring)
+
+
+func _build_inspect_info(actor: Dictionary) -> Dictionary:
+	var is_ally := bool(actor.get("ally", true))
+	var def_id := String(actor.get("id", ""))
+	var def: Dictionary = GameCatalog.UNITS.get(def_id, {}) if is_ally else GameCatalog.ENEMIES.get(def_id, {})
+	var rng_val := float(actor.get("range", def.get("range", 1.3)))
+	var is_boss := bool(actor.get("is_boss", def.get("is_boss", false)))
+	var role := "보스" if is_boss else ("후열 원거리" if rng_val >= 3.0 else ("중거리" if rng_val >= 1.8 else "전열 근접"))
+	var hp_val := int(actor.get("max_hp", def.get("hp", 100)))
+	var atk_val := int(actor.get("atk", def.get("atk", 10)))
+	var aps_val := float(actor.get("aps", def.get("aps", 1.0)))
+	var syns_out: Array[Dictionary] = []
+	if is_ally:
+		var team_syn := RunState.compute_active_synergies()
+		var iron_lv := int(team_syn.get("iron", 0))
+		var volt_lv := int(team_syn.get("volt", 0))
+		if iron_lv >= 2:
+			hp_val = int(roundf(float(hp_val) * (1.24 if iron_lv < 4 else 1.52)))
+		if volt_lv >= 2:
+			aps_val *= (1.16 if volt_lv < 4 else 1.34)
+		for sid_v in def.get("synergies", []):
+			var sid := String(sid_v)
+			var sdef: Dictionary = GameCatalog.SYNERGIES.get(sid, {})
+			var cnt := int(team_syn.get(sid, 0))
+			var active := cnt >= 2
+			var next_tier := 4 if cnt >= 2 else 2
+			var summary := String(sdef.get("tier4" if cnt >= 4 else "tier2", sdef.get("desc", "")))
+			syns_out.append({
+				"id": sid, "name": String(sdef.get("name", sid)),
+				"count": cnt, "next_tier": next_tier, "active": active, "summary": summary,
+			})
+	else:
+		var w_idx := clampi(RunState.wave - 1, 0, WAVE_ENEMY_HP_SCALE.size() - 1)
+		hp_val = int(roundf(float(hp_val) * float(WAVE_ENEMY_HP_SCALE[w_idx])))
+		atk_val = int(roundf(float(atk_val) * float(WAVE_ENEMY_ATK_SCALE[w_idx])))
+	var special_txt := String(def.get("special", "WAVE %d %s 적군" % [RunState.wave, role]))
+	return {
+		"ally": is_ally,
+		"id": def_id,
+		"name": String(def.get("name", def_id)),
+		"star": int(actor.get("star", 1)),
+		"is_boss": is_boss,
+		"bench": bool(actor.get("bench_preview", false)),
+		"role": role,
+		"hp": hp_val,
+		"atk": atk_val,
+		"aps": aps_val,
+		"range": rng_val,
+		"synergies": syns_out,
+		"special": special_txt,
+	}
+
+
+func inspect_actor(actor: Dictionary) -> void:
+	if actor.is_empty():
+		clear_inspection()
 		return
-	for a in _actors:
-		if a["ally"] and int(a.get("roster_uid", -1)) == _selected_uid:
-			var n: Node3D = a["node"]
-			if is_instance_valid(n):
-				_select_ring.position = Vector3(n.position.x, 0.04, n.position.z)
-				_select_ring.visible = true
-				return
-	_select_ring.visible = false
+	_inspected_actor = actor
+	_update_select_ring()
+	EventBus.unit_inspected.emit(_build_inspect_info(actor))
+
+
+func clear_inspection() -> void:
+	_selected_uid = -1
+	_inspected_actor = {}
+	_update_select_ring()
+	EventBus.unit_inspected.emit({})
+
+
+func _update_select_ring() -> void:
+	_ensure_inspect_rings()
+	if _select_ring == null:
+		return
+	if not _prep_phase:
+		_select_ring.visible = false
+		if _range_ring != null:
+			_range_ring.visible = false
+		return
+	var target_actor: Dictionary = {}
+	if _selected_uid >= 0:
+		for a in _actors:
+			if a["ally"] and int(a.get("roster_uid", -1)) == _selected_uid:
+				target_actor = a
+				break
+	elif not _inspected_actor.is_empty() and _actors.has(_inspected_actor):
+		target_actor = _inspected_actor
+	if target_actor.is_empty():
+		_select_ring.visible = false
+		if _range_ring != null:
+			_range_ring.visible = false
+		return
+	var n: Node3D = target_actor.get("node")
+	if not is_instance_valid(n):
+		_select_ring.visible = false
+		if _range_ring != null:
+			_range_ring.visible = false
+		return
+	var is_ally := bool(target_actor.get("ally", true))
+	var smat := _select_ring.material_override as StandardMaterial3D
+	if smat != null:
+		var scol := Color("#ffd859") if is_ally else Color("#fb7185")
+		smat.albedo_color = scol
+		smat.emission = scol
+	_select_ring.position = Vector3(n.position.x, 0.04, n.position.z)
+	_select_ring.visible = true
+	if _range_ring != null:
+		var rmat := _range_ring.material_override as StandardMaterial3D
+		if rmat != null:
+			var rcol := Color(0.22, 0.74, 0.97, 0.45) if is_ally else Color(0.96, 0.25, 0.37, 0.45)
+			rmat.albedo_color = rcol
+			rmat.emission = Color("#38bdf8") if is_ally else Color("#f43f5e")
+		var rad := maxf(0.45, float(target_actor.get("range", 1.3)) * TILE_SIZE)
+		_range_ring.position = Vector3(n.position.x, 0.032, n.position.z)
+		_range_ring.scale = Vector3(rad, 1.0, rad)
+		_range_ring.visible = true
 
 
 func prep_place_unit(roster_uid: int, grid: Vector2i) -> bool:
@@ -1138,29 +1266,38 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					_refresh_prep_preview()
 			elif moved < 18.0:
-				# Tap-to-select & tap-to-place/swap (mobile-friendly fallback)
+				# Tap-to-select/inspect (allies + enemies) & tap-to-place/swap
 				if _drag_uid >= 0:
 					if _selected_uid == -1:
 						_selected_uid = _drag_uid
-						var entry := _find_roster_entry(_selected_uid)
-						var udef: Dictionary = GameCatalog.UNITS.get(String(entry.get("unit_id", "")), {})
-						EventBus.toast_requested.emit("[%s ★%d] 이동할 보드 칸이나 대기석을 탭하세요" % [String(udef.get("name", "영웅")), int(entry.get("star", 1))], Color("#ffd859"))
-						_update_select_ring()
+						var ally_act := _find_actor_by_roster_uid(_selected_uid)
+						if not ally_act.is_empty():
+							inspect_actor(ally_act)
+						else:
+							_update_select_ring()
 					elif _selected_uid == _drag_uid:
-						_selected_uid = -1
-						_update_select_ring()
+						clear_inspection()
 					else:
 						var tgt_entry := _find_roster_entry(_drag_uid)
 						var tgt_gp: Vector2i = tgt_entry.get("grid_pos", Vector2i(-1, -1))
 						var ok_swap := prep_place_unit(_selected_uid, tgt_gp)
-						_selected_uid = -1 if ok_swap else _drag_uid
-						_update_select_ring()
-				elif _selected_uid >= 0 and hit is Vector3:
-					var lp2 := to_local(hit as Vector3)
-					var gp2 := Vector2i(-1, -1) if lp2.x < BENCH_DROP_MAX_X else local_to_grid(lp2)
-					prep_place_unit(_selected_uid, gp2)
-					_selected_uid = -1
-					_update_select_ring()
+						if ok_swap:
+							clear_inspection()
+						else:
+							_selected_uid = _drag_uid
+							inspect_actor(_find_actor_by_roster_uid(_selected_uid))
+				else:
+					var picked_any := _pick_any_actor_ray(from, dir)
+					if not picked_any.is_empty() and not bool(picked_any.get("ally", true)):
+						_selected_uid = -1
+						inspect_actor(picked_any)
+					elif _selected_uid >= 0 and hit is Vector3:
+						var lp2 := to_local(hit as Vector3)
+						var gp2 := Vector2i(-1, -1) if lp2.x < BENCH_DROP_MAX_X else local_to_grid(lp2)
+						prep_place_unit(_selected_uid, gp2)
+						clear_inspection()
+					else:
+						clear_inspection()
 			_drag_uid = -1
 	elif event is InputEventMouseMotion and _drag_uid >= 0:
 		var cam2 := get_viewport().get_camera_3d()
@@ -1171,17 +1308,43 @@ func _unhandled_input(event: InputEvent) -> void:
 			_move_preview_unit(_drag_uid, to_local(hit2 as Vector3))
 
 
+func _find_actor_by_roster_uid(roster_uid: int) -> Dictionary:
+	for a in _actors:
+		if bool(a.get("ally", false)) and int(a.get("roster_uid", -1)) == roster_uid:
+			return a
+	return {}
+
+
+func _pick_any_actor_ray(from: Vector3, dir: Vector3) -> Dictionary:
+	var local_hit: Variant = _drag_plane.intersects_ray(from, dir)
+	if not local_hit is Vector3:
+		return {}
+	var lp := to_local(local_hit as Vector3)
+	var best_act: Dictionary = {}
+	var best_d := 0.85
+	for a in _actors:
+		var node: Node3D = a["node"]
+		if not is_instance_valid(node):
+			continue
+		var ap := node.position
+		var d := Vector2(lp.x, lp.z).distance_to(Vector2(ap.x, ap.z))
+		if d < best_d:
+			best_d = d
+			best_act = a
+	return best_act
+
+
 func _pick_roster_uid_ray(from: Vector3, dir: Vector3) -> int:
 	var best_uid := -1
 	var best_d := 0.85
+	var local_hit: Variant = _drag_plane.intersects_ray(from, dir)
+	if not local_hit is Vector3:
+		return -1
+	var lp := to_local(local_hit as Vector3)
 	for a in _actors:
 		if not a["ally"] or int(a.get("roster_uid", -1)) < 0:
 			continue
 		var node: Node3D = a["node"]
-		var local_hit: Variant = _drag_plane.intersects_ray(from, dir)
-		if not local_hit is Vector3:
-			continue
-		var lp := to_local(local_hit as Vector3)
 		var ap := node.position
 		var d := Vector2(lp.x, lp.z).distance_to(Vector2(ap.x, ap.z))
 		if d < best_d:
