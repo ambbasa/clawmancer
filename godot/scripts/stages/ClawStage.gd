@@ -14,7 +14,7 @@ const BIN_H := 2.82
 const CEILING_Y := BIN_H - 0.14
 const MIN_CABLE_LEN := 0.28
 const MAX_CABLE_LEN := 2.13
-const CHUTE_POS := Vector3(-0.82, CEILING_Y, 0.70)
+const CHUTE_POS := Vector3(-0.90, CEILING_Y, 0.78)
 const CHUTE_MAX_X := -0.44
 const CHUTE_MIN_Z := 0.34
 
@@ -25,6 +25,11 @@ var _slack_timer: float = 0.0
 var _vr2_switched: bool = false
 var _ceiling_thud_played: bool = false
 var _carrying_prize: bool = false
+var _chute_settle_timer: float = 0.0
+var _ceiling_thud_timer: float = 0.0
+var _ceiling_thud_damp: float = 1.0
+var _drop_vr2_jitter: float = 1.0
+var _drop_prong_scales: Array[float] = []
 
 var trolley_pos := Vector3(0.22, CEILING_Y, -0.08)
 var trolley_vel := Vector3.ZERO
@@ -104,6 +109,7 @@ func align_to_tutorial_target() -> void:
 	state = ClawState.IDLE
 	state_timer = 0.0
 	if physics_rig != null:
+		physics_rig.set_descend_slip_mode(false)
 		physics_rig.snap_to_trolley(trolley_pos, cable_len)
 
 
@@ -114,7 +120,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		trigger_shake()
 
 
+func is_busy() -> bool:
+	return state != ClawState.IDLE
+
+
 func _on_phase_changed(new_phase: String, _prev_phase: String) -> void:
+	if new_phase != "CLAW" and state != ClawState.IDLE:
+		state = ClawState.IDLE
+		state_timer = 0.0
+		_chute_settle_timer = 0.0
+		_ceiling_thud_timer = 0.0
+		cable_len = MIN_CABLE_LEN
+		if physics_rig != null:
+			physics_rig.set_descend_slip_mode(false)
+			physics_rig.set_free_open_limit(false)
+			physics_rig.snap_to_trolley(trolley_pos, cable_len)
 	if new_phase == "CLAW" and state == ClawState.IDLE:
 		reset_turn_timer()
 
@@ -197,18 +217,54 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 	_vr2_switched = false
 	_ceiling_thud_played = false
 	_carrying_prize = false
+	_chute_settle_timer = 0.0
+	_ceiling_thud_timer = 0.0
+	_init_drop_solenoid_profile()
 	state = ClawState.DESCEND
 	state_timer = 0.0
+	if physics_rig != null:
+		physics_rig.set_descend_slip_mode(true)
 	AudioManager.play_sfx("cable_drop", 1.0)
 	EventBus.claw_drop_started.emit()
+
+
+
+func _init_drop_solenoid_profile() -> void:
+	_drop_prong_scales.clear()
+	var n := physics_rig.hinges.size() if physics_rig != null else 3
+	if TutorialManager.force_claw_success():
+		_drop_vr2_jitter = 1.0
+		for _i in range(n):
+			_drop_prong_scales.append(1.0)
+		return
+	var vr2_lv := RunState.get_mod_level("vr2_hold")
+	var grip_lv := RunState.get_mod_level("power_grip")
+	# Real-world arcade solenoid VR2 PWM voltage profile & worn-linkage 1-prong asymmetry (stabilized by mods)
+	var stopper_lv := RunState.get_mod_level("stopper")
+	var dip_roll := randf()
+	if vr2_lv == 0:
+		var dip_p := maxf(0.05, 0.27 - float(stopper_lv) * 0.07 - float(grip_lv) * 0.045)
+		_drop_vr2_jitter = randf_range(0.30, 0.44) if dip_roll < dip_p else randf_range(0.96, 1.24)
+	elif vr2_lv == 1:
+		_drop_vr2_jitter = randf_range(0.54, 0.70) if dip_roll < 0.10 else randf_range(0.98, 1.24)
+	else:
+		_drop_vr2_jitter = randf_range(1.02, 1.26)
+	var weak_idx := randi() % maxi(1, n)
+	var weak_scale := clampf(0.66 + float(grip_lv) * 0.06 + float(vr2_lv) * 0.10, 0.66, 1.0)
+	var strong_scale := 1.0 + (1.0 - weak_scale) * 0.22
+	for i in range(n):
+		_drop_prong_scales.append(weak_scale if i == weak_idx else strong_scale)
 
 
 func _enter_close_state(manual_brake: bool) -> void:
 	var dist := physics_rig.claw_hub.position.distance_to(trolley_pos)
 	cable_len = clampf(dist + 0.02, MIN_CABLE_LEN, MAX_CABLE_LEN)
+	physics_rig.set_descend_slip_mode(false)
+	physics_rig.set_free_open_limit(true)
 	physics_rig.apply_chaos_shockwave(spawner.get_capsules())
 	state = ClawState.CLOSE
 	state_timer = 0.0
+	EventBus.claw_clamp_started.emit()
 	visuals.trigger_clamp_fx(physics_rig.claw_hub.position)
 	AudioManager.play_sfx("clamp", 1.22 if manual_brake else 1.12)
 	EventBus.camera_shake_requested.emit(0.18 if manual_brake else 0.12)
@@ -249,8 +305,9 @@ func _physics_process(delta: float) -> void:
 	_step_tilt_state(delta)
 	_step_turn_timer(delta)
 	_step_claw_state(delta)
-	physics_rig.apply_cable_pendulum(delta, trolley_pos, trolley_vel, cable_len)
 	var active_carry := state in [ClawState.CLOSE, ClawState.LIFT, ClawState.TO_CHUTE]
+	var in_chute_settle := (state == ClawState.TO_CHUTE and _chute_settle_timer > 0.0) or state == ClawState.RELEASE
+	physics_rig.apply_cable_pendulum(delta, trolley_pos, trolley_vel, cable_len, active_carry, state == ClawState.DESCEND, in_chute_settle)
 	var lift_or_chute := state in [ClawState.LIFT, ClawState.TO_CHUTE]
 	var tut_release := state == ClawState.RELEASE and TutorialManager.force_claw_success()
 	_carrying_prize = physics_rig.step_cradle_grip(delta, active_carry, lift_or_chute, _vr2_switched, spawner.get_capsules(), trolley_pos, tut_release, state_timer)
@@ -333,9 +390,16 @@ func _step_claw_state(delta: float) -> void:
 	var grip_lv := RunState.get_mod_level("power_grip")
 	var vr2_lv := RunState.get_mod_level("vr2_hold")
 	var brake_lv := RunState.get_mod_level("drop_brake")
-	var vr1_torque := 2.6 + float(grip_lv) * 0.95 + float(brake_lv) * 0.35
-	var vr2_ratio := minf(1.0, (0.78 if grip_lv == 0 else (0.90 if grip_lv == 1 else 1.0)) + float(vr2_lv) * 0.10)
-	var vr2_torque := vr1_torque * vr2_ratio
+	var swivel_lv := RunState.get_mod_level("swivel")
+	var grip_mult := TutorialManager.claw_grip_multiplier()
+	# Calibrated physical solenoid torque in N*m (set_hinge_motor multiplies by dt for exact 60Hz/120Hz parity)
+	var hook_lv := RunState.get_mod_level("l_hook")
+	var stopper_lv2 := RunState.get_mod_level("stopper")
+	var vr1_torque := (15.6 + float(grip_lv) * 1.0 + float(brake_lv) * 2.0 + float(swivel_lv) * 1.8) * grip_mult
+	var vr2_ratio := clampf(0.172 + float(vr2_lv) * 0.024 + float(grip_lv) * 0.022 + float(swivel_lv) * 0.024 + float(stopper_lv2) * 0.024 + float(hook_lv) * 0.028, 0.12, 0.90)
+	if grip_mult > 1.1:
+		vr2_ratio = maxf(vr2_ratio, 0.85)
+	var vr2_torque := vr1_torque * vr2_ratio * _drop_vr2_jitter
 	_motor_sfx_cd = maxf(0.0, _motor_sfx_cd - delta)
 	state_timer += delta
 	var prev_trolley := trolley_pos
@@ -354,20 +418,22 @@ func _step_claw_state(delta: float) -> void:
 					physics_rig.claw_hub.linear_velocity.z = 0.0
 			else:
 				var target_vel := Vector3(move.x * max_spd, 0.0, move.y * max_spd)
-				trolley_vel = trolley_vel.lerp(target_vel, clampf(11.0 * delta, 0.0, 1.0))
+				trolley_vel = trolley_vel.lerp(target_vel, 1.0 - exp(-12.0 * delta))
 				trolley_pos.x = clampf(trolley_pos.x + trolley_vel.x * delta, -BIN_W * 0.5 + 0.26, BIN_W * 0.5 - 0.26)
 				trolley_pos.z = clampf(trolley_pos.z + trolley_vel.z * delta, -BIN_D * 0.5 + 0.26, BIN_D * 0.5 - 0.26)
 				if move.length() > 0.15 and _motor_sfx_cd <= 0.0:
 					AudioManager.play_sfx("motor_hum", randf_range(0.95, 1.05))
 					_motor_sfx_cd = 0.14
 				cable_len = lerpf(cable_len, MIN_CABLE_LEN, clampf(8.0 * delta, 0.0, 1.0))
-			physics_rig.set_hinge_motor(-2.6, 1.6)
+			physics_rig.set_hinge_motor(-2.6, 16.0, delta)
 
 		ClawState.DESCEND:
 			trolley_vel = Vector3.ZERO
 			_descend_elapsed += delta
-			cable_len = minf(MAX_CABLE_LEN, cable_len + 1.92 * delta)
-			physics_rig.set_hinge_motor(-3.0, 1.8)
+			var eff_max_cable := MAX_CABLE_LEN + float(swivel_lv) * 0.06
+			cable_len = minf(eff_max_cable, cable_len + 1.92 * delta)
+			# Real arcade solenoid-OFF descent: soft open spring lets prongs yield past neighboring capsules
+			physics_rig.set_hinge_motor(-1.5, 1.8, delta)
 			physics_rig.apply_magnet_pull(delta, spawner.get_capsules())
 			var tut_reached := false
 			if TutorialManager.force_claw_success() and physics_rig.claw_hub != null:
@@ -383,62 +449,107 @@ func _step_claw_state(delta: float) -> void:
 							tut_reached = true
 						break
 			var dist := physics_rig.claw_hub.position.distance_to(trolley_pos)
-			if cable_len - dist > 0.16 and _descend_elapsed > 0.36:
+			if cable_len - dist > 0.11 and _descend_elapsed > 0.22:
 				_slack_timer += delta
 			else:
 				_slack_timer = 0.0
 			if TutorialManager.force_claw_success():
 				if tut_reached or _descend_elapsed >= 2.6:
 					_enter_close_state(false)
-			elif cable_len >= MAX_CABLE_LEN - 0.02 or _slack_timer >= 0.15 or _descend_elapsed >= 1.75:
+			elif cable_len >= eff_max_cable - 0.02 or _slack_timer >= 0.11 or _descend_elapsed >= 1.85:
 				_enter_close_state(false)
 
 		ClawState.CLOSE:
 			trolley_vel = Vector3.ZERO
-			physics_rig.set_hinge_motor(3.5, vr1_torque)
+			physics_rig.set_hinge_motor(3.0, vr1_torque, delta)
 			physics_rig.apply_magnet_pull(delta, spawner.get_capsules())
-			if state_timer >= 0.65:
+			var close_dur := maxf(0.46, 0.58 - float(brake_lv) * 0.06)
+			if state_timer >= close_dur:
 				state = ClawState.LIFT
 				state_timer = 0.0
 
 		ClawState.LIFT:
 			trolley_vel = Vector3.ZERO
-			cable_len = maxf(MIN_CABLE_LEN, cable_len - 1.48 * delta)
-			if not _vr2_switched and cable_len < 1.35:
+			var lift_rem := cable_len - MIN_CABLE_LEN
+			var lift_spd := clampf(lift_rem * 6.0, 0.45, 1.48)
+			cable_len = maxf(MIN_CABLE_LEN, cable_len - lift_spd * delta)
+			var vr2_switch_len := 1.35 - float(stopper_lv2) * 0.25
+			if not _vr2_switched and cable_len < vr2_switch_len:
 				_vr2_switched = true
-			physics_rig.set_hinge_motor(2.8, vr2_torque if _vr2_switched else vr1_torque)
-			if cable_len <= MIN_CABLE_LEN + 0.02:
-				if not _ceiling_thud_played:
-					_ceiling_thud_played = true
-					var damp := 0.20 if RunState.get_mod_level("stopper") >= 1 else 1.0
-					AudioManager.play_sfx("ceiling_thud", 1.15 if damp < 0.5 else 0.95)
-					EventBus.camera_shake_requested.emit(0.10 * damp)
+			physics_rig.set_hinge_motor(2.8, vr2_torque if _vr2_switched else vr1_torque, delta, _drop_prong_scales if _vr2_switched else [])
+			physics_rig.apply_magnet_pull(delta, spawner.get_capsules())
+			if cable_len <= MIN_CABLE_LEN + 0.08 and not _ceiling_thud_played:
+				_ceiling_thud_played = true
+				var stopper_lv := RunState.get_mod_level("stopper")
+				_ceiling_thud_damp = 1.0 if stopper_lv == 0 else (0.15 if stopper_lv == 1 else 0.03)
+				if not TutorialManager.force_claw_success():
+					_ceiling_thud_timer = 0.075
+				AudioManager.play_sfx("ceiling_thud", 1.15 if _ceiling_thud_damp < 0.5 else 0.95)
+				EventBus.camera_shake_requested.emit(0.15 * _ceiling_thud_damp)
+			if cable_len <= MIN_CABLE_LEN + 0.05 and physics_rig.claw_hub != null:
+				if physics_rig.claw_hub.linear_velocity.y > 0.35:
+					physics_rig.claw_hub.linear_velocity.y *= exp(-18.0 * delta)
+			if _ceiling_thud_timer > 0.0 and physics_rig.claw_hub != null:
+				# Frame-rate-invariant 75ms ceiling bumper recoil pulse (damped 80%/96% by stopper Lv1/Lv2)
+				_ceiling_thud_timer = maxf(0.0, _ceiling_thud_timer - delta)
+				physics_rig.claw_hub.apply_central_force(Vector3(0.0, -physics_rig.claw_hub.mass * 28.0 * _ceiling_thud_damp, 0.0))
+			if cable_len <= MIN_CABLE_LEN + 0.02 and _ceiling_thud_timer <= 0.0:
+				_chute_settle_timer = 0.0
 				state = ClawState.TO_CHUTE
 				state_timer = 0.0
 
 		ClawState.TO_CHUTE:
 			var diff := Vector2(CHUTE_POS.x - trolley_pos.x, CHUTE_POS.z - trolley_pos.z)
-			physics_rig.set_hinge_motor(2.6, vr2_torque)
-			if diff.length() <= 0.04:
+			var dist_chute := diff.length()
+			var is_tut := TutorialManager.force_claw_success()
+			physics_rig.set_hinge_motor(2.6, vr2_torque, delta, _drop_prong_scales)
+			physics_rig.apply_magnet_pull(delta, spawner.get_capsules())
+			if dist_chute <= 0.03:
 				trolley_pos.x = CHUTE_POS.x
 				trolley_pos.z = CHUTE_POS.z
 				trolley_vel = Vector3.ZERO
-				state = ClawState.RELEASE
-				state_timer = 0.0
-				AudioManager.play_sfx("clamp", 0.85)
+				_chute_settle_timer += delta
+				var hub_vxz := 0.0
+				var hub_err := 0.0
+				if physics_rig.claw_hub != null:
+					hub_vxz = Vector2(physics_rig.claw_hub.linear_velocity.x, physics_rig.claw_hub.linear_velocity.z).length()
+					hub_err = Vector2(physics_rig.claw_hub.position.x - CHUTE_POS.x, physics_rig.claw_hub.position.z - CHUTE_POS.z).length()
+				var min_dwell := 0.06 if is_tut else 0.22
+				var max_dwell := 0.12 if is_tut else 0.60
+				var settled := (_chute_settle_timer >= min_dwell and hub_vxz <= 0.14 and hub_err <= 0.06) or _chute_settle_timer >= max_dwell
+				if settled:
+					_chute_settle_timer = 0.0
+					state = ClawState.RELEASE
+					state_timer = 0.0
+					AudioManager.play_sfx("clamp", 0.85)
 			else:
-				var step := diff.normalized() * minf(diff.length(), 1.82 * delta)
-				trolley_pos.x += step.x
-				trolley_pos.z += step.y
+				if is_tut:
+					var tstep := diff.normalized() * minf(dist_chute, 2.25 * delta)
+					trolley_pos.x += tstep.x
+					trolley_pos.z += tstep.y
+				else:
+					# Smooth 0.35G gantry ramp & deceleration prevents TO_CHUTE swing drop and wall backswing
+					var desired_spd := clampf(dist_chute * 3.8, 0.28, 1.38)
+					var target_v := Vector3(diff.x / dist_chute * desired_spd, 0.0, diff.y / dist_chute * desired_spd)
+					trolley_vel = trolley_vel.lerp(target_v, 1.0 - exp(-3.6 * delta))
+					var step_v := Vector2(trolley_vel.x, trolley_vel.z) * delta
+					if step_v.length() > dist_chute:
+						trolley_pos.x = CHUTE_POS.x
+						trolley_pos.z = CHUTE_POS.z
+					else:
+						trolley_pos.x += step_v.x
+						trolley_pos.z += step_v.y
 				trolley_vel = (trolley_pos - prev_trolley) / maxf(delta, 0.0001)
 
 		ClawState.RELEASE:
 			trolley_vel = Vector3.ZERO
-			physics_rig.set_hinge_motor(-3.4, 2.4)
-			var release_done := state_timer >= 0.95
+			physics_rig.set_hinge_motor(-3.6, 22.0, delta)
+			var post_cap_wait := 0.12 if TutorialManager.force_claw_success() else 0.65
+			var release_done := state_timer >= 1.35 or (_captured_this_turn and state_timer >= post_cap_wait)
 			if TutorialManager.force_claw_success() and not _captured_this_turn:
 				release_done = state_timer >= 1.75
 			if release_done:
+				physics_rig.set_free_open_limit(false)
 				state = ClawState.IDLE
 				state_timer = 0.0
 				EventBus.claw_turn_finished.emit(_captured_this_turn)

@@ -8,14 +8,12 @@ var vp_view: WorldView
 var world_env: WorldEnvironment
 var key_light: DirectionalLight3D
 var fill_light: DirectionalLight3D
-
 var camera_rig: CameraRig
 var claw_stage: ClawStage
 var pusher_stage: PusherStage
 var battle_stage: BattleStage
 var workshop_stage: WorkshopStage
 var hud: HUD
-
 var current_phase: String = "CLAW"
 
 func _ready() -> void:
@@ -132,7 +130,6 @@ func _build_ui() -> void:
 	ui_layer.name = "UILayer"
 	ui_layer.layer = 10
 	add_child(ui_layer)
-
 	hud = HUD.new()
 	hud.name = "HUD"
 	ui_layer.add_child(hud)
@@ -140,10 +137,9 @@ func _build_ui() -> void:
 func _connect_events() -> void:
 	get_viewport().size_changed.connect(func(): ProfileManager.apply_to_subviewport(sub_vp, get_viewport()))
 	EventBus.profile_changed.connect(_apply_world_profile)
-	EventBus.phase_requested.connect(set_phase)
+	EventBus.phase_requested.connect(_on_phase_requested)
 	EventBus.battle_finished.connect(_on_battle_finished)
 	EventBus.run_over.connect(_on_run_over)
-
 	hud.drop_pressed.connect(claw_stage.trigger_drop)
 	hud.coin_drop_pressed.connect(pusher_stage.drop_manual_coin)
 	hud.side_view_toggled.connect(func(_s): camera_rig.cycle_claw_view())
@@ -168,6 +164,11 @@ func _apply_world_profile(profile: RenderProfile) -> void:
 	else:
 		vp_view.material = null
 
+func _on_phase_requested(next_phase: String) -> void:
+	if current_phase == "CLAW" and next_phase != "CLAW" and claw_stage.is_busy():
+		return
+	set_phase(next_phase)
+
 func set_phase(next_phase: String) -> void:
 	var prev := current_phase
 	current_phase = next_phase
@@ -175,7 +176,6 @@ func set_phase(next_phase: String) -> void:
 	claw_stage.set_stage_active(next_phase == "CLAW", cull)
 	pusher_stage.set_stage_active(next_phase == "PUSHER", cull)
 	battle_stage.set_stage_active(next_phase in ["PREP", "BATTLE"], cull)
-
 	EventBus.phase_changed.emit(next_phase, prev)
 	if next_phase == "BATTLE":
 		EventBus.battle_start_requested.emit()

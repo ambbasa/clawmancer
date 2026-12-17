@@ -8,6 +8,7 @@ signal phase_changed(new_phase: String, prev_phase: String)
 
 # Claw arcade events
 signal claw_drop_started()
+signal claw_clamp_started()
 signal claw_grab_feedback(strength: float, world_pos: Vector3)
 signal prize_captured(capsule_spec: Dictionary)
 signal claw_turn_finished(captured: bool)

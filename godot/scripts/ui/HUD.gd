@@ -41,6 +41,8 @@ var _mod_modal: ModShopModal
 var _claw_part_modal: ClawPartPickModal
 
 var _current_phase: String = "CLAW"
+var _claw_busy: bool = false
+var _claw_descending: bool = false
 var _cam_mode: int = 0
 var _speed_2x: bool = false
 var _held_dirs := {"L": false, "R": false, "U": false, "D": false}
@@ -104,15 +106,19 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.wave_changed.connect(func(_w): _refresh_labels())
 	EventBus.roster_changed.connect(_refresh_labels)
 	EventBus.claw_drop_started.connect(func():
+		_claw_busy = true
+		_claw_descending = true
 		_refresh_labels()
-		if _btn_action != null and _current_phase == "CLAW":
-			if TutorialManager.force_claw_success():
-				_btn_action.text = "집는 중..."
-				_btn_action.disabled = true
-			else:
-				_btn_action.text = "STOP!\n(클램프)"
+		sync_tutorial_locks()
+	)
+	EventBus.claw_clamp_started.connect(func():
+		_claw_descending = false
+		_refresh_labels()
+		sync_tutorial_locks()
 	)
 	EventBus.claw_turn_finished.connect(func(_c):
+		_claw_busy = false
+		_claw_descending = false
 		_refresh_labels()
 		sync_tutorial_locks()
 	)
@@ -238,6 +244,8 @@ func _build_bottom_bar() -> void:
 		b.text = p[1]
 		b.custom_minimum_size = Vector2(76, 48)
 		b.pressed.connect(func():
+			if _current_phase == "CLAW" and _claw_busy:
+				return
 			if TutorialManager.allows_hud_action("phase"):
 				EventBus.phase_requested.emit(p[0])
 		)
@@ -473,6 +481,8 @@ func _apply_dev_phase_shortcuts() -> void:
 
 func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	_current_phase = new_phase
+	_claw_busy = false
+	_claw_descending = false
 	_dpad_box.visible = (new_phase == "CLAW")
 	if _timer_pill != null:
 		_timer_pill.visible = (new_phase == "CLAW") and not TutorialManager.hide_claw_timer()
@@ -507,7 +517,7 @@ func sync_tutorial_locks() -> void:
 		for c in _dpad_box.get_children():
 			if c is Button:
 				(c as Button).disabled = not dpad_ok
-	var phase_ok := (not tut) or TutorialManager.allows_hud_action("phase")
+	var phase_ok := ((not tut) or TutorialManager.allows_hud_action("phase")) and not (_current_phase == "CLAW" and _claw_busy)
 	for b in _phase_btns.values():
 		var pb := b as Button
 		if pb.visible:
@@ -534,6 +544,10 @@ func sync_tutorial_locks() -> void:
 		if _current_phase == "BATTLE":
 			_btn_action.disabled = true
 			_btn_action.modulate.a = 0.72
+		elif _current_phase == "CLAW" and _claw_busy:
+			var can_brake := _claw_descending and not TutorialManager.force_claw_success()
+			_btn_action.disabled = not can_brake
+			_btn_action.modulate.a = 1.0 if can_brake else 0.78
 		elif _current_phase == "CLAW" and TutorialManager.force_claw_success():
 			_btn_action.disabled = true
 			_btn_action.modulate.a = 0.78
@@ -547,6 +561,10 @@ func _on_action_pressed() -> void:
 	match _current_phase:
 		"CLAW":
 			if not TutorialManager.allows_hud_action("action"):
+				return
+			if _claw_busy:
+				if _claw_descending and not TutorialManager.force_claw_success():
+					drop_pressed.emit()
 				return
 			if RunState.grabs_left <= 0:
 				if TutorialManager.allows_hud_action("phase"):
@@ -570,7 +588,10 @@ func _refresh_labels() -> void:
 	_lbl_wave.text = "WAVE %d/%d" % [RunState.wave, RunState.max_waves]
 	_lbl_grabs.text = "뽑기 %d회" % RunState.grabs_left
 	if _current_phase == "CLAW" and _btn_action != null:
-		_btn_action.text = "배치/전투 ▶" if RunState.grabs_left <= 0 else "DROP!"
+		if _claw_busy:
+			_btn_action.text = "STOP!\n(클램프)" if (_claw_descending and not TutorialManager.force_claw_success()) else "집는 중..."
+		else:
+			_btn_action.text = "배치/전투 ▶" if RunState.grabs_left <= 0 else "DROP!"
 
 	var syn := RunState.compute_active_synergies()
 	var orbs := RunState.pending_orbs

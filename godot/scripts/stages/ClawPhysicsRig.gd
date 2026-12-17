@@ -17,6 +17,7 @@ var _stock_tip_mat: StandardMaterial3D
 var _rubber_tip_mat: StandardMaterial3D
 var _hook_mat: StandardMaterial3D
 var _prong_phys_mat: PhysicsMaterial
+var _grip_friction: float = 0.36
 
 
 func _init(stage: StageBase) -> void:
@@ -42,11 +43,11 @@ func build_assembly(prong_count: int) -> void:
 
 	claw_hub = RigidBody3D.new()
 	claw_hub.name = "ClawHub"
-	claw_hub.mass = 1.8
+	claw_hub.mass = 1.60
 	claw_hub.continuous_cd = true
 	claw_hub.can_sleep = false
-	claw_hub.linear_damp = 0.35
-	claw_hub.angular_damp = 5.5
+	claw_hub.linear_damp = 0.42
+	claw_hub.angular_damp = 6.5
 	claw_hub.axis_lock_angular_y = (RunState.get_mod_level("swivel") <= 0)
 	claw_hub.contact_monitor = true
 	claw_hub.max_contacts_reported = 4
@@ -61,7 +62,7 @@ func build_assembly(prong_count: int) -> void:
 	claw_hub.add_child(hub_col)
 
 	var chrome_mat := _make_mat(Color("#eef4ff"), 0.18, 0.94)
-	_stock_tip_mat = _make_mat(Color("#5e242a"), 0.56, 0.10)
+	_stock_tip_mat = _make_mat(Color("#d8e0ec"), 0.24, 0.80)
 	_rubber_tip_mat = _make_mat(Color("#ff4757"), 0.32, 0.04)
 	_hook_mat = _make_mat(Color("#f59e0b"), 0.24, 0.88)
 
@@ -99,8 +100,8 @@ func build_assembly(prong_count: int) -> void:
 	_stage.register_body(claw_hub)
 
 	_prong_phys_mat = PhysicsMaterial.new()
-	_prong_phys_mat.friction = 0.95
-	_prong_phys_mat.rough = true
+	_prong_phys_mat.friction = _grip_friction
+	_prong_phys_mat.rough = false
 	_prong_phys_mat.bounce = 0.03
 
 	var upper_cm := CylinderMesh.new()
@@ -122,30 +123,30 @@ func build_assembly(prong_count: int) -> void:
 
 		var prong := RigidBody3D.new()
 		prong.name = "Prong_%d" % i
-		prong.mass = 0.26
+		prong.mass = 0.34
 		prong.continuous_cd = true
 		prong.can_sleep = false
-		prong.linear_damp = 0.45
-		prong.angular_damp = 1.4
+		prong.linear_damp = 0.50
+		prong.angular_damp = 2.4
 		prong.contact_monitor = true
 		prong.max_contacts_reported = 4
 		prong.collision_layer = 4
 		prong.collision_mask = 1 | 2
 		prong.physics_material_override = _prong_phys_mat
 		prong.position = hub_pos + radial * 0.13 + Vector3(0.0, -0.06, 0.0)
-		prong.rotation = Vector3(0.0, -yaw, deg_to_rad(24.0))
+		prong.rotation = Vector3(0.0, -yaw, deg_to_rad(20.0))
 
 		var upper_col := CollisionShape3D.new()
-		var upper_sh := BoxShape3D.new()
-		upper_sh.size = Vector3(0.052, 0.36, 0.058)
+		var upper_sh := CapsuleShape3D.new()
+		upper_sh.radius = 0.019; upper_sh.height = 0.34
 		upper_col.shape = upper_sh
 		upper_col.position = Vector3(0.125, -0.15, 0.0)
 		upper_col.rotation.z = deg_to_rad(38.0)
 		prong.add_child(upper_col)
 
 		var lower_col := CollisionShape3D.new()
-		var lower_sh := BoxShape3D.new()
-		lower_sh.size = Vector3(0.048, 0.30, 0.052)
+		var lower_sh := CapsuleShape3D.new()
+		lower_sh.radius = 0.021; lower_sh.height = 0.28
 		lower_col.shape = lower_sh
 		lower_col.position = Vector3(0.165, -0.41, 0.0)
 		lower_col.rotation.z = deg_to_rad(-28.0)
@@ -160,9 +161,9 @@ func build_assembly(prong_count: int) -> void:
 
 		var tip_col := CollisionShape3D.new()
 		var tip_sh := SphereShape3D.new()
-		tip_sh.radius = 0.042
+		tip_sh.radius = 0.036
 		tip_col.shape = tip_sh
-		tip_col.position = Vector3(0.10, -0.56, 0.0)
+		tip_col.position = Vector3(0.092, -0.555, 0.0)
 		prong.add_child(tip_col)
 
 		var tip_mi := MeshInstance3D.new()
@@ -174,9 +175,9 @@ func build_assembly(prong_count: int) -> void:
 		# Phase 5-5: L-Hook inward bracket collider + visual (enabled when l_hook >= 1)
 		var h_col := CollisionShape3D.new()
 		var h_sh := BoxShape3D.new()
-		h_sh.size = Vector3(0.085, 0.026, 0.034)
+		h_sh.size = Vector3(0.052, 0.016, 0.024)
 		h_col.shape = h_sh
-		h_col.position = Vector3(0.052, -0.568, 0.0)
+		h_col.position = Vector3(0.076, -0.564, 0.0)
 		h_col.disabled = (RunState.get_mod_level("l_hook") <= 0)
 		prong.add_child(h_col)
 		hook_cols.append(h_col)
@@ -199,11 +200,11 @@ func build_assembly(prong_count: int) -> void:
 		hinge.node_b = prong.get_path()
 		hinge.exclude_nodes_from_collision = true
 		hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(6.0))
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(34.0))
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(17.2 if RunState.get_mod_level("l_hook") >= 1 else 21.2))
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(27.0))
 		hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
 		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.4)
-		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 1.4)
+		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 0.14)
 		_stage.add_child(hinge)
 		hinges.append(hinge)
 
@@ -219,11 +220,13 @@ func sync_mods() -> void:
 
 	if is_instance_valid(claw_hub):
 		claw_hub.axis_lock_angular_y = (swivel_lv <= 0)
+	_grip_friction = 0.36 + float(grip_lv) * 0.09 + float(rubber_lv) * 0.20
 	if _prong_phys_mat != null:
-		_prong_phys_mat.friction = 0.95 + float(grip_lv) * 0.25 + float(rubber_lv) * 0.30
+		_prong_phys_mat.friction = _grip_friction
+		_prong_phys_mat.rough = (_grip_friction >= 0.68)
 	for tm in tip_meshes:
 		if is_instance_valid(tm):
-			tm.material_override = _rubber_tip_mat if (grip_lv >= 1 or rubber_lv >= 1) else _stock_tip_mat
+			tm.material_override = _rubber_tip_mat if rubber_lv >= 1 else _stock_tip_mat
 	for hm in hook_meshes:
 		if is_instance_valid(hm):
 			hm.visible = hook_lv >= 1
@@ -237,20 +240,49 @@ func sync_mods() -> void:
 	var wide := RunState.get_mod_level("chaos_shockwave") >= 2
 	for h in hinges:
 		if is_instance_valid(h):
-			h.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(-2.0 if wide else 6.0))
-			h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(34.0))
+			var lower_deg := 11.0 if wide else (17.2 if hook_lv >= 1 else 21.2)
+			h.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(lower_deg))
+			h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(31.0 if wide else 27.0))
 
 
-func set_hinge_motor(vel: float, impulse: float) -> void:
+func set_free_open_limit(free_open: bool) -> void:
+	var wide := RunState.get_mod_level("chaos_shockwave") >= 2
+	var hook_lv := RunState.get_mod_level("l_hook")
+	var lower_deg := 8.0 if free_open else (11.0 if wide else (17.2 if hook_lv >= 1 else 21.2))
 	for h in hinges:
 		if is_instance_valid(h):
+			h.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(lower_deg))
+
+
+func set_descend_slip_mode(descending: bool) -> void:
+	if _prong_phys_mat == null:
+		return
+	if descending:
+		_prong_phys_mat.friction = 0.08
+		_prong_phys_mat.rough = false
+	else:
+		_prong_phys_mat.friction = _grip_friction
+		_prong_phys_mat.rough = (_grip_friction >= 0.68)
+
+
+func set_hinge_motor(vel: float, torque_nm: float, delta: float = 0.0083333, prong_scales: Array = []) -> void:
+	# Godot Jolt HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE is per-step angular impulse (torque_nm * dt).
+	var dt_clamped := clampf(delta, 0.004, 0.035)
+	for i in range(hinges.size()):
+		var h := hinges[i]
+		if is_instance_valid(h):
+			var sc := float(prong_scales[i]) if i < prong_scales.size() else 1.0
 			h.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, vel)
-			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, impulse)
+			h.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, torque_nm * sc * dt_clamped)
 
 
-func apply_cable_pendulum(delta: float, trolley_pos: Vector3, trolley_vel: Vector3, cable_len: float) -> void:
+func apply_cable_pendulum(delta: float, trolley_pos: Vector3, trolley_vel: Vector3, cable_len: float, carrying_or_clamping: bool = false, descending: bool = false, in_chute_settle: bool = false) -> void:
 	if claw_hub == null:
 		return
+	if descending:
+		claw_hub.apply_central_force(Vector3(0.0, -claw_hub.mass * 16.0, 0.0))
+		if claw_hub.linear_velocity.y < -2.35:
+			claw_hub.linear_velocity.y = -2.35
 	var anchor := _stage.to_global(trolley_pos)
 	var eyebolt := claw_hub.to_global(Vector3(0.0, 0.14, 0.0))
 	var offset := eyebolt - anchor
@@ -263,44 +295,100 @@ func apply_cable_pendulum(delta: float, trolley_pos: Vector3, trolley_vel: Vecto
 		var radial_vel := rel_vel.dot(dir)
 		if radial_vel > 0.0:
 			claw_hub.linear_velocity -= dir * radial_vel
-		claw_hub.linear_velocity -= dir * minf(stretch * 18.0, 3.5)
+		# Exact frame-rate-invariant exponential cable relaxation (identical decay at 60Hz & 120Hz, safe under fast-forward)
+		var relax := 1.0 - exp(-18.0 * delta)
+		claw_hub.linear_velocity -= dir * minf((stretch * relax) / maxf(delta, 0.004), 3.4)
+		if stretch > 0.10:
+			claw_hub.global_position -= dir * (stretch - 0.10)
 		var arm := eyebolt - claw_hub.global_position
 		claw_hub.apply_torque(arm.cross(-dir * (claw_hub.mass * 9.8)))
 
 	var has_damper := RunState.get_mod_level("precision_laser") >= 1
 	var swivel_lv := RunState.get_mod_level("swivel")
-	var sway_damp := (12.0 if has_damper else 7.4) if cable_len < 0.45 else (8.0 if has_damper else 4.8)
-	if swivel_lv >= 1:
-		sway_damp = maxf(1.8, sway_damp * (0.45 if swivel_lv == 1 else 0.30))
-	var k_sway := clampf(sway_damp * delta, 0.0, 0.45)
+	var sway_damp := (18.5 if has_damper else 15.0) if cable_len < 0.48 else (9.5 if has_damper else 6.8)
+	if descending and swivel_lv <= 0:
+		sway_damp = maxf(sway_damp, 21.0)
+	if carrying_or_clamping and swivel_lv <= 0:
+		sway_damp = maxf(sway_damp, 8.8)
+	if swivel_lv >= 1 and not in_chute_settle:
+		var sw_k := (0.76 if carrying_or_clamping else 0.56) if swivel_lv == 1 else (0.64 if carrying_or_clamping else 0.42)
+		sway_damp = maxf(3.2, sway_damp * sw_k)
+	if in_chute_settle:
+		sway_damp = maxf(sway_damp, 15.0)
+	var k_sway := 1.0 - exp(-sway_damp * delta)
 	claw_hub.linear_velocity.x -= (claw_hub.linear_velocity.x - trolley_vel.x) * k_sway
 	claw_hub.linear_velocity.z -= (claw_hub.linear_velocity.z - trolley_vel.z) * k_sway
 
-	var tilt_axis := claw_hub.global_transform.basis.y.cross(Vector3.UP)
+	# Arcade upper cable collar (empty IDLE) & plumb-line lateral guide (DESCEND); zero horizontal yank while carrying
+	var lat_err := Vector2(claw_hub.position.x - trolley_pos.x, claw_hub.position.z - trolley_pos.z)
+	var lat_d := lat_err.length()
+	if lat_d > 0.008:
+		var guide_k := 0.0
+		var guide_cap := 0.0
+		if in_chute_settle:
+			guide_k = 30.0; guide_cap = 5.5
+		elif carrying_or_clamping:
+			guide_k = 0.0; guide_cap = 0.0
+		elif descending:
+			guide_k = (65.0 if swivel_lv >= 1 else 240.0)
+			guide_cap = (18.0 if swivel_lv >= 1 else 72.0)
+		elif cable_len < 0.48:
+			guide_k = (44.0 if swivel_lv >= 1 else 125.0)
+			guide_cap = (14.0 if swivel_lv >= 1 else 34.0)
+		if guide_k > 0.0:
+			var pull_mag := minf(lat_d * guide_k, guide_cap) * claw_hub.mass
+			claw_hub.apply_central_force(Vector3(-lat_err.x / lat_d * pull_mag, 0.0, -lat_err.y / lat_d * pull_mag))
+
+	# Torque & velocity-based upright stabilization (never overwrite RigidBody3D.rotation directly,
+	# which fights Jolt HingeJoint3D constraints and causes asymmetric prong twist/kicks).
+	var up_dir := claw_hub.global_transform.basis.y.normalized()
+	var tilt_axis := up_dir.cross(Vector3.UP)
+	var tilt_angle := acos(clampf(up_dir.dot(Vector3.UP), -1.0, 1.0))
+	var max_tilt := deg_to_rad((9.5 if carrying_or_clamping else 20.0) if (swivel_lv >= 1 and not in_chute_settle) else (8.0 if carrying_or_clamping else (10.5 if descending else 15.0)))
+	var stiff := (84.0 if carrying_or_clamping else 34.0) if (swivel_lv >= 1 and not in_chute_settle) else (98.0 if carrying_or_clamping else (78.0 if descending else 48.0))
+	var ang_damp_k := (13.0 if carrying_or_clamping else 6.5) if (swivel_lv >= 1 and not in_chute_settle) else (15.0 if carrying_or_clamping else (12.0 if descending else 9.0))
+	if in_chute_settle:
+		ang_damp_k = maxf(ang_damp_k, 18.0)
 	if tilt_axis.length_squared() > 0.000001:
-		claw_hub.apply_torque(tilt_axis * (claw_hub.mass * (18.0 if swivel_lv >= 1 else 26.0)))
-	claw_hub.angular_velocity.x *= maxf(0.0, 1.0 - 6.5 * delta)
-	claw_hub.angular_velocity.z *= maxf(0.0, 1.0 - 6.5 * delta)
+		var restore_dir := tilt_axis.normalized()
+		var restore_mag := claw_hub.mass * stiff * tilt_angle
+		if tilt_angle > max_tilt * 0.7:
+			restore_mag += claw_hub.mass * stiff * 2.2 * (tilt_angle - max_tilt * 0.7)
+		claw_hub.apply_torque(restore_dir * restore_mag)
+		if tilt_angle >= max_tilt:
+			# Kill outward-tilting angular velocity and add gentle corrective angular speed
+			var w_out := claw_hub.angular_velocity.dot(-restore_dir)
+			if w_out > 0.0:
+				claw_hub.angular_velocity += restore_dir * w_out
+			claw_hub.angular_velocity += restore_dir * minf((tilt_angle - max_tilt) * 8.0, 1.8)
+
+	var ang_keep := exp(-ang_damp_k * delta)
+	claw_hub.angular_velocity.x *= ang_keep
+	claw_hub.angular_velocity.z *= ang_keep
 	if swivel_lv >= 1:
-		# Free swivel spin coupled gently to lateral trolley motion
-		claw_hub.angular_velocity.y = clampf(claw_hub.angular_velocity.y * maxf(0.0, 1.0 - 1.8 * delta) + (trolley_vel.x - trolley_vel.z) * 0.45 * delta, -4.5, 4.5)
+		if in_chute_settle:
+			claw_hub.angular_velocity.y *= exp(-12.0 * delta)
+		else:
+			# Free swivel spin coupled gently to lateral trolley motion
+			claw_hub.angular_velocity.y = clampf(claw_hub.angular_velocity.y * exp(-1.8 * delta) + (trolley_vel.x - trolley_vel.z) * 0.45 * delta, -4.5, 4.5)
 	else:
 		claw_hub.angular_velocity.y = 0.0
-		claw_hub.rotation.y = 0.0
-
-	var max_tilt := deg_to_rad(34.0 if swivel_lv >= 1 else 22.0)
-	if absf(claw_hub.rotation.x) > max_tilt or absf(claw_hub.rotation.z) > max_tilt:
-		claw_hub.rotation.x = clampf(claw_hub.rotation.x, -max_tilt, max_tilt)
-		claw_hub.rotation.z = clampf(claw_hub.rotation.z, -max_tilt, max_tilt)
-		claw_hub.angular_velocity.x *= 0.2
-		claw_hub.angular_velocity.z *= 0.2
 
 	var spd := claw_hub.linear_velocity.length()
 	if spd > 8.5:
 		claw_hub.linear_velocity = claw_hub.linear_velocity * (8.5 / spd)
-	claw_hub.position.x = clampf(claw_hub.position.x, -2.45 * 0.5 + 0.18, 2.45 * 0.5 - 0.18)
-	claw_hub.position.z = clampf(claw_hub.position.z, -2.20 * 0.5 + 0.18, 2.20 * 0.5 - 0.18)
-	claw_hub.position.y = clampf(claw_hub.position.y, 0.28, 2.68 - 0.08)
+	var bx_min := -2.45 * 0.5 + 0.18
+	var bx_max := 2.45 * 0.5 - 0.18
+	var bz_min := -2.20 * 0.5 + 0.18
+	var bz_max := 2.20 * 0.5 - 0.18
+	if claw_hub.position.x < bx_min or claw_hub.position.x > bx_max:
+		claw_hub.position.x = clampf(claw_hub.position.x, bx_min, bx_max)
+		claw_hub.linear_velocity.x *= 0.15
+	if claw_hub.position.z < bz_min or claw_hub.position.z > bz_max:
+		claw_hub.position.z = clampf(claw_hub.position.z, bz_min, bz_max)
+		claw_hub.linear_velocity.z *= 0.15
+	if claw_hub.position.y < 0.28 or claw_hub.position.y > 2.68 - 0.08:
+		claw_hub.position.y = clampf(claw_hub.position.y, 0.28, 2.68 - 0.08)
 
 
 func snap_to_trolley(trolley_pos: Vector3, cable_len: float) -> void:
@@ -320,7 +408,7 @@ func snap_to_trolley(trolley_pos: Vector3, cable_len: float) -> void:
 		var yaw := (float(i) / float(prong_count)) * TAU + 0.3
 		var radial := Vector3(cos(yaw), 0.0, sin(yaw))
 		pr.position = hub_pos + radial * 0.13 + Vector3(0.0, -0.06, 0.0)
-		pr.rotation = Vector3(0.0, -yaw, deg_to_rad(24.0))
+		pr.rotation = Vector3(0.0, -yaw, deg_to_rad(20.0))
 		pr.linear_velocity = Vector3.ZERO
 		pr.angular_velocity = Vector3.ZERO
 		pr.sleeping = false
@@ -329,7 +417,7 @@ func snap_to_trolley(trolley_pos: Vector3, cable_len: float) -> void:
 func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: bool, vr2_switched: bool, capsules: Array[Dictionary], _trolley_pos: Vector3, tutorial_release_drop: bool, release_elapsed: float = 0.0) -> bool:
 	if claw_hub == null or not (active_carry_state or tutorial_release_drop):
 		return false
-	var pocket_center := claw_hub.global_position + Vector3(0.0, -0.34, 0.0)
+	var pocket_center := claw_hub.to_global(Vector3(0.0, -0.37, 0.0))
 	var hub_cols := claw_hub.get_colliding_bodies()
 	var grip_lv := RunState.get_mod_level("power_grip")
 	var hook_lv := RunState.get_mod_level("l_hook")
@@ -360,9 +448,9 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 				b.linear_velocity = claw_hub.linear_velocity
 				b.angular_velocity = Vector3.ZERO
 			continue
-		var rel_p := b.global_position - claw_hub.global_position
+		var rel_p := claw_hub.to_local(b.global_position)
 		var xz_dist := Vector2(rel_p.x, rel_p.z).length()
-		if xz_dist > 0.26 or rel_p.y > -0.18 or rel_p.y < -0.70:
+		if xz_dist > 0.195 or rel_p.y > -0.16 or rel_p.y < -0.68:
 			continue
 		var contacts := 0
 		for pr in prongs:
@@ -375,25 +463,34 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 		if contacts < min_contacts:
 			continue
 		any_carried = true
+		var vr2_lv := RunState.get_mod_level("vr2_hold")
 		var rel_v := b.linear_velocity - claw_hub.linear_velocity
-		var base_damp := ((2.6 if (vr2_switched and grip_lv == 0) else 3.8) + float(grip_lv) * 1.4 + float(hook_lv) * (0.95 if pkey in ["capsule_ring", "capsule_metal_hex"] else 0.0)) * grip_mult
-		var damp_f := -rel_v * (base_damp * clampf(b.mass, 0.65, 1.55))
-		if contacts >= 3 and lifting_or_chute:
-			var to_p := pocket_center - b.global_position
-			damp_f += Vector3(to_p.x, 0.0, to_p.z) * (3.4 * b.mass)
+		var stock_damp := 0.12 if vr2_switched else 1.12
+		var vr2_bonus := float(vr2_lv) * (0.85 if vr2_switched else 0.15)
+		var hook_bonus := float(hook_lv) * (1.20 if pkey in ["capsule_ring", "capsule_metal_hex"] else 0.0)
+		var base_damp := (stock_damp + float(grip_lv) * 0.32 + vr2_bonus + hook_bonus) * grip_mult
+		# Cap mass factor at 0.85 so heavy metal_hex (1.55 kg) truly resists lifting without upgrades
+		var damp_f := -rel_v * (base_damp * clampf(b.mass, 0.65, 0.85))
+		var to_p := pocket_center - b.global_position
+		if lifting_or_chute:
+			var center_k := 0.80 if contacts >= 3 else 0.20
+			if vr2_switched and grip_lv == 0 and vr2_lv == 0:
+				center_k *= 0.15
+			damp_f += Vector3(to_p.x, 0.0, to_p.z) * center_k
 		b.sleeping = false
 		b.apply_central_force(damp_f)
-		b.angular_velocity *= maxf(0.0, 1.0 - (4.5 if contacts >= 3 else 2.0) * delta)
+		var cap_ang_k := (5.5 if contacts >= 3 else 3.0) * (0.65 if (vr2_switched and grip_lv == 0 and vr2_lv == 0) else 1.0)
+		b.angular_velocity *= exp(-cap_ang_k * delta)
 	return any_carried
 
 
-func apply_magnet_pull(delta: float, capsules: Array[Dictionary]) -> void:
+func apply_magnet_pull(_delta: float, capsules: Array[Dictionary]) -> void:
 	var mag_lv := RunState.get_mod_level("magnet_coil")
 	if mag_lv <= 0 or claw_hub == null:
 		return
-	var pocket := claw_hub.global_position + Vector3(0.0, -0.40, 0.0)
-	var radius := 0.56 + float(mag_lv) * 0.16
-	var force_mag := 16.0 + float(mag_lv) * 8.0
+	var pocket := claw_hub.global_position + Vector3(0.0, -0.38, 0.0)
+	var radius := 0.52 + float(mag_lv) * 0.12
+	var force_mag := 7.5 + float(mag_lv) * 3.8
 	for entry in capsules:
 		if not bool(entry["magnetic"]) and mag_lv < 3:
 			continue
@@ -402,9 +499,15 @@ func apply_magnet_pull(delta: float, capsules: Array[Dictionary]) -> void:
 			continue
 		var d := pocket - rb.global_position
 		var dist := d.length()
-		if dist > 0.06 and dist < radius:
+		if dist > 0.03 and dist < radius:
 			rb.sleeping = false
-			rb.apply_central_force(d.normalized() * force_mag * delta * 60.0)
+			var taper := clampf((dist - 0.04) / maxf(radius - 0.04, 0.1), 0.35, 1.0)
+			var pull := d.normalized() * (force_mag * taper)
+			if dist < 0.30:
+				# Electromagnetic upward assist + velocity damping stabilizes magnetic capsules during VR2 lift
+				pull.y += (3.0 + float(mag_lv) * 2.2) * clampf(rb.mass, 0.8, 1.4)
+				pull -= (rb.linear_velocity - claw_hub.linear_velocity) * (2.2 + float(mag_lv) * 0.8)
+			rb.apply_central_force(pull)
 
 
 func apply_chaos_shockwave(capsules: Array[Dictionary]) -> void:
@@ -419,7 +522,7 @@ func apply_chaos_shockwave(capsules: Array[Dictionary]) -> void:
 			continue
 		if rb.global_position.distance_to(origin) < 0.88:
 			rb.sleeping = false
-			rb.apply_central_impulse(chute_dir.normalized() * (1.2 + float(chaos_lv) * 0.65))
+			rb.apply_central_impulse(chute_dir.normalized() * (0.90 + float(chaos_lv) * 0.45))
 	EventBus.camera_shake_requested.emit(0.28)
 
 

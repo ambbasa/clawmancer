@@ -84,12 +84,25 @@ func build_cabinet() -> void:
 	_add_static_box(wall_body, Vector3(2.45 * 0.5 - 0.05, 0.13, 0.0), Vector3(0.14, 0.14, 2.20 - 0.10), null, Vector3(0.0, 0.0, deg_to_rad(-45.0)))
 	_add_static_box(wall_body, Vector3(0.38, 0.13, 2.20 * 0.5 - 0.05), Vector3(1.64, 0.14, 0.14), null, Vector3(deg_to_rad(45.0), 0.0, 0.0))
 
+	var acrylic_body := StaticBody3D.new()
+	acrylic_body.name = "AcrylicDividers"
+	acrylic_body.collision_layer = 1
+	acrylic_body.collision_mask = 2 | 4
+	var acrylic_pm := PhysicsMaterial.new()
+	acrylic_pm.friction = 0.08
+	acrylic_pm.bounce = 0.05
+	acrylic_body.physics_material_override = acrylic_pm
+	_stage.add_child(acrylic_body)
+
 	var acrylic_mat := StandardMaterial3D.new()
 	acrylic_mat.albedo_color = Color(0.96, 0.88, 0.72, 0.28)
 	acrylic_mat.roughness = 0.08
 	acrylic_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_add_static_box(wall_body, Vector3(-0.44, 0.36, 0.72), Vector3(0.045, 0.52, 0.76), acrylic_mat)
-	_add_static_box(wall_body, Vector3(-0.84, 0.36, 0.34), Vector3(0.80, 0.52, 0.045), acrylic_mat)
+	# Slim vertical acrylic panels + invisible 45-deg top knife-edge bevels (0 extra draw calls; prevents rim perching)
+	_add_static_box(acrylic_body, Vector3(-0.44, 0.34, 0.72), Vector3(0.022, 0.48, 0.76), acrylic_mat)
+	_add_static_box(acrylic_body, Vector3(-0.44, 0.595, 0.72), Vector3(0.024, 0.024, 0.76), null, Vector3(0.0, 0.0, deg_to_rad(45.0)))
+	_add_static_box(acrylic_body, Vector3(-0.84, 0.34, 0.34), Vector3(0.80, 0.48, 0.022), acrylic_mat)
+	_add_static_box(acrylic_body, Vector3(-0.84, 0.595, 0.34), Vector3(0.80, 0.024, 0.024), null, Vector3(deg_to_rad(45.0), 0.0, 0.0))
 
 	# Thick invisible containment walls
 	_add_static_box(wall_body, Vector3(-2.45 * 0.5 - 0.18, 2.82 * 0.5, 0.0), Vector3(0.36, 2.82 + 0.6, 2.20 + 0.4), null)

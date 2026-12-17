@@ -100,13 +100,13 @@ const CAPSULE_PHYSICS := {
 	},
 	"capsule_metal_hex": {
 		"label": "금속 자성 캡슐", "shape": "box", "radius": 0.195,
-		"mass": 1.55, "friction": 0.20, "bounce": 0.08, "magnetic": true,
+		"mass": 1.24, "friction": 0.37, "bounce": 0.08, "magnetic": true,
 		"com_offset": Vector3(0.0, -0.02, 0.0), "shell_color": Color("#a78bfa"), "coins": 6,
 	},
 	"capsule_tumbler": {
 		"label": "편심 오뚝이 캡슐", "shape": "sphere", "radius": 0.19,
-		"mass": 1.10, "friction": 0.34, "bounce": 0.16, "magnetic": true,
-		"com_offset": Vector3(0.035, -0.065, 0.03), "shell_color": Color("#fb923c"), "coins": 5,
+		"mass": 1.04, "friction": 0.38, "bounce": 0.12, "magnetic": true,
+		"com_offset": Vector3(0.020, -0.055, 0.018), "shell_color": Color("#fb923c"), "coins": 5,
 	},
 }
 
@@ -140,7 +140,7 @@ const CLAW_MODS := {
 	},
 	"vr2_hold": {
 		"id": "vr2_hold", "name": "VR2 홀드 전압 유지기",
-		"desc": "상승 중 집게 유지 토크 강화(0.78→0.96). 인양 도중 캡슐 미끄러짐 방지.",
+		"desc": "상승 중 VR2 유지 토크 강화(0.46→0.94). 인양 도중 캡슐 미끄러짐 방지.",
 		"cost": 16, "max_lv": 2, "color": Color("#ff9f43"),
 	},
 	"rubber_tip": {
@@ -155,7 +155,7 @@ const CLAW_MODS := {
 	},
 	"stopper": {
 		"id": "stopper", "name": "천장 완충 스토퍼",
-		"desc": "최상단 도달 시 '쿵' 충격 80% 감쇄. 천장 반동으로 인한 낙하 사고 차단.",
+		"desc": "최상단 도달 시 '쿵' 물리 반동 70%/90% 감쇄. 천장 충격 낙하 차단.",
 		"cost": 14, "max_lv": 2, "color": Color("#1dd1a1"),
 	},
 	"swivel": {

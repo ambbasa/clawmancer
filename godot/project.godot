@@ -48,9 +48,9 @@ common/max_physics_steps_per_frame.web=2
 common/physics_interpolation=true
 3d/physics_engine="Jolt Physics"
 jolt_physics_3d/simulation/velocity_steps=10
-jolt_physics_3d/simulation/velocity_steps.web=5
+jolt_physics_3d/simulation/velocity_steps.web=10
 jolt_physics_3d/simulation/position_steps=4
-jolt_physics_3d/simulation/position_steps.web=2
+jolt_physics_3d/simulation/position_steps.web=4
 
 [rendering]
 

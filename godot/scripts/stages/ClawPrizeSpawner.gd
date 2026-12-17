@@ -230,7 +230,7 @@ func respawn_bin_capsules() -> void:
 		rb.collision_mask = 1 | 2 | 4
 		rb.mass = float(pdef["mass"])
 		rb.linear_damp = 0.24
-		rb.angular_damp = 0.36
+		rb.angular_damp = 0.50
 		rb.continuous_cd = true
 		if prof != null and prof.enable_capsule_contact_sfx:
 			rb.contact_monitor = true
@@ -245,15 +245,14 @@ func respawn_bin_capsules() -> void:
 		rb.physics_material_override = pm
 
 		var cs := CollisionShape3D.new()
-		if pkey == "capsule_metal_hex":
-			var bs := BoxShape3D.new()
-			bs.size = Vector3(cap_r * 1.92, cap_r * 1.85, cap_r * 1.92)
-			cs.shape = bs
-		else:
-			var ss := SphereShape3D.new()
-			ss.radius = cap_r
-			cs.shape = ss
+		var ss := SphereShape3D.new()
+		ss.radius = cap_r
+		cs.shape = ss
 		rb.add_child(cs)
+		if pkey == "capsule_metal_hex":
+			var rib_col := CollisionShape3D.new()
+			rib_col.shape = _make_hex_capsule_shape(cap_r)
+			rb.add_child(rib_col)
 
 		# Variant 2 physical 'ㄷ' brass keyring loop on top (snaggable by l_hook / prong tips)
 		if pkey == "capsule_ring":
@@ -450,3 +449,18 @@ func _on_capsule_contact(_other: Node, rb: RigidBody3D, pkey: String) -> void:
 func ensure_min_capsules(min_count: int = 8) -> void:
 	if _capsules.size() < min_count:
 		respawn_bin_capsules()
+
+
+func _make_hex_capsule_shape(cap_r: float) -> ConvexPolygonShape3D:
+	var pts := PackedVector3Array()
+	var r_eq := cap_r * 1.03
+	var y_eq := cap_r * 0.20
+	for i in range(6):
+		var a := float(i) * TAU / 6.0
+		var c := cos(a)
+		var sv := sin(a)
+		pts.append(Vector3(c * r_eq, y_eq, sv * r_eq))
+		pts.append(Vector3(c * r_eq, -y_eq, sv * r_eq))
+	var sh := ConvexPolygonShape3D.new()
+	sh.points = pts
+	return sh
