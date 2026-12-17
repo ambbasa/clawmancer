@@ -103,7 +103,7 @@ func _advance_after_capture(sid: String) -> void:
 		"claw2_intro", "claw3_intro":
 			await _run_claw_drop(main, false)
 		"place_front":
-			await _prep_place_tutorial_unit(main, "hero_warrior", Vector2i(1, 1))
+			await _prep_place_tutorial_unit(main, "hero_warrior", Vector2i(2, 1))
 		"place_back":
 			await _prep_place_tutorial_unit(main, "hero_archer", Vector2i(0, 1))
 		"battle":

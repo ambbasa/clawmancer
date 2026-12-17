@@ -135,23 +135,23 @@ func build_assembly(prong_count: int) -> void:
 		prong.collision_layer = 4
 		prong.collision_mask = 1 | 2
 		prong.physics_material_override = _prong_phys_mat
-		prong.position = hub_pos + radial * 0.13 + Vector3(0.0, -0.06, 0.0)
-		prong.rotation = Vector3(0.0, -yaw, deg_to_rad(20.0))
+		prong.position = hub_pos + radial * 0.115 + Vector3(0.0, -0.055, 0.0)
+		prong.rotation = Vector3(0.0, -yaw, deg_to_rad(18.0))
 
 		var upper_col := CollisionShape3D.new()
 		var upper_sh := CapsuleShape3D.new()
-		upper_sh.radius = 0.019; upper_sh.height = 0.34
+		upper_sh.radius = 0.018; upper_sh.height = 0.27
 		upper_col.shape = upper_sh
-		upper_col.position = Vector3(0.125, -0.15, 0.0)
-		upper_col.rotation.z = deg_to_rad(38.0)
+		upper_col.position = Vector3(0.088, -0.125, 0.0)
+		upper_col.rotation.z = deg_to_rad(32.0)
 		prong.add_child(upper_col)
 
 		var lower_col := CollisionShape3D.new()
 		var lower_sh := CapsuleShape3D.new()
-		lower_sh.radius = 0.021; lower_sh.height = 0.28
+		lower_sh.radius = 0.020; lower_sh.height = 0.23
 		lower_col.shape = lower_sh
-		lower_col.position = Vector3(0.165, -0.41, 0.0)
-		lower_col.rotation.z = deg_to_rad(-28.0)
+		lower_col.position = Vector3(0.114, -0.340, 0.0)
+		lower_col.rotation.z = deg_to_rad(-24.0)
 		prong.add_child(lower_col)
 
 		var arm_mi := MeshInstance3D.new()
@@ -163,13 +163,13 @@ func build_assembly(prong_count: int) -> void:
 
 		var tip_col := CollisionShape3D.new()
 		var tip_sh := SphereShape3D.new()
-		tip_sh.radius = 0.036
+		tip_sh.radius = 0.034
 		tip_col.shape = tip_sh
-		tip_col.position = Vector3(0.092, -0.555, 0.0)
+		tip_col.position = Vector3(0.044, -0.456, 0.0)
 		prong.add_child(tip_col)
 
 		var tip_mi := MeshInstance3D.new()
-		tip_mi.mesh = tip_sm; tip_mi.position = Vector3(0.112, -0.535, 0.0); tip_mi.rotation.z = deg_to_rad(-34.0); tip_mi.material_override = _stock_tip_mat
+		tip_mi.mesh = tip_sm; tip_mi.position = Vector3(0.058, -0.440, 0.0); tip_mi.rotation.z = deg_to_rad(-30.0); tip_mi.material_override = _stock_tip_mat
 		tip_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		prong.add_child(tip_mi)
 		tip_meshes.append(tip_mi)
@@ -179,7 +179,7 @@ func build_assembly(prong_count: int) -> void:
 		var h_sh := BoxShape3D.new()
 		h_sh.size = Vector3(0.052, 0.016, 0.024)
 		h_col.shape = h_sh
-		h_col.position = Vector3(0.076, -0.564, 0.0)
+		h_col.position = Vector3(0.032, -0.464, 0.0)
 		h_col.disabled = (RunState.get_mod_level("l_hook") <= 0)
 		prong.add_child(h_col)
 		hook_cols.append(h_col)
@@ -199,8 +199,8 @@ func build_assembly(prong_count: int) -> void:
 		w_tm.rings = 10
 		w_tm.ring_segments = 6
 		w_mi.mesh = w_tm
-		w_mi.position = Vector3(0.115, -0.14, 0.0)
-		w_mi.rotation.z = deg_to_rad(38.0)
+		w_mi.position = Vector3(0.088, -0.125, 0.0)
+		w_mi.rotation.z = deg_to_rad(32.0)
 		w_mi.material_override = _make_emissive_mat(Color("#fb923c"), Color("#ef4444"), 2.2)
 		w_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		w_mi.visible = false
@@ -218,8 +218,8 @@ func build_assembly(prong_count: int) -> void:
 		hinge.node_b = prong.get_path()
 		hinge.exclude_nodes_from_collision = true
 		hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true)
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(17.2 if RunState.get_mod_level("l_hook") >= 1 else 21.2))
-		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(27.0))
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(6.5 if RunState.get_mod_level("l_hook") >= 1 else 8.0))
+		hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(31.5))
 		hinge.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
 		hinge.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, -2.4)
 		hinge.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, 0.14)
@@ -257,9 +257,9 @@ func sync_mods() -> void:
 	var wide := RunState.get_mod_level("chaos_shockwave") >= 2
 	for h in hinges:
 		if is_instance_valid(h):
-			var lower_deg := 11.0 if wide else (17.2 if hook_lv >= 1 else 21.2)
+			var lower_deg := 4.5 if wide else (6.5 if hook_lv >= 1 else 8.0)
 			h.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(lower_deg))
-			h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(31.0 if wide else 27.0))
+			h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(34.0 if wide else 31.5))
 
 
 func set_weak_prong_indicator(weak_idx: int, weak_scale: float) -> void:
@@ -273,7 +273,7 @@ func set_weak_prong_indicator(weak_idx: int, weak_scale: float) -> void:
 func set_free_open_limit(free_open: bool) -> void:
 	var wide := RunState.get_mod_level("chaos_shockwave") >= 2
 	var hook_lv := RunState.get_mod_level("l_hook")
-	var lower_deg := 8.0 if free_open else (11.0 if wide else (17.2 if hook_lv >= 1 else 21.2))
+	var lower_deg := 1.0 if free_open else (4.5 if wide else (6.5 if hook_lv >= 1 else 8.0))
 	for h in hinges:
 		if is_instance_valid(h):
 			h.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(lower_deg))
@@ -432,8 +432,8 @@ func snap_to_trolley(trolley_pos: Vector3, cable_len: float) -> void:
 			continue
 		var yaw := (float(i) / float(prong_count)) * TAU + 0.3
 		var radial := Vector3(cos(yaw), 0.0, sin(yaw))
-		pr.position = hub_pos + radial * 0.13 + Vector3(0.0, -0.06, 0.0)
-		pr.rotation = Vector3(0.0, -yaw, deg_to_rad(20.0))
+		pr.position = hub_pos + radial * 0.115 + Vector3(0.0, -0.055, 0.0)
+		pr.rotation = Vector3(0.0, -yaw, deg_to_rad(18.0))
 		pr.linear_velocity = Vector3.ZERO
 		pr.angular_velocity = Vector3.ZERO
 		pr.sleeping = false
@@ -442,7 +442,7 @@ func snap_to_trolley(trolley_pos: Vector3, cable_len: float) -> void:
 func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: bool, vr2_switched: bool, capsules: Array[Dictionary], _trolley_pos: Vector3, tutorial_release_drop: bool, release_elapsed: float = 0.0) -> bool:
 	if claw_hub == null or not (active_carry_state or tutorial_release_drop):
 		return false
-	var pocket_center := claw_hub.to_global(Vector3(0.0, -0.37, 0.0))
+	var pocket_center := claw_hub.to_global(Vector3(0.0, -0.335, 0.0))
 	var hub_cols := claw_hub.get_colliding_bodies()
 	var grip_lv := RunState.get_mod_level("power_grip")
 	var hook_lv := RunState.get_mod_level("l_hook")
@@ -475,7 +475,7 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 			continue
 		var rel_p := claw_hub.to_local(b.global_position)
 		var xz_dist := Vector2(rel_p.x, rel_p.z).length()
-		if xz_dist > 0.195 or rel_p.y > -0.16 or rel_p.y < -0.68:
+		if xz_dist > 0.195 or rel_p.y > -0.13 or rel_p.y < -0.60:
 			continue
 		var contacts := 0
 		for pr in prongs:
@@ -512,7 +512,7 @@ func apply_magnet_pull(_delta: float, capsules: Array[Dictionary]) -> void:
 	var mag_lv := RunState.get_mod_level("magnet_coil")
 	if mag_lv <= 0 or claw_hub == null:
 		return
-	var pocket := claw_hub.global_position + Vector3(0.0, -0.38, 0.0)
+	var pocket := claw_hub.global_position + Vector3(0.0, -0.34, 0.0)
 	var radius := 0.52 + float(mag_lv) * 0.12
 	var force_mag := 7.5 + float(mag_lv) * 3.8
 	for entry in capsules:
@@ -571,14 +571,14 @@ func _make_emissive_mat(albedo: Color, emit: Color, energy: float) -> StandardMa
 func _build_tubular_prong_mesh() -> ArrayMesh:
 	# Smooth 3D swept stainless-steel tubular arcade claw arm (1 draw call, round cross-section + elbow bulge)
 	var pts: Array[Vector3] = [
-		Vector3(0.00, 0.00, 0.0),
-		Vector3(0.07, -0.05, 0.0),
-		Vector3(0.15, -0.13, 0.0),
-		Vector3(0.215, -0.23, 0.0),
-		Vector3(0.228, -0.31, 0.0),
-		Vector3(0.205, -0.39, 0.0),
-		Vector3(0.165, -0.47, 0.0),
-		Vector3(0.118, -0.535, 0.0),
+		Vector3(0.000,  0.000, 0.0),
+		Vector3(0.052, -0.042, 0.0),
+		Vector3(0.106, -0.105, 0.0),
+		Vector3(0.142, -0.185, 0.0),
+		Vector3(0.146, -0.255, 0.0),
+		Vector3(0.126, -0.330, 0.0),
+		Vector3(0.095, -0.395, 0.0),
+		Vector3(0.062, -0.440, 0.0),
 	]
 	var radii: Array[float] = [0.025, 0.022, 0.021, 0.024, 0.029, 0.022, 0.019, 0.016]
 	var segs := 8
@@ -637,15 +637,15 @@ func _build_claw_head_assembly_mesh(prong_count: int) -> ArrayMesh:
 	add_cyl.call(0.14, 0.34, 0.042, 0.042, 8)
 	add_cyl.call(0.06, 0.15, 0.105, 0.088, 10)
 	add_cyl.call(-0.07, 0.06, 0.138, 0.118, 10)
-	# Central lower solenoid plunger + actuator collar
-	add_cyl.call(-0.22, -0.07, 0.045, 0.045, 8)
-	add_cyl.call(-0.26, -0.21, 0.068, 0.068, 8)
+	# Central lower solenoid plunger + compact actuator collar (clears tightly-clamped capsule top)
+	add_cyl.call(-0.15, -0.07, 0.042, 0.042, 8)
+	add_cyl.call(-0.18, -0.14, 0.064, 0.064, 8)
 	# 3 angled mechanical linkage struts connecting plunger collar to prong shoulders
 	for k in range(prong_count):
 		var yaw := (float(k) / float(prong_count)) * TAU + 0.3
 		var dir := Vector3(cos(yaw), 0.0, sin(yaw))
-		var p_in := Vector3(0.0, -0.23, 0.0) + dir * 0.055
-		var p_out := Vector3(0.0, -0.09, 0.0) + dir * 0.175
+		var p_in := Vector3(0.0, -0.16, 0.0) + dir * 0.050
+		var p_out := Vector3(0.0, -0.08, 0.0) + dir * 0.150
 		var side := Vector3(-dir.z, 0.0, dir.x) * 0.014
 		var up := Vector3(0.0, 0.014, 0.0)
 		var v0 := p_in - side - up; var v1 := p_in + side - up; var v2 := p_in + side + up; var v3 := p_in - side + up

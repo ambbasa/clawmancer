@@ -31,7 +31,7 @@ const STEPS := [
 	{"id": "claw1_done", "line": "첫 동료가 생겼어!", "tap": true},
 	{"id": "claw2_intro", "line": "이제 방향키/WASD로 움직여 시간 안에 뽑아 봐!"},
 	{"id": "claw3_intro", "line": "마지막 한 번! 직접 도전해 봐!"},
-	{"id": "place_front", "line": "끌어서 앞줄에 놓아 봐.", "grid": Vector2i(1, 1)},
+	{"id": "place_front", "line": "끌어서 앞줄에 놓아 봐.", "grid": Vector2i(2, 1)},
 	{"id": "place_back", "line": "원거리는 뒤에.", "grid": Vector2i(0, 1)},
 	{"id": "bench_note", "line": "배치 한도를 넘긴 동료는 대기석에서 대기해!", "hud": "bench", "tap": true},
 	{"id": "battle", "line": "전투 시작!", "hud": "action"},
@@ -97,7 +97,7 @@ func skip_tutorial() -> void:
 	_tutorial_pull1_prepared = false
 	_hide_overlay()
 	if RunState.roster.is_empty():
-		RunState.add_unit("hero_warrior", Vector2i(1, 1))
+		RunState.add_unit("hero_warrior", Vector2i(2, 1))
 	var scene := _get_scene()
 	if scene != null and scene.get("claw_stage") != null:
 		scene.claw_stage.spawner.ensure_min_capsules(8)
@@ -209,7 +209,7 @@ func allowed_grid_pos(pos: Vector2i) -> bool:
 		return true
 	var sid := current_step_id()
 	if sid == "place_front":
-		return pos.x == 1 and pos.y >= 0 and pos.y < 4
+		return pos.x == 2 and pos.y >= 0 and pos.y < 4
 	if sid == "place_back":
 		return pos.x == 0 and pos.y >= 0 and pos.y < 4
 	return true
@@ -451,16 +451,16 @@ func _prepare_tutorial_prep() -> void:
 	if (_pull2_failed and _pull3_failed) or RunState.roster.size() < 2 or not has_ranged:
 		RunState.add_unit("hero_archer", Vector2i(0, 0))
 		EventBus.toast_requested.emit("길드 지원 도착!", Color("#7dd3fc"))
-	# Keep tutorial drag targets (1, 1) and (0, 1) clear so the player always has clean slots to drag into
-	var staging_slots: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 0), Vector2i(1, 2), Vector2i(0, 2), Vector2i(1, 3), Vector2i(0, 3)]
+	# Keep tutorial drag targets (2, 1) and (0, 1) clear so the player always has clean slots to drag into
+	var staging_slots: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 0), Vector2i(1, 2), Vector2i(0, 2), Vector2i(2, 3), Vector2i(1, 3), Vector2i(0, 3)]
 	var used := {}
 	for u in RunState.roster:
 		var gp: Vector2i = u["grid_pos"]
-		if gp.x >= 0 and gp != Vector2i(1, 1) and gp != Vector2i(0, 1):
+		if gp.x >= 0 and gp != Vector2i(2, 1) and gp != Vector2i(0, 1):
 			used[gp] = true
 	for u in RunState.roster:
 		var gp: Vector2i = u["grid_pos"]
-		if gp == Vector2i(1, 1) or gp == Vector2i(0, 1):
+		if gp == Vector2i(2, 1) or gp == Vector2i(0, 1):
 			for cand in staging_slots:
 				if not used.has(cand):
 					u["grid_pos"] = cand

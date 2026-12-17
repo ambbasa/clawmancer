@@ -478,7 +478,8 @@ func test_pusher_flow_and_release_dev_tools() -> bool:
 	var rs := root.get_node("/root/RunState")
 	rs.start_new_run(424242)
 	rs.add_unit("hero_warrior")
-	rs.move_unit_to_grid(int(rs.roster[0]["uid"]), Vector2i(0, 1))
+	for idx in range(rs.roster.size()):
+		rs.move_unit_to_grid(int(rs.roster[idx]["uid"]), Vector2i(0, idx % 4))
 	main.set_phase("BATTLE")
 	await process_frame
 	var enemy: Dictionary = {}
@@ -696,11 +697,11 @@ func _setup_tutorial_wave1_deployed(main: Node, rs: Node, tm: Node, sm: Node, se
 		if int(u["uid"]) == uw:
 			grid = u["grid_pos"]
 			break
-	if grid != Vector2i(1, 1):
+	if grid != Vector2i(2, 1):
 		tm.call("_advance_to_step_id", "place_front")
 		main.set_phase("PREP")
 		await process_frame
-		if not main.battle_stage.prep_place_unit(uw, Vector2i(1, 1)):
+		if not main.battle_stage.prep_place_unit(uw, Vector2i(2, 1)):
 			return false
 	return true
 
@@ -813,11 +814,11 @@ func test_tutorial_chapter1_regression() -> bool:
 	tm.set("run_active", true)
 	tm.call("_advance_to_step_id", "place_front")
 	check(main.battle_stage.prep_place_unit(u_w, Vector2i(0, 2)) == false, "tutorial_placement_restricted")
-	check(main.battle_stage.prep_place_unit(u_w, Vector2i(1, 1)), "tutorial_placement_front")
+	check(main.battle_stage.prep_place_unit(u_w, Vector2i(2, 1)), "tutorial_placement_front")
 	tm.call("_advance_to_step_id", "place_back")
 	check(main.battle_stage.prep_place_unit(u_a, Vector2i(0, 1)), "tutorial_placement_back")
 	tm.set("run_active", false)
-	rs.move_unit_to_grid(u_w, Vector2i(1, 1))
+	rs.move_unit_to_grid(u_w, Vector2i(2, 1))
 	rs.move_unit_to_grid(u_a, Vector2i(0, 1))
 	main.set_phase("PREP")
 	await process_frame
@@ -1044,7 +1045,7 @@ func test_tutorial_real_input_flow() -> bool:
 	for _f in 120:
 		await process_frame
 	check(tm.call("current_step_id") == "place_front", "real_input_place_front_step", "step=%s" % tm.call("current_step_id"))
-	var real_pf_box: Vector2 = _world_to_screen(main, main.battle_stage.to_global(main.battle_stage.grid_to_local(Vector2i(1, 1)))) - Vector2(43, 43)
+	var real_pf_box: Vector2 = _world_to_screen(main, main.battle_stage.to_global(main.battle_stage.grid_to_local(Vector2i(2, 1)))) - Vector2(43, 43)
 	var pf_err: float = overlay._highlight.global_position.distance_to(real_pf_box)
 	check(pf_err < 20.0, "real_input_place_front_highlight_tracked", "err=%.1fpx" % pf_err)
 	check(overlay._finger.text == "▲" and main.hud._btn_action.disabled, "real_input_place_front_finger_up_and_battle_locked", "f=%s dis=%s" % [overlay._finger.text, main.hud._btn_action.disabled])
@@ -1054,7 +1055,7 @@ func test_tutorial_real_input_flow() -> bool:
 	main._unhandled_input(ev_sp)
 	await process_frame
 	check(main.current_phase == "PREP", "real_input_space_blocked_during_place_front", "phase=%s" % main.current_phase)
-	for leg in [["place_front", Vector2i(1, 1), "place_back"], ["place_back", Vector2i(0, 1), "bench_note"]]:
+	for leg in [["place_front", Vector2i(2, 1), "place_back"], ["place_back", Vector2i(0, 1), "bench_note"]]:
 		var target: Vector2i = leg[1]
 		var unit := _ally_not_at(main.battle_stage, target)
 		await _real_drag(_world_to_screen(main, unit.global_position), _world_to_screen(main, main.battle_stage.to_global(main.battle_stage.grid_to_local(target))))
@@ -1582,7 +1583,7 @@ func test_sprint1_experience_gates() -> bool:
 	check(PusherItemsBalance.is_drop_boss_wave(3) and rs.should_pity_summon_fragment(),
 		"wave3_midboss_drop_and_pity_active")
 	rs.add_unit("hero_warrior")
-	rs.move_unit_to_grid(int(rs.roster[0]["uid"]), Vector2i(1, 1))
+	rs.move_unit_to_grid(int(rs.roster[0]["uid"]), Vector2i(2, 1))
 	main.set_phase("BATTLE")
 	await process_frame
 	var parts_before: int = main.pusher_stage._misc_items.size()
@@ -1849,10 +1850,10 @@ func test_sprint3_experience_gates() -> bool:
 	# 3. P2-3: Tutorial placement relaxation + Settings popover (Screen Shake 0%, BGM/SFX vol, Replay Help)
 	tm.set("run_active", true)
 	tm.call("_advance_to_step_id", "place_front")
-	check(tm.allowed_grid_pos(Vector2i(1, 0)) and tm.allowed_grid_pos(Vector2i(1, 3)) and not tm.allowed_grid_pos(Vector2i(0, 1)),
+	check(tm.allowed_grid_pos(Vector2i(2, 0)) and tm.allowed_grid_pos(Vector2i(2, 3)) and not tm.allowed_grid_pos(Vector2i(0, 1)),
 		"p2_tutorial_place_front_allows_any_front_row")
 	tm.call("_advance_to_step_id", "place_back")
-	check(tm.allowed_grid_pos(Vector2i(0, 0)) and tm.allowed_grid_pos(Vector2i(0, 3)) and not tm.allowed_grid_pos(Vector2i(1, 1)),
+	check(tm.allowed_grid_pos(Vector2i(0, 0)) and tm.allowed_grid_pos(Vector2i(0, 3)) and not tm.allowed_grid_pos(Vector2i(2, 1)),
 		"p2_tutorial_place_back_allows_any_back_row")
 	tm.set("run_active", false)
 
@@ -1898,8 +1899,8 @@ func test_freeform_board_gates() -> bool:
 	# 1. Board scaled 1.3x and PREP zone guide hidden outside PREP
 	var artisan: Node3D = bs.get_node_or_null("ArtisanBattleBoard") as Node3D
 	check(artisan != null and is_equal_approx(artisan.scale.x, 1.3) and is_equal_approx(artisan.scale.z, 1.3)
-		and is_equal_approx(bs.TILE_SIZE, 0.819),
-		"freeform_board_130x_scale", "scale=%s tile=%.3f" % [str(artisan.scale if artisan else Vector3.ZERO), bs.TILE_SIZE])
+		and bs.COLS == 6 and is_equal_approx(bs.TILE_SIZE, 0.715),
+		"freeform_board_130x_scale", "scale=%s cols=%d tile=%.3f" % [str(artisan.scale if artisan else Vector3.ZERO), bs.COLS, bs.TILE_SIZE])
 	check(bs._prep_zone_guide != null and not bs._prep_zone_guide.visible,
 		"freeform_prep_zone_guide_hidden_in_claw")
 
@@ -1911,7 +1912,7 @@ func test_freeform_board_gates() -> bool:
 	var dep: Array = rs.get_deployed_units()
 	var u0_uid: int = int(dep[0]["uid"])
 	var u1_uid: int = int(dep[1]["uid"])
-	var off_grid := Vector2(-1.05, 0.22)
+	var off_grid := Vector2(-0.55, 0.22)
 	check(bs.prep_place_unit_free(u0_uid, off_grid), "freeform_off_grid_place_ok")
 	var u0_xz: Vector2 = bs.get_unit_board_xz(bs._find_roster_entry(u0_uid))
 	var grid_center: Vector3 = bs.grid_to_local(bs._find_roster_entry(u0_uid)["grid_pos"])

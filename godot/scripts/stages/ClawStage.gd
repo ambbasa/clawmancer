@@ -474,7 +474,7 @@ func _step_claw_state(delta: float) -> void:
 				for entry in spawner.get_capsules():
 					if bool(entry.get("tutorial_target", false)) and is_instance_valid(entry["rb"]):
 						var cap_rb: RigidBody3D = entry["rb"]
-						if physics_rig.claw_hub.position.y <= cap_rb.position.y + 0.38:
+						if physics_rig.claw_hub.position.y <= cap_rb.position.y + 0.34:
 							tut_reached = true
 						break
 			var dist := physics_rig.claw_hub.position.distance_to(trolley_pos)

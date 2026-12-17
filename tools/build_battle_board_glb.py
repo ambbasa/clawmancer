@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 """
-Build the D1 Fantasy Guild 5x4 Battle Table GLB (battle_board_artisan.glb)
-matching 1,280 x 1,055 x 740 mm @ MM=0.003 AND the exact pedestal silhouette
-from the concept art:
+Build the D1 Fantasy Guild 6x4 Symmetric Battle Table GLB (battle_board_artisan.glb)
+matching 1,280 x 1,055 x 740 mm @ MM=0.003 AND the locked final battle concept sheet:
   - Overhanging dark walnut tabletop deck (3.840 x 3.165) with stepped molding
   - Recessed pedestal body with protruding corner pillars & stepped plinth base
   - Painterly ornate D1 shield side panels (d1_battle_side_panel.png + Sobel normal)
-  - Tabletop brass card slots, arcade buttons, coins, and 2 tall joysticks
-  - 4 corner brass lotus sockets + glowing cyan arcane crystals
-  - Exact 5x4 square tile grid (TILE_SIZE=0.630, BW=3.150, BD=2.520) + brass divider
+  - Luminous antique-gold tabletop brass card slots, arcade buttons, coins & joysticks
+  - 4 sculpted octagonal brass lotus sockets + faceted hexagonal mana crystal obelisks
+  - Exact 6x4 symmetric veined marble checkerboard (BW=3.300, BD=2.400; 3 Ally vs 3 Enemy cols)
+    with crisp vertical antique-gold midline strip at X=0.
+  - 6 draw calls total (saves 1 draw for unit diorama plinth MultiMesh).
 """
 import math
 import os
 import sys
 import numpy as np
 import trimesh
-from PIL import Image
+from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from d1_dimensions import BATTLE_W, BATTLE_D, BATTLE_H, Y_FLOOR, BATTLE_TOP_Y
@@ -48,14 +49,19 @@ def sphere_at(cx: float, cy: float, cz: float, r: float, subs: int = 1) -> trime
     return m
 
 
-def crystal_at(cx: float, cy: float, cz: float, r: float = 0.12, h: float = 0.38) -> trimesh.Trimesh:
-    top = trimesh.creation.cone(radius=r, height=h * 0.65, sections=6)
-    top.apply_transform(trimesh.transformations.rotation_matrix(-math.pi * 0.5, [1.0, 0.0, 0.0]))
-    top.apply_translation([0.0, h * 0.16, 0.0])
-    bot = trimesh.creation.cone(radius=r, height=h * 0.35, sections=6)
-    bot.apply_transform(trimesh.transformations.rotation_matrix(math.pi * 0.5, [1.0, 0.0, 0.0]))
-    bot.apply_translation([0.0, -h * 0.02, 0.0])
-    c = trimesh.util.concatenate([top, bot])
+def crystal_at(cx: float, cy: float, cz: float, r: float = 0.11, h: float = 0.36) -> trimesh.Trimesh:
+    """Clean faceted 6-sided mana crystal obelisk (hex prism body + sharp pyramidal crown)."""
+    body_h = h * 0.56
+    tip_h = h * 0.44
+    body = trimesh.creation.cylinder(radius=r, height=body_h, sections=6)
+    body.apply_transform(trimesh.transformations.rotation_matrix(math.pi * 0.5, [1.0, 0.0, 0.0]))
+    body.apply_translation([0.0, -h * 0.14, 0.0])
+
+    crown = trimesh.creation.cone(radius=r, height=tip_h, sections=6)
+    crown.apply_transform(trimesh.transformations.rotation_matrix(-math.pi * 0.5, [1.0, 0.0, 0.0]))
+    crown.apply_translation([0.0, -h * 0.14 + body_h * 0.5, 0.0])
+
+    c = trimesh.util.concatenate([body, crown])
     c.apply_translation([cx, cy, cz])
     return c
 
@@ -95,6 +101,94 @@ def make_sobel_normal(img: Image.Image, strength: float = 2.0, max_w: int = 512)
     norm = np.sqrt(gx * gx + gy * gy + nz * nz)
     nrgb = np.stack([(-gx / norm) * 0.5 + 0.5, (-gy / norm) * 0.5 + 0.5, (nz / norm) * 0.5 + 0.5], axis=2)
     return Image.fromarray(np.clip(nrgb * 255.0, 0, 255).astype(np.uint8), mode="RGB")
+
+
+def make_6x4_marble_board_tex() -> Image.Image:
+    """High-res 1024x768 hand-crafted 6x4 veined cream & slate-blue marble arena board with gold filigree."""
+    W, H = 1024, 768
+    pad = 24
+    cols, rows = 6, 4
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    u = xx / float(W)
+    v = yy / float(H)
+
+    # Organic marble veining field (multi-octave domain-warped sine turbulence)
+    warp1 = np.sin(u * 14.0 + v * 9.0) * 0.45 + np.cos(u * 23.0 - v * 17.0) * 0.25
+    warp2 = np.sin(u * 37.0 + v * 29.0 + warp1 * 3.2) * 0.35 + np.cos(u * 53.0 - v * 41.0) * 0.15
+    vein = np.abs(np.sin((u * 9.5 + v * 7.2 + warp1 * 0.85 + warp2 * 0.35) * math.pi))
+    fine_vein = np.power(1.0 - vein, 7.0)
+    cloud = 0.5 + 0.5 * np.sin(u * 11.0 - v * 8.0 + warp1 * 1.6) * np.cos(u * 19.0 + v * 15.0)
+
+    # Compute exact 6x4 tile coordinates inside the gold border frame
+    in_x = (xx - pad) / float(W - 2 * pad)
+    in_y = (yy - pad) / float(H - 2 * pad)
+    c_idx = np.floor(np.clip(in_x, 0.0, 0.9999) * cols).astype(np.int32)
+    r_idx = np.floor(np.clip(in_y, 0.0, 0.9999) * rows).astype(np.int32)
+    is_light = ((c_idx + r_idx) % 2) == 0
+
+    # Local tile UV for subtle beveled stone seams & tile-by-tile variation
+    tx = (in_x * cols) - c_idx
+    ty = (in_y * rows) - r_idx
+    tile_seed = ((c_idx * 37 + r_idx * 17) % 7) / 6.0 - 0.5
+
+    # Warm ivory-cream marble vs rich guild slate-blue marble
+    light_base = np.stack([
+        236.0 + tile_seed * 8.0 + cloud * 11.0 - fine_vein * 34.0,
+        226.0 + tile_seed * 7.0 + cloud * 10.0 - fine_vein * 36.0,
+        204.0 + tile_seed * 6.0 + cloud * 8.0 - fine_vein * 42.0,
+    ], axis=2)
+
+    dark_base = np.stack([
+        74.0 + tile_seed * 6.0 + cloud * 14.0 + fine_vein * 28.0,
+        92.0 + tile_seed * 7.0 + cloud * 16.0 + fine_vein * 32.0,
+        108.0 + tile_seed * 8.0 + cloud * 18.0 + fine_vein * 38.0,
+    ], axis=2)
+
+    rgb = np.where(is_light[:, :, None], light_base, dark_base)
+
+    # Crisp stone grout & directional bevel along every tile edge
+    edge_d = np.minimum(np.minimum(tx, 1.0 - tx), np.minimum(ty, 1.0 - ty))
+    grout_mask = edge_d < 0.018
+    bevel_hi = (edge_d >= 0.018) & (edge_d < 0.042) & ((tx < 0.042) | (ty < 0.042))
+    bevel_lo = (edge_d >= 0.018) & (edge_d < 0.042) & ((tx > 0.958) | (ty > 0.958))
+    rgb[grout_mask] = rgb[grout_mask] * 0.58 + np.array([34.0, 28.0, 18.0]) * 0.42
+    rgb[bevel_hi] = np.clip(rgb[bevel_hi] * 1.07 + 6.0, 0.0, 255.0)
+    rgb[bevel_lo] = rgb[bevel_lo] * 0.90
+
+    # Subtle warm gold edge vignette on the stone surface
+    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), mode="RGB").convert("RGBA")
+    d = ImageDraw.Draw(img)
+
+    # Inlaid antique-gold outer frame & inner filigree border (matching final battle concept!)
+    gold_dark = (142, 102, 42, 255)
+    gold_mid = (214, 174, 88, 255)
+    gold_hi = (246, 220, 146, 255)
+    d.rectangle([0, 0, W - 1, H - 1], outline=gold_dark, width=pad)
+    d.rectangle([5, 5, W - 6, H - 6], outline=gold_mid, width=10)
+    d.rectangle([12, 12, W - 13, H - 13], outline=gold_hi, width=3)
+    d.rectangle([pad - 3, pad - 3, W - pad + 2, H - pad + 2], outline=gold_dark, width=4)
+
+    # Ornate antique-gold corner scroll flourishes inside the 4 arena corners
+    for cx, cy, sx, sy in ((pad + 18, pad + 18, 1, 1), (W - pad - 18, pad + 18, -1, 1),
+                           (pad + 18, H - pad - 18, 1, -1), (W - pad - 18, H - pad - 18, -1, -1)):
+        d.ellipse([cx - 10, cy - 10, cx + 10, cy + 10], fill=gold_mid, outline=gold_dark, width=2)
+        d.line([(cx, cy), (cx + sx * 34, cy)], fill=gold_hi, width=3)
+        d.line([(cx, cy), (cx, cy + sy * 34)], fill=gold_hi, width=3)
+
+    # Subtle antique-gold center midline accent along X = W/2 separating Ally 3 cols & Enemy 3 cols
+    mx = W // 2
+    d.rectangle([mx - 4, pad, mx + 4, H - pad], fill=gold_dark)
+    d.rectangle([mx - 2, pad, mx + 2, H - pad], fill=gold_mid)
+    return img
+
+
+def make_luminous_brass_tex(src: Image.Image) -> Image.Image:
+    """Warm up brushed brass texture so it gleams like antique gold even under mobile WebGL."""
+    arr = np.asarray(src.convert("RGB"), dtype=np.float32)
+    arr[:, :, 0] = np.clip(arr[:, :, 0] * 1.24 + 18.0, 0, 255)
+    arr[:, :, 1] = np.clip(arr[:, :, 1] * 1.12 + 12.0, 0, 255)
+    arr[:, :, 2] = np.clip(arr[:, :, 2] * 0.80 + 4.0, 0, 255)
+    return Image.fromarray(arr.astype(np.uint8), mode="RGB")
 
 
 def pbr_tex_mat(name: str, img: Image.Image, metallic: float, roughness: float, normal_img=None, emissive_img=None, emissive_factor=None):
@@ -137,7 +231,6 @@ def concat_with_mat(meshes: list[trimesh.Trimesh], mat, tile_m: float | None = N
 
 def build_battle_board():
     walnut = []
-    royal_blue = []
     crimson = []
     brass = []
     crystals = []
@@ -145,98 +238,98 @@ def build_battle_board():
 
     OUT_W = BATTLE_W     # 3.840
     OUT_D = BATTLE_D     # 3.165
-    BW = 3.150           # 5 * 0.630
-    BD = 2.520           # 4 * 0.630
-    rim_x = (OUT_W - BW) * 0.5  # 0.345
-    rim_z = (OUT_D - BD) * 0.5  # 0.3225
+    BW = 3.300           # 6 * 0.550 (3 Ally cols + 3 Enemy cols!)
+    BD = 2.400           # 4 * 0.600
+    rim_x = (OUT_W - BW) * 0.5  # 0.270
+    rim_z = (OUT_D - BD) * 0.5  # 0.3825
     hx = OUT_W * 0.5     # 1.920
     hz = OUT_D * 0.5     # 1.5825
     y_top = BATTLE_TOP_Y # -0.060
 
-    # Pedestal body is recessed inward so the tabletop overhangs & corner pillars protrude!
     PED_W = OUT_W - 0.56  # 3.280
     PED_D = OUT_D - 0.56  # 2.605
     phx = PED_W * 0.5     # 1.640
     phz = PED_D * 0.5     # 1.3025
 
-    # 1. RECESSED PEDESTAL BODY (Y in [Y_FLOOR+0.26 .. y_top-0.32])
+    # 1. RECESSED PEDESTAL BODY (dark walnut backing behind ornate D1 shield panels — saves 1 draw!)
     ped_h = BATTLE_H - 0.58
     ped_cy = Y_FLOOR + 0.26 + ped_h * 0.5
-    royal_blue.append(box_at(0.0, ped_cy, 0.0, PED_W - 0.14, ped_h, PED_D - 0.14))
+    walnut.append(box_at(0.0, ped_cy, 0.0, PED_W - 0.14, ped_h, PED_D - 0.14))
 
-    # Stepped carved dark walnut plinth base (Y_FLOOR .. Y_FLOOR+0.26)
+    # Stepped carved dark walnut plinth base
     walnut.append(box_at(0.0, Y_FLOOR + 0.07, 0.0, PED_W + 0.24, 0.14, PED_D + 0.24))
     walnut.append(box_at(0.0, Y_FLOOR + 0.19, 0.0, PED_W + 0.06, 0.10, PED_D + 0.06))
     crimson.append(box_at(0.0, Y_FLOOR + 0.25, 0.0, PED_W + 0.02, 0.06, PED_D + 0.02))
 
     # 2. OVERHANGING DARK WALNUT TABLETOP DECK & STEPPED UNDER-MOLDING
-    # Top 4 walnut rails framing the 5x4 marble arena
     walnut.append(box_at(0.0, y_top - 0.06, -(BD * 0.5 + rim_z * 0.5), OUT_W, 0.16, rim_z))
     walnut.append(box_at(0.0, y_top - 0.06, +(BD * 0.5 + rim_z * 0.5), OUT_W, 0.16, rim_z))
     walnut.append(box_at(-(BW * 0.5 + rim_x * 0.5), y_top - 0.06, 0.0, rim_x, 0.16, BD))
     walnut.append(box_at(+(BW * 0.5 + rim_x * 0.5), y_top - 0.06, 0.0, rim_x, 0.16, BD))
-    # Stepped lower skirt under the overhanging tabletop (creates classic arcade table bevel!)
     walnut.append(box_at(0.0, y_top - 0.19, 0.0, OUT_W - 0.14, 0.10, OUT_D - 0.14))
     crimson.append(box_at(0.0, y_top - 0.27, 0.0, PED_W + 0.10, 0.08, PED_D + 0.10))
+    # Outer antique-gold tabletop edge trim beading
+    brass.append(box_at(0.0, y_top + 0.015, -(hz - 0.025), OUT_W - 0.52, 0.022, 0.04))
+    brass.append(box_at(0.0, y_top + 0.015, +(hz - 0.025), OUT_W - 0.52, 0.022, 0.04))
+    brass.append(box_at(-(hx - 0.025), y_top + 0.015, 0.0, 0.04, 0.022, OUT_D - 0.52))
+    brass.append(box_at(+(hx - 0.025), y_top + 0.015, 0.0, 0.04, 0.022, OUT_D - 0.52))
 
-    # 3. TABLETOP ARCADE CONTROLS ON THE WIDE WALNUT LEDGE (Concept Art!)
+    # 3. TABLETOP ARCADE CONTROLS ON THE WIDE WALNUT LEDGE (gleaming antique gold!)
     for side_z in (-1.0, 1.0):
         rz = side_z * (BD * 0.5 + rim_z * 0.5)
-        # Recessed brass card/token slot plate in center
-        brass.append(box_at(0.0, y_top + 0.028, rz, 0.42, 0.024, 0.15))
+        # Recessed brass token slot plate in center
+        brass.append(box_at(0.0, y_top + 0.028, rz, 0.44, 0.024, 0.16))
         walnut.append(box_at(0.0, y_top + 0.036, rz, 0.30, 0.014, 0.05))
-        # Round brass arcade buttons + gold coins
-        for bx in (-0.82, -0.58, 0.58, 0.82):
-            brass.append(cyl_at(bx, y_top + 0.030, rz, 0.062, 0.032, axis="y", sections=12))
-            brass.append(cyl_at(bx, y_top + 0.048, rz, 0.044, 0.018, axis="y", sections=12))
-        # Tall brass-and-wood joystick
-        jx = 1.18 * side_z
-        brass.append(cyl_at(jx, y_top + 0.034, rz, 0.068, 0.032, axis="y", sections=12))
-        brass.append(cyl_at(jx, y_top + 0.115, rz, 0.018, 0.14, axis="y", sections=8))
-        crimson.append(sphere_at(jx, y_top + 0.195, rz, 0.046, subs=1))
+        # Stepped round brass arcade dials + inlaid coins
+        for bx in (-0.86, -0.58, 0.58, 0.86):
+            brass.append(cyl_at(bx, y_top + 0.030, rz, 0.072, 0.032, axis="y", sections=12))
+            brass.append(cyl_at(bx, y_top + 0.048, rz, 0.048, 0.020, axis="y", sections=12))
+        # Brass-and-crimson tabletop joystick
+        jx = 1.24 * side_z
+        brass.append(cyl_at(jx, y_top + 0.034, rz, 0.078, 0.034, axis="y", sections=12))
+        brass.append(cyl_at(jx, y_top + 0.115, rz, 0.020, 0.14, axis="y", sections=8))
+        crimson.append(sphere_at(jx, y_top + 0.195, rz, 0.048, subs=1))
 
     for side_x in (-1.0, 1.0):
         rx = side_x * (BW * 0.5 + rim_x * 0.5)
         brass.append(box_at(rx, y_top + 0.028, 0.0, 0.15, 0.024, 0.42))
-        walnut.append(box_at(rx, y_top + 0.036, 0.0, 0.05, 0.014, 0.30))
-        for bz in (-0.52, 0.52):
-            brass.append(cyl_at(rx, y_top + 0.030, bz, 0.062, 0.032, axis="y", sections=12))
+        walnut.append(box_at(rx, y_top + 0.036, 0.0, 0.05, 0.014, 0.28))
+        for bz in (-0.54, 0.54):
+            brass.append(cyl_at(rx, y_top + 0.030, bz, 0.068, 0.032, axis="y", sections=12))
 
-    # 4. BRASS INNER BORDER, CENTRAL 5x4 DIVIDER & 4 CORNER CRYSTAL PILLARS
-    brass.append(box_at(0.0, y_top + 0.025, -(BD * 0.5 + 0.025), BW + 0.06, 0.032, 0.045))
-    brass.append(box_at(0.0, y_top + 0.025, +(BD * 0.5 + 0.025), BW + 0.06, 0.032, 0.045))
-    brass.append(box_at(-(BW * 0.5 + 0.025), y_top + 0.025, 0.0, 0.045, 0.032, BD))
-    brass.append(box_at(+(BW * 0.5 + 0.025), y_top + 0.025, 0.0, 0.045, 0.032, BD))
-    # Central brass divider strip separating Ally 2 rows and Enemy 2 rows
-    brass.append(box_at(0.0, y_top + 0.008, 0.0, BW, 0.018, 0.030))
+    # 4. BRASS INNER BORDER, TRUE VERTICAL CENTRAL 3v3 MIDLINE & 4 CORNER CRYSTAL SOCKETS
+    brass.append(box_at(0.0, y_top + 0.024, -(BD * 0.5 + 0.024), BW + 0.07, 0.030, 0.048))
+    brass.append(box_at(0.0, y_top + 0.024, +(BD * 0.5 + 0.024), BW + 0.07, 0.030, 0.048))
+    brass.append(box_at(-(BW * 0.5 + 0.024), y_top + 0.024, 0.0, 0.048, 0.030, BD))
+    brass.append(box_at(+(BW * 0.5 + 0.024), y_top + 0.024, 0.0, 0.048, 0.030, BD))
+    # TRUE vertical brass midline at X = 0 separating Ally 3 columns (left) and Enemy 3 columns (right)!
+    brass.append(box_at(0.0, y_top + 0.006, 0.0, 0.024, 0.012, BD))
 
-    # 4 protruding corner pillars with stepped walnut+brass capitals & cyan crystals
+    # 4 protruding corner pillars with stepped walnut + sculpted octagonal brass lotus sockets & cyan crystals
     for sx in (-1.0, 1.0):
         for sz in (-1.0, 1.0):
-            # Pedestal corner column
             px_c = sx * (phx - 0.12)
             pz_c = sz * (phz - 0.12)
             walnut.append(box_at(px_c, ped_cy, pz_c, 0.34, ped_h + 0.08, 0.34))
             brass.append(box_at(px_c, Y_FLOOR + 0.08, pz_c, 0.42, 0.16, 0.42))
-            # Upper corner crystal pedestal rising cleanly at tabletop corner
             cx_t = sx * (hx - 0.16)
             cz_t = sz * (hz - 0.16)
-            walnut.append(box_at(cx_t, y_top - 0.06, cz_t, 0.36, 0.22, 0.36))
-            brass.append(box_at(cx_t, y_top + 0.06, cz_t, 0.38, 0.04, 0.38))
-            brass.append(cyl_at(cx_t, y_top + 0.11, cz_t, 0.15, 0.08, axis="y", sections=8))
-            crystals.append(crystal_at(cx_t, y_top + 0.31, cz_t, r=0.115, h=0.38))
+            walnut.append(box_at(cx_t, y_top - 0.06, cz_t, 0.38, 0.22, 0.38))
+            brass.append(box_at(cx_t, y_top + 0.055, cz_t, 0.40, 0.042, 0.40))
+            brass.append(cyl_at(cx_t, y_top + 0.095, cz_t, 0.175, 0.055, axis="y", sections=8))
+            brass.append(cyl_at(cx_t, y_top + 0.130, cz_t, 0.140, 0.045, axis="y", sections=8))
+            crystals.append(crystal_at(cx_t, y_top + 0.30, cz_t, r=0.105, h=0.36))
 
-    # 5. UV-MAPPED 5x4 BOARD TOP + ORNATE PAINTERLY D1 SHIELD SIDE PANELS
-    top_img = Image.open(os.path.join(TEX_DIR, "d1_battle_board_top.png")).convert("RGBA")
+    # 5. CRISP 6x4 VEINED MARBLE BOARD TOP + ORNATE PAINTERLY D1 SHIELD SIDE PANELS
+    top_img = make_6x4_marble_board_tex()
     side_panel_img = Image.open(os.path.join(TEX_DIR, "d1_battle_side_panel.png")).convert("RGBA")
 
     q_top = uv_quad((0.0, y_top + 0.002, 0.0), (BW, BD), "+y")
     q_top.visual = trimesh.visual.TextureVisuals(
         uv=q_top.visual.uv,
-        material=pbr_tex_mat("ArenaTopBoardMat", top_img, 0.10, 0.38, normal_img=make_sobel_normal(top_img, 1.6)),
+        material=pbr_tex_mat("ArenaTopBoardMat", top_img, 0.08, 0.30, normal_img=make_sobel_normal(top_img, 1.5)),
     )
 
-    # Ornate D1 Side Panels mounted cleanly on all 4 recessed pedestal sides!
     y_emb = ped_cy
     fb_w, fb_h = PED_W - 0.44, ped_h - 0.08
     lr_w, lr_h = PED_D - 0.44, ped_h - 0.08
@@ -245,18 +338,16 @@ def build_battle_board():
     d1_emblems.append(uv_quad((-(phx - 0.05), y_emb, 0.0), (lr_w, lr_h), "-x"))
     d1_emblems.append(uv_quad((+(phx - 0.05), y_emb, 0.0), (lr_w, lr_h), "+x"))
 
-    rb_img = Image.open(os.path.join(TEX_DIR, "d1_royal_blue_enamel_tile.png")).convert("RGB")
     cr_img = Image.open(os.path.join(TEX_DIR, "d1_crimson_enamel.png")).convert("RGB")
-    br_img = Image.open(os.path.join(TEX_DIR, "d1_brushed_brass_tile.png")).convert("RGB")
+    br_img = make_luminous_brass_tex(Image.open(os.path.join(TEX_DIR, "d1_brushed_brass_tile.png")))
     wn_img = Image.open(os.path.join(TEX_DIR, "dark_oak_timber.png")).convert("RGB")
     cy_img = Image.open(os.path.join(TEX_DIR, "d1_arcane_crystal_tile.png")).convert("RGB")
 
     scene = trimesh.Scene()
-    scene.add_geometry(concat_with_mat(walnut, pbr_tex_mat("ArenaWalnut", wn_img, 0.04, 0.55, normal_img=make_sobel_normal(wn_img, 1.8, max_w=256)), tile_m=0.8), node_name="ArenaWalnut")
-    scene.add_geometry(concat_with_mat(royal_blue, pbr_tex_mat("ArenaRoyalBlue", rb_img, 0.14, 0.32, normal_img=make_sobel_normal(rb_img, 1.2, max_w=256)), tile_m=1.0), node_name="ArenaRoyalBlue")
-    scene.add_geometry(concat_with_mat(crimson, pbr_tex_mat("ArenaCrimson", cr_img, 0.14, 0.30, normal_img=make_sobel_normal(cr_img, 1.2, max_w=256)), tile_m=1.0), node_name="ArenaCrimson")
-    scene.add_geometry(concat_with_mat(brass, pbr_tex_mat("ArenaBrass", br_img, 0.85, 0.25, normal_img=make_sobel_normal(br_img, 1.6, max_w=256)), tile_m=0.6), node_name="ArenaBrass")
-    scene.add_geometry(concat_with_mat(crystals, pbr_tex_mat("ArenaCrystals", cy_img, 0.10, 0.12, normal_img=make_sobel_normal(cy_img, 2.0, max_w=256), emissive_img=cy_img, emissive_factor=[0.50, 0.90, 1.0]), tile_m=0.45), node_name="ArenaCrystals")
+    scene.add_geometry(concat_with_mat(walnut, pbr_tex_mat("ArenaWalnut", wn_img, 0.04, 0.50, normal_img=make_sobel_normal(wn_img, 1.8, max_w=256)), tile_m=0.8), node_name="ArenaWalnut")
+    scene.add_geometry(concat_with_mat(crimson, pbr_tex_mat("ArenaCrimson", cr_img, 0.14, 0.28, normal_img=make_sobel_normal(cr_img, 1.2, max_w=256)), tile_m=1.0), node_name="ArenaCrimson")
+    scene.add_geometry(concat_with_mat(brass, pbr_tex_mat("ArenaBrass", br_img, 0.64, 0.24, normal_img=make_sobel_normal(br_img, 1.5, max_w=256), emissive_img=br_img, emissive_factor=[0.08, 0.055, 0.015]), tile_m=0.6), node_name="ArenaBrass")
+    scene.add_geometry(concat_with_mat(crystals, pbr_tex_mat("ArenaCrystals", cy_img, 0.10, 0.10, emissive_img=cy_img, emissive_factor=[0.42, 0.90, 1.0]), tile_m=0.45), node_name="ArenaCrystals")
     scene.add_geometry(q_top, node_name="ArenaTopBoard")
     scene.add_geometry(concat_with_mat(d1_emblems, pbr_tex_mat("ArenaD1EmblemsMat", side_panel_img, 0.22, 0.34, normal_img=make_sobel_normal(side_panel_img, 2.2))), node_name="ArenaD1Emblems")
 

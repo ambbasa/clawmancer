@@ -7,19 +7,22 @@ extends StageBase
 ## - 4 core synergies (철벽/화염/빙결/번개) + Pusher Elemental Orb start-of-battle bursts
 ## - 30-second punchy wave resolution + Boss waves (Red Stamp, Shred Roller)
 
-const COLS := 5
+const COLS := 6
 const ROWS := 4
 const BOARD_SCALE := 1.30
-const TILE_SIZE := 0.630 * BOARD_SCALE
-const ALLY_MIN_X := -TILE_SIZE * 2.34
-const ALLY_MAX_X := -TILE_SIZE * 0.56
-const ALLY_MIN_Z := -TILE_SIZE * 1.82
-const ALLY_MAX_Z := TILE_SIZE * 1.82
+const TILE_SIZE := 0.550 * BOARD_SCALE
+const TILE_SIZE_Z := 0.600 * BOARD_SCALE
+const ALLY_MIN_X := -TILE_SIZE * 2.86
+const ALLY_MAX_X := -TILE_SIZE * 0.24
+const ALLY_MIN_Z := -TILE_SIZE_Z * 1.80
+const ALLY_MAX_Z := TILE_SIZE_Z * 1.80
 const SWAP_RADIUS := 0.36
 const MIN_UNIT_SPACING := 0.48
 
 var _tiles_mm: MultiMeshInstance3D
 var _shadow_mm: MultiMeshInstance3D
+var _plinth_mm: MultiMeshInstance3D
+var _idle_anim_t: float = 0.0
 var _units_root: Node3D
 var _vfx_root: Node3D
 var _model_cache: Dictionary = {}
@@ -55,7 +58,7 @@ var _select_ring: MeshInstance3D
 var _range_ring: MeshInstance3D
 var _prep_zone_guide: MeshInstance3D
 var _drag_plane := Plane(Vector3.UP, 0.0)
-const BENCH_DROP_MAX_X := -2.18
+const BENCH_DROP_MAX_X := -2.35
 const WAVE_ENEMY_HP_SCALE := [1.0, 1.40, 1.50, 2.15, 2.38]
 const WAVE_ENEMY_ATK_SCALE := [1.0, 1.20, 1.24, 1.52, 1.58]
 
@@ -96,8 +99,15 @@ func _build_board() -> void:
 		bmodel.name = "ArtisanBattleBoard"
 		bmodel.scale = Vector3(BOARD_SCALE, 1.0, BOARD_SCALE)
 		add_child(bmodel)
+		var crystal_mat: ShaderMaterial = null
+		if ResourceLoader.exists("res://scripts/shaders/mana_crystal.gdshader"):
+			crystal_mat = ShaderMaterial.new()
+			crystal_mat.shader = load("res://scripts/shaders/mana_crystal.gdshader")
 		for child in bmodel.find_children("*", "MeshInstance3D", true, false):
-			(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var mi := child as MeshInstance3D
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if crystal_mat != null and "Crystal" in mi.name:
+				mi.material_override = crystal_mat
 
 	# 20 checkerboard tiles in 1 MultiMeshInstance3D (1 draw call!)
 	var tile_mesh := BoxMesh.new()
@@ -154,6 +164,59 @@ func _build_unit_shadows() -> void:
 		smm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0)))
 	_shadow_mm.multimesh = smm
 	add_child(_shadow_mm)
+	_build_unit_plinths()
+
+
+func _build_unit_plinths() -> void:
+	# Sculpted beveled miniature diorama plinth base (1 draw call: antique gold for allies, bronze for enemies)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 14
+	var r_bot := 0.29
+	var r_mid := 0.27
+	var r_top := 0.24
+	var h_rim := 0.022
+	var h_top := 0.044
+	for i in range(segs):
+		var a0 := (float(i) / float(segs)) * TAU
+		var a1 := (float(i + 1) / float(segs)) * TAU
+		var c0 := cos(a0); var s0 := sin(a0)
+		var c1 := cos(a1); var s1 := sin(a1)
+		var b0 := Vector3(c0 * r_bot, 0.0, s0 * r_bot); var b1 := Vector3(c1 * r_bot, 0.0, s1 * r_bot)
+		var m0 := Vector3(c0 * r_mid, h_rim, s0 * r_mid); var m1 := Vector3(c1 * r_mid, h_rim, s1 * r_mid)
+		var t0 := Vector3(c0 * r_top, h_top, s0 * r_top); var t1 := Vector3(c1 * r_top, h_top, s1 * r_top)
+		# Lower rim bevel
+		st.add_vertex(b0); st.add_vertex(m1); st.add_vertex(m0)
+		st.add_vertex(b0); st.add_vertex(b1); st.add_vertex(m1)
+		# Upper tapered chamfer
+		st.add_vertex(m0); st.add_vertex(t1); st.add_vertex(t0)
+		st.add_vertex(m0); st.add_vertex(m1); st.add_vertex(t1)
+		# Flat top disc
+		st.add_vertex(Vector3(0.0, h_top, 0.0)); st.add_vertex(t0); st.add_vertex(t1)
+	st.generate_normals()
+	var plinth_mesh := st.commit()
+	var pmat := StandardMaterial3D.new()
+	pmat.vertex_color_use_as_albedo = true
+	pmat.metallic = 0.56
+	pmat.roughness = 0.26
+	pmat.clearcoat_enabled = true
+	pmat.clearcoat = 0.35
+	pmat.clearcoat_roughness = 0.20
+	plinth_mesh.surface_set_material(0, pmat)
+	_plinth_mm = MultiMeshInstance3D.new()
+	_plinth_mm.name = "UnitDioramaPlinthsMM"
+	_plinth_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_plinth_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var pmm := MultiMesh.new()
+	pmm.transform_format = MultiMesh.TRANSFORM_3D
+	pmm.use_colors = true
+	pmm.mesh = plinth_mesh
+	pmm.instance_count = 24
+	for i in range(24):
+		pmm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0)))
+		pmm.set_instance_color(i, Color("#e8be5a"))
+	_plinth_mm.multimesh = pmm
+	add_child(_plinth_mm)
 
 
 func _make_contact_shadow_texture() -> ImageTexture:
@@ -193,6 +256,27 @@ func _sync_unit_shadows() -> void:
 	var hidden := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
 	for i in range(slot, cap):
 		mm.set_instance_transform(i, hidden)
+	if _plinth_mm != null and _plinth_mm.multimesh != null:
+		var pmm := _plinth_mm.multimesh
+		var pcap := pmm.instance_count
+		var pslot := 0
+		for a in _actors:
+			if pslot >= pcap:
+				break
+			if not bool(a.get("alive", true)):
+				continue
+			var n: Node3D = a.get("node")
+			if not is_instance_valid(n):
+				continue
+			var ps := clampf(float(a.get("shadow_scale", 0.78)) * 0.96, 0.68, 1.38)
+			pmm.set_instance_transform(pslot, Transform3D(Basis.from_scale(Vector3(ps, 1.0, ps)), Vector3(n.position.x, 0.004, n.position.z)))
+			var is_ally_u := bool(a.get("ally", true))
+			var is_boss_u := bool(a.get("is_boss", false))
+			var pcol := Color("#c99636") if is_ally_u else (Color("#b84b44") if is_boss_u else Color("#4e4238"))
+			pmm.set_instance_color(pslot, pcol)
+			pslot += 1
+		for j in range(pslot, pcap):
+			pmm.set_instance_transform(j, hidden)
 
 
 
@@ -217,7 +301,7 @@ func _make_tile_texture() -> ImageTexture:
 
 func grid_to_local(gp: Vector2i) -> Vector3:
 	var ox := (float(gp.x) - float(COLS - 1) * 0.5) * TILE_SIZE
-	var oz := (float(gp.y) - float(ROWS - 1) * 0.5) * TILE_SIZE
+	var oz := (float(gp.y) - float(ROWS - 1) * 0.5) * TILE_SIZE_Z
 	return Vector3(ox, 0.0, oz)
 
 
@@ -281,19 +365,28 @@ func _build_prep_zone_guide() -> void:
 
 
 func _make_prep_zone_texture() -> ImageTexture:
-	var w := 128
+	# Refined inlaid antique-gold & emerald arcane rune deployment border (lets marble shine through!)
+	var w := 256
 	var h := 256
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var fill_col := Color(0.32, 0.85, 0.56, 0.12)
-	var border_col := Color(0.55, 0.96, 0.70, 0.62)
-	var mid_col := Color(1.0, 0.88, 0.45, 0.48)
+	var fill_col := Color(0.28, 0.78, 0.55, 0.045)
+	var gold_outer := Color(0.98, 0.86, 0.48, 0.78)
+	var gold_inner := Color(0.74, 0.96, 0.78, 0.50)
+	var div_col := Color(0.96, 0.84, 0.46, 0.34)
+	var c1 := w / 3
+	var c2 := (w * 2) / 3
 	for y in range(h):
 		for x in range(w):
 			var edge := mini(mini(x, w - 1 - x), mini(y, h - 1 - y))
-			if edge < 4:
-				img.set_pixel(x, y, border_col)
-			elif absi(x - (w / 2)) <= 1 and ((y / 10) % 2 == 0):
-				img.set_pixel(x, y, mid_col)
+			var corner_d := mini(x, w - 1 - x) + mini(y, h - 1 - y)
+			if edge < 3:
+				img.set_pixel(x, y, gold_outer)
+			elif edge >= 6 and edge < 8 and (((x + y) / 6) % 2 == 0):
+				img.set_pixel(x, y, gold_inner)
+			elif corner_d < 22 and corner_d >= 16:
+				img.set_pixel(x, y, gold_outer)
+			elif (absi(x - c1) <= 1 or absi(x - c2) <= 1) and ((y / 12) % 2 == 0) and edge > 10:
+				img.set_pixel(x, y, div_col)
 			else:
 				img.set_pixel(x, y, fill_col)
 	return ImageTexture.create_from_image(img)
@@ -355,7 +448,7 @@ func _refresh_prep_preview(include_bench: bool = true) -> void:
 		enemies = ["enemy_dust", "enemy_dust"]
 	for i in range(enemies.size()):
 		var eid: String = enemies[i]
-		var col := 4 if i % 2 == 0 else 3
+		var col := 3 + (i % 3)
 		var row := i % ROWS
 		_spawn_actor(false, eid, 1, grid_to_local(Vector2i(col, row)))
 	_sync_unit_shadows()
@@ -379,6 +472,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 	var base_scale := float(def.get("scale", 0.85)) * 0.72 * (1.0 + float(star - 1) * 0.16)
 	if model != null:
 		model.scale = Vector3.ONE * base_scale
+		model.position.y = 0.044
 		visual_pivot.add_child(model)
 	else:
 		var fb := MeshInstance3D.new()
@@ -393,7 +487,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 	var is_boss_unit := bool(def.get("is_boss", false))
 	var hp_bar := MeshInstance3D.new()
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.76, 0.115) if is_boss_unit else Vector2(0.60, 0.095)
+	qm.size = Vector2(0.80, 0.125) if is_boss_unit else Vector2(0.64, 0.105)
 	hp_bar.mesh = qm
 	if ResourceLoader.exists("res://scripts/shaders/hp_bar_frame.gdshader"):
 		var hsm := ShaderMaterial.new()
@@ -456,6 +550,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		"is_boss": bool(def.get("is_boss", false)),
 		"phase2_triggered": false,
 		"telegraph_t": 0.0,
+		"idle_phase": randf_range(0.0, TAU),
 		"shadow_scale": clampf(base_scale * (1.28 if is_boss_unit else 1.08), 0.62, 1.45),
 		"alive": true,
 	}
@@ -768,7 +863,21 @@ func trigger_battle_orbs_now(manual: bool = true) -> bool:
 
 
 func _process(delta: float) -> void:
-	if not stage_active or not _in_battle:
+	if not stage_active:
+		return
+	_idle_anim_t += delta
+	if not _in_battle:
+		# Lively tabletop idle breathing & battle-ready micro-stance during PREP
+		for a in _actors:
+			if not bool(a.get("alive", true)):
+				continue
+			var vp_idle: Node3D = a.get("visual_pivot")
+			if is_instance_valid(vp_idle):
+				var ph := float(a.get("idle_phase", 0.0))
+				var breath := sin(_idle_anim_t * 2.8 + ph)
+				var sway := sin(_idle_anim_t * 1.6 + ph * 1.3)
+				vp_idle.scale = Vector3(1.0 - breath * 0.018, 1.0 + breath * 0.028, 1.0 - breath * 0.018)
+				vp_idle.rotation = Vector3(0.04 + breath * 0.025, sway * 0.06, sway * 0.025)
 		return
 	if _hitstop_cd > 0.0:
 		_hitstop_cd = maxf(0.0, _hitstop_cd - delta)
@@ -1239,7 +1348,7 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 
 func local_to_grid(local: Vector3) -> Vector2i:
 	var col := int(roundf(local.x / TILE_SIZE + float(COLS - 1) * 0.5))
-	var row := int(roundf(local.z / TILE_SIZE + float(ROWS - 1) * 0.5))
+	var row := int(roundf(local.z / TILE_SIZE_Z + float(ROWS - 1) * 0.5))
 	return Vector2i(clampi(col, 0, COLS - 1), clampi(row, 0, ROWS - 1))
 
 
@@ -1428,7 +1537,7 @@ func prep_place_unit(roster_uid: int, grid: Vector2i) -> bool:
 		RunState.move_unit_to_grid(roster_uid, Vector2i(-1, -1))
 		_refresh_prep_preview()
 		return true
-	if grid.x < 0 or grid.x > 1:
+	if grid.x < 0 or grid.x > 2:
 		return false
 	if not TutorialManager.allowed_grid_pos(grid):
 		return false
@@ -1470,7 +1579,7 @@ func prep_place_unit_free(roster_uid: int, local_xz: Vector2) -> bool:
 		return false
 	var clamped := Vector2(clampf(local_xz.x, ALLY_MIN_X, ALLY_MAX_X), clampf(local_xz.y, ALLY_MIN_Z, ALLY_MAX_Z))
 	var target_grid := local_to_grid(Vector3(clamped.x, 0.0, clamped.y))
-	if target_grid.x < 0 or target_grid.x > 1:
+	if target_grid.x < 0 or target_grid.x > 2:
 		return false
 	if not TutorialManager.allowed_grid_pos(target_grid):
 		return false
@@ -1488,11 +1597,10 @@ func prep_place_unit_free(roster_uid: int, local_xz: Vector2) -> bool:
 	if swap_uid < 0:
 		final_xz = _resolve_free_separation(roster_uid, clamped)
 		if TutorialManager.is_run_active():
-			var mid_x := -TILE_SIZE * 1.5
-			if target_grid.x == 1:
-				final_xz.x = clampf(final_xz.x, mid_x + 0.08, ALLY_MAX_X)
-			else:
-				final_xz.x = clampf(final_xz.x, ALLY_MIN_X, mid_x - 0.08)
+			if target_grid.x == 2:
+				final_xz.x = clampf(final_xz.x, -TILE_SIZE + 0.06, ALLY_MAX_X)
+			elif target_grid.x == 0:
+				final_xz.x = clampf(final_xz.x, ALLY_MIN_X, -TILE_SIZE * 2.0 - 0.06)
 		target_grid = local_to_grid(Vector3(final_xz.x, 0.0, final_xz.y))
 	var ok := RunState.move_unit_free(roster_uid, final_xz, target_grid, swap_uid)
 	if not ok:

@@ -104,7 +104,7 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	grabs_left = get_grabs_per_round()
 	reset_pusher_drops_for_wave(1)
 	if not TutorialManager.wants_tutorial_run():
-		add_unit("hero_warrior", Vector2i(1, 1))
+		add_unit("hero_warrior", Vector2i(2, 1))
 	TutorialManager.begin_run()
 	EventBus.gold_changed.emit(gold)
 	EventBus.hp_changed.emit(booth_hp, max_booth_hp)
@@ -423,7 +423,7 @@ func _find_open_grid_slot() -> Vector2i:
 		var gp: Vector2i = u["grid_pos"]
 		if gp.x >= 0:
 			used[gp] = true
-	for col in [1, 0]:
+	for col in [2, 1, 0]:
 		for row in range(4):
 			var p := Vector2i(col, row)
 			if not used.has(p):
