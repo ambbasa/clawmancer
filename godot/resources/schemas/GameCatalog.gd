@@ -99,12 +99,12 @@ const ENEMIES := {
 	"boss_red_stamp": {
 		"id": "boss_red_stamp", "name": "보스: 붉은 도장", "hp": 760, "atk": 44, "range": 1.65, "aps": 0.80,
 		"battle_glb": "res://assets/battle_rigged/boss_red_stamp.glb", "scale": 1.38, "is_boss": true,
-		"special": "특수기: 3회 공격마다 전방 광역 충격파 · HP 50% 이하 분노 가속",
+		"special": "특수기: 3회 공격마다 2×2 도장 낙하 예고(바닥 룬·포즈·경적) · HP 50% 이하 광폭화",
 	},
 	"boss_shred_roller": {
 		"id": "boss_shred_roller", "name": "보스: 파쇄 롤러", "hp": 1080, "atk": 54, "range": 1.75, "aps": 0.88,
 		"battle_glb": "res://assets/battle_rigged/boss_shred_roller.glb", "scale": 1.42, "is_boss": true,
-		"special": "특수기: 3회 공격마다 전방 분쇄 충격파 · HP 50% 이하 광폭화",
+		"special": "특수기: 3회 공격마다 열(Row) 관통 파쇄 돌진 예고(화살표 레인·포즈·모터 경보) · HP 50% 이하 과부하",
 	},
 }
 

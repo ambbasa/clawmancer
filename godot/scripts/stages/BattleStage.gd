@@ -48,7 +48,10 @@ var _battle_orbs_last_sec: int = -1
 const BATTLE_ORB_AUTO_DELAY := 6.0
 var _speed_mult: float = 1.0
 var _combat_vfx: BattleCombatVfx = BattleCombatVfx.new()
+var _boss_ctrl: BattleBossController = BattleBossController.new()
 var _hit_flash_mat: StandardMaterial3D = null
+var _hit_tint_mat: StandardMaterial3D = null
+var _in_qa_step: bool = false
 const MAX_ACTIVE_FLOATERS := 26
 const DROP_PICKUP_RADIUS := 0.72 * BOARD_SCALE
 var _prep_phase: bool = false
@@ -74,12 +77,19 @@ func _ready() -> void:
 	_vfx_root.name = "BattleVFX"
 	add_child(_vfx_root)
 	_combat_vfx.bind_root(_vfx_root)
+	_boss_ctrl.bind(_vfx_root, _combat_vfx, TILE_SIZE, TILE_SIZE_Z, COLS, ROWS, BOARD_SCALE)
 	_hit_flash_mat = StandardMaterial3D.new()
 	_hit_flash_mat.albedo_color = Color(1.0, 0.82, 0.48, 0.34)
 	_hit_flash_mat.emission_enabled = false
 	_hit_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_hit_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_hit_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_hit_tint_mat = StandardMaterial3D.new()
+	_hit_tint_mat.albedo_color = Color(0.78, 0.42, 0.22, 0.22)
+	_hit_tint_mat.emission_enabled = false
+	_hit_tint_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_hit_tint_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	_hit_tint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_drops_root = Node3D.new()
 	_drops_root.name = "BattleFieldDrops"
 	add_child(_drops_root)
@@ -353,11 +363,12 @@ func _clear_field_drops() -> void:
 
 func _clear_transient_vfx() -> void:
 	_active_floaters = 0
+	_boss_ctrl.clear_visuals()
 	_combat_vfx.clear()
 	if _vfx_root == null:
 		return
 	for ch in _vfx_root.get_children():
-		if ch != _select_ring and ch != _range_ring and is_instance_valid(ch):
+		if ch != _select_ring and ch != _range_ring and not _boss_ctrl.owns_node(ch) and is_instance_valid(ch):
 			ch.queue_free()
 
 
@@ -786,6 +797,7 @@ func start_battle() -> void:
 	_battle_timer = 0.0
 	_hitstop_timer = 0.0
 	_hitstop_cd = 0.0
+	_boss_ctrl.reset_battle()
 	_battle_damage_dealt = 0
 	_drop_wave_gems = 0
 	_drop_wave_fragments = 0
@@ -884,10 +896,11 @@ func trigger_battle_orbs_now(manual: bool = true) -> bool:
 	if frost_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.22, 0.0), Color("#60d8ff"), 0.5, 5.2, 0.56)
 	if volt_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.26, 0.0), Color("#ffd93d"), 0.5, 5.2, 0.48)
 	if heal_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.30, 0.0), Color("#4ade80"), 0.5, 5.2, 0.52)
-	if manual:
-		_hitstop_timer = maxf(_hitstop_timer, 0.05)
-	EventBus.camera_shake_requested.emit(0.32)
-	AudioManager.play_sfx("crit", 1.08 if manual else 1.0)
+	FeedbackBus.trigger("medium", Vector3.ZERO, {
+		"sfx": "crit",
+		"pitch": 1.08 if manual else 1.0,
+		"skip_hit_stop": (not manual) or _in_qa_step,
+	})
 	var label := "★ 보석 해방!" if manual else "원소 보석 자동 발동!"
 	EventBus.toast_requested.emit("%s (화%d/빙%d/번%d/치%d)" % [label, fire_n, frost_n, volt_n, heal_n], Color("#ffd859") if manual else Color("#ff9840"))
 	TutorialManager.notify_orb_used_in_battle()
@@ -986,9 +999,17 @@ func _process(delta: float) -> void:
 				var local_r := rdir.rotated(Vector3.UP, -n_rot)
 				p_off += local_r * (h_wave * 0.12)
 				p_pitch -= h_wave * 0.10
+			var p_yaw := 0.0
+			if lt > 0.0:
+				var aid := String(a.get("id", ""))
+				if aid == "hero_warrior" or aid == "hero_duelist":
+					p_yaw = sin(lt * PI) * (0.42 if aid == "hero_warrior" else 0.34)
+				elif aid == "hero_cavalry":
+					p_pitch += sin(lt * PI) * 0.14
 			vp.scale = p_scale
 			vp.position = p_off
 			vp.rotation.x = p_pitch
+			vp.rotation.y = p_yaw
 
 		# Delayed white damage-trail catchup on HP bar
 		var hp_r := clampf(float(a["hp"]) / maxf(1.0, float(a["max_hp"])), 0.0, 1.0)
@@ -1006,31 +1027,12 @@ func _process(delta: float) -> void:
 		if float(a.get("gem_slow_t", 0.0)) > 0.0:
 			a["gem_slow_t"] = maxf(0.0, float(a["gem_slow_t"]) - dt)
 
-		# Boss-design: Idempotent Phase 2 Enrage at <= 50% HP with 0.65s telegraph -> Shockwave Slam
+		# Sprint C: Boss-design & 3-channel Attack-Tell controller (idempotent Phase 2 + distinct Stamp/Shred patterns)
 		if not a["ally"] and bool(a.get("is_boss", false)):
-			if not bool(a.get("phase2_triggered", false)) and int(a["hp"]) <= int(a["max_hp"]) / 2:
-				a["phase2_triggered"] = true
-				a["telegraph_t"] = 0.65
-				a["aps"] = float(a["aps"]) * 1.22
-				var bpos := (a["node"] as Node3D).position
-				_spawn_vfx_ring(bpos + Vector3(0.0, 0.14, 0.0), Color("#ef4444"), 0.35, 3.6, 0.65)
-				_spawn_damage_floater(bpos + Vector3(0.0, float(a.get("hp_bar_y", 1.2)) + 0.32, 0.0), "광폭화!", "enrage")
-				AudioManager.play_sfx("tilt_alarm", 1.18)
-				EventBus.toast_requested.emit("[경고] 보스 2페이즈 광폭화! 충격파 준비!", Color("#ef4444"))
-			elif float(a.get("telegraph_t", 0.0)) > 0.0:
-				a["telegraph_t"] = maxf(0.0, float(a["telegraph_t"]) - dt)
-				if float(a["telegraph_t"]) <= 0.0:
-					var bpos2 := (a["node"] as Node3D).position
-					_spawn_vfx_ring(bpos2 + Vector3(0.0, 0.18, 0.0), Color("#ff6b35"), 0.4, 5.4, 0.42)
-					var sw_dmg := int(roundf(float(a["atk"]) * 0.55))
-					for ally in _actors:
-						if ally["ally"] and bool(ally["alive"]):
-							var push_dir := ((ally["node"] as Node3D).position - bpos2)
-							push_dir.y = 0.0
-							_damage_actor(ally, sw_dmg, "boss_sw", push_dir.normalized())
-					_hitstop_timer = maxf(_hitstop_timer, 0.07)
-					EventBus.camera_shake_requested.emit(0.42)
-					AudioManager.play_sfx("crit", 0.78)
+			_boss_ctrl.check_phase2_transition(a, _actors, _battle_timer, _spawn_damage_floater)
+			_boss_ctrl.maybe_start_cycle_special(a, _actors, _battle_timer)
+			if _boss_ctrl.update_boss(dt, a, _actors, _battle_timer, _damage_actor, _in_qa_step):
+				continue
 
 		# Advance pending contact-frame attack windup (damage lands strictly on weapon contact or missile arrival)
 		var pend: Dictionary = a.get("pending_atk", {})
@@ -1157,9 +1159,13 @@ func _dominant_element(actor: Dictionary, syn: Dictionary) -> String:
 
 func _set_actor_hit_flash(actor: Dictionary, active: bool) -> void:
 	var meshes: Array = actor.get("body_meshes", [])
+	var overlay: Material = null
+	if active:
+		var allow_bright := FeedbackBus.request_flash_allowed() if FeedbackBus != null else not SaveManager.get_reduce_flashing()
+		overlay = _hit_flash_mat if allow_bright else _hit_tint_mat
 	for m in meshes:
 		if m is GeometryInstance3D and is_instance_valid(m):
-			(m as GeometryInstance3D).material_overlay = _hit_flash_mat if active else null
+			(m as GeometryInstance3D).material_overlay = overlay
 
 
 func _execute_attack_contact(a: Dictionary, target: Dictionary, syn: Dictionary, elem: String, is_ranged: bool) -> void:
@@ -1225,18 +1231,30 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 					chained += 1
 					if chained >= max_chains:
 						break
-	AudioManager.play_sfx("crit" if is_heavy else "hit", randf_range(0.92, 1.12))
 	if is_heavy and _hitstop_cd <= 0.0:
-		_hitstop_timer = maxf(_hitstop_timer, 0.032)
 		_hitstop_cd = 0.18
-		EventBus.camera_shake_requested.emit(0.13)
+		FeedbackBus.trigger("medium", tgt_node.position, {
+			"sfx": "crit",
+			"pitch": randf_range(0.92, 1.12),
+			"trauma_scale": 0.45,
+			"hit_stop": 0.038,
+			"skip_hit_stop": _in_qa_step,
+		})
 	elif a["ally"] and dmg >= 28:
-		EventBus.camera_shake_requested.emit(0.04)
+		FeedbackBus.trigger("small", tgt_node.position, {
+			"sfx": "hit",
+			"pitch": randf_range(0.92, 1.12),
+			"trauma_scale": 0.40,
+		})
+	else:
+		AudioManager.play_sfx("crit" if is_heavy else "hit", randf_range(0.92, 1.12))
 
 
 func step_qa_frame(dt: float) -> void:
 	## Review-only stepped-clock hook: advances combat logic, VFX, and baked AnimationPlayers in lockstep.
+	_in_qa_step = true
 	_process(dt)
+	_in_qa_step = false
 	for a in _actors:
 		var ap: AnimationPlayer = a.get("anim_player") as AnimationPlayer
 		if ap != null and is_instance_valid(ap) and ap.is_playing():
@@ -1350,11 +1368,9 @@ func _play_death_pop(target: Dictionary) -> void:
 	_spawn_vfx_ring(n.position + Vector3(0.0, 0.25, 0.0), ring_col, 0.4, 3.8 if is_boss_u else 2.2, 0.45 if is_boss_u else 0.28)
 	if is_boss_u:
 		_spawn_vfx_ring(n.position + Vector3(0.0, 0.42, 0.0), Color("#ff5a2a"), 0.5, 5.2, 0.55)
-		_hitstop_timer = maxf(_hitstop_timer, 0.085)
-		EventBus.camera_shake_requested.emit(0.48)
-		AudioManager.play_sfx("jackpot", 1.05)
+		FeedbackBus.trigger("large", n.position, {"sfx": "jackpot", "pitch": 1.05, "skip_hit_stop": _in_qa_step})
 	elif not is_ally_u:
-		EventBus.camera_shake_requested.emit(0.14)
+		FeedbackBus.trigger("small", n.position)
 	if _vfx_root == null:
 		n.visible = false
 		return

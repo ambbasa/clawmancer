@@ -348,8 +348,7 @@ func check_chute_captures() -> bool:
 			if RunState.golden_stone_charges > 0:
 				golden_bonus = RunState.grant_golden_stone_hero()
 			SaveManager.meta["total_grabs"] = int(SaveManager.meta.get("total_grabs", 0)) + 1
-			AudioManager.play_sfx("jackpot" if merged else "chute_win", 1.08 if merged else 1.0)
-			EventBus.camera_shake_requested.emit(0.38)
+			FeedbackBus.trigger("large" if merged else "medium", Vector3.ZERO, {"sfx": "jackpot" if merged else "chute_win", "pitch": 1.08 if merged else 1.0, "trauma_scale": 0.65 if merged else 1.0, "skip_hit_stop": true})
 			EventBus.prize_captured.emit({"phys_key": pkey, "unit_id": unit_id, "merged": merged, "coins": bonus_coins})
 			var uname: String = GameCatalog.UNITS[unit_id]["name"]
 			var plabel: String = GameCatalog.CAPSULE_PHYSICS[pkey]["label"]

@@ -199,6 +199,14 @@ func add_trauma(amount: float) -> void:
 	_trauma = clampf(_trauma + amount * shake_scale, 0.0, 1.0)
 
 
+func get_trauma() -> float:
+	return _trauma
+
+
+func clear_trauma() -> void:
+	_trauma = 0.0
+
+
 func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 	var root_vp := get_tree().root if get_tree() != null else null
@@ -243,9 +251,10 @@ func _process(delta: float) -> void:
 	var offset := Vector3.ZERO
 	if _trauma > 0.0:
 		_trauma = maxf(0.0, _trauma - 1.8 * real_dt)
-		var shake := _trauma * _trauma * 0.16
-		_shake_t += real_dt * 32.0
-		offset = Vector3(shake * sin(_shake_t * 1.7), shake * sin(_shake_t * 2.3), 0.0)
+		if _trauma > 0.0:
+			var shake := _trauma * _trauma * 0.16
+			_shake_t += real_dt * 32.0
+			offset = Vector3(shake * sin(_shake_t * 1.7), shake * sin(_shake_t * 2.3), 0.0)
 	camera.position = cam_pos + offset
 	if camera.position.distance_squared_to(_base_look) > 0.001:
 		camera.look_at(_base_look, Vector3.UP)

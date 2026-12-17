@@ -14,6 +14,7 @@ var meta: Dictionary = {
 	"total_grabs": 0,
 	"muted": false,
 	"screen_shake_scale": 1.0,
+	"reduce_flashing": false,
 	"bgm_volume_scale": 1.0,
 	"sfx_volume_scale": 1.0,
 	"max_ascension_unlocked": 0,
@@ -82,6 +83,7 @@ func _migrate(data: Dictionary) -> Dictionary:
 	out["max_ascension_unlocked"] = clampi(int(out.get("max_ascension_unlocked", 0)), 0, 3)
 	out["selected_ascension"] = clampi(int(out.get("selected_ascension", 0)), 0, int(out["max_ascension_unlocked"]))
 	out["screen_shake_scale"] = clampf(float(out.get("screen_shake_scale", 1.0)), 0.0, 1.0)
+	out["reduce_flashing"] = bool(out.get("reduce_flashing", false))
 	out["bgm_volume_scale"] = clampf(float(out.get("bgm_volume_scale", 1.0)), 0.0, 1.0)
 	out["sfx_volume_scale"] = clampf(float(out.get("sfx_volume_scale", 1.0)), 0.0, 1.0)
 	return out
@@ -117,6 +119,21 @@ func cycle_screen_shake() -> float:
 	var cur := get_screen_shake_scale()
 	var nxt := 0.35 if cur > 0.7 else (0.0 if cur > 0.1 else 1.0)
 	return set_screen_shake_scale(nxt)
+
+
+func get_reduce_flashing() -> bool:
+	return bool(meta.get("reduce_flashing", false))
+
+
+func set_reduce_flashing(enabled: bool) -> bool:
+	meta["reduce_flashing"] = enabled
+	save_meta()
+	EventBus.settings_changed.emit()
+	return enabled
+
+
+func toggle_reduce_flashing() -> bool:
+	return set_reduce_flashing(not get_reduce_flashing())
 
 
 func cycle_bgm_volume() -> float:

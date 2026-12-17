@@ -37,6 +37,7 @@ func _initialize() -> void:
 		"test_freeform_board_gates",
 		"test_battle_weapon_sockets",
 		"test_sprint_b_combat_vfx_and_contact_timing",
+		"test_sprint_c_boss_tells_and_feedback_bus",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -365,6 +366,7 @@ func test_checkpoint_d_skills_qa() -> bool:
 		"res://scripts/shaders/capsule_glass_dome.gdshader",
 		"res://scripts/shaders/weapon_slash_ribbon.gdshader",
 		"res://scripts/shaders/impact_decal_cool.gdshader",
+		"res://scripts/shaders/aoe_telegraph_ring.gdshader",
 	]
 	var compiled_ok := 0
 	for sp in shader_paths:
@@ -2120,6 +2122,163 @@ func test_sprint_b_combat_vfx_and_contact_timing() -> bool:
 	main.set_phase("CLAW")
 	await process_frame
 	check(int(bs._combat_vfx.get_active_vfx_count()) == 0, "sprint_b_zero_vfx_leak_in_claw", "active=%d" % int(bs._combat_vfx.get_active_vfx_count()))
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_sprint_c_boss_tells_and_feedback_bus() -> bool:
+	# Sprint C regression gate:
+	# 1. FeedbackBus 3-tier API + overlapping 30ms real-time hit-stop (time_scale returns cleanly to 1.0)
+	# 2. Camera trauma real-time decay + 0% shake accessibility toggle
+	# 3. WCAG 2.3.1 flash limiter (<= 3 flashes / 1000ms) + reduce_flashing toggle in SaveManager & HUD
+	# 4. Distinct boss contracts (boss_red_stamp 2x2 vs boss_shred_roller row_charge), idempotent Phase 2,
+	#    zero early damage before activation_t, and redundant non-audio/non-strobe channels under mute+reduce_flashing.
+	var sm := root.get_node("/root/SaveManager")
+	var fb := root.get_node("/root/FeedbackBus")
+	var am := root.get_node("/root/AudioManager")
+	var prev_shake: float = sm.get_screen_shake_scale()
+	var prev_flash: bool = sm.get_reduce_flashing()
+	var prev_muted: bool = am.muted
+
+	# 1. Overlapping hit-stop 30ms test
+	fb.force_reset_hit_stop()
+	fb.trigger_hit_stop(0.06, 0.05, 2)
+	check(Engine.time_scale < 0.20 and fb.is_hit_stop_active(), "sprint_c_hitstop_engages_slowmo", "ts=%.3f" % Engine.time_scale)
+	await create_timer(0.03, true, false, true).timeout
+	fb.trigger_hit_stop(0.09, 0.05, 3)
+	await create_timer(0.045, true, false, true).timeout
+	check(Engine.time_scale < 0.20, "sprint_c_overlapping_hitstop_survives_first_timer", "ts=%.3f" % Engine.time_scale)
+	await create_timer(0.085, true, false, true).timeout
+	check(is_equal_approx(Engine.time_scale, 1.0) and not fb.is_hit_stop_active(), "sprint_c_overlapping_hitstop_restores_1_0", "ts=%.3f" % Engine.time_scale)
+
+	# 2. WCAG 2.3.1 flash rate cap (<= 3/sec) & reduce_flashing toggle
+	sm.set_reduce_flashing(false)
+	fb.clear_flash_history()
+	var granted := 0
+	for i in range(5):
+		if fb.request_flash_allowed(10000 + i * 50):
+			granted += 1
+	check(granted == 3, "sprint_c_wcag_max_3_flashes_per_second", "granted=%d" % granted)
+	sm.set_reduce_flashing(true)
+	check(not fb.request_flash_allowed(15000), "sprint_c_reduce_flashing_blocks_bright_flash")
+
+	# 3. Distinct boss encounter contracts
+	var bbc_cls = load("res://scripts/stages/BattleBossController.gd")
+	var c_stamp: Dictionary = bbc_cls.get_boss_contract("boss_red_stamp")
+	var c_shred: Dictionary = bbc_cls.get_boss_contract("boss_shred_roller")
+	check(
+		String(c_stamp.get("pattern_id", "")) == "stamp_2x2"
+		and int(c_stamp.get("shape_mode", -1)) == 0
+		and String(c_shred.get("pattern_id", "")) == "row_charge"
+		and int(c_shred.get("shape_mode", -1)) == 1,
+		"sprint_c_distinct_boss_contracts",
+		"stamp=%s/%d shred=%s/%d" % [String(c_stamp.get("pattern_id", "")), int(c_stamp.get("shape_mode", -1)), String(c_shred.get("pattern_id", "")), int(c_shred.get("shape_mode", -1))]
+	)
+
+	# 4. Live Main scene check: HUD reduce-flash toggle, camera trauma decay, & muted+reduced-flash boss tells
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	var hud = main.hud
+	hud._refresh_settings_labels()
+	check(hud._btn_set_flash != null and hud._btn_set_flash.text.find("켜기") != -1, "sprint_c_hud_reduce_flashing_toggle_wired", hud._btn_set_flash.text if hud._btn_set_flash != null else "null")
+
+	var cr = main.camera_rig
+	sm.set_screen_shake_scale(0.0)
+	fb.trigger("large", Vector3.ZERO, {"skip_hit_stop": true})
+	check(is_equal_approx(cr.get_trauma(), 0.0), "sprint_c_zero_shake_accessibility_respected", "trauma=%.3f" % cr.get_trauma())
+	sm.set_screen_shake_scale(1.0)
+	fb.trigger("large", Vector3.ZERO, {"skip_hit_stop": true})
+	var t_peak: float = cr.get_trauma()
+	for _f in range(14):
+		cr._process(0.05)
+	check(t_peak >= 0.70 and is_equal_approx(cr.get_trauma(), 0.0), "sprint_c_trauma_decays_to_exact_zero", "peak=%.2f end=%.3f" % [t_peak, cr.get_trauma()])
+
+	# 5. Boss Red Stamp: muted + reduce_flashing ON -> idempotent Phase 2 + zero early damage + 3 non-audio channels
+	am.muted = true
+	sm.set_reduce_flashing(true)
+	main.set_phase("BATTLE")
+	await process_frame
+	var bs = main.battle_stage
+	bs.set_process(false)
+	bs._clear_actors()
+	bs._in_battle = true
+	bs._battle_timer = 0.0
+	bs._boss_ctrl.reset_battle()
+	var ally_s: Dictionary = bs._spawn_actor(true, "hero_warrior", 1, Vector3(-0.75, 0.0, 0.0))
+	var boss_s: Dictionary = bs._spawn_actor(false, "boss_red_stamp", 1, Vector3(0.75, 0.0, 0.0))
+	ally_s["hp"] = 5000; ally_s["max_hp"] = 5000; ally_s["cd"] = 999.0
+	boss_s["max_hp"] = 1000; boss_s["hp"] = 450; boss_s["atk"] = 60; boss_s["cd"] = 999.0
+
+	bs.step_qa_frame(0.05)
+	var dup_p2: bool = bs._boss_ctrl.check_phase2_transition(boss_s, bs._actors, bs._battle_timer, bs._spawn_damage_floater)
+	var stamp_vis: bool = bs._boss_ctrl.is_telegraph_visible()
+	var stamp_mode: int = bs._boss_ctrl.get_active_telegraph_shape_mode()
+	var stamp_rf: float = bs._boss_ctrl.get_active_reduce_flashing_uniform()
+	var stamp_log_0: Dictionary = bs._boss_ctrl.get_tell_log()[0] if bs._boss_ctrl.get_tell_log().size() > 0 else {}
+	check(not dup_p2 and stamp_vis and stamp_mode == 0 and stamp_rf >= 0.99 and int(stamp_log_0.get("non_audio_channel_count", 0)) >= 3, "sprint_c_red_stamp_muted_reduced_flash_tell_contract", "vis=%s mode=%d rf=%.1f ch=%d" % [str(stamp_vis), stamp_mode, stamp_rf, int(stamp_log_0.get("non_audio_channel_count", 0))])
+
+	# Step 11 more frames (0.55s < 0.60s Phase 2 windup): must deal ZERO damage before activation_t
+	for _k in range(11):
+		bs.step_qa_frame(0.05)
+	var hp_before_act := int(ally_s["hp"])
+	# Step 3 more frames (past 0.60s activation): must land AoE stamp damage and hide telegraph
+	for _k in range(3):
+		bs.step_qa_frame(0.05)
+	var hp_after_act := int(ally_s["hp"])
+	var stamp_done: Dictionary = bs._boss_ctrl.get_tell_log()[0]
+	check(
+		hp_before_act == 5000 and hp_after_act < 5000 and bool(stamp_done.get("activated", false)) and float(stamp_done.get("lead_time_s", 0.0)) >= 0.55,
+		"sprint_c_red_stamp_zero_early_dmg_and_activation_sync",
+		"before=%d after=%d lead=%.2fs" % [hp_before_act, hp_after_act, float(stamp_done.get("lead_time_s", 0.0))]
+	)
+
+	# 6. Boss Shred Roller: distinct shape_mode=1 row_charge, hits on-row ally, misses off-row ally
+	bs._clear_actors()
+	bs._in_battle = true
+	bs._battle_timer = 0.0
+	bs._boss_ctrl.reset_battle()
+	var row0_z: float = (0.0 - float(bs.ROWS - 1) * 0.5) * bs.TILE_SIZE_Z
+	var row3_z: float = (3.0 - float(bs.ROWS - 1) * 0.5) * bs.TILE_SIZE_Z
+	var ally_on: Dictionary = bs._spawn_actor(true, "hero_warrior", 1, Vector3(-0.70, 0.0, row0_z))
+	var ally_on2: Dictionary = bs._spawn_actor(true, "hero_archer", 1, Vector3(-1.45, 0.0, row0_z))
+	var ally_off: Dictionary = bs._spawn_actor(true, "hero_mage", 1, Vector3(-0.70, 0.0, row3_z))
+	var boss_r: Dictionary = bs._spawn_actor(false, "boss_shred_roller", 1, Vector3(1.10, 0.0, row0_z))
+	for ua in [ally_on, ally_on2, ally_off]:
+		ua["hp"] = 5000; ua["max_hp"] = 5000; ua["cd"] = 999.0
+	boss_r["max_hp"] = 1200; boss_r["hp"] = 1200; boss_r["atk"] = 60; boss_r["cd"] = 999.0; boss_r["atk_count"] = 3
+
+	bs.step_qa_frame(0.05)
+	var shred_mode: int = bs._boss_ctrl.get_active_telegraph_shape_mode()
+	for _k in range(15):
+		bs.step_qa_frame(0.05)
+	var on_before := int(ally_on["hp"])
+	for _k in range(3):
+		bs.step_qa_frame(0.05)
+	var shred_log: Dictionary = bs._boss_ctrl.get_tell_log()[0] if bs._boss_ctrl.get_tell_log().size() > 0 else {}
+	check(
+		shred_mode == 1 and on_before == 5000 and int(ally_on["hp"]) < 5000 and int(ally_on2["hp"]) < 5000 and int(ally_off["hp"]) == 5000 and float(shred_log.get("lead_time_s", 0.0)) >= 0.75,
+		"sprint_c_shred_roller_row_lane_isolation_and_lead_time",
+		"mode=%d on=%d/%d off=%d lead=%.2fs" % [shred_mode, int(ally_on["hp"]), int(ally_on2["hp"]), int(ally_off["hp"]), float(shred_log.get("lead_time_s", 0.0))]
+	)
+
+	# 7. Zero boss telegraph leak back in CLAW
+	bs.set_process(true)
+	main.set_phase("CLAW")
+	await process_frame
+	check(not bs._boss_ctrl.is_telegraph_visible() and is_equal_approx(Engine.time_scale, 1.0), "sprint_c_zero_telegraph_leak_and_timescale_clean_in_claw")
+
+	# Restore user settings cleanly
+	am.muted = prev_muted
+	sm.set_screen_shake_scale(prev_shake)
+	sm.set_reduce_flashing(prev_flash)
+	fb.force_reset_hit_stop()
 
 	main.queue_free()
 	await process_frame

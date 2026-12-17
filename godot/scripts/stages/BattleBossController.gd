@@ -1,0 +1,587 @@
+class_name BattleBossController
+extends RefCounted
+
+## Sprint C: Boss Encounter & 3-Channel Attack-Tell Controller (`boss-design` + `attack-tell`).
+## Separates distinct boss exams for Wave 3 (`boss_red_stamp`) and Wave 5 (`boss_shred_roller`),
+## enforces idempotent Phase 2 transitions, drives pooled `aoe_telegraph_ring.gdshader` ground zones
+## (0 draws when idle, <= +1 draw during active telegraph), and logs explicit tell/activation timing
+## and redundant channel availability (spatial mark + pose + text/icon + audio).
+
+const BOSS_CONTRACTS := {
+	"boss_red_stamp": {
+		"boss_encounter_id": "boss_red_stamp_v1",
+		"revision": 1,
+		"exam": "2x2_stamp_crush_and_phase2_enrage",
+		"pattern_id": "stamp_2x2",
+		"shape_mode": 0,
+		"windup_p1": 0.75,
+		"windup_p2": 0.60,
+		"recover_s": 0.30,
+		"atk_cadence": 3,
+		"phase2_hp_ratio": 0.50,
+		"dmg_mult_p1": 1.35,
+		"dmg_mult_p2": 1.55,
+		"warn_label": "[!] 2×2 도장 낙하!",
+		"warn_toast": "[경고] 붉은 도장 — 2×2 강타 예고!",
+		"enrage_toast": "[경고] 붉은 도장 2페이즈 광폭화! 2×2 강타 준비!",
+		"warn_sfx": "tilt_alarm",
+		"warn_pitch": 0.72,
+		"impact_sfx": "crit",
+		"impact_pitch": 0.74,
+		"states": ["IDLE_APPROACH", "BASIC_CYCLE", "TELEGRAPH", "ACTIVATE", "RECOVER", "PHASE2_TRANSITION", "PHASE2_ENRAGED"],
+		"channels": ["spatial_mark", "pose", "text_icon", "audio"],
+		"risk_readability_policy": "spatial_mark + elevated_stamp_pose + warning_tag + low_horn; color-independent hatch & progress sweep",
+	},
+	"boss_shred_roller": {
+		"boss_encounter_id": "boss_shred_roller_v1",
+		"revision": 1,
+		"exam": "row_sweep_charge_and_phase2_overdrive",
+		"pattern_id": "row_charge",
+		"shape_mode": 1,
+		"windup_p1": 0.80,
+		"windup_p2": 0.65,
+		"recover_s": 0.35,
+		"atk_cadence": 3,
+		"phase2_hp_ratio": 0.50,
+		"dmg_mult_p1": 1.30,
+		"dmg_mult_p2": 1.50,
+		"warn_label": "[!] 열 관통 파쇄 돌진!",
+		"warn_toast": "[경고] 파쇄 롤러 — 전열 관통 돌진 예고!",
+		"enrage_toast": "[경고] 파쇄 롤러 2페이즈 과부하! 열 파쇄 돌진 준비!",
+		"warn_sfx": "motor_hum",
+		"warn_pitch": 0.68,
+		"impact_sfx": "crit",
+		"impact_pitch": 0.84,
+		"states": ["IDLE_APPROACH", "BASIC_CYCLE", "TELEGRAPH", "ACTIVATE", "RECOVER", "PHASE2_TRANSITION", "PHASE2_ENRAGED"],
+		"channels": ["spatial_mark", "pose", "text_icon", "audio"],
+		"risk_readability_policy": "chevron_row_lane + rev_coil_pose + warning_tag + motor_rev_beep; color-independent directional chevrons",
+	},
+}
+
+var _vfx_root: Node3D = null
+var _combat_vfx: BattleCombatVfx = null
+var _tile_size_x: float = 0.715
+var _tile_size_z: float = 0.780
+var _cols: int = 6
+var _rows: int = 4
+var _board_scale: float = 1.30
+
+var _telegraph_shader: Shader = null
+var _pooled_quad: MeshInstance3D = null
+var _pooled_mat: ShaderMaterial = null
+var _pooled_label: Label3D = null
+
+var _active_state: Dictionary = {}  # Active boss telegraph/recover record
+var _tell_log: Array[Dictionary] = []
+var _seq_counter: int = 0
+var _phase2_transitions_seen: Dictionary = {}
+
+
+
+static func _autoload(node_name: String) -> Node:
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree:
+		return (ml as SceneTree).root.get_node_or_null("/root/" + node_name)
+	return null
+
+
+static func get_boss_contract(boss_id: String) -> Dictionary:
+	return BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"]).duplicate(true)
+
+
+func bind(vfx_root: Node3D, combat_vfx: BattleCombatVfx, tile_size_x: float, tile_size_z: float, cols: int, rows: int, board_scale: float) -> void:
+	_vfx_root = vfx_root
+	_combat_vfx = combat_vfx
+	_tile_size_x = tile_size_x
+	_tile_size_z = tile_size_z
+	_cols = cols
+	_rows = rows
+	_board_scale = board_scale
+	if ResourceLoader.exists("res://scripts/shaders/aoe_telegraph_ring.gdshader"):
+		_telegraph_shader = load("res://scripts/shaders/aoe_telegraph_ring.gdshader") as Shader
+
+
+func reset_battle() -> void:
+	_active_state = {}
+	_tell_log.clear()
+	_phase2_transitions_seen.clear()
+	_hide_pooled_telegraph()
+
+
+func clear_visuals() -> void:
+	_active_state = {}
+	_hide_pooled_telegraph()
+
+
+func get_tell_log() -> Array[Dictionary]:
+	return _tell_log
+
+
+func get_active_telegraph() -> Dictionary:
+	return _active_state
+
+
+func owns_node(n: Node) -> bool:
+	return n != null and (n == _pooled_quad or n == _pooled_label)
+
+
+func is_telegraph_visible() -> bool:
+	return is_instance_valid(_pooled_quad) and _pooled_quad.visible
+
+
+func get_active_telegraph_shape_mode() -> int:
+	if is_instance_valid(_pooled_mat):
+		return int(_pooled_mat.get_shader_parameter("shape_mode"))
+	return -1
+
+
+func get_active_telegraph_progress() -> float:
+	if is_instance_valid(_pooled_mat):
+		return float(_pooled_mat.get_shader_parameter("progress"))
+	return 0.0
+
+
+func get_active_reduce_flashing_uniform() -> float:
+	if is_instance_valid(_pooled_mat):
+		return float(_pooled_mat.get_shader_parameter("reduce_flashing"))
+	return 0.0
+
+
+func is_boss_locked(boss: Dictionary) -> bool:
+	var st := String(boss.get("boss_state", "BASIC_CYCLE"))
+	return st == "TELEGRAPH" or st == "RECOVER"
+
+
+func check_phase2_transition(boss: Dictionary, actors: Array[Dictionary], battle_t: float, floater_cb: Callable) -> bool:
+	if bool(boss.get("ally", true)) or not bool(boss.get("is_boss", false)) or not bool(boss.get("alive", false)):
+		return false
+	var boss_id := String(boss.get("id", "boss_red_stamp"))
+	var contract: Dictionary = BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"])
+	var threshold := int(floor(float(boss["max_hp"]) * float(contract["phase2_hp_ratio"])))
+	if int(boss["hp"]) > threshold:
+		return false
+
+	# Strictly idempotent transition identity so duplicate hits/callbacks can never fire Phase 2 twice.
+	var trans_id := "%s:p2:%d" % [String(contract["boss_encounter_id"]), int(boss.get("uid", 0))]
+	if bool(boss.get("phase2_triggered", false)) or _phase2_transitions_seen.has(trans_id):
+		return false
+	_phase2_transitions_seen[trans_id] = true
+	boss["phase2_triggered"] = true
+	boss["boss_phase"] = 2
+	boss["boss_phase2_transition_id"] = trans_id
+	boss["aps"] = float(boss["aps"]) * 1.22
+
+	var bpos := (boss["node"] as Node3D).position
+	if floater_cb.is_valid():
+		floater_cb.call(bpos + Vector3(0.0, float(boss.get("hp_bar_y", 1.25)) + 0.34, 0.0), "광폭화!", "enrage")
+	var am := _autoload("AudioManager")
+	if am != null:
+		am.play_sfx("tilt_alarm", 1.18)
+	var eb := _autoload("EventBus")
+	if eb != null:
+		eb.toast_requested.emit(String(contract["enrage_toast"]), Color("#ef4444"))
+
+	# Immediately start the boss's signature Phase 2 telegraph (replacing any pending basic swing)
+	boss["pending_atk"] = {}
+	boss["windup_t"] = 0.0
+	start_signature_telegraph(boss, actors, battle_t, true)
+	return true
+
+
+func maybe_start_cycle_special(boss: Dictionary, actors: Array[Dictionary], battle_t: float) -> bool:
+	if bool(boss.get("ally", true)) or not bool(boss.get("is_boss", false)) or not bool(boss.get("alive", false)):
+		return false
+	if is_boss_locked(boss):
+		return false
+	var boss_id := String(boss.get("id", "boss_red_stamp"))
+	var contract: Dictionary = BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"])
+	var cadence := maxi(2, int(contract.get("atk_cadence", 3)))
+	var atk_cnt := int(boss.get("atk_count", 0))
+	var last_cycle := int(boss.get("boss_last_special_atk", -1))
+	if atk_cnt > 0 and atk_cnt % cadence == 0 and atk_cnt != last_cycle:
+		boss["boss_last_special_atk"] = atk_cnt
+		start_signature_telegraph(boss, actors, battle_t, false)
+		return true
+	return false
+
+
+func start_signature_telegraph(boss: Dictionary, actors: Array[Dictionary], battle_t: float, from_phase2: bool = false) -> Dictionary:
+	var boss_id := String(boss.get("id", "boss_red_stamp"))
+	var contract: Dictionary = BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"])
+	var phase := 2 if bool(boss.get("phase2_triggered", false)) else 1
+	var windup := float(contract["windup_p2"] if phase >= 2 else contract["windup_p1"])
+	var shape_mode := int(contract["shape_mode"])
+	var bnode: Node3D = boss["node"] as Node3D
+	var bpos: Vector3 = bnode.position if is_instance_valid(bnode) else Vector3.ZERO
+
+	_seq_counter += 1
+	var zone := _compute_target_zone(boss_id, bpos, actors)
+	var reduced_flash: bool = (_autoload("SaveManager").get_reduce_flashing() if _autoload("SaveManager") != null else false)
+	var is_muted := (bool(_autoload("AudioManager").muted) if _autoload("AudioManager") != null else false)
+
+	boss["boss_state"] = "TELEGRAPH"
+	boss["telegraph_t"] = windup
+	boss["boss_recover_t"] = 0.0
+	boss["boss_home_pos"] = bpos
+
+	_show_pooled_telegraph(shape_mode, zone, String(contract["warn_label"]), reduced_flash)
+
+	# Audio tell channel (redundant with spatial mark + pose + warning text/icon)
+	var am := _autoload("AudioManager")
+	if am != null:
+		am.play_sfx(String(contract["warn_sfx"]), float(contract["warn_pitch"]))
+		if boss_id == "boss_shred_roller":
+			am.play_sfx("countdown_beep", 0.75)
+
+	var eb_t := _autoload("EventBus")
+	if not from_phase2 and eb_t != null:
+		eb_t.toast_requested.emit(String(contract["warn_toast"]), Color("#f97316"))
+
+	var record := {
+		"seq": _seq_counter,
+		"boss_id": boss_id,
+		"boss_encounter_id": String(contract["boss_encounter_id"]),
+		"pattern_id": String(contract["pattern_id"]),
+		"shape_mode": shape_mode,
+		"phase": phase,
+		"from_phase2": from_phase2,
+		"transition_id": String(boss.get("boss_phase2_transition_id", "")),
+		"tell_start_t": battle_t,
+		"authored_lead_s": windup,
+		"activation_t": -1.0,
+		"lead_time_s": 0.0,
+		"zone": zone,
+		"boss_ref": boss,
+		"elapsed": 0.0,
+		"duration": windup,
+		"just_started": true,
+		"activated": false,
+		"damage_before_activation": false,
+		"hits_landed": 0,
+		"channels": {
+			"spatial_mark": true,
+			"pose": true,
+			"text_icon": true,
+			"audio": not is_muted,
+		},
+		"non_audio_channel_count": 3,
+		"muted": is_muted,
+		"reduce_flashing": reduced_flash,
+	}
+	_active_state = record
+	_tell_log.append(record)
+	var eb := _autoload("EventBus")
+	if eb != null:
+		eb.boss_tell_started.emit(record.duplicate(false))
+	return record
+
+
+func update_boss(dt: float, boss: Dictionary, actors: Array[Dictionary], battle_t: float, damage_cb: Callable, skip_hit_stop: bool = false) -> bool:
+	## Advances telegraph or recovery for a boss actor. Returns true when boss is busy (skips normal AI).
+	if bool(boss.get("ally", true)) or not bool(boss.get("is_boss", false)):
+		return false
+	if not bool(boss.get("alive", false)):
+		if not _active_state.is_empty() and _active_state.get("boss_ref") == boss:
+			_active_state = {}
+			_hide_pooled_telegraph()
+		return false
+
+	var st := String(boss.get("boss_state", "BASIC_CYCLE"))
+	if st == "RECOVER":
+		var rem_r := maxf(0.0, float(boss.get("boss_recover_t", 0.0)) - dt)
+		boss["boss_recover_t"] = rem_r
+		_apply_recover_pose(boss, rem_r)
+		if rem_r <= 0.0:
+			boss["boss_state"] = "PHASE2_ENRAGED" if bool(boss.get("phase2_triggered", false)) else "BASIC_CYCLE"
+			_reset_boss_pose(boss)
+		return true
+
+	if st != "TELEGRAPH" or _active_state.is_empty() or _active_state.get("boss_ref") != boss:
+		return false
+
+	var dur := maxf(0.05, float(_active_state["duration"]))
+	if bool(_active_state.get("just_started", false)):
+		_active_state["just_started"] = false
+		_apply_telegraph_pose(boss, String(_active_state["boss_id"]), 0.0, _active_state["zone"])
+		return true
+	var elapsed := float(_active_state["elapsed"]) + dt
+	_active_state["elapsed"] = elapsed
+	var prog := clampf(elapsed / dur, 0.0, 1.0)
+	boss["telegraph_t"] = maxf(0.0, dur - elapsed)
+
+	var reduced_flash: bool = (_autoload("SaveManager").get_reduce_flashing() if _autoload("SaveManager") != null else false)
+	_active_state["reduce_flashing"] = reduced_flash
+	if is_instance_valid(_pooled_mat):
+		_pooled_mat.set_shader_parameter("progress", prog)
+		_pooled_mat.set_shader_parameter("reduce_flashing", 1.0 if reduced_flash else 0.0)
+
+	_apply_telegraph_pose(boss, String(_active_state["boss_id"]), prog, _active_state["zone"])
+
+	if elapsed >= dur - 0.0001:
+		_activate_signature(boss, actors, battle_t, damage_cb, skip_hit_stop)
+	return true
+
+
+func _activate_signature(boss: Dictionary, actors: Array[Dictionary], battle_t: float, damage_cb: Callable, skip_hit_stop: bool = false) -> void:
+	var boss_id := String(_active_state["boss_id"])
+	var contract: Dictionary = BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"])
+	var zone: Dictionary = _active_state["zone"]
+	var center: Vector3 = zone["center"]
+	var half_x: float = float(zone["half_x"])
+	var half_z: float = float(zone["half_z"])
+	var phase := int(_active_state["phase"])
+	var dmg_mult := float(contract["dmg_mult_p2"] if phase >= 2 else contract["dmg_mult_p1"])
+	var dmg := maxi(8, int(roundf(float(boss["atk"]) * dmg_mult)))
+	var bnode: Node3D = boss["node"] as Node3D
+
+	_active_state["activated"] = true
+	_active_state["activation_t"] = battle_t
+	_active_state["lead_time_s"] = maxf(0.0, battle_t - float(_active_state["tell_start_t"]))
+	boss["boss_state"] = "RECOVER"
+	boss["boss_recover_t"] = float(contract["recover_s"])
+	boss["telegraph_t"] = 0.0
+	boss["cd"] = 0.85
+
+	var hits := 0
+	for ally in actors:
+		if not bool(ally.get("ally", false)) or not bool(ally.get("alive", false)) or bool(ally.get("bench_preview", false)):
+			continue
+		var an: Node3D = ally["node"] as Node3D
+		if not is_instance_valid(an):
+			continue
+		var dx := absf(an.position.x - center.x)
+		var dz := absf(an.position.z - center.z)
+		if dx <= half_x + 0.16 and dz <= half_z + 0.16:
+			var push_dir: Vector3
+			if boss_id == "boss_shred_roller":
+				push_dir = Vector3(float(zone.get("charge_dir", -1.0)), 0.0, 0.25 if an.position.z >= center.z else -0.25).normalized()
+			else:
+				push_dir = (an.position - center)
+				push_dir.y = 0.0
+				push_dir = push_dir.normalized() if push_dir.length_squared() > 0.001 else Vector3(-1.0, 0.0, 0.0)
+			if damage_cb.is_valid():
+				damage_cb.call(ally, dmg, "boss_sw", push_dir)
+			hits += 1
+
+	_active_state["hits_landed"] = hits
+	_hide_pooled_telegraph()
+
+	# Distinct physical motion + layered impact VFX on activation frame
+	if boss_id == "boss_red_stamp":
+		if is_instance_valid(bnode):
+			var vp: Node3D = boss.get("visual_pivot") as Node3D
+			if is_instance_valid(vp):
+				vp.position = Vector3(0.0, -0.05, 0.0)
+				vp.scale = Vector3(1.24, 0.72, 1.24)
+				vp.rotation = Vector3(0.18, 0.0, 0.0)
+		if _combat_vfx != null:
+			_combat_vfx.spawn_ring_burst(center + Vector3(0.0, 0.16, 0.0), Color("#ef4444"), 0.72, maxf(half_x, half_z) * 2.4, 0.46)
+			_combat_vfx.spawn_ring_burst(center + Vector3(0.0, 0.18, 0.0), Color("#ffd859"), 0.35, maxf(half_x, half_z) * 1.65, 0.32)
+			_combat_vfx.spawn_target_hit_sparks(center + Vector3(0.0, 0.35, 0.0), Vector3(-1.0, 0.0, 0.0), "boss_sw", true)
+			_combat_vfx.spawn_cooling_crater(center + Vector3(0.0, 0.056, 0.0), maxf(half_x, half_z) * 1.75, Color("#ff6b35"), Color("#290e0a"), 1.85)
+	else:
+		# boss_shred_roller: surge visually across the row corridor & leave scorched lane sparks
+		if is_instance_valid(bnode):
+			var target_x := clampf(center.x + float(zone.get("charge_dir", -1.0)) * half_x * 0.48, -_tile_size_x * 2.2, _tile_size_x * 2.2)
+			bnode.position = Vector3(target_x, 0.0, center.z)
+			var vp2: Node3D = boss.get("visual_pivot") as Node3D
+			if is_instance_valid(vp2):
+				vp2.position = Vector3(0.0, 0.0, 0.12)
+				vp2.scale = Vector3(0.92, 0.90, 1.22)
+				vp2.rotation = Vector3(0.22, 0.0, 0.0)
+		if _combat_vfx != null:
+			for si in range(3):
+				var frac := (float(si) - 1.0) * 0.65
+				var sp_pos := Vector3(center.x + frac * half_x, 0.24, center.z)
+				_combat_vfx.spawn_ring_burst(sp_pos, Color("#f97316"), 0.42, 1.85, 0.38)
+				_combat_vfx.spawn_cooling_crater(Vector3(sp_pos.x, 0.056, sp_pos.z), 0.92, Color("#f97316"), Color("#290e0a"), 1.35)
+				_combat_vfx.spawn_target_hit_sparks(sp_pos, Vector3(float(zone.get("charge_dir", -1.0)), 0.0, 0.0), "boss_sw", true)
+
+	var fb := _autoload("FeedbackBus")
+	if fb != null:
+		fb.trigger("large", center, {
+			"sfx": String(contract["impact_sfx"]),
+			"pitch": float(contract["impact_pitch"]),
+			"skip_hit_stop": skip_hit_stop,
+		})
+
+	var snap := _active_state.duplicate(false)
+	_active_state = {}
+	var eb := _autoload("EventBus")
+	if eb != null:
+		eb.boss_tell_activated.emit(snap)
+
+
+func _compute_target_zone(boss_id: String, boss_pos: Vector3, actors: Array[Dictionary]) -> Dictionary:
+	var allies: Array[Vector3] = []
+	for a in actors:
+		if bool(a.get("ally", false)) and bool(a.get("alive", false)) and not bool(a.get("bench_preview", false)):
+			var n: Node3D = a["node"] as Node3D
+			if is_instance_valid(n):
+				allies.append(n.position)
+
+	if boss_id == "boss_shred_roller":
+		# Pick the board row (0..ROWS-1) with the most living allies
+		var best_row := clampi(int(roundf(boss_pos.z / _tile_size_z + float(_rows - 1) * 0.5)), 0, _rows - 1)
+		var best_cnt := -1
+		for r in range(_rows):
+			var rz := (float(r) - float(_rows - 1) * 0.5) * _tile_size_z
+			var cnt := 0
+			for ap in allies:
+				if absf(ap.z - rz) <= _tile_size_z * 0.58:
+					cnt += 1
+			if cnt > best_cnt:
+				best_cnt = cnt
+				best_row = r
+		var lane_z := (float(best_row) - float(_rows - 1) * 0.5) * _tile_size_z
+		var lane_w := float(_cols) * _tile_size_x * 0.96
+		var lane_h := _tile_size_z * 0.94
+		var cdir := -1.0 if boss_pos.x >= 0.0 else 1.0
+		return {
+			"center": Vector3(0.0, 0.0, lane_z),
+			"size": Vector2(lane_w, lane_h),
+			"half_x": lane_w * 0.5,
+			"half_z": lane_h * 0.5,
+			"row": best_row,
+			"charge_dir": cdir,
+		}
+
+	# boss_red_stamp: pick the 2x2 tile window covering the most living allies
+	var stamp_w := _tile_size_x * 2.05
+	var stamp_h := _tile_size_z * 2.05
+	var best_center := Vector3(-_tile_size_x * 0.9, 0.0, 0.0)
+	if not allies.is_empty():
+		var best_hits := -1
+		var best_dist := 999.0
+		for ap in allies:
+			var cx := clampf(ap.x, -_tile_size_x * 2.0, _tile_size_x * 1.4)
+			var cz := clampf(ap.z, -_tile_size_z * 1.0, _tile_size_z * 1.0)
+			var hits := 0
+			for other in allies:
+				if absf(other.x - cx) <= stamp_w * 0.5 and absf(other.z - cz) <= stamp_h * 0.5:
+					hits += 1
+			var d := boss_pos.distance_to(Vector3(cx, 0.0, cz))
+			if hits > best_hits or (hits == best_hits and d < best_dist):
+				best_hits = hits
+				best_dist = d
+				best_center = Vector3(cx, 0.0, cz)
+	return {
+		"center": best_center,
+		"size": Vector2(stamp_w, stamp_h),
+		"half_x": stamp_w * 0.5,
+		"half_z": stamp_h * 0.5,
+		"charge_dir": -1.0,
+	}
+
+
+func _ensure_pooled_telegraph() -> void:
+	if _vfx_root == null:
+		return
+	if not is_instance_valid(_pooled_quad):
+		_pooled_quad = MeshInstance3D.new()
+		_pooled_quad.name = "BossTelegraphZone"
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(1.0, 1.0)
+		_pooled_quad.mesh = pm
+		_pooled_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if _telegraph_shader != null:
+			_pooled_mat = ShaderMaterial.new()
+			_pooled_mat.shader = _telegraph_shader
+			_pooled_quad.material_override = _pooled_mat
+		else:
+			var fm := StandardMaterial3D.new()
+			fm.albedo_color = Color(0.95, 0.24, 0.18, 0.55)
+			fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_pooled_quad.material_override = fm
+		_pooled_quad.visible = false
+		_vfx_root.add_child(_pooled_quad)
+	if not is_instance_valid(_pooled_label):
+		_pooled_label = Label3D.new()
+		_pooled_label.name = "BossTelegraphTag"
+		_pooled_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_pooled_label.no_depth_test = true
+		_pooled_label.font_size = 34
+		_pooled_label.pixel_size = 0.0058
+		_pooled_label.modulate = Color("#ffe066")
+		_pooled_label.outline_modulate = Color("#1a0705")
+		_pooled_label.outline_size = 10
+		_pooled_label.visible = false
+		_vfx_root.add_child(_pooled_label)
+
+
+func _show_pooled_telegraph(shape_mode: int, zone: Dictionary, warn_text: String, reduced_flash: bool) -> void:
+	_ensure_pooled_telegraph()
+	if not is_instance_valid(_pooled_quad):
+		return
+	var ctr: Vector3 = zone["center"]
+	var sz: Vector2 = zone["size"]
+	_pooled_quad.position = Vector3(ctr.x, 0.056, ctr.z)
+	_pooled_quad.scale = Vector3(sz.x, 1.0, sz.y)
+	_pooled_quad.visible = true
+	if is_instance_valid(_pooled_mat):
+		_pooled_mat.set_shader_parameter("shape_mode", shape_mode)
+		_pooled_mat.set_shader_parameter("progress", 0.02)
+		_pooled_mat.set_shader_parameter("reduce_flashing", 1.0 if reduced_flash else 0.0)
+		_pooled_mat.set_shader_parameter("charge_dir", float(zone.get("charge_dir", -1.0)))
+		if shape_mode == 0:
+			_pooled_mat.set_shader_parameter("warn_color", Color("#ef4444"))
+			_pooled_mat.set_shader_parameter("core_color", Color("#fde047"))
+		else:
+			_pooled_mat.set_shader_parameter("warn_color", Color("#f97316"))
+			_pooled_mat.set_shader_parameter("core_color", Color("#fef08a"))
+	if is_instance_valid(_pooled_label):
+		_pooled_label.text = warn_text
+		_pooled_label.position = Vector3(ctr.x, 0.56, ctr.z)
+		_pooled_label.visible = true
+
+
+func _hide_pooled_telegraph() -> void:
+	if is_instance_valid(_pooled_quad):
+		_pooled_quad.visible = false
+	if is_instance_valid(_pooled_label):
+		_pooled_label.visible = false
+
+
+func _apply_telegraph_pose(boss: Dictionary, boss_id: String, prog: float, zone: Dictionary) -> void:
+	var vp: Node3D = boss.get("visual_pivot") as Node3D
+	var bn: Node3D = boss.get("node") as Node3D
+	if not is_instance_valid(vp) or not is_instance_valid(bn):
+		return
+	var ctr: Vector3 = zone["center"]
+	var td := ctr - bn.position
+	td.y = 0.0
+	if td.length_squared() > 0.001:
+		bn.rotation.y = atan2(td.x, td.z)
+	if boss_id == "boss_red_stamp":
+		# Distinct elevated stamp windup: coils low briefly, then hoists high overhead before slamming
+		var lift := smoothstep(0.10, 0.85, prog)
+		var tremble := sin(prog * 38.0) * 0.025 * smoothstep(0.45, 1.0, prog)
+		vp.position = Vector3(tremble, lift * 0.36, -lift * 0.08)
+		vp.scale = Vector3(1.0 - lift * 0.10, 1.0 + lift * 0.18, 1.0 - lift * 0.10)
+		vp.rotation = Vector3(-lift * 0.32, 0.0, tremble * 1.5)
+	else:
+		# Distinct shred roller rev-back coil: hunkers low and revs with mechanical rumble
+		var coil := smoothstep(0.05, 0.90, prog)
+		var rumble := sin(prog * 56.0) * 0.032 * coil
+		vp.position = Vector3(rumble, -coil * 0.05, -coil * 0.22)
+		vp.scale = Vector3(1.0 + coil * 0.14, 1.0 - coil * 0.15, 1.0 + coil * 0.12)
+		vp.rotation = Vector3(coil * 0.24, 0.0, rumble * 1.2)
+
+
+func _apply_recover_pose(boss: Dictionary, rem_r: float) -> void:
+	var vp: Node3D = boss.get("visual_pivot") as Node3D
+	if not is_instance_valid(vp):
+		return
+	var t := clampf(rem_r / 0.35, 0.0, 1.0)
+	vp.scale = Vector3.ONE.lerp(Vector3(1.12, 0.86, 1.12), t)
+	vp.position = Vector3.ZERO.lerp(Vector3(0.0, -0.02, 0.06), t)
+	vp.rotation = Vector3(t * 0.12, 0.0, 0.0)
+
+
+func _reset_boss_pose(boss: Dictionary) -> void:
+	var vp: Node3D = boss.get("visual_pivot") as Node3D
+	if is_instance_valid(vp):
+		vp.scale = Vector3.ONE
+		vp.position = Vector3.ZERO
+		vp.rotation = Vector3.ZERO

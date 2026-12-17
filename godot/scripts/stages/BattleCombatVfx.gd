@@ -575,6 +575,9 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 	var holder := Node3D.new()
 	holder.position = start_pos
 	_vfx_root.add_child(holder)
+	if style == "mage_orb":
+		_spawn_core_burst(start_pos - dir * 0.10, Color("#1e0738"), Color("#faf5ff"), Color("#a855f7"), 0.24, 0.08, 0.11)
+		_spawn_directional_sparks(start_pos - dir * 0.06, dir, Color("#c084fc"), 4, 2.8, 0.14, false)
 
 	var dark_col := Color("#052e16")
 	var core_col := Color("#f7fee7")
@@ -833,6 +836,10 @@ func spawn_jagged_lightning(from_pos: Vector3, to_pos: Vector3, core_col: Color 
 	mi_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_vfx_root.add_child(mi_core)
 	_fx_list.append({"kind": "lightning", "node": mi_core, "mat": mat_core, "age": 0.0, "dur": dur * 0.92, "base_alpha": 0.98})
+
+
+func spawn_cooling_crater(pos: Vector3, radius: float, hot_col: Color, _cool_col: Color, dur: float) -> void:
+	_spawn_ground_crater(pos, radius, hot_col, dur)
 
 
 func spawn_ring_burst(pos: Vector3, col: Color, start_s: float, end_s: float, dur: float) -> void:

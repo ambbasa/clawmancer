@@ -167,8 +167,7 @@ func trigger_shake() -> bool:
 	tilt_strikes += 1
 	_tilt_decay_timer = 6.0
 	spawner.apply_cabinet_shake(1.0)
-	EventBus.camera_shake_requested.emit(0.28)
-	AudioManager.play_sfx("ceiling_thud", 0.78)
+	FeedbackBus.trigger("medium", Vector3.ZERO, {"sfx": "ceiling_thud", "pitch": 0.78, "trauma_scale": 0.88, "skip_hit_stop": true})
 
 	if tilt_strikes == 1:
 		AudioManager.play_sfx("countdown_beep", 0.72)
@@ -298,8 +297,7 @@ func _enter_close_state(manual_brake: bool) -> void:
 	state_timer = 0.0
 	EventBus.claw_clamp_started.emit()
 	visuals.trigger_clamp_fx(physics_rig.claw_hub.position)
-	AudioManager.play_sfx("clamp", 1.22 if manual_brake else 1.12)
-	EventBus.camera_shake_requested.emit(0.18 if manual_brake else 0.12)
+	FeedbackBus.trigger("small", physics_rig.claw_hub.position, {"sfx": "clamp", "pitch": 1.22 if manual_brake else 1.12, "trauma_scale": 1.45 if manual_brake else 1.0})
 	if manual_brake:
 		EventBus.toast_requested.emit("★ 정밀 멈춤 클램프!", Color("#38bdf8"))
 

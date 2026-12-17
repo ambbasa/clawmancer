@@ -38,6 +38,7 @@ var _btn_mute: Button
 var _btn_settings: Button
 var _settings_popup: PanelContainer
 var _btn_set_shake: Button
+var _btn_set_flash: Button
 var _btn_set_bgm: Button
 var _btn_set_sfx: Button
 var _btn_set_asc: Button
@@ -1065,6 +1066,14 @@ func _build_settings_popup() -> void:
 	)
 	vb.add_child(_btn_set_shake)
 
+	_btn_set_flash = Button.new()
+	_btn_set_flash.custom_minimum_size = Vector2(220, 32)
+	_btn_set_flash.pressed.connect(func():
+		SaveManager.toggle_reduce_flashing()
+		_refresh_settings_labels()
+	)
+	vb.add_child(_btn_set_flash)
+
 	_btn_set_bgm = Button.new()
 	_btn_set_bgm.custom_minimum_size = Vector2(220, 32)
 	_btn_set_bgm.pressed.connect(func():
@@ -1118,6 +1127,8 @@ func _refresh_settings_labels() -> void:
 	var sc := SaveManager.get_screen_shake_scale()
 	var sc_txt := "기본 (100%)" if sc > 0.7 else ("약하게 (35%)" if sc > 0.1 else "끄기 (0%)")
 	_btn_set_shake.text = "화면 흔들림: " + sc_txt
+	if _btn_set_flash != null:
+		_btn_set_flash.text = "플래시 감쇄: " + ("켜기 (WCAG)" if SaveManager.get_reduce_flashing() else "끄기")
 	var bgm_v := int(roundf(float(SaveManager.meta.get("bgm_volume_scale", 1.0)) * 100.0))
 	var sfx_v := int(roundf(float(SaveManager.meta.get("sfx_volume_scale", 1.0)) * 100.0))
 	_btn_set_bgm.text = "BGM 볼륨: %d%%" % bgm_v
