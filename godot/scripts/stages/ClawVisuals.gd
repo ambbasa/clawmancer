@@ -51,21 +51,39 @@ func build_cabinet() -> void:
 
 	_mount_stage_glb("res://assets/stage_modular/claw_cabinet_blueprint.glb", Vector3.ZERO, Vector3.ONE)
 
-	# Twin recessed circular showcase ceiling spotlights (matches final concept!)
+	# Twin recessed circular showcase ceiling spotlights batched into 1 MultiMesh (-1 draw)
 	var ceil_led := _make_emissive_mat(Color("#fff9eb"), Color("#ffe6a3"), 2.2)
 	var spot_m := CylinderMesh.new()
 	spot_m.top_radius = 0.14; spot_m.bottom_radius = 0.14; spot_m.height = 0.03; spot_m.radial_segments = 10
-	for sx in [-0.58, 0.58]:
-		var sp := MeshInstance3D.new()
-		sp.mesh = spot_m
-		sp.material_override = ceil_led
-		sp.position = Vector3(sx, 2.78, 0.12)
-		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_stage.add_child(sp)
+	var spot_mmi := MultiMeshInstance3D.new()
+	spot_mmi.name = "CeilingSpotlightsMM"
+	var spot_mm := MultiMesh.new()
+	spot_mm.transform_format = MultiMesh.TRANSFORM_3D
+	spot_mm.mesh = spot_m
+	spot_mm.instance_count = 2
+	spot_mm.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(-0.58, 2.78, 0.12)))
+	spot_mm.set_instance_transform(1, Transform3D(Basis.IDENTITY, Vector3(0.58, 2.78, 0.12)))
+	spot_mmi.multimesh = spot_mm
+	spot_mmi.material_override = ceil_led
+	spot_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_stage.add_child(spot_mmi)
 
+	# Twin vertical corner warm-amber LED bars batched into 1 MultiMesh (-1 draw)
 	_corner_led_mat = _make_emissive_mat(Color("#ffe9b0"), Color("#ffbe55"), 1.45)
-	for sx in [-1.0, 1.0]:
-		_add_visual_box(_stage, Vector3(sx * (2.45 * 0.5 - 0.07), 2.82 * 0.5, -(2.20 * 0.5 - 0.07)), Vector3(0.036, 2.82 - 0.20, 0.036), _corner_led_mat)
+	var led_box := BoxMesh.new()
+	led_box.size = Vector3(0.036, 2.82 - 0.20, 0.036)
+	var led_mmi := MultiMeshInstance3D.new()
+	led_mmi.name = "CornerLEDStripsMM"
+	var led_mm := MultiMesh.new()
+	led_mm.transform_format = MultiMesh.TRANSFORM_3D
+	led_mm.mesh = led_box
+	led_mm.instance_count = 2
+	led_mm.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(-(2.45 * 0.5 - 0.07), 2.82 * 0.5, -(2.20 * 0.5 - 0.07))))
+	led_mm.set_instance_transform(1, Transform3D(Basis.IDENTITY, Vector3((2.45 * 0.5 - 0.07), 2.82 * 0.5, -(2.20 * 0.5 - 0.07))))
+	led_mmi.multimesh = led_mm
+	led_mmi.material_override = _corner_led_mat
+	led_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_stage.add_child(led_mmi)
 
 	var wall_body := StaticBody3D.new()
 	wall_body.name = "CabinetWalls"

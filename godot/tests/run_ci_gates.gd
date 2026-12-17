@@ -35,6 +35,7 @@ func _initialize() -> void:
 		"test_sprint2_experience_gates",
 		"test_sprint3_experience_gates",
 		"test_freeform_board_gates",
+		"test_battle_weapon_sockets",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -1944,6 +1945,77 @@ func test_freeform_board_gates() -> bool:
 	main.set_phase("BATTLE")
 	await process_frame
 	check(not bs._prep_zone_guide.visible, "freeform_prep_zone_guide_hidden_in_battle")
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_battle_weapon_sockets() -> bool:
+	# Sprint A regression gate: verify all 8 weapon GLBs, all 6 heroes + 5 armed enemies/bosses
+	# mount BoneAttachment3D weapons cleanly, and stay hidden during CLAW so Steam draws stay <= 110.
+	for w: String in ["weapon_sword", "weapon_shield", "weapon_bow", "weapon_quiver", "weapon_spear", "weapon_staff", "weapon_mace", "weapon_rapier"]:
+		var wp: String = BattleWeaponSockets.WEAPON_DIR + w + ".glb"
+		check(ResourceLoader.exists(wp), "weapon_glb_exists_" + w, wp)
+
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	root.get_node("/root/ProfileManager").select_by_id("steam")
+	main.set_phase("CLAW")
+	await process_frame
+	var m_steam_claw := {"draws": 0, "tris": 0, "skels": 0}
+	_measure_visible_3d(main.sub_vp, m_steam_claw)
+	check(int(m_steam_claw["draws"]) <= 110, "sprint_a_steam_claw_draw_headroom", "draws=%d <= 110" % m_steam_claw["draws"])
+
+	# Verify CLAW hides battle weapons & HP bars
+	var bs = main.battle_stage
+	var hidden_ok := true
+	for a in bs._actors:
+		if a.get("hp_bar") != null and (a["hp_bar"] as Node3D).is_visible_in_tree():
+			hidden_ok = false
+		for wn in a.get("weapons", []):
+			if wn is Node3D and (wn as Node3D).is_visible_in_tree():
+				hidden_ok = false
+	check(hidden_ok, "sprint_a_battle_weapons_hidden_in_claw")
+
+	# Switch to PREP and spawn all 6 heroes + 5 armed enemies/bosses to verify BoneAttachment3D sockets
+	main.set_phase("PREP")
+	await process_frame
+	var armed_heroes := ["hero_warrior", "hero_archer", "hero_spearman", "hero_mage", "hero_cavalry", "hero_duelist"]
+	var armed_foes := ["enemy_screw", "enemy_vac", "enemy_collector", "boss_red_stamp", "boss_shred_roller"]
+	var all_sockets_ok := true
+	var detail := ""
+	for uid: String in armed_heroes:
+		var act: Dictionary = bs._spawn_actor(true, uid, 1, Vector3(-1.0, 0.0, 0.0))
+		var exp_slots: Array[String] = BattleWeaponSockets.get_expected_slots(uid)
+		var ws: Array = act.get("weapons", [])
+		if ws.size() != exp_slots.size():
+			all_sockets_ok = false
+			detail += "%s(%d!=%d) " % [uid, ws.size(), exp_slots.size()]
+		for wn in ws:
+			if not (wn is BoneAttachment3D) or not (wn as Node3D).is_visible_in_tree() or (wn as Node).find_children("*", "MeshInstance3D", true, false).is_empty():
+				all_sockets_ok = false
+				detail += "%s_bad_mesh " % uid
+		if act.get("anim_player") == null or not (act["anim_player"] as AnimationPlayer).active:
+			all_sockets_ok = false
+			detail += "%s_no_anim " % uid
+	for eid: String in armed_foes:
+		var act_e: Dictionary = bs._spawn_actor(false, eid, 1, Vector3(1.0, 0.0, 0.0))
+		var exp_e: Array[String] = BattleWeaponSockets.get_expected_slots(eid)
+		var ws_e: Array = act_e.get("weapons", [])
+		if ws_e.size() != exp_e.size():
+			all_sockets_ok = false
+			detail += "%s(%d!=%d) " % [eid, ws_e.size(), exp_e.size()]
+		for wn in ws_e:
+			if not (wn is BoneAttachment3D) or not (wn as Node3D).is_visible_in_tree() or (wn as Node).find_children("*", "MeshInstance3D", true, false).is_empty():
+				all_sockets_ok = false
+				detail += "%s_bad_mesh " % eid
+	check(all_sockets_ok, "sprint_a_all_11_armed_units_have_live_weapon_sockets", detail)
 
 	main.queue_free()
 	await process_frame

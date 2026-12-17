@@ -91,6 +91,13 @@ func _ready() -> void:
 	_refresh_prep_preview()
 
 
+func set_stage_active(active: bool, cull_when_inactive: bool = false) -> void:
+	super.set_stage_active(active, cull_when_inactive)
+	for a in _actors:
+		BattleWeaponSockets.set_actor_stage_active(a, active)
+	_sync_prep_zone_guide()
+
+
 func _build_board() -> void:
 	# Artisan Walnut & Brushed Brass Tabletop Diorama Board (4 draws, 852 tris)
 	var board_scene: PackedScene = load("res://assets/stage_modular/battle_board_artisan.glb")
@@ -470,10 +477,15 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 	var glb_path: String = String(def["battle_glb"])
 	var model := _instantiate_model(glb_path)
 	var base_scale := float(def.get("scale", 0.85)) * 0.72 * (1.0 + float(star - 1) * 0.16)
+	var strip_sh := ProfileManager.profile != null and not ProfileManager.profile.enable_shadows
+	var attached_weapons: Array[Node3D] = []
+	var anim_player: AnimationPlayer = null
 	if model != null:
 		model.scale = Vector3.ONE * base_scale
 		model.position.y = 0.044
 		visual_pivot.add_child(model)
+		attached_weapons = BattleWeaponSockets.attach_weapons(model, def_id, stage_active, strip_sh)
+		anim_player = BattleWeaponSockets.init_rig_anim(model, stage_active)
 	else:
 		var fb := MeshInstance3D.new()
 		var cm := CapsuleMesh.new()
@@ -506,9 +518,11 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		hp_bar.material_override = hm
 	hp_bar.position = Vector3(0.0, 1.05 * base_scale + 0.20, 0.0)
 	hp_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hp_bar.visible = stage_active
 	holder.add_child(hp_bar)
+	var badge: Label3D = null
 	if is_boss_unit or star >= 2:
-		var badge := Label3D.new()
+		badge = Label3D.new()
 		badge.text = "BOSS" if is_boss_unit else ("★★★" if star >= 3 else "★★")
 		badge.font_size = 28 if is_boss_unit else 24
 		badge.pixel_size = 0.0055
@@ -517,6 +531,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		badge.outline_modulate = Color("#18100c")
 		badge.outline_size = 8
 		badge.position = hp_bar.position + Vector3(0.0, 0.14, 0.0)
+		badge.visible = stage_active
 		holder.add_child(badge)
 
 	var star_mult := 1.0 + float(star - 1) * 0.65
@@ -529,7 +544,10 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		"node": holder,
 		"visual_pivot": visual_pivot,
 		"model": model,
+		"weapons": attached_weapons,
+		"anim_player": anim_player,
 		"hp_bar": hp_bar,
+		"badge": badge,
 		"hp_bar_y": hp_bar.position.y,
 		"max_hp": max_hp,
 		"hp": max_hp,
@@ -995,12 +1013,15 @@ func _process(delta: float) -> void:
 		if dist > float(a["range"]) * BOARD_SCALE:
 			my_node.position += diff.normalized() * (1.45 * BOARD_SCALE) * slow_factor * dt
 			my_node.rotation.y = atan2(diff.x, diff.z)
+			BattleWeaponSockets.play_rig_anim(a, "walk", false, clampf(slow_factor * _speed_mult, 0.5, 2.2))
 		else:
 			my_node.rotation.y = atan2(diff.x, diff.z)
+			BattleWeaponSockets.play_rig_anim(a, "idle", false, _speed_mult)
 			a["cd"] = float(a["cd"]) - dt * float(a["aps"]) * slow_factor
 			if float(a["cd"]) <= 0.0:
 				a["cd"] = 1.0
 				a["lunge_t"] = 1.0
+				BattleWeaponSockets.play_rig_anim(a, "attack", true, clampf(float(a["aps"]) * _speed_mult, 0.85, 2.5))
 				a["atk_count"] = int(a.get("atk_count", 0)) + 1
 				var dmg := int(a["atk"])
 				var fire_lv := int(syn.get("fire", 0))
@@ -1274,6 +1295,7 @@ func _sync_hp_bar(actor: Dictionary) -> void:
 
 
 func _play_death_pop(target: Dictionary) -> void:
+	BattleWeaponSockets.play_rig_anim(target, "death", true, _speed_mult)
 	var n: Node3D = target["node"]
 	if not is_instance_valid(n):
 		return
@@ -1319,6 +1341,7 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 	if not bool(target["ally"]):
 		_battle_damage_dealt += rem + absorbed
 	target["hit_t"] = 1.0
+	BattleWeaponSockets.play_rig_anim(target, "hit", false, _speed_mult)
 	if hit_dir.length_squared() > 0.001:
 		target["recoil_dir"] = Vector3(hit_dir.x, 0.0, hit_dir.z).normalized()
 	target["trail_hold_t"] = 0.14

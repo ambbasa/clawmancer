@@ -114,3 +114,11 @@ if __name__ == "__main__":
         total_after += a
         print(f"{os.path.basename(p):30s} {b/1024:7.1f} KiB -> {a/1024:6.1f} KiB ({100.0*(1.0 - a/b):4.1f}% saved)")
     print(f"TOTAL stage_modular: {total_before/1024/1024:.2f} MiB -> {total_after/1024/1024:.2f} MiB")
+    wb, wa = 0, 0
+    for p in sorted(glob.glob("godot/assets/battle_weapons/*.glb")):
+        b, a = compress_glb(p, quality=84, max_dim=512)
+        wb += b
+        wa += a
+        print(f"{os.path.basename(p):30s} {b/1024:7.1f} KiB -> {a/1024:6.1f} KiB ({100.0*(1.0 - a/b):4.1f}% saved)")
+    if wb > 0:
+        print(f"TOTAL battle_weapons: {wb/1024/1024:.2f} MiB -> {wa/1024/1024:.2f} MiB")
