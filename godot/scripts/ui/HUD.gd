@@ -45,6 +45,7 @@ var _bottom_margin: MarginContainer
 var _dpad_box: GridContainer
 var _mod_modal: ModShopModal
 var _claw_part_modal: ClawPartPickModal
+var _run_over_modal: RunOverModal
 
 var _current_phase: String = "CLAW"
 var _claw_busy: bool = false
@@ -108,6 +109,8 @@ func _apply_obsidian_brass_theme() -> void:
 	add_child(_mod_modal)
 	_claw_part_modal = ClawPartPickModal.new()
 	add_child(_claw_part_modal)
+	_run_over_modal = RunOverModal.new()
+	add_child(_run_over_modal)
 
 	EventBus.gold_changed.connect(func(_g): _refresh_labels())
 	EventBus.hp_changed.connect(func(_h, _m): _refresh_labels())
@@ -143,6 +146,7 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.toast_requested.connect(_show_toast)
 	EventBus.unit_acquired.connect(_on_unit_acquired_banner)
+	EventBus.run_over.connect(_on_run_over_summary)
 	_refresh_labels()
 	_on_phase_changed("CLAW", "")
 
@@ -638,6 +642,25 @@ func _refresh_labels() -> void:
 		+ "조각 %d · 황금석 %d · 부품 %d" % [RunState.summon_fragments, RunState.golden_stone_charges, RunState.claw_parts_pending]
 		+ junk_line
 	)
+
+
+func _on_run_over_summary(victory: bool) -> void:
+	if _run_over_modal == null:
+		return
+	var max_star := 1
+	for u in RunState.roster:
+		max_star = maxi(max_star, int(u.get("star", 1)))
+	var summary := {
+		"victory": victory,
+		"wave": RunState.wave,
+		"max_waves": RunState.max_waves,
+		"best_wave": maxi(int(SaveManager.meta.get("best_wave", 1)), RunState.wave),
+		"roster_count": RunState.roster.size(),
+		"max_star": max_star,
+		"gold": RunState.gold,
+		"total_runs": int(SaveManager.meta.get("total_runs", 0)) + 1,
+	}
+	_run_over_modal.open_summary(summary)
 
 
 func _on_unit_acquired_banner(unit_id: String, star_merged: bool) -> void:

@@ -29,6 +29,7 @@ func _initialize() -> void:
 		"test_tutorial_real_input_flow",
 		"test_pusher_items_balance",
 		"test_web_qa_and_last_pull_regressions",
+		"test_p0_battle_modal_and_audio_regressions",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -1325,5 +1326,95 @@ func test_web_qa_and_last_pull_regressions() -> bool:
 	)
 	check(portrait_ok, "portrait_hud_and_banner_no_overlap", "row2=%s vert=%s shake=%s pan=%s side=%s bot=%s" % [phud._top_row2.visible, phud._util_box.vertical, str(shake_r), str(pan_r), str(side_r), str(bot_r)])
 	svp.queue_free()
+	await process_frame
+	return true
+
+
+func test_p0_battle_modal_and_audio_regressions() -> bool:
+	var sm := root.get_node("/root/SaveManager")
+	var rs := root.get_node("/root/RunState")
+	var eb := root.get_node("/root/EventBus")
+	var tm := root.get_node("/root/TutorialManager")
+	var am := root.get_node("/root/AudioManager")
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+	rs.start_new_run(99112)
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	if tm.call("is_run_active"):
+		tm.call("skip_tutorial")
+		await process_frame
+
+	# 1. Bench units must NEVER enter BATTLE combat (only deployed units fight)
+	rs.start_new_run(99113)
+	for hid in ["hero_archer", "hero_spearman", "hero_mage", "hero_cavalry", "hero_duelist"]:
+		rs.add_unit(hid)
+	# 1 starter + 5 added = 6 units -> 4 deployed (max_deploy_slots=4), 2 on bench
+	var dep_n: int = rs.get_deployed_units().size()
+	var bench_n: int = rs.get_bench_units().size()
+	main.set_phase("PREP")
+	await process_frame
+	var prep_bench_max_z := 0.0
+	for a in main.battle_stage._actors:
+		if bool(a.get("bench_preview", false)):
+			prep_bench_max_z = maxf(prep_bench_max_z, absf((a["node"] as Node3D).position.z))
+	check(prep_bench_max_z <= 0.80, "prep_bench_compact_rack_in_frame", "max_abs_z=%.2f" % prep_bench_max_z)
+
+	main.set_phase("BATTLE")
+	await process_frame
+	var battle_allies := 0
+	var bench_leaked := 0
+	for a in main.battle_stage._actors:
+		if a["ally"]:
+			battle_allies += 1
+			if bool(a.get("bench_preview", false)):
+				bench_leaked += 1
+	check(dep_n == 4 and bench_n == 2 and battle_allies == 4 and bench_leaked == 0, "bench_units_excluded_from_battle_combat", "dep=%d bench=%d fighting=%d leaked=%d" % [dep_n, bench_n, battle_allies, bench_leaked])
+
+	# 2. PREP un-deploy to bench works and guards last remaining unit
+	main.battle_stage._in_battle = false
+	main.set_phase("PREP")
+	await process_frame
+	rs.start_new_run(99114)
+	rs.add_unit("hero_archer")
+	main.set_phase("PREP")
+	await process_frame
+	var dep_before: Array = rs.get_deployed_units()
+	var uid0: int = int(dep_before[0]["uid"])
+	var uid1: int = int(dep_before[1]["uid"])
+	var ok_un1: bool = main.battle_stage.prep_place_unit(uid1, Vector2i(-1, -1))
+	var ok_un0: bool = main.battle_stage.prep_place_unit(uid0, Vector2i(-1, -1))
+	check(ok_un1 and not ok_un0 and rs.get_deployed_units().size() == 1 and rs.get_bench_units().size() == 1, "prep_undeploy_to_bench_and_min_one_guard", "un1=%s un0=%s dep=%d bench=%d" % [ok_un1, ok_un0, rs.get_deployed_units().size(), rs.get_bench_units().size()])
+
+	# 3. RunOverModal displays summary, pauses claw timer, and resumes on dismiss
+	rs.wave = rs.max_waves
+	eb.run_over.emit(true)
+	await process_frame
+	var modal_vis: bool = main.hud._run_over_modal.visible
+	var flag_open: bool = rs.run_over_modal_open
+	var t_before: float = main.claw_stage.turn_time_left
+	main.claw_stage._step_turn_timer(2.0)
+	var timer_paused: bool = is_equal_approx(main.claw_stage.turn_time_left, t_before)
+	var has_wave_txt: bool = main.hud._run_over_modal._lbl_stats.text.find("WAVE 5 / 5") != -1
+	main.hud._run_over_modal.dismiss()
+	await process_frame
+	check(modal_vis and flag_open and timer_paused and has_wave_txt and not main.hud._run_over_modal.visible and not rs.run_over_modal_open, "run_over_modal_summary_pause_and_dismiss", "vis=%s open=%s paused=%s txt=%s" % [modal_vis, flag_open, timer_paused, has_wave_txt])
+
+	# 4. AudioManager first-gesture unlock flow (prevents WebAudio autoplay warning)
+	var prev_unlocked: bool = am.is_audio_unlocked()
+	am._audio_unlocked = false
+	am._pending_bgm_key = ""
+	am.play_bgm("bgm_workshop")
+	var queued_locked: bool = (not am.is_audio_unlocked()) and am._pending_bgm_key == "bgm_workshop"
+	am.unlock_audio_from_gesture()
+	var unlocked_after: bool = am.is_audio_unlocked()
+	am._audio_unlocked = prev_unlocked
+	check(queued_locked and unlocked_after, "audio_manager_gesture_unlock_flow", "queued=%s unlocked=%s" % [queued_locked, unlocked_after])
+
+	main.queue_free()
+	await process_frame
 	await process_frame
 	return true

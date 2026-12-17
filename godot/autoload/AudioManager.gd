@@ -7,6 +7,8 @@ var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_idx: int = 0
 var _streams: Dictionary = {}
 var muted: bool = false
+var _audio_unlocked: bool = true
+var _pending_bgm_key: String = ""
 
 
 func _ready() -> void:
@@ -40,6 +42,7 @@ func _ready() -> void:
 	_preload_stream("capsule_plastic", "res://assets/audio/sfx_capsule_plastic.wav")
 	_preload_stream("capsule_metal", "res://assets/audio/sfx_capsule_metal.wav")
 
+	_audio_unlocked = not OS.has_feature("web")
 	muted = bool(SaveManager.meta.get("muted", false))
 	_apply_mute()
 
@@ -53,18 +56,43 @@ func has_sfx(key: String) -> bool:
 	return _streams.has(key) and _streams[key] != null
 
 
+func _input(event: InputEvent) -> void:
+	if _audio_unlocked:
+		return
+	var gesture := (
+		(event is InputEventMouseButton and (event as InputEventMouseButton).pressed)
+		or (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed)
+		or (event is InputEventKey and (event as InputEventKey).pressed)
+	)
+	if gesture:
+		unlock_audio_from_gesture()
+
+
+func unlock_audio_from_gesture() -> void:
+	if _audio_unlocked:
+		return
+	_audio_unlocked = true
+	if _pending_bgm_key != "":
+		play_bgm(_pending_bgm_key)
+
+
+func is_audio_unlocked() -> bool:
+	return _audio_unlocked
+
+
 func play_bgm(key: String = "bgm_workshop") -> void:
-	if DisplayServer.get_name() == "headless":
+	_pending_bgm_key = key
+	if DisplayServer.get_name() == "headless" or not _audio_unlocked:
 		return
 	var stream: AudioStream = _streams.get(key, null)
-	if stream == null or _bgm_player.stream == stream and _bgm_player.playing:
+	if stream == null or (_bgm_player.stream == stream and _bgm_player.playing):
 		return
 	_bgm_player.stream = stream
 	_bgm_player.play()
 
 
 func play_sfx(key: String, pitch: float = 1.0, volume_offset_db: float = 0.0) -> void:
-	if muted or DisplayServer.get_name() == "headless":
+	if muted or not _audio_unlocked or DisplayServer.get_name() == "headless":
 		return
 	var stream: AudioStream = _streams.get(key, null)
 	if stream == null:

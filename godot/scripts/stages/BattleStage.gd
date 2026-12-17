@@ -29,7 +29,11 @@ var _speed_mult: float = 1.0
 const DROP_PICKUP_RADIUS := 0.72
 var _prep_phase: bool = false
 var _drag_uid: int = -1
+var _selected_uid: int = -1
+var _press_screen_pos: Vector2 = Vector2.ZERO
+var _select_ring: MeshInstance3D
 var _drag_plane := Plane(Vector3.UP, 0.0)
+const BENCH_DROP_MAX_X := -1.55
 
 
 func _ready() -> void:
@@ -47,7 +51,11 @@ func _ready() -> void:
 	EventBus.roster_changed.connect(_on_roster_changed)
 	EventBus.wave_changed.connect(func(_w): _refresh_prep_preview())
 	EventBus.battle_start_requested.connect(start_battle)
-	EventBus.phase_changed.connect(func(p, _prev): _prep_phase = stage_active and not _in_battle and p == "PREP")
+	EventBus.phase_changed.connect(func(p, _prev):
+		_prep_phase = stage_active and not _in_battle and p == "PREP"
+		_selected_uid = -1
+		_update_select_ring()
+	)
 	EventBus.unit_acquired.connect(func(_uid: String, merged: bool):
 		if merged:
 			_spawn_vfx_ring(Vector3(0.0, 0.25, 0.0), Color("#ffd859"), 0.4, 4.2, 0.55)
@@ -153,7 +161,7 @@ func get_field_drop_count() -> int:
 	return _field_drops.size()
 
 
-func _refresh_prep_preview() -> void:
+func _refresh_prep_preview(include_bench: bool = true) -> void:
 	_clear_actors()
 	# Spawn deployed heroes on left side (cols 0-1)
 	for u in RunState.get_deployed_units():
@@ -162,15 +170,20 @@ func _refresh_prep_preview() -> void:
 		var gp: Vector2i = u["grid_pos"]
 		var act := _spawn_actor(true, uid_key, star, grid_to_local(gp))
 		act["roster_uid"] = int(u["uid"])
-	var b := 0
-	for u in RunState.get_bench_units():
-		var uid_key: String = u["unit_id"]
-		var star: int = int(u["star"])
-		var bench_pos := Vector3(-1.95, 0.0, -0.95 + float(b) * 0.72)
-		b += 1
-		var act_b := _spawn_actor(true, uid_key, star, bench_pos)
-		act_b["roster_uid"] = int(u["uid"])
-		act_b["bench_preview"] = true
+	if include_bench:
+		# Compact 2-column x 3-row bench rack on left keeps all 6 bench units inside camera frame
+		var b := 0
+		for u in RunState.get_bench_units():
+			var uid_key: String = u["unit_id"]
+			var star: int = int(u["star"])
+			var b_col := b / 3
+			var b_row := b % 3
+			var bench_pos := Vector3(-1.92 - float(b_col) * 0.54, 0.0, -0.68 + float(b_row) * 0.68)
+			b += 1
+			var act_b := _spawn_actor(true, uid_key, star, bench_pos)
+			act_b["roster_uid"] = int(u["uid"])
+			act_b["bench_preview"] = true
+	_update_select_ring()
 
 	# Spawn wave enemies preview on right side (cols 3-4)
 	var enemies := GameCatalog.get_wave_enemies(RunState.wave)
@@ -434,7 +447,8 @@ func _collect_all_field_drops_for_pusher() -> void:
 
 
 func start_battle() -> void:
-	_refresh_prep_preview()
+	_selected_uid = -1
+	_refresh_prep_preview(false)
 	_in_battle = true
 	_battle_timer = 0.0
 	_hitstop_timer = 0.0
@@ -532,7 +546,7 @@ func _process(delta: float) -> void:
 	var syn := RunState.compute_active_synergies()
 
 	for a in _actors:
-		if not bool(a["alive"]):
+		if not bool(a["alive"]) or bool(a.get("bench_preview", false)):
 			continue
 		if a["ally"]:
 			allies_alive += 1
@@ -586,7 +600,7 @@ func _process(delta: float) -> void:
 		if float(a.get("gem_slow_t", 0.0)) > 0.0:
 			slow_factor *= float(PusherItemsBalance.ORB_TYPES["frost"].get("move_slow_factor", 0.75))
 		if float(a["slow_t"]) > 0.0:
-			slow_factor *= 0.55
+			slow_factor *= float(a.get("slow_mult", 0.55))
 
 		if dist > float(a["range"]):
 			my_node.position += diff.normalized() * 1.45 * slow_factor * dt
@@ -598,11 +612,20 @@ func _process(delta: float) -> void:
 				a["cd"] = 1.0
 				a["lunge_t"] = 1.0
 				var dmg := int(a["atk"])
-				if a["ally"] and int(syn.get("fire", 0)) >= 2:
-					dmg += 12
-				if a["ally"] and int(syn.get("frost", 0)) >= 2:
-					target["slow_t"] = maxf(float(target["slow_t"]), 1.8)
+				var fire_lv := int(syn.get("fire", 0))
+				var frost_lv := int(syn.get("frost", 0))
+				if a["ally"] and fire_lv >= 2:
+					dmg += (26 if fire_lv >= 4 else 12)
+				if a["ally"] and frost_lv >= 2:
+					target["slow_t"] = maxf(float(target["slow_t"]), 3.0 if frost_lv >= 4 else 1.8)
+					target["slow_mult"] = 0.42 if frost_lv >= 4 else 0.55
 				_damage_actor(target, dmg)
+				if a["ally"] and fire_lv >= 4:
+					var tp := (target["node"] as Node3D).position
+					for other in _actors:
+						if not other["ally"] and bool(other["alive"]) and other != target:
+							if (other["node"] as Node3D).position.distance_to(tp) <= 1.25:
+								_damage_actor(other, 12)
 				AudioManager.play_sfx("crit" if dmg >= 36 else "hit", randf_range(0.92, 1.12))
 				if dmg >= 40:
 					_hitstop_timer = 0.035
@@ -632,7 +655,7 @@ func _find_nearest_enemy(actor: Dictionary) -> Dictionary:
 	var best_d := 999.0
 	var p := (actor["node"] as Node3D).position
 	for other in _actors:
-		if not bool(other["alive"]) or other["ally"] == actor["ally"]:
+		if not bool(other["alive"]) or bool(other.get("bench_preview", false)) or other["ally"] == actor["ally"]:
 			continue
 		var d := p.distance_to((other["node"] as Node3D).position)
 		if d < best_d:
@@ -705,10 +728,64 @@ func local_to_grid(local: Vector3) -> Vector2i:
 	return Vector2i(clampi(col, 0, COLS - 1), clampi(row, 0, ROWS - 1))
 
 
+func _find_roster_entry(roster_uid: int) -> Dictionary:
+	for u in RunState.roster:
+		if int(u["uid"]) == roster_uid:
+			return u
+	return {}
+
+
+func _update_select_ring() -> void:
+	if _vfx_root == null:
+		return
+	if _select_ring == null or not is_instance_valid(_select_ring):
+		_select_ring = MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.25
+		tm.outer_radius = 0.32
+		tm.rings = 16
+		tm.ring_segments = 6
+		_select_ring.mesh = tm
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("#ffd859")
+		mat.emission_enabled = true
+		mat.emission = Color("#ffd859")
+		mat.emission_energy_multiplier = 2.0
+		_select_ring.material_override = mat
+		_select_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_vfx_root.add_child(_select_ring)
+	if not _prep_phase or _selected_uid < 0:
+		_select_ring.visible = false
+		return
+	for a in _actors:
+		if a["ally"] and int(a.get("roster_uid", -1)) == _selected_uid:
+			var n: Node3D = a["node"]
+			if is_instance_valid(n):
+				_select_ring.position = Vector3(n.position.x, 0.04, n.position.z)
+				_select_ring.visible = true
+				return
+	_select_ring.visible = false
+
+
 func prep_place_unit(roster_uid: int, grid: Vector2i) -> bool:
 	if _in_battle or not _prep_phase:
 		return false
-	if grid.x > 1:
+	if grid == Vector2i(-1, -1):
+		if TutorialManager.is_run_active():
+			return false
+		var cur := _find_roster_entry(roster_uid)
+		if cur.is_empty() or (cur["grid_pos"] as Vector2i).x < 0:
+			return false
+		if RunState.get_deployed_units().size() <= 1:
+			EventBus.toast_requested.emit("최소 1명의 영웅은 보드에 배치해야 합니다!", Color("#fbbf24"))
+			return false
+		if RunState.get_bench_units().size() >= RunState.MAX_BENCH_SLOTS:
+			EventBus.toast_requested.emit("대기석이 가득 찼습니다 (6/6)!", Color("#fbbf24"))
+			return false
+		RunState.move_unit_to_grid(roster_uid, Vector2i(-1, -1))
+		_refresh_prep_preview()
+		return true
+	if grid.x < 0 or grid.x > 1:
 		return false
 	if not TutorialManager.allowed_grid_pos(grid):
 		return false
@@ -720,26 +797,56 @@ func prep_place_unit(roster_uid: int, grid: Vector2i) -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _prep_phase or _in_battle or not stage_active:
+	if not _prep_phase or _in_battle or not stage_active or RunState.run_over_modal_open:
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb := event as InputEventMouseButton
 		var cam := get_viewport().get_camera_3d()
 		if cam == null:
 			return
-		var from := cam.project_ray_origin(event.position)
-		var dir := cam.project_ray_normal(event.position)
-		if event.pressed:
+		var from := cam.project_ray_origin(mb.position)
+		var dir := cam.project_ray_normal(mb.position)
+		if mb.pressed:
+			_press_screen_pos = mb.position
 			_drag_uid = _pick_roster_uid_ray(from, dir)
-		elif _drag_uid >= 0:
+		else:
+			var moved: float = mb.position.distance_to(_press_screen_pos)
 			var hit: Variant = _drag_plane.intersects_ray(from, dir)
-			if hit is Vector3:
-				var gp := local_to_grid(to_local(hit as Vector3))
-				if not prep_place_unit(_drag_uid, gp):
+			if _drag_uid >= 0 and moved >= 18.0:
+				_selected_uid = -1
+				if hit is Vector3:
+					var lp := to_local(hit as Vector3)
+					var gp := Vector2i(-1, -1) if lp.x < BENCH_DROP_MAX_X else local_to_grid(lp)
+					if not prep_place_unit(_drag_uid, gp):
+						_refresh_prep_preview()
+						if TutorialManager.is_run_active():
+							EventBus.toast_requested.emit("노란 칸으로 끌어 놓아 봐!", Color("#ffd859"))
+				else:
 					_refresh_prep_preview()
-					if TutorialManager.is_run_active():
-						EventBus.toast_requested.emit("노란 칸으로 끌어 놓아 봐!", Color("#ffd859"))
-			else:
-				_refresh_prep_preview()
+			elif moved < 18.0:
+				# Tap-to-select & tap-to-place/swap (mobile-friendly fallback)
+				if _drag_uid >= 0:
+					if _selected_uid == -1:
+						_selected_uid = _drag_uid
+						var entry := _find_roster_entry(_selected_uid)
+						var udef: Dictionary = GameCatalog.UNITS.get(String(entry.get("unit_id", "")), {})
+						EventBus.toast_requested.emit("[%s ★%d] 이동할 보드 칸이나 대기석을 탭하세요" % [String(udef.get("name", "영웅")), int(entry.get("star", 1))], Color("#ffd859"))
+						_update_select_ring()
+					elif _selected_uid == _drag_uid:
+						_selected_uid = -1
+						_update_select_ring()
+					else:
+						var tgt_entry := _find_roster_entry(_drag_uid)
+						var tgt_gp: Vector2i = tgt_entry.get("grid_pos", Vector2i(-1, -1))
+						var ok_swap := prep_place_unit(_selected_uid, tgt_gp)
+						_selected_uid = -1 if ok_swap else _drag_uid
+						_update_select_ring()
+				elif _selected_uid >= 0 and hit is Vector3:
+					var lp2 := to_local(hit as Vector3)
+					var gp2 := Vector2i(-1, -1) if lp2.x < BENCH_DROP_MAX_X else local_to_grid(lp2)
+					prep_place_unit(_selected_uid, gp2)
+					_selected_uid = -1
+					_update_select_ring()
 			_drag_uid = -1
 	elif event is InputEventMouseMotion and _drag_uid >= 0:
 		var cam2 := get_viewport().get_camera_3d()

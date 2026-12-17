@@ -193,7 +193,7 @@ func apply_profile(profile: RenderProfile) -> void:
 ## 1st press in IDLE -> start descending
 ## 2nd press in DESCEND (after delay) -> instant mid-air STOP & CLAMP
 func trigger_drop(auto_timeout: bool = false) -> void:
-	if not stage_active:
+	if not stage_active or RunState.run_over_modal_open:
 		return
 	if not TutorialManager.allows_claw_drop():
 		return
@@ -344,7 +344,7 @@ func _step_tilt_state(delta: float) -> void:
 
 
 func _step_turn_timer(delta: float) -> void:
-	if state != ClawState.IDLE or not _turn_timer_active or RunState.grabs_left <= 0:
+	if state != ClawState.IDLE or not _turn_timer_active or RunState.grabs_left <= 0 or RunState.run_over_modal_open:
 		return
 	turn_time_left = maxf(0.0, turn_time_left - delta)
 	_timer_emit_accum += delta

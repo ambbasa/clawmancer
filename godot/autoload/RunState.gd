@@ -46,6 +46,7 @@ var claw_parts_pending: int = 0
 var pending_junk_buffs: Dictionary = {"hp": 0, "shield": 0, "aps": 0}
 var fever_gauge: float = 0.0
 var fever_active: bool = false
+var run_over_modal_open: bool = false
 
 
 func start_new_run(custom_seed: int = 0) -> void:
@@ -54,6 +55,7 @@ func start_new_run(custom_seed: int = 0) -> void:
 	wave = 1
 	gold = 30
 	booth_hp = max_booth_hp
+	max_deploy_slots = 4
 	claw_mods = {
 		"power_grip": 0, "magnet_coil": 0, "precision_laser": 0, "chaos_shockwave": 0,
 		"vr2_hold": 0, "rubber_tip": 0, "l_hook": 0, "stopper": 0,
