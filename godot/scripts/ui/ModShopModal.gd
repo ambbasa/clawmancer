@@ -9,6 +9,7 @@ signal closed()
 var _scroll: ScrollContainer
 var _cards_grid: GridContainer
 var _title_lbl: Label
+var _scroll_hint: Label
 var _close_btn: Button
 var _buy_buttons: Dictionary = {}
 var _name_labels: Array[Label] = []
@@ -63,12 +64,18 @@ func _ready() -> void:
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	root_v.add_child(_scroll)
 
+	var grid_pad := MarginContainer.new()
+	grid_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid_pad.add_theme_constant_override("margin_right", 10)
+	grid_pad.add_theme_constant_override("margin_bottom", 36)
+	_scroll.add_child(grid_pad)
+
 	_cards_grid = GridContainer.new()
 	_cards_grid.columns = 2
 	_cards_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cards_grid.add_theme_constant_override("h_separation", 12)
 	_cards_grid.add_theme_constant_override("v_separation", 10)
-	_scroll.add_child(_cards_grid)
+	grid_pad.add_child(_cards_grid)
 
 	for mod_id in GameCatalog.CLAW_MODS.keys():
 		var def: Dictionary = GameCatalog.CLAW_MODS[mod_id]
@@ -113,6 +120,13 @@ func _ready() -> void:
 		row.add_child(btn)
 		_buy_buttons[String(mod_id)] = btn
 
+	_scroll_hint = Label.new()
+	_scroll_hint.text = "▼ 아래로 스크롤하여 11종 파츠 전체를 확인하세요"
+	_scroll_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_scroll_hint.add_theme_font_size_override("font_size", 12)
+	_scroll_hint.add_theme_color_override("font_color", Color("#cbd5e1"))
+	root_v.add_child(_scroll_hint)
+
 	EventBus.gold_changed.connect(func(_g): refresh())
 	EventBus.mods_changed.connect(refresh)
 	if get_viewport() != null:
@@ -129,8 +143,9 @@ func _update_responsive_size() -> void:
 	if sz.x <= 0.0 or sz.y <= 0.0:
 		return
 	var is_portrait := sz.y > sz.x
-	var w := minf(sz.x - 40.0, 960.0) if is_portrait else minf(780.0, maxf(320.0, sz.x - 28.0))
-	var h := minf(sz.y * 0.68, 1200.0) if is_portrait else minf(520.0, maxf(300.0, sz.y - 140.0))
+	var k := clampf(sz.x / 1280.0, 0.56, 1.0)
+	var w := minf(sz.x - 40.0, 1140.0) if is_portrait else minf(780.0, maxf(320.0, sz.x - 28.0))
+	var h := minf(sz.y * 0.68, 1680.0) if is_portrait else minf(520.0, maxf(300.0, sz.y - 140.0))
 	offset_left = -w * 0.5
 	offset_right = w * 0.5
 	offset_top = -h * 0.5
@@ -138,20 +153,22 @@ func _update_responsive_size() -> void:
 	custom_minimum_size = Vector2(w, h)
 	if _cards_grid != null:
 		_cards_grid.columns = 1 if (is_portrait or w < 640.0) else 2
-		_cards_grid.add_theme_constant_override("v_separation", 14 if is_portrait else 10)
+		_cards_grid.add_theme_constant_override("v_separation", int(roundf(16.0 * k)) if is_portrait else 10)
 	if _title_lbl != null:
-		_title_lbl.add_theme_font_size_override("font_size", 26 if is_portrait else 20)
+		_title_lbl.add_theme_font_size_override("font_size", int(roundf(34.0 * k)) if is_portrait else 20)
+	if _scroll_hint != null:
+		_scroll_hint.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_portrait else 12)
 	if _close_btn != null:
-		_close_btn.custom_minimum_size = Vector2(104, 48) if is_portrait else Vector2(76, 34)
-		_close_btn.add_theme_font_size_override("font_size", 18 if is_portrait else 14)
+		_close_btn.custom_minimum_size = Vector2(138.0 * k, 64.0 * k) if is_portrait else Vector2(76, 34)
+		_close_btn.add_theme_font_size_override("font_size", int(roundf(26.0 * k)) if is_portrait else 14)
 	for lbl in _name_labels:
-		lbl.add_theme_font_size_override("font_size", 22 if is_portrait else 14)
+		lbl.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_portrait else 14)
 	for lbl in _desc_labels:
-		lbl.add_theme_font_size_override("font_size", 17 if is_portrait else 11)
+		lbl.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_portrait else 11)
 	for btn in _buy_buttons.values():
 		var b: Button = btn
-		b.custom_minimum_size = Vector2(148, 66) if is_portrait else Vector2(96, 46)
-		b.add_theme_font_size_override("font_size", 17 if is_portrait else 13)
+		b.custom_minimum_size = Vector2(204.0 * k, 84.0 * k) if is_portrait else Vector2(96, 46)
+		b.add_theme_font_size_override("font_size", int(roundf(24.0 * k)) if is_portrait else 13)
 
 
 func open_modal() -> void:

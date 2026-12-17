@@ -436,7 +436,6 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 		var diff := b - a
 		var length := maxf(0.05, diff.length())
 		_cable_mesh.position = (a + b) * 0.5
-		_cable_mesh.scale = Vector3(1.0, length, 1.0)
 		if length > 0.01:
 			var up_dir := diff.normalized()
 			var axis := Vector3.UP.cross(up_dir)
@@ -444,6 +443,7 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 				_cable_mesh.basis = Basis(axis.normalized(), Vector3.UP.angle_to(up_dir))
 			else:
 				_cable_mesh.basis = Basis()
+		_cable_mesh.scale = Vector3(1.0, length, 1.0)
 
 		# Jolt Raycast downward from claw_hub onto capsule pile / floor for ceiling LED drop shadow
 		var surface_y := 0.14

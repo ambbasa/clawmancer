@@ -18,6 +18,7 @@ var _is_tap_step: bool = false
 var _is_hint_mode: bool = false
 var _hint_timer: float = 0.0
 var _pulse_t: float = 0.0
+var _last_layout_key: String = ""
 
 
 func _ready() -> void:
@@ -111,6 +112,7 @@ func _ready() -> void:
 	add_child(_finger)
 
 	gui_input.connect(_on_gui_input)
+	_update_responsive_layout()
 	hide_step()
 
 
@@ -152,6 +154,8 @@ func bind_hud(hud: HUD) -> void:
 		_settings.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 		_settings.offset_left = 12
 		_settings.offset_top = 52
+	_last_layout_key = ""
+	_update_responsive_layout()
 	_sync_hud_state()
 
 
@@ -179,6 +183,7 @@ func show_step(st: Dictionary, grid: Vector2i) -> void:
 	_skip.visible = TutorialManager.is_run_active() and String(st.get("id", "")) != "wrap"
 	_tap_hint.visible = _is_tap_step
 	_lbl.text = String(st.get("line", ""))
+	_update_responsive_layout()
 	_sync_hud_state()
 
 	var hud_key: String = String(st.get("hud", ""))
@@ -219,6 +224,7 @@ func show_hint(line: String, highlight: Control = null, duration: float = 4.2) -
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lbl.text = line
+	_update_responsive_layout()
 	_skip.visible = false
 	_tap_hint.visible = false
 	_dim.visible = false
@@ -245,7 +251,65 @@ func hide_step() -> void:
 	_sync_hud_state()
 
 
+func _update_responsive_layout() -> void:
+	var vp := get_viewport()
+	if vp == null or _panel == null:
+		return
+	var sz := vp.get_visible_rect().size
+	if sz.x <= 0.0 or sz.y <= 0.0:
+		return
+	var is_p := sz.y > sz.x
+	var key := "%s_%d" % [str(is_p), int(roundf(sz.x))]
+	if key == _last_layout_key:
+		return
+	_last_layout_key = key
+	var k := clampf(sz.x / 1280.0, 0.56, 1.0)
+	if is_p:
+		_panel.anchor_left = 0.03
+		_panel.anchor_right = 0.97
+		_panel.anchor_top = 1.0
+		_panel.anchor_bottom = 1.0
+		_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_panel.offset_left = 0
+		_panel.offset_right = 0
+		_panel.offset_bottom = -int(roundf(272.0 * k))
+		_panel.offset_top = -int(roundf(430.0 * k))
+		_panel.custom_minimum_size = Vector2(0, 0)
+		_lbl.add_theme_font_size_override("font_size", int(roundf(32.0 * k)))
+		_tap_hint.add_theme_font_size_override("font_size", int(roundf(24.0 * k)))
+		_skip.custom_minimum_size = Vector2(156.0 * k, 58.0 * k)
+		_skip.add_theme_font_size_override("font_size", int(roundf(24.0 * k)))
+		if _settings != null and is_instance_valid(_settings):
+			_settings.offset_left = 12
+			_settings.offset_top = int(roundf(166.0 * k))
+			_settings.custom_minimum_size = Vector2(230.0 * k, 58.0 * k)
+			_settings.add_theme_font_size_override("font_size", int(roundf(24.0 * k)))
+	else:
+		_panel.anchor_left = 0.5
+		_panel.anchor_right = 0.5
+		_panel.anchor_top = 0.0
+		_panel.anchor_bottom = 0.0
+		_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_panel.grow_vertical = Control.GROW_DIRECTION_END
+		_panel.offset_left = -285
+		_panel.offset_right = 285
+		_panel.offset_top = 100
+		_panel.offset_bottom = 100
+		_panel.custom_minimum_size = Vector2(570, 0)
+		_lbl.add_theme_font_size_override("font_size", 19)
+		_tap_hint.add_theme_font_size_override("font_size", 13)
+		_skip.custom_minimum_size = Vector2(80, 32)
+		_skip.add_theme_font_size_override("font_size", 13)
+		if _settings != null and is_instance_valid(_settings):
+			_settings.offset_left = 12
+			_settings.offset_top = 52
+			_settings.custom_minimum_size = Vector2.ZERO
+			_settings.add_theme_font_size_override("font_size", 14)
+
+
 func _process(delta: float) -> void:
+	_update_responsive_layout()
 	if not visible:
 		return
 	_pulse_t += delta

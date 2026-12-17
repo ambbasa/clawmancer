@@ -28,6 +28,7 @@ func _initialize() -> void:
 		"test_tutorial_claw23_hud_drop",
 		"test_tutorial_real_input_flow",
 		"test_pusher_items_balance",
+		"test_web_qa_and_last_pull_regressions",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -1234,4 +1235,95 @@ func test_save_atomic_and_recovery() -> bool:
 	var recovered: Dictionary = root.get_node("/root/SaveManager").load_meta(test_path)
 	check(typeof(recovered) == TYPE_DICTIONARY and int(recovered["version"]) == root.get_node("/root/SaveManager").SAVE_VERSION, "corrupt_save_graceful_recovery")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+	return true
+
+
+func test_web_qa_and_last_pull_regressions() -> bool:
+	var sm := root.get_node("/root/SaveManager")
+	var rs := root.get_node("/root/RunState")
+	var eb := root.get_node("/root/EventBus")
+	var tm := root.get_node("/root/TutorialManager")
+	sm.meta["tutorial_completed"] = true
+	rs.start_new_run(88421)
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	if tm.call("is_run_active"):
+		tm.call("skip_tutorial")
+		await process_frame
+
+	# 1. Last-pull STOP! (mid-descent clamp) must stay in CLAW and enter CLOSE, NEVER jump to PREP/BATTLE
+	main.set_phase("CLAW")
+	await process_frame
+	rs.grabs_left = 1
+	main.hud._refresh_labels()
+	main.hud._on_action_pressed()
+	await process_frame
+	check(main.claw_stage.state == main.claw_stage.ClawState.DESCEND and rs.grabs_left == 0, "last_pull_drop_starts_descend", "state=%d grabs=%d" % [main.claw_stage.state, rs.grabs_left])
+
+	# Step physics so cable extends and _descend_elapsed passes brake_delay (0.22s)
+	for _i in 45:
+		await physics_frame
+	main.claw_stage.visuals.sync_gantry_and_aim(0.016, main.claw_stage.state, main.claw_stage.trolley_pos, main.claw_stage.physics_rig.claw_hub, false, 10.0, false)
+	var expected_len: float = main.claw_stage.trolley_pos.distance_to(main.claw_stage.physics_rig.claw_hub.position + Vector3(0.0, 0.14, 0.0))
+	var actual_len: float = main.claw_stage.visuals._cable_mesh.scale.y
+	check(expected_len > 0.65 and absf(actual_len - expected_len) < 0.05, "claw_cable_mesh_matches_hub_distance", "actual=%.3f expected=%.3f" % [actual_len, expected_len])
+
+	# Press STOP! (clamp) on last pull while grabs_left == 0 -> must enter CLOSE in CLAW (not PREP!)
+	main.hud._on_action_pressed()
+	await process_frame
+	check(main.current_phase == "CLAW" and main.claw_stage.state == main.claw_stage.ClawState.CLOSE, "last_pull_stop_stays_in_claw_not_prep", "phase=%s state=%d" % [main.current_phase, main.claw_stage.state])
+
+	# Direct phase_requested("PREP") while busy must also stay blocked
+	eb.phase_requested.emit("PREP")
+	await process_frame
+	check(main.current_phase == "CLAW", "phase_switch_blocked_while_claw_busy", "phase=%s" % main.current_phase)
+
+	# 2. 360° mode toast must clear immediately when returning to Front
+	main.camera_rig.set_claw_view_mode(2, true)
+	await process_frame
+	var shown_360: bool = main.hud._toast_panel.visible and main.hud._lbl_toast.text.begins_with("360°")
+	main.camera_rig.set_claw_view_mode(0, true)
+	await process_frame
+	check(shown_360 and not main.hud._toast_panel.visible, "view_360_toast_clears_on_front", "shown=%s vis_after=%s" % [shown_360, main.hud._toast_panel.visible])
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+
+	# 3. Portrait (390x844 -> 1280x2770 logical) responsive HUD + TutorialOverlay non-overlap & readable button geometry
+	var svp := SubViewport.new()
+	svp.size = Vector2i(1280, 2770)
+	root.add_child(svp)
+	var phud: Control = load("res://scripts/ui/HUD.gd").new()
+	svp.add_child(phud)
+	var pov: Control = load("res://scripts/ui/TutorialOverlay.gd").new()
+	svp.add_child(pov)
+	pov.bind_hud(phud)
+	pov.show_step({"id": "opening", "line": "진열장 속 모험가 길드에 온 걸 환영해!", "tap": true}, Vector2i(-1, -1))
+	await process_frame
+	await process_frame
+	var vp_r := Rect2(Vector2.ZERO, Vector2(svp.size))
+	var pan_r: Rect2 = pov._panel.get_global_rect()
+	var side_r: Rect2 = phud._side_panel.get_global_rect()
+	var bot_r: Rect2 = phud._bottom_margin.get_global_rect()
+	var mute_r: Rect2 = phud._btn_mute.get_global_rect()
+	var skip_r: Rect2 = pov._skip.get_global_rect()
+	var shake_r: Rect2 = phud._btn_shake.get_global_rect()
+	var act_r: Rect2 = phud._btn_action.get_global_rect()
+	var portrait_ok: bool = (
+		phud._top_row2.visible
+		and phud._util_box.vertical
+		and shake_r.size.x >= 200.0
+		and vp_r.encloses(act_r)
+		and vp_r.encloses(pan_r)
+		and not pan_r.intersects(side_r)
+		and not pan_r.intersects(bot_r)
+		and not skip_r.intersects(mute_r)
+	)
+	check(portrait_ok, "portrait_hud_and_banner_no_overlap", "row2=%s vert=%s shake=%s pan=%s side=%s bot=%s" % [phud._top_row2.visible, phud._util_box.vertical, str(shake_r), str(pan_r), str(side_r), str(bot_r)])
+	svp.queue_free()
+	await process_frame
 	return true

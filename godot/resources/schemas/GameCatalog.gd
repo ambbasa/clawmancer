@@ -170,7 +170,7 @@ const CLAW_MODS := {
 	},
 	"fine_gear": {
 		"id": "fine_gear", "name": "정밀 감속 기어",
-		"desc": "Shift 키 유지 시 크레인 이동 속도를 38%로 초정밀 감속해 미세 조준.",
+		"desc": "PC: Shift 유지 / 모바일: 터치 방향키 조작 시 크레인 속도를 38%로 정밀 감속.",
 		"cost": 14, "max_lv": 2, "color": Color("#06b6d4"),
 	},
 }

@@ -34,6 +34,12 @@ var _btn_shake: Button
 var _btn_speed: Button
 var _btn_mod_shop: Button
 var _btn_mute: Button
+var _top_vbox: VBoxContainer
+var _top_row1: HBoxContainer
+var _top_row2: HBoxContainer
+var _top_spacer1: Control
+var _top_spacer2: Control
+var _util_box: BoxContainer
 var _side_panel: PanelContainer
 var _bottom_margin: MarginContainer
 var _dpad_box: GridContainer
@@ -55,6 +61,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_apply_obsidian_brass_theme()
 	_build_top_bar()
+	_last_layout_key = ""
+	_update_responsive_controls()
 
 
 func _make_tex_box(path: String, m_h: float, m_v: float, pad: float = 8.0) -> StyleBox:
@@ -148,24 +156,40 @@ func _build_top_bar() -> void:
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(margin)
 
-	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 10)
-	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(hbox)
+	_top_vbox = VBoxContainer.new()
+	_top_vbox.add_theme_constant_override("separation", 8)
+	_top_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(_top_vbox)
 
-	_lbl_gold = _make_pill(hbox, "30G", Color("#754200"))
-	_lbl_hp = _make_pill(hbox, "부스 HP 3/3", Color("#9e1c18"))
-	_lbl_wave = _make_pill(hbox, "WAVE 1/5", Color("#261508"))
-	_lbl_grabs = _make_pill(hbox, "뽑기 3회", Color("#114f6e"))
-	_lbl_timer = _make_pill(hbox, "제한 18.0초", Color("#6b3800"))
+	_top_row1 = HBoxContainer.new()
+	_top_row1.add_theme_constant_override("separation", 10)
+	_top_row1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_vbox.add_child(_top_row1)
+
+	_top_row2 = HBoxContainer.new()
+	_top_row2.add_theme_constant_override("separation", 10)
+	_top_row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_row2.visible = false
+	_top_vbox.add_child(_top_row2)
+
+	_lbl_gold = _make_pill(_top_row1, "30G", Color("#754200"))
+	_lbl_hp = _make_pill(_top_row1, "부스 HP 3/3", Color("#9e1c18"))
+	_lbl_wave = _make_pill(_top_row1, "WAVE 1/5", Color("#261508"))
+	_lbl_grabs = _make_pill(_top_row1, "뽑기 3회", Color("#114f6e"))
+	_lbl_timer = _make_pill(_top_row1, "제한 18.0초", Color("#6b3800"))
 	_timer_pill = _lbl_timer.get_parent() as PanelContainer
 
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_child(spacer)
+	_top_spacer1 = Control.new()
+	_top_spacer1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_top_spacer1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_row1.add_child(_top_spacer1)
 
-	_lbl_perf = _make_pill(hbox, "60 FPS | --", Color("#245c30"))
+	_top_spacer2 = Control.new()
+	_top_spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_top_spacer2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_row2.add_child(_top_spacer2)
+
+	_lbl_perf = _make_pill(_top_row1, "60 FPS | --", Color("#245c30"))
 	(_lbl_perf.get_parent() as Control).visible = (OS.get_environment("CLAW_SHOW_PERF") == "1")
 
 	_btn_mod_shop = Button.new()
@@ -175,7 +199,7 @@ func _build_top_bar() -> void:
 		if TutorialManager.allows_hud_action("mod_shop"):
 			_mod_modal.open_modal()
 	)
-	hbox.add_child(_btn_mod_shop)
+	_top_row1.add_child(_btn_mod_shop)
 
 	_btn_mute = Button.new()
 	_btn_mute.text = "음소거"
@@ -184,7 +208,7 @@ func _build_top_bar() -> void:
 		var m := AudioManager.toggle_mute()
 		_btn_mute.text = "소리켬" if m else "음소거"
 	)
-	hbox.add_child(_btn_mute)
+	_top_row1.add_child(_btn_mute)
 
 
 func _build_side_panel() -> void:
@@ -258,6 +282,13 @@ func _build_bottom_bar() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spacer)
 
+	_util_box = BoxContainer.new()
+	_util_box.vertical = false
+	_util_box.add_theme_constant_override("separation", 10)
+	_util_box.size_flags_vertical = Control.SIZE_SHRINK_END
+	_util_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_util_box)
+
 	_btn_shake = Button.new()
 	_btn_shake.text = "흔들기 (R)"
 	_btn_shake.custom_minimum_size = Vector2(96, 48)
@@ -265,7 +296,7 @@ func _build_bottom_bar() -> void:
 		if TutorialManager.allows_hud_action("shake"):
 			EventBus.claw_shake_requested.emit()
 	)
-	row.add_child(_btn_shake)
+	_util_box.add_child(_btn_shake)
 
 	_btn_side = Button.new()
 	_btn_side.text = "시점: 정면"
@@ -274,7 +305,7 @@ func _build_bottom_bar() -> void:
 		if TutorialManager.allows_hud_action("side"):
 			side_view_toggled.emit(_cam_mode == 0)
 	)
-	row.add_child(_btn_side)
+	_util_box.add_child(_btn_side)
 
 	_btn_speed = Button.new()
 	_btn_speed.text = "1x 배속"
@@ -284,7 +315,7 @@ func _build_bottom_bar() -> void:
 		_btn_speed.text = "2x 배속" if _speed_2x else "1x 배속"
 		speed_toggled.emit(2.0 if _speed_2x else 1.0)
 	)
-	row.add_child(_btn_speed)
+	_util_box.add_child(_btn_speed)
 
 	_btn_next_wave = Button.new()
 	_btn_next_wave.text = "다음 웨이브"
@@ -297,7 +328,7 @@ func _build_bottom_bar() -> void:
 				TutorialManager.on_step_action_done()
 			next_wave_pressed.emit()
 	)
-	row.add_child(_btn_next_wave)
+	_util_box.add_child(_btn_next_wave)
 
 	_btn_action = Button.new()
 	_btn_action.text = "DROP!"
@@ -339,6 +370,9 @@ func _on_view_mode_changed(mode: int) -> void:
 		_btn_side.text = labels[posmod(mode, 3)]
 	if mode == 2:
 		EventBus.toast_requested.emit("360° 외관 모드: 화면 드래그(터치/마우스) 또는 Q/E로 회전!", Color("#fde047"))
+	elif _toast_panel != null and _toast_panel.visible and _lbl_toast != null and _lbl_toast.text.begins_with("360°"):
+		_toast_panel.visible = false
+		_toast_timer = 0.0
 
 
 func _on_pusher_orb_scored(orb_type: String) -> void:
@@ -637,60 +671,106 @@ func _show_toast(message: String, accent: Color) -> void:
 
 
 var _last_portrait: bool = false
+var _last_layout_key: String = ""
+
+func _reparent_keep_order(node: Control, target: Control) -> void:
+	if node == null or target == null:
+		return
+	if node.get_parent() != target:
+		node.reparent(target, false)
+	target.move_child(node, target.get_child_count() - 1)
+
 
 func _update_responsive_controls() -> void:
 	var vp := get_viewport()
 	if vp == null or _dpad_box == null:
 		return
-	var ws := DisplayServer.window_get_size()
-	var sz := Vector2(ws.x, ws.y) if (ws.x > 0 and ws.y > 0) else vp.get_visible_rect().size
-	var is_p := sz.y > 0.0 and sz.x < sz.y
-	if is_p == _last_portrait:
+	var sz := vp.get_visible_rect().size
+	if sz.x <= 0.0 or sz.y <= 0.0:
+		var ws := DisplayServer.window_get_size()
+		sz = Vector2(ws.x, ws.y)
+	if sz.x <= 0.0 or sz.y <= 0.0:
 		return
+	var is_p := sz.y > sz.x
+	var key := "%s_%d" % [str(is_p), int(roundf(sz.x))]
+	if key == _last_layout_key:
+		return
+	_last_layout_key = key
 	_last_portrait = is_p
-	var pill_fs := 22 if is_p else 14
+	var k := clampf(sz.x / 1280.0, 0.56, 1.0)
+
+	if _top_row1 != null and _top_row2 != null:
+		var perf_pill := _lbl_perf.get_parent() as Control
+		if is_p:
+			_top_row2.visible = true
+			_top_spacer1.visible = false
+			_reparent_keep_order(_timer_pill, _top_row2)
+			_reparent_keep_order(_top_spacer2, _top_row2)
+			_reparent_keep_order(perf_pill, _top_row2)
+			_reparent_keep_order(_btn_mod_shop, _top_row2)
+			_reparent_keep_order(_btn_mute, _top_row2)
+		else:
+			_top_row2.visible = false
+			_top_spacer1.visible = true
+			_reparent_keep_order(_timer_pill, _top_row1)
+			_reparent_keep_order(_top_spacer1, _top_row1)
+			_reparent_keep_order(perf_pill, _top_row1)
+			_reparent_keep_order(_btn_mod_shop, _top_row1)
+			_reparent_keep_order(_btn_mute, _top_row1)
+
+	var pill_fs := int(roundf(32.0 * k)) if is_p else 14
 	for lbl in [_lbl_gold, _lbl_hp, _lbl_wave, _lbl_grabs, _lbl_timer, _lbl_perf]:
 		if lbl != null:
 			lbl.add_theme_font_size_override("font_size", pill_fs)
 	if _btn_mod_shop != null:
-		_btn_mod_shop.custom_minimum_size = Vector2(128, 52) if is_p else Vector2(96, 36)
-		_btn_mod_shop.add_theme_font_size_override("font_size", 20 if is_p else 14)
+		_btn_mod_shop.custom_minimum_size = Vector2(210.0 * k, 68.0 * k) if is_p else Vector2(96, 36)
+		_btn_mod_shop.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 14)
 	if _btn_mute != null:
-		_btn_mute.custom_minimum_size = Vector2(96, 52) if is_p else Vector2(72, 36)
-		_btn_mute.add_theme_font_size_override("font_size", 20 if is_p else 14)
+		_btn_mute.custom_minimum_size = Vector2(156.0 * k, 68.0 * k) if is_p else Vector2(72, 36)
+		_btn_mute.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 14)
 	if _side_panel != null and _lbl_synergy != null:
-		_side_panel.offset_left = -336 if is_p else -220
-		_side_panel.offset_top = 80 if is_p else 58
-		_side_panel.offset_bottom = 264 if is_p else 200
-		_lbl_synergy.add_theme_font_size_override("font_size", 19 if is_p else 13)
+		_side_panel.offset_left = -int(roundf(510.0 * k)) if is_p else -220
+		_side_panel.offset_top = int(roundf(166.0 * k)) if is_p else 58
+		_side_panel.offset_bottom = int(roundf(430.0 * k)) if is_p else 200
+		_lbl_synergy.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 13)
 	if _bottom_margin != null:
-		_bottom_margin.offset_top = -208 if is_p else -104
-	var dsz := Vector2(88, 88) if is_p else Vector2(44, 42)
+		_bottom_margin.offset_top = -int(roundf(248.0 * k)) if is_p else -104
+	if _util_box != null:
+		_util_box.vertical = is_p
+		_util_box.add_theme_constant_override("separation", int(roundf(12.0 * k)) if is_p else 10)
+	var dsz := Vector2(108.0 * k, 100.0 * k) if is_p else Vector2(44, 42)
 	for c in _dpad_box.get_children():
 		if c is Button:
 			var btn := c as Button
 			btn.custom_minimum_size = dsz
-			btn.add_theme_font_size_override("font_size", 28 if is_p else 14)
+			btn.add_theme_font_size_override("font_size", int(roundf(40.0 * k)) if is_p else 14)
 	for b in _phase_btns.values():
 		var pb := b as Button
-		pb.custom_minimum_size = Vector2(96, 74) if is_p else Vector2(76, 48)
-		pb.add_theme_font_size_override("font_size", 20 if is_p else 14)
+		pb.custom_minimum_size = Vector2(68.0 * k, 64.0 * k) if is_p else Vector2(76, 48)
+		pb.add_theme_font_size_override("font_size", int(roundf(16.0 * k)) if is_p else 14)
+	var util_sz := Vector2(246.0 * k, 82.0 * k) if is_p else Vector2(104, 48)
+	var util_fs := int(roundf(28.0 * k)) if is_p else 14
 	if _btn_shake != null:
-		_btn_shake.custom_minimum_size = Vector2(126, 74) if is_p else Vector2(96, 48)
-		_btn_shake.add_theme_font_size_override("font_size", 20 if is_p else 14)
+		_btn_shake.custom_minimum_size = util_sz if is_p else Vector2(96, 48)
+		_btn_shake.add_theme_font_size_override("font_size", util_fs)
 	if _btn_side != null:
-		_btn_side.custom_minimum_size = Vector2(132, 74) if is_p else Vector2(104, 48)
-		_btn_side.add_theme_font_size_override("font_size", 20 if is_p else 14)
+		_btn_side.custom_minimum_size = util_sz
+		_btn_side.add_theme_font_size_override("font_size", util_fs)
 	if _btn_speed != null:
-		_btn_speed.custom_minimum_size = Vector2(110, 74) if is_p else Vector2(82, 48)
-		_btn_speed.add_theme_font_size_override("font_size", 20 if is_p else 14)
+		_btn_speed.custom_minimum_size = util_sz if is_p else Vector2(82, 48)
+		_btn_speed.add_theme_font_size_override("font_size", util_fs)
+	if _btn_next_wave != null:
+		_btn_next_wave.custom_minimum_size = util_sz if is_p else Vector2(112, 56)
+		_btn_next_wave.add_theme_font_size_override("font_size", util_fs if is_p else 16)
 	if _btn_action != null:
-		_btn_action.custom_minimum_size = Vector2(194, 92) if is_p else Vector2(126, 56)
-		_btn_action.add_theme_font_size_override("font_size", 26 if is_p else 18)
+		_btn_action.custom_minimum_size = Vector2(296.0 * k, 180.0 * k) if is_p else Vector2(126, 56)
+		_btn_action.add_theme_font_size_override("font_size", int(roundf(38.0 * k)) if is_p else 18)
 	if _toast_panel != null:
-		_toast_panel.offset_top = 86 if is_p else 58
+		_toast_panel.offset_top = int(roundf(456.0 * k)) if is_p else 58
+		_toast_panel.offset_left = -int(roundf(540.0 * k)) if is_p else -260
+		_toast_panel.offset_right = int(roundf(540.0 * k)) if is_p else 260
 	if _lbl_toast != null:
-		_lbl_toast.add_theme_font_size_override("font_size", 22 if is_p else 16)
+		_lbl_toast.add_theme_font_size_override("font_size", int(roundf(30.0 * k)) if is_p else 16)
 
 
 func _process(delta: float) -> void:

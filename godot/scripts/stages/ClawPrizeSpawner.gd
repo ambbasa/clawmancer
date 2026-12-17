@@ -166,7 +166,7 @@ func prepare_tutorial_grab(pull: int) -> void:
 	ss.radius = cap_r
 	cs.shape = ss
 	rb.add_child(cs)
-	rb.position = Vector3(TUTORIAL_TARGET_XZ.x, 0.12 + cap_r + 0.005, TUTORIAL_TARGET_XZ.y)
+	rb.position = Vector3(TUTORIAL_TARGET_XZ.x, 0.12 + cap_r, TUTORIAL_TARGET_XZ.y)
 	_cap_container.add_child(rb)
 	_stage.register_body(rb)
 	var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
@@ -350,7 +350,7 @@ func check_chute_captures() -> bool:
 			EventBus.prize_captured.emit({"phys_key": pkey, "unit_id": unit_id, "merged": merged, "coins": bonus_coins})
 			var uname: String = GameCatalog.UNITS[unit_id]["name"]
 			var plabel: String = GameCatalog.CAPSULE_PHYSICS[pkey]["label"]
-			var msg := "★ %s 2성/3성 합성!" % uname if merged else "🎉 [%s] %s 획득!" % [plabel, uname]
+			var msg := "★ %s 2성/3성 합성!" % uname if merged else "★ [%s] %s 획득!" % [plabel, uname]
 			EventBus.toast_requested.emit(msg, Color("#fde047"))
 	return any_captured
 

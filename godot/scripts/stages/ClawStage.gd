@@ -98,7 +98,7 @@ func align_to_tutorial_target() -> void:
 			var rb: RigidBody3D = entry["rb"]
 			if is_instance_valid(rb):
 				var cap_r := float(entry.get("radius", 0.19))
-				rb.position = Vector3(xz.x, 0.12 + cap_r + 0.005, xz.y)
+				rb.position = Vector3(xz.x, 0.12 + cap_r, xz.y)
 				rb.linear_velocity = Vector3.ZERO
 				rb.angular_velocity = Vector3.ZERO
 			break
@@ -166,7 +166,7 @@ func trigger_shake() -> bool:
 
 	if tilt_strikes == 1:
 		AudioManager.play_sfx("countdown_beep", 0.72)
-		EventBus.toast_requested.emit("⚠ 캐비닛 흔들기 경고 (1/2) — 한 번 더 흔들면 TILT 잠금!", Color("#facc15"))
+		EventBus.toast_requested.emit("[경고] 캐비닛 흔들기 경고 (1/2) — 한 번 더 흔들면 TILT 잠금!", Color("#facc15"))
 		EventBus.claw_tilt_state_changed.emit(1, 0.0)
 	else:
 		tilt_lock_timer = 3.0
@@ -269,7 +269,7 @@ func _enter_close_state(manual_brake: bool) -> void:
 	AudioManager.play_sfx("clamp", 1.22 if manual_brake else 1.12)
 	EventBus.camera_shake_requested.emit(0.18 if manual_brake else 0.12)
 	if manual_brake:
-		EventBus.toast_requested.emit("⚡ 정밀 멈춤 클램프!", Color("#38bdf8"))
+		EventBus.toast_requested.emit("★ 정밀 멈춤 클램프!", Color("#38bdf8"))
 
 
 func set_virtual_move(vec: Vector2) -> void:
@@ -384,7 +384,7 @@ func _step_claw_state(delta: float) -> void:
 
 	var max_spd := 1.82 + float(RunState.get_mod_level("precision_laser")) * 0.25
 	var fine_lv := RunState.get_mod_level("fine_gear")
-	if fine_lv >= 1 and Input.is_key_pressed(KEY_SHIFT):
+	if fine_lv >= 1 and (Input.is_key_pressed(KEY_SHIFT) or input_move.length_squared() > 0.001):
 		max_spd *= (0.38 if fine_lv == 1 else 0.30)
 
 	var grip_lv := RunState.get_mod_level("power_grip")

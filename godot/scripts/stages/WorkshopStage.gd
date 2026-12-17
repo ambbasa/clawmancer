@@ -24,6 +24,21 @@ func _build_workshop() -> void:
 			ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(inst)
 
+	# Lightweight 2-tri left wall backdrop (eliminates black void in 21:9 & 360° while auto-culling from outside)
+	var left_wall := MeshInstance3D.new()
+	left_wall.name = "LeftWallBackdrop"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(11.0, 5.6)
+	left_wall.mesh = qm
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color("#4a3525")
+	wm.roughness = 0.88
+	left_wall.material_override = wm
+	left_wall.position = Vector3(-4.90, 1.85, -0.35)
+	left_wall.rotation.y = PI * 0.5
+	left_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(left_wall)
+
 	# Warm Edison pendant light in the 90° corner + subtle tabletop fill (Steam Forward+ only)
 	var specs := [
 		{"pos": Vector3(2.65, 3.10, -2.65), "energy": 1.65, "range": 10.5},
