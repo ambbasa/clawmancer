@@ -12,6 +12,7 @@ var _stage: StageBase
 var _cap_container: Node3D
 var _capsules: Array[Dictionary] = []
 var _lod_cache: Dictionary = {}
+var _fig_mat: Material = null
 var _last_contact_sfx_ms: int = 0
 
 # Shared Capsule MultiMeshes
@@ -173,8 +174,9 @@ func prepare_tutorial_grab(pull: int) -> void:
 	_stage.register_body(rb)
 	var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
 	if lod_node != null:
-		lod_node.scale = Vector3.ONE * (cap_r * 1.78)
-		lod_node.position = Vector3(0.0, -cap_r * 0.42, 0.0)
+		var fig_scale := cap_r * 1.38
+		lod_node.scale = Vector3.ONE * fig_scale
+		lod_node.position = Vector3(0.0, -0.44 * fig_scale, 0.0)
 		rb.add_child(lod_node)
 	_capsules.append({
 		"rb": rb,
@@ -288,8 +290,9 @@ func respawn_bin_capsules() -> void:
 
 		var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
 		if lod_node != null:
-			lod_node.scale = Vector3.ONE * (cap_r * 1.78)
-			lod_node.position = Vector3(0.0, -cap_r * 0.42, 0.0)
+			var fig_scale := cap_r * 1.38
+			lod_node.scale = Vector3.ONE * fig_scale
+			lod_node.position = Vector3(0.0, -0.44 * fig_scale, 0.0)
 			rb.add_child(lod_node)
 
 		var cup_col: Color = pdef["shell_color"] if pkey != "capsule_standard" else cap_palette[i % cap_palette.size()]
@@ -423,14 +426,27 @@ func _spawn_lod_figurine(path: String) -> Node3D:
 	return inst
 
 
+func _get_figurine_mat() -> Material:
+	if _fig_mat != null:
+		return _fig_mat
+	if ResourceLoader.exists("res://scripts/shaders/capsule_figurine.gdshader"):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://scripts/shaders/capsule_figurine.gdshader")
+		_fig_mat = sm
+	else:
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.roughness = 0.34
+		m.metallic = 0.04
+		_fig_mat = m
+	return _fig_mat
+
+
 func _disable_shadows_and_apply_vcol(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true
-		m.roughness = 0.44
-		mi.material_override = m
+		mi.material_override = _get_figurine_mat()
 	for c in node.get_children():
 		_disable_shadows_and_apply_vcol(c)
 
