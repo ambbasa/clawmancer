@@ -409,20 +409,21 @@ def build_pusher():
     # Inner backwall bottom brass trim bar right above the pusher slot (Y = +0.255, Z = -0.66)
     brass.append(box_at(0.0, 0.255, -0.66, 2.20, 0.035, 0.04))
 
-    # 17 STAGGERED ANTIQUE-BRASS PACHINKO BOUNCE PEGS ON BACKWALL + TOP DISPENSER RAIL (0 extra draws!)
-    brass.append(box_at(0.0, 1.46, -0.56, 2.18, 0.048, 0.054))
-    for sx in (-1.06, 1.06):
-        brass.append(box_at(sx, 1.46, -0.62, 0.055, 0.075, 0.14))
+    # 22 STAGGERED ANTIQUE-BRASS PACHINKO PEGS (4 ROWS) + RAISED TOP DISPENSER RAIL (0 extra draws!)
+    brass.append(box_at(0.0, 1.78, -0.630, 2.22, 0.044, 0.058))
+    for sx in (-1.08, 1.08):
+        brass.append(box_at(sx, 1.78, -0.650, 0.055, 0.070, 0.090))
     peg_rows = [
+        (1.42, [-0.660, -0.330,  0.000, 0.330, 0.660]),
         (1.14, [-0.825, -0.495, -0.165, 0.165, 0.495, 0.825]),
         (0.86, [-0.660, -0.330,  0.000, 0.330, 0.660]),
         (0.58, [-0.825, -0.495, -0.165, 0.165, 0.495, 0.825]),
     ]
     for py, pxs in peg_rows:
         for px in pxs:
-            brass.append(cyl_at(px, py, -0.663, 0.038, 0.018, axis="z", sections=8))
-            brass.append(cyl_at(px, py, -0.562, 0.022, 0.22, axis="z", sections=8))
-            brass.append(cyl_at(px, py, -0.450, 0.034, 0.024, axis="z", sections=8))
+            brass.append(cyl_at(px, py, -0.665, 0.036, 0.014, axis="z", sections=8))
+            brass.append(cyl_at(px, py, -0.617, 0.022, 0.110, axis="z", sections=8))
+            brass.append(cyl_at(px, py, -0.560, 0.032, 0.018, axis="z", sections=8))
 
     # COMPACT ANGLED BRUSHED-BRASS WIN-FUNNEL INSIDE THE SLEEK 0.20m FRONT DROP SLOT!
     brass.append(tilted_plate(0.0, -0.46, 1.29, 2.12, 0.035, 0.34, rx_deg=-52.0))
@@ -455,7 +456,7 @@ def build_pusher():
         amber_led.append(cyl_at(1.21, by, 1.425, 0.028, 0.032, axis="z", sections=6))
     # Interior warm-amber showcase strip bars flanking the guild crest & pegboard
     for sx in (-1.12, 1.12):
-        amber_led.append(box_at(sx, 0.96, -0.635, 0.028, 1.38, 0.028))
+        amber_led.append(box_at(sx, 1.04, -0.635, 0.028, 1.50, 0.028))
 
     # 5. HAND-PAINTED 2D UV TEXTURED HERO SURFACES + SOBEL NORMAL MAPS
     def load_or_fallback(filename: str, fallback_fn):

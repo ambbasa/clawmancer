@@ -4,7 +4,7 @@ extends StageBase
 ## Independent D1 Fantasy Guild 2-Tier Coin Pusher stage:
 ## - Long continuous AnimatableBody3D upper pusher slab (100% flush on lower deck, ZERO air gap,
 ##   rear tail remains inside the Z = -0.68 backwall slot even at max extension -> ZERO rear hole)
-## - Wide open visible front drop chasm (Z in [+0.62, +1.04], Y down to -0.68) with angled brass funnel
+## - Compact front drop slot (Z in [+1.20, +1.40]) with angled brass win-funnel and 4-row backwall pachinko pegboard
 ## - MultiMeshInstance3D batching for ALL coins (1 draw call) and ALL elemental orbs (1 draw call)
 ## - Golden Fever mode (2x speed + coin cascade)
 ## - Strictly freezes all RigidBody3Ds when inactive (zero Jolt cost during Claw/Battle)
@@ -15,8 +15,9 @@ const SHELF_MIN_Z := -0.78
 const SHELF_MAX_Z := -0.40
 const DECK_FRONT_LIP_Z := 1.20
 const DROP_SCORE_Z := 1.44
-const NOZZLE_Z := -0.56
+const NOZZLE_Z := -0.635
 const PEG_ROWS := [
+	{"y": 1.42, "xs": [-0.660, -0.330, 0.000, 0.330, 0.660]},
 	{"y": 1.14, "xs": [-0.825, -0.495, -0.165, 0.165, 0.495, 0.825]},
 	{"y": 0.86, "xs": [-0.660, -0.330, 0.000, 0.330, 0.660]},
 	{"y": 0.58, "xs": [-0.825, -0.495, -0.165, 0.165, 0.495, 0.825]},
@@ -72,7 +73,7 @@ func _add_col_only(parent: Node3D, pos: Vector3, sz: Vector3) -> void:
 
 
 func _build_housing() -> void:
-	# Mount D1 Fantasy Guild 2-Tier Coin Pusher GLB (9 draws, 1,810 tris)
+	# Mount D1 Fantasy Guild 2-Tier Coin Pusher GLB (9 draws, 3,690 tris, 4-row pegboard)
 	var pusher_scene: PackedScene = load("res://assets/stage_modular/pusher_cabinet_blueprint.glb")
 	if pusher_scene != null:
 		var model := pusher_scene.instantiate()
@@ -148,21 +149,21 @@ func _build_housing() -> void:
 	# 1. Deep extended fixed lower playfield deck (top Y = 0.00, Z in [-0.68, +1.20], compact drop slot beyond +1.20)
 	_add_col_only(walls, Vector3(0.0, -0.06, 0.26), Vector3(2.20, 0.12, 1.88))
 	# 2. Flat vertical side glass walls (X = +/-1.15, ZERO raised side shelves)
-	_add_col_only(walls, Vector3(-1.15, 0.38, 0.36), Vector3(0.10, 2.24, 2.26))
-	_add_col_only(walls, Vector3(1.15, 0.38, 0.36), Vector3(0.10, 2.24, 2.26))
+	_add_col_only(walls, Vector3(-1.15, 0.52, 0.36), Vector3(0.10, 2.52, 2.26))
+	_add_col_only(walls, Vector3(1.15, 0.52, 0.36), Vector3(0.10, 2.52, 2.26))
 	# 3. Inner vertical backwall ABOVE the 0.24m pusher slot (pushes upper coins off as pusher retracts)
-	_add_col_only(walls, Vector3(0.0, 0.92, -0.73), Vector3(2.28, 1.36, 0.10))
+	_add_col_only(walls, Vector3(0.0, 1.06, -0.73), Vector3(2.28, 1.64, 0.10))
 	# 4. Extended clear front glass collider (keeps falling coins inside the compact front drop chasm!)
-	_add_col_only(walls, Vector3(0.0, 0.38, DROP_SCORE_Z), Vector3(2.28, 2.24, 0.06))
+	_add_col_only(walls, Vector3(0.0, 0.52, DROP_SCORE_Z), Vector3(2.28, 2.52, 0.06))
 
-	# 5. Backwall Pachinko Bounce Pegboard (17 staggered brass pegs + invisible front lane retainer)
+	# 5. Backwall Pachinko Bounce Pegboard (22 staggered brass pegs across 4 rows, flush coin drop lane)
 	var pegs_body := StaticBody3D.new()
 	pegs_body.name = "PusherPegs"
 	pegs_body.collision_layer = 1
 	pegs_body.collision_mask = 8
 	var peg_pm := PhysicsMaterial.new()
-	peg_pm.friction = 0.04
-	peg_pm.bounce = 0.50
+	peg_pm.friction = 0.03
+	peg_pm.bounce = 0.56
 	pegs_body.physics_material_override = peg_pm
 	add_child(pegs_body)
 	for row_def in PEG_ROWS:
@@ -171,13 +172,11 @@ func _build_housing() -> void:
 			var peg_cs := CollisionShape3D.new()
 			var peg_cyl := CylinderShape3D.new()
 			peg_cyl.radius = 0.022
-			peg_cyl.height = 0.23
+			peg_cyl.height = 0.12
 			peg_cs.shape = peg_cyl
-			peg_cs.position = Vector3(float(px_v), py, -0.56)
+			peg_cs.position = Vector3(float(px_v), py, -0.617)
 			peg_cs.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 			pegs_body.add_child(peg_cs)
-	# Invisible low-friction front retainer sheet keeps upright falling coins inside the peg lane until Y < 0.52
-	_add_col_only(pegs_body, Vector3(0.0, 1.00, -0.44), Vector3(2.22, 0.96, 0.03))
 
 	# Crisp frameless arcade showcase front glass (Fresnel specular rim + diagonal studio glare)
 	var front_glass := MeshInstance3D.new()
@@ -232,7 +231,8 @@ func _build_housing() -> void:
 	nozzle_gold_mat.emission_energy_multiplier = 0.26
 	_drop_nozzle.mesh = noz_m
 	_drop_nozzle.material_override = nozzle_gold_mat
-	_drop_nozzle.position = Vector3(0.0, 1.38, NOZZLE_Z)
+	_drop_nozzle.position = Vector3(0.0, 1.70, NOZZLE_Z)
+	_drop_nozzle.scale = Vector3(1.0, 1.0, 0.58)
 	_drop_nozzle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_drop_nozzle.visible = false
 	add_child(_drop_nozzle)
@@ -240,8 +240,8 @@ func _build_housing() -> void:
 	_drop_guide_dot = MeshInstance3D.new()
 	_drop_guide_dot.name = "DropAimGuideRing"
 	var gtm := TorusMesh.new()
-	gtm.inner_radius = 0.085
-	gtm.outer_radius = 0.125
+	gtm.inner_radius = 0.075
+	gtm.outer_radius = 0.105
 	gtm.rings = 14
 	gtm.ring_segments = 6
 	_drop_guide_dot.mesh = gtm
@@ -252,7 +252,8 @@ func _build_housing() -> void:
 	_drop_guide_mat.emission_energy_multiplier = 1.6
 	_drop_guide_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_drop_guide_dot.material_override = _drop_guide_mat
-	_drop_guide_dot.position = Vector3(0.0, 1.26, NOZZLE_Z)
+	_drop_guide_dot.position = Vector3(0.0, 1.58, NOZZLE_Z)
+	_drop_guide_dot.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	_drop_guide_dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_drop_guide_dot.visible = false
 	add_child(_drop_guide_dot)
@@ -362,12 +363,12 @@ func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
 	rb.collision_layer = 8  # Layer 4: Pusher_Coins
 	rb.collision_mask = 1 | 8
 	rb.mass = 0.35
-	rb.linear_damp = 0.20 if vertical_drop else 0.40
-	rb.angular_damp = 0.35 if vertical_drop else 0.60
+	rb.linear_damp = 0.08 if vertical_drop else 0.40
+	rb.angular_damp = 0.15 if vertical_drop else 0.60
 	rb.continuous_cd = vertical_drop
 	var pm := PhysicsMaterial.new()
-	pm.friction = 0.24 if vertical_drop else 0.28
-	pm.bounce = 0.24 if vertical_drop else 0.05
+	pm.friction = 0.08 if vertical_drop else 0.28
+	pm.bounce = 0.34 if vertical_drop else 0.05
 	rb.physics_material_override = pm
 	var cs := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
@@ -377,9 +378,17 @@ func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
 	rb.add_child(cs)
 	rb.position = pos
 	if vertical_drop:
-		rb.rotation = Vector3(PI * 0.5, randf_range(-0.06, 0.06), randf_range(0.0, TAU))
-		rb.linear_velocity = Vector3(randf_range(-0.22, 0.22), -0.35, 0.04)
-		rb.angular_velocity = Vector3(0.0, 0.0, randf_range(-5.5, 5.5))
+		# Flat upright flush against the backwall (PusherStage is rotated -90 deg Y -> local Z = world -X)
+		rb.basis = Basis(Vector3.BACK, randf_range(0.0, TAU)) * Basis(Vector3.RIGHT, PI * 0.5)
+		rb.axis_lock_linear_x = true
+		rb.axis_lock_angular_y = true
+		rb.axis_lock_angular_z = true
+		rb.set_meta("peg_lane", true)
+		var kick_sign := -1.0 if randf() < 0.5 else 1.0
+		var local_v := Vector3(kick_sign * randf_range(0.18, 0.48), -0.35, 0.0)
+		var local_w := Vector3(0.0, 0.0, randf_range(-6.5, 6.5))
+		rb.linear_velocity = global_transform.basis * local_v
+		rb.angular_velocity = global_transform.basis * local_w
 	_items_root.add_child(rb)
 	register_body(rb)
 	_coins.append(rb)
@@ -463,7 +472,7 @@ func _on_drop_requested(bundle: Dictionary) -> void:
 	var coin_n := int(bundle.get("coins", 0))
 	var gems: Array = bundle.get("gems", [])
 	for i in range(coin_n):
-		_spawn_coin(Vector3(randf_range(-0.76, 0.76), 1.30 + float(i % 4) * 0.07, NOZZLE_Z), true)
+		_spawn_coin(Vector3(randf_range(-0.76, 0.76), 1.64 + float(i % 4) * 0.07, NOZZLE_Z), true)
 	for ot in gems:
 		_spawn_orb(String(ot), Vector3(randf_range(-0.68, 0.68), 0.72, randf_range(-0.34, -0.24)))
 	for _f in range(int(bundle.get("fragments", 0))):
@@ -521,7 +530,7 @@ func drop_manual_coin() -> bool:
 		var cost := int(PusherItemsBalance.PUSHER_ITEMS["coin"].get("manual_drop_cost", 3))
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
 		return false
-	_spawn_coin(Vector3(_aim_x, 1.30, NOZZLE_Z), true)
+	_spawn_coin(Vector3(_aim_x, 1.64, NOZZLE_Z), true)
 	AudioManager.play_sfx("coin_clink", randf_range(0.95, 1.08))
 	TutorialManager.on_pusher_coin_dropped()
 	return true
@@ -574,12 +583,25 @@ func _physics_process(delta: float) -> void:
 			_drop_guide_mat.emission = Color("#fde047") if sweet_spot else Color("#b45309")
 			_drop_guide_mat.emission_energy_multiplier = 2.4 if sweet_spot else 0.9
 
-	# Check scored coins falling through the wide open visible front drop chasm (lip at Z = +0.62)
+	# Check scored coins falling through the front drop slot (lip at Z = +1.20) & release pegboard locks below Y = 0.44
 	for i in range(_coins.size() - 1, -1, -1):
 		var rb: RigidBody3D = _coins[i]
 		if not is_instance_valid(rb):
 			_coins.remove_at(i)
 			continue
+		if rb.get_meta("peg_lane", false):
+			if rb.position.y <= 0.44:
+				rb.set_meta("peg_lane", false)
+				rb.axis_lock_linear_x = false
+				rb.axis_lock_angular_y = false
+				rb.axis_lock_angular_z = false
+				rb.linear_damp = 0.40
+				rb.angular_damp = 0.60
+				rb.linear_velocity += global_transform.basis * Vector3(0.0, 0.0, randf_range(0.26, 0.46))
+				rb.angular_velocity += global_transform.basis * Vector3(randf_range(2.5, 4.8), 0.0, 0.0)
+			elif rb.linear_velocity.length() < 0.14:
+				var nudge_dir := -1.0 if randf() < 0.5 else 1.0
+				rb.linear_velocity += global_transform.basis * Vector3(nudge_dir * 0.42, -0.18, 0.0)
 		if rb.position.y < -0.42 or rb.position.z > DROP_SCORE_Z:
 			var coin_def: Dictionary = PusherItemsBalance.PUSHER_ITEMS["coin"]
 			var reward := int(coin_def["gold_per_coin_fever"]) if _fever_timer > 0.0 else int(coin_def["gold_per_coin"])

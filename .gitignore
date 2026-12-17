@@ -7,3 +7,5 @@ studio/out/
 build/
 .godot/
 godot/.godot/
+
+__pycache__/

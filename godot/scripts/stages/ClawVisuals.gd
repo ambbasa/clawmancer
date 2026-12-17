@@ -48,7 +48,6 @@ func build_cabinet() -> void:
 		floor_mat.normal_enabled = true
 		floor_mat.normal_texture = cream_nrm
 		floor_mat.normal_scale = 0.85
-	var chute_mat := _make_mat(Color("#1a1412"), 0.78, 0.0)
 
 	_mount_stage_glb("res://assets/stage_modular/claw_cabinet_blueprint.glb", Vector3.ZERO, Vector3.ONE)
 

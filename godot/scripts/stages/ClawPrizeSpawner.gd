@@ -55,13 +55,12 @@ func build_multimeshes() -> void:
 	var rings := prof.capsule_rings if prof != null else 6
 	var max_n := prof.max_capsules if prof != null else 18
 
-	var bot_mesh := SphereMesh.new()
-	bot_mesh.radius = 1.0; bot_mesh.height = 1.0; bot_mesh.is_hemisphere = true
-	bot_mesh.radial_segments = rad_seg; bot_mesh.rings = rings
+	var bot_mesh := _build_hollow_hemisphere_mesh(1.0, rad_seg, rings)
 	var bot_mat := StandardMaterial3D.new()
-	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.13; bot_mat.metallic = 0.06
+	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.14; bot_mat.metallic = 0.06
 	bot_mat.clearcoat_enabled = true; bot_mat.clearcoat = 0.68; bot_mat.clearcoat_roughness = 0.09
-	bot_mesh.material = bot_mat
+	bot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bot_mesh.surface_set_material(0, bot_mat)
 	_cap_bottom_mm = _make_mm("CapsuleBottomMM", bot_mesh, max_n, true)
 
 	var seam_mesh := TorusMesh.new()
@@ -73,19 +72,17 @@ func build_multimeshes() -> void:
 	seam_mesh.material = seam_mat
 	_cap_seam_mm = _make_mm("CapsuleSeamMM", seam_mesh, max_n, false)
 
-	var top_mesh := SphereMesh.new()
-	top_mesh.radius = 1.01; top_mesh.height = 1.01; top_mesh.is_hemisphere = true
-	top_mesh.radial_segments = rad_seg; top_mesh.rings = rings
+	var top_mesh := _build_hollow_hemisphere_mesh(1.01, rad_seg, rings)
 	if ResourceLoader.exists("res://scripts/shaders/capsule_glass_dome.gdshader"):
 		var gsm := ShaderMaterial.new()
 		gsm.shader = load("res://scripts/shaders/capsule_glass_dome.gdshader")
-		top_mesh.material = gsm
+		top_mesh.surface_set_material(0, gsm)
 	else:
 		var top_mat := StandardMaterial3D.new()
 		top_mat.albedo_color = Color(0.95, 0.98, 1.0, 0.24); top_mat.roughness = 0.05
 		top_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		top_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		top_mesh.material = top_mat
+		top_mesh.surface_set_material(0, top_mat)
 	_cap_top_mm = _make_mm("CapsuleTopMM", top_mesh, max_n, false)
 
 	# Variant 2 visual: Brass keyring loop on top of capsule_ring
@@ -174,9 +171,9 @@ func prepare_tutorial_grab(pull: int) -> void:
 	_stage.register_body(rb)
 	var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
 	if lod_node != null:
-		var fig_scale := cap_r * 1.38
+		var fig_scale := cap_r * 1.42
 		lod_node.scale = Vector3.ONE * fig_scale
-		lod_node.position = Vector3(0.0, -0.44 * fig_scale, 0.0)
+		lod_node.position = Vector3(0.0, -0.50 * fig_scale, 0.0)
 		rb.add_child(lod_node)
 	_capsules.append({
 		"rb": rb,
@@ -290,9 +287,9 @@ func respawn_bin_capsules() -> void:
 
 		var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
 		if lod_node != null:
-			var fig_scale := cap_r * 1.38
+			var fig_scale := cap_r * 1.42
 			lod_node.scale = Vector3.ONE * fig_scale
-			lod_node.position = Vector3(0.0, -0.44 * fig_scale, 0.0)
+			lod_node.position = Vector3(0.0, -0.50 * fig_scale, 0.0)
 			rb.add_child(lod_node)
 
 		var cup_col: Color = pdef["shell_color"] if pkey != "capsule_standard" else cap_palette[i % cap_palette.size()]
@@ -486,3 +483,36 @@ func _make_hex_capsule_shape(cap_r: float) -> ConvexPolygonShape3D:
 	var sh := ConvexPolygonShape3D.new()
 	sh.points = pts
 	return sh
+
+func _build_hollow_hemisphere_mesh(radius: float, radial_segments: int, rings: int) -> ArrayMesh:
+	# Open-bottom hollow hemisphere shell (no flat equatorial cap) so figurines sit inside a true bowl
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r_steps := maxi(3, rings)
+	var s_steps := maxi(8, radial_segments)
+	for ri in range(r_steps):
+		var t0 := (float(ri) / float(r_steps)) * (PI * 0.5)
+		var t1 := (float(ri + 1) / float(r_steps)) * (PI * 0.5)
+		var y0 := cos(t0) * radius
+		var y1 := cos(t1) * radius
+		var rr0 := sin(t0) * radius
+		var rr1 := sin(t1) * radius
+		for si in range(s_steps):
+			var a0 := (float(si) / float(s_steps)) * TAU
+			var a1 := (float(si + 1) / float(s_steps)) * TAU
+			var p00 := Vector3(rr0 * cos(a0), y0, rr0 * sin(a0))
+			var p10 := Vector3(rr1 * cos(a0), y1, rr1 * sin(a0))
+			var p11 := Vector3(rr1 * cos(a1), y1, rr1 * sin(a1))
+			var p01 := Vector3(rr0 * cos(a1), y0, rr0 * sin(a1))
+			if ri > 0:
+				st.set_color(Color.WHITE); st.set_normal(p00.normalized()); st.add_vertex(p00)
+				st.set_color(Color.WHITE); st.set_normal(p10.normalized()); st.add_vertex(p10)
+				st.set_color(Color.WHITE); st.set_normal(p11.normalized()); st.add_vertex(p11)
+				st.set_color(Color.WHITE); st.set_normal(p00.normalized()); st.add_vertex(p00)
+				st.set_color(Color.WHITE); st.set_normal(p11.normalized()); st.add_vertex(p11)
+				st.set_color(Color.WHITE); st.set_normal(p01.normalized()); st.add_vertex(p01)
+			else:
+				st.set_color(Color.WHITE); st.set_normal(Vector3.UP); st.add_vertex(p00)
+				st.set_color(Color.WHITE); st.set_normal(p10.normalized()); st.add_vertex(p10)
+				st.set_color(Color.WHITE); st.set_normal(p11.normalized()); st.add_vertex(p11)
+	return st.commit()
