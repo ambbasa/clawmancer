@@ -8,8 +8,8 @@ real-world arcade coin pusher blueprint (watermarked_img_2428781826088493606.png
   - Inner vertical backwall at Z = -0.68 with tight slot Y in [0.00, 0.245]
     so the long 1.10m moving upper pusher slides flush with ZERO air gap and
     NEVER opens a hole behind it (rear retraction chamber Z in [-1.24, -0.68]).
-  - Fixed lower deck: Y = 0.00, Z in [-0.68, +0.62]
-  - Wide open visible front drop chasm: Z in [+0.62, +1.04], Y in [-0.68, 0.00]
+  - Fixed lower deck: Y = 0.00, Z in [-0.68, +0.98]
+  - Wide open visible front drop chasm: Z in [+0.98, +1.40], Y in [-0.68, 0.00]
     with visible angled brushed-brass win-funnel sloping into centered COLLECT tray.
   - Tall frameless front glass extends down to Y = -0.68 (below the deck!).
   - Small brass coin-insert slot mounted cleanly on upper-right glass frame.
@@ -325,81 +325,81 @@ def build_pusher():
 
     # 1. D1 CRIMSON ENAMEL CABINET BODY (real hand-painted texture!)
     # Lower cabinet base strictly below the extended front glass (Y in [-2.20, -0.72])
-    crimson.append(box_at(0.0, -1.46, -0.09, 2.68, 1.48, 2.26))
+    crimson.append(box_at(0.0, -1.46, 0.09, 2.68, 1.48, 2.62))
     # Rear retraction chamber housing (Z in [-1.24, -0.68], Y in [-0.72, +1.34])
     crimson.append(box_at(0.0, 0.60, -0.96, 2.68, 2.64, 0.56))
     # Left & right side glass-window framing columns (clean vertical walls, ZERO raised side shelves!)
     for sx in (-1.28, 1.28):
         # Front vertical corner frame post (tall, flanking extended glass)
-        crimson.append(box_at(sx, 0.58, 1.00, 0.16, 2.60, 0.12))
+        crimson.append(box_at(sx, 0.58, 1.36, 0.16, 2.60, 0.12))
         # Side glass bottom sill bar (at Y = -0.68)
-        crimson.append(box_at(sx, -0.66, 0.16, 0.16, 0.12, 1.72))
+        crimson.append(box_at(sx, -0.66, 0.34, 0.16, 0.12, 2.08))
         # Side glass top rail (at Y = +1.26)
-        crimson.append(box_at(sx, 1.82, 0.16, 0.16, 0.14, 1.72))
+        crimson.append(box_at(sx, 1.82, 0.34, 0.16, 0.14, 2.08))
     # Top marquee crown box (Y in [+1.28, +1.88], Z in [-1.24, +1.06] -> fits 2.10x0.50m 4:1 marquee!)
-    crimson.append(box_at(0.0, 2.18, -0.09, 2.68, 0.64, 2.26))
+    crimson.append(box_at(0.0, 2.18, 0.09, 2.68, 0.64, 2.62))
     # Arched crest cap above marquee
-    crimson.append(box_at(0.0, 2.58, 0.25, 1.86, 0.20, 1.48))
-    crimson.append(box_at(0.0, 2.74, 0.25, 1.20, 0.14, 1.38))
+    crimson.append(box_at(0.0, 2.58, 0.43, 1.86, 0.20, 1.84))
+    crimson.append(box_at(0.0, 2.74, 0.43, 1.20, 0.14, 1.74))
 
     # 2. SOLID UNDER-DECK BASE & DARK DROP-PIT BACKING + RECESSED COLLECT BASIN
-    # Solid under-deck enclosure supporting the fixed lower deck (Z in [-0.68, +0.58])
-    crimson.append(box_at(0.0, -0.36, -0.05, 2.24, 0.68, 1.26))
-    # Dark interior backing face right under the front deck lip (Z = +0.59)
-    dark_interior.append(box_at(0.0, -0.36, 0.59, 2.16, 0.68, 0.04))
+    # Solid under-deck enclosure supporting the fixed lower deck (Z in [-0.68, +0.94])
+    crimson.append(box_at(0.0, -0.36, 0.13, 2.24, 0.68, 1.62))
+    # Dark interior backing face right under the front deck lip (Z = +0.95)
+    dark_interior.append(box_at(0.0, -0.36, 0.95, 2.16, 0.68, 0.04))
     # Deep recessed COLLECT coin basin cavity centered on lower front
-    dark_interior.append(box_at(0.0, -1.48, 1.03, 0.96, 0.62, 0.12))
+    dark_interior.append(box_at(0.0, -1.48, 1.39, 0.96, 0.62, 0.12))
 
     # 3. BRUSHED ANTIQUE-GOLD TRIM, CORNERS, VISIBLE ANGLED WIN-FUNNEL & UPPER-RIGHT COIN SLOT
     # Top arched crown brass moldings
-    brass.append(box_at(0.0, 2.52, -0.09, 2.76, 0.07, 2.34))
-    brass.append(box_at(0.0, 1.86, -0.09, 2.74, 0.06, 2.32))
-    brass.append(box_at(0.0, 2.68, 0.96, 1.92, 0.06, 0.10))
-    brass.append(box_at(0.0, 2.81, 0.96, 1.26, 0.06, 0.10))
-    brass.append(cyl_at(0.0, 2.82, 0.96, 0.12, 0.08, axis="z", sections=14))
+    brass.append(box_at(0.0, 2.52, 0.09, 2.76, 0.07, 2.70))
+    brass.append(box_at(0.0, 1.86, 0.09, 2.74, 0.06, 2.68))
+    brass.append(box_at(0.0, 2.68, 1.32, 1.92, 0.06, 0.10))
+    brass.append(box_at(0.0, 2.81, 1.32, 1.26, 0.06, 0.10))
+    brass.append(cyl_at(0.0, 2.82, 1.32, 0.12, 0.08, axis="z", sections=14))
     # Mid divider brass sill right below extended front glass (Y = -0.71)
-    brass.append(box_at(0.0, -0.71, -0.09, 2.74, 0.08, 2.32))
+    brass.append(box_at(0.0, -0.71, 0.09, 2.74, 0.08, 2.68))
     # Base plinth brass trim (Y = -2.20)
-    brass.append(box_at(0.0, -2.20, -0.09, 2.76, 0.10, 2.32))
+    brass.append(box_at(0.0, -2.20, 0.09, 2.76, 0.10, 2.68))
     # 4 vertical antique-gold corner edge moldings
     for sx in (-1.34, 1.34):
-        for sz in (-1.22, 1.04):
+        for sz in (-1.22, 1.40):
             brass.append(box_at(sx, 0.12, sz, 0.08, 4.64, 0.08))
-    # Fixed lower playfield front brass lip bar at Z = +0.62 (overhanging the wide open drop pit!)
-    brass.append(box_at(0.0, -0.04, 0.62, 2.20, 0.08, 0.05))
+    # Fixed lower playfield front brass lip bar at Z = +0.98 (overhanging the wide open drop pit!)
+    brass.append(box_at(0.0, -0.04, 0.98, 2.20, 0.08, 0.05))
     # Inner backwall bottom brass trim bar right above the 80mm pusher slot (Y = +0.255, Z = -0.66)
     brass.append(box_at(0.0, 0.255, -0.66, 2.20, 0.035, 0.04))
 
     # VISIBLE ANGLED BRUSHED-BRASS WIN-FUNNEL INSIDE THE OPEN FRONT DROP PIT!
     # Slopes DOWNWARD & FORWARD from under the front deck lip (Y=-0.26, Z=+0.60) to bottom front (Y=-0.64, Z=+1.02)
-    brass.append(tilted_plate(0.0, -0.46, 0.81, 2.12, 0.035, 0.58, rx_deg=-42.0))
+    brass.append(tilted_plate(0.0, -0.46, 1.17, 2.12, 0.035, 0.58, rx_deg=-42.0))
     # Low side funnel guide rails inside drop chasm (keeps drop pit wide open visually!)
     for sx in (-1.05, 1.05):
-        brass.append(box_at(sx, -0.52, 0.82, 0.05, 0.30, 0.42))
+        brass.append(box_at(sx, -0.52, 1.18, 0.05, 0.30, 0.42))
 
     # Centered recessed COLLECT brass frame & slanted scoop on royal-blue front panel
-    brass.append(box_at(0.0, -1.14, 1.08, 1.08, 0.06, 0.07))
-    brass.append(box_at(0.0, -1.82, 1.08, 1.08, 0.06, 0.07))
-    brass.append(box_at(-0.51, -1.48, 1.08, 0.06, 0.74, 0.07))
-    brass.append(box_at(0.51, -1.48, 1.08, 0.06, 0.74, 0.07))
-    brass.append(tilted_plate(0.0, -1.72, 1.06, 0.94, 0.04, 0.22, rx_deg=24.0))
+    brass.append(box_at(0.0, -1.14, 1.44, 1.08, 0.06, 0.07))
+    brass.append(box_at(0.0, -1.82, 1.44, 1.08, 0.06, 0.07))
+    brass.append(box_at(-0.51, -1.48, 1.44, 0.06, 0.74, 0.07))
+    brass.append(box_at(0.51, -1.48, 1.44, 0.06, 0.74, 0.07))
+    brass.append(tilted_plate(0.0, -1.72, 1.42, 0.94, 0.04, 0.22, rx_deg=24.0))
 
     # Small brass coin-insert slot mounted cleanly on upper-right glass frame (NOT blocking drop pit!)
-    brass.append(box_at(0.95, 1.02, 1.04, 0.22, 0.30, 0.06))
-    dark_interior.append(box_at(0.95, 1.05, 1.072, 0.035, 0.14, 0.02))
+    brass.append(box_at(0.95, 1.02, 1.40, 0.22, 0.30, 0.06))
+    dark_interior.append(box_at(0.95, 1.05, 1.432, 0.035, 0.14, 0.02))
 
     # 4 sturdy brass cabinet feet contacting floor at Y = -2.28
     for sx in (-1.04, 1.04):
-        for sz in (-1.04, 0.88):
+        for sz in (-1.04, 1.24):
             brass.append(cyl_at(sx, -2.24, sz, 0.12, 0.08, axis="y", sections=12))
 
     # 4. WARM AMBER MARQUEE BULBS (pulsed by PusherStage._led_mat)
     for bx in np.linspace(-1.14, 1.14, 13):
-        amber_led.append(cyl_at(float(bx), 2.46, 1.06, 0.028, 0.03, axis="z", sections=10))
-        amber_led.append(cyl_at(float(bx), 1.90, 1.06, 0.028, 0.03, axis="z", sections=10))
+        amber_led.append(cyl_at(float(bx), 2.46, 1.42, 0.028, 0.03, axis="z", sections=10))
+        amber_led.append(cyl_at(float(bx), 1.90, 1.42, 0.028, 0.03, axis="z", sections=10))
     for by in (2.02, 2.13, 2.24, 2.35):
-        amber_led.append(cyl_at(-1.20, by, 1.06, 0.028, 0.03, axis="z", sections=10))
-        amber_led.append(cyl_at(1.20, by, 1.06, 0.028, 0.03, axis="z", sections=10))
+        amber_led.append(cyl_at(-1.20, by, 1.42, 0.028, 0.03, axis="z", sections=10))
+        amber_led.append(cyl_at(1.20, by, 1.42, 0.028, 0.03, axis="z", sections=10))
 
     # 5. HAND-PAINTED 2D UV TEXTURED HERO SURFACES + SOBEL NORMAL MAPS
     def load_or_fallback(filename: str, fallback_fn):
@@ -413,15 +413,15 @@ def build_pusher():
     backwall_img = load_or_fallback("d1_pusher_backwall.png", make_guild_backwall_tex)
     blue_tex = load_or_fallback("d1_pusher_royal_blue.png", make_royal_blue_scroll_tex)
 
-    # Fixed lower playfield deck (Y = 0.002, Z in [-0.68, +0.62] -> 2.20 x 1.30m)
-    q_bed = uv_quad((0.0, 0.002, -0.03), (2.20, 1.30), "+y")
+    # Fixed lower playfield deck (Y = 0.002, Z in [-0.68, +0.98] -> 2.20 x 1.66m)
+    q_bed = uv_quad((0.0, 0.002, 0.15), (2.20, 1.66), "+y")
     q_bed.visual = trimesh.visual.TextureVisuals(
         uv=q_bed.visual.uv,
         material=pbr_tex_mat("PusherPlayfieldMat", playfield_img, 0.24, 0.34, normal_img=make_sobel_normal(playfield_img, 1.8)),
     )
 
     # Backlit arched COIN PUSHER marquee face (2.12 x 0.48m -> matches 4:1 marquee artwork!)
-    q_marquee = uv_quad((0.0, 2.18, 1.055), (2.26, 0.54), "+z")
+    q_marquee = uv_quad((0.0, 2.18, 1.415), (2.26, 0.54), "+z")
     q_marquee.visual = trimesh.visual.TextureVisuals(
         uv=q_marquee.visual.uv,
         material=pbr_tex_mat("PusherMarqueeMat", marquee_img, 0.06, 0.24, emissive=[0.24, 0.08, 0.03]),
@@ -437,15 +437,15 @@ def build_pusher():
     # D1 Royal-Blue & Antique-Gold Scrollwork Lower Panels (front + both sides)
     blue_mat = pbr_tex_mat("PusherRoyalBlueMat", blue_tex, 0.18, 0.30, normal_img=make_sobel_normal(blue_tex, 2.4))
     blue_quads = [
-        uv_quad((0.0, -1.46, 1.045), (2.42, 1.34), "+z"),
-        uv_quad((-1.346, -1.46, -0.09), (2.06, 1.34), "-x"),
-        uv_quad((1.346, -1.46, -0.09), (2.06, 1.34), "+x"),
+        uv_quad((0.0, -1.46, 1.405), (2.42, 1.34), "+z"),
+        uv_quad((-1.346, -1.46, 0.09), (2.42, 1.34), "-x"),
+        uv_quad((1.346, -1.46, 0.09), (2.42, 1.34), "+x"),
     ]
     q_blue = trimesh.util.concatenate(blue_quads)
     q_blue.visual = trimesh.visual.TextureVisuals(uv=q_blue.visual.uv, material=blue_mat)
 
     # COLLECT brass header plaque above recessed tray
-    q_collect = uv_quad((0.0, -1.04, 1.088), (0.94, 0.20), "+z")
+    q_collect = uv_quad((0.0, -1.04, 1.448), (0.94, 0.20), "+z")
     q_collect.visual = trimesh.visual.TextureVisuals(
         uv=q_collect.visual.uv,
         material=pbr_tex_mat("PusherCollectMat", make_collect_plaque_tex(), 0.65, 0.30),

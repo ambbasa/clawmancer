@@ -1570,6 +1570,10 @@ func test_sprint1_experience_gates() -> bool:
 	ps._physics_process(0.016)
 	check(ps._coins.size() == cnt_pre_fall - 1,
 		"pusher_no_within_wave_coin_recycle", "pre=%d post=%d" % [cnt_pre_fall, ps._coins.size()])
+	var stroke_len: float = ps.SHELF_MAX_Z - ps.SHELF_MIN_Z
+	var exposed_deck: float = ps.DECK_FRONT_LIP_Z - (ps.SHELF_MAX_Z + 0.55)
+	check(stroke_len <= 0.40 and exposed_deck >= 0.95,
+		"pusher_deep_lower_deck_and_shorter_stroke", "stroke=%.2f exposed=%.2f" % [stroke_len, exposed_deck])
 
 	# 2. Wave 3 Mid-Boss drop table + golden stone pity + ClawPartPickModal activation
 	rs.start_new_run(20261218)
