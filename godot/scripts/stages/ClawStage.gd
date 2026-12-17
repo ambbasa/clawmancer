@@ -85,6 +85,7 @@ func _ready() -> void:
 	EventBus.profile_changed.connect(apply_profile)
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.claw_shake_requested.connect(trigger_shake)
+	EventBus.claw_reroll_requested.connect(_on_claw_reroll_requested)
 	EventBus.wave_changed.connect(func(_w):
 		if not TutorialManager.lock_claw_to_tutorial_target():
 			spawner.ensure_min_capsules(8)
@@ -583,3 +584,12 @@ func _step_claw_state(delta: float) -> void:
 				EventBus.claw_turn_finished.emit(_captured_this_turn)
 				_init_drop_solenoid_profile()
 				reset_turn_timer()
+
+
+func _on_claw_reroll_requested() -> void:
+	if state != ClawState.IDLE or TutorialManager.lock_claw_to_tutorial_target():
+		return
+	if spawner != null:
+		spawner.respawn_bin_capsules()
+	AudioManager.play_sfx("merge_chime", 1.06)
+	EventBus.toast_requested.emit("★ 크레인 캡슐 라인업 리롤 완료!", Color("#38bdf8"))

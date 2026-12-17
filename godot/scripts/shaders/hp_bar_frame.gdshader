@@ -4,9 +4,11 @@ render_mode unshaded, cull_disabled, depth_draw_opaque;
 uniform float fill_ratio : hint_range(0.0, 1.0) = 1.0;
 uniform float trail_ratio : hint_range(0.0, 1.0) = 1.0;
 uniform float shield_ratio : hint_range(0.0, 1.0) = 0.0;
+uniform float mana_ratio : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 fill_color : source_color = vec4(0.24, 0.86, 0.44, 1.0);
 uniform vec4 trail_color : source_color = vec4(1.0, 0.95, 0.82, 1.0);
 uniform vec4 shield_color : source_color = vec4(0.35, 0.92, 0.88, 1.0);
+uniform vec4 mana_color : source_color = vec4(0.24, 0.78, 1.0, 1.0);
 uniform vec4 bg_color : source_color = vec4(0.10, 0.07, 0.06, 1.0);
 uniform vec4 border_color : source_color = vec4(0.84, 0.65, 0.30, 1.0);
 
@@ -43,6 +45,15 @@ void fragment() {
 		// Top-lit antique brass metallic bevel gradient
 		float bevel = mix(1.22, 0.66, UV.y);
 		col = border_color.rgb * bevel;
+	} else if (mana_ratio > 0.001 && inner_y >= 0.76) {
+		// Bottom 24% strip: zero-extra-draw-call Mana bar for heroes with Signature Skills
+		col = bg_color.rgb * 0.65;
+		if (inner_y < 0.80) {
+			col = vec3(0.08, 0.06, 0.05);
+		} else if (inner_x <= mana_ratio) {
+			float mg = mix(1.25, 0.85, (inner_y - 0.80) / 0.20);
+			col = mana_color.rgb * mg;
+		}
 	} else {
 		// Recessed dark trough background
 		col = mix(bg_color.rgb * 0.75, bg_color.rgb * 1.25, inner_y);

@@ -49,6 +49,10 @@ const BATTLE_ORB_AUTO_DELAY := 6.0
 var _speed_mult: float = 1.0
 var _combat_vfx: BattleCombatVfx = BattleCombatVfx.new()
 var _boss_ctrl: BattleBossController = BattleBossController.new()
+var _skills: BattleCombatSkills = BattleCombatSkills.new()
+var _floor_tiles: Dictionary = {}
+var _env_tiles_mm: MultiMeshInstance3D
+var _absorb_target_uid: int = -1
 var _hit_flash_mat: StandardMaterial3D = null
 var _hit_tint_mat: StandardMaterial3D = null
 var _in_qa_step: bool = false
@@ -98,6 +102,11 @@ func _ready() -> void:
 	EventBus.wave_changed.connect(func(_w): _refresh_prep_preview())
 	EventBus.battle_start_requested.connect(start_battle)
 	EventBus.battle_orbs_trigger_requested.connect(func(): trigger_battle_orbs_now(true))
+	EventBus.unit_absorb_mode_requested.connect(start_absorb_mode)
+	EventBus.unit_evolved.connect(func(_uid: int, _br: String):
+		if not _in_battle:
+			_refresh_prep_preview()
+	)
 	EventBus.phase_changed.connect(func(p, _prev):
 		_prep_phase = stage_active and not _in_battle and p == "PREP"
 		_sync_prep_zone_guide()
@@ -116,7 +125,10 @@ func set_stage_active(active: bool, cull_when_inactive: bool = false) -> void:
 		BattleWeaponSockets.set_actor_stage_active(a, active)
 	if not active:
 		_clear_transient_vfx()
+		_absorb_target_uid = -1
 	_sync_prep_zone_guide()
+	if _env_tiles_mm != null and is_instance_valid(_env_tiles_mm):
+		_env_tiles_mm.visible = active and _floor_tiles.size() > 0
 
 
 func _build_board() -> void:
@@ -169,6 +181,7 @@ func _build_board() -> void:
 	add_child(_tiles_mm)
 	_build_unit_shadows()
 	_build_prep_zone_guide()
+	_build_env_floor_tiles()
 
 
 func _build_unit_shadows() -> void:
@@ -427,6 +440,69 @@ func _sync_prep_zone_guide() -> void:
 		_prep_zone_guide.visible = _prep_phase and stage_active and not _in_battle
 
 
+func _build_env_floor_tiles() -> void:
+	var qm := QuadMesh.new()
+	qm.size = Vector2(TILE_SIZE * 0.88, TILE_SIZE_Z * 0.88)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = _make_env_tile_texture()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	qm.material = mat
+	_env_tiles_mm = MultiMeshInstance3D.new()
+	_env_tiles_mm.name = "EnvFloorTilesMM"
+	_env_tiles_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = qm
+	mm.instance_count = 3
+	var hidden := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
+	for i in range(3):
+		mm.set_instance_transform(i, hidden)
+		mm.set_instance_color(i, Color(1, 1, 1, 0.4))
+	_env_tiles_mm.multimesh = mm
+	_env_tiles_mm.visible = false
+	add_child(_env_tiles_mm)
+
+
+func _make_env_tile_texture() -> ImageTexture:
+	var sz := 64
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	for y in range(sz):
+		for x in range(sz):
+			var edge := mini(mini(x, sz - 1 - x), mini(y, sz - 1 - y))
+			var dx := absf(float(x) - 31.5) / 31.5
+			var dy := absf(float(y) - 31.5) / 31.5
+			var a := 0.92 if edge < 4 else (0.45 if absf(dx + dy - 0.65) < 0.08 else 0.22)
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+	return ImageTexture.create_from_image(img)
+
+
+func _sync_floor_tiles() -> void:
+	_floor_tiles = BattleCombatSkills.build_wave_tiles(RunState.wave, RunState.get_wave_subseed("tiles"))
+	if _env_tiles_mm == null or _env_tiles_mm.multimesh == null:
+		return
+	var mm := _env_tiles_mm.multimesh
+	var flat_rot := Basis(Vector3.RIGHT, -PI * 0.5)
+	var slot := 0
+	for gp_v in _floor_tiles.keys():
+		if slot >= mm.instance_count:
+			break
+		var gp: Vector2i = gp_v
+		var kind := String(_floor_tiles[gp])
+		var pos := grid_to_local(gp)
+		mm.set_instance_transform(slot, Transform3D(flat_rot, Vector3(pos.x, 0.016, pos.z)))
+		var col := Color(0.20, 0.88, 1.0, 0.52) if kind == "overclock" else (Color(0.42, 0.72, 1.0, 0.50) if kind == "bulwark" else Color(1.0, 0.55, 0.14, 0.52))
+		mm.set_instance_color(slot, col)
+		slot += 1
+	var hidden := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
+	for j in range(slot, mm.instance_count):
+		mm.set_instance_transform(j, hidden)
+	_env_tiles_mm.visible = stage_active and _floor_tiles.size() > 0
+
+
 func get_unit_board_xz(u: Dictionary) -> Vector2:
 	if bool(u.get("has_free_pos", false)) and u.get("board_pos") is Vector2:
 		var bp: Vector2 = u["board_pos"]
@@ -454,7 +530,7 @@ func _refresh_prep_preview(include_bench: bool = true) -> void:
 		var uid_key: String = u["unit_id"]
 		var star: int = int(u["star"])
 		var xz := get_unit_board_xz(u)
-		var act := _spawn_actor(true, uid_key, star, Vector3(xz.x, 0.0, xz.y))
+		var act := _spawn_actor(true, uid_key, star, Vector3(xz.x, 0.0, xz.y), u)
 		act["roster_uid"] = int(u["uid"])
 	if include_bench:
 		# Compact 2-column x 3-row bench rack on left keeps all 6 bench units inside camera frame
@@ -466,9 +542,10 @@ func _refresh_prep_preview(include_bench: bool = true) -> void:
 			var b_row := b % 3
 			var bench_pos := Vector3(-2.58 - float(b_col) * 0.56, 0.0, -0.68 + float(b_row) * 0.68)
 			b += 1
-			var act_b := _spawn_actor(true, uid_key, star, bench_pos)
+			var act_b := _spawn_actor(true, uid_key, star, bench_pos, u)
 			act_b["roster_uid"] = int(u["uid"])
 			act_b["bench_preview"] = true
+	_sync_floor_tiles()
 	_sync_prep_zone_guide()
 	_update_select_ring()
 
@@ -484,7 +561,7 @@ func _refresh_prep_preview(include_bench: bool = true) -> void:
 	_sync_unit_shadows()
 
 
-func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dictionary:
+func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster_entry: Dictionary = {}) -> Dictionary:
 	var def: Dictionary = GameCatalog.UNITS[def_id] if is_ally else GameCatalog.ENEMIES[def_id]
 	var holder := Node3D.new()
 	holder.position = pos
@@ -530,6 +607,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		hsm.set_shader_parameter("fill_ratio", 1.0)
 		hsm.set_shader_parameter("trail_ratio", 1.0)
 		hsm.set_shader_parameter("shield_ratio", 0.0)
+		hsm.set_shader_parameter("mana_ratio", 0.0)
 		hsm.set_shader_parameter("fill_color", Color("#3be274") if is_ally else (Color("#ff3b4a") if is_boss_unit else Color("#e64c4c")))
 		hsm.set_shader_parameter("border_color", Color("#ffd859") if (is_boss_unit or star >= 2) else Color("#c99d45"))
 		hp_bar.material_override = hsm
@@ -558,8 +636,13 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		holder.add_child(badge)
 
 	var star_mult := 1.0 + float(star - 1) * 0.65
-	var max_hp := int(roundf(float(def["hp"]) * star_mult))
-	var atk := int(roundf(float(def["atk"]) * star_mult))
+	var br_id := String(roster_entry.get("branch", "")) if is_ally else ""
+	var br_def: Dictionary = (def.get("branches", {}) as Dictionary).get(br_id, {}) if br_id != "" else {}
+	var max_hp := int(roundf((float(def["hp"]) * star_mult + float(roster_entry.get("bonus_hp", 0))) * float(br_def.get("hp_mult", 1.0))))
+	var atk := int(roundf((float(def["atk"]) * star_mult + float(roster_entry.get("bonus_atk", 0))) * float(br_def.get("atk_mult", 1.0))))
+	var aps_val := (float(def["aps"]) + float(roster_entry.get("bonus_aps", 0.0))) * float(br_def.get("aps_mult", 1.0))
+	var imps_copy: Array = (roster_entry.get("imprints", []) as Array).duplicate() if is_ally else []
+	var dps_key := "%s_%d" % [def_id, int(roster_entry.get("uid", _actors.size()))]
 	var actor := {
 		"ally": is_ally,
 		"id": def_id,
@@ -578,6 +661,23 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		"hp_bar_y": hp_bar.position.y,
 		"max_hp": max_hp,
 		"hp": max_hp,
+		"max_mana": float(def.get("max_mana", 0)) if is_ally else 0.0,
+		"mana": 0.0,
+		"mana_lock_t": 0.0,
+		"target_rule": String(def.get("target_rule", "nearest")),
+		"branch": br_id,
+		"imprints": imps_copy,
+		"dps_key": dps_key,
+		"taunt_t": 0.0,
+		"stun_t": 0.0,
+		"burn_stacks": 0,
+		"thorns": 0,
+		"crit_chance": 0.12,
+		"lifesteal": 0.0,
+		"vuln_mult": 1.0,
+		"had_bulwark_shield": false,
+		"floor_tile": "",
+		"is_drone": false,
 		"trail_ratio": 1.0,
 		"trail_hold_t": 0.0,
 		"shield": 0,
@@ -585,7 +685,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 		"atk_count": 0,
 		"atk": atk,
 		"range": float(def["range"]),
-		"aps": float(def["aps"]),
+		"aps": aps_val,
 		"cd": randf_range(0.05, 0.25),
 		"slow_t": 0.0,
 		"gem_slow_t": 0.0,
@@ -601,6 +701,112 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3) -> Dic
 	}
 	_actors.append(actor)
 	return actor
+
+
+func _spawn_clockwork_drone(idx: int, cw_lv: int) -> Dictionary:
+	var holder := Node3D.new()
+	var lane := posmod(idx, 4)
+	holder.position = Vector3(-0.92 - float((idx / 4) % 2) * 0.44, 0.0, -0.82 + float(lane) * 0.55)
+	holder.rotation.y = PI * 0.5
+	_units_root.add_child(holder)
+
+	var vp := Node3D.new()
+	vp.name = "VisualPivot"
+	holder.add_child(vp)
+
+	var body := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.14
+	sm.height = 0.24
+	body.mesh = sm
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color("#e0a63b")
+	bm.metallic = 0.72
+	bm.roughness = 0.28
+	body.material_override = bm
+	body.position.y = 0.34
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	vp.add_child(body)
+
+	var hp_bar := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.46, 0.08)
+	hp_bar.mesh = qm
+	if ResourceLoader.exists("res://scripts/shaders/hp_bar_frame.gdshader"):
+		var hsm := ShaderMaterial.new()
+		hsm.shader = load("res://scripts/shaders/hp_bar_frame.gdshader")
+		hsm.set_shader_parameter("fill_ratio", 1.0)
+		hsm.set_shader_parameter("trail_ratio", 1.0)
+		hsm.set_shader_parameter("shield_ratio", 0.0)
+		hsm.set_shader_parameter("mana_ratio", 0.0)
+		hsm.set_shader_parameter("fill_color", Color("#f59e0b"))
+		hsm.set_shader_parameter("border_color", Color("#fde68a"))
+		hp_bar.material_override = hsm
+	hp_bar.position = Vector3(0.0, 0.72, 0.0)
+	hp_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hp_bar.visible = stage_active
+	holder.add_child(hp_bar)
+
+	var max_hp := 140 if cw_lv >= 2 else 95
+	var drone := {
+		"ally": true,
+		"id": "clockwork_drone",
+		"label": "태엽 드론",
+		"star": 1,
+		"node": holder,
+		"visual_pivot": vp,
+		"model": null,
+		"weapons": [],
+		"body_meshes": [body],
+		"hit_flash_t": 0.0,
+		"pending_atk": {},
+		"windup_t": 0.0,
+		"anim_player": null,
+		"hp_bar": hp_bar,
+		"badge": null,
+		"hp_bar_y": 0.72,
+		"max_hp": max_hp,
+		"hp": max_hp,
+		"max_mana": 0.0,
+		"mana": 0.0,
+		"mana_lock_t": 0.0,
+		"target_rule": "nearest",
+		"branch": "",
+		"imprints": [],
+		"dps_key": "clockwork_drone",
+		"taunt_t": 0.0,
+		"stun_t": 0.0,
+		"burn_stacks": 0,
+		"thorns": 0,
+		"crit_chance": 0.10,
+		"lifesteal": 0.0,
+		"vuln_mult": 1.0,
+		"had_bulwark_shield": false,
+		"floor_tile": "",
+		"is_drone": true,
+		"trail_ratio": 1.0,
+		"trail_hold_t": 0.0,
+		"shield": 0,
+		"armor": 0,
+		"atk_count": 0,
+		"atk": 24 if cw_lv >= 2 else 16,
+		"range": 2.6,
+		"aps": 1.35 if cw_lv >= 2 else 1.15,
+		"cd": 0.25,
+		"slow_t": 0.0,
+		"gem_slow_t": 0.0,
+		"lunge_t": 0.0,
+		"hit_t": 0.0,
+		"recoil_dir": Vector3.ZERO,
+		"is_boss": false,
+		"phase2_triggered": false,
+		"telegraph_t": 0.0,
+		"idle_phase": randf_range(0.0, TAU),
+		"shadow_scale": 0.48,
+		"alive": true,
+	}
+	_actors.append(drone)
+	return drone
 
 
 func _apply_rim_shader(node: Node, rim_col: Color, energy: float) -> void:
@@ -669,6 +875,9 @@ func _spawn_field_drop(world_pos: Vector3, _is_boss_unit: bool) -> void:
 	var marker := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.11
+	sm.height = 0.22
+	sm.radial_segments = 12
+	sm.rings = 6
 	marker.mesh = sm
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color("#ffd859")
@@ -733,6 +942,9 @@ func _spawn_field_drop_visual(world_pos: Vector3, payload: Dictionary) -> void:
 	var marker := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.11
+	sm.height = 0.22
+	sm.radial_segments = 12
+	sm.rings = 6
 	marker.mesh = sm
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color("#ffd859")
@@ -791,8 +1003,10 @@ func _collect_all_field_drops_for_pusher() -> void:
 
 func start_battle() -> void:
 	_selected_uid = -1
+	_absorb_target_uid = -1
 	_prep_phase = false
 	_in_battle = true
+	_skills.reset_battle()
 	_refresh_prep_preview(false)
 	_battle_timer = 0.0
 	_hitstop_timer = 0.0
@@ -810,6 +1024,7 @@ func start_battle() -> void:
 			SaveManager.unlock_achievement("ach_synergy4")
 	var iron_lv: int = int(syn.get("iron", 0))
 	var volt_lv: int = int(syn.get("volt", 0))
+	var jp_lv: int = int(syn.get("jackpot", 0))
 	for a in _actors:
 		if a["ally"]:
 			if iron_lv >= 2:
@@ -818,6 +1033,8 @@ func start_battle() -> void:
 				a["armor"] = 4 if iron_lv < 4 else 9
 			if volt_lv >= 2:
 				a["aps"] = float(a["aps"]) * (1.16 if volt_lv < 4 else 1.34)
+			if jp_lv >= 1:
+				a["crit_chance"] = float(a.get("crit_chance", 0.12)) + (0.22 if jp_lv >= 2 else 0.12)
 
 	# Apply Real Junk Prop Passive Buffs (rock=HP, can=shield, rubberduck=APS)
 	var jbuff := RunState.consume_pending_junk_buffs()
@@ -841,8 +1058,10 @@ func start_battle() -> void:
 	_battle_orbs_last_sec = int(ceilf(_battle_orbs_auto_timer))
 	# Balanced enemy wave + Ascension scaling across Waves 1..5
 	var w_idx := clampi(RunState.wave - 1, 0, WAVE_ENEMY_HP_SCALE.size() - 1)
-	var enemy_hp_scale: float = float(WAVE_ENEMY_HP_SCALE[w_idx]) * RunState.get_ascension_enemy_hp_mult()
-	var enemy_atk_scale: float = float(WAVE_ENEMY_ATK_SCALE[w_idx])
+	var node_hp_mult := 1.28 if RunState.current_node_type == "elite" else (0.90 if RunState.current_node_type == "workshop" else 1.0)
+	var node_atk_mult := 1.18 if RunState.current_node_type == "elite" else 1.0
+	var enemy_hp_scale: float = float(WAVE_ENEMY_HP_SCALE[w_idx]) * RunState.get_ascension_enemy_hp_mult() * node_hp_mult
+	var enemy_atk_scale: float = float(WAVE_ENEMY_ATK_SCALE[w_idx]) * node_atk_mult
 	var boss_atk_mult: float = RunState.get_ascension_boss_atk_mult()
 	for a in _actors:
 		if not a["ally"]:
@@ -857,8 +1076,13 @@ func start_battle() -> void:
 				a["hp"] = a["max_hp"]
 				a["atk"] = maxi(3, int(float(a["atk"]) * 0.28))
 
+	# Apply GDD v2.0 Slice 1 openers: Adjacency Auras, Floor Tiles, Imprints, Branch bonuses, Clockwork Drones & Enemy Roles
+	_skills.apply_battle_openers(_actors, syn, _floor_tiles, BOARD_SCALE, local_to_grid, _spawn_clockwork_drone)
+	# Apply GDD v2.0 Slice 2 Relics combat openers
+	_apply_relic_battle_openers(syn)
 	for a in _actors:
 		_sync_hp_bar(a)
+	_skills.step_dps_emit(1.0, _actors, true)
 	AudioManager.play_bgm("bgm_boss" if RunState.wave in [3, 5] else "bgm_workshop")
 	EventBus.pending_orbs_changed.emit()
 	EventBus.battle_orbs_state_changed.emit(_battle_orbs_total, _battle_orbs_triggered, _battle_orbs_auto_timer)
@@ -1026,6 +1250,13 @@ func _process(delta: float) -> void:
 			a["slow_t"] = maxf(0.0, float(a["slow_t"]) - dt)
 		if float(a.get("gem_slow_t", 0.0)) > 0.0:
 			a["gem_slow_t"] = maxf(0.0, float(a["gem_slow_t"]) - dt)
+		if float(a.get("taunt_t", 0.0)) > 0.0:
+			a["taunt_t"] = maxf(0.0, float(a["taunt_t"]) - dt)
+		if float(a.get("mana_lock_t", 0.0)) > 0.0:
+			a["mana_lock_t"] = maxf(0.0, float(a["mana_lock_t"]) - dt)
+		if float(a.get("stun_t", 0.0)) > 0.0:
+			a["stun_t"] = maxf(0.0, float(a["stun_t"]) - dt)
+			continue
 
 		# Sprint C: Boss-design & 3-channel Attack-Tell controller (idempotent Phase 2 + distinct Stamp/Shred patterns)
 		if not a["ally"] and bool(a.get("is_boss", false)):
@@ -1065,7 +1296,7 @@ func _process(delta: float) -> void:
 				_execute_attack_contact(a, ptgt, syn, String(pend.get("elem", "")), bool(pend.get("is_ranged", false)))
 			continue
 
-		var target := _find_nearest_enemy(a)
+		var target := _skills.pick_target(a, _actors)
 		if target.is_empty():
 			continue
 
@@ -1081,6 +1312,17 @@ func _process(delta: float) -> void:
 			slow_factor *= float(a.get("slow_mult", 0.55))
 
 		var stop_dist := maxf(float(a["range"]) * BOARD_SCALE, 0.72 * BOARD_SCALE)
+		# Hero Signature Active Skill trigger at Full Mana (steered by BattleCombatSkills)
+		if bool(a["ally"]) and float(a.get("max_mana", 0.0)) > 0.0 and float(a.get("mana", 0.0)) >= float(a["max_mana"]):
+			var sk_id := String(GameCatalog.UNITS.get(String(a.get("id", "")), {}).get("skill_id", ""))
+			var global_cast := sk_id in ["volt_charge", "flash_execute", "meteor_ignition", "frost_volley"]
+			if dist <= stop_dist * 1.25 or global_cast:
+				my_node.rotation.y = atan2(diff.x, diff.z)
+				if _skills.execute_hero_skill(a, target, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_lightning_arc, _spawn_damage_floater, _sync_hp_bar, _spawn_clockwork_drone):
+					a["lunge_t"] = 0.65
+					a["cd"] = 0.35
+					BattleWeaponSockets.play_rig_anim(a, "attack", true, clampf(_speed_mult * 1.2, 0.9, 2.5))
+					continue
 		if dist > stop_dist:
 			var step_len := minf((1.45 * BOARD_SCALE) * slow_factor * dt, dist - stop_dist)
 			my_node.position += diff.normalized() * step_len
@@ -1096,7 +1338,7 @@ func _process(delta: float) -> void:
 				var anim_spd := clampf(float(a["aps"]) * _speed_mult, 0.85, 2.5)
 				BattleWeaponSockets.play_rig_anim(a, "attack", true, anim_spd)
 				var sc := BattleCombatVfx.get_schedule(def_id)
-				var is_ranged := bool(sc.get("ranged", false)) or dist > 1.85 * BOARD_SCALE
+				var is_ranged := bool(sc.get("ranged", false)) or bool(a.get("is_drone", false)) or dist > 1.85 * BOARD_SCALE
 				var elem := _dominant_element(a, syn)
 				var contact_delay := BattleCombatVfx.get_contact_delay(def_id, anim_spd)
 				_combat_vfx.spawn_windup_cue(a, def_id, contact_delay, elem)
@@ -1108,11 +1350,16 @@ func _process(delta: float) -> void:
 					"is_ranged": is_ranged,
 				}
 
+	if RunState.fever_active and enemies_alive > 0 and allies_alive > 0:
+		_trigger_battle_fever_overdrive()
+	_skills.step_enemy_roles(dt, _actors, _spawn_vfx_ring, _spawn_damage_floater, _sync_hp_bar)
+	_skills.step_dps_emit(dt, _actors, false)
 	_try_auto_pickup_field_drops()
 	_sync_unit_shadows()
 
 	var timed_out := _battle_timer >= 32.0 and not TutorialManager.tutorial_wave_rules()
 	if enemies_alive == 0 or allies_alive == 0 or timed_out:
+		_skills.step_dps_emit(1.0, _actors, true)
 		_in_battle = false
 		_battle_orbs_total = 0
 		_battle_orbs_triggered = true
@@ -1201,14 +1448,48 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 	var fire_lv := int(syn.get("fire", 0))
 	var frost_lv := int(syn.get("frost", 0))
 	var volt_lv := int(syn.get("volt", 0))
+	var imps: Array = a.get("imprints", [])
+	var rolled_crit := false
+	if a["ally"]:
+		_skills.gain_mana(a, 10.0)
+		_sync_hp_bar(a)
+		if imps.has("backline_hunter") and float(target.get("range", 1.3)) >= 2.2:
+			dmg = int(roundf(float(dmg) * 1.28))
+		if RunState.rng.randf() < float(a.get("crit_chance", 0.12)):
+			rolled_crit = true
+			dmg = int(roundf(float(dmg) * 1.45))
+			if RunState.has_relic("tesla_coil"):
+				_skills.gain_mana(a, 6.0)
 	if a["ally"] and fire_lv >= 2:
 		dmg += int(roundf(float(a["atk"]) * (0.38 if fire_lv >= 4 else 0.20))) + (8 if fire_lv >= 4 else 4)
-	if a["ally"] and frost_lv >= 2:
-		target["slow_t"] = maxf(float(target["slow_t"]), 3.0 if frost_lv >= 4 else 2.0)
+	var tgt_tile := String(_floor_tiles.get(local_to_grid(tgt_node.position), ""))
+	if a["ally"] and tgt_tile == "oil" and (fire_lv >= 2 or imps.has("burn_edge") or String(a.get("id", "")) == "hero_mage"):
+		dmg = int(roundf(float(dmg) * 1.25))
+	if a["ally"] and (frost_lv >= 2 or imps.has("frost_touch")):
+		var cryo_bonus := 1.5 if RunState.has_relic("cryo_prism") else 0.0
+		target["slow_t"] = maxf(float(target["slow_t"]), (3.0 if frost_lv >= 4 else 2.0) + cryo_bonus)
 		target["slow_mult"] = 0.55 if frost_lv >= 4 else 0.72
-	var is_heavy: bool = (dmg >= 44) or (bool(a["ally"]) and int(a["star"]) >= 2 and dmg >= 38)
+	var is_heavy: bool = rolled_crit or (dmg >= 44) or (bool(a["ally"]) and int(a["star"]) >= 2 and dmg >= 38)
 	var dmg_kind: String = "crit" if (bool(a["ally"]) and is_heavy) else ("fire" if (bool(a["ally"]) and fire_lv >= 2) else "normal")
-	_damage_actor(target, dmg, dmg_kind, hit_dir, from_projectile)
+	_damage_actor(target, dmg, dmg_kind, hit_dir, from_projectile, a)
+	if a["ally"] and float(a.get("lifesteal", 0.0)) > 0.0 and bool(a.get("alive", false)):
+		var heal_ls := maxi(2, int(roundf(float(dmg) * float(a["lifesteal"]))))
+		a["hp"] = mini(int(a["max_hp"]), int(a["hp"]) + heal_ls)
+		_sync_hp_bar(a)
+	if a["ally"] and bool(target.get("alive", false)):
+		var burn_add := (2 if fire_lv >= 4 else (1 if fire_lv >= 2 else 0)) + (1 if imps.has("burn_edge") else 0) + (2 if tgt_tile == "oil" and fire_lv >= 2 else 0)
+		if burn_add > 0:
+			_skills.apply_burn_stacks(target, burn_add, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater)
+		if frost_lv >= 2 and bool(target.get("alive", false)):
+			_skills.check_frost_shatter(target, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater)
+	if not a["ally"] and String(GameCatalog.ENEMIES.get(String(a.get("id", "")), {}).get("enemy_role", "")) == "mortar":
+		var tp_m := tgt_node.position
+		_spawn_vfx_ring(tp_m + Vector3(0.0, 0.22, 0.0), Color("#f97316"), 0.3, 1.85, 0.28)
+		for other in _actors:
+			if other["ally"] and bool(other["alive"]) and other != target:
+				var op_m := (other["node"] as Node3D).position
+				if op_m.distance_to(tp_m) <= 1.25 * BOARD_SCALE:
+					_damage_actor(other, maxi(4, int(roundf(float(dmg) * 0.45))), "ally", (op_m - tp_m).normalized(), true, a)
 	if a["ally"] and fire_lv >= 4:
 		var tp := tgt_node.position
 		_spawn_vfx_ring(tp + Vector3(0.0, 0.26, 0.0), Color("#ff6b35"), 0.35, 2.2, 0.28)
@@ -1216,7 +1497,7 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 			if not other["ally"] and bool(other["alive"]) and other != target:
 				var op := (other["node"] as Node3D).position
 				if op.distance_to(tp) <= 1.25 * BOARD_SCALE:
-					_damage_actor(other, 14, "fire", (op - tp).normalized())
+					_damage_actor(other, 14, "fire", (op - tp).normalized(), false, a)
 	if a["ally"] and volt_lv >= 2 and int(a["atk_count"]) % 3 == 0:
 		var tp_v := tgt_node.position
 		var max_chains := 2 if volt_lv >= 4 else 1
@@ -1227,7 +1508,7 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 				var op_v := (other["node"] as Node3D).position
 				if op_v.distance_to(tp_v) <= 2.15 * BOARD_SCALE:
 					_spawn_lightning_arc(tp_v + Vector3(0.0, 0.50, 0.0), op_v + Vector3(0.0, 0.50, 0.0))
-					_damage_actor(other, chain_dmg, "volt", (op_v - tp_v).normalized())
+					_damage_actor(other, chain_dmg, "volt", (op_v - tp_v).normalized(), false, a)
 					chained += 1
 					if chained >= max_chains:
 						break
@@ -1350,9 +1631,12 @@ func _sync_hp_bar(actor: Dictionary) -> void:
 	var sh_r := clampf(float(actor.get("shield", 0)) / max_hp, 0.0, 1.0)
 	if bar.material_override is ShaderMaterial:
 		var sm := bar.material_override as ShaderMaterial
+		var max_m := float(actor.get("max_mana", 0.0))
+		var mana_r := clampf(float(actor.get("mana", 0.0)) / max_m, 0.0, 1.0) if (bool(actor.get("ally", false)) and max_m > 0.0) else 0.0
 		sm.set_shader_parameter("fill_ratio", hp_r)
 		sm.set_shader_parameter("trail_ratio", tr)
 		sm.set_shader_parameter("shield_ratio", sh_r)
+		sm.set_shader_parameter("mana_ratio", mana_r)
 	else:
 		bar.scale.x = maxf(0.02, hp_r)
 
@@ -1388,19 +1672,35 @@ func _play_death_pop(target: Dictionary) -> void:
 		n.visible = false
 
 
-func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal", hit_dir: Vector3 = Vector3.ZERO, skip_extra_sparks: bool = false) -> void:
+func _skill_damage_proxy(target: Dictionary, amount: int, dmg_kind: String, hit_dir: Vector3, source: Dictionary) -> void:
+	_damage_actor(target, amount, dmg_kind, hit_dir, false, source)
+
+
+func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal", hit_dir: Vector3 = Vector3.ZERO, skip_extra_sparks: bool = false, attacker: Dictionary = {}) -> void:
 	if not bool(target["alive"]):
 		return
+	var eff_amount := int(roundf(float(amount) * float(target.get("vuln_mult", 1.0)) * (1.0 - float(target.get("aura_dr", 0.0)))))
+	if bool(target["ally"]) and dmg_kind != "guard_redirect":
+		var guard: Variant = target.get("guarded_by", null)
+		if guard is Dictionary and bool((guard as Dictionary).get("alive", false)) and guard != target:
+			var redir := maxi(1, int(roundf(float(eff_amount) * 0.25)))
+			eff_amount = maxi(1, eff_amount - redir)
+			_damage_actor(guard as Dictionary, redir, "guard_redirect", Vector3.ZERO, true, attacker)
 	var armor := int(target.get("armor", 0))
-	var rem := maxi(3, amount - armor) if armor > 0 else amount
+	var rem := maxi(3, eff_amount - armor) if armor > 0 else eff_amount
+	var prev_shield := int(target["shield"])
 	var absorbed := 0
-	if int(target["shield"]) > 0:
-		absorbed = mini(int(target["shield"]), rem)
-		target["shield"] = int(target["shield"]) - absorbed
+	if prev_shield > 0:
+		absorbed = mini(prev_shield, rem)
+		target["shield"] = prev_shield - absorbed
 		rem -= absorbed
 	target["hp"] = maxi(0, int(target["hp"]) - rem)
+	var total_dealt := rem + absorbed
 	if not bool(target["ally"]):
-		_battle_damage_dealt += rem + absorbed
+		_battle_damage_dealt += total_dealt
+		_skills.record_damage(attacker, total_dealt)
+	elif total_dealt > 0:
+		_skills.gain_mana(target, 6.0)
 	target["hit_t"] = 1.0
 	target["hit_flash_t"] = 0.085
 	_set_actor_hit_flash(target, true)
@@ -1424,11 +1724,26 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 			if absorbed > 0:
 				_spawn_damage_floater(floater_pos + Vector3(0.0, 0.18, 0.0), "🛡%d" % absorbed, "shield")
 
+	# Iron Bulwark Shield-Break shockwave + Thorns reflection
+	if prev_shield > 0 and int(target["shield"]) <= 0 and bool(target.get("had_bulwark_shield", false)) and is_instance_valid(tn):
+		target["had_bulwark_shield"] = false
+		_spawn_vfx_ring(tn.position + Vector3(0.0, 0.25, 0.0), Color("#38bdf8"), 0.35, 2.3, 0.32)
+		for f in _actors:
+			if not f["ally"] and bool(f["alive"]):
+				var fp: Vector3 = (f["node"] as Node3D).position
+				if fp.distance_to(tn.position) <= 1.55 * BOARD_SCALE:
+					f["stun_t"] = maxf(float(f.get("stun_t", 0.0)), 0.85)
+					_damage_actor(f, 20, "crit", (fp - tn.position).normalized(), true, target)
+	var thorns := int(target.get("thorns", 0))
+	if thorns > 0 and not attacker.is_empty() and bool(attacker.get("alive", false)) and dmg_kind != "thorns" and dmg_kind != "guard_redirect":
+		_damage_actor(attacker, thorns, "thorns", -hit_dir, true, target)
+
 	if int(target["hp"]) <= 0:
 		target["alive"] = false
 		if is_instance_valid(tn):
 			if not bool(target["ally"]) and _in_battle:
 				_spawn_field_drop(tn.position, bool(target.get("is_boss", false)))
+				_skills.on_enemy_killed(attacker, RunState.compute_active_synergies(), _spawn_damage_floater)
 			_play_death_pop(target)
 
 
@@ -1523,22 +1838,77 @@ func _build_inspect_info(actor: Dictionary) -> Dictionary:
 		hp_val = int(roundf(float(hp_val) * float(WAVE_ENEMY_HP_SCALE[w_idx]) * RunState.get_ascension_enemy_hp_mult()))
 		var b_atk := RunState.get_ascension_boss_atk_mult() if is_boss else 1.0
 		atk_val = int(roundf(float(atk_val) * float(WAVE_ENEMY_ATK_SCALE[w_idx]) * b_atk))
+	var r_uid := int(actor.get("roster_uid", -1))
+	var r_entry := _find_roster_entry(r_uid) if (is_ally and r_uid >= 0) else {}
+	var br_id := String(r_entry.get("branch", actor.get("branch", "")))
+	var br_name := ""
+	if is_ally and br_id != "":
+		var bdef: Dictionary = (def.get("branches", {}) as Dictionary).get(br_id, {})
+		br_name = String(bdef.get("name", br_id))
+		var btrait := String(bdef.get("bonus_trait", ""))
+		if btrait != "" and GameCatalog.SYNERGIES.has(btrait):
+			var already := false
+			for se in syns_out:
+				if String(se["id"]) == btrait:
+					already = true
+					break
+			if not already:
+				var ts := RunState.compute_active_synergies()
+				var sdef2: Dictionary = GameCatalog.SYNERGIES[btrait]
+				var cnt2 := int(ts.get(btrait, 0))
+				syns_out.append({
+					"id": btrait, "name": String(sdef2.get("name", btrait)),
+					"count": cnt2, "next_tier": 4 if cnt2 >= 2 else 2, "active": cnt2 >= 2,
+					"summary": String(sdef2.get("tier4" if cnt2 >= 4 else "tier2", sdef2.get("desc", ""))),
+				})
+	var imp_labels: Array[String] = []
+	for iv in r_entry.get("imprints", actor.get("imprints", [])):
+		var iid := String(iv)
+		var idef: Dictionary = GameCatalog.IMPRINTS.get(iid, {})
+		imp_labels.append(String(idef.get("name", iid)))
+	var ft_kind := ""
+	if is_instance_valid(actor.get("node")):
+		ft_kind = String(_floor_tiles.get(local_to_grid((actor["node"] as Node3D).position), ""))
 	var special_txt := String(def.get("special", "WAVE %d %s 적군" % [RunState.wave, role]))
 	return {
 		"ally": is_ally,
 		"id": def_id,
+		"roster_uid": r_uid,
 		"name": String(def.get("name", def_id)),
 		"star": int(actor.get("star", 1)),
 		"is_boss": is_boss,
 		"bench": bool(actor.get("bench_preview", false)),
-		"role": role,
+		"role": String(def.get("role_label", role)),
 		"hp": hp_val,
 		"atk": atk_val,
 		"aps": aps_val,
 		"range": rng_val,
 		"synergies": syns_out,
 		"special": special_txt,
+		"skill_name": String(def.get("skill_name", "")),
+		"skill_desc": String(def.get("skill_desc", "")),
+		"aura_desc": String(def.get("aura_desc", "")),
+		"target_rule": String(def.get("target_rule", "nearest")),
+		"branch": br_id,
+		"branch_name": br_name,
+		"pending_branch_choice": bool(r_entry.get("pending_branch_choice", false)),
+		"imprints": imp_labels,
+		"xp": int(r_entry.get("xp", 0)),
+		"xp_next": int(r_entry.get("xp_next", RunState.XP_TO_STAR2)),
+		"junk_count": RunState.get_total_junk_inventory(),
+		"roster_count": RunState.roster.size(),
+		"floor_tile": ft_kind,
 	}
+
+
+func start_absorb_mode(target_uid: int) -> void:
+	if not _prep_phase or _in_battle:
+		return
+	if RunState.roster.size() < 2 or _find_roster_entry(target_uid).is_empty():
+		EventBus.toast_requested.emit("흡수할 다른 영웅이 없습니다!", Color("#fbbf24"))
+		return
+	_absorb_target_uid = target_uid
+	EventBus.toast_requested.emit("먹일 희생 영웅을 탭하세요! (빈 곳 탭으로 취소)", Color("#38bdf8"))
 
 
 func inspect_actor(actor: Dictionary) -> void:
@@ -1727,6 +2097,19 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					_refresh_prep_preview()
 			elif moved < 18.0:
+				if _absorb_target_uid >= 0:
+					var t_uid := _absorb_target_uid
+					_absorb_target_uid = -1
+					if _drag_uid >= 0 and _drag_uid != t_uid:
+						var res := RunState.absorb_unit(t_uid, _drag_uid)
+						if bool(res.get("ok", false)):
+							EventBus.toast_requested.emit("★ 흡수 완료! XP +%d (현재 ★%d)" % [int(res["gained_xp"]), int(res["star"])], Color("#ffd859"))
+							_selected_uid = t_uid
+							inspect_actor(_find_actor_by_roster_uid(t_uid))
+					else:
+						EventBus.toast_requested.emit("흡수 모드를 취소했습니다", Color("#cbd5e1"))
+					_drag_uid = -1
+					return
 				# Tap-to-select/inspect (allies + enemies) & tap-to-place/swap
 				if _drag_uid >= 0:
 					if _selected_uid == -1:
@@ -1837,3 +2220,64 @@ func _move_preview_unit(roster_uid: int, local_pos: Vector3) -> void:
 				_range_ring.scale = Vector3(rad, 1.0, rad)
 				_range_ring.visible = true
 			break
+
+
+func _apply_relic_battle_openers(syn: Dictionary) -> void:
+	if RunState.relics.is_empty():
+		return
+	var has_ember := RunState.has_relic("ember_core")
+	var has_cryo := RunState.has_relic("cryo_prism")
+	var has_tesla := RunState.has_relic("tesla_coil")
+	var has_aegis := RunState.has_relic("aegis_plate")
+	var has_bell := RunState.has_relic("jackpot_bell")
+	var has_vamp := RunState.has_relic("vampire_fang")
+	for a in _actors:
+		if bool(a.get("bench_preview", false)):
+			continue
+		if a["ally"]:
+			if has_tesla:
+				a["aps"] = float(a["aps"]) * 1.14
+			if has_aegis and (a["node"] as Node3D).position.x >= -TILE_SIZE * 1.65:
+				a["shield"] = int(a.get("shield", 0)) + 140
+				a["had_bulwark_shield"] = true
+			if has_bell:
+				a["crit_chance"] = float(a.get("crit_chance", 0.12)) + 0.12
+			if has_vamp:
+				a["lifesteal"] = float(a.get("lifesteal", 0.0)) + 0.10
+				if RunState.vampire_fang_stacks > 0:
+					a["shield"] = int(a.get("shield", 0)) + RunState.vampire_fang_stacks * 40
+		else:
+			if has_ember:
+				a["burn_stacks"] = int(a.get("burn_stacks", 0)) + 2
+			if has_cryo:
+				a["aps"] = float(a["aps"]) * 0.85
+	if RunState.has_relic("brass_factory"):
+		_spawn_clockwork_drone(2, maxi(1, int(syn.get("clockwork", 0))))
+
+
+func _trigger_battle_fever_overdrive() -> void:
+	RunState.fever_active = false
+	RunState.fever_gauge = 0.0
+	EventBus.pusher_fever_changed.emit(false, 0.0)
+	var total_dmg := 0
+	for a in _actors:
+		if not bool(a.get("alive", false)) or bool(a.get("bench_preview", false)):
+			continue
+		if a["ally"]:
+			_skills.gain_mana(a, 18.0)
+			a["shield"] = int(a.get("shield", 0)) + 45
+			_sync_hp_bar(a)
+		else:
+			var fdmg := maxi(28, int(roundf(float(a["max_hp"]) * 0.14)))
+			total_dmg += fdmg
+			_damage_actor(a, fdmg, "crit", Vector3.UP)
+			_spawn_damage_floater((a["node"] as Node3D).position + Vector3(0.0, 1.35, 0.0), "★ 피버 폭격!", "crit")
+	_spawn_vfx_ring(Vector3(0.0, 0.28, 0.0), Color("#fde047"), 0.5, 5.8, 0.58)
+	var gold_bonus := 10 if RunState.has_relic("jackpot_bell") else 5
+	RunState.add_gold(gold_bonus)
+	RunState.bank_battle_fever_coins(4)
+	if not TutorialManager.is_run_active():
+		RunState.advance_prism_pity(2, "battle_fever")
+	AudioManager.play_sfx("fever_fanfare", 1.08)
+	EventBus.battle_fever_overdrive_triggered.emit(gold_bonus, total_dmg)
+	EventBus.toast_requested.emit("★ 전투 피버 폭격! +%dG · 아군 마나+18 · 푸셔 코인 4개 적립!" % gold_bonus, Color("#fde047"))

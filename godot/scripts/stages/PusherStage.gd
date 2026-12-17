@@ -53,6 +53,7 @@ func _ready() -> void:
 	_spawn_initial_bed()
 	EventBus.pusher_drop_requested.connect(_on_drop_requested)
 	EventBus.pusher_fever_changed.connect(_on_fever_changed)
+	EventBus.prism_jackpot_triggered.connect(_on_prism_jackpot_triggered)
 
 
 func set_stage_active(active: bool, cull_when_inactive: bool = false) -> void:
@@ -266,22 +267,30 @@ func _build_multimeshes() -> void:
 
 	var max_coins := ProfileManager.profile.max_pusher_coins if ProfileManager.profile != null else 30
 
-	# 1 draw call for all coins — smooth 14-sided beveled royal guild gold coin
-	var coin_mesh: Mesh = _build_guild_coin_mesh(0.118, 0.030, 14)
+	# 1 draw call for all coins — 24-sided embossed Royal Guild Gold Coin with custom PBR relief maps
+	var coin_mesh: Mesh = _build_guild_coin_mesh(0.118, 0.032, 24)
 	var coin_mat := StandardMaterial3D.new()
-	coin_mat.albedo_color = Color("#ffd447")
-	coin_mat.metallic = 0.72
-	coin_mat.roughness = 0.18
+	coin_mat.albedo_color = Color("#fff4d2")
+	coin_mat.metallic = 0.86
+	coin_mat.roughness = 0.24
+	coin_mat.clearcoat_enabled = true
+	coin_mat.clearcoat = 0.32
+	coin_mat.clearcoat_roughness = 0.12
 	coin_mat.emission_enabled = true
-	coin_mat.emission = Color("#e5a420")
-	coin_mat.emission_energy_multiplier = 0.18
-	var c_nrm: Texture2D = load("res://assets/textures/d1_brushed_brass_tile_normal.jpg")
+	coin_mat.emission = Color("#c88618")
+	coin_mat.emission_energy_multiplier = 0.06
+	var c_alb: Texture2D = load("res://assets/textures/guild_coin_albedo.png")
+	var c_nrm: Texture2D = load("res://assets/textures/guild_coin_normal.png")
+	var c_rgh: Texture2D = load("res://assets/textures/guild_coin_roughness.png")
+	if c_alb != null:
+		coin_mat.albedo_texture = c_alb
 	if c_nrm != null:
 		coin_mat.normal_enabled = true
 		coin_mat.normal_texture = c_nrm
-		coin_mat.normal_scale = 0.30
-		coin_mat.uv1_triplanar = true
-		coin_mat.uv1_scale = Vector3(1.8, 1.8, 1.8)
+		coin_mat.normal_scale = 1.25
+	if c_rgh != null:
+		coin_mat.roughness = 1.0
+		coin_mat.roughness_texture = c_rgh
 	coin_mesh.surface_set_material(0, coin_mat)
 
 	_coin_mm = MultiMeshInstance3D.new()
@@ -377,6 +386,8 @@ func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
 	cs.shape = cyl
 	rb.add_child(cs)
 	rb.position = pos
+	if not vertical_drop:
+		rb.basis = Basis(Vector3.UP, randf_range(0.0, TAU))
 	if vertical_drop:
 		# Flat upright flush against the backwall (PusherStage is rotated -90 deg Y -> local Z = world -X)
 		rb.basis = Basis(Vector3.BACK, randf_range(0.0, TAU)) * Basis(Vector3.RIGHT, PI * 0.5)
@@ -421,19 +432,43 @@ func _spawn_misc_item(kind: String, pos: Vector3) -> void:
 		cs.shape = ss
 	rb.add_child(cs)
 	var mi := MeshInstance3D.new()
+	var mat := StandardMaterial3D.new()
 	if kind == "claw_part":
 		var bm := BoxMesh.new()
-		bm.size = Vector3(0.14, 0.08, 0.14)
+		bm.size = Vector3(0.14, 0.09, 0.14)
 		mi.mesh = bm
+		mat.albedo_color = col
+		mat.metallic = 0.78
+		mat.roughness = 0.22
+		mat.emission_enabled = true
+		mat.emission = col
+		mat.emission_energy_multiplier = 0.48
+	elif kind == "fragment":
+		# Faceted amethyst summon crystal shard (replaces buggy height=1.0 SphereMesh!)
+		mi.mesh = _build_crystal_shard_mesh(0.105, 0.21)
+		mat.albedo_color = Color("#9333ea")
+		mat.metallic = 0.18
+		mat.roughness = 0.08
+		mat.clearcoat_enabled = true
+		mat.clearcoat = 0.75
+		mat.emission_enabled = true
+		mat.emission = Color("#a855f7")
+		mat.emission_energy_multiplier = 0.72
 	else:
 		var sm := SphereMesh.new()
-		sm.radius = 0.10 if kind == "fragment" else 0.11
+		sm.radius = 0.11
+		sm.height = 0.22
+		sm.radial_segments = 14
+		sm.rings = 8
 		mi.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 1.6
+		mat.albedo_color = col
+		mat.metallic = 0.22
+		mat.roughness = 0.14
+		mat.clearcoat_enabled = true
+		mat.clearcoat = 0.60
+		mat.emission_enabled = true
+		mat.emission = col
+		mat.emission_energy_multiplier = 0.52
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rb.add_child(mi)
@@ -484,12 +519,19 @@ func _on_drop_requested(bundle: Dictionary) -> void:
 
 
 func _on_fever_changed(active: bool, _gauge: float) -> void:
-	if active:
+	if active and stage_active:
 		_fever_timer = 8.0
 		RunState.grant_bonus_pusher_drops(2)
 		_on_drop_requested({"coins": 6, "gems": ["fire", "volt"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 		AudioManager.play_sfx("fever_fanfare", 1.0)
 		EventBus.toast_requested.emit("★ 골든 피버 발동! 코인 폭포 + 추가 투하 2회!", Color("#ffe040"))
+
+
+func _on_prism_jackpot_triggered(_source: String, _reward_text: String) -> void:
+	if not stage_active:
+		return
+	_spawn_drop_spark(Vector3(0.0, 0.35, 0.25), Color("#e879f9"))
+	_on_drop_requested({"coins": 4, "gems": [], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 
 
 func get_aim_x() -> float:
@@ -506,6 +548,10 @@ func set_aim_x(x: float) -> void:
 
 
 func ensure_wave_floor_bed() -> void:
+	# Flush bonus coins banked from Battle Fever Overdrive or Prism Vault
+	var banked := RunState.consume_pending_battle_fever_coins()
+	if banked > 0:
+		_on_drop_requested({"coins": banked, "gems": [], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 	# Restore baseline coin bed ONLY between waves (prevents within-wave infinite coin copy exploit)
 	var target_min := 18
 	var idx := 0
@@ -532,6 +578,8 @@ func drop_manual_coin() -> bool:
 		return false
 	_spawn_coin(Vector3(_aim_x, 1.64, NOZZLE_Z), true)
 	AudioManager.play_sfx("coin_clink", randf_range(0.95, 1.08))
+	if not TutorialManager.is_run_active():
+		RunState.advance_prism_pity(1, "pusher_drop")
 	TutorialManager.on_pusher_coin_dropped()
 	return true
 
@@ -604,7 +652,7 @@ func _physics_process(delta: float) -> void:
 				rb.linear_velocity += global_transform.basis * Vector3(nudge_dir * 0.42, -0.18, 0.0)
 		if rb.position.y < -0.42 or rb.position.z > DROP_SCORE_Z:
 			var coin_def: Dictionary = PusherItemsBalance.PUSHER_ITEMS["coin"]
-			var reward := int(coin_def["gold_per_coin_fever"]) if _fever_timer > 0.0 else int(coin_def["gold_per_coin"])
+			var reward := (int(coin_def["gold_per_coin_fever"]) if _fever_timer > 0.0 else int(coin_def["gold_per_coin"])) + (1 if RunState.has_relic("heavy_pusher") else 0)
 			RunState.add_gold(reward)
 			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.18, 1.28), Color("#ffd859"))
 			AudioManager.play_sfx("coin_clink", randf_range(1.12, 1.28))
@@ -623,6 +671,8 @@ func _physics_process(delta: float) -> void:
 		if rb.position.y < -0.42 or rb.position.z > DROP_SCORE_Z:
 			var ot: String = entry["orb_type"]
 			RunState.add_orb_buff(ot)
+			if not TutorialManager.is_run_active():
+				RunState.advance_prism_pity(1, "pusher_orb")
 			AudioManager.play_sfx("jackpot", 1.15)
 			EventBus.pusher_orb_scored.emit(ot)
 			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.14, 1.28), entry["color"])
@@ -735,33 +785,78 @@ func _add_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material) -> void:
 
 
 func _build_guild_coin_mesh(r_outer: float, h: float, segs: int) -> ArrayMesh:
-	# Beveled 3D guild gold coin with raised outer rim + recessed inner medallion (1 surface = 1 draw call)
+	# Embossed 3D Royal Guild Gold Coin: chamfered milled rim + dual-sided recessed medallion with planar UVs & tangents (1 draw call)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var hh := h * 0.5
-	var r_in := r_outer * 0.78
-	var y_rec := hh * 0.52
+	var r_chamf := r_outer * 0.94
+	var r_in := r_outer * 0.82
+	var y_edge := hh * 0.72
+	var y_rec := hh * 0.64
+	var inv_d := 0.5 / r_outer
+	var uv_of := func(v: Vector3) -> Vector2:
+		return Vector2(0.5 + v.x * inv_d, 0.5 + v.z * inv_d)
+	var emit_tri := func(a: Vector3, b: Vector3, c: Vector3, ua: Vector2, ub: Vector2, uc: Vector2) -> void:
+		st.set_uv(ua); st.add_vertex(a)
+		st.set_uv(ub); st.add_vertex(b)
+		st.set_uv(uc); st.add_vertex(c)
+
 	for i in range(segs):
 		var a0 := (float(i) / float(segs)) * TAU
 		var a1 := (float(i + 1) / float(segs)) * TAU
 		var c0 := cos(a0); var s0 := sin(a0)
 		var c1 := cos(a1); var s1 := sin(a1)
-		# Outer cylindrical edge
-		var to0 := Vector3(c0 * r_outer, hh, s0 * r_outer)
-		var to1 := Vector3(c1 * r_outer, hh, s1 * r_outer)
-		var bo0 := Vector3(c0 * r_outer, -hh, s0 * r_outer)
-		var bo1 := Vector3(c1 * r_outer, -hh, s1 * r_outer)
-		st.add_vertex(to0); st.add_vertex(bo0); st.add_vertex(bo1)
-		st.add_vertex(to0); st.add_vertex(bo1); st.add_vertex(to1)
-		# Top raised rim bevel -> recessed center
+		# Outer cylindrical milled band (subtle gold rim UV near r=0.92)
+		var te0 := Vector3(c0 * r_outer, y_edge, s0 * r_outer)
+		var te1 := Vector3(c1 * r_outer, y_edge, s1 * r_outer)
+		var be0 := Vector3(c0 * r_outer, -y_edge, s0 * r_outer)
+		var be1 := Vector3(c1 * r_outer, -y_edge, s1 * r_outer)
+		var u_rim0 := Vector2(0.5 + c0 * 0.46, 0.5 + s0 * 0.46)
+		var u_rim1 := Vector2(0.5 + c1 * 0.46, 0.5 + s1 * 0.46)
+		emit_tri.call(te0, be0, be1, u_rim0, u_rim0, u_rim1)
+		emit_tri.call(te0, be1, te1, u_rim0, u_rim1, u_rim1)
+
+		# Top outer chamfer -> raised rim -> inner recessed medallion face
+		var tc0 := Vector3(c0 * r_chamf, hh, s0 * r_chamf)
+		var tc1 := Vector3(c1 * r_chamf, hh, s1 * r_chamf)
 		var ti0 := Vector3(c0 * r_in, y_rec, s0 * r_in)
 		var ti1 := Vector3(c1 * r_in, y_rec, s1 * r_in)
-		var tc := Vector3(0.0, y_rec, 0.0)
-		st.add_vertex(to0); st.add_vertex(to1); st.add_vertex(ti1)
-		st.add_vertex(to0); st.add_vertex(ti1); st.add_vertex(ti0)
-		st.add_vertex(tc); st.add_vertex(ti0); st.add_vertex(ti1)
-		# Bottom flat face
-		var bc := Vector3(0.0, -hh, 0.0)
-		st.add_vertex(bc); st.add_vertex(bo1); st.add_vertex(bo0)
+		var t_center := Vector3(0.0, y_rec, 0.0)
+		emit_tri.call(te0, te1, tc1, uv_of.call(te0), uv_of.call(te1), uv_of.call(tc1))
+		emit_tri.call(te0, tc1, tc0, uv_of.call(te0), uv_of.call(tc1), uv_of.call(tc0))
+		emit_tri.call(tc0, tc1, ti1, uv_of.call(tc0), uv_of.call(tc1), uv_of.call(ti1))
+		emit_tri.call(tc0, ti1, ti0, uv_of.call(tc0), uv_of.call(ti1), uv_of.call(ti0))
+		emit_tri.call(t_center, ti0, ti1, Vector2(0.5, 0.5), uv_of.call(ti0), uv_of.call(ti1))
+
+		# Bottom outer chamfer -> raised rim -> inner recessed medallion face (mirrored so flipped coins shine!)
+		var bc0 := Vector3(c0 * r_chamf, -hh, s0 * r_chamf)
+		var bc1 := Vector3(c1 * r_chamf, -hh, s1 * r_chamf)
+		var bi0 := Vector3(c0 * r_in, -y_rec, s0 * r_in)
+		var bi1 := Vector3(c1 * r_in, -y_rec, s1 * r_in)
+		var b_center := Vector3(0.0, -y_rec, 0.0)
+		emit_tri.call(be0, bc1, be1, uv_of.call(be0), uv_of.call(bc1), uv_of.call(be1))
+		emit_tri.call(be0, bc0, bc1, uv_of.call(be0), uv_of.call(bc0), uv_of.call(bc1))
+		emit_tri.call(bc0, bi1, bc1, uv_of.call(bc0), uv_of.call(bi1), uv_of.call(bc1))
+		emit_tri.call(bc0, bi0, bi1, uv_of.call(bc0), uv_of.call(bi0), uv_of.call(bi1))
+		emit_tri.call(b_center, bi1, bi0, Vector2(0.5, 0.5), uv_of.call(bi1), uv_of.call(bi0))
+	st.generate_normals()
+	st.generate_tangents()
+	return st.commit()
+
+
+func _build_crystal_shard_mesh(r: float, h: float) -> ArrayMesh:
+	# Crisp 6-sided faceted crystal double-pyramid (summon_fragment)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 6
+	var top := Vector3(0.0, h * 0.5, 0.0)
+	var bot := Vector3(0.0, -h * 0.5, 0.0)
+	for i in range(segs):
+		var a0 := (float(i) / float(segs)) * TAU
+		var a1 := (float(i + 1) / float(segs)) * TAU
+		var p0 := Vector3(cos(a0) * r, 0.0, sin(a0) * r)
+		var p1 := Vector3(cos(a1) * r, 0.0, sin(a1) * r)
+		st.add_vertex(top); st.add_vertex(p0); st.add_vertex(p1)
+		st.add_vertex(bot); st.add_vertex(p1); st.add_vertex(p0)
 	st.generate_normals()
 	return st.commit()

@@ -38,6 +38,8 @@ func _initialize() -> void:
 		"test_battle_weapon_sockets",
 		"test_sprint_b_combat_vfx_and_contact_timing",
 		"test_sprint_c_boss_tells_and_feedback_bus",
+		"test_v2_slice1_skills_synergies_absorption_and_dps",
+		"test_v2_slice2_economy_relics_map_and_prism_jackpot",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -2279,6 +2281,401 @@ func test_sprint_c_boss_tells_and_feedback_bus() -> bool:
 	sm.set_screen_shake_scale(prev_shake)
 	sm.set_reduce_flashing(prev_flash)
 	fb.force_reset_hit_stop()
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_v2_slice1_skills_synergies_absorption_and_dps() -> bool:
+	var rs := root.get_node("/root/RunState")
+	var sm := root.get_node("/root/SaveManager")
+	var eb := root.get_node("/root/EventBus")
+	var tm := root.get_node("/root/TutorialManager")
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+	sm.meta["ach_synergy4"] = false
+
+	# 1. Catalog contracts: 6 Engine Synergies, 10 Imprints, 6 Heroes w/ Skills+Auras+2 Branches, 5 Role Enemies
+	var gc = load("res://resources/schemas/GameCatalog.gd")
+	var has_6_syn: bool = gc.SYNERGIES.size() == 6 and gc.SYNERGIES.has("clockwork") and gc.SYNERGIES.has("jackpot")
+	var has_10_imp: bool = gc.IMPRINTS.size() == 10
+	var heroes_complete := true
+	for hid in gc.UNITS.keys():
+		var u: Dictionary = gc.UNITS[hid]
+		if int(u.get("max_mana", 0)) <= 0 or String(u.get("skill_id", "")) == "" or String(u.get("aura_id", "")) == "" or (u.get("branches", {}) as Dictionary).size() != 2:
+			heroes_complete = false
+	var roles_distinct := {}
+	for eid in gc.ENEMIES.keys():
+		var ed: Dictionary = gc.ENEMIES[eid]
+		if not bool(ed.get("is_boss", false)) and String(ed.get("enemy_role", "")) != "":
+			roles_distinct[String(ed["enemy_role"])] = true
+	check(has_6_syn and has_10_imp and heroes_complete and roles_distinct.size() >= 5,
+		"v2_slice1_catalog_6syn_10imp_6heroes_5enemy_roles",
+		"syn=%d imp=%d heroes=%s roles=%d" % [gc.SYNERGIES.size(), gc.IMPRINTS.size(), str(heroes_complete), roles_distinct.size()])
+
+	# Instantiate Main scene first so Main._ready() does not reset our test roster
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	if tm.call("is_run_active"):
+		tm.call("skip_tutorial")
+		await process_frame
+
+	# 2. Unit Absorption + Imprint Inheritance + 1*->2* Promotion + 2* Branch -> Tier-4 Synergy Reachable!
+	rs.start_new_run(202601)
+	rs.add_unit("hero_spearman")
+	rs.add_unit("hero_cavalry")
+	rs.add_unit("hero_mage")
+	rs.add_unit("hero_archer")
+	rs.add_unit("hero_duelist")
+	var w_uid := int(rs.roster[0]["uid"])
+	# Force distinct imprints on sacrifices so inheritance is deterministic
+	rs.roster[0]["imprints"] = ["start_shield"]
+	var sac1_uid := int(rs.roster[3]["uid"])
+	var sac2_uid := int(rs.roster[4]["uid"])
+	var sac3_uid := int(rs.roster[5]["uid"])
+	rs.roster[3]["imprints"] = ["vampiric"]
+	rs.roster[4]["imprints"] = ["burn_edge"]
+	rs.roster[5]["imprints"] = ["mana_surge"]
+	var r1: Dictionary = rs.absorb_unit(w_uid, sac1_uid)
+	var r2: Dictionary = rs.absorb_unit(w_uid, sac2_uid)
+	var r3: Dictionary = rs.absorb_unit(w_uid, sac3_uid)
+	var w_entry: Dictionary = rs.get_roster_unit(w_uid)
+	check(
+		bool(r1["ok"]) and bool(r2["ok"]) and bool(r3["ok"])
+		and int(w_entry["star"]) == 2
+		and bool(w_entry["pending_branch_choice"])
+		and (w_entry["imprints"] as Array).size() == 3
+		and (w_entry["imprints"] as Array).has("vampiric")
+		and (w_entry["imprints"] as Array).has("burn_edge"),
+		"v2_slice1_unit_absorption_imprints_and_star2_promotion",
+		"star=%d pending=%s imps=%s" % [int(w_entry["star"]), str(w_entry["pending_branch_choice"]), str(w_entry["imprints"])]
+	)
+
+	# Choose Paladin branch (+1 iron) -> warrior(iron+paladin=2) + spearman(iron) + cavalry(iron) = Iron 4!
+	var syn_before: Dictionary = rs.compute_active_synergies()
+	var br_ok: bool = rs.choose_unit_branch(w_uid, "paladin")
+	var syn_after: Dictionary = rs.compute_active_synergies()
+	check(
+		br_ok and int(syn_before["iron"]) == 3 and int(syn_after["iron"]) == 4 and bool(sm.meta.get("ach_synergy4", false)),
+		"v2_slice1_branch_evolution_unlocks_tier4_synergy",
+		"before=%d after=%d ach=%s" % [int(syn_before["iron"]), int(syn_after["iron"]), str(sm.meta.get("ach_synergy4", false))]
+	)
+
+	# 3. Permanent Junk Feeding boosts unit HP/ATK/XP and consumes inventory
+	rs.add_junk_buff("rock")
+	var j_before_inv: int = rs.get_total_junk_inventory()
+	var hp_bonus_before: int = int(w_entry["bonus_hp"])
+	var fed_ok: bool = rs.feed_junk_to_unit(w_uid, "rock")
+	check(
+		j_before_inv == 1 and fed_ok and rs.get_total_junk_inventory() == 0 and int(w_entry["bonus_hp"]) > hp_bonus_before,
+		"v2_slice1_permanent_junk_feeding",
+		"inv=%d->%d bonus_hp=%d->%d" % [j_before_inv, rs.get_total_junk_inventory(), hp_bonus_before, int(w_entry["bonus_hp"])]
+	)
+
+	# 4. Live Main Scene: Floor tiles, InspectCard Slice 1 UI, Mana Shader, Hero Skill, Synergies, Enemy Roles, & Live DPS Meter
+
+	var bs = main.battle_stage
+	var hud = main.hud
+	main.set_phase("PREP")
+	await process_frame
+	check(bs._floor_tiles.size() == 3 and bs._env_tiles_mm.visible, "v2_slice1_env_floor_tiles_active_in_prep", "tiles=%d" % bs._floor_tiles.size())
+
+	var w_actor: Dictionary = bs._find_actor_by_roster_uid(w_uid)
+	bs.inspect_actor(w_actor)
+	await process_frame
+	var card_txt: String = hud._unit_inspect_card._lbl_detail.text
+	check(
+		hud._unit_inspect_card.visible and card_txt.find("도발 방패 강타") != -1 and card_txt.find("흡혈 각인") != -1 and hud._unit_inspect_card._actions_row.visible,
+		"v2_slice1_inspect_card_shows_skill_imprints_and_actions",
+		"vis=%s" % str(hud._unit_inspect_card.visible)
+	)
+
+	# Enter BATTLE and test Hero Skill Cast, Mana Shader, Fire Detonate, Frost Shatter, Iron Thorns, Clockwork Drone, Jackpot Gold, Enemy Roles, DPS Meter
+	# Add a 2* Clockwork Rider (clockwork+1) & 2* Assassin (jackpot+1) on roster for synergy verification
+	rs.add_unit("hero_duelist")
+	var d_uid := int(rs.roster[rs.roster.size() - 1]["uid"])
+	rs.get_roster_unit(d_uid)["star"] = 2
+	rs.choose_unit_branch(d_uid, "assassin")
+	var cav_uid := int(rs.roster[2]["uid"])
+	rs.get_roster_unit(cav_uid)["star"] = 2
+	rs.choose_unit_branch(cav_uid, "clockwork_rider")
+
+	var skill_casts: Array[String] = []
+	var sc_hook := func(aid: String, sname: String, _wp: Vector3) -> void:
+		skill_casts.append(aid + ":" + sname)
+	eb.skill_cast.connect(sc_hook)
+
+	main.set_phase("BATTLE")
+	await process_frame
+	bs.set_process(false)
+
+	var drone_cnt := 0
+	var warrior_b: Dictionary = {}
+	var any_enemy: Dictionary = {}
+	for a in bs._actors:
+		if bool(a.get("is_drone", false)):
+			drone_cnt += 1
+		if a["ally"] and String(a["id"]) == "hero_warrior" and warrior_b.is_empty():
+			warrior_b = a
+		if not a["ally"] and any_enemy.is_empty():
+			any_enemy = a
+	check(drone_cnt >= 1, "v2_slice1_clockwork_drone_spawned_zero_skeleton", "drones=%d" % drone_cnt)
+
+	# Check mana_ratio shader uniform + Signature Skill cast at full mana
+	warrior_b["mana"] = float(warrior_b["max_mana"])
+	bs._sync_hp_bar(warrior_b)
+	var w_sm := (warrior_b["hp_bar"] as MeshInstance3D).material_override as ShaderMaterial
+	var mana_u: float = float(w_sm.get_shader_parameter("mana_ratio"))
+	warrior_b["pending_atk"] = {}
+	(warrior_b["node"] as Node3D).position = (any_enemy["node"] as Node3D).position + Vector3(-0.7, 0.0, 0.0)
+	bs.step_qa_frame(0.05)
+	check(
+		mana_u >= 0.99 and skill_casts.size() >= 1 and float(warrior_b.get("taunt_t", 0.0)) > 0.0,
+		"v2_slice1_mana_shader_and_signature_skill_cast",
+		"mana_u=%.2f casts=%s taunt=%.2f" % [mana_u, str(skill_casts), float(warrior_b.get("taunt_t", 0.0))]
+	)
+	eb.skill_cast.disconnect(sc_hook)
+
+	# Check Fire Detonate (5 burn stacks -> blast), Frost Shatter (execute), Iron Thorns, Jackpot Live Gold
+	var dummy_e: Dictionary = bs._spawn_actor(false, "enemy_collector", 1, Vector3(1.1, 0.0, 0.0))
+	dummy_e["max_hp"] = 500
+	dummy_e["hp"] = 500
+	var syn_fire := {"fire": 4, "frost": 4, "iron": 4, "volt": 2, "clockwork": 1, "jackpot": 2}
+	bs._skills.apply_burn_stacks(dummy_e, 5, warrior_b, bs._actors, syn_fire, bs.BOARD_SCALE, bs._skill_damage_proxy, bs._spawn_vfx_ring, bs._spawn_damage_floater)
+	var post_detonate_hp: int = int(dummy_e["hp"])
+	check(post_detonate_hp <= 400, "v2_slice1_fire_detonate_5stack_blast", "hp=500->%d" % post_detonate_hp)
+
+	# Frost shatter execute below 24%
+	dummy_e["hp"] = 80
+	dummy_e["slow_t"] = 2.5
+	var gold_before_jp: int = rs.gold
+	var shattered: bool = bs._skills.check_frost_shatter(dummy_e, warrior_b, bs._actors, syn_fire, bs.BOARD_SCALE, bs._skill_damage_proxy, bs._spawn_vfx_ring, bs._spawn_damage_floater)
+	check(shattered and not bool(dummy_e["alive"]) and rs.gold > gold_before_jp,
+		"v2_slice1_frost_shatter_and_jackpot_live_gold",
+		"shat=%s alive=%s gold=%d->%d" % [str(shattered), str(dummy_e["alive"]), gold_before_jp, rs.gold])
+
+	# Iron Bulwark thorns reflection
+	var thorn_e: Dictionary = bs._spawn_actor(false, "enemy_screw", 1, Vector3(1.2, 0.0, 0.4))
+	var thorn_e_hp0: int = int(thorn_e["hp"])
+	bs._damage_actor(warrior_b, 20, "normal", Vector3.LEFT, true, thorn_e)
+	check(int(thorn_e["hp"]) < thorn_e_hp0, "v2_slice1_iron_bulwark_thorns_reflect", "e_hp=%d->%d" % [thorn_e_hp0, int(thorn_e["hp"])])
+
+	# Enemy Medic role heals damaged ally enemy (ensure thorn_e is lowest-HP-ratio enemy)
+	var medic_e: Dictionary = bs._spawn_actor(false, "enemy_mold", 1, Vector3(1.5, 0.0, 0.2))
+	medic_e["medic_cd"] = 0.01
+	thorn_e["hp"] = 20
+	var hurt_e_hp0: int = int(thorn_e["hp"])
+	bs._skills.step_enemy_roles(0.05, bs._actors, bs._spawn_vfx_ring, bs._spawn_damage_floater, bs._sync_hp_bar)
+	check(int(thorn_e["hp"]) > hurt_e_hp0, "v2_slice1_enemy_medic_heals_damaged_ally", "hp=%d->%d" % [hurt_e_hp0, int(thorn_e["hp"])])
+
+	# Live DPS Meter visible with real data during BATTLE, hidden in CLAW (+ env tiles hidden in CLAW)
+	bs._skills.step_dps_emit(1.0, bs._actors, true)
+	await process_frame
+	var dps_vis_battle: bool = hud._dps_panel.visible
+	var dps_txt: String = hud._lbl_dps.text
+	bs.set_process(true)
+	main.set_phase("CLAW")
+	await process_frame
+	check(
+		dps_vis_battle and dps_txt.find("실시간 딜미터기") != -1 and dps_txt.find("%") != -1
+		and not hud._dps_panel.visible and not bs._env_tiles_mm.visible,
+		"v2_slice1_live_dps_meter_and_zero_claw_leak",
+		"vis_battle=%s vis_claw=%s tiles_claw=%s" % [str(dps_vis_battle), str(hud._dps_panel.visible), str(bs._env_tiles_mm.visible)]
+	)
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_v2_slice2_economy_relics_map_and_prism_jackpot() -> bool:
+	var rs := root.get_node("/root/RunState")
+	var eb := root.get_node("/root/EventBus")
+	var sm := root.get_node("/root/SaveManager")
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	rs.start_new_run(42077)
+	main.set_phase("CLAW")
+	await process_frame
+
+	# 1. Unified Gold Economy: Interest (+1G/10G, cap 5G -> 8G with golden_ledger)
+	rs.gold = 65
+	var int_base: int = rs.get_gold_interest()
+	check(int_base == 5, "v2_slice2_gold_interest_base_cap_5", "int=%d" % int_base)
+	rs.gold = 24
+	check(rs.get_gold_interest() == 2, "v2_slice2_gold_interest_10g_step", "int=%d" % rs.get_gold_interest())
+
+	# 2. Manual Unit Sell + Last-Deployed Protection Guard
+	var u0_uid: int = int(rs.get_deployed_units()[0]["uid"])
+	var blocked_sell: int = rs.sell_unit(u0_uid)
+	check(blocked_sell == 0 and rs.get_deployed_units().size() == 1, "v2_slice2_sell_guards_last_deployed_unit", "refund=%d" % blocked_sell)
+	rs.add_unit("hero_mage", Vector2i(1, 0))
+	var mage_uid := -1
+	for u in rs.roster:
+		if String(u["unit_id"]) == "hero_mage":
+			mage_uid = int(u["uid"])
+			break
+	var gold_pre_sell: int = rs.gold
+	var refund_v: int = rs.sell_unit(mage_uid)
+	check(refund_v == 7 and rs.gold == gold_pre_sell + 7 and rs.get_roster_unit(mage_uid).is_empty(),
+		"v2_slice2_manual_unit_sell_refund", "refund=%d gold=%d->%d" % [refund_v, gold_pre_sell, rs.gold])
+
+	# 3. Paid Deploy Slot Expansion (4 -> 5 -> 6 -> 7) + persistence across resolve_wave
+	rs.gold = 120
+	var s5: bool = rs.buy_deploy_slot()
+	var s6: bool = rs.buy_deploy_slot()
+	var s7: bool = rs.buy_deploy_slot()
+	var s8: bool = rs.buy_deploy_slot()
+	check(s5 and s6 and s7 and (not s8) and rs.max_deploy_slots == 7 and rs.gold == 120 - 12 - 20 - 30,
+		"v2_slice2_paid_deploy_slot_expansion_4_to_7",
+		"slots=%d gold=%d" % [rs.max_deploy_slots, rs.gold])
+
+	# 4. Claw Capsule Reroll (4G -> 2G with magnetic_chute) + ClawStage respawn
+	var gold_pre_rr: int = rs.gold
+	var rr_ok: bool = rs.reroll_claw_capsules()
+	await process_frame
+	check(rr_ok and rs.gold == gold_pre_rr - 4 and main.claw_stage.spawner.get_capsules().size() >= 8,
+		"v2_slice2_claw_capsule_reroll_4g", "ok=%s gold=%d->%d caps=%d" % [str(rr_ok), gold_pre_rr, rs.gold, main.claw_stage.spawner.get_capsules().size()])
+
+	# 5. 12 Core Relics + RelicPickModal + Passive & Combat Effects
+	check(GameCatalog.RELICS.size() == 12, "v2_slice2_catalog_has_12_core_relics", "n=%d" % GameCatalog.RELICS.size())
+	var rchoices: Array = rs.request_relic_pick("test")
+	await process_frame
+	var relic_modal_open: bool = main.hud._relic_modal.visible and main.hud._relic_modal._cards_row.get_child_count() == 3
+	var chosen_ok: bool = rs.choose_relic(String(rchoices[0]))
+	main.hud._relic_modal.visible = false
+	check(relic_modal_open and chosen_ok and rs.has_relic(String(rchoices[0])),
+		"v2_slice2_relic_pick_modal_and_grant", "open=%s chosen=%s" % [str(relic_modal_open), str(chosen_ok)])
+
+	# Test specific relic side effects: golden_ledger, magnetic_chute, aegis_plate, prism_capacitor
+	rs.grant_relic("golden_ledger")
+	rs.gold = 85
+	check(rs.get_gold_interest() == 8, "v2_slice2_golden_ledger_interest_cap_8", "int=%d" % rs.get_gold_interest())
+	rs.grant_relic("magnetic_chute")
+	check(rs.get_claw_reroll_cost() == 2, "v2_slice2_magnetic_chute_reroll_discount_2g", "cost=%d" % rs.get_claw_reroll_cost())
+	var hp_before_aegis: int = rs.max_booth_hp
+	rs.grant_relic("aegis_plate")
+	check(rs.max_booth_hp == hp_before_aegis + 1, "v2_slice2_aegis_plate_booth_hp_plus_1", "max_hp=%d->%d" % [hp_before_aegis, rs.max_booth_hp])
+	rs.grant_relic("prism_capacitor")
+	check(rs.get_prism_pity_max() == 6, "v2_slice2_prism_capacitor_pity_6", "pity_max=%d" % rs.get_prism_pity_max())
+
+	# 6. Prism Jackpot Pity Trigger (+10G, count +1, pity reset, RelicPickModal opens)
+	var jp_fired := [false]
+	var jp_hook := func(_src: String, _txt: String): jp_fired[0] = true
+	eb.prism_jackpot_triggered.connect(jp_hook)
+	var gold_pre_jp: int = rs.gold
+	rs.prism_pity = 5
+	var hit_jp: bool = rs.advance_prism_pity(1, "ci_test")
+	await process_frame
+	check(hit_jp and jp_fired[0] and rs.prism_pity == 0 and rs.prism_jackpot_count == 1 and rs.gold == gold_pre_jp + 10,
+		"v2_slice2_prism_jackpot_pity_guarantee",
+		"hit=%s fired=%s pity=%d cnt=%d gold=%d->%d" % [str(hit_jp), str(jp_fired[0]), rs.prism_pity, rs.prism_jackpot_count, gold_pre_jp, rs.gold])
+	eb.prism_jackpot_triggered.disconnect(jp_hook)
+	main.hud._relic_modal.visible = false
+
+	# 7. 3-Act Branching Run Map + Anti-Exploit Lock + Node Bonuses
+	check(rs.get_current_act(1) == 1 and rs.get_current_act(3) == 2 and rs.get_current_act(5) == 3,
+		"v2_slice2_3act_wave_mapping")
+	main.hud._map_modal.open_modal()
+	await process_frame
+	var map_cards_ok: bool = main.hud._map_modal.visible and main.hud._map_modal._cards_row.get_child_count() == 3
+	var gold_pre_vault: int = rs.gold
+	var sel_vault: bool = rs.select_next_wave_node("prism_vault")
+	var sel_double_blocked: bool = not rs.select_next_wave_node("workshop")
+	main.hud._map_modal.visible = false
+	check(map_cards_ok and sel_vault and sel_double_blocked and rs.gold >= gold_pre_vault + 8 and rs.pending_battle_fever_coins >= 5,
+		"v2_slice2_run_map_modal_prism_vault_and_lock",
+		"cards=%s vault=%s lock=%s banked=%d" % [str(map_cards_ok), str(sel_vault), str(sel_double_blocked), rs.pending_battle_fever_coins])
+
+	# 8. Relics in Combat (ember_core burn + brass_factory drone + Battle->Pusher Fever Overdrive!)
+	rs.grant_relic("ember_core")
+	rs.grant_relic("brass_factory")
+	rs.grant_relic("jackpot_bell")
+	rs.node_locked_this_wave = false
+	rs.select_next_wave_node("elite")
+	rs.fever_gauge = 0.0
+	rs.fever_active = false
+	var bs = main.battle_stage
+	bs.set_process(false)
+	main.set_phase("BATTLE")
+	await process_frame
+	var elite_burn_ok := false
+	var relic_drone_ok := false
+	for a in bs._actors:
+		if not a["ally"] and int(a.get("burn_stacks", 0)) >= 2:
+			elite_burn_ok = true
+		if bool(a.get("is_drone", false)):
+			relic_drone_ok = true
+	check(elite_burn_ok and relic_drone_ok, "v2_slice2_relics_ember_core_and_brass_factory_in_battle",
+		"burn=%s drone=%s" % [str(elite_burn_ok), str(relic_drone_ok)])
+
+	# Trigger Battle -> Pusher Fever Overdrive live during BATTLE!
+	var od_fired := [false]
+	var od_hook := func(gb: int, td: int): od_fired[0] = (gb == 10 and td > 0)
+	eb.battle_fever_overdrive_triggered.connect(od_hook)
+	var gold_pre_od: int = rs.gold
+	var banked_pre_od: int = rs.pending_battle_fever_coins
+	rs.add_fever_charge(1.0)
+	bs.step_qa_frame(0.05)
+	await process_frame
+	check(
+		od_fired[0] and not rs.fever_active and rs.fever_gauge == 0.0
+		and rs.gold >= gold_pre_od + 10 and rs.pending_battle_fever_coins == banked_pre_od + 4,
+		"v2_slice2_battle_to_pusher_fever_overdrive_link",
+		"fired=%s gold=%d->%d banked=%d->%d" % [str(od_fired[0]), gold_pre_od, rs.gold, banked_pre_od, rs.pending_battle_fever_coins]
+	)
+	eb.battle_fever_overdrive_triggered.disconnect(od_hook)
+
+	# Verify entering PUSHER flushes banked Battle Fever coins onto the Pusher coin deck!
+	bs.set_process(true)
+	main.set_phase("PUSHER")
+	await process_frame
+	check(rs.pending_battle_fever_coins == 0, "v2_slice2_pusher_flushes_banked_fever_coins", "rem=%d" % rs.pending_battle_fever_coins)
+
+	# Verify high-craft Royal Guild Gold Coin PBR mesh (UVs+tangents+textures) & zero elongated SphereMesh regression
+	var ps = main.pusher_stage
+	var c_mesh: ArrayMesh = ps._coin_mm.multimesh.mesh as ArrayMesh
+	var c_mat: StandardMaterial3D = c_mesh.surface_get_material(0) as StandardMaterial3D
+	var c_arr: Array = c_mesh.surface_get_arrays(0)
+	var coin_pbr_ok: bool = (
+		c_arr[Mesh.ARRAY_TEX_UV] != null
+		and c_arr[Mesh.ARRAY_TANGENT] != null
+		and c_mat != null and c_mat.albedo_texture != null and c_mat.normal_texture != null and c_mat.roughness_texture != null
+	)
+	check(coin_pbr_ok, "v2_slice2_pusher_guild_coin_pbr_uvs_tangents")
+	ps._spawn_misc_item("fragment", Vector3(-0.2, 0.45, -0.3))
+	ps._spawn_misc_item("mini_figure", Vector3(0.2, 0.45, -0.3))
+	var max_misc_h := 0.0
+	for ment in ps._misc_items:
+		var mrb: RigidBody3D = ment["rb"]
+		for ch in mrb.get_children():
+			if ch is MeshInstance3D:
+				max_misc_h = maxf(max_misc_h, (ch as MeshInstance3D).mesh.get_aabb().size.y)
+	check(max_misc_h > 0.15 and max_misc_h <= 0.25, "v2_slice2_pusher_misc_items_no_1m_elongation", "max_h=%.3f" % max_misc_h)
+
+	# Verify resolve_wave(true) pays interest + ledger + elite bonus and preserves max_deploy_slots == 7
+	rs.wave = 1
+	rs.gold = 60
+	var gold_pre_res: int = rs.gold
+	rs.resolve_wave(true)
+	await process_frame
+	# base(15+4=19) + interest(6) + ledger(3) + elite(8) = +36G
+	check(rs.gold == gold_pre_res + 36 and rs.max_deploy_slots == 7 and rs.wave == 2,
+		"v2_slice2_wave_clear_interest_elite_and_slot_persist",
+		"gold=%d->%d slots=%d wave=%d" % [gold_pre_res, rs.gold, rs.max_deploy_slots, rs.wave])
 
 	main.queue_free()
 	await process_frame

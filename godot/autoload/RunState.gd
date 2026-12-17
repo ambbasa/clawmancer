@@ -1,8 +1,14 @@
 extends Node
 
-## Authoritative run state (gold, wave, HP, 11 claw mods, roster with 6-slot bench auto-merge priority + gold refund, pusher & junk battle buffs).
+## Authoritative run state (GDD v2.0 Unified — Slice 1):
+## Gold, wave, HP, 6 claw mods, roster with 6-slot bench auto-merge + manual Unit Absorption,
+## 10 inheritable Imprints, 2-Star Branching Evolutions, permanent Junk feeding, and 6 Engine Synergies.
 
 const MAX_BENCH_SLOTS := 6
+const MAX_IMPRINTS_PER_UNIT := 3
+const XP_TO_STAR2 := 30
+const XP_TO_STAR3 := 80
+const XP_PER_OVERFEED := 50
 
 var seed_value: int = 0
 var rng := RandomNumberGenerator.new()
@@ -37,7 +43,7 @@ var claw_mods: Dictionary = {
 	"swivel": 0,
 }
 
-# Owned units: Array of {uid: int, unit_id: String, star: int (1..3), grid_pos: Vector2i (-1,-1 = bench)}
+# Owned units: Array of {uid, unit_id, star, grid_pos, has_free_pos, board_pos, xp, xp_next, branch, pending_branch_choice, imprints, bonus_hp, bonus_atk, bonus_aps, absorb_count, overfeed_lv}
 var roster: Array[Dictionary] = []
 var _next_uid: int = 1
 var last_unit_refunded: bool = false
@@ -49,13 +55,28 @@ var summon_fragments: int = 0
 var golden_stone_charges: int = 0
 var obtained_golden_stone: bool = false
 var claw_parts_pending: int = 0
-# Passive battle buffs earned from junk props (rock=hp, can=shield, rubberduck=aps)
+# Passive battle buffs earned from junk props + persistent junk inventory for hero feeding / Clockwork drones
 var pending_junk_buffs: Dictionary = {"hp": 0, "shield": 0, "aps": 0}
+var junk_inventory: Dictionary = {"rock": 0, "can": 0, "rubberduck": 0}
+var total_junk_collected: int = 0
 var fever_gauge: float = 0.0
 var fever_active: bool = false
 var run_over_modal_open: bool = false
 var pusher_manual_drops_left: int = 5
 var pusher_manual_drops_max: int = 5
+
+# GDD v2.0 Slice 2: Unified Economy, 12 Relics, Prism Pity, Battle->Pusher Fever Coins, 3-Act Run Map
+var relics: Array[String] = []
+var pending_relic_choices: Array[String] = []
+var prism_pity: int = 0
+var prism_jackpot_count: int = 0
+var current_node_type: String = "normal"
+var node_locked_this_wave: bool = false
+var next_wave_node_options: Array[Dictionary] = []
+var pending_battle_fever_coins: int = 0
+var paid_deploy_slots_bought: int = 0
+var last_interest_gold: int = 0
+var vampire_fang_stacks: int = 0
 
 
 func queue_next_run_options(asc_lv: int = -1, daily: bool = false) -> void:
@@ -98,9 +119,23 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	obtained_golden_stone = false
 	claw_parts_pending = 0
 	pending_junk_buffs = {"hp": 0, "shield": 0, "aps": 0}
+	junk_inventory = {"rock": 0, "can": 0, "rubberduck": 0}
+	total_junk_collected = 0
 	fever_gauge = 0.0
 	fever_active = false
 	run_over_modal_open = false
+	relics.clear()
+	pending_relic_choices.clear()
+	prism_pity = 0
+	prism_jackpot_count = 0
+	current_node_type = "normal"
+	node_locked_this_wave = false
+	next_wave_node_options.clear()
+	pending_battle_fever_coins = 0
+	paid_deploy_slots_bought = 0
+	last_interest_gold = 0
+	vampire_fang_stacks = 0
+	generate_next_wave_nodes(1)
 	grabs_left = get_grabs_per_round()
 	reset_pusher_drops_for_wave(1)
 	if not TutorialManager.wants_tutorial_run():
@@ -120,7 +155,8 @@ func is_boss_wave() -> bool:
 
 func get_grabs_per_round() -> int:
 	var base_grabs := 2 if is_boss_wave() else 3
-	return base_grabs + int(claw_mods.get("precision_laser", 0))
+	var relic_bonus := 1 if has_relic("magnetic_chute") else 0
+	return base_grabs + int(claw_mods.get("precision_laser", 0)) + relic_bonus
 
 
 func get_turn_time_limit() -> float:
@@ -146,7 +182,8 @@ func get_wave_subseed(purpose: String, w: int = -1) -> int:
 
 func get_pusher_drops_for_wave(w: int = -1) -> int:
 	var target_w := wave if w < 0 else w
-	return 7 if (target_w == 3 or target_w >= max_waves) else 5
+	var base_d := 7 if (target_w == 3 or target_w >= max_waves) else 5
+	return base_d + (2 if has_relic("heavy_pusher") else 0)
 
 
 func reset_pusher_drops_for_wave(w: int = -1) -> void:
@@ -213,6 +250,18 @@ func add_gold(amount: int) -> void:
 	EventBus.gold_changed.emit(gold)
 
 
+func add_fever_charge(amount: float) -> void:
+	if amount <= 0.0:
+		return
+	var mult := 1.30 if has_relic("prism_capacitor") else 1.0
+	fever_gauge = minf(1.0, fever_gauge + amount * mult)
+	if fever_gauge >= 1.0 and not fever_active:
+		fever_active = true
+		EventBus.pusher_fever_changed.emit(true, 1.0)
+	else:
+		EventBus.pusher_fever_changed.emit(fever_active, fever_gauge)
+
+
 func add_orb_buff(orb_type: String) -> void:
 	if not pending_orbs.has(orb_type):
 		return
@@ -222,12 +271,7 @@ func add_orb_buff(orb_type: String) -> void:
 	else:
 		pending_orbs[orb_type] = int(pending_orbs[orb_type]) + 1
 	EventBus.pending_orbs_changed.emit()
-	fever_gauge = minf(1.0, fever_gauge + 0.25)
-	if fever_gauge >= 1.0 and not fever_active:
-		fever_active = true
-		EventBus.pusher_fever_changed.emit(true, 1.0)
-	else:
-		EventBus.pusher_fever_changed.emit(fever_active, fever_gauge)
+	add_fever_charge(0.25)
 
 
 func consume_pending_orbs() -> Dictionary:
@@ -315,13 +359,27 @@ func add_junk_buff(junk_id: String) -> void:
 	var val := int(def["buff_val"])
 	if pending_junk_buffs.has(key):
 		pending_junk_buffs[key] = int(pending_junk_buffs[key]) + val
+	if junk_inventory.has(junk_id):
+		junk_inventory[junk_id] = int(junk_inventory[junk_id]) + 1
+	total_junk_collected += 1
 	EventBus.roster_changed.emit()
+
+
+func get_total_junk_inventory() -> int:
+	return int(junk_inventory.get("rock", 0)) + int(junk_inventory.get("can", 0)) + int(junk_inventory.get("rubberduck", 0))
 
 
 func consume_pending_junk_buffs() -> Dictionary:
 	var copy := pending_junk_buffs.duplicate()
 	pending_junk_buffs = {"hp": 0, "shield": 0, "aps": 0}
 	return copy
+
+
+func get_roster_unit(uid: int) -> Dictionary:
+	for u in roster:
+		if int(u["uid"]) == uid:
+			return u
+	return {}
 
 
 func get_bench_units() -> Array[Dictionary]:
@@ -332,6 +390,13 @@ func get_bench_units() -> Array[Dictionary]:
 	return out
 
 
+func _roll_imprint() -> String:
+	var ids := GameCatalog.get_imprint_ids()
+	if ids.is_empty():
+		return ""
+	return ids[rng.randi() % ids.size()]
+
+
 func _get_refund_gold(unit_id: String) -> int:
 	var rarity := String(GameCatalog.UNITS.get(unit_id, {}).get("rarity", "common"))
 	match rarity:
@@ -340,7 +405,8 @@ func _get_refund_gold(unit_id: String) -> int:
 		_: return 6
 
 
-## Phase 6-2: Bench 6-slot cap with auto-merge priority; refunds rarity-scaled gold if full & unmergeable.
+## Phase 6-2 + v2.0 Slice 1: Bench 6-slot cap with auto-merge priority, deterministic Imprints,
+## manual Unit Absorption, permanent Junk feeding, and 2-Star Branching Evolution.
 func add_unit(unit_id: String, preferred_pos: Vector2i = Vector2i(-1, -1)) -> bool:
 	last_unit_refunded = false
 	last_refund_gold = 0
@@ -352,6 +418,10 @@ func add_unit(unit_id: String, preferred_pos: Vector2i = Vector2i(-1, -1)) -> bo
 	var bench_full := (deploy_pos == Vector2i(-1, -1) and get_bench_units().size() >= MAX_BENCH_SLOTS)
 	var new_uid := _next_uid
 	_next_uid += 1
+	var rolled_imp := _roll_imprint()
+	var imps: Array[String] = []
+	if rolled_imp != "":
+		imps.append(rolled_imp)
 	roster.append({
 		"uid": new_uid,
 		"unit_id": unit_id,
@@ -359,6 +429,16 @@ func add_unit(unit_id: String, preferred_pos: Vector2i = Vector2i(-1, -1)) -> bo
 		"grid_pos": deploy_pos,
 		"has_free_pos": false,
 		"board_pos": Vector2.ZERO,
+		"xp": 0,
+		"xp_next": XP_TO_STAR2,
+		"branch": "",
+		"pending_branch_choice": false,
+		"imprints": imps,
+		"bonus_hp": 0,
+		"bonus_atk": 0,
+		"bonus_aps": 0.0,
+		"absorb_count": 0,
+		"overfeed_lv": 0,
 	})
 
 	# Priority 1: Always attempt auto-merge first (even when bench is at 6/6)
@@ -390,6 +470,140 @@ func add_unit(unit_id: String, preferred_pos: Vector2i = Vector2i(-1, -1)) -> bo
 	return false
 
 
+func _inherit_imprints(keeper: Dictionary, donor: Dictionary) -> void:
+	var k_imps: Array = keeper.get("imprints", [])
+	for imp_v in donor.get("imprints", []):
+		var imp := String(imp_v)
+		if imp != "" and not k_imps.has(imp) and k_imps.size() < MAX_IMPRINTS_PER_UNIT:
+			k_imps.append(imp)
+	keeper["imprints"] = k_imps
+
+
+func _promote_if_xp_ready(u: Dictionary) -> bool:
+	var promoted := false
+	while true:
+		var st := int(u.get("star", 1))
+		var cur_xp := int(u.get("xp", 0))
+		if st == 1 and cur_xp >= XP_TO_STAR2:
+			u["xp"] = cur_xp - XP_TO_STAR2
+			u["star"] = 2
+			u["xp_next"] = XP_TO_STAR3
+			promoted = true
+			_queue_branch_evolution_if_needed(u)
+		elif st == 2 and cur_xp >= XP_TO_STAR3:
+			u["xp"] = cur_xp - XP_TO_STAR3
+			u["star"] = 3
+			u["xp_next"] = XP_PER_OVERFEED
+			promoted = true
+			SaveManager.unlock_achievement("ach_three_star")
+		elif st >= 3 and cur_xp >= XP_PER_OVERFEED:
+			u["xp"] = cur_xp - XP_PER_OVERFEED
+			u["overfeed_lv"] = int(u.get("overfeed_lv", 0)) + 1
+			u["bonus_hp"] = int(u.get("bonus_hp", 0)) + 28
+			u["bonus_atk"] = int(u.get("bonus_atk", 0)) + 6
+			promoted = true
+		else:
+			break
+	return promoted
+
+
+func _queue_branch_evolution_if_needed(u: Dictionary) -> void:
+	if int(u.get("star", 1)) >= 2 and String(u.get("branch", "")) == "":
+		var def: Dictionary = GameCatalog.UNITS.get(String(u.get("unit_id", "")), {})
+		var branches: Dictionary = def.get("branches", {})
+		if branches.size() >= 2:
+			u["pending_branch_choice"] = true
+			EventBus.unit_evolution_ready.emit(int(u["uid"]), String(u["unit_id"]))
+
+
+## v2.0 Unified Slice 1 (Slotbound Core): Feed a sacrifice unit into a target hero for XP, stats, and Imprint inheritance.
+func absorb_unit(target_uid: int, sacrifice_uid: int) -> Dictionary:
+	if target_uid == sacrifice_uid or target_uid < 0 or sacrifice_uid < 0:
+		return {"ok": false}
+	var target := get_roster_unit(target_uid)
+	var sac := get_roster_unit(sacrifice_uid)
+	if target.is_empty() or sac.is_empty():
+		return {"ok": false}
+	var sac_star := int(sac.get("star", 1))
+	var same_kind := String(target["unit_id"]) == String(sac["unit_id"])
+	var gain_xp := 35 if sac_star >= 2 else (15 if same_kind else 10)
+	if has_relic("glutton_spoon"):
+		gain_xp = int(roundf(float(gain_xp) * 1.5))
+	target["xp"] = int(target.get("xp", 0)) + gain_xp
+	target["bonus_hp"] = int(target.get("bonus_hp", 0)) + (24 if sac_star >= 2 else 14) + int(sac.get("bonus_hp", 0)) / 2
+	target["bonus_atk"] = int(target.get("bonus_atk", 0)) + (6 if sac_star >= 2 else 3) + int(sac.get("bonus_atk", 0)) / 2
+	target["absorb_count"] = int(target.get("absorb_count", 0)) + 1
+	_inherit_imprints(target, sac)
+	var sac_name := String(GameCatalog.UNITS.get(String(sac["unit_id"]), {}).get("name", String(sac["unit_id"])))
+	for i in range(roster.size() - 1, -1, -1):
+		if int(roster[i]["uid"]) == sacrifice_uid:
+			roster.remove_at(i)
+			break
+	var promoted := _promote_if_xp_ready(target)
+	AudioManager.play_sfx("merge_chime" if promoted else "coin_clink", 1.12)
+	EventBus.unit_absorbed.emit(target_uid, sac_name, gain_xp)
+	EventBus.roster_changed.emit()
+	return {"ok": true, "gained_xp": gain_xp, "promoted": promoted, "star": int(target["star"]), "imprints": target.get("imprints", []).duplicate()}
+
+
+## v2.0 Unified Slice 1: Permanently feed a collected junk prop (rock/can/rubberduck) to a hero.
+func feed_junk_to_unit(target_uid: int, junk_id: String = "") -> bool:
+	var target := get_roster_unit(target_uid)
+	if target.is_empty():
+		return false
+	var chosen := junk_id
+	if chosen == "":
+		for k in ["rock", "can", "rubberduck"]:
+			if int(junk_inventory.get(k, 0)) > 0:
+				chosen = k
+				break
+	if chosen == "" or int(junk_inventory.get(chosen, 0)) <= 0 or not GameCatalog.JUNK_PROPS.has(chosen):
+		return false
+	var jdef: Dictionary = GameCatalog.JUNK_PROPS[chosen]
+	junk_inventory[chosen] = int(junk_inventory[chosen]) - 1
+	target["bonus_hp"] = int(target.get("bonus_hp", 0)) + int(jdef.get("feed_hp", 15))
+	target["bonus_atk"] = int(target.get("bonus_atk", 0)) + int(jdef.get("feed_atk", 2))
+	target["bonus_aps"] = float(target.get("bonus_aps", 0.0)) + float(jdef.get("feed_aps", 0.0))
+	var feed_xp := int(jdef.get("feed_xp", 8))
+	if has_relic("glutton_spoon"):
+		feed_xp = int(roundf(float(feed_xp) * 1.5))
+	target["xp"] = int(target.get("xp", 0)) + feed_xp
+	target["absorb_count"] = int(target.get("absorb_count", 0)) + 1
+	_promote_if_xp_ready(target)
+	AudioManager.play_sfx("merge_chime", 1.08)
+	EventBus.unit_absorbed.emit(target_uid, String(jdef.get("name", chosen)), feed_xp)
+	EventBus.roster_changed.emit()
+	return true
+
+
+## v2.0 Unified Slice 1: Lock 2-Star Branching Evolution (Branch A or B), unlocking subclass trait & skill bonuses.
+func choose_unit_branch(uid: int, branch_id: String) -> bool:
+	var u := get_roster_unit(uid)
+	if u.is_empty():
+		return false
+	var def: Dictionary = GameCatalog.UNITS.get(String(u["unit_id"]), {})
+	var branches: Dictionary = def.get("branches", {})
+	if not branches.has(branch_id):
+		return false
+	u["branch"] = branch_id
+	u["pending_branch_choice"] = false
+	var syn := compute_active_synergies()
+	for sv in syn.values():
+		if int(sv) >= 4:
+			SaveManager.unlock_achievement("ach_synergy4")
+	AudioManager.play_sfx("merge_chime", 1.18)
+	EventBus.unit_evolved.emit(uid, branch_id)
+	EventBus.roster_changed.emit()
+	return true
+
+
+func get_first_pending_evolution_uid() -> int:
+	for u in roster:
+		if bool(u.get("pending_branch_choice", false)):
+			return int(u["uid"])
+	return -1
+
+
 func _try_auto_merge(unit_id: String) -> bool:
 	var did_merge := false
 	for star_lv in [1, 2]:
@@ -404,11 +618,17 @@ func _try_auto_merge(unit_id: String) -> bool:
 					keeper = u
 					break
 			keeper["star"] = star_lv + 1
+			keeper["xp_next"] = XP_TO_STAR3 if int(keeper["star"]) == 2 else XP_PER_OVERFEED
+			if int(keeper["star"]) == 2:
+				_queue_branch_evolution_if_needed(keeper)
 			if int(keeper["star"]) >= 3:
 				SaveManager.unlock_achievement("ach_three_star")
 			var removed := 0
 			for i in range(roster.size() - 1, -1, -1):
 				if roster[i]["uid"] != keeper["uid"] and roster[i]["unit_id"] == unit_id and int(roster[i]["star"]) == star_lv:
+					_inherit_imprints(keeper, roster[i])
+					keeper["bonus_hp"] = int(keeper.get("bonus_hp", 0)) + int(roster[i].get("bonus_hp", 0))
+					keeper["bonus_atk"] = int(keeper.get("bonus_atk", 0)) + int(roster[i].get("bonus_atk", 0))
 					roster.remove_at(i)
 					removed += 1
 					if removed >= 2:
@@ -521,32 +741,62 @@ func move_unit_free(uid: int, local_xz: Vector2, nearest_grid: Vector2i, swap_ui
 	return true
 
 
+## v2.0 Slice 1: Computes all 6 Engine Synergies, including 2-Star Branch bonus traits so Tier 4 is 100% reachable!
 func compute_active_synergies() -> Dictionary:
-	var counts := {"iron": 0, "fire": 0, "frost": 0, "volt": 0}
+	var counts := {"iron": 0, "fire": 0, "frost": 0, "volt": 0, "clockwork": 0, "jackpot": 0}
 	var seen_types := {}
+	var seen_branches := {}
 	for u in get_deployed_units():
 		var uid_key: String = u["unit_id"]
-		if seen_types.has(uid_key):
-			continue
-		seen_types[uid_key] = true
 		var def: Dictionary = GameCatalog.UNITS.get(uid_key, {})
-		for syn in def.get("synergies", []):
-			if counts.has(syn):
-				counts[syn] = int(counts[syn]) + 1
+		if not seen_types.has(uid_key):
+			seen_types[uid_key] = true
+			for syn in def.get("synergies", []):
+				if counts.has(syn):
+					counts[syn] = int(counts[syn]) + 1
+		var br := String(u.get("branch", ""))
+		if br != "" and not seen_branches.has(br):
+			seen_branches[br] = true
+			var bdef: Dictionary = def.get("branches", {}).get(br, {})
+			var btrait := String(bdef.get("bonus_trait", ""))
+			if btrait != "" and counts.has(btrait):
+				counts[btrait] = int(counts[btrait]) + 1
 	return counts
 
 
 func resolve_wave(victory: bool) -> void:
 	if victory:
-		add_gold(15 + wave * 4)
+		var is_tut_w1 := TutorialManager.tutorial_wave_rules() and wave == 1
+		var interest := 0 if is_tut_w1 else get_gold_interest()
+		last_interest_gold = interest
+		var ledger_bonus := 3 if has_relic("golden_ledger") else 0
+		var elite_bonus := 8 if current_node_type == "elite" else 0
+		var clear_gold := 15 + wave * 4 + interest + ledger_bonus + elite_bonus
+		add_gold(clear_gold)
+		if interest > 0:
+			EventBus.toast_requested.emit("★ 웨이브 승리! +%dG (이자 +%dG 포함)" % [clear_gold, interest], Color("#fde047"))
+		if has_relic("vampire_fang"):
+			vampire_fang_stacks += 1
+		if has_relic("glutton_spoon"):
+			var jk_keys := ["rock", "can", "rubberduck"]
+			var rj: String = jk_keys[rng.randi() % jk_keys.size()]
+			junk_inventory[rj] = int(junk_inventory.get(rj, 0)) + 1
+			total_junk_collected += 1
 		if wave >= max_waves:
 			EventBus.run_over.emit(true)
 			return
+		var cleared_wave := wave
+		var cleared_node := current_node_type
 		reset_pusher_drops_for_wave(wave)
 		wave += 1
-		max_deploy_slots = mini(6, 3 + wave)
+		max_deploy_slots = maxi(max_deploy_slots, mini(6, 3 + wave))
+		current_node_type = "normal"
+		node_locked_this_wave = false
+		generate_next_wave_nodes(wave)
 		grabs_left = get_grabs_per_round()
 		EventBus.wave_changed.emit(wave)
+		if not TutorialManager.is_run_active() and (cleared_node == "elite" or cleared_wave == 3):
+			request_relic_pick("elite" if cleared_node == "elite" else "mid_boss")
 	else:
 		if not (TutorialManager.tutorial_wave_rules() and wave == 1):
 			booth_hp = maxi(0, booth_hp - 1)
@@ -557,3 +807,230 @@ func resolve_wave(victory: bool) -> void:
 		reset_pusher_drops_for_wave(wave)
 		add_gold(10)
 		grabs_left = get_grabs_per_round()
+
+
+## ---- GDD v2.0 Slice 2: Unified Gold Economy ----
+func get_gold_interest() -> int:
+	var cap := GameCatalog.GOLD_INTEREST_CAP_LEDGER if has_relic("golden_ledger") else GameCatalog.GOLD_INTEREST_CAP
+	return mini(cap, maxi(0, gold / GameCatalog.GOLD_INTEREST_STEP))
+
+
+func get_unit_sell_value(uid: int) -> int:
+	var u := get_roster_unit(uid)
+	if u.is_empty():
+		return 0
+	var def: Dictionary = GameCatalog.UNITS.get(String(u["unit_id"]), {})
+	var rarity := String(def.get("rarity", "common"))
+	var base_v := int(GameCatalog.UNIT_SELL_VALUES.get(rarity, 4))
+	var star := int(u.get("star", 1))
+	if star >= 3:
+		return base_v * 4 + 5
+	if star == 2:
+		return base_v * 2 + 2
+	return base_v
+
+
+func sell_unit(uid: int) -> int:
+	var u := get_roster_unit(uid)
+	if u.is_empty():
+		return 0
+	var is_deployed := (u["grid_pos"] as Vector2i).x >= 0
+	if is_deployed and get_deployed_units().size() <= 1:
+		EventBus.toast_requested.emit("최소 1명의 아군은 배치되어야 합니다!", Color("#f87171"))
+		return 0
+	var refund := get_unit_sell_value(uid)
+	for i in range(roster.size() - 1, -1, -1):
+		if int(roster[i]["uid"]) == uid:
+			roster.remove_at(i)
+			break
+	add_gold(refund)
+	AudioManager.play_sfx("coin_clink", 1.15)
+	EventBus.roster_changed.emit()
+	return refund
+
+
+func get_next_deploy_slot_cost() -> int:
+	if max_deploy_slots >= GameCatalog.MAX_DEPLOY_SLOTS:
+		return -1
+	var idx := clampi(paid_deploy_slots_bought, 0, GameCatalog.DEPLOY_SLOT_COSTS.size() - 1)
+	return int(GameCatalog.DEPLOY_SLOT_COSTS[idx])
+
+
+func buy_deploy_slot() -> bool:
+	var cost := get_next_deploy_slot_cost()
+	if cost < 0 or gold < cost:
+		return false
+	add_gold(-cost)
+	paid_deploy_slots_bought += 1
+	max_deploy_slots = mini(GameCatalog.MAX_DEPLOY_SLOTS, max_deploy_slots + 1)
+	AudioManager.play_sfx("merge_chime", 1.10)
+	EventBus.deploy_slots_changed.emit(max_deploy_slots)
+	EventBus.roster_changed.emit()
+	EventBus.toast_requested.emit("★ 배치 슬롯 확장! (%d/%d)" % [max_deploy_slots, GameCatalog.MAX_DEPLOY_SLOTS], Color("#4ade80"))
+	return true
+
+
+func get_claw_reroll_cost() -> int:
+	var base_c := GameCatalog.CLAW_REROLL_COST
+	return maxi(2, base_c - (2 if has_relic("magnetic_chute") else 0))
+
+
+func reroll_claw_capsules() -> bool:
+	var cost := get_claw_reroll_cost()
+	if gold < cost:
+		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
+		return false
+	add_gold(-cost)
+	AudioManager.play_sfx("coin_clink", 1.05)
+	EventBus.claw_reroll_requested.emit()
+	return true
+
+
+## ---- GDD v2.0 Slice 2: 12 Core Relics ----
+func has_relic(relic_id: String) -> bool:
+	return relic_id in relics
+
+
+func grant_relic(relic_id: String) -> bool:
+	if not GameCatalog.RELICS.has(relic_id) or has_relic(relic_id):
+		return false
+	relics.append(relic_id)
+	match relic_id:
+		"aegis_plate":
+			max_booth_hp += 1
+			booth_hp = mini(max_booth_hp, booth_hp + 1)
+			EventBus.hp_changed.emit(booth_hp, max_booth_hp)
+		"heavy_pusher":
+			pusher_manual_drops_max += 2
+			pusher_manual_drops_left += 2
+			EventBus.pusher_drops_changed.emit(pusher_manual_drops_left, pusher_manual_drops_max)
+		"magnetic_chute":
+			grabs_left += 1
+	AudioManager.play_sfx("jackpot", 1.18)
+	var rdef: Dictionary = GameCatalog.RELICS[relic_id]
+	EventBus.relic_acquired.emit(relic_id)
+	EventBus.roster_changed.emit()
+	EventBus.toast_requested.emit("★ 유물 획득: [%s] — %s" % [String(rdef["name"]), String(rdef["desc"])], rdef.get("color", Color("#fde047")))
+	return true
+
+
+func roll_relic_choices(count: int = 3) -> Array[String]:
+	var pool: Array[String] = []
+	for rid in GameCatalog.get_relic_ids():
+		if not has_relic(rid):
+			pool.append(rid)
+	var out: Array[String] = []
+	while out.size() < count and pool.size() > 0:
+		var idx := rng.randi() % pool.size()
+		out.append(pool[idx])
+		pool.remove_at(idx)
+	return out
+
+
+func request_relic_pick(_source: String = "reward") -> Array[String]:
+	var choices := roll_relic_choices(3)
+	if choices.is_empty():
+		add_gold(15)
+		EventBus.toast_requested.emit("모든 유물 보유 중! 보너스 +15G 지급", Color("#fde047"))
+		return choices
+	pending_relic_choices = choices.duplicate()
+	EventBus.relic_pick_requested.emit(choices)
+	return choices
+
+
+func choose_relic(relic_id: String) -> bool:
+	if not (relic_id in pending_relic_choices) and pending_relic_choices.size() > 0:
+		return false
+	pending_relic_choices.clear()
+	return grant_relic(relic_id)
+
+
+## ---- GDD v2.0 Slice 2: Prism Jackpot & Pity Counter + Battle->Pusher Fever Coins ----
+func get_prism_pity_max() -> int:
+	return 6 if has_relic("prism_capacitor") else GameCatalog.PRISM_PITY_MAX
+
+
+func advance_prism_pity(amount: int = 1, source: String = "pusher") -> bool:
+	if amount <= 0:
+		return false
+	var max_p := get_prism_pity_max()
+	prism_pity += amount
+	if prism_pity >= max_p:
+		prism_pity = 0
+		prism_jackpot_count += 1
+		add_gold(10)
+		var reward_txt := "★ 프리즘 잭팟! +10G + 유물 3택 1!"
+		EventBus.prism_jackpot_triggered.emit(source, reward_txt)
+		EventBus.toast_requested.emit(reward_txt, Color("#e879f9"))
+		if not TutorialManager.is_run_active():
+			request_relic_pick("prism_jackpot")
+		EventBus.pusher_items_changed.emit()
+		return true
+	EventBus.pusher_items_changed.emit()
+	return false
+
+
+func bank_battle_fever_coins(amount: int) -> void:
+	if amount > 0:
+		pending_battle_fever_coins += amount
+
+
+func consume_pending_battle_fever_coins() -> int:
+	var out := pending_battle_fever_coins
+	pending_battle_fever_coins = 0
+	return out
+
+
+## ---- GDD v2.0 Slice 2: 3-Act Branching Run Map ----
+func get_current_act(w: int = -1) -> int:
+	return GameCatalog.get_act_for_wave(wave if w < 0 else w)
+
+
+func generate_next_wave_nodes(target_w: int = -1) -> Array[Dictionary]:
+	var w := wave if target_w < 0 else target_w
+	var sub_rng := RandomNumberGenerator.new()
+	sub_rng.seed = get_wave_subseed("run_map_nodes", w)
+	var ids: Array[String] = []
+	if w in [3, 5] or w >= max_waves:
+		ids = ["normal", "workshop", "prism_vault"]
+	else:
+		var third := "workshop" if (sub_rng.randi() % 2 == 0) else "prism_vault"
+		ids = ["normal", "elite", third]
+	next_wave_node_options.clear()
+	for nid in ids:
+		var def: Dictionary = GameCatalog.RUN_NODE_TYPES.get(nid, {})
+		if not def.is_empty():
+			next_wave_node_options.append(def.duplicate(true))
+	return next_wave_node_options
+
+
+func select_next_wave_node(node_type: String) -> bool:
+	if not GameCatalog.RUN_NODE_TYPES.has(node_type):
+		return false
+	if node_locked_this_wave:
+		return false
+	node_locked_this_wave = true
+	var prev := current_node_type
+	current_node_type = node_type
+	if node_type != prev:
+		if node_type == "workshop":
+			if booth_hp < max_booth_hp:
+				booth_hp = mini(max_booth_hp, booth_hp + 1)
+				EventBus.hp_changed.emit(booth_hp, max_booth_hp)
+			var jk_keys := ["rock", "can", "rubberduck"]
+			for _i in range(2):
+				var rj: String = jk_keys[rng.randi() % jk_keys.size()]
+				junk_inventory[rj] = int(junk_inventory.get(rj, 0)) + 1
+				total_junk_collected += 1
+			EventBus.toast_requested.emit("공방 정비소 선택! 부스 HP 회복 + 랜덤 소품 2개 지급", Color("#34d399"))
+		elif node_type == "prism_vault":
+			add_gold(8)
+			bank_battle_fever_coins(5)
+			advance_prism_pity(3, "prism_vault")
+			EventBus.toast_requested.emit("프리즘 금고 선택! +8G · 천장 +3 · 푸셔 보너스 코인 5개!", Color("#e879f9"))
+		elif node_type == "elite":
+			EventBus.toast_requested.emit("엘리트 전투 도전! 승리 시 [유물 3택 1] + 8G!", Color("#f43f5e"))
+	EventBus.run_node_selected.emit(node_type)
+	EventBus.wave_changed.emit(wave)
+	EventBus.roster_changed.emit()
+	return true

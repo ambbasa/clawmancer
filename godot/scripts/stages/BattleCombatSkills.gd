@@ -1,0 +1,600 @@
+class_name BattleCombatSkills
+extends RefCounted
+
+## GDD v2.0 Unified (Slice 1) Combat Heart Subsystem:
+## - Target-Priority AI (Taunt > lowest_hp / farthest / cluster / nearest)
+## - Adjacency Aura Links & Environmental Floor Tiles (Overclock / Oil / Bulwark)
+## - 6 Hero Signature Active Skills + 2-Star Branching Evolution bonuses
+## - 6 Rule-Changing Engine Synergies (Fire Detonate, Frost Shatter, Volt Overload, Iron Bulwark, Clockwork Drones, Jackpot Live Gold/Fever)
+## - 5 Role-Distinct Enemy behaviors + 0.25s-throttled Real-Time DPS Tracker
+## Stepped-clock deterministic (zero create_tween).
+
+const MAX_CLOCKWORK_DRONES := 6
+const ADJ_DIST := 1.48
+
+var dps_totals: Dictionary = {}
+var dps_casts: Dictionary = {}
+var _dps_accum_t: float = 0.0
+var _mana_radiate_tick_lock: bool = false
+
+
+func reset_battle() -> void:
+	dps_totals.clear()
+	dps_casts.clear()
+	_dps_accum_t = 0.0
+	_mana_radiate_tick_lock = false
+
+
+## Generates 3 deterministic Environmental Floor Tiles per wave (overclock, oil, bulwark).
+static func build_wave_tiles(wave: int, subseed: int) -> Dictionary:
+	var r := RandomNumberGenerator.new()
+	r.seed = subseed ^ (wave * 9973 + 17)
+	var tiles := {}
+	var ally_row_a := r.randi() % 4
+	var ally_row_b := (ally_row_a + 2) % 4
+	var enemy_row := r.randi() % 4
+	tiles[Vector2i(1, ally_row_a)] = "overclock"
+	tiles[Vector2i(2, ally_row_b)] = "bulwark"
+	tiles[Vector2i(3, enemy_row)] = "oil"
+	return tiles
+
+
+## Applies start-of-battle Adjacency Auras, Imprints, Branch bonuses, Floor Tiles, and Enemy Opening Roles.
+func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tiles: Dictionary, board_scale: float, tile_fn: Callable, spawn_drone_fn: Callable) -> void:
+	var allies: Array[Dictionary] = []
+	var enemies: Array[Dictionary] = []
+	for a in actors:
+		if not bool(a.get("alive", true)) or bool(a.get("bench_preview", false)):
+			continue
+		if a["ally"]:
+			allies.append(a)
+		else:
+			enemies.append(a)
+
+	# 1. Adjacency Auras + Floor Tiles + Imprints on allies
+	var adj_rad := ADJ_DIST * board_scale
+	var drone_budget := 0
+	var cw_lv := int(syn.get("clockwork", 0))
+	if cw_lv >= 1:
+		drone_budget += (2 if cw_lv >= 2 else 1) + mini(2, RunState.total_junk_collected / 2)
+
+	for a in allies:
+		var pos_a: Vector3 = (a["node"] as Node3D).position
+		var neighbors: Array[Dictionary] = []
+		var front_occupied := false
+		for b in allies:
+			if b == a:
+				continue
+			var pos_b: Vector3 = (b["node"] as Node3D).position
+			var d := pos_a.distance_to(pos_b)
+			if d <= adj_rad:
+				neighbors.append(b)
+			if pos_b.x > pos_a.x + 0.35 and absf(pos_b.z - pos_a.z) < 0.70 * board_scale and d <= adj_rad * 1.15:
+				front_occupied = true
+
+		a["adj_count"] = neighbors.size()
+		var aid := String(a.get("id", ""))
+		var def: Dictionary = GameCatalog.UNITS.get(aid, {})
+		var aura_id := String(def.get("aura_id", ""))
+		match aura_id:
+			"back_guard":
+				for nb in neighbors:
+					var pn: Vector3 = (nb["node"] as Node3D).position
+					if pn.x < pos_a.x - 0.15:
+						nb["guarded_by"] = a
+			"snipe_clear":
+				if not front_occupied:
+					a["atk"] = int(roundf(float(a["atk"]) * 1.18))
+			"flank_armor":
+				for nb in neighbors:
+					nb["aura_dr"] = clampf(float(nb.get("aura_dr", 0.0)) + 0.14, 0.0, 0.35)
+			"vanguard_haste":
+				for nb in neighbors:
+					nb["aps"] = float(nb["aps"]) * 1.14
+			"lone_blade":
+				if neighbors.is_empty():
+					a["crit_chance"] = float(a.get("crit_chance", 0.12)) + 0.35
+
+		# Environmental Floor Tiles
+		var gp: Vector2i = tile_fn.call(pos_a)
+		var tkind := String(floor_tiles.get(gp, ""))
+		a["floor_tile"] = tkind
+		if tkind == "overclock":
+			a["aps"] = float(a["aps"]) * 1.22
+			a["mana"] = minf(float(a["max_mana"]), float(a.get("mana", 0.0)) + 15.0)
+			a["vuln_mult"] = float(a.get("vuln_mult", 1.0)) * 1.12
+		elif tkind == "bulwark":
+			a["shield"] = int(a.get("shield", 0)) + 100
+
+		# Inherited Imprints & Branch opening hooks
+		var imps: Array = a.get("imprints", [])
+		if imps.has("start_shield"):
+			a["shield"] = int(a.get("shield", 0)) + 110
+		if imps.has("mana_surge"):
+			a["mana"] = minf(float(a["max_mana"]), float(a.get("mana", 0.0)) + 25.0)
+		if imps.has("thorns_shell"):
+			a["thorns"] = int(a.get("thorns", 0)) + 12
+		if imps.has("chain_crit"):
+			a["crit_chance"] = float(a.get("crit_chance", 0.12)) + 0.15
+		if imps.has("vampiric"):
+			a["lifesteal"] = float(a.get("lifesteal", 0.0)) + 0.14
+		# clockwork_core triggers on skill cast (keeps frame-0 ally slot count exact)
+
+		var br := String(a.get("branch", ""))
+		if br == "paladin":
+			a["thorns"] = int(a.get("thorns", 0)) + 14
+		elif br == "berserker":
+			a["lifesteal"] = float(a.get("lifesteal", 0.0)) + 0.15
+		elif br == "sentinel":
+			a["armor"] = int(a.get("armor", 0)) + 8
+		elif br == "clockwork_rider":
+			drone_budget += 1
+		elif br == "assassin" and not enemies.is_empty():
+			# Assassin branch leaps behind the farthest enemy at battle start
+			var farthest := _find_farthest(a, enemies)
+			if not farthest.is_empty():
+				var ep: Vector3 = (farthest["node"] as Node3D).position
+				(a["node"] as Node3D).position = Vector3(clampf(ep.x + 0.65, -2.5, 2.5), 0.0, ep.z)
+
+		# Iron Bulwark synergy opening shield + thorns
+		var iron_lv := int(syn.get("iron", 0))
+		if iron_lv >= 2:
+			a["thorns"] = int(a.get("thorns", 0)) + (26 if iron_lv >= 4 else 12)
+			a["shield"] = int(a.get("shield", 0)) + (90 if iron_lv >= 4 else 45)
+			a["had_bulwark_shield"] = true
+
+	# Spawn Clockwork Drones (hard-capped at MAX_CLOCKWORK_DRONES for 60fps & readability)
+	var drones_to_spawn := mini(MAX_CLOCKWORK_DRONES, drone_budget)
+	for di in range(drones_to_spawn):
+		spawn_drone_fn.call(di, cw_lv)
+
+	# 2. Enemy opening roles (Shield Wall + Dust Flank Jump)
+	for e in enemies:
+		var eid := String(e.get("id", ""))
+		var edef: Dictionary = GameCatalog.ENEMIES.get(eid, {})
+		var erole := String(edef.get("enemy_role", ""))
+		if erole == "shield_wall":
+			e["shield"] = int(e.get("shield", 0)) + 140
+			e["taunt_t"] = 3.0
+		elif String(edef.get("target_rule", "")) == "backline_jump" and not allies.is_empty():
+			# Dust flanker hops behind the farthest ally (unless tutorial wave)
+			if not TutorialManager.tutorial_wave_rules():
+				var target_ally := _find_farthest(e, allies)
+				if not target_ally.is_empty():
+					var ap: Vector3 = (target_ally["node"] as Node3D).position
+					(e["node"] as Node3D).position = Vector3(clampf(ap.x - 0.68, -2.4, 2.4), 0.0, ap.z)
+
+
+## Target-Priority AI: Respects Taunt first, then unit's declared target_rule.
+func pick_target(actor: Dictionary, actors: Array[Dictionary]) -> Dictionary:
+	var foes: Array[Dictionary] = []
+	var taunters: Array[Dictionary] = []
+	for other in actors:
+		if not bool(other.get("alive", false)) or bool(other.get("bench_preview", false)):
+			continue
+		if bool(other["ally"]) == bool(actor["ally"]):
+			continue
+		foes.append(other)
+		if float(other.get("taunt_t", 0.0)) > 0.0:
+			taunters.append(other)
+	if foes.is_empty():
+		return {}
+	if not taunters.is_empty():
+		return _find_nearest(actor, taunters)
+
+	var rule := String(actor.get("target_rule", "nearest"))
+	match rule:
+		"lowest_hp":
+			var best: Dictionary = foes[0]
+			for f in foes:
+				if int(f["hp"]) < int(best["hp"]):
+					best = f
+			return best
+		"farthest":
+			return _find_farthest(actor, foes)
+		"cluster":
+			var best_c: Dictionary = foes[0]
+			var best_cnt := -1
+			for f in foes:
+				var fp: Vector3 = (f["node"] as Node3D).position
+				var cnt := 0
+				for f2 in foes:
+					if fp.distance_to((f2["node"] as Node3D).position) <= 1.85:
+						cnt += 1
+				if cnt > best_cnt:
+					best_cnt = cnt
+					best_c = f
+			return best_c
+		_:
+			return _find_nearest(actor, foes)
+
+
+func _find_nearest(actor: Dictionary, candidates: Array[Dictionary]) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 9999.0
+	var p: Vector3 = (actor["node"] as Node3D).position
+	for c in candidates:
+		var d := p.distance_to((c["node"] as Node3D).position)
+		if d < best_d:
+			best_d = d
+			best = c
+	return best
+
+
+func _find_farthest(actor: Dictionary, candidates: Array[Dictionary]) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := -1.0
+	var p: Vector3 = (actor["node"] as Node3D).position
+	for c in candidates:
+		var d := p.distance_to((c["node"] as Node3D).position)
+		if d > best_d:
+			best_d = d
+			best = c
+	return best
+
+
+func gain_mana(actor: Dictionary, amount: float) -> void:
+	if not bool(actor.get("ally", false)) or not bool(actor.get("alive", false)):
+		return
+	var max_m := float(actor.get("max_mana", 0.0))
+	if max_m <= 0.0 or float(actor.get("mana_lock_t", 0.0)) > 0.0:
+		return
+	actor["mana"] = minf(max_m, float(actor.get("mana", 0.0)) + amount)
+
+
+func record_damage(attacker: Dictionary, dmg: int) -> void:
+	if attacker.is_empty() or not bool(attacker.get("ally", false)) or dmg <= 0:
+		return
+	var key := String(attacker.get("dps_key", String(attacker.get("id", "ally"))))
+	dps_totals[key] = int(dps_totals.get(key, 0)) + dmg
+
+
+func step_dps_emit(dt: float, actors: Array[Dictionary], force: bool = false) -> void:
+	_dps_accum_t += dt
+	if not force and _dps_accum_t < 0.25:
+		return
+	_dps_accum_t = 0.0
+	var rows: Array[Dictionary] = []
+	var grand_total := 0
+	for k in dps_totals.keys():
+		grand_total += int(dps_totals[k])
+	var name_map := {}
+	for a in actors:
+		if bool(a.get("ally", false)):
+			var key := String(a.get("dps_key", String(a.get("id", ""))))
+			if not name_map.has(key):
+				var base_n := String(GameCatalog.UNITS.get(String(a.get("id", "")), {}).get("name", String(a.get("label", key))))
+				var br := String(a.get("branch", ""))
+				if br != "":
+					var bdef: Dictionary = GameCatalog.UNITS.get(String(a.get("id", "")), {}).get("branches", {}).get(br, {})
+					base_n = String(bdef.get("name", base_n))
+				name_map[key] = base_n
+	for k in dps_totals.keys():
+		var dmg := int(dps_totals[k])
+		rows.append({
+			"key": String(k),
+			"name": String(name_map.get(k, String(k))),
+			"damage": dmg,
+			"casts": int(dps_casts.get(k, 0)),
+			"share": float(dmg) / maxf(1.0, float(grand_total)),
+		})
+	rows.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+		return int(x["damage"]) > int(y["damage"])
+	)
+	EventBus.battle_dps_updated.emit(rows)
+
+
+## Executes a hero's Signature Active Skill when Mana >= Max Mana.
+func execute_hero_skill(
+	a: Dictionary,
+	target: Dictionary,
+	actors: Array[Dictionary],
+	syn: Dictionary,
+	board_scale: float,
+	damage_fn: Callable,
+	ring_fn: Callable,
+	arc_fn: Callable,
+	floater_fn: Callable,
+	sync_hp_fn: Callable,
+	spawn_drone_fn: Callable
+) -> bool:
+	var max_m := float(a.get("max_mana", 0.0))
+	if max_m <= 0.0 or float(a.get("mana", 0.0)) < max_m:
+		return false
+	if target.is_empty() or not bool(target.get("alive", false)):
+		return false
+
+	var aid := String(a.get("id", ""))
+	var def: Dictionary = GameCatalog.UNITS.get(aid, {})
+	var skill_id := String(def.get("skill_id", ""))
+	var skill_name := String(def.get("skill_name", "궁극기"))
+	var br := String(a.get("branch", ""))
+	var my_pos: Vector3 = (a["node"] as Node3D).position
+	var tgt_pos: Vector3 = (target["node"] as Node3D).position
+	var atk := int(a["atk"])
+
+	a["mana"] = 0.0
+	a["mana_lock_t"] = 0.45
+	var dkey := String(a.get("dps_key", aid))
+	dps_casts[dkey] = int(dps_casts.get(dkey, 0)) + 1
+
+	floater_fn.call(my_pos + Vector3(0.0, 1.35, 0.0), "★ %s!" % skill_name, "crit")
+	EventBus.skill_cast.emit(aid, skill_name, my_pos)
+
+	match skill_id:
+		"taunt_slam":
+			a["taunt_t"] = 2.2
+			var sh_amt := 230 if br == "paladin" else 140
+			a["shield"] = int(a.get("shield", 0)) + sh_amt
+			sync_hp_fn.call(a)
+			ring_fn.call(my_pos + Vector3(0.0, 0.22, 0.0), Color("#ff7b3a"), 0.4, 2.6, 0.36)
+			var burn_add := 4 if br == "berserker" else 2
+			for f in actors:
+				if not f["ally"] and bool(f["alive"]):
+					var fp: Vector3 = (f["node"] as Node3D).position
+					if fp.distance_to(my_pos) <= 1.85 * board_scale:
+						var sdmg := int(roundf(float(atk) * 1.45))
+						damage_fn.call(f, sdmg, "fire", (fp - my_pos).normalized(), a)
+						apply_burn_stacks(f, burn_add, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn)
+		"frost_volley":
+			var crit_mult := 1.65 if br == "marksman" else 1.35
+			var per_shot := int(roundf(float(atk) * 0.82))
+			for _i in range(3):
+				if not bool(target["alive"]):
+					break
+				var is_fr := float(target.get("slow_t", 0.0)) > 0.0
+				var dmg_s := int(roundf(float(per_shot) * (crit_mult if is_fr else 1.0)))
+				damage_fn.call(target, dmg_s, "crit" if is_fr else "normal", (tgt_pos - my_pos).normalized(), a)
+				target["slow_t"] = maxf(float(target.get("slow_t", 0.0)), 2.6)
+				target["slow_mult"] = minf(float(target.get("slow_mult", 0.72)), 0.58)
+				check_frost_shatter(target, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn)
+			ring_fn.call(tgt_pos + Vector3(0.0, 0.24, 0.0), Color("#60d8ff"), 0.3, 1.9, 0.30)
+			a["mana"] = minf(max_m * 0.5, 15.0)
+			if br == "storm_ranger":
+				_trigger_chain_arcs(target, a, actors, 2, int(roundf(float(atk) * 0.75)), board_scale, damage_fn, arc_fn)
+		"glacial_thrust":
+			var thrust_r := 2.45 * board_scale if br == "dragoon" else 1.95 * board_scale
+			var fwd := (tgt_pos - my_pos)
+			fwd.y = 0.0
+			var dir := fwd.normalized() if fwd.length_squared() > 0.001 else Vector3.RIGHT
+			if br == "sentinel":
+				a["shield"] = int(a.get("shield", 0)) + 100
+				sync_hp_fn.call(a)
+			ring_fn.call(tgt_pos + Vector3(0.0, 0.24, 0.0), Color("#4db8d8"), 0.35, 2.3, 0.32)
+			for f in actors:
+				if not f["ally"] and bool(f["alive"]):
+					var fn: Node3D = f["node"]
+					if fn.position.distance_to(my_pos) <= thrust_r:
+						var sdmg := int(roundf(float(atk) * 1.65))
+						damage_fn.call(f, sdmg, "crit", dir, a)
+						f["slow_t"] = maxf(float(f.get("slow_t", 0.0)), 2.5)
+						f["slow_mult"] = 0.55
+						if not bool(f.get("is_boss", false)):
+							fn.position.x = clampf(fn.position.x + dir.x * 0.42, -2.5, 2.5)
+						check_frost_shatter(f, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn)
+		"meteor_ignition":
+			ring_fn.call(tgt_pos + Vector3(0.0, 0.28, 0.0), Color("#ff5a2a"), 0.5, 3.1, 0.42)
+			var stacks := 5 if br == "pyromancer" else 3
+			for f in actors:
+				if not f["ally"] and bool(f["alive"]):
+					var fp: Vector3 = (f["node"] as Node3D).position
+					if fp.distance_to(tgt_pos) <= 1.75 * board_scale:
+						var mdmg := int(roundf(float(atk) * 1.75))
+						damage_fn.call(f, mdmg, "fire", (fp - tgt_pos).normalized(), a)
+						apply_burn_stacks(f, stacks, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn)
+			if br == "tesla_archmage":
+				_radiate_overload_mana(a, actors, 22.0, board_scale, arc_fn)
+		"volt_charge":
+			var stun_d := 1.6 if br == "lancer_knight" else 1.1
+			var charge_mult := 1.85 if br == "lancer_knight" else 1.45
+			var an: Node3D = a["node"]
+			var dest := Vector3(clampf(tgt_pos.x - 0.55, -2.4, 2.4), 0.0, tgt_pos.z)
+			an.position = dest
+			ring_fn.call(tgt_pos + Vector3(0.0, 0.25, 0.0), Color("#facc15"), 0.35, 2.4, 0.34)
+			for f in actors:
+				if not f["ally"] and bool(f["alive"]):
+					var fp: Vector3 = (f["node"] as Node3D).position
+					if absf(fp.z - tgt_pos.z) <= 0.85 * board_scale and fp.distance_to(tgt_pos) <= 1.9 * board_scale:
+						damage_fn.call(f, int(roundf(float(atk) * charge_mult)), "volt", Vector3.RIGHT, a)
+						f["stun_t"] = maxf(float(f.get("stun_t", 0.0)), stun_d)
+			if br == "clockwork_rider":
+				spawn_drone_fn.call(99, maxi(1, int(syn.get("clockwork", 0))))
+		"flash_execute":
+			var an2: Node3D = a["node"]
+			an2.position = Vector3(clampf(tgt_pos.x - 0.58, -2.4, 2.4), 0.0, tgt_pos.z)
+			ring_fn.call(tgt_pos + Vector3(0.0, 0.26, 0.0), Color("#f43f5e"), 0.3, 2.1, 0.28)
+			var exec_dmg := int(roundf(float(atk) * 2.15))
+			damage_fn.call(target, exec_dmg, "crit", (tgt_pos - my_pos).normalized(), a)
+			if br == "blademaster":
+				apply_burn_stacks(target, 3, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn)
+				target["slow_t"] = maxf(float(target.get("slow_t", 0.0)), 2.2)
+				target["slow_mult"] = 0.55
+			if not bool(target["alive"]):
+				# Reset mana to 100% on kill!
+				a["mana"] = max_m
+				a["mana_lock_t"] = 0.15
+				floater_fn.call(an2.position + Vector3(0.0, 1.55, 0.0), "⚡ 처형 초기화!", "volt")
+
+	# Volt Overload synergy + Mage Mana Spark aura on ally skill cast
+	var volt_lv := int(syn.get("volt", 0))
+	if volt_lv >= 2:
+		_radiate_overload_mana(a, actors, 22.0 if volt_lv >= 4 else 12.0, board_scale, arc_fn)
+		RunState.add_fever_charge(0.15 if volt_lv >= 4 else 0.08)
+	else:
+		RunState.add_fever_charge(0.05)
+
+	# Clockwork Core imprint: summon a mini drone on skill cast (respecting MAX_CLOCKWORK_DRONES)
+	if (a.get("imprints", []) as Array).has("clockwork_core"):
+		var cur_drones := 0
+		for act in actors:
+			if bool(act.get("is_drone", false)) and bool(act.get("alive", false)):
+				cur_drones += 1
+		if cur_drones < MAX_CLOCKWORK_DRONES:
+			spawn_drone_fn.call(cur_drones, maxi(1, int(syn.get("clockwork", 0))))
+
+	# Adjacent Mage Mana Spark aura
+	for nb in actors:
+		if nb["ally"] and bool(nb["alive"]) and nb != a and String(nb.get("id", "")) == "hero_mage":
+			if (nb["node"] as Node3D).position.distance_to(my_pos) <= ADJ_DIST * board_scale:
+				gain_mana(nb, 14.0)
+				sync_hp_fn.call(nb)
+
+	sync_hp_fn.call(a)
+	return true
+
+
+func _radiate_overload_mana(caster: Dictionary, actors: Array[Dictionary], mana_amt: float, board_scale: float, arc_fn: Callable) -> void:
+	if _mana_radiate_tick_lock:
+		return
+	_mana_radiate_tick_lock = true
+	var cp: Vector3 = (caster["node"] as Node3D).position
+	for other in actors:
+		if other["ally"] and bool(other["alive"]) and other != caster:
+			var op: Vector3 = (other["node"] as Node3D).position
+			if op.distance_to(cp) <= ADJ_DIST * board_scale:
+				gain_mana(other, mana_amt)
+				arc_fn.call(cp + Vector3(0.0, 0.55, 0.0), op + Vector3(0.0, 0.55, 0.0))
+	_mana_radiate_tick_lock = false
+
+
+func _trigger_chain_arcs(origin_target: Dictionary, caster: Dictionary, actors: Array[Dictionary], max_chains: int, dmg: int, board_scale: float, damage_fn: Callable, arc_fn: Callable) -> void:
+	var tp: Vector3 = (origin_target["node"] as Node3D).position
+	var chained := 0
+	for other in actors:
+		if not other["ally"] and bool(other["alive"]) and other != origin_target:
+			var op: Vector3 = (other["node"] as Node3D).position
+			if op.distance_to(tp) <= 2.35 * board_scale:
+				arc_fn.call(tp + Vector3(0.0, 0.50, 0.0), op + Vector3(0.0, 0.50, 0.0))
+				damage_fn.call(other, dmg, "volt", (op - tp).normalized(), caster)
+				chained += 1
+				if chained >= max_chains:
+					break
+
+
+## Fire Detonate Synergy: 5 Burn stacks trigger AoE max-HP blast + spread 2 stacks to nearby foes.
+func apply_burn_stacks(
+	target: Dictionary,
+	stacks: int,
+	source: Dictionary,
+	actors: Array[Dictionary],
+	syn: Dictionary,
+	board_scale: float,
+	damage_fn: Callable,
+	ring_fn: Callable,
+	floater_fn: Callable
+) -> void:
+	if stacks <= 0 or target.is_empty() or not bool(target.get("alive", false)) or bool(target["ally"]):
+		return
+	var cur := int(target.get("burn_stacks", 0)) + stacks
+	if cur >= 5:
+		target["burn_stacks"] = cur - 5
+		var fire_lv := int(syn.get("fire", 0))
+		var pct := 0.22 if fire_lv >= 4 else 0.12
+		var blast := maxi(28, int(roundf(float(target["max_hp"]) * pct)))
+		var tp: Vector3 = (target["node"] as Node3D).position
+		ring_fn.call(tp + Vector3(0.0, 0.30, 0.0), Color("#ff4500"), 0.45, 2.8, 0.36)
+		floater_fn.call(tp + Vector3(0.0, 1.30, 0.0), "💥 기폭 %d!" % blast, "fire")
+		damage_fn.call(target, blast, "fire", Vector3.UP, source)
+		for other in actors:
+			if not other["ally"] and bool(other["alive"]) and other != target:
+				var op: Vector3 = (other["node"] as Node3D).position
+				if op.distance_to(tp) <= 1.55 * board_scale:
+					damage_fn.call(other, int(roundf(float(blast) * 0.55)), "fire", (op - tp).normalized(), source)
+					other["burn_stacks"] = int(other.get("burn_stacks", 0)) + 2
+	else:
+		target["burn_stacks"] = cur
+
+
+## Frost Shatter Synergy: Frosted enemies below 15%/24% HP instantly shatter into AoE ice shards.
+func check_frost_shatter(
+	target: Dictionary,
+	source: Dictionary,
+	actors: Array[Dictionary],
+	syn: Dictionary,
+	board_scale: float,
+	damage_fn: Callable,
+	ring_fn: Callable,
+	floater_fn: Callable
+) -> bool:
+	if target.is_empty() or not bool(target.get("alive", false)) or bool(target["ally"]):
+		return false
+	var frost_lv := int(syn.get("frost", 0))
+	if frost_lv < 2 or float(target.get("slow_t", 0.0)) <= 0.0:
+		return false
+	var thresh := 0.24 if frost_lv >= 4 else 0.15
+	if String(source.get("branch", "")) == "marksman":
+		thresh += 0.06
+	var hp_ratio := float(target["hp"]) / maxf(1.0, float(target["max_hp"]))
+	if hp_ratio > thresh or int(target["hp"]) <= 0:
+		return false
+	var tp: Vector3 = (target["node"] as Node3D).position
+	ring_fn.call(tp + Vector3(0.0, 0.28, 0.0), Color("#38bdf8"), 0.4, 2.7, 0.36)
+	if bool(target.get("is_boss", false)):
+		if bool(target.get("boss_shattered", false)):
+			return false
+		target["boss_shattered"] = true
+		var chunk := maxi(65, int(roundf(float(target["max_hp"]) * 0.14)))
+		floater_fn.call(tp + Vector3(0.0, 1.40, 0.0), "❄ 파쇄 %d!" % chunk, "crit")
+		damage_fn.call(target, chunk, "crit", Vector3.UP, source)
+		return true
+	floater_fn.call(tp + Vector3(0.0, 1.35, 0.0), "❄ 파쇄 처형!", "crit")
+	damage_fn.call(target, int(target["hp"]) + 999, "crit", Vector3.UP, source)
+	for other in actors:
+		if not other["ally"] and bool(other["alive"]) and other != target:
+			var op: Vector3 = (other["node"] as Node3D).position
+			if op.distance_to(tp) <= 1.65 * board_scale:
+				damage_fn.call(other, 26 if frost_lv >= 4 else 16, "normal", (op - tp).normalized(), source)
+				other["slow_t"] = maxf(float(other.get("slow_t", 0.0)), 2.0)
+	return true
+
+
+## Jackpot Synergy & Imprint on enemy kill: Live Gold + Fever Charge directly during combat.
+func on_enemy_killed(killer: Dictionary, syn: Dictionary, floater_fn: Callable) -> void:
+	RunState.add_fever_charge(0.08)
+	if killer.is_empty() or not bool(killer.get("ally", false)):
+		return
+	var jp_lv := int(syn.get("jackpot", 0))
+	var has_imp: bool = (killer.get("imprints", []) as Array).has("jackpot_coin")
+	var is_ass := String(killer.get("branch", "")) == "assassin"
+	var gold_gain := 0
+	if jp_lv >= 2:
+		gold_gain += 4
+	elif jp_lv >= 1:
+		gold_gain += 2
+	if has_imp or is_ass:
+		gold_gain += 3
+	if gold_gain > 0:
+		RunState.add_gold(gold_gain)
+		RunState.add_fever_charge(0.12)
+		var kp: Vector3 = (killer["node"] as Node3D).position
+		floater_fn.call(kp + Vector3(0.0, 1.42, 0.0), "🪙 +%dG 잭팟!" % gold_gain, "volt")
+
+
+## Enemy Role Tick (Medic heal every 3.5s).
+func step_enemy_roles(dt: float, actors: Array[Dictionary], ring_fn: Callable, floater_fn: Callable, sync_hp_fn: Callable) -> void:
+	for e in actors:
+		if e["ally"] or not bool(e["alive"]) or bool(e.get("bench_preview", false)):
+			continue
+		var edef: Dictionary = GameCatalog.ENEMIES.get(String(e.get("id", "")), {})
+		if String(edef.get("enemy_role", "")) != "medic":
+			continue
+		var mt := float(e.get("medic_cd", 3.5)) - dt
+		if mt <= 0.0:
+			e["medic_cd"] = 3.5
+			var lowest: Dictionary = {}
+			var low_ratio := 1.0
+			for ally_e in actors:
+				if not ally_e["ally"] and bool(ally_e["alive"]):
+					var r := float(ally_e["hp"]) / maxf(1.0, float(ally_e["max_hp"]))
+					if r < low_ratio:
+						low_ratio = r
+						lowest = ally_e
+			if not lowest.is_empty() and low_ratio < 0.99:
+				var heal_amt := maxi(16, int(roundf(float(lowest["max_hp"]) * 0.15)))
+				lowest["hp"] = mini(int(lowest["max_hp"]), int(lowest["hp"]) + heal_amt)
+				sync_hp_fn.call(lowest)
+				var lp: Vector3 = (lowest["node"] as Node3D).position
+				ring_fn.call(lp + Vector3(0.0, 0.20, 0.0), Color("#4ade80"), 0.25, 1.35, 0.30)
+				floater_fn.call(lp + Vector3(0.0, 1.25, 0.0), "+%d 수리" % heal_amt, "shield")
+		else:
+			e["medic_cd"] = mt

@@ -1,16 +1,26 @@
 class_name UnitInspectCard
 extends PanelContainer
 
-## Compact 1-tap unit/enemy inspector card for PREP phase (<= 5 working-memory items).
-## Shows Name/Star/Role, scaled combat stats (HP/ATK/APS/Range), and active synergy tiers or boss special.
+## Compact 1-tap unit/enemy inspector card for PREP phase (GDD v2.0 Unified — Slice 1).
+## Shows Name/Star/Branch/Role, scaled combat stats, Signature Skill, Imprints, XP,
+## active synergies, and PREP growth actions (Unit Absorption, Junk Feeding, 2★ Evolution).
 
 signal dismissed()
+signal absorb_requested(uid: int)
+signal feed_junk_requested(uid: int)
+signal evolve_requested(uid: int)
+signal sell_requested(uid: int)
 
 var _lbl_header: Label
 var _lbl_role: Label
 var _lbl_stats: Label
 var _lbl_detail: Label
 var _btn_close: Button
+var _actions_row: HBoxContainer
+var _btn_absorb: Button
+var _btn_feed_junk: Button
+var _btn_evolve: Button
+var _btn_sell: Button
 var _last_info: Dictionary = {}
 
 
@@ -22,8 +32,8 @@ func _ready() -> void:
 	grow_horizontal = Control.GROW_DIRECTION_END
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	offset_left = 14.0
-	offset_right = 434.0
-	offset_top = -238.0
+	offset_right = 476.0
+	offset_top = -312.0
 	offset_bottom = -114.0
 	visible = false
 
@@ -36,7 +46,7 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel", sb)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 4)
+	vbox.add_theme_constant_override("separation", 5)
 	add_child(vbox)
 
 	var head := HBoxContainer.new()
@@ -71,6 +81,54 @@ func _ready() -> void:
 	_lbl_detail.add_theme_color_override("font_color", Color("#cbd5e1"))
 	vbox.add_child(_lbl_detail)
 
+	_actions_row = HBoxContainer.new()
+	_actions_row.add_theme_constant_override("separation", 6)
+	_actions_row.visible = false
+	vbox.add_child(_actions_row)
+
+	_btn_absorb = Button.new()
+	_btn_absorb.text = "흡수 먹이기"
+	_btn_absorb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_absorb.custom_minimum_size = Vector2(0, 30)
+	_btn_absorb.pressed.connect(func():
+		var uid := int(_last_info.get("roster_uid", -1))
+		if uid >= 0:
+			absorb_requested.emit(uid)
+	)
+	_actions_row.add_child(_btn_absorb)
+
+	_btn_feed_junk = Button.new()
+	_btn_feed_junk.text = "잡동사니 먹이기"
+	_btn_feed_junk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_feed_junk.custom_minimum_size = Vector2(0, 30)
+	_btn_feed_junk.pressed.connect(func():
+		var uid := int(_last_info.get("roster_uid", -1))
+		if uid >= 0:
+			feed_junk_requested.emit(uid)
+	)
+	_actions_row.add_child(_btn_feed_junk)
+
+	_btn_evolve = Button.new()
+	_btn_evolve.text = "★2 전직!"
+	_btn_evolve.custom_minimum_size = Vector2(92, 30)
+	_btn_evolve.visible = false
+	_btn_evolve.pressed.connect(func():
+		var uid := int(_last_info.get("roster_uid", -1))
+		if uid >= 0:
+			evolve_requested.emit(uid)
+	)
+	_actions_row.add_child(_btn_evolve)
+
+	_btn_sell = Button.new()
+	_btn_sell.text = "매각 (+4G)"
+	_btn_sell.custom_minimum_size = Vector2(88, 30)
+	_btn_sell.pressed.connect(func():
+		var uid := int(_last_info.get("roster_uid", -1))
+		if uid >= 0:
+			sell_requested.emit(uid)
+	)
+	_actions_row.add_child(_btn_sell)
+
 	if get_viewport() != null:
 		get_viewport().size_changed.connect(_update_layout)
 	_update_layout()
@@ -87,9 +145,11 @@ func show_info(info: Dictionary) -> void:
 	var star := int(info.get("star", 1))
 	var is_boss := bool(info.get("is_boss", false))
 	var bench := bool(info.get("bench", false))
+	var branch_name := String(info.get("branch_name", ""))
 	if is_ally:
 		var bench_tag := " [대기석]" if bench else ""
-		_lbl_header.text = "%s ★%d%s" % [uname, star, bench_tag]
+		var br_tag := (" · %s" % branch_name) if branch_name != "" else ""
+		_lbl_header.text = "%s ★%d%s%s" % [uname, star, br_tag, bench_tag]
 		_lbl_header.add_theme_color_override("font_color", Color("#fde68a"))
 	else:
 		_lbl_header.text = uname
@@ -98,30 +158,60 @@ func show_info(info: Dictionary) -> void:
 	_lbl_role.text = String(info.get("role", ""))
 	_lbl_role.add_theme_color_override("font_color", Color("#fb7185") if not is_ally else Color("#7dd3fc"))
 
-	_lbl_stats.text = "HP %d · 공격 %d · 공속 %.2f/s · 사거리 %.2f" % [
+	var xp_str := ""
+	if is_ally and int(info.get("xp_next", 0)) > 0:
+		xp_str = " · XP %d/%d" % [int(info.get("xp", 0)), int(info.get("xp_next", 30))]
+	_lbl_stats.text = "HP %d · 공격 %d · 공속 %.2f/s · 사거리 %.1f%s" % [
 		int(info.get("hp", 0)),
 		int(info.get("atk", 0)),
 		float(info.get("aps", 1.0)),
 		float(info.get("range", 1.0)),
+		xp_str,
 	]
 
 	var lines: PackedStringArray = []
 	if is_ally:
+		var sk_name := String(info.get("skill_name", ""))
+		var sk_desc := String(info.get("skill_desc", ""))
+		if sk_name != "":
+			lines.append("★ 스킬 [%s]: %s" % [sk_name, sk_desc])
+		var aura_desc := String(info.get("aura_desc", ""))
+		if aura_desc != "":
+			lines.append("◈ 배치 오라: %s" % aura_desc)
+		var imp_names: Array = info.get("imprints", [])
+		if imp_names.size() > 0:
+			var imp_strs: PackedStringArray = []
+			for iv in imp_names:
+				imp_strs.append(String(iv))
+			lines.append("◆ 각인(%d/3): %s" % [imp_strs.size(), ", ".join(imp_strs)])
 		var syns: Array = info.get("synergies", [])
+		var syn_parts: PackedStringArray = []
 		for s in syns:
 			var sd: Dictionary = s
-			var tag := "[활성]" if bool(sd.get("active", false)) else "[대기]"
-			lines.append("%s %d/%d %s: %s" % [
-				String(sd.get("name", "")),
-				int(sd.get("count", 0)),
-				int(sd.get("next_tier", 2)),
-				tag,
-				String(sd.get("summary", "")),
-			])
-		if lines.is_empty():
-			lines.append("빈 보드 칸이나 대기석을 탭해 이동")
+			var tag := "★" if bool(sd.get("active", false)) else ""
+			syn_parts.append("%s%s %d/%d" % [tag, String(sd.get("name", "")), int(sd.get("count", 0)), int(sd.get("next_tier", 2))])
+		if syn_parts.size() > 0:
+			lines.append("시너지: " + " · ".join(syn_parts))
+		var ft := String(info.get("floor_tile", ""))
+		if ft != "":
+			var ft_name := "과부하 타일(공속+22%/마나+15)" if ft == "overclock" else ("방벽 타일(실드+100)" if ft == "bulwark" else "기름 타일(화상 증폭)")
+			lines.append("지형: %s" % ft_name)
 		_lbl_detail.add_theme_color_override("font_color", Color("#bbf7d0") if _has_any_active(syns) else Color("#cbd5e1"))
+
+		var uid := int(info.get("roster_uid", -1))
+		_actions_row.visible = (uid >= 0)
+		if uid >= 0:
+			var rcnt := int(info.get("roster_count", 1))
+			var jcnt := int(info.get("junk_count", 0))
+			_btn_absorb.disabled = (rcnt < 2)
+			_btn_feed_junk.text = "소품 먹이기 (%d)" % jcnt
+			_btn_feed_junk.disabled = (jcnt <= 0)
+			_btn_evolve.visible = bool(info.get("pending_branch_choice", false))
+			var sell_v := RunState.get_unit_sell_value(uid)
+			_btn_sell.text = "매각 (+%dG)" % sell_v
+			_btn_sell.disabled = (not bench and RunState.get_deployed_units().size() <= 1)
 	else:
+		_actions_row.visible = false
 		lines.append(String(info.get("special", "웨이브 적군")))
 		_lbl_detail.add_theme_color_override("font_color", Color("#fecdd3"))
 	_lbl_detail.text = "\n".join(lines)
@@ -167,25 +257,31 @@ func _update_layout() -> void:
 		offset_left = 0.0
 		offset_right = 0.0
 		offset_bottom = -int(roundf(262.0 * k))
-		offset_top = -int(roundf(456.0 * k))
-		_lbl_header.add_theme_font_size_override("font_size", int(roundf(30.0 * k)))
-		_lbl_role.add_theme_font_size_override("font_size", int(roundf(24.0 * k)))
-		_lbl_stats.add_theme_font_size_override("font_size", int(roundf(26.0 * k)))
-		_lbl_detail.add_theme_font_size_override("font_size", int(roundf(22.0 * k)))
+		offset_top = -int(roundf(520.0 * k))
+		_lbl_header.add_theme_font_size_override("font_size", int(roundf(28.0 * k)))
+		_lbl_role.add_theme_font_size_override("font_size", int(roundf(22.0 * k)))
+		_lbl_stats.add_theme_font_size_override("font_size", int(roundf(24.0 * k)))
+		_lbl_detail.add_theme_font_size_override("font_size", int(roundf(20.0 * k)))
 		_btn_close.custom_minimum_size = Vector2(54.0 * k, 48.0 * k)
 		_btn_close.add_theme_font_size_override("font_size", int(roundf(26.0 * k)))
+		for ab in [_btn_absorb, _btn_feed_junk, _btn_evolve, _btn_sell]:
+			ab.custom_minimum_size = Vector2(0, 52.0 * k)
+			ab.add_theme_font_size_override("font_size", int(roundf(22.0 * k)))
 	else:
 		anchor_left = 0.0
 		anchor_right = 0.0
 		anchor_top = 1.0
 		anchor_bottom = 1.0
 		offset_left = 14.0
-		offset_right = 456.0
+		offset_right = 476.0
 		offset_bottom = -114.0
-		offset_top = -240.0
+		offset_top = -312.0
 		_lbl_header.add_theme_font_size_override("font_size", 15)
 		_lbl_role.add_theme_font_size_override("font_size", 12)
 		_lbl_stats.add_theme_font_size_override("font_size", 13)
 		_lbl_detail.add_theme_font_size_override("font_size", 12)
 		_btn_close.custom_minimum_size = Vector2(28, 26)
 		_btn_close.add_theme_font_size_override("font_size", 13)
+		for ab in [_btn_absorb, _btn_feed_junk, _btn_evolve]:
+			ab.custom_minimum_size = Vector2(0, 30)
+			ab.add_theme_font_size_override("font_size", 12)

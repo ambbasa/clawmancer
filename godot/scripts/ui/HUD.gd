@@ -59,7 +59,16 @@ var _dpad_box: GridContainer
 var _mod_modal: ModShopModal
 var _claw_part_modal: ClawPartPickModal
 var _run_over_modal: RunOverModal
+var _evolution_modal: EvolutionPickModal
+var _relic_modal: RelicPickModal
+var _map_modal: RunMapModal
+var _slice2_row: HBoxContainer
+var _btn_reroll: Button
+var _btn_slot_up: Button
+var _btn_run_map: Button
 var _unit_inspect_card: UnitInspectCard
+var _dps_panel: PanelContainer
+var _lbl_dps: Label
 var _tutorial_banner_clearance_y: float = 0.0
 
 var _current_phase: String = "CLAW"
@@ -131,8 +140,34 @@ func _apply_obsidian_brass_theme() -> void:
 	_run_over_modal = RunOverModal.new()
 	_run_over_modal.restart_confirmed.connect(func(): run_restart_requested.emit())
 	add_child(_run_over_modal)
+	_evolution_modal = EvolutionPickModal.new()
+	add_child(_evolution_modal)
+	_relic_modal = RelicPickModal.new()
+	add_child(_relic_modal)
+	_map_modal = RunMapModal.new()
+	add_child(_map_modal)
 	_unit_inspect_card = UnitInspectCard.new()
+	_unit_inspect_card.absorb_requested.connect(func(uid: int):
+		EventBus.unit_absorb_mode_requested.emit(uid)
+	)
+	_unit_inspect_card.feed_junk_requested.connect(func(uid: int):
+		if RunState.feed_junk_to_unit(uid):
+			EventBus.toast_requested.emit("★ 잡동사니 먹이기 완료! 영구 스탯 + XP 증가", Color("#4ade80"))
+			_unit_inspect_card.clear_card()
+	)
+	_unit_inspect_card.evolve_requested.connect(func(uid: int):
+		var u := RunState.get_roster_unit(uid)
+		if not u.is_empty():
+			_evolution_modal.open_for_unit(uid, String(u["unit_id"]))
+	)
+	_unit_inspect_card.sell_requested.connect(func(uid: int):
+		var refund := RunState.sell_unit(uid)
+		if refund > 0:
+			EventBus.toast_requested.emit("유닛 매각 완료! +%dG 획득" % refund, Color("#fde047"))
+			_unit_inspect_card.clear_card()
+	)
 	add_child(_unit_inspect_card)
+	_build_dps_panel()
 
 	EventBus.gold_changed.connect(func(_g): _refresh_labels())
 	EventBus.hp_changed.connect(func(_h, _m): _refresh_labels())
@@ -171,6 +206,15 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.toast_requested.connect(_show_toast)
 	EventBus.unit_acquired.connect(_on_unit_acquired_banner)
 	EventBus.unit_inspected.connect(_on_unit_inspected)
+	EventBus.unit_evolution_ready.connect(func(uid: int, unit_id: String): _evolution_modal.open_for_unit(uid, unit_id))
+	EventBus.relic_pick_requested.connect(func(choices: Array):
+		if not TutorialManager.is_run_active():
+			_relic_modal.open_choices(choices)
+	)
+	EventBus.relic_acquired.connect(func(_id: String): _refresh_labels())
+	EventBus.deploy_slots_changed.connect(func(_m: int): _refresh_labels())
+	EventBus.run_node_selected.connect(func(_nt: String): _refresh_labels())
+	EventBus.battle_dps_updated.connect(_on_battle_dps_updated)
 	EventBus.pusher_fever_changed.connect(func(_a, _g): _refresh_labels())
 	EventBus.run_over.connect(_on_run_over_summary)
 	EventBus.battle_orbs_state_changed.connect(_on_battle_orbs_state_changed)
@@ -309,6 +353,43 @@ func _build_side_panel() -> void:
 	)
 	side_v.add_child(_syn_help_btn)
 
+	_slice2_row = HBoxContainer.new()
+	_slice2_row.add_theme_constant_override("separation", 4)
+	_slice2_row.visible = false
+	side_v.add_child(_slice2_row)
+
+	_btn_reroll = Button.new()
+	_btn_reroll.text = "리롤 (4G)"
+	_btn_reroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_reroll.custom_minimum_size = Vector2(0, 24)
+	_btn_reroll.add_theme_font_size_override("font_size", 11)
+	_btn_reroll.pressed.connect(func():
+		if _current_phase == "CLAW" and not _claw_busy:
+			RunState.reroll_claw_capsules()
+	)
+	_slice2_row.add_child(_btn_reroll)
+
+	_btn_slot_up = Button.new()
+	_btn_slot_up.text = "슬롯+1 (12G)"
+	_btn_slot_up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_slot_up.custom_minimum_size = Vector2(0, 24)
+	_btn_slot_up.add_theme_font_size_override("font_size", 11)
+	_btn_slot_up.pressed.connect(func():
+		RunState.buy_deploy_slot()
+	)
+	_slice2_row.add_child(_btn_slot_up)
+
+	_btn_run_map = Button.new()
+	_btn_run_map.text = "경로 맵"
+	_btn_run_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_run_map.custom_minimum_size = Vector2(0, 24)
+	_btn_run_map.add_theme_font_size_override("font_size", 11)
+	_btn_run_map.pressed.connect(func():
+		if _map_modal != null:
+			_map_modal.open_modal()
+	)
+	_slice2_row.add_child(_btn_run_map)
+
 	_syn_help_popup = PanelContainer.new()
 	_syn_help_popup.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_syn_help_popup.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -326,7 +407,7 @@ func _build_side_panel() -> void:
 	psb.set_content_margin_all(10)
 	_syn_help_popup.add_theme_stylebox_override("panel", psb)
 	var plbl := Label.new()
-	plbl.text = "4대 시너지 (2명 / 4명)\n• 철벽: HP+24%/+52%, 피해 -4/-9\n• 화염: 공격 시 화상 광역 폭발\n• 빙결: 적 이동·공속 감속\n• 번개: 공속+16%/+34%, 연쇄 번개"
+	plbl.text = "6대 엔진 시너지 (2★ 전직으로 4시너지 도달)\n• 철벽(2/4): HP·방어 + 반사 가시 + 실드 파열 경직\n• 화염(2/4): 5중첩 화상 기폭(최대HP 광역폭발)\n• 빙결(2/4): 감속 + 15%/24% 이하 즉시 파쇄 처형\n• 번개(2/4): 공속 + 스킬 시 인접 마나·피버 전도\n• 태엽(1/2): 전투 시작 시 태엽 드론 소환\n• 잭팟(1/2): 치명타 + 적 처치 시 실시간 골드·피버"
 	plbl.add_theme_font_size_override("font_size", 12)
 	plbl.add_theme_color_override("font_color", Color("#f5efe2"))
 	_syn_help_popup.add_child(plbl)
@@ -646,6 +727,10 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 		_battle_orbs_auto_left = 0.0
 	if _unit_inspect_card != null and new_phase != "PREP":
 		_unit_inspect_card.visible = false
+	if _dps_panel != null:
+		_dps_panel.visible = (new_phase == "BATTLE") and not TutorialManager.is_run_active()
+		if new_phase != "BATTLE" and _lbl_dps != null:
+			_lbl_dps.text = "실시간 DPS\n전투 대기 중..."
 	match new_phase:
 		"CLAW":
 			_btn_action.text = "DROP!"
@@ -750,7 +835,9 @@ func _refresh_labels() -> void:
 	_lbl_gold.text = "%dG" % RunState.gold
 	_lbl_hp.text = "부스 HP %d/%d" % [RunState.booth_hp, RunState.max_booth_hp]
 	var w_tag := (" · 일일" if RunState.is_daily_run else "") + ((" · A%d" % RunState.ascension_level) if RunState.ascension_level > 0 else "")
-	_lbl_wave.text = "WAVE %d/%d%s" % [RunState.wave, RunState.max_waves, w_tag]
+	var int_g := RunState.get_gold_interest()
+	_lbl_gold.text = ("%dG (+%d이자)" % [RunState.gold, int_g]) if (int_g > 0 and not TutorialManager.is_run_active()) else ("%dG" % RunState.gold)
+	_lbl_wave.text = "WAVE %d/%d · %d막%s" % [RunState.wave, RunState.max_waves, RunState.get_current_act(), w_tag]
 	_lbl_grabs.text = "뽑기 %d회" % RunState.grabs_left
 	if _current_phase == "CLAW" and _btn_action != null:
 		if _claw_busy:
@@ -785,8 +872,23 @@ func _refresh_labels() -> void:
 	var orb_line := ("\n보석: " + " ".join(orb_parts)) if orb_parts.size() > 0 else ""
 
 	if _fever_bar != null:
-		_fever_bar.visible = (_current_phase == "PUSHER")
+		_fever_bar.visible = (_current_phase in ["PUSHER", "BATTLE"])
 		_fever_bar.value = clampf(RunState.fever_gauge * 100.0, 0.0, 100.0)
+	var show_s2 := (not TutorialManager.is_run_active()) and (_current_phase in ["CLAW", "PREP"])
+	if _slice2_row != null:
+		_slice2_row.visible = show_s2
+		if show_s2:
+			var rr_cost := RunState.get_claw_reroll_cost()
+			_btn_reroll.visible = (_current_phase == "CLAW")
+			_btn_reroll.text = "리롤 (%dG)" % rr_cost
+			_btn_reroll.disabled = _claw_busy or RunState.gold < rr_cost
+			var sl_cost := RunState.get_next_deploy_slot_cost()
+			_btn_slot_up.visible = (_current_phase == "PREP")
+			_btn_slot_up.text = ("슬롯+1 (%dG)" % sl_cost) if sl_cost >= 0 else "슬롯 MAX"
+			_btn_slot_up.disabled = sl_cost < 0 or RunState.gold < sl_cost
+			_btn_run_map.visible = true
+			var nd_name := String(GameCatalog.RUN_NODE_TYPES.get(RunState.current_node_type, {}).get("name", "표준"))
+			_btn_run_map.text = "%d막·%s" % [RunState.get_current_act(), nd_name.substr(0, 3)]
 	if _syn_help_btn != null:
 		_syn_help_btn.visible = (_current_phase in ["PREP", "BATTLE"]) and not TutorialManager.is_run_active()
 
@@ -802,17 +904,21 @@ func _refresh_labels() -> void:
 		"PUSHER":
 			_lbl_synergy.text = (
 				"수동 코인 %d/%d · 피버 %d%%\n" % [RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max, int(roundf(RunState.fever_gauge * 100.0))]
-				+ "조각 %d/3 · 황금석 %d · 부품 %d" % [RunState.summon_fragments, RunState.golden_stone_charges, RunState.claw_parts_pending]
+				+ "조각 %d/3 · 부품 %d · 프리즘 %d/%d\n" % [RunState.summon_fragments, RunState.claw_parts_pending, RunState.prism_pity, RunState.get_prism_pity_max()]
+				+ "유물 %d개" % RunState.relics.size()
 				+ orb_line
 			)
 		_:
-			var s_iron := ("★철벽%d" if int(syn["iron"]) >= 2 else "철벽%d") % int(syn["iron"])
-			var s_fire := ("★화염%d" if int(syn["fire"]) >= 2 else "화염%d") % int(syn["fire"])
-			var s_frost := ("★빙결%d" if int(syn["frost"]) >= 2 else "빙결%d") % int(syn["frost"])
-			var s_volt := ("★번개%d" if int(syn["volt"]) >= 2 else "번개%d") % int(syn["volt"])
+			var s_iron := ("★철벽%d" if int(syn.get("iron", 0)) >= 2 else "철벽%d") % int(syn.get("iron", 0))
+			var s_fire := ("★화염%d" if int(syn.get("fire", 0)) >= 2 else "화염%d") % int(syn.get("fire", 0))
+			var s_frost := ("★빙결%d" if int(syn.get("frost", 0)) >= 2 else "빙결%d") % int(syn.get("frost", 0))
+			var s_volt := ("★번개%d" if int(syn.get("volt", 0)) >= 2 else "번개%d") % int(syn.get("volt", 0))
+			var s_cw := ("★태엽%d" if int(syn.get("clockwork", 0)) >= 1 else "태엽%d") % int(syn.get("clockwork", 0))
+			var s_jp := ("★잭팟%d" if int(syn.get("jackpot", 0)) >= 1 else "잭팟%d") % int(syn.get("jackpot", 0))
 			_lbl_synergy.text = (
 				"배치 %d/%d · 대기석 %d/%d\n" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
-				+ "%s · %s\n%s · %s" % [s_iron, s_fire, s_frost, s_volt]
+				+ "%s · %s · %s\n%s · %s · %s" % [s_iron, s_fire, s_frost, s_volt, s_cw, s_jp]
+				+ ("\n유물 %d · 프리즘 %d/%d · 피버 %d%%" % [RunState.relics.size(), RunState.prism_pity, RunState.get_prism_pity_max(), int(roundf(RunState.fever_gauge * 100.0))])
 				+ orb_line
 				+ junk_line
 			)
@@ -1138,3 +1244,48 @@ func _refresh_settings_labels() -> void:
 	_btn_set_asc.text = ("승천 난이도: A%d (최대 A%d)" % [sel_u, max_u]) if max_u > 0 else "승천: 첫 클리어 시 해금"
 	_btn_set_asc.disabled = (max_u <= 0)
 	_btn_set_daily.text = "오늘의 진열장 " + ("✓ (재도전)" if SaveManager.is_daily_cleared_today() else "시작 ▶")
+
+
+func _build_dps_panel() -> void:
+	_dps_panel = PanelContainer.new()
+	_dps_panel.name = "BattleDpsPanel"
+	_dps_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_dps_panel.offset_left = 12
+	_dps_panel.offset_top = 60
+	_dps_panel.offset_right = 248
+	_dps_panel.offset_bottom = 60
+	_dps_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dps_panel.visible = false
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#141a28dc")
+	sb.border_color = Color("#d8a444")
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(8)
+	_dps_panel.add_theme_stylebox_override("panel", sb)
+	add_child(_dps_panel)
+
+	_lbl_dps = Label.new()
+	_lbl_dps.text = "실시간 DPS\n전투 대기 중..."
+	_lbl_dps.add_theme_font_size_override("font_size", 12)
+	_lbl_dps.add_theme_color_override("font_color", Color("#f8fafc"))
+	_lbl_dps.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dps_panel.add_child(_lbl_dps)
+
+
+func _on_battle_dps_updated(rows: Array) -> void:
+	if _dps_panel == null or _lbl_dps == null:
+		return
+	if _current_phase != "BATTLE" or TutorialManager.is_run_active():
+		_dps_panel.visible = false
+		return
+	var lines: PackedStringArray = ["⚔ 실시간 딜미터기"]
+	var limit := mini(4, rows.size())
+	for i in range(limit):
+		var r: Dictionary = rows[i]
+		var pct := int(roundf(float(r.get("share", 0.0)) * 100.0))
+		lines.append("%d. %s  %d (%d%%) ★%d" % [i + 1, String(r.get("name", "")), int(r.get("damage", 0)), pct, int(r.get("casts", 0))])
+	if limit == 0:
+		lines.append("교전 시작...")
+	_lbl_dps.text = "\n".join(lines)
+	_dps_panel.visible = true
