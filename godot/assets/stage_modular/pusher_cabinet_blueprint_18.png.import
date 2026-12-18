@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cl2jp6q2ri5my"
-path="res://.godot/imported/pusher_cabinet_blueprint_18.jpg-89e0d35a42c5c1e84e9c3ee1a5a4aae1.ctex"
+uid="uid://c15ccicnya3ek"
+path="res://.godot/imported/pusher_cabinet_blueprint_18.png-3d851cb885d87740edd0edfc4809b51e.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "837bd0126bd68491746fcbcf09e68206"
+"md5": "6c9d2a485ce3286c799cccee792cbfb3"
 }
 
 [deps]
 
-source_file="res://assets/stage_modular/pusher_cabinet_blueprint_18.jpg"
-dest_files=["res://.godot/imported/pusher_cabinet_blueprint_18.jpg-89e0d35a42c5c1e84e9c3ee1a5a4aae1.ctex"]
+source_file="res://assets/stage_modular/pusher_cabinet_blueprint_18.png"
+dest_files=["res://.godot/imported/pusher_cabinet_blueprint_18.png-3d851cb885d87740edd0edfc4809b51e.ctex"]
 
 [params]
 

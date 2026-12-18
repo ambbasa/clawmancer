@@ -2,13 +2,13 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c0dbnjr1kpbfo"
+uid="uid://cv80gseo4qjax"
 path="res://.godot/imported/pusher_cabinet_blueprint_14.jpg-a7959a45eba34f4ffd02e99df30f0638.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "44e41b3cfbd82c18242c93099a97532c"
+"md5": "80ae9b2e1ceee616f4c75fe5f02da4ae"
 }
 
 [deps]
@@ -18,9 +18,9 @@ dest_files=["res://.godot/imported/pusher_cabinet_blueprint_14.jpg-a7959a45eba34
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.78
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

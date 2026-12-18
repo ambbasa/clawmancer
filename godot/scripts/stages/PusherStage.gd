@@ -129,7 +129,7 @@ func _build_housing() -> void:
 	front_fill.name = "PusherFrontFill"
 	front_fill.position = Vector3(0.0, -1.05, 2.35)
 	front_fill.light_color = Color("#ffebc8")
-	front_fill.light_energy = 0.34
+	front_fill.light_energy = 0.18
 	front_fill.omni_range = 4.6
 	front_fill.shadow_enabled = false
 	add_child(front_fill)

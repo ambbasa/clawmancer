@@ -223,18 +223,18 @@ def make_satin_brass_tex(img: Image.Image) -> Image.Image:
 
 
 def make_royal_blue_tex(img: Image.Image) -> Image.Image:
-    """Lift dark navy panel into luminous warm royal indigo-blue (#1d416e) with bright gilded scrollwork."""
+    """Muted deep antique slate-navy matching D1 concept art & workshop wainscoting, with crisp gilded scrollwork."""
     arr = np.asarray(img.convert("RGB"), dtype=np.float32)
     r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
     gold_m = np.clip((r - b * 0.55) / 85.0, 0.0, 1.0) * np.clip((g - 65.0) / 110.0, 0.0, 1.0)
-    # Non-gold area -> rich deep royal indigo-sapphire matching concept art (never washed sky-blue!)
-    nr = np.clip(r * 0.72 + 12.0, 0, 255)
-    ng = np.clip(g * 0.88 + 26.0, 0, 255)
-    nb = np.clip(b * 1.24 + 48.0, 0, 255)
-    # Gold scrollwork -> bright crisp antique gold
-    gr = np.clip(r * 1.18 + 16.0, 0, 255)
-    gg = np.clip(g * 1.14 + 12.0, 0, 255)
-    gb = np.clip(b * 1.04 + 4.0, 0, 255)
+    # Non-gold area -> calm deep antique slate-navy (~[48, 54, 66]) matching d1_wall_panel wainscoting
+    nr = np.clip(r * 1.14 + 4.0, 0, 255)
+    ng = np.clip(g * 1.15 + 5.0, 0, 255)
+    nb = np.clip(b * 1.18 + 8.0, 0, 255)
+    # Gold scrollwork -> crisp antique brass-gold
+    gr = np.clip(r * 1.22 + 16.0, 0, 255)
+    gg = np.clip(g * 1.16 + 12.0, 0, 255)
+    gb = np.clip(b * 1.02 + 4.0, 0, 255)
     out = np.stack([
         nr * (1.0 - gold_m) + gr * gold_m,
         ng * (1.0 - gold_m) + gg * gold_m,
@@ -570,7 +570,7 @@ def build_pusher():
     # Royal-Blue Baroque Scrollwork Lower Front Panel (lifted indigo-blue so it never crushes black!)
     blue_lifted = make_royal_blue_tex(blue_tex)
     blue_em = make_gold_emissive_mask(blue_lifted)
-    blue_mat = pbr_tex_mat("PusherRoyalBlueMat", blue_lifted, 0.16, 0.30, emissive=[0.05, 0.07, 0.13], emissive_img=blue_lifted, normal_img=make_sobel_normal(blue_lifted, 2.2))
+    blue_mat = pbr_tex_mat("PusherRoyalBlueMat", blue_lifted, 0.10, 0.42, emissive=[0.08, 0.06, 0.02], emissive_img=blue_em, normal_img=make_sobel_normal(blue_lifted, 2.2))
     q_blue = uv_quad((0.0, -1.33, 1.425), (2.30, 1.66), "+z")
     q_blue.visual = trimesh.visual.TextureVisuals(uv=q_blue.visual.uv, material=blue_mat)
 
