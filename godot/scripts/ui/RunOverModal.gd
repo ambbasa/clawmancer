@@ -164,7 +164,7 @@ func open_summary(summary: Dictionary) -> void:
 	var gold := int(summary.get("gold", 0))
 	var total_runs := int(summary.get("total_runs", 1))
 	var asc_lv := int(summary.get("ascension_level", RunState.ascension_level))
-	var max_asc := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, 3)
+	var max_asc := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
 	var is_daily := bool(summary.get("is_daily_run", RunState.is_daily_run))
 	var seed_txt := ("오늘의 진열장 " + SaveManager.get_daily_seed_key()) if is_daily else ("시드 #%d" % RunState.seed_value)
 

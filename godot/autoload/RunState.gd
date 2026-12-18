@@ -7,7 +7,7 @@ extends Node
 const MAX_BENCH_SLOTS := 6
 const MAX_IMPRINTS_PER_UNIT := 3
 const XP_TO_STAR2 := 30
-const XP_TO_STAR3 := 80
+const XP_TO_STAR3 := 65
 const XP_PER_OVERFEED := 50
 
 var seed_value: int = 0
@@ -77,6 +77,7 @@ var pending_battle_fever_coins: int = 0
 var paid_deploy_slots_bought: int = 0
 var last_interest_gold: int = 0
 var vampire_fang_stacks: int = 0
+var forge_emblems: Array[String] = []
 
 
 func queue_next_run_options(asc_lv: int = -1, daily: bool = false) -> void:
@@ -95,13 +96,13 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	else:
 		seed_value = custom_seed if custom_seed != 0 else int(Time.get_unix_time_from_system()) % 1000000
 	rng.seed = seed_value
-	var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, 3)
+	var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
 	if use_asc >= 0:
-		ascension_level = clampi(use_asc, 0, 3)
+		ascension_level = clampi(use_asc, 0, GameCatalog.MAX_ASCENSION)
 	else:
 		ascension_level = clampi(int(SaveManager.meta.get("selected_ascension", 0)), 0, max_u)
 	wave = 1
-	max_booth_hp = 2 if ascension_level >= 3 else 3
+	max_booth_hp = 2 if ascension_level >= 4 else 3
 	gold = 34 if (bool(SaveManager.meta.get("ach_first_clear", false)) and not TutorialManager.wants_tutorial_run()) else 30
 	booth_hp = max_booth_hp
 	max_deploy_slots = 4
@@ -135,6 +136,7 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	paid_deploy_slots_bought = 0
 	last_interest_gold = 0
 	vampire_fang_stacks = 0
+	forge_emblems.clear()
 	generate_next_wave_nodes(1)
 	grabs_left = get_grabs_per_round()
 	reset_pusher_drops_for_wave(1)
@@ -165,11 +167,27 @@ func get_turn_time_limit() -> float:
 
 
 func get_ascension_enemy_hp_mult() -> float:
-	return 1.12 if ascension_level >= 1 else 1.0
+	const TABLE := [1.0, 1.25, 1.55, 1.90, 2.25, 2.55]
+	return float(TABLE[clampi(ascension_level, 0, TABLE.size() - 1)])
+
+
+func get_ascension_enemy_atk_mult() -> float:
+	const TABLE := [1.0, 1.18, 1.40, 1.68, 1.92, 2.12]
+	return float(TABLE[clampi(ascension_level, 0, TABLE.size() - 1)])
 
 
 func get_ascension_boss_atk_mult() -> float:
-	return 1.10 if ascension_level >= 2 else 1.0
+	const TABLE := [1.0, 1.22, 1.48, 1.80, 2.08, 2.30]
+	return float(TABLE[clampi(ascension_level, 0, TABLE.size() - 1)])
+
+
+func get_ascension_enemy_aps_mult() -> float:
+	const TABLE := [1.0, 1.04, 1.08, 1.15, 1.22, 1.28]
+	return float(TABLE[clampi(ascension_level, 0, TABLE.size() - 1)])
+
+
+func get_ascension_boss_special_hits() -> int:
+	return 2 if ascension_level >= 5 else 3
 
 
 func get_wave_subseed(purpose: String, w: int = -1) -> int:
@@ -253,7 +271,7 @@ func add_gold(amount: int) -> void:
 func add_fever_charge(amount: float) -> void:
 	if amount <= 0.0:
 		return
-	var mult := 1.30 if has_relic("prism_capacitor") else 1.0
+	var mult := 1.18 if has_relic("prism_capacitor") else 1.0
 	fever_gauge = minf(1.0, fever_gauge + amount * mult)
 	if fever_gauge >= 1.0 and not fever_active:
 		fever_active = true
@@ -524,7 +542,7 @@ func absorb_unit(target_uid: int, sacrifice_uid: int) -> Dictionary:
 		return {"ok": false}
 	var sac_star := int(sac.get("star", 1))
 	var same_kind := String(target["unit_id"]) == String(sac["unit_id"])
-	var gain_xp := 35 if sac_star >= 2 else (15 if same_kind else 10)
+	var gain_xp := 40 if sac_star >= 2 else (18 if same_kind else 12)
 	if has_relic("glutton_spoon"):
 		gain_xp = int(roundf(float(gain_xp) * 1.5))
 	target["xp"] = int(target.get("xp", 0)) + gain_xp
@@ -766,6 +784,13 @@ func compute_active_synergies() -> Dictionary:
 				var btrait := String(bt_v)
 				if btrait != "" and counts.has(btrait):
 					counts[btrait] = int(counts[btrait]) + 1
+	if has_relic("brass_factory"):
+		counts["clockwork"] = int(counts["clockwork"]) + 1
+	if has_relic("jackpot_bell"):
+		counts["jackpot"] = int(counts["jackpot"]) + 1
+	for emb in forge_emblems:
+		if counts.has(emb):
+			counts[emb] = int(counts[emb]) + 1
 	return counts
 
 
@@ -775,8 +800,9 @@ func resolve_wave(victory: bool) -> void:
 		var interest := 0 if is_tut_w1 else get_gold_interest()
 		last_interest_gold = interest
 		var ledger_bonus := 3 if has_relic("golden_ledger") else 0
-		var elite_bonus := 8 if current_node_type == "elite" else 0
-		var clear_gold := 15 + wave * 4 + interest + ledger_bonus + elite_bonus
+		var node_gold := 8 if current_node_type == "elite" else (6 if current_node_type == "normal" else (-6 if current_node_type == "workshop" else 0))
+		var asc_pen := -3 if ascension_level >= 3 else 0
+		var clear_gold := maxi(4, 10 + wave * 3 + interest + ledger_bonus + node_gold + asc_pen)
 		add_gold(clear_gold)
 		if interest > 0:
 			EventBus.toast_requested.emit("★ 웨이브 승리! +%dG (이자 +%dG 포함)" % [clear_gold, interest], Color("#fde047"))
@@ -794,7 +820,7 @@ func resolve_wave(victory: bool) -> void:
 		var cleared_node := current_node_type
 		reset_pusher_drops_for_wave(wave)
 		wave += 1
-		max_deploy_slots = maxi(max_deploy_slots, mini(6, 3 + wave))
+		max_deploy_slots = mini(GameCatalog.MAX_DEPLOY_SLOTS, mini(6, 3 + wave) + paid_deploy_slots_bought)
 		current_node_type = "normal"
 		node_locked_this_wave = false
 		generate_next_wave_nodes(wave)
@@ -906,6 +932,117 @@ func buy_extra_claw_grab() -> bool:
 	EventBus.roster_changed.emit()
 	EventBus.toast_requested.emit("★ 크레인 뽑기 +1회 구매! (남은 %d회)" % grabs_left, Color("#38bdf8"))
 	return true
+
+
+## ---- v2.1 Golden Forge (Hard Gold Sinks for Late-Game Economy & 3-Star Pacing) ----
+func _pick_forge_target(target_uid: int) -> Dictionary:
+	if target_uid >= 0:
+		var exact := get_roster_unit(target_uid)
+		if not exact.is_empty():
+			return exact
+	var best: Dictionary = {}
+	var best_score := -1
+	for u in get_deployed_units():
+		var sc := int(u.get("star", 1)) * 100 + int(u.get("xp", 0))
+		if int(u.get("star", 1)) >= 3:
+			sc -= 250
+		if sc > best_score:
+			best_score = sc
+			best = u
+	if best.is_empty() and not roster.is_empty():
+		best = roster[0]
+	return best
+
+
+func buy_forge_amp(target_uid: int = -1) -> Dictionary:
+	var cost := GameCatalog.FORGE_AMP_COST
+	if gold < cost:
+		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
+		return {"ok": false}
+	var target := _pick_forge_target(target_uid)
+	if target.is_empty():
+		return {"ok": false}
+	add_gold(-cost)
+	var xp_gain := 22
+	if has_relic("glutton_spoon"):
+		xp_gain = int(roundf(float(xp_gain) * 1.5))
+	target["xp"] = int(target.get("xp", 0)) + xp_gain
+	target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 20
+	target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 4
+	var promoted := _promote_if_xp_ready(target)
+	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
+	AudioManager.play_sfx("merge_chime" if promoted else "coin_clink", 1.15)
+	EventBus.toast_requested.emit("★ 특훈 앰플! %s XP+%d · ATK+4 · HP+20" % [uname, xp_gain], Color("#4ade80"))
+	EventBus.roster_changed.emit()
+	return {"ok": true, "uid": int(target["uid"]), "promoted": promoted, "star": int(target["star"])}
+
+
+func buy_forge_imprint(target_uid: int = -1) -> Dictionary:
+	var cost := GameCatalog.FORGE_IMPRINT_COST
+	if gold < cost:
+		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
+		return {"ok": false}
+	var target := _pick_forge_target(target_uid)
+	if target.is_empty():
+		return {"ok": false}
+	var owned: Array = target.get("imprints", [])
+	var pool: Array[String] = []
+	for iid in GameCatalog.get_imprint_ids():
+		if not owned.has(iid):
+			pool.append(iid)
+	if pool.is_empty():
+		EventBus.toast_requested.emit("이미 모든 각인을 보유했습니다", Color("#f87171"))
+		return {"ok": false}
+	add_gold(-cost)
+	var chosen := pool[rng.randi() % pool.size()]
+	owned.append(chosen)
+	target["imprints"] = owned
+	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
+	var iname := String(GameCatalog.IMPRINTS.get(chosen, {}).get("name", chosen))
+	AudioManager.play_sfx("merge_chime", 1.12)
+	EventBus.toast_requested.emit("★ 각인 재련! %s ← [%s]" % [uname, iname], Color("#c084fc"))
+	EventBus.roster_changed.emit()
+	return {"ok": true, "uid": int(target["uid"]), "imprint": chosen}
+
+
+func buy_forge_emblem(trait_id: String = "") -> Dictionary:
+	var cost := GameCatalog.FORGE_EMBLEM_COST
+	if forge_emblems.size() >= 1:
+		EventBus.toast_requested.emit("시너지 엠블럼은 런당 1회만 구매 가능합니다", Color("#f87171"))
+		return {"ok": false}
+	if gold < cost:
+		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
+		return {"ok": false}
+	var chosen := trait_id
+	if chosen == "" or not GameCatalog.SYNERGIES.has(chosen):
+		var syn := compute_active_synergies()
+		var best_sc := -1
+		chosen = "fire"
+		for tk in ["clockwork", "jackpot", "fire", "volt", "iron", "frost"]:
+			var v := int(syn.get(tk, 0))
+			var sc := 0
+			if tk in ["clockwork", "jackpot"] and v == 1:
+				sc = 100
+			elif v == 3:
+				sc = 90
+			elif v == 1:
+				sc = 60
+			else:
+				sc = v * 10
+			if sc > best_sc:
+				best_sc = sc
+				chosen = tk
+	add_gold(-cost)
+	forge_emblems.append(chosen)
+	var sname := String(GameCatalog.SYNERGIES.get(chosen, {}).get("name", chosen))
+	var new_syn := compute_active_synergies()
+	for sv in new_syn.values():
+		if int(sv) >= 4:
+			SaveManager.unlock_achievement("ach_synergy4")
+	AudioManager.play_sfx("fever_fanfare", 1.12)
+	EventBus.toast_requested.emit("★ 시너지 엠블럼 획득! [%s +1]" % sname, Color("#fde047"))
+	EventBus.roster_changed.emit()
+	return {"ok": true, "trait": chosen}
 
 
 ## ---- GDD v2.0 Slice 2: 12 Core Relics ----

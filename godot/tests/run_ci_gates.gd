@@ -1798,14 +1798,17 @@ func test_sprint3_experience_gates() -> bool:
 	rs.run_over_modal_open = false
 
 	rs.start_new_run(1001, 1, false)
-	check(is_equal_approx(rs.get_ascension_enemy_hp_mult(), 1.12) and rs.gold == 34,
+	check(is_equal_approx(rs.get_ascension_enemy_hp_mult(), 1.25) and rs.gold == 34,
 		"p2_asc1_hp_mult_and_first_clear_gold_perk", "hp_m=%.2f gold=%d" % [rs.get_ascension_enemy_hp_mult(), rs.gold])
 	rs.start_new_run(1002, 2, false)
-	check(is_equal_approx(rs.get_turn_time_limit(), 16.0) and is_equal_approx(rs.get_ascension_boss_atk_mult(), 1.10),
+	check(is_equal_approx(rs.get_turn_time_limit(), 16.0) and is_equal_approx(rs.get_ascension_boss_atk_mult(), 1.48),
 		"p2_asc2_timer_minus2_and_boss_atk_mult", "t=%.1f atk=%.2f" % [rs.get_turn_time_limit(), rs.get_ascension_boss_atk_mult()])
-	rs.start_new_run(1003, 3, false)
-	check(rs.max_booth_hp == 2 and rs.booth_hp == 2,
-		"p2_asc3_booth_hp_2", "hp=%d/%d" % [rs.booth_hp, rs.max_booth_hp])
+	rs.start_new_run(1003, 4, false)
+	check(rs.max_booth_hp == 2 and rs.booth_hp == 2 and is_equal_approx(rs.get_ascension_enemy_hp_mult(), 2.25),
+		"p2_asc4_booth_hp_2_and_hp_mult", "hp=%d/%d mult=%.2f" % [rs.booth_hp, rs.max_booth_hp, rs.get_ascension_enemy_hp_mult()])
+	rs.start_new_run(1004, 5, false)
+	check(rs.ascension_level == 5 and is_equal_approx(rs.get_ascension_enemy_hp_mult(), 2.55) and rs.get_ascension_boss_special_hits() == 2,
+		"v21_asc5_full_ladder_and_boss_cadence_2", "asc=%d mult=%.2f cad=%d" % [rs.ascension_level, rs.get_ascension_enemy_hp_mult(), rs.get_ascension_boss_special_hits()])
 
 	rs.start_new_run(0, 0, true)
 	var d_seed1: int = rs.seed_value
@@ -2625,7 +2628,7 @@ func test_v2_slice2_economy_relics_map_and_prism_jackpot() -> bool:
 
 	# Trigger Battle -> Pusher Fever Overdrive live during BATTLE!
 	var od_fired := [false]
-	var od_hook := func(gb: int, td: int): od_fired[0] = (gb == 10 and td > 0)
+	var od_hook := func(gb: int, td: int): od_fired[0] = (gb == 8 and td > 0)
 	eb.battle_fever_overdrive_triggered.connect(od_hook)
 	var gold_pre_od: int = rs.gold
 	var banked_pre_od: int = rs.pending_battle_fever_coins
@@ -2634,7 +2637,7 @@ func test_v2_slice2_economy_relics_map_and_prism_jackpot() -> bool:
 	await process_frame
 	check(
 		od_fired[0] and not rs.fever_active and rs.fever_gauge == 0.0
-		and rs.gold >= gold_pre_od + 10 and rs.pending_battle_fever_coins == banked_pre_od + 4,
+		and rs.gold >= gold_pre_od + 8 and rs.pending_battle_fever_coins == banked_pre_od + 4,
 		"v2_slice2_battle_to_pusher_fever_overdrive_link",
 		"fired=%s gold=%d->%d banked=%d->%d" % [str(od_fired[0]), gold_pre_od, rs.gold, banked_pre_od, rs.pending_battle_fever_coins]
 	)
@@ -2673,8 +2676,8 @@ func test_v2_slice2_economy_relics_map_and_prism_jackpot() -> bool:
 	var gold_pre_res: int = rs.gold
 	rs.resolve_wave(true)
 	await process_frame
-	# base(15+4=19) + interest(6) + ledger(3) + elite(8) = +36G
-	check(rs.gold == gold_pre_res + 36 and rs.max_deploy_slots == 7 and rs.wave == 2,
+	# base(10+3=13) + interest(6) + ledger(3) + elite(8) = +30G
+	check(rs.gold == gold_pre_res + 30 and rs.max_deploy_slots == 7 and rs.wave == 2,
 		"v2_slice2_wave_clear_interest_elite_and_slot_persist",
 		"gold=%d->%d slots=%d wave=%d" % [gold_pre_res, rs.gold, rs.max_deploy_slots, rs.wave])
 
@@ -2741,26 +2744,84 @@ func test_v2_audit_p1_p2_and_drag_absorb() -> bool:
 		"v2_audit_drag_absorb_preserves_board_swap_and_allows_shift",
 		"no_shift=%s shift=%s" % [str(board_prev.is_empty()), str(not board_shift_prev.is_empty())])
 
-	# Bench -> Board drag absorb preview (+15 XP same kind, then +10 XP, then +10 XP -> 35 XP -> 2* Evolution!)
+	# Bench -> Board drag absorb preview (+18 XP same kind, then +12 XP -> 30 XP -> 2* Evolution!)
 	var p1: Dictionary = bs.get_drag_absorb_preview(b1_uid, w_xz)
 	var d1: Dictionary = bs.prep_try_drag_absorb(b1_uid, w_xz)
+	var p2: Dictionary = bs.get_drag_absorb_preview(b2_uid, w_xz)
 	var d2: Dictionary = bs.prep_try_drag_absorb(b2_uid, w_xz)
-	var p3: Dictionary = bs.get_drag_absorb_preview(b3_uid, w_xz)
-	var d3: Dictionary = bs.prep_try_drag_absorb(b3_uid, w_xz)
 	await process_frame
 	var w_after: Dictionary = rs.get_roster_unit(w_uid)
 	var evo_modal_opened: bool = hud._evolution_modal.visible
 	hud._evolution_modal.visible = false
 	check(
-		int(p1.get("gain_xp", 0)) == 15
-		and bool(p3.get("will_evolve_2", false))
-		and bool(d1.get("ok", false)) and bool(d2.get("ok", false)) and bool(d3.get("ok", false))
+		int(p1.get("gain_xp", 0)) == 18
+		and bool(p2.get("will_evolve_2", false))
+		and bool(d1.get("ok", false)) and bool(d2.get("ok", false))
 		and int(w_after["star"]) == 2
 		and bool(w_after["pending_branch_choice"])
 		and evo_modal_opened,
 		"v2_audit_bench_drag_absorb_triggers_star2_evolution_modal",
-		"p1=%d will2=%s star=%d modal=%s" % [int(p1.get("gain_xp", 0)), str(p3.get("will_evolve_2", false)), int(w_after["star"]), str(evo_modal_opened)]
+		"p1=%d will2=%s star=%d modal=%s" % [int(p1.get("gain_xp", 0)), str(p2.get("will_evolve_2", false)), int(w_after["star"]), str(evo_modal_opened)]
 	)
+
+	# v2.1 Balance Patch Gates: early deploy slot carry-over, reachable clockwork(2)/jackpot(2), Golden Forge sinks!
+	rs.start_new_run(778899, 0, false)
+	rs.gold = 100
+	var bought_w1_slot: bool = rs.buy_deploy_slot()
+	var slots_w1: int = rs.max_deploy_slots
+	rs.resolve_wave(true)
+	var slots_w2: int = rs.max_deploy_slots
+	rs.resolve_wave(true)
+	var slots_w3: int = rs.max_deploy_slots
+	check(bought_w1_slot and slots_w1 == 5 and slots_w2 == 6 and slots_w3 == 7,
+		"v21_early_deploy_slot_persists_across_waves",
+		"w1=%d w2=%d w3=%d" % [slots_w1, slots_w2, slots_w3])
+
+	rs.start_new_run(778900, 0, false)
+	rs.roster.clear()
+	rs.max_deploy_slots = 6
+	rs.gold = 120
+	rs.add_unit("hero_cavalry")
+	rs.roster[0]["star"] = 2
+	rs.choose_unit_branch(int(rs.roster[0]["uid"]), "clockwork_rider")
+	rs.add_unit("hero_duelist")
+	rs.roster[1]["star"] = 2
+	rs.choose_unit_branch(int(rs.roster[1]["uid"]), "assassin")
+	rs.grant_relic("brass_factory")
+	rs.grant_relic("jackpot_bell")
+	var syn_v21: Dictionary = rs.compute_active_synergies()
+	check(int(syn_v21.get("clockwork", 0)) >= 2 and int(syn_v21.get("jackpot", 0)) >= 2,
+		"v21_clockwork2_and_jackpot2_reachable_via_relic_bridge",
+		"cw=%d jp=%d" % [int(syn_v21.get("clockwork", 0)), int(syn_v21.get("jackpot", 0))])
+
+	var f_amp: Dictionary = rs.buy_forge_amp()
+	var f_imp: Dictionary = rs.buy_forge_imprint()
+	var f_emb: Dictionary = rs.buy_forge_emblem("fire")
+	var f_emb2: Dictionary = rs.buy_forge_emblem("volt")
+	check(bool(f_amp.get("ok", false)) and bool(f_imp.get("ok", false)) and bool(f_emb.get("ok", false)) and (not bool(f_emb2.get("ok", false))) and rs.gold == 120 - 18 - 14 - 26,
+		"v21_golden_forge_amp_imprint_and_once_per_run_emblem",
+		"gold=%d emb=%s" % [rs.gold, str(rs.forge_emblems)])
+	# v2.1 Burn Detonate ICD gate: repeated 5-stack bursts inside 1.6s ICD must not chain-melt bosses
+	var icd_boss := {"ally": false, "alive": true, "is_boss": true, "max_hp": 10000, "hp": 10000, "burn_stacks": 0, "burn_det_cd": 0.0, "node": Node3D.new()}
+	var icd_src := {"ally": true, "alive": true, "atk": 60, "node": Node3D.new()}
+	var icd_hits := [0]
+	var icd_dmg_cb := func(_t: Dictionary, amt: int, _k: String, _d: Vector3, _s: Dictionary) -> void:
+		icd_hits[0] = int(icd_hits[0]) + amt
+		icd_boss["hp"] = maxi(0, int(icd_boss["hp"]) - amt)
+	var noop_r := func(_p: Vector3, _c: Color, _a: float, _b: float, _d: float) -> void: pass
+	var noop_f := func(_p: Vector3, _t: String, _k: String) -> void: pass
+	var icd_skills = bs._skills
+	var icd_actors: Array[Dictionary] = [icd_boss, icd_src]
+	icd_skills.apply_burn_stacks(icd_boss, 5, icd_src, icd_actors, {"fire": 4}, 1.3, icd_dmg_cb, noop_r, noop_f)
+	var dmg_after_1st: int = int(icd_hits[0])
+	icd_skills.apply_burn_stacks(icd_boss, 5, icd_src, icd_actors, {"fire": 4}, 1.3, icd_dmg_cb, noop_r, noop_f)
+	var dmg_after_2nd: int = int(icd_hits[0])
+	check(dmg_after_1st > 0 and dmg_after_1st <= 600 and dmg_after_2nd == dmg_after_1st and float(icd_boss.get("burn_det_cd", 0.0)) > 1.0,
+		"v21_burn_detonate_icd_prevents_chain_melt", "1st=%d 2nd=%d cd=%.2f" % [dmg_after_1st, dmg_after_2nd, float(icd_boss.get("burn_det_cd", 0.0))])
+	(icd_boss["node"] as Node3D).free()
+	(icd_src["node"] as Node3D).free()
+	rs.relics.clear()
+	rs.forge_emblems.clear()
 
 	# 3. Blademaster dual bonus_traits (+1 fire AND +1 frost) + Overfeed +10%/lv scaling
 	rs.add_unit("hero_duelist", Vector2i(0, 1))
@@ -2863,7 +2924,7 @@ func test_v2_audit_p1_p2_and_drag_absorb() -> bool:
 	mage_t["mana"] = float(mage_t["max_mana"])
 	var syn_v4 := {"fire": 0, "frost": 0, "volt": 4, "iron": 0, "clockwork": 0, "jackpot": 0}
 	bs._skills.execute_hero_skill(mage_t, te1, bs._actors, syn_v4, bs.BOARD_SCALE, bs._skill_damage_proxy, bs._spawn_vfx_ring, bs._spawn_lightning_arc, bs._spawn_damage_floater, bs._sync_hp_bar, bs._spawn_clockwork_drone)
-	check(int(te2["hp"]) < 500 and rs.fever_gauge >= 0.19,
+	check(int(te2["hp"]) < 500 and rs.fever_gauge >= 0.06,
 		"v2_audit_tesla_archmage_chain_arcs_and_volt4_fever",
 		"te2_hp=500->%d fever=%.2f" % [int(te2["hp"]), rs.fever_gauge])
 

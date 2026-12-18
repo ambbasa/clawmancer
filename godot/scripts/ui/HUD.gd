@@ -68,6 +68,10 @@ var _btn_reroll: Button
 var _btn_extra_grab: Button
 var _btn_slot_up: Button
 var _btn_run_map: Button
+var _forge_row: HBoxContainer
+var _btn_forge_amp: Button
+var _btn_forge_imp: Button
+var _btn_forge_emb: Button
 var _unit_inspect_card: UnitInspectCard
 var _dps_panel: PanelContainer
 var _lbl_dps: Label
@@ -403,6 +407,47 @@ func _build_side_panel() -> void:
 			_map_modal.open_modal()
 	)
 	_slice2_row.add_child(_btn_run_map)
+
+	_forge_row = HBoxContainer.new()
+	_forge_row.add_theme_constant_override("separation", 4)
+	_forge_row.visible = false
+	side_v.add_child(_forge_row)
+
+	_btn_forge_amp = Button.new()
+	_btn_forge_amp.text = "특훈 18G"
+	_btn_forge_amp.tooltip_text = "황금 대장간: 주력 영웅 XP+22 · ATK+4 · HP+20 (3★ 진화 가속)"
+	_btn_forge_amp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_forge_amp.custom_minimum_size = Vector2(0, 22)
+	_btn_forge_amp.add_theme_font_size_override("font_size", 10)
+	_btn_forge_amp.pressed.connect(func():
+		if _current_phase == "PREP":
+			RunState.buy_forge_amp()
+	)
+	_forge_row.add_child(_btn_forge_amp)
+
+	_btn_forge_imp = Button.new()
+	_btn_forge_imp.text = "각인 14G"
+	_btn_forge_imp.tooltip_text = "황금 대장간: 주력 영웅에게 미보유 전투 각인 1종 즉시 부여"
+	_btn_forge_imp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_forge_imp.custom_minimum_size = Vector2(0, 22)
+	_btn_forge_imp.add_theme_font_size_override("font_size", 10)
+	_btn_forge_imp.pressed.connect(func():
+		if _current_phase == "PREP":
+			RunState.buy_forge_imprint()
+	)
+	_forge_row.add_child(_btn_forge_imp)
+
+	_btn_forge_emb = Button.new()
+	_btn_forge_emb.text = "엠블럼 26G"
+	_btn_forge_emb.tooltip_text = "황금 대장간(런당 1회): 핵심 시너지 +1 영구 토큰 획득"
+	_btn_forge_emb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_forge_emb.custom_minimum_size = Vector2(0, 22)
+	_btn_forge_emb.add_theme_font_size_override("font_size", 10)
+	_btn_forge_emb.pressed.connect(func():
+		if _current_phase == "PREP":
+			RunState.buy_forge_emblem()
+	)
+	_forge_row.add_child(_btn_forge_emb)
 
 	_syn_help_popup = PanelContainer.new()
 	_syn_help_popup.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -934,6 +979,15 @@ func _refresh_labels() -> void:
 			_btn_run_map.visible = true
 			var nd_name := String(GameCatalog.RUN_NODE_TYPES.get(RunState.current_node_type, {}).get("name", "표준"))
 			_btn_run_map.text = "%d막·%s" % [RunState.get_current_act(), nd_name.substr(0, 3)]
+	if _forge_row != null:
+		var show_forge := (not TutorialManager.is_run_active()) and (_current_phase == "PREP")
+		_forge_row.visible = show_forge
+		if show_forge:
+			_btn_forge_amp.disabled = RunState.gold < GameCatalog.FORGE_AMP_COST or RunState.roster.is_empty()
+			_btn_forge_imp.disabled = RunState.gold < GameCatalog.FORGE_IMPRINT_COST or RunState.roster.is_empty()
+			var emb_used := RunState.forge_emblems.size() >= 1
+			_btn_forge_emb.text = "엠블럼 완료" if emb_used else ("엠블럼 %dG" % GameCatalog.FORGE_EMBLEM_COST)
+			_btn_forge_emb.disabled = emb_used or RunState.gold < GameCatalog.FORGE_EMBLEM_COST
 	if _syn_help_btn != null:
 		_syn_help_btn.visible = (_current_phase in ["PREP", "BATTLE"]) and not TutorialManager.is_run_active()
 		_syn_help_btn.text = "시너지·유물 (%d) ?" % RunState.relics.size()
@@ -1125,7 +1179,7 @@ func _update_responsive_controls() -> void:
 			if _lbl_syn_help != null:
 				_lbl_syn_help.custom_minimum_size = Vector2(500.0 * k, 0) if is_p else Vector2(288, 0)
 				_lbl_syn_help.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 12)
-		for s2b in [_btn_reroll, _btn_extra_grab, _btn_slot_up, _btn_run_map]:
+		for s2b in [_btn_reroll, _btn_extra_grab, _btn_slot_up, _btn_run_map, _btn_forge_amp, _btn_forge_imp, _btn_forge_emb]:
 			if s2b != null:
 				s2b.add_theme_font_size_override("font_size", int(roundf(20.0 * k)) if is_p else 11)
 				s2b.custom_minimum_size = Vector2(0, 44.0 * k) if is_p else Vector2(0, 24)
@@ -1255,7 +1309,7 @@ func _build_settings_popup() -> void:
 	_btn_set_asc = Button.new()
 	_btn_set_asc.custom_minimum_size = Vector2(220, 32)
 	_btn_set_asc.pressed.connect(func():
-		var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, 3)
+		var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
 		if max_u > 0:
 			var cur := int(SaveManager.meta.get("selected_ascension", 0))
 			SaveManager.set_selected_ascension((cur + 1) % (max_u + 1))
@@ -1295,7 +1349,7 @@ func _refresh_settings_labels() -> void:
 	var sfx_v := int(roundf(float(SaveManager.meta.get("sfx_volume_scale", 1.0)) * 100.0))
 	_btn_set_bgm.text = "BGM 볼륨: %d%%" % bgm_v
 	_btn_set_sfx.text = "효과음 볼륨: %d%%" % sfx_v
-	var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, 3)
+	var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
 	var sel_u := clampi(int(SaveManager.meta.get("selected_ascension", 0)), 0, max_u)
 	_btn_set_asc.text = ("승천 난이도: A%d (최대 A%d)" % [sel_u, max_u]) if max_u > 0 else "승천: 첫 클리어 시 해금"
 	_btn_set_asc.disabled = (max_u <= 0)

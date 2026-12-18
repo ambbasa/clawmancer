@@ -75,8 +75,8 @@ const UNITS := {
 			},
 			"berserker": {
 				"id": "berserker", "name": "광전사", "bonus_trait": "fire",
-				"desc": "[기폭 +1] 방패 강타 화상 4스택·공격력 +22%, 흡혈 15%",
-				"hp_mult": 1.04, "atk_mult": 1.22, "aps_mult": 1.08,
+				"desc": "[기폭 +1] 방패 강타 피해 +35%·화상 4스택·공격 +28%·흡혈 15%",
+				"hp_mult": 1.06, "atk_mult": 1.28, "aps_mult": 1.14,
 			},
 		},
 		"battle_glb": "res://assets/battle_rigged/hero_warrior.glb",
@@ -108,21 +108,21 @@ const UNITS := {
 	},
 	"hero_spearman": {
 		"id": "hero_spearman", "name": "창병 파수꾼", "rarity": "common",
-		"synergies": ["iron", "frost"], "hp": 210, "atk": 27, "range": 1.9, "aps": 1.0,
-		"max_mana": 55, "target_rule": "nearest", "role_label": "중열 넉백 브루저",
+		"synergies": ["iron", "frost"], "hp": 265, "atk": 32, "range": 1.9, "aps": 1.06,
+		"max_mana": 55, "target_rule": "nearest", "role_label": "중열 취약 브루저",
 		"skill_id": "glacial_thrust", "skill_name": "빙하 관통 찌르기",
-		"skill_desc": "마나 55: 전방 직선 관통 피해 + 넉백 + 2.5초 빙결 감속",
+		"skill_desc": "마나 55: 전방 직선 관통 피해 + 3초 취약(+20% 피해) + 2.5초 빙결",
 		"aura_id": "flank_armor", "aura_desc": "좌우 인접 아군 받는 피해 -14% 공유",
 		"branches": {
 			"sentinel": {
 				"id": "sentinel", "name": "강철 파수꾼", "bonus_trait": "iron",
-				"desc": "[철벽 +1] HP +20%, 방어 +8, 찌르기 시 본인 보호막 +100",
-				"hp_mult": 1.20, "atk_mult": 1.05, "aps_mult": 1.0,
+				"desc": "[철벽 +1] HP +20%, 방어 +8, 찌르기 시 본인 보호막 +110",
+				"hp_mult": 1.20, "atk_mult": 1.08, "aps_mult": 1.02,
 			},
 			"dragoon": {
 				"id": "dragoon", "name": "빙하 용기사", "bonus_trait": "frost",
-				"desc": "[파쇄 +1] 공격력 +20%, 관통 범위 확대 및 파쇄 폭발 강화",
-				"hp_mult": 1.06, "atk_mult": 1.20, "aps_mult": 1.06,
+				"desc": "[파쇄 +1] 공격력 +26%, 관통 범위 확대 및 파쇄 폭발 강화",
+				"hp_mult": 1.08, "atk_mult": 1.26, "aps_mult": 1.10,
 			},
 		},
 		"battle_glb": "res://assets/battle_rigged/hero_spearman.glb",
@@ -177,22 +177,22 @@ const UNITS := {
 	},
 	"hero_duelist": {
 		"id": "hero_duelist", "name": "섬광 검사", "rarity": "epic",
-		"synergies": ["fire", "frost"], "hp": 190, "atk": 39, "range": 1.4, "aps": 1.24,
-		"max_mana": 40, "target_rule": "lowest_hp", "role_label": "고속 처형 암살자",
+		"synergies": ["fire", "frost"], "hp": 185, "atk": 35, "range": 1.4, "aps": 1.16,
+		"max_mana": 55, "target_rule": "lowest_hp", "role_label": "고속 처형 암살자",
 		"skill_id": "flash_execute", "skill_name": "섬광 처형",
-		"skill_desc": "마나 40: 최저 체력 적에게 순간이동 2연참(처치 시 마나 100% 초기화)",
-		"aura_id": "lone_blade", "aura_desc": "인접 아군 0명(고립 배치) 시 치명타 +35%",
+		"skill_desc": "마나 55: 최저 체력 적에게 순간이동 처형(처치 시 마나 60% 회수)",
+		"aura_id": "lone_blade", "aura_desc": "인접 아군 0명(고립 배치) 시 치명타 +30%",
 		"branches": {
 			"assassin": {
 				"id": "assassin", "name": "코인 암살자", "bonus_trait": "jackpot",
-				"desc": "[잭팟 +1] 개전 후열 도약 + 치명타/처치 시 즉시 +3G & 피버 +12%",
-				"hp_mult": 1.04, "atk_mult": 1.22, "aps_mult": 1.12,
+				"desc": "[잭팟 +1] 개전 후열 도약 + 치명/처치 시 +1G(쿨1.5초) & 피버 +8%",
+				"hp_mult": 1.02, "atk_mult": 1.14, "aps_mult": 1.08,
 			},
 			"blademaster": {
 				"id": "blademaster", "name": "화빙 검성", "bonus_trait": "fire",
 				"bonus_traits": ["fire", "frost"],
-				"desc": "[기폭+1 · 파쇄+1] 섬광 처형 시 화상 3스택 + 빙결 동시 부여, 공격력 +18%",
-				"hp_mult": 1.10, "atk_mult": 1.18, "aps_mult": 1.14,
+				"desc": "[기폭+1 · 파쇄+1] 섬광 처형 시 화상 3스택 + 빙결 부여, 공격력 +8%",
+				"hp_mult": 1.04, "atk_mult": 1.08, "aps_mult": 1.06,
 			},
 		},
 		"battle_glb": "res://assets/battle_rigged/hero_duelist.glb",
@@ -327,6 +327,10 @@ const DEPLOY_SLOT_COSTS := [12, 20, 30]
 const CLAW_REROLL_COST := 4
 const CLAW_EXTRA_GRAB_COST := 6
 const PRISM_PITY_MAX := 8
+const MAX_ASCENSION := 5
+const FORGE_IMPRINT_COST := 14
+const FORGE_AMP_COST := 18
+const FORGE_EMBLEM_COST := 26
 const UNIT_SELL_VALUES := {
 	"common": 4,
 	"rare": 7,
@@ -353,7 +357,7 @@ const RELICS := {
 	"prism_capacitor": {
 		"id": "prism_capacitor", "name": "프리즘 축전기", "category": "프리즘",
 		"color": Color("#e879f9"),
-		"desc": "프리즘 잭팟 천장 8→6 단축 · 피버 충전 속도 +30%.",
+		"desc": "프리즘 잭팟 천장 8→6 단축 · 피버 충전 속도 +18%.",
 	},
 	"ember_core": {
 		"id": "ember_core", "name": "화염 노심", "category": "화염",
@@ -363,7 +367,7 @@ const RELICS := {
 	"cryo_prism": {
 		"id": "cryo_prism", "name": "서리 프리즘", "category": "빙결",
 		"color": Color("#67e8f9"),
-		"desc": "전투 시작 시 적 공속 -15% · 빙결 감속 지속 +1.5초.",
+		"desc": "적 공속 -22% · 빙결 적 받는 피해 +15% · 감속 +1.5초.",
 	},
 	"tesla_coil": {
 		"id": "tesla_coil", "name": "테슬라 코일", "category": "번개",
@@ -378,12 +382,12 @@ const RELICS := {
 	"brass_factory": {
 		"id": "brass_factory", "name": "태엽 공방", "category": "태엽",
 		"color": Color("#fbbf24"),
-		"desc": "전투 시작 시 태엽 드론 1기 자동 출격 (시너지 무관).",
+		"desc": "강화 태엽 드론 1기 자동 출격 · [태엽 군단 +1] 시너지 부여.",
 	},
 	"jackpot_bell": {
 		"id": "jackpot_bell", "name": "잭팟 벨", "category": "잭팟",
 		"color": Color("#facc15"),
-		"desc": "아군 치명타율 +12% · 전투 피버 폭격 보너스 골드 +5G.",
+		"desc": "치명타율 +12% · 치명 피해 +25% · [잭팟 +1] · 피버 폭격 +5G.",
 	},
 	"glutton_spoon": {
 		"id": "glutton_spoon", "name": "미식가 스푼", "category": "육성",
@@ -406,9 +410,9 @@ const ACTS := {
 
 const RUN_NODE_TYPES := {
 	"normal": {
-		"id": "normal", "name": "표준 전투", "tag": "기본",
+		"id": "normal", "name": "표준 전투", "tag": "보상 +6G",
 		"color": Color("#60a5fa"),
-		"desc": "표준 적군 편성 · 안정적인 골드와 전리품 획득.",
+		"desc": "표준 적군 편성 · 승리 시 추가 골드 +6G & 안정적인 전리품.",
 	},
 	"elite": {
 		"id": "elite", "name": "엘리트 전투", "tag": "고위험·유물",
@@ -418,12 +422,12 @@ const RUN_NODE_TYPES := {
 	"workshop": {
 		"id": "workshop", "name": "공방 정비소", "tag": "회복·소품",
 		"color": Color("#34d399"),
-		"desc": "즉시 부스 HP +1 회복 · 랜덤 소품 2개 지급 · 적 HP -10%.",
+		"desc": "부스 HP +1 회복 · 소품 2개 · 적 HP -10% (승리 골드 -6G).",
 	},
 	"prism_vault": {
-		"id": "prism_vault", "name": "프리즘 금고", "tag": "잭팟 가속",
+		"id": "prism_vault", "name": "프리즘 금고", "tag": "위험·잭팟",
 		"color": Color("#e879f9"),
-		"desc": "즉시 +8G · 프리즘 천장 +3 · 푸셔 보너스 코인 5개 적립!",
+		"desc": "즉시 +8G · 프리즘 천장 +3 · 코인 5개 (적 공격력 +12%).",
 	},
 }
 
@@ -474,6 +478,6 @@ static func get_wave_enemies(wave: int) -> Array[String]:
 		3:
 			return ["enemy_vac", "enemy_mold", "boss_red_stamp"]
 		4:
-			return ["enemy_vac", "enemy_collector", "enemy_screw", "enemy_mold"]
+			return ["enemy_vac", "enemy_collector", "enemy_screw", "enemy_mold", "enemy_dust"]
 		_:
-			return ["enemy_collector", "enemy_vac", "boss_shred_roller"]
+			return ["enemy_collector", "enemy_vac", "enemy_mold", "boss_shred_roller"]

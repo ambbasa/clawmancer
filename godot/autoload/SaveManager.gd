@@ -80,7 +80,7 @@ func _migrate(data: Dictionary) -> Dictionary:
 	for k in data.keys():
 		out[k] = data[k]
 	out["version"] = SAVE_VERSION
-	out["max_ascension_unlocked"] = clampi(int(out.get("max_ascension_unlocked", 0)), 0, 3)
+	out["max_ascension_unlocked"] = clampi(int(out.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
 	out["selected_ascension"] = clampi(int(out.get("selected_ascension", 0)), 0, int(out["max_ascension_unlocked"]))
 	out["screen_shake_scale"] = clampf(float(out.get("screen_shake_scale", 1.0)), 0.0, 1.0)
 	out["reduce_flashing"] = bool(out.get("reduce_flashing", false))
@@ -157,7 +157,7 @@ func cycle_sfx_volume() -> float:
 
 
 func set_selected_ascension(lv: int) -> int:
-	var max_u := clampi(int(meta.get("max_ascension_unlocked", 0)), 0, 3)
+	var max_u := clampi(int(meta.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
 	var clamped := clampi(lv, 0, max_u)
 	meta["selected_ascension"] = clamped
 	save_meta()
@@ -193,8 +193,8 @@ func record_current_run(victory: bool) -> Dictionary:
 		meta["total_clears"] = int(meta.get("total_clears", 0)) + 1
 		if unlock_achievement("ach_first_clear"):
 			newly_unlocked_achs.append("첫 클리어 (+4G 특전)")
-		var cur_max := clampi(int(meta.get("max_ascension_unlocked", 0)), 0, 3)
-		var next_max := clampi(maxi(cur_max, RunState.ascension_level + 1), 0, 3)
+		var cur_max := clampi(int(meta.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
+		var next_max := clampi(maxi(cur_max, RunState.ascension_level + 1), 0, GameCatalog.MAX_ASCENSION)
 		if next_max > cur_max:
 			meta["max_ascension_unlocked"] = next_max
 			newly_unlocked_asc = true

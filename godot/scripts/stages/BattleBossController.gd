@@ -195,7 +195,9 @@ func maybe_start_cycle_special(boss: Dictionary, actors: Array[Dictionary], batt
 		return false
 	var boss_id := String(boss.get("id", "boss_red_stamp"))
 	var contract: Dictionary = BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"])
-	var cadence := maxi(2, int(contract.get("atk_cadence", 3)))
+	var rs_bc := _autoload("RunState")
+	var asc_cad: int = int(rs_bc.call("get_ascension_boss_special_hits")) if (rs_bc != null and rs_bc.has_method("get_ascension_boss_special_hits")) else 3
+	var cadence := maxi(2, mini(int(contract.get("atk_cadence", 3)), asc_cad))
 	var atk_cnt := int(boss.get("atk_count", 0))
 	var last_cycle := int(boss.get("boss_last_special_atk", -1))
 	if atk_cnt > 0 and atk_cnt % cadence == 0 and atk_cnt != last_cycle:

@@ -70,8 +70,8 @@ var _prep_zone_guide: MeshInstance3D
 const ABSORB_DROP_RADIUS := 0.44
 var _drag_plane := Plane(Vector3.UP, 0.0)
 const BENCH_DROP_MAX_X := -2.35
-const WAVE_ENEMY_HP_SCALE := [1.0, 1.40, 1.50, 2.15, 2.38]
-const WAVE_ENEMY_ATK_SCALE := [1.0, 1.20, 1.24, 1.52, 1.58]
+const WAVE_ENEMY_HP_SCALE := [1.0, 1.50, 2.35, 7.60, 8.80]
+const WAVE_ENEMY_ATK_SCALE := [1.0, 1.30, 1.80, 3.25, 3.90]
 
 
 func _ready() -> void:
@@ -752,7 +752,15 @@ func _spawn_clockwork_drone(idx: int, cw_lv: int) -> Dictionary:
 	hp_bar.visible = stage_active
 	holder.add_child(hp_bar)
 
-	var max_hp := 140 if cw_lv >= 2 else 95
+	var team_star_sum := 0.0
+	var team_cnt := 0
+	for act in _actors:
+		if bool(act.get("ally", false)) and not bool(act.get("is_drone", false)) and not bool(act.get("bench_preview", false)):
+			team_star_sum += float(act.get("star", 1))
+			team_cnt += 1
+	var avg_star := (team_star_sum / float(team_cnt)) if team_cnt > 0 else 1.0
+	var dr_mult := 1.0 + (avg_star - 1.0) * 0.65
+	var max_hp := int(roundf((150.0 if cw_lv >= 2 else 110.0) * dr_mult))
 	var drone := {
 		"ally": true,
 		"id": "clockwork_drone",
@@ -1065,16 +1073,24 @@ func start_battle() -> void:
 	# Balanced enemy wave + Ascension scaling across Waves 1..5
 	var w_idx := clampi(RunState.wave - 1, 0, WAVE_ENEMY_HP_SCALE.size() - 1)
 	var node_hp_mult := 1.28 if RunState.current_node_type == "elite" else (0.90 if RunState.current_node_type == "workshop" else 1.0)
-	var node_atk_mult := 1.18 if RunState.current_node_type == "elite" else 1.0
+	var node_atk_mult := 1.18 if RunState.current_node_type == "elite" else (1.12 if RunState.current_node_type == "prism_vault" else 1.0)
 	var enemy_hp_scale: float = float(WAVE_ENEMY_HP_SCALE[w_idx]) * RunState.get_ascension_enemy_hp_mult() * node_hp_mult
-	var enemy_atk_scale: float = float(WAVE_ENEMY_ATK_SCALE[w_idx]) * node_atk_mult
-	var boss_atk_mult: float = RunState.get_ascension_boss_atk_mult()
+	var enemy_atk_scale: float = float(WAVE_ENEMY_ATK_SCALE[w_idx]) * RunState.get_ascension_enemy_atk_mult() * node_atk_mult
+	var boss_atk_mult: float = RunState.get_ascension_boss_atk_mult() / maxf(0.01, RunState.get_ascension_enemy_atk_mult())
+	var enemy_aps_mult: float = RunState.get_ascension_enemy_aps_mult()
 	for a in _actors:
 		if not a["ally"]:
 			a["max_hp"] = int(roundf(float(a["max_hp"]) * enemy_hp_scale))
 			a["hp"] = a["max_hp"]
-			var atk_m := enemy_atk_scale * (boss_atk_mult if bool(a.get("is_boss", false)) else 1.0)
+			var is_b := bool(a.get("is_boss", false))
+			var atk_m := enemy_atk_scale * (boss_atk_mult if is_b else 1.0)
 			a["atk"] = int(roundf(float(a["atk"]) * atk_m))
+			if is_b or RunState.current_node_type == "elite":
+				a["aps"] = float(a["aps"]) * enemy_aps_mult
+			elif enemy_aps_mult > 1.0:
+				a["aps"] = float(a["aps"]) * (1.0 + (enemy_aps_mult - 1.0) * 0.65)
+			if is_b and RunState.ascension_level >= 1:
+				a["shield"] = int(a.get("shield", 0)) + int(roundf(float(a["max_hp"]) * 0.15))
 	if TutorialManager.tutorial_wave_rules():
 		for a in _actors:
 			if not a["ally"]:
@@ -1118,7 +1134,10 @@ func trigger_battle_orbs_now(manual: bool = true) -> bool:
 				a["shield"] = int(a["shield"]) + sh
 		else:
 			if fire_n > 0:
-				_damage_actor(a, int(roundf(float(a["max_hp"]) * float(fire_def["value_per_gem"]) * float(fire_n))), "crit", Vector3.UP)
+				var f_raw := int(roundf(float(a["max_hp"]) * float(fire_def["value_per_gem"]) * float(fire_n)))
+				if bool(a.get("is_boss", false)):
+					f_raw = mini(f_raw, int(roundf(float(a["max_hp"]) * 0.10)))
+				_damage_actor(a, f_raw, "crit", Vector3.UP)
 			if frost_n > 0:
 				a["gem_slow_t"] = float(frost_def["duration_s_per_gem"]) * float(frost_n)
 		_sync_hp_bar(a)
@@ -1260,6 +1279,8 @@ func _process(delta: float) -> void:
 			a["taunt_t"] = maxf(0.0, float(a["taunt_t"]) - dt)
 		if float(a.get("mana_lock_t", 0.0)) > 0.0:
 			a["mana_lock_t"] = maxf(0.0, float(a["mana_lock_t"]) - dt)
+		if float(a.get("burn_det_cd", 0.0)) > 0.0:
+			a["burn_det_cd"] = maxf(0.0, float(a["burn_det_cd"]) - dt)
 		if float(a.get("stun_t", 0.0)) > 0.0:
 			a["stun_t"] = maxf(0.0, float(a["stun_t"]) - dt)
 			continue
@@ -1464,16 +1485,19 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 			dmg = int(roundf(float(dmg) * 1.22))
 		if RunState.rng.randf() < float(a.get("crit_chance", 0.12)):
 			rolled_crit = true
-			var crit_mult := 1.45 + (0.45 if jp_lv >= 2 else (0.20 if jp_lv >= 1 else 0.0))
+			var crit_mult := 1.45 + (0.45 if jp_lv >= 2 else (0.20 if jp_lv >= 1 else 0.0)) + (0.25 if RunState.has_relic("jackpot_bell") else 0.0)
 			dmg = int(roundf(float(dmg) * crit_mult))
 			if RunState.has_relic("tesla_coil"):
 				_skills.gain_mana(a, 6.0)
 			var is_assassin := String(a.get("branch", "")) == "assassin"
 			if jp_lv >= 1 or is_assassin:
-				var crit_gold := (2 if jp_lv >= 2 else (1 if jp_lv >= 1 else 0)) + (1 if is_assassin else 0)
-				RunState.add_gold(crit_gold)
-				RunState.add_fever_charge(0.08 if jp_lv >= 2 else 0.05)
-				_spawn_damage_floater(tgt_node.position + Vector3(0.0, 1.42, 0.0), "🪙+%dG" % crit_gold, "crit")
+				var last_cg_t := float(a.get("crit_gold_t", -10.0))
+				if _battle_timer - last_cg_t >= 1.5:
+					a["crit_gold_t"] = _battle_timer
+					var crit_gold := (2 if jp_lv >= 2 else (1 if jp_lv >= 1 else 0)) + (1 if is_assassin else 0)
+					RunState.add_gold(crit_gold)
+					RunState.add_fever_charge(0.06 if jp_lv >= 2 else 0.04)
+					_spawn_damage_floater(tgt_node.position + Vector3(0.0, 1.42, 0.0), "🪙+%dG" % crit_gold, "crit")
 	if a["ally"] and fire_lv >= 2:
 		dmg += int(roundf(float(a["atk"]) * (0.38 if fire_lv >= 4 else 0.20))) + (8 if fire_lv >= 4 else 4)
 	var tgt_tile := String(_floor_tiles.get(local_to_grid(tgt_node.position), ""))
@@ -1508,7 +1532,7 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 		a["hp"] = mini(int(a["max_hp"]), int(a["hp"]) + heal_ls)
 		_sync_hp_bar(a)
 	if a["ally"] and bool(target.get("alive", false)):
-		var burn_add := (2 if fire_lv >= 4 else (1 if fire_lv >= 2 else 0)) + (1 if imps.has("burn_edge") else 0) + (2 if tgt_tile == "oil" and fire_lv >= 2 else 0)
+		var burn_add := (1 if fire_lv >= 2 else 0) + (1 if imps.has("burn_edge") else 0) + (1 if tgt_tile == "oil" and fire_lv >= 2 else 0)
 		if burn_add > 0:
 			_skills.apply_burn_stacks(target, burn_add, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater)
 		if frost_lv >= 2 and bool(target.get("alive", false)):
@@ -1713,7 +1737,8 @@ func _skill_damage_proxy(target: Dictionary, amount: int, dmg_kind: String, hit_
 func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal", hit_dir: Vector3 = Vector3.ZERO, skip_extra_sparks: bool = false, attacker: Dictionary = {}) -> void:
 	if not bool(target["alive"]):
 		return
-	var eff_amount := int(roundf(float(amount) * float(target.get("vuln_mult", 1.0)) * (1.0 - float(target.get("aura_dr", 0.0)))))
+	var cryo_amp := 1.15 if ((not bool(target["ally"])) and RunState.has_relic("cryo_prism") and (float(target.get("slow_t", 0.0)) > 0.0 or float(target.get("gem_slow_t", 0.0)) > 0.0)) else 1.0
+	var eff_amount := int(roundf(float(amount) * float(target.get("vuln_mult", 1.0)) * cryo_amp * (1.0 - float(target.get("aura_dr", 0.0)))))
 	if bool(target["ally"]) and dmg_kind != "guard_redirect":
 		var guard: Variant = target.get("guarded_by", null)
 		if guard is Dictionary and bool((guard as Dictionary).get("alive", false)) and guard != target:
@@ -2309,7 +2334,7 @@ func get_drag_absorb_preview(drag_uid: int, local_xz: Vector2, force_board_absor
 		return {}
 	var sac_star := int(drag_entry.get("star", 1))
 	var same_kind := String(target_entry["unit_id"]) == String(drag_entry["unit_id"])
-	var gain_xp := 35 if sac_star >= 2 else (15 if same_kind else 10)
+	var gain_xp := 40 if sac_star >= 2 else (18 if same_kind else 12)
 	if RunState.has_relic("glutton_spoon"):
 		gain_xp = int(roundf(float(gain_xp) * 1.5))
 	var cur_star := int(target_entry.get("star", 1))
@@ -2422,7 +2447,7 @@ func _apply_relic_battle_openers(syn: Dictionary) -> void:
 			if has_ember:
 				a["burn_stacks"] = int(a.get("burn_stacks", 0)) + 2
 			if has_cryo:
-				a["aps"] = float(a["aps"]) * 0.85
+				a["aps"] = float(a["aps"]) * 0.78
 	if RunState.has_relic("brass_factory"):
 		_spawn_clockwork_drone(2, maxi(1, int(syn.get("clockwork", 0))))
 
@@ -2436,16 +2461,20 @@ func _trigger_battle_fever_overdrive() -> void:
 		if not bool(a.get("alive", false)) or bool(a.get("bench_preview", false)):
 			continue
 		if a["ally"]:
-			_skills.gain_mana(a, 18.0)
-			a["shield"] = int(a.get("shield", 0)) + 45
+			_skills.gain_mana(a, 10.0)
+			a["shield"] = int(a.get("shield", 0)) + 60
 			_sync_hp_bar(a)
 		else:
-			var fdmg := maxi(28, int(roundf(float(a["max_hp"]) * 0.14)))
+			var is_fboss := bool(a.get("is_boss", false))
+			var fpct := 0.05 if is_fboss else 0.10
+			var fdmg := maxi(28, int(roundf(float(a["max_hp"]) * fpct)))
+			if is_fboss:
+				fdmg = mini(fdmg, 550)
 			total_dmg += fdmg
 			_damage_actor(a, fdmg, "crit", Vector3.UP)
 			_spawn_damage_floater((a["node"] as Node3D).position + Vector3(0.0, 1.35, 0.0), "★ 피버 폭격!", "crit")
 	_spawn_vfx_ring(Vector3(0.0, 0.28, 0.0), Color("#fde047"), 0.5, 5.8, 0.58)
-	var gold_bonus := 10 if RunState.has_relic("jackpot_bell") else 5
+	var gold_bonus := 8 if RunState.has_relic("jackpot_bell") else 3
 	RunState.add_gold(gold_bonus)
 	RunState.bank_battle_fever_coins(4)
 	if not TutorialManager.is_run_active():
