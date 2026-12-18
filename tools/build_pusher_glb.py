@@ -217,9 +217,30 @@ def make_satin_brass_tex(img: Image.Image) -> Image.Image:
     soft = raw.filter(ImageFilter.GaussianBlur(radius=1.8))
     arr = np.asarray(raw, dtype=np.float32) * 0.34 + np.asarray(soft, dtype=np.float32) * 0.66
     lum = (arr[:, :, 0] * 0.299 + arr[:, :, 1] * 0.587 + arr[:, :, 2] * 0.114) / 255.0
-    lum = np.clip(0.84 + (lum - float(np.mean(lum))) * 0.48, 0.60, 1.06)
-    out = np.clip(np.stack([lum * 214.0, lum * 172.0, lum * 88.0], axis=-1), 0, 255).astype(np.uint8)
+    lum = np.clip(0.88 + (lum - float(np.mean(lum))) * 0.56, 0.64, 1.12)
+    out = np.clip(np.stack([lum * 228.0, lum * 184.0, lum * 94.0], axis=-1), 0, 255).astype(np.uint8)
     return Image.fromarray(out, mode="RGB")
+
+
+def make_royal_blue_tex(img: Image.Image) -> Image.Image:
+    """Lift dark navy panel into luminous warm royal indigo-blue (#1d416e) with bright gilded scrollwork."""
+    arr = np.asarray(img.convert("RGB"), dtype=np.float32)
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+    gold_m = np.clip((r - b * 0.55) / 85.0, 0.0, 1.0) * np.clip((g - 65.0) / 110.0, 0.0, 1.0)
+    # Non-gold area -> rich deep royal indigo-sapphire matching concept art (never washed sky-blue!)
+    nr = np.clip(r * 0.72 + 12.0, 0, 255)
+    ng = np.clip(g * 0.88 + 26.0, 0, 255)
+    nb = np.clip(b * 1.24 + 48.0, 0, 255)
+    # Gold scrollwork -> bright crisp antique gold
+    gr = np.clip(r * 1.18 + 16.0, 0, 255)
+    gg = np.clip(g * 1.14 + 12.0, 0, 255)
+    gb = np.clip(b * 1.04 + 4.0, 0, 255)
+    out = np.stack([
+        nr * (1.0 - gold_m) + gr * gold_m,
+        ng * (1.0 - gold_m) + gg * gold_m,
+        nb * (1.0 - gold_m) + gb * gold_m,
+    ], axis=-1)
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), mode="RGB")
 
 
 def make_dark_bronze_playfield_tex(img: Image.Image) -> Image.Image:
@@ -416,7 +437,8 @@ def build_pusher():
     # 4. MARQUEE CORNICE, PLAYFIELD TRIM, ANGLED WIN-FUNNEL & WALL BRACKET
     # ------------------------------------------------------------------
     # Double-beveled brass cornice above & below flat-top COIN PUSHER marquee
-    brass.append(box_at(0.0, 2.458, -0.03, 2.60, 0.056, 2.48))
+    brass.append(box_at(0.0, 2.448, -0.03, 2.62, 0.042, 2.50))
+    brass.append(box_at(0.0, 2.478, -0.03, 2.52, 0.028, 2.40))
     brass.append(box_at(0.0, 1.85, 1.185, 2.56, 0.050, 0.085))
     # Base plinth front & rear brass trim
     brass.append(box_at(0.0, -2.21, 0.09, 2.62, 0.088, 2.70))
@@ -432,23 +454,31 @@ def build_pusher():
     # Compact angled brushed-brass win-funnel inside front drop chasm (Z in [+1.20, +1.40])
     brass.append(tilted_plate(0.0, -0.34, 1.29, 2.12, 0.03, 0.30, rx_deg=-52.0))
 
-    # Ornate wrought-brass baroque S-scroll wall bracket seated snugly between right upper cheek and rear wall (Z=-1.33)!
+    # Substantial ornate baroque S-scroll brass wall bracket seated cleanly against rear cheek & wall!
     bx_side = 1.29
-    bx_scroll = bx_side + 0.075
-    brass.append(box_at(bx_side + 0.015, 1.66, -0.84, 0.032, 0.56, 0.075))
-    brass.append(box_at(bx_scroll, 1.66, -1.325, 0.085, 0.64, 0.036))
-    brass.append(box_at(bx_side + 0.045, 1.92, -0.84, 0.095, 0.042, 0.060))
-    brass.append(box_at(bx_scroll, 1.92, -1.08, 0.040, 0.042, 0.52))
+    bx_mid = 1.315
+    # Flush rear wall plate & side cheek flange (wide solid mount — zero floating strip look!)
+    brass.append(box_at(bx_side + 0.012, 1.68, -0.88, 0.036, 0.56, 0.088))
+    brass.append(box_at(bx_mid, 1.68, -1.245, 0.082, 0.64, 0.042))
+    # Sculpted curved top arm
+    arm_top = [(-0.88, 1.93), (-0.98, 1.94), (-1.12, 1.94), (-1.24, 1.93)]
+    brass.extend(sweep_zy_rib(arm_top, x_center=bx_mid, width_x=0.048, depth_zy=0.042))
+    # Flowing sweeping main S-scroll & nested inner volute curls
     scroll_main = [
-        (-0.84, 1.90), (-0.94, 1.84), (-1.06, 1.72), (-1.18, 1.54), (-1.31, 1.40)
+        (-0.89, 1.91), (-0.95, 1.80), (-1.03, 1.66), (-1.12, 1.54), (-1.23, 1.44)
     ]
-    scroll_curl_hi = [
-        (-0.98, 1.78), (-0.92, 1.66), (-0.98, 1.58), (-1.08, 1.60)
+    scroll_inner = [
+        (-0.98, 1.91), (-1.08, 1.84), (-1.12, 1.72), (-1.04, 1.66), (-0.99, 1.71)
     ]
-    brass.extend(sweep_zy_rib(scroll_main, x_center=bx_scroll, width_x=0.036, depth_zy=0.034))
-    brass.extend(sweep_zy_rib(scroll_curl_hi, x_center=bx_scroll, width_x=0.030, depth_zy=0.026))
-    brass.append(cyl_at(bx_scroll, 1.96, -1.305, 0.030, 0.040, axis="z", sections=10))
-    brass.append(cyl_at(bx_scroll, 1.36, -1.305, 0.030, 0.040, axis="z", sections=10))
+    scroll_lower = [
+        (-1.22, 1.58), (-1.14, 1.60), (-1.12, 1.50), (-1.19, 1.42)
+    ]
+    brass.extend(sweep_zy_rib(scroll_main, x_center=bx_mid, width_x=0.044, depth_zy=0.038))
+    brass.extend(sweep_zy_rib(scroll_inner, x_center=bx_mid, width_x=0.036, depth_zy=0.030))
+    brass.extend(sweep_zy_rib(scroll_lower, x_center=bx_mid, width_x=0.034, depth_zy=0.028))
+    # Decorative rosette bosses at top & bottom wall anchor points
+    brass.append(cyl_at(bx_mid, 1.96, -1.245, 0.040, 0.048, axis="z", sections=12))
+    brass.append(cyl_at(bx_mid, 1.40, -1.245, 0.040, 0.048, axis="z", sections=12))
 
     # ------------------------------------------------------------------
     # 5. PROTRUDING OPEN BRASS COLLECT COIN TRAY DRAWER WITH GOLD COIN PILE!
@@ -463,15 +493,19 @@ def build_pusher():
     brass.append(box_at(-0.42, -1.55, 1.54, 0.04, 0.28, 0.28))  # left cheek
     brass.append(box_at( 0.42, -1.55, 1.54, 0.04, 0.28, 0.28))  # right cheek
     brass.append(box_at(0.0, -1.56, 1.66, 0.88, 0.26, 0.038))   # front faceplate backing
-    # Pile of 18 gleaming stacked gold coins nestled INSIDE the open COLLECT tray (0 extra draws!)
+    # Gleaming raised heap of 22 gold coins visibly overflowing inside the open COLLECT tray (0 extra draws!)
     coin_offsets = [
-        (-0.28, -1.64, 1.50), (-0.12, -1.64, 1.52), ( 0.04, -1.64, 1.49), ( 0.20, -1.64, 1.53), ( 0.30, -1.64, 1.47),
-        (-0.24, -1.61, 1.56), (-0.06, -1.61, 1.58), ( 0.12, -1.61, 1.56), ( 0.26, -1.61, 1.57),
-        (-0.30, -1.58, 1.46), (-0.15, -1.58, 1.47), ( 0.00, -1.58, 1.52), ( 0.16, -1.58, 1.48), ( 0.29, -1.58, 1.52),
-        (-0.20, -1.55, 1.54), (-0.02, -1.55, 1.55), ( 0.14, -1.55, 1.54), ( 0.06, -1.52, 1.50),
+        (-0.30, -1.49, 1.48, 8.0),  (-0.14, -1.49, 1.51, -6.0), ( 0.02, -1.48, 1.48, 10.0), ( 0.18, -1.49, 1.51, -8.0), ( 0.31, -1.50, 1.49, 6.0),
+        (-0.26, -1.44, 1.55, 14.0), (-0.10, -1.43, 1.56, -10.0),( 0.08, -1.43, 1.55, 12.0), ( 0.24, -1.44, 1.56, -12.0),
+        (-0.30, -1.40, 1.47, 10.0), (-0.16, -1.39, 1.48, -8.0), ( 0.00, -1.38, 1.50, 14.0), ( 0.15, -1.39, 1.47, -10.0),( 0.28, -1.41, 1.51, 8.0),
+        (-0.22, -1.35, 1.52, 16.0), (-0.06, -1.34, 1.53, -12.0),( 0.10, -1.34, 1.52, 10.0), ( 0.22, -1.36, 1.49, -14.0),
+        (-0.14, -1.31, 1.49, 18.0), ( 0.02, -1.30, 1.50, -10.0),( 0.14, -1.31, 1.48, 15.0), (-0.02, -1.28, 1.47, 20.0),
     ]
-    for cx_c, cy_c, cz_c in coin_offsets:
-        brass.append(cyl_at(cx_c, cy_c, cz_c, 0.088, 0.028, axis="y", sections=10))
+    for cx_c, cy_c, cz_c, tilt_deg in coin_offsets:
+        cm = cyl_at(0.0, 0.0, 0.0, 0.092, 0.032, axis="y", sections=12)
+        cm.apply_transform(trimesh.transformations.rotation_matrix(math.radians(tilt_deg), [1, 0, 0]))
+        cm.apply_translation([cx_c, cy_c, cz_c])
+        brass.append(cm)
 
     # 4 sturdy brass cabinet feet contacting floor at Y = -2.28
     for sx in (-1.04, 1.04):
@@ -533,8 +567,10 @@ def build_pusher():
         material=pbr_tex_mat("PusherGuildCrestMat", backwall_img, 0.26, 0.32, emissive=[0.22, 0.15, 0.05], emissive_img=backwall_em, normal_img=make_sobel_normal(backwall_img, 2.2)),
     )
 
-    # Royal-Blue Baroque Scrollwork Lower Front Panel (front only — sides are burgundy crimson crest!)
-    blue_mat = pbr_tex_mat("PusherRoyalBlueMat", blue_tex, 0.14, 0.34, normal_img=make_sobel_normal(blue_tex, 2.2))
+    # Royal-Blue Baroque Scrollwork Lower Front Panel (lifted indigo-blue so it never crushes black!)
+    blue_lifted = make_royal_blue_tex(blue_tex)
+    blue_em = make_gold_emissive_mask(blue_lifted)
+    blue_mat = pbr_tex_mat("PusherRoyalBlueMat", blue_lifted, 0.16, 0.30, emissive=[0.05, 0.07, 0.13], emissive_img=blue_lifted, normal_img=make_sobel_normal(blue_lifted, 2.2))
     q_blue = uv_quad((0.0, -1.33, 1.425), (2.30, 1.66), "+z")
     q_blue.visual = trimesh.visual.TextureVisuals(uv=q_blue.visual.uv, material=blue_mat)
 
@@ -568,7 +604,7 @@ def build_pusher():
     # Smooth satin museum brass (eliminates striped plank look!)
     p_brass_img = make_satin_brass_tex(Image.open(os.path.join(TEX_DIR, "d1_brushed_brass_tile.png")))
     p_dark_img = Image.open(os.path.join(TEX_DIR, "d1_dark_forged_metal_tile.png")).convert("RGB")
-    p_brass_mat = pbr_tex_mat("PusherBrass", p_brass_img, 0.74, 0.26, normal_img=make_sobel_normal(p_brass_img, 0.45, max_w=256))
+    p_brass_mat = pbr_tex_mat("PusherBrass", p_brass_img, 0.82, 0.21, normal_img=make_sobel_normal(p_brass_img, 0.42, max_w=256))
     p_dark_mat = pbr_tex_mat("PusherDarkInterior", p_dark_img, 0.22, 0.66, normal_img=make_sobel_normal(p_dark_img, 1.2, max_w=256))
 
     scene = trimesh.Scene()

@@ -28,6 +28,7 @@ var _toast_timer: float = 0.0
 var _toast_tween: Tween
 
 var _phase_btns: Dictionary = {}
+var _phase_grid: GridContainer
 var _btn_action: Button
 var _btn_next_wave: Button
 var _btn_side: Button
@@ -317,7 +318,16 @@ func _build_side_panel() -> void:
 	panel.offset_top = 58
 	panel.offset_bottom = 58
 	panel.mouse_filter = Control.MOUSE_FILTER_PASS
-	panel.add_theme_stylebox_override("panel", _make_tex_box("res://assets/ui/hud_panel_cream.png", 32.0, 32.0, 10.0))
+	var side_sb := StyleBoxFlat.new()
+	side_sb.bg_color = Color(0.16, 0.08, 0.07, 0.88)
+	side_sb.border_color = Color("#c89844")
+	side_sb.set_border_width_all(2)
+	side_sb.set_corner_radius_all(8)
+	side_sb.content_margin_left = 10
+	side_sb.content_margin_right = 10
+	side_sb.content_margin_top = 8
+	side_sb.content_margin_bottom = 8
+	panel.add_theme_stylebox_override("panel", side_sb)
 	add_child(panel)
 
 	var side_v := VBoxContainer.new()
@@ -327,7 +337,7 @@ func _build_side_panel() -> void:
 
 	_lbl_synergy = Label.new()
 	_lbl_synergy.add_theme_font_size_override("font_size", 13)
-	_lbl_synergy.add_theme_color_override("font_color", Color("#3b2412"))
+	_lbl_synergy.add_theme_color_override("font_color", Color("#fbf0d6"))
 	_lbl_synergy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_synergy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	side_v.add_child(_lbl_synergy)
@@ -531,19 +541,26 @@ func _build_bottom_bar() -> void:
 	_add_dir_btn("▼", "D")
 	_add_dir_btn("▶", "R")
 
-	# Phase switcher
+	# Phase switcher (4x1 on desktop, crisp 2x2 grid on mobile portrait)
+	_phase_grid = GridContainer.new()
+	_phase_grid.columns = 4
+	_phase_grid.add_theme_constant_override("h_separation", 6)
+	_phase_grid.add_theme_constant_override("v_separation", 6)
+	_phase_grid.size_flags_vertical = Control.SIZE_SHRINK_END
+	row.add_child(_phase_grid)
 	var phases := [["CLAW", "1:뽑기"], ["PUSHER", "2:푸셔"], ["PREP", "3:배치"], ["BATTLE", "4:전투"]]
 	for p in phases:
 		var b := Button.new()
 		b.text = p[1]
 		b.custom_minimum_size = Vector2(76, 48)
+		b.size_flags_vertical = Control.SIZE_SHRINK_END
 		b.pressed.connect(func():
 			if _current_phase == "CLAW" and _claw_busy:
 				return
 			if TutorialManager.allows_hud_action("phase"):
 				EventBus.phase_requested.emit(p[0])
 		)
-		row.add_child(b)
+		_phase_grid.add_child(b)
 		_phase_btns[p[0]] = b
 	_apply_dev_phase_shortcuts()
 
@@ -1242,10 +1259,13 @@ func _update_responsive_controls() -> void:
 			var btn := c as Button
 			btn.custom_minimum_size = dsz
 			btn.add_theme_font_size_override("font_size", int(roundf(34.0 * k)) if is_p else 14)
+	if _phase_grid != null:
+		_phase_grid.columns = 2 if is_p else 4
 	for b in _phase_btns.values():
 		var pb := b as Button
-		pb.custom_minimum_size = Vector2(64.0 * k, 58.0 * k) if is_p else Vector2(76, 48)
-		pb.add_theme_font_size_override("font_size", int(roundf(16.0 * k)) if is_p else 14)
+		pb.custom_minimum_size = Vector2(168.0 * k, 68.0 * k) if is_p else Vector2(76, 48)
+		pb.size_flags_vertical = Control.SIZE_SHRINK_END
+		pb.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 14)
 	var util_sz := Vector2(216.0 * k, 68.0 * k) if is_p else Vector2(104, 48)
 	var util_fs := int(roundf(24.0 * k)) if is_p else 14
 	if _btn_shake != null:

@@ -291,7 +291,7 @@ def build_workshop():
     walnut_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.58, tz - 0.05, 0.38, 0.05, 0.24))
     gold_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.51, tz + 0.105, 0.07, 0.04, 0.015))
     # 3 decorative spilled antique-gold coins on the blue carpet right in front of the Coin Pusher (Concept Art!)
-    for (fcx, fcz, fr) in [(1.88, 1.96, 0.108), (1.68, 2.18, 0.102), (2.06, 2.28, 0.105)]:
+    for (fcx, fcz, fr) in [(1.62, 1.24, 0.112), (1.42, 1.48, 0.106), (1.82, 1.56, 0.108)]:
         gold_parts.append(cyl_at(fcx, Y_FLOOR + 0.016, fcz, fr, 0.026, axis="y", sections=12))
 
     # 8. LOAD TEXTURES & BUILD SOBEL NORMALS

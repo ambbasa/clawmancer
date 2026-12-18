@@ -125,6 +125,15 @@ func _build_housing() -> void:
 	showcase_light.shadow_enabled = false
 	add_child(showcase_light)
 
+	var front_fill := OmniLight3D.new()
+	front_fill.name = "PusherFrontFill"
+	front_fill.position = Vector3(0.0, -1.05, 2.35)
+	front_fill.light_color = Color("#ffebc8")
+	front_fill.light_energy = 0.34
+	front_fill.omni_range = 4.6
+	front_fill.shadow_enabled = false
+	add_child(front_fill)
+
 	var brass_slab_mat := StandardMaterial3D.new()
 	brass_slab_mat.vertex_color_use_as_albedo = true
 	brass_slab_mat.albedo_color = Color("#ffffff")
@@ -387,7 +396,7 @@ void fragment() {
 	var aura_mat := ShaderMaterial.new()
 	aura_mat.shader = aura_sh
 	var aura_qm := QuadMesh.new()
-	aura_qm.size = Vector2(0.68, 0.68)
+	aura_qm.size = Vector2(0.90, 0.90)
 	_orb_aura_mm = MultiMeshInstance3D.new()
 	_orb_aura_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_orb_aura_mm.name = "OrbAuraMultiMesh"
@@ -433,19 +442,19 @@ void fragment() {
 
 func _spawn_initial_bed() -> void:
 	var target_n := ProfileManager.profile.max_pusher_coins if ProfileManager.profile != null else 38
-	var lower_base_n := mini(target_n, 24)
+	var lower_base_n := mini(target_n, 28)
 	for i in range(lower_base_n):
-		var col := i % 6
-		var row := i / 6
-		var stagger := 0.09 if (row % 2 == 1) else 0.0
-		var x := -0.82 + float(col) * 0.31 + stagger + randf_range(-0.02, 0.02)
-		var z := 0.20 + float(row) * 0.27 + randf_range(-0.02, 0.02)
-		_spawn_coin(Vector3(clampf(x, -0.94, 0.94), 0.022, clampf(z, 0.18, 1.08)))
-	# Second stacked coin layer across center of the expanded lower deck
-	for k in range(6):
-		var sx := -0.68 + float(k) * 0.27 + randf_range(-0.02, 0.02)
-		var sz := 0.44 + float(k % 2) * 0.32 + randf_range(-0.02, 0.02)
-		_spawn_coin(Vector3(clampf(sx, -0.88, 0.88), 0.058, clampf(sz, 0.36, 0.92)))
+		var col := i % 7
+		var row := i / 7
+		var stagger := 0.08 if (row % 2 == 1) else 0.0
+		var x := -0.88 + float(col) * 0.28 + stagger + randf_range(-0.02, 0.02)
+		var z := 0.18 + float(row) * 0.26 + randf_range(-0.02, 0.02)
+		_spawn_coin(Vector3(clampf(x, -0.96, 0.96), 0.022, clampf(z, 0.16, 1.08)))
+	# Rich second stacked coin layer across center of the expanded lower deck (concept-art density!)
+	for k in range(10):
+		var sx := -0.82 + float(k % 5) * 0.38 + (0.14 if k >= 5 else 0.0) + randf_range(-0.02, 0.02)
+		var sz := 0.38 + float(k / 5) * 0.36 + randf_range(-0.03, 0.03)
+		_spawn_coin(Vector3(clampf(sx, -0.92, 0.92), 0.056, clampf(sz, 0.28, 0.96)))
 	var upper_n := maxi(10, target_n - lower_base_n)
 	for j in range(upper_n):
 		var ucol := j % 6
@@ -933,11 +942,11 @@ func _process(_delta: float) -> void:
 			if mm_a != null:
 				# Halo quad slightly behind orb facing front (+Z) + colored floor bounce disc beneath orb!
 				var pulse := 0.94 + 0.06 * sin(_phase_t * 2.2 + float(i) * 1.4)
-				mm_a.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * pulse), op + Vector3(0.0, 0.01, -0.055)))
-				mm_a.set_instance_color(i, Color(col.r, col.g, col.b, 0.88))
+				mm_a.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * (pulse * 1.12)), op + Vector3(0.0, 0.01, -0.055)))
+				mm_a.set_instance_color(i, Color(col.r, col.g, col.b, 1.0))
 				var by := 0.246 if op.y > 0.22 else 0.008
-				mm_a.set_instance_transform(MAX_ORBS + i, Transform3D(flat_rot.scaled(Vector3(1.12, 1.0, 1.12)), Vector3(op.x, by, op.z)))
-				mm_a.set_instance_color(MAX_ORBS + i, Color(col.r, col.g, col.b, 0.76))
+				mm_a.set_instance_transform(MAX_ORBS + i, Transform3D(flat_rot.scaled(Vector3(1.42, 1.0, 1.42)), Vector3(op.x, by, op.z)))
+				mm_a.set_instance_color(MAX_ORBS + i, Color(col.r, col.g, col.b, 0.92))
 			if mm_s != null and sh_idx < mm_s.instance_count:
 				var osy := 0.244 if op.y > 0.22 else 0.006
 				mm_s.set_instance_transform(sh_idx, Transform3D(flat_rot.scaled(Vector3(1.15, 1.0, 1.15)), Vector3(op.x, osy, op.z)))
