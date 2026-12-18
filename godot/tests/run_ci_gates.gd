@@ -43,6 +43,7 @@ func _initialize() -> void:
 		"test_v2_audit_p1_p2_and_drag_absorb",
 		"test_v22_ux_pusher_relics_and_pacing",
 		"test_v23_pusher_props_and_skill_vfx",
+		"test_v24_audio_layering_branch_projectiles_and_evolution_vfx",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -3157,6 +3158,99 @@ func test_v23_pusher_props_and_skill_vfx() -> bool:
 	check(skills_layered_ok == 6 and procs_layered_ok == 4 and after_cleanup == 0,
 		"v23_hero_skills_and_synergy_vfx_layered_and_clean_expiry",
 		"skills=%d/6 procs=%d/4 leftover=%d" % [skills_layered_ok, procs_layered_ok, after_cleanup])
+
+	bs.set_process(true)
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_v24_audio_layering_branch_projectiles_and_evolution_vfx() -> bool:
+	var am := root.get_node("/root/AudioManager")
+	var rs := root.get_node("/root/RunState")
+	var tm := root.get_node("/root/TutorialManager")
+	var sm := root.get_node("/root/SaveManager")
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+
+	# 1. AudioManager 16-voice pool & all 6 mastered v2.4 WAVs preloaded
+	var new_keys := [
+		"skill_fire_boom", "skill_volt_zap", "skill_frost_shatter",
+		"skill_slam_impact", "evolve_ascend", "pusher_peg_ping"
+	]
+	var loaded_cnt := 0
+	for k in new_keys:
+		if am.call("has_sfx", k):
+			loaded_cnt += 1
+	var pool_sz: int = int(am.call("get_sfx_pool_size"))
+	# Verify layered high-level recipes execute cleanly without errors
+	for sk in ["taunt_slam", "meteor_ignition", "volt_charge", "frost_volley", "glacial_thrust", "flash_execute", "overclock_overtime", "fire_detonate", "frost_shatter", "medic_repair"]:
+		am.call("play_skill_sfx", sk)
+	am.call("play_pusher_coin_combo", 5)
+	for ik in ["relic_choice", "relic_random", "orb", "claw_part", "fragment"]:
+		am.call("play_pusher_item_score", ik)
+	am.call("play_evolution_sfx", 2)
+	am.call("play_evolution_sfx", 3)
+	check(pool_sz >= 16 and loaded_cnt == 6, "v24_audio_16voice_pool_and_6_mastered_sfx",
+		"pool=%d loaded=%d/6" % [pool_sz, loaded_cnt])
+
+	var main := (load("res://scenes/Main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	if tm.call("is_run_active"):
+		tm.call("skip_tutorial")
+		await process_frame
+	rs.start_new_run(24024)
+	await process_frame
+
+	# 2. Pusher vertical drop coins enable peg bounce contact monitor
+	main.set_phase("PUSHER")
+	await process_frame
+	var ps = main.pusher_stage
+	var before_coins: int = ps._coins.size()
+	ps._spawn_coin(Vector3(0.0, 1.55, ps.NOZZLE_Z), true)
+	var peg_mon_ok := false
+	if ps._coins.size() > before_coins:
+		var last_c: RigidBody3D = ps._coins[ps._coins.size() - 1]
+		peg_mon_ok = is_instance_valid(last_c) and last_c.contact_monitor and bool(last_c.get_meta("peg_lane", false))
+	check(peg_mon_ok, "v24_pusher_vertical_coin_peg_bounce_monitor", "coins=%d->%d" % [before_coins, ps._coins.size()])
+
+	# 3. Branch Projectiles (frost_sniper, wind_ranger, pyromancer, tesla_archmage, mortar) & Arrival + Zero-Leak
+	main.set_phase("BATTLE")
+	await process_frame
+	var bs = main.battle_stage
+	bs.set_process(false)
+	bs._combat_vfx.clear()
+	var dummy_t: Dictionary = bs._spawn_actor(false, "enemy_collector", 1, Vector3(1.4, 0.0, 0.0))
+	var arrivals := {"n": 0}
+	var cb := func(_p: Vector3, _d: Vector3): arrivals["n"] = int(arrivals["n"]) + 1
+	bs._combat_vfx.spawn_ranged_projectile(Vector3(-1.2, 0.0, -0.4), dummy_t, "hero_archer", "frost", cb, "frost_sniper", 2)
+	bs._combat_vfx.spawn_ranged_projectile(Vector3(-1.2, 0.0, 0.4), dummy_t, "hero_archer", "", cb, "wind_ranger", 3)
+	bs._combat_vfx.spawn_ranged_projectile(Vector3(-1.2, 0.0, -0.8), dummy_t, "hero_mage", "fire", cb, "pyromancer", 2)
+	bs._combat_vfx.spawn_ranged_projectile(Vector3(-1.2, 0.0, 0.8), dummy_t, "hero_mage", "volt", cb, "tesla_archmage", 3)
+	bs._combat_vfx.spawn_ranged_projectile(Vector3(-1.0, 0.0, 0.0), dummy_t, "enemy_collector", "fire", cb, "", 1)
+	var mid_active: int = bs._combat_vfx.get_active_vfx_count()
+	for _s in range(60):
+		bs._combat_vfx.update(0.05)
+	var after_proj: int = bs._combat_vfx.get_active_vfx_count()
+	check(int(arrivals["n"]) == 5 and mid_active >= 5 and after_proj == 0,
+		"v24_branch_and_mortar_projectiles_arrive_and_cleanup",
+		"arrived=%d/5 mid=%d leftover=%d" % [int(arrivals["n"]), mid_active, after_proj])
+
+	# 4. Absorb Essence Stream + Evolution Ascension Rings + Zero-Leak
+	bs._combat_vfx.clear()
+	bs._combat_vfx.spawn_absorb_vfx(Vector3(-0.8, 0.0, 0.2), Vector3(0.4, 0.0, 0.2), true)
+	var absorb_cnt: int = bs._combat_vfx.get_active_vfx_count()
+	bs._combat_vfx.spawn_evolution_vfx(Vector3(0.4, 0.0, 0.2), "tesla_archmage", 3)
+	var evo_cnt: int = bs._combat_vfx.get_active_vfx_count()
+	for _s2 in range(45):
+		bs._combat_vfx.update(0.05)
+	var after_evo: int = bs._combat_vfx.get_active_vfx_count()
+	check(absorb_cnt >= 6 and evo_cnt >= absorb_cnt + 4 and after_evo == 0,
+		"v24_absorb_and_evolution_vfx_layered_and_clean_expiry",
+		"absorb=%d evo_total=%d leftover=%d" % [absorb_cnt, evo_cnt, after_evo])
 
 	bs.set_process(true)
 	main.queue_free()

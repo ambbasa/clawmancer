@@ -27,7 +27,7 @@ const ATTACK_SCHEDULE: Dictionary = {
 	"enemy_mold":        {"clip_len": 0.667, "hit_norm_t": 0.46, "ranged": true,  "proj_speed": 6.4, "style": "enemy_bolt"},
 	"enemy_screw":       {"clip_len": 0.733, "hit_norm_t": 0.46, "ranged": false, "proj_speed": 0.0, "style": "enemy_smash"},
 	"enemy_vac":         {"clip_len": 0.733, "hit_norm_t": 0.46, "ranged": false, "proj_speed": 0.0, "style": "enemy_slash"},
-	"enemy_collector":   {"clip_len": 0.667, "hit_norm_t": 0.46, "ranged": false, "proj_speed": 6.8, "style": "enemy_slash"},
+	"enemy_collector":   {"clip_len": 0.667, "hit_norm_t": 0.46, "ranged": true,  "proj_speed": 6.2, "style": "mortar_shell"},
 	"boss_red_stamp":    {"clip_len": 0.867, "hit_norm_t": 0.40, "ranged": false, "proj_speed": 0.0, "style": "boss_cleave"},
 	"boss_shred_roller": {"clip_len": 0.833, "hit_norm_t": 0.40, "ranged": false, "proj_speed": 0.0, "style": "boss_crush"},
 }
@@ -175,7 +175,7 @@ func update(dt: float) -> void:
 			var cb_arr: Callable = pr["on_arrive"]
 			node.queue_free()
 			_projectiles.remove_at(pi)
-			_spawn_projectile_arrival_vfx(end_pos, arrive_dir, style, dark_c, core_c, edge_c)
+			_spawn_projectile_arrival_vfx(end_pos, arrive_dir, style, dark_c, core_c, edge_c, String(pr.get("branch", "")))
 			if cb_arr.is_valid():
 				cb_arr.call(end_pos, arrive_dir)
 		pi -= 1
@@ -305,6 +305,29 @@ func update(dt: float) -> void:
 				var mat_l: StandardMaterial3D = fx["mat"]
 				var flicker := 1.0 if int(age * 45.0) % 2 == 0 else 0.78
 				mat_l.albedo_color.a = float(fx.get("base_alpha", 0.95)) * (1.0 - smoothstep(0.28, 1.0, u)) * flicker
+			"essence":
+				var p0_e: Vector3 = fx["start_pos"]
+				var p1_e: Vector3 = fx["end_pos"]
+				var eu := pow(u, 1.35)
+				var base_e := p0_e.lerp(p1_e, eu)
+				var rad_e := float(fx["radius"]) * (1.0 - eu) * sin(u * PI)
+				var ang_e := float(fx["angle0"]) + u * TAU * 1.45
+				base_e.x += cos(ang_e) * rad_e
+				base_e.z += sin(ang_e) * rad_e
+				base_e.y += sin(u * PI) * float(fx["lift"])
+				node.position = base_e
+				var sc_e := float(fx["s0"]) * (1.0 - 0.55 * eu)
+				node.scale = Vector3.ONE * maxf(0.03, sc_e)
+				var mat_e: StandardMaterial3D = fx["mat"]
+				mat_e.albedo_color.a = float(fx.get("base_alpha", 0.96)) * (1.0 - smoothstep(0.76, 1.0, u))
+			"ascend_ring":
+				var ease_a := 1.0 - pow(1.0 - u, 2.0)
+				node.position.y = lerpf(float(fx["y0"]), float(fx["y1"]), ease_a)
+				var sc_a := lerpf(float(fx["s0"]), float(fx["s1"]), ease_a)
+				node.scale = Vector3(sc_a, 1.0, sc_a)
+				node.rotation.y += dt * float(fx.get("spin_y", 5.5))
+				var mat_a: StandardMaterial3D = fx["mat"]
+				mat_a.albedo_color.a = float(fx.get("base_alpha", 0.92)) * (1.0 - smoothstep(0.52, 1.0, u))
 		if age >= dur:
 			node.queue_free()
 			_fx_list.remove_at(fi)
@@ -569,7 +592,7 @@ func spawn_melee_cast(attacker_pos: Vector3, target_pos: Vector3, def_id: String
 			_spawn_directional_sparks(hit_p, dir, Color("#ef4444"), 4, 2.6, 0.20, false)
 
 
-func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, def_id: String, elem: String, on_arrive: Callable) -> void:
+func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, def_id: String, elem: String, on_arrive: Callable, branch: String = "", star_level: int = 1) -> void:
 	if _vfx_root == null:
 		if on_arrive.is_valid():
 			on_arrive.call(attacker_pos, Vector3.RIGHT)
@@ -607,10 +630,22 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 	var trail_node: Node3D = null
 	var spin_node: Node3D = null
 
+	var star_sc := clampf(1.0 + float(maxi(0, star_level - 1)) * 0.14, 1.0, 1.32)
+	holder.scale = Vector3.ONE * star_sc
+	var is_mortar := (String(GameCatalog.ENEMIES.get(def_id, {}).get("enemy_role", "")) == "mortar")
 	if style == "archer_arrow":
-		dark_col = Color("#052e16") if elem != "fire" else Color("#5c1408")
-		core_col = Color("#ecfccb")
-		edge_col = Color("#15803d") if elem != "fire" else Color("#ea580c")
+		if branch == "frost_sniper":
+			dark_col = Color("#082f49")
+			core_col = Color("#f0f9ff")
+			edge_col = Color("#38bdf8")
+		elif branch == "wind_ranger":
+			dark_col = Color("#064e3b")
+			core_col = Color("#d9f99d")
+			edge_col = Color("#10b981")
+		else:
+			dark_col = Color("#052e16") if elem != "fire" else Color("#5c1408")
+			core_col = Color("#ecfccb")
+			edge_col = Color("#15803d") if elem != "fire" else Color("#ea580c")
 		arc_h = clampf(dist * 0.068, 0.09, 0.20)
 		trail_len = 0.80
 		trail_w = 0.19
@@ -659,24 +694,48 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 			var f_mat := StandardMaterial3D.new()
 			f_mat.albedo_color = edge_col
 			f_mat.emission_enabled = true
-			f_mat.emission = Color("#22c55e")
+			f_mat.emission = edge_col
 			f_mat.emission_energy_multiplier = 1.4
 			f_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 			fin.material_override = f_mat
 			fin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(fin)
 
-		var tr := _attach_trail_ribbon(holder, dark_col, core_col, edge_col, 0.14, trail_w, 2.0)
+		if branch == "frost_sniper" or branch == "wind_ranger":
+			var collar := MeshInstance3D.new()
+			collar.mesh = _mesh_thin_ring
+			collar.rotation.x = PI * 0.5
+			collar.position.z = -0.08
+			collar.scale = Vector3.ONE * (0.26 if branch == "wind_ranger" else 0.22)
+			var cm := StandardMaterial3D.new()
+			cm.albedo_color = edge_col
+			cm.emission_enabled = true
+			cm.emission = core_col if branch == "frost_sniper" else edge_col
+			cm.emission_energy_multiplier = 2.4
+			cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			collar.material_override = cm
+			collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(collar)
+			spin_node = collar
+		var tr := _attach_trail_ribbon(holder, dark_col, core_col, edge_col, 0.14, trail_w * (1.22 if branch != "" else 1.0), 2.15)
 		ribbon_mat = tr["mat"]
 		trail_node = tr["node"]
-		# Crisp thin emerald bow-release air ring (ZERO flat clipped vertical quad!)
-		_spawn_thin_shock_ring(start_pos, atan2(dir.x, dir.z), dark_col.lerp(Color("#22c55e"), 0.65), 0.20, 0.64, 0.14, true)
+		_spawn_thin_shock_ring(start_pos, atan2(dir.x, dir.z), edge_col, 0.20, 0.68, 0.15, true)
 		_spawn_core_burst(start_pos, dark_col, core_col, edge_col, 0.22, 0.06, 0.10)
 
 	elif style == "mage_arcane":
-		dark_col = Color("#240b4c") if elem == "" else (Color("#5c1408") if elem == "fire" else (Color("#0a2342") if elem == "frost" else Color("#422006")))
-		core_col = Color("#fef3c7")
-		edge_col = Color("#9333ea") if elem == "" else (Color("#f97316") if elem == "fire" else (Color("#0ea5e9") if elem == "frost" else Color("#eab308")))
+		if branch == "pyromancer":
+			dark_col = Color("#450a0a")
+			core_col = Color("#fef08a")
+			edge_col = Color("#ff5a1f")
+		elif branch == "tesla_archmage":
+			dark_col = Color("#1e1b4b")
+			core_col = Color("#ffffff")
+			edge_col = Color("#a855f7")
+		else:
+			dark_col = Color("#240b4c") if elem == "" else (Color("#5c1408") if elem == "fire" else (Color("#0a2342") if elem == "frost" else Color("#422006")))
+			core_col = Color("#fef3c7")
+			edge_col = Color("#9333ea") if elem == "" else (Color("#f97316") if elem == "fire" else (Color("#0ea5e9") if elem == "frost" else Color("#eab308")))
 		arc_h = clampf(dist * 0.048, 0.06, 0.16)
 		trail_len = 0.84
 		trail_w = 0.22
@@ -708,9 +767,23 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 		star_core.material_override = c_mat
 		star_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(star_core)
+		if branch == "pyromancer" or branch == "tesla_archmage":
+			var halo := MeshInstance3D.new()
+			halo.mesh = _mesh_thin_ring
+			halo.scale = Vector3.ONE * 0.42
+			halo.rotation = Vector3(deg_to_rad(52.0), 0.0, deg_to_rad(25.0))
+			var hm := StandardMaterial3D.new()
+			hm.albedo_color = edge_col
+			hm.emission_enabled = true
+			hm.emission = core_col if branch == "tesla_archmage" else edge_col
+			hm.emission_energy_multiplier = 2.6
+			hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			halo.material_override = hm
+			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			star_outer.add_child(halo)
 		spin_node = star_outer
 
-		var tr_m := _attach_trail_ribbon(holder, dark_col, core_col, edge_col, 0.14, trail_w, 2.05)
+		var tr_m := _attach_trail_ribbon(holder, dark_col, core_col, edge_col, 0.14, trail_w * (1.25 if branch != "" else 1.0), 2.2)
 		ribbon_mat = tr_m["mat"]
 		trail_node = tr_m["node"]
 		# Crisp arcane muzzle ring at wand tip on launch
@@ -718,15 +791,24 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 		_spawn_core_burst(start_pos, dark_col, core_col, edge_col, 0.24, 0.08, 0.11)
 
 	else:
-		dark_col = Color("#1a2e05") if def_id == "enemy_mold" else Color("#451a03")
-		core_col = Color("#ecfccb") if def_id == "enemy_mold" else Color("#fef08a")
-		edge_col = Color("#65a30d") if def_id == "enemy_mold" else Color("#d97706")
-		arc_h = 0.12
-		trail_len = 0.52
-		trail_w = 0.14
+		if is_mortar:
+			style = "mortar_shell"
+			dark_col = Color("#450a0a")
+			core_col = Color("#fef08a")
+			edge_col = Color("#f97316")
+			arc_h = clampf(dist * 0.28, 0.45, 0.78)
+			trail_len = 0.78
+			trail_w = 0.24
+		else:
+			dark_col = Color("#1a2e05") if def_id == "enemy_mold" else Color("#451a03")
+			core_col = Color("#ecfccb") if def_id == "enemy_mold" else Color("#fef08a")
+			edge_col = Color("#65a30d") if def_id == "enemy_mold" else Color("#d97706")
+			arc_h = 0.12
+			trail_len = 0.52
+			trail_w = 0.14
 		var orb := MeshInstance3D.new()
 		orb.mesh = _mesh_sphere
-		orb.scale = Vector3(0.085, 0.085, 0.15)
+		orb.scale = Vector3(0.14, 0.14, 0.22) if is_mortar else Vector3(0.085, 0.085, 0.15)
 		var om := StandardMaterial3D.new()
 		om.albedo_color = edge_col
 		om.emission_enabled = true
@@ -746,33 +828,45 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 	_projectiles.append({
 		"node": holder, "target": target_actor, "start_pos": start_pos, "end_pos": end_pos,
 		"end_y": end_y, "surface_off": surface_off, "prev_pos": start_pos, "t": 0.0, "dur": dur, "arc_h": arc_h,
-		"style": style, "dark_col": dark_col, "core_col": core_col, "edge_col": edge_col,
+		"style": style, "branch": branch, "dark_col": dark_col, "core_col": core_col, "edge_col": edge_col,
 		"ribbon_mat": ribbon_mat, "trail_node": trail_node, "trail_len": trail_len, "trail_w": trail_w,
 		"spin_node": spin_node, "on_arrive": on_arrive
 	})
 
 
-func _spawn_projectile_arrival_vfx(pos: Vector3, dir: Vector3, style: String, dark_c: Color, core_c: Color, edge_c: Color) -> void:
+func _spawn_projectile_arrival_vfx(pos: Vector3, dir: Vector3, style: String, dark_c: Color, core_c: Color, edge_c: Color, branch: String = "") -> void:
 	var yaw := atan2(dir.x, dir.z)
 	if style == "archer_arrow":
-		# Signature 2: Clean dark-emerald-framed piercing arrow impact — razor exit lance + 2 crisp concentric wind rings + splinters/feathers + emerald tile glow (ZERO clipped vertical quad!)
-		_spawn_lance_thrust(pos - dir * 0.14, yaw, dark_c, core_c, edge_c, 0.16, 0.50, 0.72, 0.96)
-		_spawn_thin_shock_ring(pos, yaw, dark_c.lerp(Color("#22c55e"), 0.72), 0.24, 0.78, 0.15, true)
-		_spawn_core_burst(pos, dark_c, Color("#fffbeb"), Color("#22c55e"), 0.36, 0.10, 0.13)
-		_spawn_ground_glow(Vector3(pos.x, 0.056, pos.z), Color("#16a34a"), 0.88, 1.38, 0.26, 0.54)
-		_spawn_low_dust(Vector3(pos.x, 0.16, pos.z), 4, 0.26, Color(0.55, 0.96, 0.72, 0.32))
-		_spawn_directional_sparks(pos, dir, Color("#22c55e"), 11, 5.0, 0.26, false)
+		_spawn_lance_thrust(pos - dir * 0.14, yaw, dark_c, core_c, edge_c, 0.17, 0.52, 0.78, 0.96)
+		_spawn_thin_shock_ring(pos, yaw, edge_c, 0.24, 0.84, 0.16, true)
+		if branch == "wind_ranger":
+			_spawn_thin_shock_ring(pos + dir * 0.14, yaw, core_c, 0.20, 0.96, 0.18, true)
+		elif branch == "frost_sniper":
+			spawn_shockwave_disc(Vector3(pos.x, 0.07, pos.z), dark_c, edge_c, core_c, 0.26, 1.35, 0.24, 0.18, 0.56, 2.0)
+		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.38, 0.10, 0.14)
+		_spawn_ground_glow(Vector3(pos.x, 0.056, pos.z), edge_c, 0.88, 1.40, 0.26, 0.54)
+		_spawn_low_dust(Vector3(pos.x, 0.16, pos.z), 4, 0.26, Color(edge_c.r, edge_c.g, edge_c.b, 0.32))
+		_spawn_directional_sparks(pos, dir, edge_c, 11, 5.0, 0.26, false)
 	elif style == "mage_arcane":
-		# Signature 4: Tight dark-violet-framed plasma burst + 4 compact branching lightning trees (confined to target zone, NEVER reaching back to mage!) + purple rune scorch!
-		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.40, 0.12, 0.16)
-		_spawn_thin_shock_ring(pos, yaw, edge_c, 0.30, 1.05, 0.18, false)
-		for i in range(4):
-			var ang := float(i) * (TAU / 4.0) + 0.42 + randf_range(-0.18, 0.18)
-			var b_end := pos + Vector3(cos(ang) * 0.48, randf_range(-0.18, 0.30), sin(ang) * 0.48)
-			spawn_jagged_lightning(pos, b_end, core_c, edge_c, 0.22, dark_c)
-		_spawn_ground_crater(Vector3(pos.x, 0.053, pos.z), 1.00, edge_c, 0.96)
-		_spawn_ground_glow(Vector3(pos.x, 0.057, pos.z), edge_c, 1.06, 1.62, 0.32, 0.62)
-		_spawn_directional_sparks(pos, dir, edge_c, 10, 3.9, 0.28, false)
+		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.44 if branch != "" else 0.40, 0.12, 0.16)
+		_spawn_thin_shock_ring(pos, yaw, edge_c, 0.30, 1.08, 0.18, false)
+		if branch == "pyromancer":
+			spawn_shockwave_disc(Vector3(pos.x, 0.07, pos.z), dark_c, edge_c, core_c, 0.32, 1.75, 0.30, 0.22, 0.58, 2.2)
+			_spawn_low_dust(Vector3(pos.x, 0.18, pos.z), 5, 0.30, Color(edge_c.r, edge_c.g, edge_c.b, 0.36))
+		else:
+			var bolt_cnt := 5 if branch == "tesla_archmage" else 4
+			for i in range(bolt_cnt):
+				var ang := float(i) * (TAU / float(bolt_cnt)) + 0.42 + randf_range(-0.18, 0.18)
+				var b_end := pos + Vector3(cos(ang) * 0.52, randf_range(-0.18, 0.32), sin(ang) * 0.52)
+				spawn_jagged_lightning(pos, b_end, core_c, edge_c, 0.22, dark_c)
+		_spawn_ground_crater(Vector3(pos.x, 0.053, pos.z), 1.05, edge_c, 0.96)
+		_spawn_ground_glow(Vector3(pos.x, 0.057, pos.z), edge_c, 1.06, 1.66, 0.32, 0.62)
+		_spawn_directional_sparks(pos, dir, edge_c, 12 if branch == "pyromancer" else 10, 4.1, 0.28, false)
+	elif style == "mortar_shell":
+		spawn_shockwave_disc(Vector3(pos.x, 0.07, pos.z), dark_c, edge_c, core_c, 0.30, 1.85, 0.34, 0.22, 0.60, 2.2)
+		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.42, 0.12, 0.18)
+		_spawn_ground_crater(Vector3(pos.x, 0.053, pos.z), 1.10, edge_c, 0.94)
+		_spawn_directional_sparks(pos, Vector3.UP, edge_c, 10, 4.2, 0.32, true)
 	else:
 		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.30, 0.09, 0.14)
 		_spawn_directional_sparks(pos, dir, edge_c, 4, 2.8, 0.22, false)
@@ -1057,6 +1151,90 @@ func spawn_synergy_proc_vfx(proc_kind: String, pos: Vector3, board_scale: float 
 			_spawn_directional_sparks(pos + Vector3(0.0, 0.36, 0.0), Vector3.UP, Color("#fb923c"), 7, 3.8, 0.28, false)
 		_:
 			spawn_shockwave_disc(pos + Vector3(0.0, 0.08, 0.0), Color("#1e1b4b"), Color("#e879f9"), Color("#ffffff"), 0.35 * bsc, 2.2 * bsc, 0.34)
+
+
+func spawn_absorb_vfx(from_pos: Vector3, to_pos: Vector3, will_evolve: bool = false) -> void:
+	if _vfx_root == null:
+		return
+	_ensure_assets()
+	var dark_c := Color("#422006") if will_evolve else Color("#2e1065")
+	var edge_c := Color("#fbbf24") if will_evolve else Color("#e879f9")
+	var core_c := Color("#fffbeb") if will_evolve else Color("#fdf4ff")
+	var src_p := from_pos + Vector3(0.0, 0.45, 0.0)
+	var dst_p := to_pos + Vector3(0.0, 0.48, 0.0)
+	for i in range(4):
+		var orb := MeshInstance3D.new()
+		orb.mesh = _mesh_sphere
+		orb.position = src_p
+		var om := StandardMaterial3D.new()
+		om.albedo_color = core_c if i % 2 == 0 else edge_c
+		om.emission_enabled = true
+		om.emission = edge_c
+		om.emission_energy_multiplier = 2.6
+		om.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		om.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		orb.material_override = om
+		orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_vfx_root.add_child(orb)
+		_fx_list.append({
+			"kind": "essence", "node": orb, "mat": om,
+			"start_pos": src_p, "end_pos": dst_p,
+			"radius": 0.34 + float(i) * 0.06, "angle0": float(i) * (TAU * 0.25),
+			"lift": 0.38 + float(i % 2) * 0.14, "s0": 0.13 if will_evolve else 0.10,
+			"base_alpha": 0.96, "age": 0.0, "dur": 0.36 + float(i) * 0.035,
+		})
+	spawn_shockwave_disc(to_pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.32, 2.35 if will_evolve else 1.80, 0.42, 0.20, 0.56, 2.2)
+	_spawn_core_burst(dst_p, dark_c, core_c, edge_c, 0.52 if will_evolve else 0.38, 0.10, 0.24)
+	_spawn_directional_sparks(dst_p, Vector3.UP, edge_c, 10 if will_evolve else 7, 3.6, 0.38, false)
+
+
+func spawn_evolution_vfx(pos: Vector3, branch: String = "", star_level: int = 2) -> void:
+	if _vfx_root == null:
+		return
+	_ensure_assets()
+	var dark_c := Color("#422006")
+	var edge_c := Color("#fbbf24")
+	var core_c := Color("#fffbeb")
+	match branch:
+		"berserker", "pyromancer":
+			dark_c = Color("#450a0a"); edge_c = Color("#ff5a1f"); core_c = Color("#fef08a")
+		"frost_sniper":
+			dark_c = Color("#082f49"); edge_c = Color("#38bdf8"); core_c = Color("#f0f9ff")
+		"wind_ranger":
+			dark_c = Color("#064e3b"); edge_c = Color("#10b981"); core_c = Color("#d9f99d")
+		"tesla_archmage":
+			dark_c = Color("#2e1065"); edge_c = Color("#a855f7"); core_c = Color("#fdf4ff")
+		"assassin":
+			dark_c = Color("#4c0519"); edge_c = Color("#f43f5e"); core_c = Color("#fff1f2")
+		"thunder_knight", "paladin":
+			dark_c = Color("#422006"); edge_c = Color("#facc15"); core_c = Color("#ffffff")
+	var star_boost := 1.25 if star_level >= 3 else 1.0
+	# 1. Royal ground shockwave disc (silhouette-preserving!)
+	spawn_shockwave_disc(pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.42, 3.15 * star_boost, 0.56, 0.22, 0.62, 2.40)
+	# 2. Twin rising golden/branch ascension rings spiraling up around the figurine
+	for ri in range(2):
+		var ring := MeshInstance3D.new()
+		ring.mesh = _mesh_thin_ring
+		ring.position = pos + Vector3(0.0, 0.14 + float(ri) * 0.18, 0.0)
+		var rm := StandardMaterial3D.new()
+		rm.albedo_color = core_c if ri == 1 else edge_c
+		rm.emission_enabled = true
+		rm.emission = core_c if ri == 1 else edge_c
+		rm.emission_energy_multiplier = 2.8 if ri == 1 else 2.2
+		rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		ring.material_override = rm
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_vfx_root.add_child(ring)
+		_fx_list.append({
+			"kind": "ascend_ring", "node": ring, "mat": rm,
+			"y0": 0.12 + float(ri) * 0.16, "y1": 1.48 * star_boost + float(ri) * 0.22,
+			"s0": (0.72 + float(ri) * 0.16) * star_boost, "s1": (1.28 + float(ri) * 0.22) * star_boost,
+			"spin_y": 6.5 if ri == 0 else -7.8, "base_alpha": 0.94, "age": 0.0, "dur": 0.54 + float(ri) * 0.08,
+		})
+	# 3. Starburst crest + rising sparkles
+	_spawn_core_burst(pos + Vector3(0.0, 0.62, 0.0), dark_c, core_c, edge_c, 0.64 * star_boost, 0.12, 0.28)
+	_spawn_directional_sparks(pos + Vector3(0.0, 0.42, 0.0), Vector3.UP, core_c, 14 if star_level >= 3 else 10, 4.4, 0.48, false)
 
 
 func _spawn_thin_shock_ring(pos: Vector3, yaw: float, col: Color, start_s: float, end_s: float, dur: float, vertical_axis: bool) -> void:

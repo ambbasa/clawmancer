@@ -116,9 +116,17 @@ func _ready() -> void:
 	EventBus.battle_start_requested.connect(start_battle)
 	EventBus.battle_orbs_trigger_requested.connect(func(): trigger_battle_orbs_now(true))
 	EventBus.unit_absorb_mode_requested.connect(start_absorb_mode)
-	EventBus.unit_evolved.connect(func(_uid: int, _br: String):
+	EventBus.unit_evolved.connect(func(e_uid: int, e_br: String):
 		if not _in_battle:
 			_refresh_prep_preview()
+		var ev_act := _find_actor_by_roster_uid(e_uid)
+		if not ev_act.is_empty():
+			var ev_pos: Vector3 = (ev_act["node"] as Node3D).position
+			var ev_star := int(ev_act.get("star", 2))
+			_combat_vfx.spawn_evolution_vfx(ev_pos, e_br, ev_star)
+			_pop_actor_scale(ev_act)
+			AudioManager.play_evolution_sfx(ev_star, false)
+			FeedbackBus.trigger("small", ev_pos, {"trauma_scale": 0.95, "skip_hit_stop": true})
 	)
 	EventBus.phase_changed.connect(func(p, _prev):
 		_prep_phase = stage_active and not _in_battle and p == "PREP"
@@ -127,7 +135,8 @@ func _ready() -> void:
 	)
 	EventBus.unit_acquired.connect(func(_uid: String, merged: bool):
 		if merged:
-			_spawn_vfx_ring(Vector3(0.0, 0.25, 0.0), Color("#ffd859"), 0.4, 4.2, 0.55)
+			_combat_vfx.spawn_evolution_vfx(Vector3(0.0, 0.08, 0.0), "", 2)
+			AudioManager.play_evolution_sfx(2, false)
 	)
 	_refresh_prep_preview()
 
@@ -1510,10 +1519,12 @@ func _execute_attack_contact(a: Dictionary, target: Dictionary, syn: Dictionary,
 		return
 	var def_id := String(a.get("id", ""))
 	if is_ranged:
+		var br_str := String(a.get("branch", ""))
+		var st_lv := int(a.get("star", 1))
 		_combat_vfx.spawn_ranged_projectile(my_node.position, target, def_id, elem, func(_arr_pos: Vector3, arr_dir: Vector3) -> void:
 			if _in_battle:
 				_resolve_attack_impact(a, target, RunState.compute_active_synergies(), arr_dir, true)
-		)
+		, br_str, st_lv)
 	else:
 		var diff := tgt_node.position - my_node.position
 		diff.y = 0.0
@@ -1666,8 +1677,18 @@ func _spawn_lightning_arc(from_pos: Vector3, to_pos: Vector3) -> void:
 	_combat_vfx.spawn_jagged_lightning(from_pos, to_pos, Color("#ffffff"), Color("#7dd3fc"), 0.20)
 
 
+func _pop_actor_scale(actor: Dictionary) -> void:
+	var vp: Node3D = actor.get("visual_pivot") as Node3D
+	if vp == null or not is_instance_valid(vp) or not is_inside_tree():
+		return
+	vp.scale = Vector3(1.26, 0.78, 1.26)
+	var tw := create_tween()
+	tw.tween_property(vp, "scale", Vector3.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 func _spawn_skill_vfx(kind: String, branch: String, from_pos: Vector3, to_pos: Vector3, b_scale: float) -> void:
 	var no_stop := _in_qa_step or DisplayServer.get_name() == "headless" or _hitstop_cd > 0.0
+	AudioManager.play_skill_sfx(kind)
 	if kind in ["taunt_slam", "frost_volley", "glacial_thrust", "meteor_ignition", "volt_charge", "flash_execute"]:
 		_combat_vfx.spawn_hero_skill_vfx(kind, branch, from_pos, to_pos, b_scale)
 		var is_heavy_ult := kind in ["taunt_slam", "meteor_ignition", "volt_charge", "flash_execute"]
@@ -2295,11 +2316,25 @@ func _unhandled_input(event: InputEvent) -> void:
 					var t_uid := _absorb_target_uid
 					_absorb_target_uid = -1
 					if _drag_uid >= 0 and _drag_uid != t_uid:
+						var s_act := _find_actor_by_roster_uid(_drag_uid)
+						var t_act0 := _find_actor_by_roster_uid(t_uid)
+						var s_pos := (s_act["node"] as Node3D).position if (not s_act.is_empty() and is_instance_valid(s_act["node"])) else Vector3.ZERO
+						var t_pos0 := (t_act0["node"] as Node3D).position if (not t_act0.is_empty() and is_instance_valid(t_act0["node"])) else Vector3.ZERO
 						var res := RunState.absorb_unit(t_uid, _drag_uid)
 						if bool(res.get("ok", false)):
-							EventBus.toast_requested.emit("★ 흡수 완료! XP +%d (현재 ★%d)" % [int(res["gained_xp"]), int(res["star"])], Color("#ffd859"))
+							var prom := bool(res.get("promoted", false))
+							var nst := int(res.get("star", 1))
+							_combat_vfx.spawn_absorb_vfx(s_pos, t_pos0, prom)
+							if prom:
+								_combat_vfx.spawn_evolution_vfx(t_pos0, "", nst)
+							AudioManager.play_evolution_sfx(nst, not prom)
+							EventBus.toast_requested.emit("★ 흡수 완료! XP +%d (현재 ★%d)" % [int(res["gained_xp"]), nst], Color("#ffd859"))
+							_refresh_prep_preview()
 							_selected_uid = t_uid
-							inspect_actor(_find_actor_by_roster_uid(t_uid))
+							var t_act1 := _find_actor_by_roster_uid(t_uid)
+							if not t_act1.is_empty():
+								_pop_actor_scale(t_act1)
+								inspect_actor(t_act1)
 					else:
 						EventBus.toast_requested.emit("흡수 모드를 취소했습니다", Color("#cbd5e1"))
 					_drag_uid = -1
@@ -2456,13 +2491,19 @@ func prep_try_drag_absorb(drag_uid: int, local_xz: Vector2, force_board_absorb: 
 		return {"ok": false}
 	var target_uid := int(prev["target_uid"])
 	var t_pos: Vector3 = prev["target_pos"]
+	var src_act := _find_actor_by_roster_uid(drag_uid)
+	var from_pos: Vector3 = (src_act["node"] as Node3D).position if (not src_act.is_empty() and is_instance_valid(src_act["node"])) else Vector3(local_xz.x, 0.0, local_xz.y)
 	var res := RunState.absorb_unit(target_uid, drag_uid)
 	if not bool(res.get("ok", false)):
 		return {"ok": false}
 	var promoted := bool(res.get("promoted", false))
 	var new_star := int(res.get("star", 1))
 	var gained := int(res.get("gained_xp", 0))
-	_spawn_vfx_ring(t_pos + Vector3(0.0, 0.24, 0.0), Color("#e879f9") if not promoted else Color("#fde047"), 0.35, 3.1 if promoted else 2.2, 0.45)
+	_combat_vfx.spawn_absorb_vfx(from_pos, t_pos, promoted)
+	if promoted:
+		_combat_vfx.spawn_evolution_vfx(t_pos, "", new_star)
+	AudioManager.play_evolution_sfx(new_star, not promoted)
+	FeedbackBus.trigger("small", t_pos, {"trauma_scale": 0.90 if promoted else 0.45, "skip_hit_stop": true})
 	var flt_txt := "★ %d성 진화! (+%d XP)" % [new_star, gained] if promoted else "★ 흡수 +%d XP" % gained
 	_spawn_damage_floater(t_pos + Vector3(0.0, 1.35, 0.0), flt_txt, "crit" if promoted else "volt")
 	if promoted and new_star == 2:
@@ -2470,6 +2511,9 @@ func prep_try_drag_absorb(drag_uid: int, local_xz: Vector2, force_board_absorb: 
 	else:
 		EventBus.toast_requested.emit("★ 드래그 흡수 강화! XP +%d (현재 ★%d)" % [gained, new_star], Color("#e879f9"))
 	_refresh_prep_preview()
+	var tgt_act := _find_actor_by_roster_uid(target_uid)
+	if not tgt_act.is_empty():
+		_pop_actor_scale(tgt_act)
 	res["target_uid"] = target_uid
 	return res
 

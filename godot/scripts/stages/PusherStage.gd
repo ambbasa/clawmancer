@@ -46,6 +46,9 @@ var _fever_timer: float = 0.0
 var _aim_x: float = 0.0
 var _aim_dir: float = 1.0
 var _manual_aim_hold_t: float = 0.0
+var _coin_combo_count: int = 0
+var _coin_combo_timer: float = 0.0
+var _nozzle_tween: Tween = null
 
 var _coin_mm: MultiMeshInstance3D
 var _orb_mm: MultiMeshInstance3D
@@ -406,6 +409,12 @@ func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
 		rb.axis_lock_angular_y = true
 		rb.axis_lock_angular_z = true
 		rb.set_meta("peg_lane", true)
+		rb.contact_monitor = true
+		rb.max_contacts_reported = 2
+		rb.body_entered.connect(func(body: Node):
+			if is_instance_valid(rb) and rb.get_meta("peg_lane", false) and body != null and body.name == "PusherPegs":
+				AudioManager.play_sfx("pusher_peg_ping", randf_range(0.94, 1.24), -7.5)
+		)
 		var kick_sign := -1.0 if randf() < 0.5 else 1.0
 		var local_v := Vector3(kick_sign * randf_range(0.18, 0.48), -0.35, 0.0)
 		var local_w := Vector3(0.0, 0.0, randf_range(-6.5, 6.5))
@@ -604,7 +613,16 @@ func drop_manual_coin() -> bool:
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
 		return false
 	_spawn_coin(Vector3(_aim_x, 1.64, NOZZLE_Z), true)
-	AudioManager.play_sfx("coin_clink", randf_range(0.95, 1.08))
+	AudioManager.play_sfx_layered([
+		{"key": "joystick_click", "pitch": 1.18, "jitter": 0.05, "vol_db": -4.0},
+		{"key": "coin_clink", "pitch": 0.98, "jitter": 0.06, "vol_db": -0.5, "delay": 0.025},
+	], "pusher_drop", 45)
+	if _drop_nozzle != null and is_instance_valid(_drop_nozzle):
+		if _nozzle_tween != null and _nozzle_tween.is_valid():
+			_nozzle_tween.kill()
+		_drop_nozzle.scale = Vector3(1.18, 0.82, 0.68)
+		_nozzle_tween = create_tween()
+		_nozzle_tween.tween_property(_drop_nozzle, "scale", Vector3(1.0, 1.0, 0.58), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if not TutorialManager.is_run_active():
 		RunState.advance_prism_pity(1, "pusher_drop")
 	TutorialManager.on_pusher_coin_dropped()
@@ -614,6 +632,10 @@ func drop_manual_coin() -> bool:
 func _physics_process(delta: float) -> void:
 	if not stage_active:
 		return
+	if _coin_combo_timer > 0.0:
+		_coin_combo_timer = maxf(0.0, _coin_combo_timer - delta)
+		if _coin_combo_timer <= 0.0:
+			_coin_combo_count = 0
 	var speed := 2.4
 	if _fever_timer > 0.0:
 		_fever_timer = maxf(0.0, _fever_timer - delta)
@@ -682,7 +704,9 @@ func _physics_process(delta: float) -> void:
 			var reward := (int(coin_def["gold_per_coin_fever"]) if _fever_timer > 0.0 else int(coin_def["gold_per_coin"])) + (1 if RunState.has_relic("heavy_pusher") else 0)
 			RunState.add_gold(reward)
 			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.18, 1.28), Color("#ffd859"))
-			AudioManager.play_sfx("coin_clink", randf_range(1.12, 1.28))
+			_coin_combo_count = mini(_coin_combo_count + 1, 10)
+			_coin_combo_timer = 0.78
+			AudioManager.play_pusher_coin_combo(_coin_combo_count)
 			EventBus.pusher_coin_scored.emit(reward)
 			unregister_body(rb)
 			rb.queue_free()
@@ -700,7 +724,7 @@ func _physics_process(delta: float) -> void:
 			RunState.add_orb_buff(ot)
 			if not TutorialManager.is_run_active():
 				RunState.advance_prism_pity(1, "pusher_orb")
-			AudioManager.play_sfx("jackpot", 1.15)
+			AudioManager.play_pusher_item_score("orb")
 			EventBus.pusher_orb_scored.emit(ot)
 			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.14, 1.28), entry["color"])
 			var oname: String = PusherItemsBalance.ORB_TYPES[ot]["name"]
@@ -733,7 +757,9 @@ func _physics_process(delta: float) -> void:
 				"relic_choice":
 					RunState.request_relic_pick("pusher_chest")
 					EventBus.pusher_relic_scored.emit("", true)
-			AudioManager.play_sfx("jackpot", 1.20 if (kind == "relic_random" or kind == "relic_choice") else 1.12)
+			AudioManager.play_pusher_item_score(kind)
+			if kind == "relic_choice" or kind == "relic_random":
+				FeedbackBus.trigger("small", mrb.global_position, {"trauma_scale": 0.95 if kind == "relic_choice" else 0.65, "skip_hit_stop": true})
 			_spawn_drop_spark(Vector3(clampf(mrb.position.x, -0.95, 0.95), -0.14, 1.28), ment["color"])
 			if kind == "fragment":
 				EventBus.toast_requested.emit("소환석 조각 획득!", ment["color"])

@@ -1,16 +1,28 @@
 extends Node
 
-## Lightweight real-asset audio player (OGG BGM + pooled WAV SFX) — zero CPU software synthesis.
+## Lightweight real-asset audio player (OGG BGM + 16-voice pooled WAV SFX + layered impact stacks).
 
 var _bgm_player: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_idx: int = 0
 var _streams: Dictionary = {}
+var _last_play_ms: Dictionary = {}
 var muted: bool = false
 var bgm_volume_scale: float = 1.0
 var sfx_volume_scale: float = 1.0
 var _audio_unlocked: bool = true
 var _pending_bgm_key: String = ""
+
+const DEFAULT_THROTTLE_MS := {
+	"coin_clink": 38,
+	"pusher_peg_ping": 52,
+	"hit": 32,
+	"crit": 45,
+	"skill_fire_boom": 85,
+	"skill_volt_zap": 75,
+	"skill_frost_shatter": 80,
+	"skill_slam_impact": 85,
+}
 
 
 func _ready() -> void:
@@ -18,7 +30,7 @@ func _ready() -> void:
 	_bgm_player.volume_db = -12.0
 	add_child(_bgm_player)
 
-	for _i in range(10):
+	for _i in range(16):
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -6.0
 		add_child(p)
@@ -37,12 +49,18 @@ func _ready() -> void:
 	_preload_stream("coin_clink", "res://assets/audio/sfx_coin_clink.wav")
 	_preload_stream("fever_fanfare", "res://assets/audio/sfx_fever_fanfare.wav")
 	_preload_stream("merge_chime", "res://assets/audio/sfx_merge_chime.wav")
-	# Phase 6-1: Material collision, countdown, tilt alarm, and joystick microswitch SFX
 	_preload_stream("countdown_beep", "res://assets/audio/sfx_countdown_beep.wav")
 	_preload_stream("tilt_alarm", "res://assets/audio/sfx_tilt_alarm.wav")
 	_preload_stream("joystick_click", "res://assets/audio/sfx_joystick_click.wav")
 	_preload_stream("capsule_plastic", "res://assets/audio/sfx_capsule_plastic.wav")
 	_preload_stream("capsule_metal", "res://assets/audio/sfx_capsule_metal.wav")
+	# v2.4: Mastered skill impact, evolution fanfare & pachinko peg SFX
+	_preload_stream("skill_fire_boom", "res://assets/audio/sfx_skill_fire_boom.wav")
+	_preload_stream("skill_volt_zap", "res://assets/audio/sfx_skill_volt_zap.wav")
+	_preload_stream("skill_frost_shatter", "res://assets/audio/sfx_skill_frost_shatter.wav")
+	_preload_stream("skill_slam_impact", "res://assets/audio/sfx_skill_slam_impact.wav")
+	_preload_stream("evolve_ascend", "res://assets/audio/sfx_evolve_ascend.wav")
+	_preload_stream("pusher_peg_ping", "res://assets/audio/sfx_pusher_peg_ping.wav")
 
 	_audio_unlocked = not OS.has_feature("web")
 	muted = bool(SaveManager.meta.get("muted", false))
@@ -57,6 +75,10 @@ func _preload_stream(key: String, path: String) -> void:
 
 func has_sfx(key: String) -> bool:
 	return _streams.has(key) and _streams[key] != null
+
+
+func get_sfx_pool_size() -> int:
+	return _sfx_pool.size()
 
 
 func _input(event: InputEvent) -> void:
@@ -101,18 +123,177 @@ func apply_volume_settings() -> void:
 		_bgm_player.volume_db = -80.0 if bgm_volume_scale <= 0.001 else (-12.0 + linear_to_db(bgm_volume_scale))
 
 
-func play_sfx(key: String, pitch: float = 1.0, volume_offset_db: float = 0.0) -> void:
+func play_sfx(key: String, pitch: float = 1.0, volume_offset_db: float = 0.0, min_interval_ms: int = -1) -> void:
 	if muted or sfx_volume_scale <= 0.001 or not _audio_unlocked or DisplayServer.get_name() == "headless":
 		return
 	var stream: AudioStream = _streams.get(key, null)
 	if stream == null:
 		return
+	var throttle := min_interval_ms if min_interval_ms >= 0 else int(DEFAULT_THROTTLE_MS.get(key, 0))
+	if throttle > 0:
+		var now_ms := Time.get_ticks_msec()
+		var prev_ms := int(_last_play_ms.get(key, -9999))
+		if now_ms - prev_ms < throttle:
+			return
+		_last_play_ms[key] = now_ms
+	_dispatch_sfx(stream, pitch, volume_offset_db)
+
+
+func _dispatch_sfx(stream: AudioStream, pitch: float, volume_offset_db: float) -> void:
+	if _sfx_pool.is_empty():
+		return
 	var p: AudioStreamPlayer = _sfx_pool[_sfx_idx]
 	_sfx_idx = (_sfx_idx + 1) % _sfx_pool.size()
 	p.stream = stream
-	p.pitch_scale = pitch
+	p.pitch_scale = clampf(pitch, 0.45, 2.2)
 	p.volume_db = -6.0 + volume_offset_db + linear_to_db(sfx_volume_scale)
 	p.play()
+
+
+func play_sfx_layered(layers: Array, throttle_tag: String = "", min_interval_ms: int = 0) -> void:
+	## Composable multi-layer SFX stack (Sub + Body + Transient/Sweetener) with real-time micro-delays.
+	if muted or sfx_volume_scale <= 0.001 or not _audio_unlocked or DisplayServer.get_name() == "headless":
+		return
+	if throttle_tag != "" and min_interval_ms > 0:
+		var now_ms := Time.get_ticks_msec()
+		var prev_ms := int(_last_play_ms.get(throttle_tag, -9999))
+		if now_ms - prev_ms < min_interval_ms:
+			return
+		_last_play_ms[throttle_tag] = now_ms
+	for layer_v in layers:
+		if not (layer_v is Dictionary):
+			continue
+		var layer: Dictionary = layer_v
+		var key := String(layer.get("key", ""))
+		var stream: AudioStream = _streams.get(key, null)
+		if stream == null:
+			continue
+		var base_p := float(layer.get("pitch", 1.0))
+		var jitter := float(layer.get("jitter", 0.04))
+		var pitch := base_p + (randf_range(-jitter, jitter) if jitter > 0.0 else 0.0)
+		var vol_db := float(layer.get("vol_db", 0.0))
+		var delay := float(layer.get("delay", 0.0))
+		if delay <= 0.001 or not is_inside_tree():
+			_dispatch_sfx(stream, pitch, vol_db)
+		else:
+			var t := get_tree().create_timer(delay, true, false, true)
+			t.timeout.connect(func():
+				if not muted and sfx_volume_scale > 0.001 and _audio_unlocked:
+					_dispatch_sfx(stream, pitch, vol_db)
+			)
+
+
+func play_skill_sfx(skill_kind: String) -> void:
+	match skill_kind:
+		"taunt_slam":
+			play_sfx_layered([
+				{"key": "skill_slam_impact", "pitch": 0.96, "jitter": 0.04, "vol_db": 1.2},
+				{"key": "capsule_metal", "pitch": 0.78, "jitter": 0.05, "vol_db": -5.5, "delay": 0.025},
+			], "layer_taunt", 110)
+		"meteor_ignition":
+			play_sfx_layered([
+				{"key": "skill_fire_boom", "pitch": 0.96, "jitter": 0.05, "vol_db": 1.8},
+				{"key": "ceiling_thud", "pitch": 0.72, "jitter": 0.04, "vol_db": -4.0},
+				{"key": "crit", "pitch": 0.85, "jitter": 0.05, "vol_db": -7.0, "delay": 0.035},
+			], "layer_meteor", 120)
+		"volt_charge":
+			play_sfx_layered([
+				{"key": "skill_volt_zap", "pitch": 1.02, "jitter": 0.06, "vol_db": 1.2},
+				{"key": "crit", "pitch": 1.24, "jitter": 0.06, "vol_db": -6.5, "delay": 0.028},
+			], "layer_volt", 100)
+		"frost_volley":
+			play_sfx_layered([
+				{"key": "skill_frost_shatter", "pitch": 1.12, "jitter": 0.05, "vol_db": -0.5},
+				{"key": "hit", "pitch": 1.26, "jitter": 0.06, "vol_db": -6.0},
+			], "layer_frost_v", 95)
+		"glacial_thrust":
+			play_sfx_layered([
+				{"key": "skill_frost_shatter", "pitch": 0.94, "jitter": 0.04, "vol_db": 1.0},
+				{"key": "crit", "pitch": 1.15, "jitter": 0.05, "vol_db": -4.5},
+			], "layer_glacial", 105)
+		"flash_execute":
+			play_sfx_layered([
+				{"key": "crit", "pitch": 1.16, "jitter": 0.05, "vol_db": 1.4},
+				{"key": "skill_slam_impact", "pitch": 1.28, "jitter": 0.05, "vol_db": -4.5, "delay": 0.04},
+			], "layer_execute", 105)
+		"fire_detonate", "oil_ignite", "magma_splash":
+			play_sfx_layered([
+				{"key": "skill_fire_boom", "pitch": 1.08, "jitter": 0.06, "vol_db": 0.4},
+			], "layer_fire_proc", 95)
+		"frost_shatter":
+			play_sfx_layered([
+				{"key": "skill_frost_shatter", "pitch": 1.04, "jitter": 0.05, "vol_db": 1.0},
+				{"key": "capsule_metal", "pitch": 1.38, "jitter": 0.05, "vol_db": -6.0, "delay": 0.02},
+			], "layer_frost_proc", 95)
+		"overclock_overtime":
+			play_sfx_layered([
+				{"key": "skill_slam_impact", "pitch": 0.84, "jitter": 0.02, "vol_db": 2.0},
+				{"key": "skill_volt_zap", "pitch": 0.92, "jitter": 0.03, "vol_db": -1.5, "delay": 0.045},
+				{"key": "fever_fanfare", "pitch": 1.15, "jitter": 0.0, "vol_db": -3.5, "delay": 0.07},
+			], "layer_overclock", 250)
+		"medic_repair":
+			play_sfx_layered([
+				{"key": "merge_chime", "pitch": 1.22, "jitter": 0.04, "vol_db": -4.0},
+			], "layer_medic", 140)
+		_:
+			play_sfx("crit", randf_range(0.95, 1.12))
+
+
+func play_pusher_coin_combo(streak: int) -> void:
+	# Harmonic escalating coin cascade pitch ladder + subtle metallic shimmer on 3+ streaks
+	var step := clampi(streak - 1, 0, 9)
+	var pitch := 1.04 + float(step) * 0.045
+	var layers: Array = [
+		{"key": "coin_clink", "pitch": pitch, "jitter": 0.025, "vol_db": 0.0},
+	]
+	if streak >= 3:
+		layers.append({"key": "pusher_peg_ping", "pitch": pitch * 1.18, "jitter": 0.03, "vol_db": -7.5, "delay": 0.022})
+	play_sfx_layered(layers, "pusher_coin_score", 40)
+
+
+func play_pusher_item_score(kind: String) -> void:
+	match kind:
+		"relic_choice":
+			play_sfx_layered([
+				{"key": "jackpot", "pitch": 1.12, "jitter": 0.02, "vol_db": 1.2},
+				{"key": "evolve_ascend", "pitch": 1.04, "jitter": 0.02, "vol_db": -1.5, "delay": 0.045},
+				{"key": "coin_clink", "pitch": 1.28, "jitter": 0.03, "vol_db": -5.0, "delay": 0.085},
+			], "pusher_relic_choice", 120)
+		"relic_random":
+			play_sfx_layered([
+				{"key": "jackpot", "pitch": 1.18, "jitter": 0.03, "vol_db": 0.8},
+				{"key": "merge_chime", "pitch": 1.22, "jitter": 0.03, "vol_db": -3.5, "delay": 0.04},
+			], "pusher_relic_rand", 120)
+		"claw_part":
+			play_sfx_layered([
+				{"key": "capsule_metal", "pitch": 1.05, "jitter": 0.04, "vol_db": 0.5},
+				{"key": "jackpot", "pitch": 1.08, "jitter": 0.03, "vol_db": -1.5, "delay": 0.03},
+			], "pusher_part", 100)
+		"fragment", "mini_figure":
+			play_sfx_layered([
+				{"key": "merge_chime", "pitch": 1.12, "jitter": 0.03, "vol_db": 0.6},
+				{"key": "pusher_peg_ping", "pitch": 1.35, "jitter": 0.03, "vol_db": -5.5, "delay": 0.035},
+			], "pusher_frag", 100)
+		_:
+			play_sfx_layered([
+				{"key": "jackpot", "pitch": 1.14, "jitter": 0.04, "vol_db": 0.0},
+				{"key": "pusher_peg_ping", "pitch": 1.25, "jitter": 0.04, "vol_db": -6.0, "delay": 0.025},
+			], "pusher_orb", 90)
+
+
+func play_evolution_sfx(star_level: int = 2, is_absorb_only: bool = false) -> void:
+	if is_absorb_only:
+		play_sfx_layered([
+			{"key": "merge_chime", "pitch": 1.08, "jitter": 0.04, "vol_db": 0.0},
+			{"key": "pusher_peg_ping", "pitch": 1.32, "jitter": 0.04, "vol_db": -5.0, "delay": 0.04},
+		], "absorb_sfx", 90)
+	else:
+		var boost := 1.10 if star_level >= 3 else 1.0
+		play_sfx_layered([
+			{"key": "evolve_ascend", "pitch": boost, "jitter": 0.02, "vol_db": 1.5},
+			{"key": "skill_slam_impact", "pitch": 1.15 * boost, "jitter": 0.03, "vol_db": -5.5},
+			{"key": "jackpot", "pitch": 1.16 * boost, "jitter": 0.02, "vol_db": -3.5, "delay": 0.075},
+		], "evolve_sfx", 150)
 
 
 func toggle_mute() -> bool:
