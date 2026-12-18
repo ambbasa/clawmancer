@@ -1,0 +1,19 @@
+# Clawmancer Pusher Elemental Orb — Faceted Cut-Crystal Core (MultiMesh Part 1)
+# Watertight 12-faceted alchemical crystal globe (radius 0.112m, matches physics SphereShape3D)
+
+units("m")
+
+element_core = revolve([
+    (0.0, -0.109),
+    (0.049, -0.098),
+    (0.087, -0.069),
+    (0.107, -0.029),
+    (0.112, 0.0),
+    (0.107, 0.029),
+    (0.087, 0.069),
+    (0.049, 0.098),
+    (0.0, 0.109)
+], segs=12)
+  | flat()
+  | mat("mat_element_crystal", color=(1.0, 1.0, 1.0), metallic=0.15, roughness=0.06)
+  | group("orb/element_core")

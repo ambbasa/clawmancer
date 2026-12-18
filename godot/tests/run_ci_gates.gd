@@ -44,6 +44,7 @@ func _initialize() -> void:
 		"test_v22_ux_pusher_relics_and_pacing",
 		"test_v23_pusher_props_and_skill_vfx",
 		"test_v24_audio_layering_branch_projectiles_and_evolution_vfx",
+		"test_v25_element_orbs_and_board_drag_merge",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -3253,6 +3254,82 @@ func test_v24_audio_layering_branch_projectiles_and_evolution_vfx() -> bool:
 		"absorb=%d evo_total=%d leftover=%d" % [absorb_cnt, evo_cnt, after_evo])
 
 	bs.set_process(true)
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_v25_element_orbs_and_board_drag_merge() -> bool:
+	var rs := root.get_node("/root/RunState")
+	var tm := root.get_node("/root/TutorialManager")
+	var sm := root.get_node("/root/SaveManager")
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+	var main := (load("res://scenes/Main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	if tm.call("is_run_active"):
+		tm.call("skip_tutorial")
+		await process_frame
+	rs.start_new_run(25025)
+	await process_frame
+
+	# 1. Pusher Elemental Orbs use Sculta faceted core + synchronized brass filigree cage MultiMesh
+	main.set_phase("PUSHER")
+	await process_frame
+	var ps = main.pusher_stage
+	var orb_mm_ok: bool = ps._orb_mm != null and ps._orb_mm.multimesh != null and ps._orb_mm.multimesh.mesh != null
+	var cage_mm_ok: bool = ps._orb_cage_mm != null and ps._orb_cage_mm.multimesh != null and ps._orb_cage_mm.multimesh.mesh != null
+	var orb_shader_ok: bool = orb_mm_ok and (ps._orb_mm.material_override is ShaderMaterial) and (ps._orb_mm.material_override as ShaderMaterial).shader.resource_path.ends_with("orb_crystal.gdshader")
+	check(orb_mm_ok and cage_mm_ok and orb_shader_ok, "v25_pusher_elemental_orbs_sculta_core_and_brass_cage",
+		"core=%s cage=%s shader=%s" % [str(orb_mm_ok), str(cage_mm_ok), str(orb_shader_ok)])
+
+	# 2. Board->Board SAME hero drag merges immediately WITHOUT Shift + mobile parallax offset tolerance + ★+1 badge!
+	rs.start_new_run(25026)
+	var w1_uid: int = int(rs.roster[0]["uid"])
+	rs.add_unit("hero_warrior", Vector2i(1, 1))
+	rs.add_unit("hero_archer", Vector2i(0, 2))
+	var w2_uid: int = int(rs.roster[1]["uid"])
+	var a1_uid: int = int(rs.roster[2]["uid"])
+	main.set_phase("PREP")
+	await process_frame
+	var bs = main.battle_stage
+	var w1_act: Dictionary = bs._find_actor_by_roster_uid(w1_uid)
+	var w1_pos: Vector3 = (w1_act["node"] as Node3D).position
+	var w1_xz := Vector2(w1_pos.x, w1_pos.z)
+	# Different hero on board without Shift still preserves Swap
+	var diff_prev: Dictionary = bs.get_drag_absorb_preview(a1_uid, w1_xz, false)
+	# Same hero on board without Shift + 0.54m mobile finger parallax offset triggers Merge!
+	var offset_xz := w1_xz + Vector2(0.38, -0.38)
+	var same_prev: Dictionary = bs.get_drag_absorb_preview(w2_uid, offset_xz, false)
+	var merge_res: Dictionary = bs.prep_try_drag_absorb(w2_uid, offset_xz, false)
+	await process_frame
+	var w1_after: Dictionary = rs.get_roster_unit(w1_uid)
+	var w1_act_after: Dictionary = bs._find_actor_by_roster_uid(w1_uid)
+	var badge_ok := false
+	if not w1_act_after.is_empty():
+		var wn: Node3D = w1_act_after["node"] as Node3D
+		for ch in wn.get_children():
+			if ch is Label3D and (ch as Label3D).text.begins_with("★+"):
+				badge_ok = true
+	check(
+		diff_prev.is_empty()
+		and not same_prev.is_empty()
+		and bool(merge_res.get("ok", false))
+		and int(w1_after.get("xp", 0)) == 18
+		and int(w1_after.get("bonus_hp", 0)) >= 14
+		and int(w1_after.get("bonus_atk", 0)) >= 3
+		and badge_ok,
+		"v25_board_same_hero_drag_merge_mobile_offset_and_badge",
+		"diff_swap=%s ok=%s xp=%d hp=+%d atk=+%d badge=%s" % [
+			str(diff_prev.is_empty()), str(merge_res.get("ok", false)),
+			int(w1_after.get("xp", 0)), int(w1_after.get("bonus_hp", 0)),
+			int(w1_after.get("bonus_atk", 0)), str(badge_ok)
+		]
+	)
+
 	main.queue_free()
 	await process_frame
 	await process_frame

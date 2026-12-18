@@ -67,8 +67,9 @@ var _select_ring: MeshInstance3D
 var _range_ring: MeshInstance3D
 var _absorb_hover_lbl: Label3D
 var _prep_zone_guide: MeshInstance3D
-const ABSORB_DROP_RADIUS := 0.44
+const ABSORB_DROP_RADIUS := 0.62
 var _drag_plane := Plane(Vector3.UP, 0.0)
+var _drag_torso_plane := Plane(Vector3.UP, 0.34)
 const BENCH_DROP_MAX_X := -2.35
 const WAVE_ENEMY_HP_SCALE := [1.45, 2.05, 3.10, 8.20, 9.20]
 const WAVE_ENEMY_ATK_SCALE := [1.0, 1.25, 1.75, 3.25, 3.90]
@@ -646,13 +647,23 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	hp_bar.visible = stage_active
 	holder.add_child(hp_bar)
 	var badge: Label3D = null
-	if is_boss_unit or star >= 2:
+	var abs_cnt := int(roster_entry.get("absorb_count", 0)) if is_ally else 0
+	var of_lv := int(roster_entry.get("overfeed_lv", 0)) if is_ally else 0
+	var cur_xp_b := int(roster_entry.get("xp", 0)) if is_ally else 0
+	if is_boss_unit or star >= 2 or abs_cnt > 0 or cur_xp_b > 0:
 		badge = Label3D.new()
-		badge.text = "BOSS" if is_boss_unit else ("★★★" if star >= 3 else "★★")
-		badge.font_size = 28 if is_boss_unit else 24
+		if is_boss_unit:
+			badge.text = "BOSS"
+		elif star >= 3:
+			badge.text = "★★★+%d" % of_lv if of_lv > 0 else "★★★"
+		elif star == 2:
+			badge.text = "★★+%d" % abs_cnt if abs_cnt > 0 else "★★"
+		else:
+			badge.text = "★+%d" % maxi(1, abs_cnt)
+		badge.font_size = 28 if is_boss_unit else (24 if star >= 2 else 21)
 		badge.pixel_size = 0.0055
 		badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		badge.modulate = Color("#ff5c5c") if is_boss_unit else Color("#ffe270")
+		badge.modulate = Color("#ff5c5c") if is_boss_unit else (Color("#ffe270") if star >= 2 else Color("#f0abfc"))
 		badge.outline_modulate = Color("#18100c")
 		badge.outline_size = 8
 		badge.position = hp_bar.position + Vector3(0.0, 0.14, 0.0)
@@ -2291,13 +2302,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			var moved: float = mb.position.distance_to(_press_screen_pos)
 			var hit: Variant = _drag_plane.intersects_ray(from, dir)
-			if _drag_uid >= 0 and moved >= 18.0:
+			var hit_torso: Variant = _drag_torso_plane.intersects_ray(from, dir)
+			var torso_xz := Vector2(999.0, 999.0)
+			if hit_torso is Vector3:
+				var lpt := to_local(hit_torso as Vector3)
+				torso_xz = Vector2(lpt.x, lpt.z)
+			if _drag_uid >= 0 and moved >= 12.0:
 				_selected_uid = -1
 				if _absorb_hover_lbl != null and is_instance_valid(_absorb_hover_lbl):
 					_absorb_hover_lbl.visible = false
 				if hit is Vector3:
 					var lp := to_local(hit as Vector3)
-					var absorb_res := prep_try_drag_absorb(_drag_uid, Vector2(lp.x, lp.z), Input.is_key_pressed(KEY_SHIFT) or _absorb_target_uid >= 0)
+					var absorb_res := prep_try_drag_absorb(_drag_uid, Vector2(lp.x, lp.z), Input.is_key_pressed(KEY_SHIFT) or _absorb_target_uid >= 0, torso_xz)
 					if bool(absorb_res.get("ok", false)):
 						_absorb_target_uid = -1
 						var t_uid_a := int(absorb_res["target_uid"])
@@ -2311,7 +2327,7 @@ func _unhandled_input(event: InputEvent) -> void:
 							EventBus.toast_requested.emit("아군 진영(왼쪽 녹색 영역) 안에 배치하세요!", Color("#fbbf24"))
 				else:
 					_refresh_prep_preview()
-			elif moved < 18.0:
+			elif moved < 12.0:
 				if _absorb_target_uid >= 0:
 					var t_uid := _absorb_target_uid
 					_absorb_target_uid = -1
@@ -2383,9 +2399,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		var cam2 := get_viewport().get_camera_3d()
 		if cam2 == null:
 			return
-		var hit2: Variant = _drag_plane.intersects_ray(cam2.project_ray_origin(event.position), cam2.project_ray_normal(event.position))
+		var r_from := cam2.project_ray_origin(event.position)
+		var r_dir := cam2.project_ray_normal(event.position)
+		var hit2: Variant = _drag_plane.intersects_ray(r_from, r_dir)
+		var hit2_t: Variant = _drag_torso_plane.intersects_ray(r_from, r_dir)
+		var torso_xz2 := Vector2(999.0, 999.0)
+		if hit2_t is Vector3:
+			var lpt2 := to_local(hit2_t as Vector3)
+			torso_xz2 = Vector2(lpt2.x, lpt2.z)
 		if hit2 is Vector3:
-			_move_preview_unit(_drag_uid, to_local(hit2 as Vector3))
+			_move_preview_unit(_drag_uid, to_local(hit2 as Vector3), torso_xz2)
 
 
 func _find_actor_by_roster_uid(roster_uid: int) -> Dictionary:
@@ -2433,18 +2456,11 @@ func _pick_roster_uid_ray(from: Vector3, dir: Vector3) -> int:
 	return best_uid
 
 
-func get_drag_absorb_preview(drag_uid: int, local_xz: Vector2, force_board_absorb: bool = false) -> Dictionary:
-	if not _prep_phase or _in_battle or TutorialManager.is_run_active():
-		return {}
-	var drag_entry := _find_roster_entry(drag_uid)
-	if drag_entry.is_empty():
-		return {}
-	var drag_on_board := (drag_entry["grid_pos"] as Vector2i).x >= 0
-	if drag_on_board and (not force_board_absorb or RunState.get_deployed_units().size() <= 1):
-		return {}
+func _find_nearest_ally_drop_target(drag_uid: int, local_xz: Vector2, torso_xz: Vector2 = Vector2(999.0, 999.0)) -> Dictionary:
 	var best_uid := -1
 	var best_pos := Vector3.ZERO
 	var best_d := ABSORB_DROP_RADIUS
+	var use_torso := torso_xz.x < 500.0
 	for a in _actors:
 		if not bool(a.get("ally", false)):
 			continue
@@ -2454,62 +2470,110 @@ func get_drag_absorb_preview(drag_uid: int, local_xz: Vector2, force_board_absor
 		var n: Node3D = a.get("node")
 		if not is_instance_valid(n):
 			continue
-		var d := Vector2(n.position.x, n.position.z).distance_to(local_xz)
+		var n_xz := Vector2(n.position.x, n.position.z)
+		var d := n_xz.distance_to(local_xz)
+		if use_torso:
+			d = minf(d, n_xz.distance_to(torso_xz))
 		if d <= best_d:
 			best_d = d
 			best_uid = ouid
 			best_pos = n.position
 	if best_uid < 0:
 		return {}
+	return {"uid": best_uid, "pos": best_pos, "dist": best_d}
+
+
+func get_drag_absorb_preview(drag_uid: int, local_xz: Vector2, force_board_absorb: bool = false, torso_xz: Vector2 = Vector2(999.0, 999.0)) -> Dictionary:
+	if not _prep_phase or _in_battle or TutorialManager.is_run_active():
+		return {}
+	var drag_entry := _find_roster_entry(drag_uid)
+	if drag_entry.is_empty():
+		return {}
+	var hit_t := _find_nearest_ally_drop_target(drag_uid, local_xz, torso_xz)
+	if hit_t.is_empty():
+		return {}
+	var best_uid := int(hit_t["uid"])
+	var best_pos: Vector3 = hit_t["pos"]
 	var target_entry := _find_roster_entry(best_uid)
 	if target_entry.is_empty():
 		return {}
-	var sac_star := int(drag_entry.get("star", 1))
-	var same_kind := String(target_entry["unit_id"]) == String(drag_entry["unit_id"])
+	# If user tapped "흡수 강화" on hero A and dragged A onto B, absorb B INTO A cleanly
+	var keeper_uid := best_uid
+	var sac_uid := drag_uid
+	var keeper_entry := target_entry
+	var sac_entry := drag_entry
+	if _absorb_target_uid == drag_uid and best_uid != drag_uid:
+		keeper_uid = drag_uid
+		sac_uid = best_uid
+		keeper_entry = drag_entry
+		sac_entry = target_entry
+	var sac_on_board := (sac_entry["grid_pos"] as Vector2i).x >= 0
+	var same_kind := String(keeper_entry["unit_id"]) == String(sac_entry["unit_id"])
+	# v2.5: Mobile-friendly merge rule — Bench->Any OR Board->Board SAME hero always merges without Shift!
+	# Board->Board DIFFERENT hero preserves Swap unless in Absorb mode / Shift held.
+	if sac_on_board:
+		if RunState.get_deployed_units().size() <= 1:
+			return {}
+		if not same_kind and not force_board_absorb:
+			return {}
+	var sac_star := int(sac_entry.get("star", 1))
 	var gain_xp := 40 if sac_star >= 2 else (18 if same_kind else 12)
 	if RunState.has_relic("glutton_spoon"):
 		gain_xp = int(roundf(float(gain_xp) * 1.5))
-	var cur_star := int(target_entry.get("star", 1))
-	var cur_xp := int(target_entry.get("xp", 0))
+	var gain_hp := (24 if sac_star >= 2 else 14) + int(sac_entry.get("bonus_hp", 0)) / 2
+	var gain_atk := (6 if sac_star >= 2 else 3) + int(sac_entry.get("bonus_atk", 0)) / 2
+	var cur_star := int(keeper_entry.get("star", 1))
+	var cur_xp := int(keeper_entry.get("xp", 0))
+	var xp_goal := RunState.XP_TO_STAR2 if cur_star == 1 else (RunState.XP_TO_STAR3 if cur_star == 2 else RunState.XP_PER_OVERFEED)
 	var will_evolve_2 := (cur_star == 1 and cur_xp + gain_xp >= RunState.XP_TO_STAR2)
 	var will_star_3 := (cur_star == 2 and cur_xp + gain_xp >= RunState.XP_TO_STAR3) or (cur_star == 1 and cur_xp + gain_xp >= RunState.XP_TO_STAR2 + RunState.XP_TO_STAR3)
 	var will_overfeed := (cur_star >= 3 and cur_xp + gain_xp >= RunState.XP_PER_OVERFEED)
-	var suffix := " → ★★★ 각성!" if will_star_3 else (" → ★★ 진화!" if will_evolve_2 else (" → 초월 +10%!" if will_overfeed else ""))
+	var prefix := "★ 합체 강화!" if same_kind else "★ 흡수 강화!"
+	var suffix := " → ★★★ 각성!" if will_star_3 else (" → ★★ 진화!" if will_evolve_2 else (" → 초월 +10%!" if will_overfeed else " (%d/%d)" % [cur_xp + gain_xp, xp_goal]))
 	return {
-		"target_uid": best_uid,
+		"target_uid": keeper_uid,
+		"sacrifice_uid": sac_uid,
 		"target_pos": best_pos,
 		"gain_xp": gain_xp,
+		"gain_hp": gain_hp,
+		"gain_atk": gain_atk,
+		"same_kind": same_kind,
 		"will_evolve_2": will_evolve_2,
 		"will_star_3": will_star_3,
-		"label": "★ 흡수 강화 +%d XP%s" % [gain_xp, suffix],
+		"label": "%s HP+%d ATK+%d%s" % [prefix, gain_hp, gain_atk, suffix],
 	}
 
 
-func prep_try_drag_absorb(drag_uid: int, local_xz: Vector2, force_board_absorb: bool = false) -> Dictionary:
-	var prev := get_drag_absorb_preview(drag_uid, local_xz, force_board_absorb)
+func prep_try_drag_absorb(drag_uid: int, local_xz: Vector2, force_board_absorb: bool = false, torso_xz: Vector2 = Vector2(999.0, 999.0)) -> Dictionary:
+	var prev := get_drag_absorb_preview(drag_uid, local_xz, force_board_absorb, torso_xz)
 	if prev.is_empty():
 		return {"ok": false}
 	var target_uid := int(prev["target_uid"])
+	var sac_uid := int(prev.get("sacrifice_uid", drag_uid))
 	var t_pos: Vector3 = prev["target_pos"]
-	var src_act := _find_actor_by_roster_uid(drag_uid)
+	var src_act := _find_actor_by_roster_uid(sac_uid)
 	var from_pos: Vector3 = (src_act["node"] as Node3D).position if (not src_act.is_empty() and is_instance_valid(src_act["node"])) else Vector3(local_xz.x, 0.0, local_xz.y)
-	var res := RunState.absorb_unit(target_uid, drag_uid)
+	var gain_hp := int(prev.get("gain_hp", 14))
+	var gain_atk := int(prev.get("gain_atk", 3))
+	var res := RunState.absorb_unit(target_uid, sac_uid)
 	if not bool(res.get("ok", false)):
 		return {"ok": false}
 	var promoted := bool(res.get("promoted", false))
 	var new_star := int(res.get("star", 1))
-	var gained := int(res.get("gained_xp", 0))
+	var kept_u := _find_roster_entry(target_uid)
+	var cur_xp := int(kept_u.get("xp", 0))
+	var xp_next := int(kept_u.get("xp_next", RunState.XP_TO_STAR2))
 	_combat_vfx.spawn_absorb_vfx(from_pos, t_pos, promoted)
 	if promoted:
-		_combat_vfx.spawn_evolution_vfx(t_pos, "", new_star)
+		_combat_vfx.spawn_evolution_vfx(t_pos, String(kept_u.get("branch", "")), new_star)
 	AudioManager.play_evolution_sfx(new_star, not promoted)
 	FeedbackBus.trigger("small", t_pos, {"trauma_scale": 0.90 if promoted else 0.45, "skip_hit_stop": true})
-	var flt_txt := "★ %d성 진화! (+%d XP)" % [new_star, gained] if promoted else "★ 흡수 +%d XP" % gained
+	var flt_txt := "★ %d성 진화! HP+%d ATK+%d" % [new_star, gain_hp, gain_atk] if promoted else "★ 강화! HP+%d ATK+%d (%d/%d)" % [gain_hp, gain_atk, cur_xp, xp_next]
 	_spawn_damage_floater(t_pos + Vector3(0.0, 1.35, 0.0), flt_txt, "crit" if promoted else "volt")
 	if promoted and new_star == 2:
-		EventBus.toast_requested.emit("★ 드래그 흡수 진화! XP +%d → ★★ 전직 분기를 선택하세요!" % gained, Color("#fde047"))
+		EventBus.toast_requested.emit("★ 합체 진화! HP+%d ATK+%d → ★★ 전직 분기를 선택하세요!" % [gain_hp, gain_atk], Color("#fde047"))
 	else:
-		EventBus.toast_requested.emit("★ 드래그 흡수 강화! XP +%d (현재 ★%d)" % [gained, new_star], Color("#e879f9"))
+		EventBus.toast_requested.emit("★ 합체 강화! HP+%d · ATK+%d · XP %d/%d (★%d)" % [gain_hp, gain_atk, cur_xp, xp_next, new_star], Color("#e879f9"))
 	_refresh_prep_preview()
 	var tgt_act := _find_actor_by_roster_uid(target_uid)
 	if not tgt_act.is_empty():
@@ -2518,14 +2582,15 @@ func prep_try_drag_absorb(drag_uid: int, local_xz: Vector2, force_board_absorb: 
 	return res
 
 
-func _move_preview_unit(roster_uid: int, local_pos: Vector3) -> void:
+func _move_preview_unit(roster_uid: int, local_pos: Vector3, torso_xz: Vector2 = Vector2(999.0, 999.0)) -> void:
 	for a in _actors:
 		if a["ally"] and int(a.get("roster_uid", -1)) == roster_uid:
 			var node: Node3D = a["node"]
 			node.position = Vector3(local_pos.x, node.position.y, local_pos.z)
 			_sync_unit_shadows()
 			_ensure_inspect_rings()
-			var abs_prev := get_drag_absorb_preview(roster_uid, Vector2(local_pos.x, local_pos.z), Input.is_key_pressed(KEY_SHIFT) or _absorb_target_uid >= 0)
+			var xz := Vector2(local_pos.x, local_pos.z)
+			var abs_prev := get_drag_absorb_preview(roster_uid, xz, Input.is_key_pressed(KEY_SHIFT) or _absorb_target_uid >= 0, torso_xz)
 			if not abs_prev.is_empty():
 				var tp: Vector3 = abs_prev["target_pos"]
 				if _select_ring != null:
@@ -2543,8 +2608,16 @@ func _move_preview_unit(roster_uid: int, local_pos: Vector3) -> void:
 					_absorb_hover_lbl.position = Vector3(tp.x, 1.48, tp.z)
 					_absorb_hover_lbl.visible = true
 			else:
+				var swap_hit := _find_nearest_ally_drop_target(roster_uid, xz, torso_xz)
 				if _absorb_hover_lbl != null and is_instance_valid(_absorb_hover_lbl):
-					_absorb_hover_lbl.visible = false
+					if not swap_hit.is_empty() and not TutorialManager.is_run_active():
+						var sp_pos: Vector3 = swap_hit["pos"]
+						_absorb_hover_lbl.text = "⇄ 자리 교체 (같은 영웅 겹치면 합체!)"
+						_absorb_hover_lbl.modulate = Color("#93c5fd")
+						_absorb_hover_lbl.position = Vector3(sp_pos.x, 1.42, sp_pos.z)
+						_absorb_hover_lbl.visible = true
+					else:
+						_absorb_hover_lbl.visible = false
 				if _select_ring != null:
 					var smat2 := _select_ring.material_override as StandardMaterial3D
 					if smat2 != null:

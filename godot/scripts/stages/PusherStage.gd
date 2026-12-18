@@ -52,6 +52,7 @@ var _nozzle_tween: Tween = null
 
 var _coin_mm: MultiMeshInstance3D
 var _orb_mm: MultiMeshInstance3D
+var _orb_cage_mm: MultiMeshInstance3D
 var _coins: Array[RigidBody3D] = []
 var _orbs: Array[Dictionary] = []
 var _misc_items: Array[Dictionary] = []
@@ -318,15 +319,19 @@ func _build_multimeshes() -> void:
 	add_child(_coin_mm)
 
 	# 1 draw call for all elemental orbs (colored per instance)
-	var orb_mesh := SphereMesh.new()
-	orb_mesh.radius = 0.115
-	orb_mesh.height = 0.23
-	orb_mesh.radial_segments = 12
-	orb_mesh.rings = 6
+	var orb_mesh: Mesh = _extract_glb_mesh("res://assets/props/pusher_element_orb_core.glb")
+	if orb_mesh == null:
+		var fb_orb := SphereMesh.new()
+		fb_orb.radius = 0.115
+		fb_orb.height = 0.23
+		fb_orb.radial_segments = 12
+		fb_orb.rings = 6
+		orb_mesh = fb_orb
+	var orb_mat_ov: Material = null
 	if ResourceLoader.exists("res://scripts/shaders/orb_crystal.gdshader"):
 		var osm := ShaderMaterial.new()
 		osm.shader = load("res://scripts/shaders/orb_crystal.gdshader")
-		orb_mesh.material = osm
+		orb_mat_ov = osm
 	else:
 		var orb_mat := StandardMaterial3D.new()
 		orb_mat.vertex_color_use_as_albedo = true
@@ -334,12 +339,13 @@ func _build_multimeshes() -> void:
 		orb_mat.emission_enabled = true
 		orb_mat.emission = Color("#ffffff")
 		orb_mat.emission_energy_multiplier = 0.38
-		orb_mesh.material = orb_mat
+		orb_mat_ov = orb_mat
 
 	_orb_mm = MultiMeshInstance3D.new()
 	_orb_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_orb_mm.name = "OrbsMultiMesh"
 	_orb_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_orb_mm.material_override = orb_mat_ov
 	var mm_o := MultiMesh.new()
 	mm_o.transform_format = MultiMesh.TRANSFORM_3D
 	mm_o.use_colors = true
@@ -347,6 +353,28 @@ func _build_multimeshes() -> void:
 	mm_o.instance_count = MAX_ORBS
 	_orb_mm.multimesh = mm_o
 	add_child(_orb_mm)
+
+	# v2.5: Synchronized Antique Brass Filigree Cage MultiMesh (+1 draw call for all 16 elemental orbs)
+	var cage_mesh: Mesh = _extract_glb_mesh("res://assets/props/pusher_element_orb_cage.glb")
+	if cage_mesh != null:
+		_orb_cage_mm = MultiMeshInstance3D.new()
+		_orb_cage_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		_orb_cage_mm.name = "OrbsBrassCageMultiMesh"
+		_orb_cage_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var cage_mat := StandardMaterial3D.new()
+		cage_mat.albedo_color = Color("#e3b554")
+		cage_mat.metallic = 0.90
+		cage_mat.roughness = 0.22
+		cage_mat.emission_enabled = true
+		cage_mat.emission = Color("#4a330e")
+		cage_mat.emission_energy_multiplier = 0.28
+		_orb_cage_mm.material_override = cage_mat
+		var mm_oc := MultiMesh.new()
+		mm_oc.transform_format = MultiMesh.TRANSFORM_3D
+		mm_oc.mesh = cage_mesh
+		mm_oc.instance_count = MAX_ORBS
+		_orb_cage_mm.multimesh = mm_oc
+		add_child(_orb_cage_mm)
 
 
 func _spawn_initial_bed() -> void:
@@ -819,12 +847,18 @@ func _process(_delta: float) -> void:
 			mm_c.set_instance_transform(i, hide_xf)
 
 	var mm_o := _orb_mm.multimesh
+	var mm_oc: MultiMesh = _orb_cage_mm.multimesh if _orb_cage_mm != null else null
 	for i in range(mm_o.instance_count):
 		if i < _orbs.size() and is_instance_valid(_orbs[i]["rb"]):
-			mm_o.set_instance_transform(i, (_orbs[i]["rb"] as RigidBody3D).transform)
+			var xf: Transform3D = (_orbs[i]["rb"] as RigidBody3D).transform
+			mm_o.set_instance_transform(i, xf)
 			mm_o.set_instance_color(i, _orbs[i]["color"])
+			if mm_oc != null:
+				mm_oc.set_instance_transform(i, xf)
 		else:
 			mm_o.set_instance_transform(i, hide_xf)
+			if mm_oc != null:
+				mm_oc.set_instance_transform(i, hide_xf)
 
 
 func _add_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material) -> void:
@@ -988,3 +1022,22 @@ func _enhance_pusher_prop_materials(node: Node, gem_base: Color, gem_core: Color
 					mi.set_surface_override_material(si, dup)
 	for child in node.get_children():
 		_enhance_pusher_prop_materials(child, gem_base, gem_core, pulse_spd)
+
+func _extract_glb_mesh(glb_path: String) -> Mesh:
+	if not ResourceLoader.exists(glb_path):
+		return null
+	var packed := load(glb_path) as PackedScene
+	if packed == null:
+		return null
+	var inst := packed.instantiate()
+	var found: Mesh = null
+	var stack: Array[Node] = [inst]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D and (cur as MeshInstance3D).mesh != null:
+			found = (cur as MeshInstance3D).mesh
+			break
+		for ch in cur.get_children():
+			stack.append(ch)
+	inst.free()
+	return found

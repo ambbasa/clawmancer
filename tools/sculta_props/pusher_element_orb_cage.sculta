@@ -1,0 +1,30 @@
+# Clawmancer Pusher Elemental Orb — Low-Poly Antique Brass Filigree Cage (MultiMesh Part 2)
+# Crisp 12-gon band + 4 cardinal rivets + polar crown caps (~480 tris -> 16x MultiMesh stays well within Steam/Web tri budgets)
+
+units("m")
+
+_waist_band = pipe(0.118, 0.107, 0.020, segs=12)
+_studs = (cyl(0.012, 0.014, segs=6, axis=x) | move(0.116, 0.0, 0.0)) | radial(4, r=0.0, axis=z)
+_cap_n = revolve([
+    (0.0, 0.121),
+    (0.022, 0.117),
+    (0.054, 0.097),
+    (0.044, 0.090),
+    (0.0, 0.095)
+], segs=8)
+_cap_s = revolve([
+    (0.0, -0.121),
+    (0.022, -0.117),
+    (0.054, -0.097),
+    (0.044, -0.090),
+    (0.0, -0.095)
+], segs=8)
+_rib_a = pipe(0.116, 0.107, 0.012, segs=12) | rot(90, 0, 0)
+
+element_brass_cage = _waist_band
+  | add(_studs)
+  | add(_cap_n)
+  | add(_cap_s)
+  | add(_rib_a)
+  | mat("mat_antique_brass", color=(0.88, 0.68, 0.28), metallic=0.92, roughness=0.22)
+  | group("orb/element_cage")
