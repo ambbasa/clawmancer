@@ -74,6 +74,7 @@ var current_node_type: String = "normal"
 var node_locked_this_wave: bool = false
 var next_wave_node_options: Array[Dictionary] = []
 var pending_battle_fever_coins: int = 0
+var pending_pusher_relic_capsules: Array[String] = []
 var paid_deploy_slots_bought: int = 0
 var last_interest_gold: int = 0
 var vampire_fang_stacks: int = 0
@@ -133,6 +134,7 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	node_locked_this_wave = false
 	next_wave_node_options.clear()
 	pending_battle_fever_coins = 0
+	pending_pusher_relic_capsules.clear()
 	paid_deploy_slots_bought = 0
 	last_interest_gold = 0
 	vampire_fang_stacks = 0
@@ -827,7 +829,8 @@ func resolve_wave(victory: bool) -> void:
 		grabs_left = get_grabs_per_round()
 		EventBus.wave_changed.emit(wave)
 		if not TutorialManager.is_run_active() and (cleared_node == "elite" or cleared_wave == 3):
-			request_relic_pick("elite" if cleared_node == "elite" else "mid_boss")
+			queue_pusher_relic_capsule("choice")
+			EventBus.toast_requested.emit("★ 황금 유물함이 푸셔에 투하되었습니다! 밀어 떨어뜨려 유물을 고르세요!", Color("#f5d0fe"))
 	else:
 		if not (TutorialManager.tutorial_wave_rules() and wave == 1):
 			booth_hp = maxi(0, booth_hp - 1)
@@ -1104,6 +1107,29 @@ func choose_relic(relic_id: String) -> bool:
 	return grant_relic(relic_id)
 
 
+func grant_random_relic(_source: String = "pusher_capsule") -> String:
+	var choices := roll_relic_choices(1)
+	if choices.is_empty():
+		add_gold(15)
+		EventBus.toast_requested.emit("모든 유물 보유 중! 캡슐 보너스 +15G 지급", Color("#fde047"))
+		return ""
+	var rid := choices[0]
+	grant_relic(rid)
+	return rid
+
+
+func queue_pusher_relic_capsule(kind: String = "choice") -> void:
+	var k := "choice" if kind == "choice" else "random"
+	pending_pusher_relic_capsules.append(k)
+	EventBus.pusher_relic_capsule_spawned.emit(k == "choice")
+
+
+func consume_pending_pusher_relic_capsules() -> Array[String]:
+	var out: Array[String] = pending_pusher_relic_capsules.duplicate()
+	pending_pusher_relic_capsules.clear()
+	return out
+
+
 ## ---- GDD v2.0 Slice 2: Prism Jackpot & Pity Counter + Battle->Pusher Fever Coins ----
 func get_prism_pity_max() -> int:
 	return 6 if has_relic("prism_capacitor") else GameCatalog.PRISM_PITY_MAX
@@ -1118,11 +1144,11 @@ func advance_prism_pity(amount: int = 1, source: String = "pusher") -> bool:
 		prism_pity = 0
 		prism_jackpot_count += 1
 		add_gold(10)
-		var reward_txt := "★ 프리즘 잭팟! +10G + 유물 3택 1!"
+		var reward_txt := "★ 프리즘 잭팟! +10G + 황금 유물함 푸셔 투하!"
+		if not TutorialManager.is_run_active():
+			queue_pusher_relic_capsule("choice")
 		EventBus.prism_jackpot_triggered.emit(source, reward_txt)
 		EventBus.toast_requested.emit(reward_txt, Color("#e879f9"))
-		if not TutorialManager.is_run_active():
-			request_relic_pick("prism_jackpot")
 		EventBus.pusher_items_changed.emit()
 		return true
 	EventBus.pusher_items_changed.emit()
@@ -1188,7 +1214,7 @@ func select_next_wave_node(node_type: String) -> bool:
 			advance_prism_pity(3, "prism_vault")
 			EventBus.toast_requested.emit("프리즘 금고 선택! +8G · 천장 +3 · 푸셔 보너스 코인 5개!", Color("#e879f9"))
 		elif node_type == "elite":
-			EventBus.toast_requested.emit("엘리트 전투 도전! 승리 시 [유물 3택 1] + 8G!", Color("#f43f5e"))
+			EventBus.toast_requested.emit("엘리트 전투 도전! 승리 시 [황금 유물함 푸셔 투하] + 8G!", Color("#f43f5e"))
 	EventBus.run_node_selected.emit(node_type)
 	EventBus.wave_changed.emit(wave)
 	EventBus.roster_changed.emit()

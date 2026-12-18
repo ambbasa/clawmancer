@@ -85,7 +85,7 @@ var _claw_voltage_ratio: float = 1.0
 var _battle_orbs_ready: int = 0
 var _battle_orbs_auto_left: float = 0.0
 var _cam_mode: int = 0
-var _speed_2x: bool = false
+var _speed_mult: float = 1.0
 var _held_dirs := {"L": false, "R": false, "U": false, "D": false}
 var _perf_accum: float = 0.0
 var _boot_elapsed: float = 0.0
@@ -205,6 +205,7 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.pusher_fragment_scored.connect(func(): _on_pusher_item_fly("fragment"))
 	EventBus.pusher_claw_part_scored.connect(func(): _on_pusher_item_fly("claw_part"))
 	EventBus.pusher_mini_figure_scored.connect(func(): _on_pusher_item_fly("mini_figure"))
+	EventBus.pusher_relic_scored.connect(func(_rid: String, is_choice: bool): _on_pusher_item_fly("relic_choice" if is_choice else "relic_random"))
 	EventBus.pusher_items_changed.connect(_refresh_labels)
 	EventBus.claw_part_pick_requested.connect(func(): _claw_part_modal.open_modal())
 	EventBus.pending_orbs_changed.connect(_refresh_labels)
@@ -490,7 +491,7 @@ func _refresh_syn_and_relic_popup() -> void:
 		"★ 보유 유물 (%d개)" % RunState.relics.size(),
 	]
 	if RunState.relics.is_empty():
-		lines.append("• 아직 없음 (보스·엘리트·프리즘 잭팟에서 획득)")
+		lines.append("• 아직 없음 (푸셔의 보라 캡슐·황금 유물함을 밀어 획득!)")
 	else:
 		for rid_v in RunState.relics:
 			var rid := String(rid_v)
@@ -580,9 +581,9 @@ func _build_bottom_bar() -> void:
 	_btn_speed.text = "1x 배속"
 	_btn_speed.custom_minimum_size = Vector2(82, 48)
 	_btn_speed.pressed.connect(func():
-		_speed_2x = not _speed_2x
-		_btn_speed.text = "2x 배속" if _speed_2x else "1x 배속"
-		speed_toggled.emit(2.0 if _speed_2x else 1.0)
+		_speed_mult = 2.0 if _speed_mult < 1.5 else (3.0 if _speed_mult < 2.5 else 1.0)
+		_btn_speed.text = "%dx 배속" % int(_speed_mult)
+		speed_toggled.emit(_speed_mult)
 	)
 	_util_box.add_child(_btn_speed)
 
@@ -679,6 +680,12 @@ func _on_pusher_item_fly(kind: String) -> void:
 		var md: Dictionary = PusherItemsBalance.PUSHER_ITEMS["mini_figure"]
 		label_text = "+1 %s" % String(md.get("name", "피규어"))
 		col = md.get("color", Color.WHITE)
+	elif kind == "relic_random":
+		label_text = "★ 랜덤 유물!"
+		col = Color("#e879f9")
+	elif kind == "relic_choice":
+		label_text = "★ 황금 유물함!"
+		col = Color("#fde047")
 	else:
 		return
 	var floater := Label.new()

@@ -70,8 +70,19 @@ var _prep_zone_guide: MeshInstance3D
 const ABSORB_DROP_RADIUS := 0.44
 var _drag_plane := Plane(Vector3.UP, 0.0)
 const BENCH_DROP_MAX_X := -2.35
-const WAVE_ENEMY_HP_SCALE := [1.0, 1.50, 2.35, 7.60, 8.80]
-const WAVE_ENEMY_ATK_SCALE := [1.0, 1.30, 1.80, 3.25, 3.90]
+const WAVE_ENEMY_HP_SCALE := [1.45, 2.05, 3.10, 8.20, 9.20]
+const WAVE_ENEMY_ATK_SCALE := [1.0, 1.25, 1.75, 3.25, 3.90]
+const OVERTIME_START_S := 22.0
+var _overtime_active: bool = false
+var _floater_slot: int = 0
+const FLOATER_LANES := [
+	Vector3(-0.34, 0.04, 0.06),
+	Vector3(0.34, 0.14, -0.04),
+	Vector3(-0.18, 0.28, -0.06),
+	Vector3(0.22, 0.02, 0.08),
+	Vector3(0.0, 0.36, 0.0),
+	Vector3(-0.38, 0.20, -0.04),
+]
 
 
 func _ready() -> void:
@@ -351,7 +362,7 @@ func grid_to_local(gp: Vector2i) -> Vector3:
 
 
 func set_speed_multiplier(mult: float) -> void:
-	_speed_mult = clampf(mult, 1.0, 2.0)
+	_speed_mult = clampf(mult, 1.0, 3.0)
 
 
 func _on_roster_changed() -> void:
@@ -1023,6 +1034,8 @@ func start_battle() -> void:
 	_skills.reset_battle()
 	_refresh_prep_preview(false)
 	_battle_timer = 0.0
+	_overtime_active = false
+	_floater_slot = 0
 	_hitstop_timer = 0.0
 	_hitstop_cd = 0.0
 	_boss_ctrl.reset_battle()
@@ -1099,7 +1112,7 @@ func start_battle() -> void:
 				a["atk"] = maxi(3, int(float(a["atk"]) * 0.28))
 
 	# Apply GDD v2.0 Slice 1 openers: Adjacency Auras, Floor Tiles, Imprints, Branch bonuses, Clockwork Drones & Enemy Roles
-	_skills.apply_battle_openers(_actors, syn, _floor_tiles, BOARD_SCALE, local_to_grid, _spawn_clockwork_drone)
+	_skills.apply_battle_openers(_actors, syn, _floor_tiles, BOARD_SCALE, local_to_grid, _spawn_clockwork_drone, _spawn_vfx_ring)
 	# Apply GDD v2.0 Slice 2 Relics combat openers
 	_apply_relic_battle_openers(syn)
 	for a in _actors:
@@ -1194,6 +1207,19 @@ func _process(delta: float) -> void:
 			_battle_orbs_last_sec = cur_sec
 			EventBus.battle_orbs_state_changed.emit(_battle_orbs_total, false, _battle_orbs_auto_timer)
 
+	# v2.2 22s Overclock Overtime (prevents stalling tank matchups & creates tense dramatic closers)
+	if not _overtime_active and _battle_timer >= OVERTIME_START_S and not TutorialManager.tutorial_wave_rules():
+		_overtime_active = true
+		for oa in _actors:
+			if bool(oa.get("alive", false)) and not bool(oa.get("bench_preview", false)):
+				oa["atk"] = int(roundf(float(oa["atk"]) * 1.80))
+				oa["aps"] = float(oa["aps"]) * 1.80
+				oa["_ot_prev_shield"] = int(oa.get("shield", 0))
+		_spawn_vfx_ring(Vector3(0.0, 0.24, 0.0), Color("#ff3b4a"), 0.5, 5.4, 0.55)
+		_spawn_damage_floater(Vector3(0.0, 1.55, 0.0), "⚡ 태엽 과부하! 공속·공격 +80%", "enrage")
+		AudioManager.play_sfx("fever_fanfare", 1.18)
+		EventBus.toast_requested.emit("⚡ 태엽 과부하(오버타임)! 공격·공속 +80% · 보호막/흡혈 반감!", Color("#ff5e57"))
+
 	var allies_alive := 0
 	var enemies_alive := 0
 	var syn := RunState.compute_active_synergies()
@@ -1281,6 +1307,36 @@ func _process(delta: float) -> void:
 			a["mana_lock_t"] = maxf(0.0, float(a["mana_lock_t"]) - dt)
 		if float(a.get("burn_det_cd", 0.0)) > 0.0:
 			a["burn_det_cd"] = maxf(0.0, float(a["burn_det_cd"]) - dt)
+		if _overtime_active:
+			var cur_sh := int(a.get("shield", 0))
+			var prev_sh := int(a.get("_ot_prev_shield", cur_sh))
+			if cur_sh > prev_sh:
+				var sh_gain := cur_sh - prev_sh
+				cur_sh = prev_sh + int(sh_gain / 2)
+				a["shield"] = cur_sh
+				_sync_hp_bar(a)
+			a["_ot_prev_shield"] = cur_sh
+		# v2.2 Parabolic opening leap animation (dust flanker / assassin) — strictly in-bounds
+		var leap_d: Dictionary = a.get("leap_anim", {})
+		if not leap_d.is_empty():
+			var lt_prog := float(leap_d.get("t", 0.0)) + dt
+			var l_dur := maxf(0.10, float(leap_d.get("dur", 0.45)))
+			var u := clampf(lt_prog / l_dur, 0.0, 1.0)
+			var p_from: Vector3 = leap_d["from"]
+			var p_to: Vector3 = leap_d["to"]
+			var l_node: Node3D = a["node"]
+			var cur_p := p_from.lerp(p_to, u)
+			cur_p.y = sin(u * PI) * float(leap_d.get("height", 1.15))
+			l_node.position = cur_p
+			var l_dir := Vector2(p_to.x - p_from.x, p_to.z - p_from.z)
+			if l_dir.length_squared() > 0.0001:
+				l_node.rotation.y = atan2(l_dir.x, l_dir.y)
+			leap_d["t"] = lt_prog
+			if u >= 1.0:
+				l_node.position = Vector3(clampf(p_to.x, -1.80, 1.80), 0.0, clampf(p_to.z, -1.20, 1.20))
+				a.erase("leap_anim")
+				_spawn_vfx_ring(l_node.position + Vector3(0.0, 0.06, 0.0), leap_d.get("color", Color("#f43f5e")), 0.18, 0.95, 0.24)
+			continue
 		if float(a.get("stun_t", 0.0)) > 0.0:
 			a["stun_t"] = maxf(0.0, float(a["stun_t"]) - dt)
 			continue
@@ -1352,9 +1408,12 @@ func _process(delta: float) -> void:
 					continue
 		if dist > stop_dist:
 			var step_len := minf((1.45 * BOARD_SCALE) * slow_factor * dt, dist - stop_dist)
-			my_node.position += diff.normalized() * step_len
+			var next_p := my_node.position + diff.normalized() * step_len
+			next_p.x = clampf(next_p.x, -1.92, 1.92)
+			next_p.z = clampf(next_p.z, -1.32, 1.32)
+			my_node.position = next_p
 			my_node.rotation.y = atan2(diff.x, diff.z)
-			BattleWeaponSockets.play_rig_anim(a, "walk", false, clampf(slow_factor * _speed_mult, 0.5, 2.2))
+			BattleWeaponSockets.play_rig_anim(a, "walk", false, clampf(slow_factor * _speed_mult, 0.5, 3.0))
 		else:
 			my_node.rotation.y = atan2(diff.x, diff.z)
 			BattleWeaponSockets.play_rig_anim(a, "idle", false, _speed_mult)
@@ -1529,6 +1588,8 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 						_skills.apply_burn_stacks(other_o, 1, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater)
 	if a["ally"] and float(a.get("lifesteal", 0.0)) > 0.0 and bool(a.get("alive", false)):
 		var heal_ls := maxi(2, int(roundf(float(dmg) * float(a["lifesteal"]))))
+		if _overtime_active:
+			heal_ls = maxi(1, int(heal_ls / 2))
 		a["hp"] = mini(int(a["max_hp"]), int(a["hp"]) + heal_ls)
 		_sync_hp_bar(a)
 	if a["ally"] and bool(target.get("alive", false)):
@@ -1613,62 +1674,74 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 	lbl.text = text_str
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = true
-	lbl.pixel_size = 0.0062
+	lbl.pixel_size = 0.0058
 	lbl.outline_modulate = Color("#140c08")
-	lbl.outline_size = 10
-	var col := Color("#fff7e6")
-	var fsize := 30
-	var rise := 0.62
-	var dur := 0.56
-	var peak_s := 1.18
+	lbl.outline_size = 7
+	var col := Color(1.0, 0.96, 0.88, 0.84)
+	var fsize := 24
+	var rise := 0.54
+	var dur := 0.48
+	var peak_s := 1.08
+	var y_boost := 0.0
 	match kind:
 		"crit":
 			col = Color("#ffd859")
-			fsize = 40
-			rise = 0.80
-			dur = 0.72
-			peak_s = 1.44
+			fsize = 38
+			lbl.outline_size = 11
+			rise = 0.84
+			dur = 0.70
+			peak_s = 1.40
+			y_boost = 0.18
 		"fire":
 			col = Color("#ff7847")
-			fsize = 32
+			fsize = 31
+			lbl.outline_size = 9
 			rise = 0.68
-			dur = 0.60
-			peak_s = 1.24
+			dur = 0.58
+			peak_s = 1.22
+			y_boost = 0.08
 		"volt":
 			col = Color("#ffe040")
-			fsize = 33
+			fsize = 32
+			lbl.outline_size = 9
 			rise = 0.72
-			dur = 0.62
-			peak_s = 1.28
+			dur = 0.60
+			peak_s = 1.26
+			y_boost = 0.10
 		"shield":
-			col = Color("#5eead4")
-			fsize = 26
-			rise = 0.54
-			dur = 0.50
+			col = Color(0.37, 0.92, 0.83, 0.84)
+			fsize = 24
+			rise = 0.50
+			dur = 0.46
 		"ally", "boss_sw":
-			col = Color("#ff6b7a")
-			fsize = 30 if kind == "boss_sw" else 26
-			rise = 0.58
-			dur = 0.56
+			col = Color("#ff6b7a") if kind == "boss_sw" else Color(1.0, 0.42, 0.48, 0.86)
+			fsize = 30 if kind == "boss_sw" else 24
+			lbl.outline_size = 9 if kind == "boss_sw" else 7
+			rise = 0.56
+			dur = 0.50
 		"enrage":
 			col = Color("#ff3b4a")
-			fsize = 44
-			rise = 0.95
-			dur = 0.95
-			peak_s = 1.48
+			fsize = 42
+			lbl.outline_size = 12
+			rise = 0.96
+			dur = 0.92
+			peak_s = 1.44
+			y_boost = 0.24
 	lbl.font_size = fsize
 	lbl.modulate = col
-	var jitter := Vector3(randf_range(-0.18, 0.18), randf_range(-0.04, 0.08), randf_range(-0.12, 0.12))
+	var lane: Vector3 = FLOATER_LANES[_floater_slot % FLOATER_LANES.size()]
+	_floater_slot += 1
+	var jitter := lane + Vector3(randf_range(-0.03, 0.03), y_boost, randf_range(-0.03, 0.03))
 	lbl.position = world_pos + jitter
 	lbl.scale = Vector3.ONE * 0.55
 	_vfx_root.add_child(lbl)
 	lbl.tree_exited.connect(_on_floater_exited)
 	var tw := lbl.create_tween().set_parallel(true)
-	tw.tween_property(lbl, "position", lbl.position + Vector3(jitter.x * 0.35, rise, 0.0), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "scale", Vector3.ONE * peak_s, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "scale", Vector3.ONE * 0.92, dur - 0.14).set_delay(0.14)
-	tw.tween_property(lbl, "modulate:a", 0.0, dur * 0.45).set_delay(dur * 0.55)
-	tw.tween_property(lbl, "outline_modulate:a", 0.0, dur * 0.45).set_delay(dur * 0.55)
+	tw.tween_property(lbl, "position", lbl.position + Vector3(lane.x * 0.42, rise, 0.0), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "scale", Vector3.ONE * peak_s, 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "scale", Vector3.ONE * 0.92, dur - 0.13).set_delay(0.13)
+	tw.tween_property(lbl, "modulate:a", 0.0, dur * 0.42).set_delay(dur * 0.58)
+	tw.tween_property(lbl, "outline_modulate:a", 0.0, dur * 0.42).set_delay(dur * 0.58)
 	tw.chain().tween_callback(lbl.queue_free)
 
 

@@ -1,29 +1,34 @@
 class_name RelicPickModal
 extends PanelContainer
 
-## GDD v2.0 Slice 2: 3-Choice Relic Selection Modal (triggered on Elite clear, Mid-Boss clear, or Prism Jackpot).
+## GDD v2.2 Responsive Relic Selection Modal (3-Choice):
+## - Portrait mobile (vp.y > vp.x): compact vertical stack of 3 horizontal banner cards (icon badge + title/desc + chunky equip button, ZERO empty vertical void).
+## - Landscape desktop: crisp 3-column compact cards with colored category icon badges and auto-fitted height.
 
 signal relic_chosen(relic_id: String)
 
 var _choices: Array[String] = []
-var _cards_row: HBoxContainer
+var _cards_row: BoxContainer
 var _lbl_title: Label
 var _lbl_sub: Label
+var _is_portrait_mode: bool = false
+var _last_layout_vp: Vector2 = Vector2.ZERO
+var _vp_size_override: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
-	custom_minimum_size = Vector2(680, 320)
+	custom_minimum_size = Vector2(560, 0)
 	visible = false
 	z_index = 45
 
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#16110cf5")
+	sb.bg_color = Color("#16110cf7")
 	sb.border_color = Color("#e879f9")
 	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(14)
+	sb.set_corner_radius_all(16)
 	sb.set_content_margin_all(16)
 	add_theme_stylebox_override("panel", sb)
 
@@ -32,26 +37,68 @@ func _ready() -> void:
 	add_child(vbox)
 
 	_lbl_title = Label.new()
-	_lbl_title.text = "★ 유물 선택 (3택 1)"
+	_lbl_title.text = "★ 황금 유물함 선택 (3택 1)"
 	_lbl_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_title.add_theme_font_size_override("font_size", 21)
 	_lbl_title.add_theme_color_override("font_color", Color("#f5d0fe"))
 	vbox.add_child(_lbl_title)
 
 	_lbl_sub = Label.new()
-	_lbl_sub.text = "크레인·푸셔·전투 엔진을 영구적으로 강화할 유물 1종을 고르세요."
+	_lbl_sub.text = "크레인·푸셔·전투 엔진을 영구 강화할 유물 1종을 고르세요."
 	_lbl_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_sub.add_theme_font_size_override("font_size", 13)
 	_lbl_sub.add_theme_color_override("font_color", Color("#cbd5e1"))
 	vbox.add_child(_lbl_sub)
 
-	_cards_row = HBoxContainer.new()
+	_cards_row = BoxContainer.new()
+	_cards_row.vertical = false
 	_cards_row.add_theme_constant_override("separation", 10)
-	_cards_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(_cards_row)
 
 
+func is_portrait_layout() -> bool:
+	return _is_portrait_mode
+
+
+func _get_viewport_size() -> Vector2:
+	var vp := get_viewport()
+	if vp != null:
+		var sz := vp.get_visible_rect().size
+		if sz.x > 0.0 and sz.y > 0.0:
+			return sz
+	var ws := DisplayServer.window_get_size()
+	if ws.x > 0 and ws.y > 0:
+		return Vector2(float(ws.x), float(ws.y))
+	return Vector2(1280.0, 720.0)
+
+
+func _get_relic_glyph(relic_id: String, category: String) -> String:
+	match relic_id:
+		"brass_factory": return "⚙"
+		"heavy_pusher": return "🪙"
+		"glutton_spoon": return "🥄"
+		"golden_ledger": return "💰"
+		"magnetic_chute": return "🧲"
+		"aegis_plate": return "🛡"
+		"prism_capacitor": return "💎"
+		"ember_core": return "🔥"
+		"cryo_prism": return "❄"
+		"tesla_coil": return "⚡"
+		"jackpot_bell": return "🔔"
+		"vampire_fang": return "🩸"
+	match category:
+		"태엽": return "⚙"
+		"푸셔": return "🪙"
+		"크레인": return "🧲"
+		"경제": return "💰"
+		"전투": return "⚔"
+		"육성": return "★"
+	return "✦"
+
+
 func open_choices(choices: Array) -> void:
+	_vp_size_override = Vector2.ZERO
 	_choices.clear()
 	for c in choices:
 		var cid := String(c)
@@ -60,31 +107,168 @@ func open_choices(choices: Array) -> void:
 	if _choices.is_empty():
 		visible = false
 		return
-	for ch in _cards_row.get_children():
-		ch.queue_free()
-	for cid in _choices:
-		var def: Dictionary = GameCatalog.RELICS[cid]
-		var card := _build_relic_card(cid, def)
-		_cards_row.add_child(card)
+	_rebuild_cards_for_viewport(_get_viewport_size())
 	visible = true
 
 
-func _build_relic_card(relic_id: String, def: Dictionary) -> PanelContainer:
+func refresh_layout_for_size(vp_sz: Vector2) -> void:
+	_vp_size_override = vp_sz
+	if _choices.is_empty():
+		return
+	_rebuild_cards_for_viewport(vp_sz)
+
+
+func _process(_delta: float) -> void:
+	if not visible or _choices.is_empty():
+		return
+	var sz := _vp_size_override if _vp_size_override.x > 0.0 else _get_viewport_size()
+	if absf(sz.x - _last_layout_vp.x) > 4.0 or absf(sz.y - _last_layout_vp.y) > 4.0:
+		_rebuild_cards_for_viewport(sz)
+
+
+func _rebuild_cards_for_viewport(vp_sz: Vector2) -> void:
+	_last_layout_vp = vp_sz
+	var is_p := vp_sz.y > vp_sz.x
+	_is_portrait_mode = is_p
+	_cards_row.vertical = is_p
+	var k := clampf(vp_sz.x / 1080.0, 0.52, 1.0) if is_p else 1.0
+
+	var modal_w := clampf(vp_sz.x * 0.90, 320.0, 920.0) if is_p else clampf(vp_sz.x * 0.62, 620.0, 740.0)
+	custom_minimum_size = Vector2(modal_w, 0.0)
+	_lbl_sub.custom_minimum_size = Vector2(maxf(240.0, modal_w - 40.0), 0.0)
+	if is_p:
+		_cards_row.add_theme_constant_override("separation", int(roundf(12.0 * k)))
+		_lbl_title.add_theme_font_size_override("font_size", int(roundf(32.0 * k)))
+		_lbl_sub.add_theme_font_size_override("font_size", int(roundf(19.0 * k)))
+	else:
+		_cards_row.add_theme_constant_override("separation", 12)
+		_lbl_title.add_theme_font_size_override("font_size", 21)
+		_lbl_sub.add_theme_font_size_override("font_size", 13)
+
+	# Clear previous children immediately so child_count is exact on the same frame
+	while _cards_row.get_child_count() > 0:
+		var ch := _cards_row.get_child(0)
+		_cards_row.remove_child(ch)
+		ch.queue_free()
+
+	var info_w := maxf(160.0, modal_w - 56.0 - (70.0 + 118.0 + 62.0) * k)
+	for cid in _choices:
+		var def: Dictionary = GameCatalog.RELICS[cid]
+		var card := _build_portrait_card(cid, def, k, info_w) if is_p else _build_landscape_card(cid, def)
+		_cards_row.add_child(card)
+
+	size = Vector2.ZERO
+	reset_size()
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+
+
+func _make_icon_badge(relic_id: String, def: Dictionary, badge_sz: float, glyph_fs: int) -> PanelContainer:
+	var col: Color = def.get("color", Color("#fde047"))
+	var badge := PanelContainer.new()
+	badge.custom_minimum_size = Vector2(badge_sz, badge_sz)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color(col.r * 0.24, col.g * 0.24, col.b * 0.24, 0.96)
+	bsb.border_color = col
+	bsb.set_border_width_all(2)
+	bsb.set_corner_radius_all(int(badge_sz * 0.24))
+	badge.add_theme_stylebox_override("panel", bsb)
+
+	var gl := Label.new()
+	gl.text = _get_relic_glyph(relic_id, String(def.get("category", "")))
+	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	gl.add_theme_font_size_override("font_size", glyph_fs)
+	gl.add_theme_color_override("font_color", col.lightened(0.28))
+	badge.add_child(gl)
+	return badge
+
+
+func _build_portrait_card(relic_id: String, def: Dictionary, k: float, info_w: float) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(198, 200)
 	var col: Color = def.get("color", Color("#fde047"))
 	var csb := StyleBoxFlat.new()
-	csb.bg_color = Color("#241b13f0")
+	csb.bg_color = Color("#241b13f5")
 	csb.border_color = col
 	csb.set_border_width_all(2)
-	csb.set_corner_radius_all(10)
-	csb.set_content_margin_all(10)
+	csb.set_corner_radius_all(12)
+	csb.content_margin_left = int(roundf(16.0 * k))
+	csb.content_margin_right = int(roundf(16.0 * k))
+	csb.content_margin_top = int(roundf(14.0 * k))
+	csb.content_margin_bottom = int(roundf(14.0 * k))
+	card.add_theme_stylebox_override("panel", csb)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", int(roundf(14.0 * k)))
+	card.add_child(hb)
+
+	hb.add_child(_make_icon_badge(relic_id, def, roundf(68.0 * k), int(roundf(30.0 * k))))
+
+	var info_vb := VBoxContainer.new()
+	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info_vb.add_theme_constant_override("separation", int(roundf(4.0 * k)))
+	hb.add_child(info_vb)
+
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", int(roundf(8.0 * k)))
+	info_vb.add_child(title_row)
+
+	var cat := Label.new()
+	cat.text = "[%s]" % String(def.get("category", "유물"))
+	cat.add_theme_font_size_override("font_size", int(roundf(20.0 * k)))
+	cat.add_theme_color_override("font_color", col)
+	title_row.add_child(cat)
+
+	var nm := Label.new()
+	nm.text = String(def.get("name", relic_id))
+	nm.add_theme_font_size_override("font_size", int(roundf(26.0 * k)))
+	nm.add_theme_color_override("font_color", Color("#fff7ed"))
+	title_row.add_child(nm)
+
+	var desc := Label.new()
+	desc.text = String(def.get("desc", ""))
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.custom_minimum_size = Vector2(info_w, 0.0)
+	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desc.add_theme_font_size_override("font_size", int(roundf(19.0 * k)))
+	desc.add_theme_color_override("font_color", Color("#e2e8f0"))
+	info_vb.add_child(desc)
+
+	var btn := Button.new()
+	btn.text = "장착"
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.custom_minimum_size = Vector2(roundf(116.0 * k), roundf(58.0 * k))
+	btn.add_theme_font_size_override("font_size", int(roundf(24.0 * k)))
+	btn.pressed.connect(func():
+		if RunState.choose_relic(relic_id):
+			relic_chosen.emit(relic_id)
+		visible = false
+	)
+	hb.add_child(btn)
+	return card
+
+
+func _build_landscape_card(relic_id: String, def: Dictionary) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size = Vector2(188, 196)
+	var col: Color = def.get("color", Color("#fde047"))
+	var csb := StyleBoxFlat.new()
+	csb.bg_color = Color("#241b13f5")
+	csb.border_color = col
+	csb.set_border_width_all(2)
+	csb.set_corner_radius_all(12)
+	csb.set_content_margin_all(12)
 	card.add_theme_stylebox_override("panel", csb)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	card.add_child(vb)
+
+	vb.add_child(_make_icon_badge(relic_id, def, 44.0, 22))
 
 	var cat := Label.new()
 	cat.text = "[%s]" % String(def.get("category", "유물"))
@@ -104,6 +288,7 @@ func _build_relic_card(relic_id: String, def: Dictionary) -> PanelContainer:
 	desc.text = String(def.get("desc", ""))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc.add_theme_font_size_override("font_size", 12)
 	desc.add_theme_color_override("font_color", Color("#e2e8f0"))
 	vb.add_child(desc)

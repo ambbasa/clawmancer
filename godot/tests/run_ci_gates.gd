@@ -41,6 +41,7 @@ func _initialize() -> void:
 		"test_v2_slice1_skills_synergies_absorption_and_dps",
 		"test_v2_slice2_economy_relics_map_and_prism_jackpot",
 		"test_v2_audit_p1_p2_and_drag_absorb",
+		"test_v22_ux_pusher_relics_and_pacing",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -2927,6 +2928,156 @@ func test_v2_audit_p1_p2_and_drag_absorb() -> bool:
 	check(int(te2["hp"]) < 500 and rs.fever_gauge >= 0.06,
 		"v2_audit_tesla_archmage_chain_arcs_and_volt4_fever",
 		"te2_hp=500->%d fever=%.2f" % [int(te2["hp"]), rs.fever_gauge])
+
+	bs.set_process(true)
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_v22_ux_pusher_relics_and_pacing() -> bool:
+	var rs := root.get_node("/root/RunState")
+	var tm := root.get_node("/root/TutorialManager")
+	var eb := root.get_node("/root/EventBus")
+	var sm := root.get_node("/root/SaveManager")
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+	var main := (load("res://scenes/Main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	if tm.call("is_run_active"):
+		tm.call("skip_tutorial")
+		await process_frame
+	rs.start_new_run(22022)
+	await process_frame
+
+	var bs = main.battle_stage
+	var ps = main.pusher_stage
+
+	# 1. Flanker in-bounds landing + 0.45s parabolic leap arc (enemy_dust + assassin)
+	bs.set_process(false)
+	main.set_phase("BATTLE")
+	await process_frame
+	var corner_ally: Dictionary = bs._spawn_actor(true, "hero_mage", 1, bs.grid_to_local(Vector2i(0, 0)))
+	var dust_e: Dictionary = bs._spawn_actor(false, "enemy_dust", 1, bs.grid_to_local(Vector2i(5, 0)))
+	var assass_a: Dictionary = bs._spawn_actor(true, "hero_duelist", 2, bs.grid_to_local(Vector2i(1, 3)))
+	assass_a["branch"] = "assassin"
+	var far_e: Dictionary = bs._spawn_actor(false, "enemy_collector", 1, bs.grid_to_local(Vector2i(5, 3)))
+	var leap_actors: Array[Dictionary] = [corner_ally, dust_e, assass_a, far_e]
+	bs._skills.apply_battle_openers(leap_actors, {}, {}, bs.BOARD_SCALE, bs.local_to_grid, bs._spawn_clockwork_drone, bs._spawn_vfx_ring)
+	var dust_leap_ok: bool = dust_e.has("leap_anim") and absf((dust_e["leap_anim"]["to"] as Vector3).x) <= 1.801 and absf((dust_e["leap_anim"]["to"] as Vector3).z) <= 1.201
+	var ass_leap_ok: bool = assass_a.has("leap_anim") and absf((assass_a["leap_anim"]["to"] as Vector3).x) <= 1.801 and absf((assass_a["leap_anim"]["to"] as Vector3).z) <= 1.201
+	bs.step_qa_frame(0.22)
+	var mid_y_dust: float = (dust_e["node"] as Node3D).position.y
+	var mid_y_ass: float = (assass_a["node"] as Node3D).position.y
+	bs.step_qa_frame(0.30)
+	var end_p_dust: Vector3 = (dust_e["node"] as Node3D).position
+	var end_p_ass: Vector3 = (assass_a["node"] as Node3D).position
+	var landed_ok: bool = (
+		not dust_e.has("leap_anim") and not assass_a.has("leap_anim")
+		and absf(end_p_dust.y) < 0.01 and absf(end_p_dust.x) <= 1.801 and absf(end_p_dust.z) <= 1.201
+		and absf(end_p_ass.y) < 0.01 and absf(end_p_ass.x) <= 1.801 and absf(end_p_ass.z) <= 1.201
+	)
+	check(dust_leap_ok and ass_leap_ok and mid_y_dust > 0.70 and mid_y_ass > 0.70 and landed_ok,
+		"v22_flanker_leap_in_bounds_and_parabolic_arc",
+		"mid_y=%.2f/%.2f end_dust=(%.2f,%.2f) end_ass=(%.2f,%.2f)" % [mid_y_dust, mid_y_ass, end_p_dust.x, end_p_dust.z, end_p_ass.x, end_p_ass.z])
+
+	# 2. Responsive RelicPickModal: Portrait stacks vertically with zero giant empty void; Landscape uses 3 columns
+	var rm = main.hud._relic_modal
+	rm.open_choices(["brass_factory", "heavy_pusher", "glutton_spoon"])
+	rm.refresh_layout_for_size(Vector2(540, 1170))
+	await process_frame
+	var port_ok: bool = rm.visible and rm.is_portrait_layout() and rm._cards_row.vertical and rm._cards_row.get_child_count() == 3 and rm.size.y < 620.0
+	var port_h: float = rm.size.y
+	rm.refresh_layout_for_size(Vector2(1280, 720))
+	await process_frame
+	var land_ok: bool = rm.visible and (not rm.is_portrait_layout()) and (not rm._cards_row.vertical) and rm._cards_row.get_child_count() == 3
+	rm.visible = false
+	check(port_ok and land_ok, "v22_relic_modal_responsive_portrait_and_landscape",
+		"port_ok=%s port_h=%.1f land_ok=%s" % [str(port_ok), port_h, str(land_ok)])
+
+	# 3. Physical Pusher Relic Capsule (random relic on drop) + Golden Relic Chest (3-choice modal on drop)
+	main.set_phase("PUSHER")
+	await process_frame
+	var init_relic_caps: int = ps._count_active_relic_capsules()
+	var relic_cnt_before: int = rs.relics.size()
+	var cap_rb: RigidBody3D = ps._spawn_misc_item("relic_random", Vector3(0.0, -0.50, 1.50))
+	var cap_spawned_ok: bool = (cap_rb != null)
+	var relic_sig := [false]
+	var rhook := func(_rid: String, is_ch: bool):
+		if not is_ch:
+			relic_sig[0] = true
+	eb.pusher_relic_scored.connect(rhook)
+	ps._physics_process(0.016)
+	await process_frame
+	eb.pusher_relic_scored.disconnect(rhook)
+	var random_drop_ok: bool = (init_relic_caps >= 1) and cap_spawned_ok and relic_sig[0] and (rs.relics.size() == relic_cnt_before + 1)
+
+	# Queue a Golden Relic Chest via Elite/Mid-Boss path, enter PUSHER to spawn it physically, then drop it to open RelicPickModal
+	rs.queue_pusher_relic_capsule("choice")
+	ps.ensure_wave_floor_bed()
+	await process_frame
+	var chest_rb: RigidBody3D = null
+	for ment in ps._misc_items:
+		if String(ment.get("kind", "")) == "relic_choice" and is_instance_valid(ment.get("rb")):
+			chest_rb = ment["rb"]
+			break
+	var choice_drop_ok := false
+	if chest_rb != null and rs.pending_pusher_relic_capsules.is_empty():
+		rm.visible = false
+		chest_rb.position = Vector3(0.0, -0.50, 1.50)
+		ps._physics_process(0.016)
+		await process_frame
+		choice_drop_ok = rm.visible and rm._cards_row.get_child_count() == 3
+		rm.visible = false
+	check(random_drop_ok and choice_drop_ok, "v22_pusher_physical_relic_capsule_and_golden_chest_drop",
+		"init_caps=%d random_ok=%s chest_ok=%s relics=%d" % [init_relic_caps, str(random_drop_ok), str(choice_drop_ok), rs.relics.size()])
+
+	# 4. 1x/2x/3x Speed Cycle + 22s Overclock Overtime (+80% ATK/APS, halved shield/lifesteal)
+	main.set_phase("BATTLE")
+	await process_frame
+	bs.set_process(false)
+	main.hud._btn_speed.emit_signal("pressed")
+	var spd2_ok: bool = absf(bs._speed_mult - 2.0) < 0.01 and main.hud._btn_speed.text == "2x 배속"
+	main.hud._btn_speed.emit_signal("pressed")
+	var spd3_ok: bool = absf(bs._speed_mult - 3.0) < 0.01 and main.hud._btn_speed.text == "3x 배속"
+	main.hud._btn_speed.emit_signal("pressed")
+	var spd1_ok: bool = absf(bs._speed_mult - 1.0) < 0.01 and main.hud._btn_speed.text == "1x 배속"
+	check(spd2_ok and spd3_ok and spd1_ok, "v22_battle_speed_1x_2x_3x_cycle",
+		"2x=%s 3x=%s 1x=%s" % [str(spd2_ok), str(spd3_ok), str(spd1_ok)])
+
+	var tank_a: Dictionary = bs._spawn_actor(true, "hero_warrior", 2, Vector3(-0.6, 0.0, 0.0))
+	tank_a["max_hp"] = 5000; tank_a["hp"] = 3000; tank_a["atk"] = 100; tank_a["aps"] = 1.0; tank_a["shield"] = 100
+	var tank_e: Dictionary = bs._spawn_actor(false, "enemy_collector", 1, Vector3(0.6, 0.0, 0.0))
+	tank_e["max_hp"] = 5000; tank_e["hp"] = 5000; tank_e["atk"] = 50; tank_e["aps"] = 1.0
+	bs._overtime_active = false
+	bs._battle_timer = 21.95
+	bs.step_qa_frame(0.10)
+	var ot_boost_ok: bool = bs._overtime_active and int(tank_a["atk"]) == 180 and absf(float(tank_a["aps"]) - 1.80) < 0.05
+	# Shield gain during overtime is halved (+100 -> +50)
+	tank_a["_ot_prev_shield"] = int(tank_a["shield"])
+	var sh_base: int = int(tank_a["shield"])
+	tank_a["shield"] = sh_base + 100
+	bs.step_qa_frame(0.02)
+	var ot_shield_ok: bool = int(tank_a["shield"]) <= sh_base + 50
+	check(ot_boost_ok and ot_shield_ok, "v22_overclock_overtime_22s_boost_and_shield_halve",
+		"ot=%s atk=%d aps=%.2f sh=%d->%d" % [str(bs._overtime_active), int(tank_a["atk"]), float(tank_a["aps"]), sh_base, int(tank_a["shield"])])
+
+	# 5. Staggered Damage Floater Lanes & Size Hierarchy
+	bs._floater_slot = 0
+	var before_vfx: int = bs._vfx_root.get_child_count()
+	bs._spawn_damage_floater(Vector3(0.0, 1.0, 0.0), "24", "normal")
+	bs._spawn_damage_floater(Vector3(0.0, 1.0, 0.0), "88!", "crit")
+	var after_vfx: int = bs._vfx_root.get_child_count()
+	var fl_ok := false
+	if after_vfx >= before_vfx + 2:
+		var n_lbl := bs._vfx_root.get_child(after_vfx - 2) as Label3D
+		var c_lbl := bs._vfx_root.get_child(after_vfx - 1) as Label3D
+		if n_lbl != null and c_lbl != null:
+			fl_ok = (c_lbl.font_size > n_lbl.font_size + 10) and (absf(c_lbl.position.x - n_lbl.position.x) > 0.45) and (bs._floater_slot == 2)
+	check(fl_ok, "v22_damage_floater_stagger_lanes_and_size_hierarchy", "slot=%d" % bs._floater_slot)
 
 	bs.set_process(true)
 	main.queue_free()

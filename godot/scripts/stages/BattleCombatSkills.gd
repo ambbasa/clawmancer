@@ -40,7 +40,39 @@ static func build_wave_tiles(wave: int, subseed: int) -> Dictionary:
 
 
 ## Applies start-of-battle Adjacency Auras, Imprints, Branch bonuses, Floor Tiles, and Enemy Opening Roles.
-func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tiles: Dictionary, board_scale: float, tile_fn: Callable, spawn_drone_fn: Callable) -> void:
+const BOARD_SAFE_X := 1.80
+const BOARD_SAFE_Z := 1.20
+
+
+func _pick_in_bounds_flank_pos(target_pos: Vector3, preferred_dx: float, actors: Array[Dictionary], self_actor: Dictionary) -> Vector3:
+	var cands: Array[Vector3] = [
+		Vector3(target_pos.x + preferred_dx, 0.0, target_pos.z),
+		Vector3(clampf(target_pos.x + preferred_dx * 0.45, -BOARD_SAFE_X, BOARD_SAFE_X), 0.0, target_pos.z + 0.72),
+		Vector3(clampf(target_pos.x + preferred_dx * 0.45, -BOARD_SAFE_X, BOARD_SAFE_X), 0.0, target_pos.z - 0.72),
+		Vector3(clampf(target_pos.x, -BOARD_SAFE_X, BOARD_SAFE_X), 0.0, target_pos.z + 0.72),
+		Vector3(clampf(target_pos.x, -BOARD_SAFE_X, BOARD_SAFE_X), 0.0, target_pos.z - 0.72),
+		Vector3(clampf(target_pos.x - preferred_dx, -BOARD_SAFE_X, BOARD_SAFE_X), 0.0, target_pos.z),
+	]
+	var best_pos := Vector3(clampf(target_pos.x, -BOARD_SAFE_X, BOARD_SAFE_X), 0.0, clampf(target_pos.z, -BOARD_SAFE_Z, BOARD_SAFE_Z))
+	var best_clear := -1.0
+	for cand in cands:
+		if absf(cand.x) > BOARD_SAFE_X + 0.001 or absf(cand.z) > BOARD_SAFE_Z + 0.001:
+			continue
+		var min_d := 99.0
+		for other in actors:
+			if other == self_actor or not bool(other.get("alive", true)) or bool(other.get("bench_preview", false)):
+				continue
+			var op: Vector3 = (other["node"] as Node3D).position
+			min_d = minf(min_d, Vector2(cand.x, cand.z).distance_to(Vector2(op.x, op.z)))
+		if min_d >= 0.48:
+			return cand
+		if min_d > best_clear:
+			best_clear = min_d
+			best_pos = cand
+	return Vector3(clampf(best_pos.x, -BOARD_SAFE_X, BOARD_SAFE_X), 0.0, clampf(best_pos.z, -BOARD_SAFE_Z, BOARD_SAFE_Z))
+
+
+func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tiles: Dictionary, board_scale: float, tile_fn: Callable, spawn_drone_fn: Callable, vfx_ring_fn: Callable = Callable()) -> void:
 	var allies: Array[Dictionary] = []
 	var enemies: Array[Dictionary] = []
 	for a in actors:
@@ -130,11 +162,15 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 		elif br == "clockwork_rider":
 			drone_budget += 1
 		elif br == "assassin" and not enemies.is_empty():
-			# Assassin branch leaps behind the farthest enemy at battle start
+			# Assassin branch leaps along a 0.45s parabolic arc to an in-bounds tile flanking the farthest enemy
 			var farthest := _find_farthest(a, enemies)
 			if not farthest.is_empty():
 				var ep: Vector3 = (farthest["node"] as Node3D).position
-				(a["node"] as Node3D).position = Vector3(clampf(ep.x + 0.65, -2.5, 2.5), 0.0, ep.z)
+				var dest := _pick_in_bounds_flank_pos(ep, 0.62, actors, a)
+				var start_p: Vector3 = (a["node"] as Node3D).position
+				a["leap_anim"] = {"from": start_p, "to": dest, "t": 0.0, "dur": 0.45, "height": 1.15, "color": Color("#38bdf8")}
+				if vfx_ring_fn.is_valid():
+					vfx_ring_fn.call(dest + Vector3(0.0, 0.08, 0.0), Color("#38bdf8"), 0.22, 0.85, 0.48)
 
 		# Iron Bulwark synergy opening shield + thorns
 		var iron_lv := int(syn.get("iron", 0))
@@ -157,12 +193,16 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 			e["shield"] = int(e.get("shield", 0)) + maxi(140, int(roundf(float(e["max_hp"]) * 0.25)))
 			e["taunt_t"] = 3.0
 		elif String(edef.get("target_rule", "")) == "backline_jump" and not allies.is_empty():
-			# Dust flanker hops behind the farthest ally (unless tutorial wave)
+			# Dust flanker leaps along a 0.45s parabolic arc onto a strictly in-bounds tile near the backline ally
 			if not TutorialManager.tutorial_wave_rules():
 				var target_ally := _find_farthest(e, allies)
 				if not target_ally.is_empty():
 					var ap: Vector3 = (target_ally["node"] as Node3D).position
-					(e["node"] as Node3D).position = Vector3(clampf(ap.x - 0.68, -2.4, 2.4), 0.0, ap.z)
+					var dest_e := _pick_in_bounds_flank_pos(ap, -0.62, actors, e)
+					var start_e: Vector3 = (e["node"] as Node3D).position
+					e["leap_anim"] = {"from": start_e, "to": dest_e, "t": 0.0, "dur": 0.45, "height": 1.15, "color": Color("#f43f5e")}
+					if vfx_ring_fn.is_valid():
+						vfx_ring_fn.call(dest_e + Vector3(0.0, 0.08, 0.0), Color("#f43f5e"), 0.22, 0.92, 0.48)
 
 
 ## Target-Priority AI: Respects Taunt first, then unit's declared target_rule.

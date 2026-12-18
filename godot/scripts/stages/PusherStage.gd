@@ -358,11 +358,12 @@ func _spawn_initial_bed() -> void:
 		var ux := -0.78 + float(ucol) * 0.31 + randf_range(-0.02, 0.02)
 		var uz := -0.58 + float(urow) * 0.15 + randf_range(-0.015, 0.015)
 		_spawn_coin(Vector3(clampf(ux, -0.92, 0.92), 0.268, clampf(uz, -0.60, -0.28)))
-	# 2 orbs solidly on deep lower deck, 2 orbs on forward-reaching upper pusher
+	# 2 orbs solidly on deep lower deck, 2 orbs on forward-reaching upper pusher + 1 physical Relic Capsule
 	_spawn_orb("frost", Vector3(-0.56, 0.12, 0.62))
 	_spawn_orb("volt", Vector3(0.54, 0.12, 0.76))
 	_spawn_orb("fire", Vector3(-0.46, 0.36, -0.42))
 	_spawn_orb("heal", Vector3(0.46, 0.36, -0.40))
+	_spawn_misc_item("relic_random", Vector3(0.02, 0.16, 0.56))
 
 
 func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
@@ -405,20 +406,43 @@ func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
 	_coins.append(rb)
 
 
-func _spawn_misc_item(kind: String, pos: Vector3) -> void:
-	if _misc_items.size() >= MAX_MISC_ITEMS:
-		return
+func _count_active_relic_capsules() -> int:
+	var n := 0
+	for ment in _misc_items:
+		var k := String(ment.get("kind", ""))
+		if (k == "relic_random" or k == "relic_choice") and is_instance_valid(ment.get("rb")):
+			n += 1
+	return n
+
+
+func _flush_queued_relic_capsules() -> void:
+	var queued := RunState.consume_pending_pusher_relic_capsules()
+	for idx in range(queued.size()):
+		var qk := queued[idx]
+		var sx := clampf(-0.32 + float(idx % 3) * 0.32 + randf_range(-0.08, 0.08), -0.68, 0.68)
+		if qk == "choice":
+			# Spawn Golden Relic Chest on lower-mid deck so 1-2 coin pushes drop it into the chute!
+			_spawn_misc_item("relic_choice", Vector3(sx, 0.24, randf_range(0.42, 0.60)))
+			_spawn_drop_spark(Vector3(sx, 0.26, 0.50), Color("#f5d0fe"))
+		else:
+			_spawn_misc_item("relic_random", Vector3(sx, 0.36, randf_range(-0.36, -0.26)))
+
+
+func _spawn_misc_item(kind: String, pos: Vector3) -> RigidBody3D:
+	var is_relic := (kind == "relic_random" or kind == "relic_choice")
+	if _misc_items.size() >= MAX_MISC_ITEMS and not is_relic:
+		return null
 	var def_key := kind if kind != "fragment" else "summon_fragment"
 	var def: Dictionary = PusherItemsBalance.PUSHER_ITEMS.get(def_key, {})
-	var col: Color = def.get("color", Color.WHITE)
+	var col: Color = Color("#e879f9") if kind == "relic_random" else (Color("#fbbf24") if kind == "relic_choice" else def.get("color", Color.WHITE))
 	var rb := RigidBody3D.new()
 	rb.collision_layer = 8
 	rb.collision_mask = 1 | 8
-	rb.mass = 0.42
-	rb.linear_damp = 0.45
-	rb.angular_damp = 0.85
+	rb.mass = 0.54 if kind == "relic_choice" else (0.48 if kind == "relic_random" else 0.42)
+	rb.linear_damp = 0.40 if is_relic else 0.45
+	rb.angular_damp = 0.78 if is_relic else 0.85
 	var mpm := PhysicsMaterial.new()
-	mpm.friction = 0.36
+	mpm.friction = 0.28 if is_relic else 0.36
 	mpm.bounce = 0.04
 	rb.physics_material_override = mpm
 	var cs := CollisionShape3D.new()
@@ -426,9 +450,13 @@ func _spawn_misc_item(kind: String, pos: Vector3) -> void:
 		var bx := BoxShape3D.new()
 		bx.size = Vector3(0.16, 0.10, 0.16)
 		cs.shape = bx
+	elif kind == "relic_choice":
+		var cbx := BoxShape3D.new()
+		cbx.size = Vector3(0.20, 0.14, 0.16)
+		cs.shape = cbx
 	else:
 		var ss := SphereShape3D.new()
-		ss.radius = 0.10 if kind == "fragment" else 0.115
+		ss.radius = 0.12 if kind == "relic_random" else (0.10 if kind == "fragment" else 0.115)
 		cs.shape = ss
 	rb.add_child(cs)
 	var mi := MeshInstance3D.new()
@@ -454,6 +482,56 @@ func _spawn_misc_item(kind: String, pos: Vector3) -> void:
 		mat.emission_enabled = true
 		mat.emission = Color("#a855f7")
 		mat.emission_energy_multiplier = 0.72
+	elif kind == "relic_random":
+		# Glowing violet faceted Relic Capsule with brass halo band (height <= 0.23m)
+		mi.mesh = _build_crystal_shard_mesh(0.115, 0.22)
+		mat.albedo_color = Color("#a855f7")
+		mat.metallic = 0.35
+		mat.roughness = 0.10
+		mat.clearcoat_enabled = true
+		mat.clearcoat = 0.85
+		mat.emission_enabled = true
+		mat.emission = Color("#e879f9")
+		mat.emission_energy_multiplier = 1.15
+		var halo := MeshInstance3D.new()
+		var hm := TorusMesh.new()
+		hm.inner_radius = 0.095
+		hm.outer_radius = 0.125
+		hm.rings = 12
+		hm.ring_segments = 6
+		halo.mesh = hm
+		var hmat := StandardMaterial3D.new()
+		hmat.albedo_color = Color("#fde047")
+		hmat.metallic = 0.88
+		hmat.roughness = 0.18
+		hmat.emission_enabled = true
+		hmat.emission = Color("#fbbf24")
+		hmat.emission_energy_multiplier = 0.95
+		halo.material_override = hmat
+		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rb.add_child(halo)
+	elif kind == "relic_choice":
+		# Royal Golden Relic Chest (height <= 0.22m, unmistakable silhouette)
+		var chest_bm := BoxMesh.new()
+		chest_bm.size = Vector3(0.20, 0.13, 0.16)
+		mi.mesh = chest_bm
+		mat.albedo_color = Color("#f59e0b")
+		mat.metallic = 0.86
+		mat.roughness = 0.18
+		mat.emission_enabled = true
+		mat.emission = Color("#fbbf24")
+		mat.emission_energy_multiplier = 0.85
+		var gem := MeshInstance3D.new()
+		gem.mesh = _build_crystal_shard_mesh(0.055, 0.10)
+		var gmat := StandardMaterial3D.new()
+		gmat.albedo_color = Color("#e879f9")
+		gmat.emission_enabled = true
+		gmat.emission = Color("#f0abfc")
+		gmat.emission_energy_multiplier = 1.65
+		gem.material_override = gmat
+		gem.position = Vector3(0.0, 0.09, 0.0)
+		gem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rb.add_child(gem)
 	else:
 		var sm := SphereMesh.new()
 		sm.radius = 0.11
@@ -476,6 +554,7 @@ func _spawn_misc_item(kind: String, pos: Vector3) -> void:
 	_items_root.add_child(rb)
 	register_body(rb)
 	_misc_items.append({"rb": rb, "kind": kind, "color": col})
+	return rb
 
 
 func _spawn_orb(orb_type: String, pos: Vector3) -> void:
@@ -532,6 +611,7 @@ func _on_prism_jackpot_triggered(_source: String, _reward_text: String) -> void:
 		return
 	_spawn_drop_spark(Vector3(0.0, 0.35, 0.25), Color("#e879f9"))
 	_on_drop_requested({"coins": 4, "gems": [], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
+	_flush_queued_relic_capsules()
 
 
 func get_aim_x() -> float:
@@ -552,6 +632,11 @@ func ensure_wave_floor_bed() -> void:
 	var banked := RunState.consume_pending_battle_fever_coins()
 	if banked > 0:
 		_on_drop_requested({"coins": banked, "gems": [], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
+	# Flush queued Golden Relic Chests (Elite / Mid-Boss / Prism Jackpot) onto the Pusher shelf
+	_flush_queued_relic_capsules()
+	# Keep at least 1 physical Relic Capsule active on the shelf on wave transitions (max 2 active)
+	if not TutorialManager.is_run_active() and _count_active_relic_capsules() == 0:
+		_spawn_misc_item("relic_random", Vector3(randf_range(-0.42, 0.42), 0.34, -0.34))
 	# Restore baseline coin bed ONLY between waves (prevents within-wave infinite coin copy exploit)
 	var target_min := 18
 	var idx := 0
@@ -700,7 +785,13 @@ func _physics_process(delta: float) -> void:
 				"mini_figure":
 					RunState.grant_mini_figure_hero()
 					EventBus.pusher_mini_figure_scored.emit()
-			AudioManager.play_sfx("jackpot", 1.12)
+				"relic_random":
+					var gained_rid := RunState.grant_random_relic("pusher_capsule")
+					EventBus.pusher_relic_scored.emit(gained_rid, false)
+				"relic_choice":
+					RunState.request_relic_pick("pusher_chest")
+					EventBus.pusher_relic_scored.emit("", true)
+			AudioManager.play_sfx("jackpot", 1.20 if (kind == "relic_random" or kind == "relic_choice") else 1.12)
 			_spawn_drop_spark(Vector3(clampf(mrb.position.x, -0.95, 0.95), -0.14, 1.28), ment["color"])
 			if kind == "fragment":
 				EventBus.toast_requested.emit("소환석 조각 획득!", ment["color"])
@@ -708,6 +799,8 @@ func _physics_process(delta: float) -> void:
 				EventBus.toast_requested.emit("집게 부품 획득! 모드를 선택해 무료 강화!", ment["color"])
 			elif kind == "mini_figure":
 				EventBus.toast_requested.emit("미니 피규어! 대기석에 영웅 합류!", ment["color"])
+			elif kind == "relic_choice":
+				EventBus.toast_requested.emit("★ 황금 유물함 획득! 유물 3종 중 1종을 고르세요!", Color("#f5d0fe"))
 			unregister_body(mrb)
 			mrb.queue_free()
 			_misc_items.remove_at(i)
