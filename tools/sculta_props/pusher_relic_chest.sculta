@@ -1,0 +1,46 @@
+# Clawmancer Pusher Prop: Royal Golden Relic Chest (relic_choice)
+# Optimized to 4 draw calls total: chest_wood + gold_hardware + lock_keyhole + relic_gems
+
+units("m")
+
+_chest_base = box(0.196, 0.148, 0.088, at=(0, 0, -0.026)) | bevel("vertical", 0.008, segs=1) | bevel("bottom_rim", 0.005, segs=1)
+_lid_clip = box(0.24, 0.20, 0.12, at=(0, 0, -0.044))
+_chest_lid = (cyl(0.072, 0.194, segs=18, axis=x) | move(0, 0, 0.016)) | cut(_lid_clip)
+
+chest_wood = _chest_base
+  | add(_chest_lid)
+  | mat("mat_chest_wood", color=(0.52, 0.12, 0.09), metallic=0.08, roughness=0.36)
+  | group("chest/body")
+
+_rim_trim = box(0.206, 0.158, 0.014, at=(0, 0, 0.015)) | bevel("vertical", 0.005, segs=1)
+_band_l = box(0.022, 0.158, 0.094, at=(-0.062, 0, -0.025)) | add((cyl(0.078, 0.022, segs=18, axis=x) | move(-0.062, 0, 0.016)) | cut(_lid_clip))
+_band_r = box(0.022, 0.158, 0.094, at=(0.062, 0, -0.025)) | add((cyl(0.078, 0.022, segs=18, axis=x) | move(0.062, 0, 0.016)) | cut(_lid_clip))
+_spine = box(0.198, 0.024, 0.014, at=(0, 0, 0.086)) | bevel("all", 0.003, segs=1)
+_f_fl = box(0.028, 0.028, 0.024, at=(-0.088, -0.064, -0.060))
+_f_fr = box(0.028, 0.028, 0.024, at=(0.088, -0.064, -0.060))
+_f_bl = box(0.028, 0.028, 0.024, at=(-0.088, 0.064, -0.060))
+_f_br = box(0.028, 0.028, 0.024, at=(0.088, 0.064, -0.060))
+_lock_plate = box(0.044, 0.018, 0.052, at=(0, -0.078, 0.006)) | bevel("vertical", 0.005, segs=1)
+_hinge_l = box(0.024, 0.014, 0.030, at=(-0.062, 0.078, 0.016))
+_hinge_r = box(0.024, 0.014, 0.030, at=(0.062, 0.078, 0.016))
+_bezel = cyl(0.030, 0.014, segs=8, axis=z) | move(0, 0, 0.091)
+
+gold_hardware = _rim_trim
+  | add(_band_l) | add(_band_r) | add(_spine)
+  | add(_f_fl) | add(_f_fr) | add(_f_bl) | add(_f_br)
+  | add(_lock_plate) | add(_hinge_l) | add(_hinge_r) | add(_bezel)
+  | mat("mat_gold_bands", color=(0.98, 0.78, 0.24), metallic=0.96, roughness=0.20)
+  | group("chest/gold")
+
+lock_keyhole = cyl(0.008, 0.010, segs=10, axis=y)
+  | move(0, -0.085, 0.008)
+  | mat("mat_dark_iron", color=(0.14, 0.11, 0.12), metallic=0.80, roughness=0.45)
+  | group("chest/lock")
+
+_crown_gem = revolve([(0.0, 0.0), (0.024, 0.014), (0.022, 0.024), (0.011, 0.036), (0.0, 0.042)], segs=8) | flat() | move(0, 0, 0.086)
+_front_gem = revolve([(0.0, 0.0), (0.012, 0.008), (0.0, 0.018)], segs=6) | flat() | rot(90, 0, 0) | move(0, -0.078, 0.024)
+
+relic_gems = _crown_gem
+  | add(_front_gem)
+  | mat("mat_relic_gem", color=(0.88, 0.28, 0.96), metallic=0.18, roughness=0.06, emissive=(0.92, 0.42, 1.0))
+  | group("chest/relic_gem")

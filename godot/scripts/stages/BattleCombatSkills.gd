@@ -336,7 +336,8 @@ func execute_hero_skill(
 	arc_fn: Callable,
 	floater_fn: Callable,
 	sync_hp_fn: Callable,
-	spawn_drone_fn: Callable
+	spawn_drone_fn: Callable,
+	skill_vfx_fn: Callable = Callable()
 ) -> bool:
 	var max_m := float(a.get("max_mana", 0.0))
 	if max_m <= 0.0 or float(a.get("mana", 0.0)) < max_m:
@@ -360,6 +361,8 @@ func execute_hero_skill(
 
 	floater_fn.call(my_pos + Vector3(0.0, 1.35, 0.0), "★ %s!" % skill_name, "crit")
 	EventBus.skill_cast.emit(aid, skill_name, my_pos)
+	if skill_vfx_fn.is_valid():
+		skill_vfx_fn.call(skill_id, br, my_pos, tgt_pos, board_scale)
 
 	match skill_id:
 		"taunt_slam":
@@ -367,7 +370,8 @@ func execute_hero_skill(
 			var sh_amt := 230 if br == "paladin" else 140
 			a["shield"] = int(a.get("shield", 0)) + sh_amt
 			sync_hp_fn.call(a)
-			ring_fn.call(my_pos + Vector3(0.0, 0.22, 0.0), Color("#ff7b3a"), 0.4, 2.6, 0.36)
+			if not skill_vfx_fn.is_valid():
+				ring_fn.call(my_pos + Vector3(0.0, 0.22, 0.0), Color("#ff7b3a"), 0.4, 2.6, 0.36)
 			var burn_add := 4 if br == "berserker" else 2
 			var slam_mult := 1.95 if br == "berserker" else 1.45
 			if br == "berserker":
@@ -379,7 +383,7 @@ func execute_hero_skill(
 					if fp.distance_to(my_pos) <= 1.85 * board_scale:
 						var sdmg := int(roundf(float(atk) * slam_mult))
 						damage_fn.call(f, sdmg, "fire", (fp - my_pos).normalized(), a)
-						apply_burn_stacks(f, burn_add, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn)
+						apply_burn_stacks(f, burn_add, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
 		"frost_volley":
 			var crit_mult := 1.65 if br == "marksman" else 1.35
 			var per_shot := int(roundf(float(atk) * 0.82))
@@ -391,8 +395,9 @@ func execute_hero_skill(
 				damage_fn.call(target, dmg_s, "crit" if is_fr else "normal", (tgt_pos - my_pos).normalized(), a)
 				target["slow_t"] = maxf(float(target.get("slow_t", 0.0)), 2.6)
 				target["slow_mult"] = minf(float(target.get("slow_mult", 0.72)), 0.58)
-				check_frost_shatter(target, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn)
-			ring_fn.call(tgt_pos + Vector3(0.0, 0.24, 0.0), Color("#60d8ff"), 0.3, 1.9, 0.30)
+				check_frost_shatter(target, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
+			if not skill_vfx_fn.is_valid():
+				ring_fn.call(tgt_pos + Vector3(0.0, 0.24, 0.0), Color("#60d8ff"), 0.3, 1.9, 0.30)
 			a["mana"] = minf(max_m * 0.5, 15.0)
 			if br == "storm_ranger":
 				_trigger_chain_arcs(target, a, actors, 2, int(roundf(float(atk) * 0.75)), board_scale, damage_fn, arc_fn)
@@ -404,7 +409,8 @@ func execute_hero_skill(
 			if br == "sentinel":
 				a["shield"] = int(a.get("shield", 0)) + 110
 				sync_hp_fn.call(a)
-			ring_fn.call(tgt_pos + Vector3(0.0, 0.24, 0.0), Color("#4db8d8"), 0.35, 2.3, 0.32)
+			if not skill_vfx_fn.is_valid():
+				ring_fn.call(tgt_pos + Vector3(0.0, 0.24, 0.0), Color("#4db8d8"), 0.35, 2.3, 0.32)
 			for f in actors:
 				if not f["ally"] and bool(f["alive"]):
 					var fn: Node3D = f["node"]
@@ -416,9 +422,10 @@ func execute_hero_skill(
 						f["vuln_mult"] = maxf(float(f.get("vuln_mult", 1.0)), 1.20)
 						if not bool(f.get("is_boss", false)):
 							fn.position.x = clampf(fn.position.x + dir.x * 0.15, -2.5, 2.5)
-						check_frost_shatter(f, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn)
+						check_frost_shatter(f, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
 		"meteor_ignition":
-			ring_fn.call(tgt_pos + Vector3(0.0, 0.28, 0.0), Color("#ff5a2a"), 0.5, 3.1, 0.42)
+			if not skill_vfx_fn.is_valid():
+				ring_fn.call(tgt_pos + Vector3(0.0, 0.28, 0.0), Color("#ff5a2a"), 0.5, 3.1, 0.42)
 			var stacks := 5 if br == "pyromancer" else 3
 			for f in actors:
 				if not f["ally"] and bool(f["alive"]):
@@ -426,7 +433,7 @@ func execute_hero_skill(
 					if fp.distance_to(tgt_pos) <= 1.75 * board_scale:
 						var mdmg := int(roundf(float(atk) * 1.75))
 						damage_fn.call(f, mdmg, "fire", (fp - tgt_pos).normalized(), a)
-						apply_burn_stacks(f, stacks, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn)
+						apply_burn_stacks(f, stacks, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
 			if br == "tesla_archmage":
 				_radiate_overload_mana(a, actors, 13.0, board_scale, arc_fn)
 				_trigger_chain_arcs(target, a, actors, 2, int(roundf(float(atk) * 0.85)), board_scale, damage_fn, arc_fn)
@@ -436,7 +443,8 @@ func execute_hero_skill(
 			var an: Node3D = a["node"]
 			var dest := Vector3(clampf(tgt_pos.x - 0.55, -2.4, 2.4), 0.0, tgt_pos.z)
 			an.position = dest
-			ring_fn.call(tgt_pos + Vector3(0.0, 0.25, 0.0), Color("#facc15"), 0.35, 2.4, 0.34)
+			if not skill_vfx_fn.is_valid():
+				ring_fn.call(tgt_pos + Vector3(0.0, 0.25, 0.0), Color("#facc15"), 0.35, 2.4, 0.34)
 			for f in actors:
 				if not f["ally"] and bool(f["alive"]):
 					var fp: Vector3 = (f["node"] as Node3D).position
@@ -448,11 +456,12 @@ func execute_hero_skill(
 		"flash_execute":
 			var an2: Node3D = a["node"]
 			an2.position = Vector3(clampf(tgt_pos.x - 0.58, -2.4, 2.4), 0.0, tgt_pos.z)
-			ring_fn.call(tgt_pos + Vector3(0.0, 0.26, 0.0), Color("#f43f5e"), 0.3, 2.1, 0.28)
+			if not skill_vfx_fn.is_valid():
+				ring_fn.call(tgt_pos + Vector3(0.0, 0.26, 0.0), Color("#f43f5e"), 0.3, 2.1, 0.28)
 			var exec_dmg := int(roundf(float(atk) * 1.75))
 			damage_fn.call(target, exec_dmg, "crit", (tgt_pos - my_pos).normalized(), a)
 			if br == "blademaster":
-				apply_burn_stacks(target, 3, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn)
+				apply_burn_stacks(target, 3, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
 				target["slow_t"] = maxf(float(target.get("slow_t", 0.0)), 2.2)
 				target["slow_mult"] = 0.55
 			if not bool(target["alive"]):
@@ -527,7 +536,8 @@ func apply_burn_stacks(
 	board_scale: float,
 	damage_fn: Callable,
 	ring_fn: Callable,
-	floater_fn: Callable
+	floater_fn: Callable,
+	skill_vfx_fn: Callable = Callable()
 ) -> void:
 	if stacks <= 0 or target.is_empty() or not bool(target.get("alive", false)) or bool(target["ally"]):
 		return
@@ -548,7 +558,10 @@ func apply_burn_stacks(
 		else:
 			blast = maxi(35, int(roundf(src_atk * (2.5 if fire_lv >= 4 else 1.75) + float(target["max_hp"]) * (0.09 if fire_lv >= 4 else 0.055))))
 		var tp: Vector3 = (target["node"] as Node3D).position
-		ring_fn.call(tp + Vector3(0.0, 0.30, 0.0), Color("#ff4500"), 0.45, 2.8, 0.36)
+		if skill_vfx_fn.is_valid():
+			skill_vfx_fn.call("fire_detonate", "", tp, tp, board_scale)
+		else:
+			ring_fn.call(tp + Vector3(0.0, 0.30, 0.0), Color("#ff4500"), 0.45, 2.8, 0.36)
 		floater_fn.call(tp + Vector3(0.0, 1.30, 0.0), "💥 기폭 %d!" % blast, "fire")
 		damage_fn.call(target, blast, "fire", Vector3.UP, source)
 		for other in actors:
@@ -573,7 +586,8 @@ func check_frost_shatter(
 	board_scale: float,
 	damage_fn: Callable,
 	ring_fn: Callable,
-	floater_fn: Callable
+	floater_fn: Callable,
+	skill_vfx_fn: Callable = Callable()
 ) -> bool:
 	if target.is_empty() or not bool(target.get("alive", false)) or bool(target["ally"]):
 		return false
@@ -587,7 +601,10 @@ func check_frost_shatter(
 	if hp_ratio > thresh or int(target["hp"]) <= 0:
 		return false
 	var tp: Vector3 = (target["node"] as Node3D).position
-	ring_fn.call(tp + Vector3(0.0, 0.28, 0.0), Color("#38bdf8"), 0.4, 2.7, 0.36)
+	if skill_vfx_fn.is_valid():
+		skill_vfx_fn.call("frost_shatter", "", tp, tp, board_scale)
+	else:
+		ring_fn.call(tp + Vector3(0.0, 0.28, 0.0), Color("#38bdf8"), 0.4, 2.7, 0.36)
 	if bool(target.get("is_boss", false)):
 		if bool(target.get("boss_shattered", false)):
 			return false
@@ -632,7 +649,7 @@ func on_enemy_killed(killer: Dictionary, syn: Dictionary, floater_fn: Callable) 
 
 
 ## Enemy Role Tick (Medic heal every 3.5s).
-func step_enemy_roles(dt: float, actors: Array[Dictionary], ring_fn: Callable, floater_fn: Callable, sync_hp_fn: Callable) -> void:
+func step_enemy_roles(dt: float, actors: Array[Dictionary], ring_fn: Callable, floater_fn: Callable, sync_hp_fn: Callable, skill_vfx_fn: Callable = Callable()) -> void:
 	for e in actors:
 		if e["ally"] or not bool(e["alive"]) or bool(e.get("bench_preview", false)):
 			continue
@@ -655,7 +672,10 @@ func step_enemy_roles(dt: float, actors: Array[Dictionary], ring_fn: Callable, f
 				lowest["hp"] = mini(int(lowest["max_hp"]), int(lowest["hp"]) + heal_amt)
 				sync_hp_fn.call(lowest)
 				var lp: Vector3 = (lowest["node"] as Node3D).position
-				ring_fn.call(lp + Vector3(0.0, 0.20, 0.0), Color("#4ade80"), 0.25, 1.35, 0.30)
+				if skill_vfx_fn.is_valid():
+					skill_vfx_fn.call("medic_repair", "", lp, lp, 1.0)
+				else:
+					ring_fn.call(lp + Vector3(0.0, 0.20, 0.0), Color("#4ade80"), 0.25, 1.35, 0.30)
 				floater_fn.call(lp + Vector3(0.0, 1.25, 0.0), "+%d 수리" % heal_amt, "shield")
 		else:
 			e["medic_cd"] = mt

@@ -1215,7 +1215,7 @@ func _process(delta: float) -> void:
 				oa["atk"] = int(roundf(float(oa["atk"]) * 1.80))
 				oa["aps"] = float(oa["aps"]) * 1.80
 				oa["_ot_prev_shield"] = int(oa.get("shield", 0))
-		_spawn_vfx_ring(Vector3(0.0, 0.24, 0.0), Color("#ff3b4a"), 0.5, 5.4, 0.55)
+		_spawn_skill_vfx("overclock_overtime", "", Vector3.ZERO, Vector3.ZERO, BOARD_SCALE)
 		_spawn_damage_floater(Vector3(0.0, 1.55, 0.0), "⚡ 태엽 과부하! 공속·공격 +80%", "enrage")
 		AudioManager.play_sfx("fever_fanfare", 1.18)
 		EventBus.toast_requested.emit("⚡ 태엽 과부하(오버타임)! 공격·공속 +80% · 보호막/흡혈 반감!", Color("#ff5e57"))
@@ -1401,7 +1401,7 @@ func _process(delta: float) -> void:
 			var global_cast := sk_id in ["volt_charge", "flash_execute", "meteor_ignition", "frost_volley"]
 			if dist <= stop_dist * 1.25 or global_cast:
 				my_node.rotation.y = atan2(diff.x, diff.z)
-				if _skills.execute_hero_skill(a, target, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_lightning_arc, _spawn_damage_floater, _sync_hp_bar, _spawn_clockwork_drone):
+				if _skills.execute_hero_skill(a, target, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_lightning_arc, _spawn_damage_floater, _sync_hp_bar, _spawn_clockwork_drone, _spawn_skill_vfx):
 					a["lunge_t"] = 0.65
 					a["cd"] = 0.35
 					BattleWeaponSockets.play_rig_anim(a, "attack", true, clampf(_speed_mult * 1.2, 0.9, 2.5))
@@ -1438,7 +1438,7 @@ func _process(delta: float) -> void:
 
 	if RunState.fever_active and enemies_alive > 0 and allies_alive > 0:
 		_trigger_battle_fever_overdrive()
-	_skills.step_enemy_roles(dt, _actors, _spawn_vfx_ring, _spawn_damage_floater, _sync_hp_bar)
+	_skills.step_enemy_roles(dt, _actors, _spawn_vfx_ring, _spawn_damage_floater, _sync_hp_bar, _spawn_skill_vfx)
 	_skills.step_dps_emit(dt, _actors, false)
 	_try_auto_pickup_field_drops()
 	_sync_unit_shadows()
@@ -1577,7 +1577,7 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 		_damage_actor(target, 18, "volt", hit_dir, true, a)
 	if oil_ignited:
 		var tp_oil := tgt_node.position
-		_spawn_vfx_ring(tp_oil + Vector3(0.0, 0.16, 0.0), Color("#f97316"), 0.35, 2.35, 0.32)
+		_spawn_skill_vfx("oil_ignite", "", tp_oil, tp_oil, BOARD_SCALE)
 		var oil_splash := maxi(8, int(roundf(float(a["atk"]) * 0.25)))
 		for other_o in _actors:
 			if not bool(other_o["ally"]) and bool(other_o["alive"]) and other_o != target:
@@ -1585,7 +1585,7 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 				if op_o.distance_to(tp_oil) <= 1.45 * BOARD_SCALE:
 					_damage_actor(other_o, oil_splash, "fire", (op_o - tp_oil).normalized(), true, a)
 					if bool(other_o["alive"]):
-						_skills.apply_burn_stacks(other_o, 1, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater)
+						_skills.apply_burn_stacks(other_o, 1, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater, _spawn_skill_vfx)
 	if a["ally"] and float(a.get("lifesteal", 0.0)) > 0.0 and bool(a.get("alive", false)):
 		var heal_ls := maxi(2, int(roundf(float(dmg) * float(a["lifesteal"]))))
 		if _overtime_active:
@@ -1595,12 +1595,12 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 	if a["ally"] and bool(target.get("alive", false)):
 		var burn_add := (1 if fire_lv >= 2 else 0) + (1 if imps.has("burn_edge") else 0) + (1 if tgt_tile == "oil" and fire_lv >= 2 else 0)
 		if burn_add > 0:
-			_skills.apply_burn_stacks(target, burn_add, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater)
+			_skills.apply_burn_stacks(target, burn_add, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater, _spawn_skill_vfx)
 		if frost_lv >= 2 and bool(target.get("alive", false)):
-			_skills.check_frost_shatter(target, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater)
+			_skills.check_frost_shatter(target, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater, _spawn_skill_vfx)
 	if not a["ally"] and String(GameCatalog.ENEMIES.get(String(a.get("id", "")), {}).get("enemy_role", "")) == "mortar":
 		var tp_m := tgt_node.position
-		_spawn_vfx_ring(tp_m + Vector3(0.0, 0.22, 0.0), Color("#f97316"), 0.3, 1.85, 0.28)
+		_spawn_skill_vfx("magma_splash", "", tp_m, tp_m, BOARD_SCALE)
 		for other in _actors:
 			if other["ally"] and bool(other["alive"]) and other != target:
 				var op_m := (other["node"] as Node3D).position
@@ -1664,6 +1664,30 @@ func _spawn_vfx_ring(pos: Vector3, col: Color, start_s: float, end_s: float, dur
 
 func _spawn_lightning_arc(from_pos: Vector3, to_pos: Vector3) -> void:
 	_combat_vfx.spawn_jagged_lightning(from_pos, to_pos, Color("#ffffff"), Color("#7dd3fc"), 0.20)
+
+
+func _spawn_skill_vfx(kind: String, branch: String, from_pos: Vector3, to_pos: Vector3, b_scale: float) -> void:
+	var no_stop := _in_qa_step or DisplayServer.get_name() == "headless" or _hitstop_cd > 0.0
+	if kind in ["taunt_slam", "frost_volley", "glacial_thrust", "meteor_ignition", "volt_charge", "flash_execute"]:
+		_combat_vfx.spawn_hero_skill_vfx(kind, branch, from_pos, to_pos, b_scale)
+		var is_heavy_ult := kind in ["taunt_slam", "meteor_ignition", "volt_charge", "flash_execute"]
+		if is_heavy_ult and not no_stop:
+			_hitstop_cd = 0.22
+		FeedbackBus.trigger("medium" if is_heavy_ult else "small", to_pos, {
+			"trauma_scale": 1.15 if is_heavy_ult else 1.25,
+			"hit_stop": 0.042 if is_heavy_ult else 0.0,
+			"skip_hit_stop": no_stop or (not is_heavy_ult),
+		})
+	else:
+		_combat_vfx.spawn_synergy_proc_vfx(kind, to_pos, b_scale)
+		if kind in ["fire_detonate", "frost_shatter", "overclock_overtime"]:
+			if not no_stop:
+				_hitstop_cd = 0.22
+			FeedbackBus.trigger("medium", to_pos, {
+				"trauma_scale": 1.35 if kind == "overclock_overtime" else 0.90,
+				"hit_stop": 0.052 if kind == "overclock_overtime" else 0.036,
+				"skip_hit_stop": no_stop,
+			})
 
 
 func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = "normal") -> void:

@@ -489,6 +489,13 @@ func _step_claw_state(delta: float) -> void:
 
 		ClawState.CLOSE:
 			trolley_vel = Vector3.ZERO
+			if TutorialManager.force_claw_success() and physics_rig.claw_hub != null:
+				var txz_c := ClawPrizeSpawner.TUTORIAL_TARGET_XZ
+				var damp_c := exp(-14.0 * delta)
+				physics_rig.claw_hub.position.x = lerpf(physics_rig.claw_hub.position.x, txz_c.x, clampf(12.0 * delta, 0.0, 1.0))
+				physics_rig.claw_hub.position.z = lerpf(physics_rig.claw_hub.position.z, txz_c.y, clampf(12.0 * delta, 0.0, 1.0))
+				physics_rig.claw_hub.position.y = maxf(physics_rig.claw_hub.position.y, 0.56)
+				physics_rig.claw_hub.linear_velocity *= damp_c
 			physics_rig.set_hinge_motor(3.0, vr1_torque, delta)
 			physics_rig.apply_magnet_pull(delta, spawner.get_capsules())
 			var close_dur := maxf(0.46, 0.58 - float(hook_lv) * 0.06)
@@ -498,6 +505,10 @@ func _step_claw_state(delta: float) -> void:
 
 		ClawState.LIFT:
 			trolley_vel = Vector3.ZERO
+			if TutorialManager.force_claw_success() and physics_rig.claw_hub != null:
+				var damp_l := exp(-8.0 * delta)
+				physics_rig.claw_hub.linear_velocity.x *= damp_l
+				physics_rig.claw_hub.linear_velocity.z *= damp_l
 			var lift_rem := cable_len - MIN_CABLE_LEN
 			var lift_spd := clampf(lift_rem * 6.0, 0.45, 1.48)
 			cable_len = maxf(MIN_CABLE_LEN, cable_len - lift_spd * delta)

@@ -26,6 +26,16 @@ const AIM_MIN_X := -0.78
 const AIM_MAX_X := 0.78
 const AIM_OSC_SPEED := 1.15
 const AIM_MANUAL_SPEED := 1.65
+const PUSHER_PROP_PATHS := {
+	"relic_choice": "res://assets/props/pusher_relic_chest.glb",
+	"relic_random": "res://assets/props/pusher_relic_orb.glb",
+	"claw_part": "res://assets/props/pusher_claw_gear.glb",
+	"fragment": "res://assets/props/pusher_summon_crystal.glb",
+}
+const RELIC_JEWEL_SHADER_PATH := "res://scripts/shaders/pusher_relic_jewel.gdshader"
+
+static var _prop_scenes: Dictionary = {}
+static var _jewel_shader: Shader = null
 
 var _pusher_slab: AnimatableBody3D
 var _drop_nozzle: MeshInstance3D
@@ -459,80 +469,12 @@ func _spawn_misc_item(kind: String, pos: Vector3) -> RigidBody3D:
 		ss.radius = 0.12 if kind == "relic_random" else (0.10 if kind == "fragment" else 0.115)
 		cs.shape = ss
 	rb.add_child(cs)
-	var mi := MeshInstance3D.new()
-	var mat := StandardMaterial3D.new()
-	if kind == "claw_part":
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.14, 0.09, 0.14)
-		mi.mesh = bm
-		mat.albedo_color = col
-		mat.metallic = 0.78
-		mat.roughness = 0.22
-		mat.emission_enabled = true
-		mat.emission = col
-		mat.emission_energy_multiplier = 0.48
-	elif kind == "fragment":
-		# Faceted amethyst summon crystal shard (replaces buggy height=1.0 SphereMesh!)
-		mi.mesh = _build_crystal_shard_mesh(0.105, 0.21)
-		mat.albedo_color = Color("#9333ea")
-		mat.metallic = 0.18
-		mat.roughness = 0.08
-		mat.clearcoat_enabled = true
-		mat.clearcoat = 0.75
-		mat.emission_enabled = true
-		mat.emission = Color("#a855f7")
-		mat.emission_energy_multiplier = 0.72
-	elif kind == "relic_random":
-		# Glowing violet faceted Relic Capsule with brass halo band (height <= 0.23m)
-		mi.mesh = _build_crystal_shard_mesh(0.115, 0.22)
-		mat.albedo_color = Color("#a855f7")
-		mat.metallic = 0.35
-		mat.roughness = 0.10
-		mat.clearcoat_enabled = true
-		mat.clearcoat = 0.85
-		mat.emission_enabled = true
-		mat.emission = Color("#e879f9")
-		mat.emission_energy_multiplier = 1.15
-		var halo := MeshInstance3D.new()
-		var hm := TorusMesh.new()
-		hm.inner_radius = 0.095
-		hm.outer_radius = 0.125
-		hm.rings = 12
-		hm.ring_segments = 6
-		halo.mesh = hm
-		var hmat := StandardMaterial3D.new()
-		hmat.albedo_color = Color("#fde047")
-		hmat.metallic = 0.88
-		hmat.roughness = 0.18
-		hmat.emission_enabled = true
-		hmat.emission = Color("#fbbf24")
-		hmat.emission_energy_multiplier = 0.95
-		halo.material_override = hmat
-		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		rb.add_child(halo)
-	elif kind == "relic_choice":
-		# Royal Golden Relic Chest (height <= 0.22m, unmistakable silhouette)
-		var chest_bm := BoxMesh.new()
-		chest_bm.size = Vector3(0.20, 0.13, 0.16)
-		mi.mesh = chest_bm
-		mat.albedo_color = Color("#f59e0b")
-		mat.metallic = 0.86
-		mat.roughness = 0.18
-		mat.emission_enabled = true
-		mat.emission = Color("#fbbf24")
-		mat.emission_energy_multiplier = 0.85
-		var gem := MeshInstance3D.new()
-		gem.mesh = _build_crystal_shard_mesh(0.055, 0.10)
-		var gmat := StandardMaterial3D.new()
-		gmat.albedo_color = Color("#e879f9")
-		gmat.emission_enabled = true
-		gmat.emission = Color("#f0abfc")
-		gmat.emission_energy_multiplier = 1.65
-		gem.material_override = gmat
-		gem.position = Vector3(0.0, 0.09, 0.0)
-		gem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		rb.add_child(gem)
+	var glb_visual: Node3D = _instantiate_pusher_prop(kind)
+	if glb_visual != null:
+		rb.add_child(glb_visual)
 	else:
+		var mi := MeshInstance3D.new()
+		var mat := StandardMaterial3D.new()
 		var sm := SphereMesh.new()
 		sm.radius = 0.11
 		sm.height = 0.22
@@ -547,9 +489,9 @@ func _spawn_misc_item(kind: String, pos: Vector3) -> RigidBody3D:
 		mat.emission_enabled = true
 		mat.emission = col
 		mat.emission_energy_multiplier = 0.52
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rb.add_child(mi)
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rb.add_child(mi)
 	rb.position = pos
 	_items_root.add_child(rb)
 	register_body(rb)
@@ -953,3 +895,70 @@ func _build_crystal_shard_mesh(r: float, h: float) -> ArrayMesh:
 		st.add_vertex(bot); st.add_vertex(p1); st.add_vertex(p0)
 	st.generate_normals()
 	return st.commit()
+
+
+func _instantiate_pusher_prop(kind: String) -> Node3D:
+	if not PUSHER_PROP_PATHS.has(kind):
+		return null
+	if not _prop_scenes.has(kind):
+		var path: String = String(PUSHER_PROP_PATHS[kind])
+		if ResourceLoader.exists(path):
+			_prop_scenes[kind] = load(path) as PackedScene
+		else:
+			_prop_scenes[kind] = null
+	var scene: PackedScene = _prop_scenes.get(kind) as PackedScene
+	if scene == null:
+		return null
+	if _jewel_shader == null and ResourceLoader.exists(RELIC_JEWEL_SHADER_PATH):
+		_jewel_shader = load(RELIC_JEWEL_SHADER_PATH) as Shader
+	var inst := scene.instantiate() as Node3D
+	if inst == null:
+		return null
+	inst.name = "PropVisual_" + kind
+	var gem_base := Color("#d946ef")
+	var gem_core := Color("#fdf4ff")
+	var pulse_spd := 2.5
+	if kind == "fragment":
+		gem_base = Color("#7c3aed")
+		gem_core = Color("#ddd6fe")
+		pulse_spd = 2.0
+	elif kind == "claw_part":
+		gem_base = Color("#06b6d4")
+		gem_core = Color("#cffafe")
+		pulse_spd = 3.0
+	elif kind == "relic_choice":
+		gem_base = Color("#e879f9")
+		gem_core = Color("#fff0ff")
+		pulse_spd = 2.5
+	_enhance_pusher_prop_materials(inst, gem_base, gem_core, pulse_spd)
+	return inst
+
+
+func _enhance_pusher_prop_materials(node: Node, gem_base: Color, gem_core: Color, pulse_spd: float) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var n_low := mi.name.to_lower()
+		var is_gem := ("gem" in n_low or "spire" in n_low or "servo_glow" in n_low)
+		if is_gem and _jewel_shader != null:
+			var sm := ShaderMaterial.new()
+			sm.shader = _jewel_shader
+			sm.set_shader_parameter("base_color", gem_base)
+			sm.set_shader_parameter("core_color", gem_core)
+			sm.set_shader_parameter("rim_power", 2.3)
+			sm.set_shader_parameter("rim_strength", 1.70)
+			sm.set_shader_parameter("core_glow", 0.98)
+			sm.set_shader_parameter("pulse_speed", pulse_spd)
+			mi.material_override = sm
+		elif mi.mesh != null:
+			for si in range(mi.mesh.get_surface_count()):
+				var surf_mat := mi.mesh.surface_get_material(si)
+				if surf_mat is StandardMaterial3D:
+					var dup := (surf_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+					if dup.metallic >= 0.70:
+						dup.emission_enabled = true
+						dup.emission = dup.albedo_color
+						dup.emission_energy_multiplier = 0.16
+					mi.set_surface_override_material(si, dup)
+	for child in node.get_children():
+		_enhance_pusher_prop_materials(child, gem_base, gem_core, pulse_spd)

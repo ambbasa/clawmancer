@@ -42,6 +42,7 @@ func _initialize() -> void:
 		"test_v2_slice2_economy_relics_map_and_prism_jackpot",
 		"test_v2_audit_p1_p2_and_drag_absorb",
 		"test_v22_ux_pusher_relics_and_pacing",
+		"test_v23_pusher_props_and_skill_vfx",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -371,6 +372,8 @@ func test_checkpoint_d_skills_qa() -> bool:
 		"res://scripts/shaders/weapon_slash_ribbon.gdshader",
 		"res://scripts/shaders/impact_decal_cool.gdshader",
 		"res://scripts/shaders/aoe_telegraph_ring.gdshader",
+		"res://scripts/shaders/pusher_relic_jewel.gdshader",
+		"res://scripts/shaders/skill_shockwave_disc.gdshader",
 	]
 	var compiled_ok := 0
 	for sp in shader_paths:
@@ -3078,6 +3081,82 @@ func test_v22_ux_pusher_relics_and_pacing() -> bool:
 		if n_lbl != null and c_lbl != null:
 			fl_ok = (c_lbl.font_size > n_lbl.font_size + 10) and (absf(c_lbl.position.x - n_lbl.position.x) > 0.45) and (bs._floater_slot == 2)
 	check(fl_ok, "v22_damage_floater_stagger_lanes_and_size_hierarchy", "slot=%d" % bs._floater_slot)
+
+	bs.set_process(true)
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_v23_pusher_props_and_skill_vfx() -> bool:
+	var rs := root.get_node("/root/RunState")
+	var tm := root.get_node("/root/TutorialManager")
+	var sm := root.get_node("/root/SaveManager")
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+	var main := (load("res://scenes/Main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	if tm.call("is_run_active"):
+		tm.call("skip_tutorial")
+		await process_frame
+	rs.start_new_run(23023)
+	await process_frame
+
+	# 1. Pusher 3D Sculta GLB props + custom pusher_relic_jewel.gdshader verification
+	main.set_phase("PUSHER")
+	await process_frame
+	var ps = main.pusher_stage
+	var prop_ok_count := 0
+	var shader_ok_count := 0
+	for k in ["relic_choice", "relic_random", "claw_part", "fragment"]:
+		var rb: RigidBody3D = ps._spawn_misc_item(k, Vector3(0.0, 0.28, 0.30))
+		if rb != null:
+			var vis := rb.find_child("PropVisual_" + k, false, false)
+			if vis != null:
+				prop_ok_count += 1
+				var stack: Array[Node] = [vis]
+				var found_jewel := false
+				while not stack.is_empty():
+					var cur: Node = stack.pop_back()
+					if cur is MeshInstance3D:
+						var mo := (cur as MeshInstance3D).material_override
+						if mo is ShaderMaterial and (mo as ShaderMaterial).shader != null and (mo as ShaderMaterial).shader.resource_path.ends_with("pusher_relic_jewel.gdshader"):
+							found_jewel = true
+					for ch in cur.get_children():
+						stack.append(ch)
+				if found_jewel:
+					shader_ok_count += 1
+	check(prop_ok_count == 4 and shader_ok_count == 4, "v23_pusher_sculta_glb_props_and_jewel_shader",
+		"glb=%d/4 shader=%d/4" % [prop_ok_count, shader_ok_count])
+
+	# 2. All 6 Hero Signature Active Skill VFX + Synergy Procs + stepped-clock zero-leak cleanup
+	main.set_phase("BATTLE")
+	await process_frame
+	var bs = main.battle_stage
+	bs.set_process(false)
+	bs._combat_vfx.clear()
+	var skill_ids := ["taunt_slam", "frost_volley", "glacial_thrust", "meteor_ignition", "volt_charge", "flash_execute"]
+	var skills_layered_ok := 0
+	for sk in skill_ids:
+		bs._combat_vfx.clear()
+		bs._spawn_skill_vfx(sk, "", Vector3(-0.8, 0.0, 0.0), Vector3(0.8, 0.0, 0.0), bs.BOARD_SCALE)
+		if bs._combat_vfx.get_active_vfx_count() >= 5:
+			skills_layered_ok += 1
+	var procs_layered_ok := 0
+	for pk in ["fire_detonate", "frost_shatter", "overclock_overtime", "medic_repair"]:
+		bs._combat_vfx.clear()
+		bs._spawn_skill_vfx(pk, "", Vector3.ZERO, Vector3(0.4, 0.0, 0.2), bs.BOARD_SCALE)
+		if bs._combat_vfx.get_active_vfx_count() >= 2:
+			procs_layered_ok += 1
+	for _s in range(50):
+		bs._combat_vfx.update(0.05)
+	var after_cleanup: int = bs._combat_vfx.get_active_vfx_count()
+	check(skills_layered_ok == 6 and procs_layered_ok == 4 and after_cleanup == 0,
+		"v23_hero_skills_and_synergy_vfx_layered_and_clean_expiry",
+		"skills=%d/6 procs=%d/4 leftover=%d" % [skills_layered_ok, procs_layered_ok, after_cleanup])
 
 	bs.set_process(true)
 	main.queue_free()

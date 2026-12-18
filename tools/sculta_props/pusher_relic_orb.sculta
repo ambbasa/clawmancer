@@ -1,0 +1,32 @@
+# Clawmancer Pusher Prop: Arcane Relic Astrolabe Orb (relic_random)
+# Optimized to 2 draw calls total: faceted gem_core + unified gold astrolabe_cage
+
+units("m")
+
+gem_core = revolve([
+    (0.0, -0.082),
+    (0.056, -0.042),
+    (0.076, -0.012),
+    (0.076, 0.012),
+    (0.056, 0.042),
+    (0.0, 0.082)
+], segs=8)
+  | flat()
+  | mat("mat_relic_gem", color=(0.76, 0.24, 0.98), metallic=0.20, roughness=0.05, emissive=(0.86, 0.36, 1.0))
+  | group("orb/relic_gem")
+
+_ring_inner = torus(0.094, 0.011, segs=24) | rot(55, 25, 0)
+_ring_eq = pipe(0.112, 0.096, 0.022, segs=24) | bevel("outer_rim", 0.003, segs=1)
+_ring_vert = torus(0.104, 0.012, segs=24) | rot(90, 0, 0)
+_rivets = (cyl(0.014, 0.014, segs=8, axis=x) | move(0.110, 0, 0)) | radial(4, r=0.0, axis=z)
+_finial_top = revolve([(0.0, 0.0), (0.022, 0.0), (0.018, 0.014), (0.009, 0.024), (0.0, 0.030)], segs=8) | move(0, 0, 0.094)
+_finial_bot = revolve([(0.0, 0.0), (0.022, 0.0), (0.018, 0.014), (0.009, 0.024), (0.0, 0.030)], segs=8) | rot(180, 0, 0) | move(0, 0, -0.094)
+
+gold_cage = _ring_eq
+  | add(_ring_vert)
+  | add(_ring_inner)
+  | add(_rivets)
+  | add(_finial_top)
+  | add(_finial_bot)
+  | mat("mat_gold_filigree", color=(0.97, 0.76, 0.22), metallic=0.96, roughness=0.20)
+  | group("orb/astrolabe")

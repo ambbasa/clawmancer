@@ -1,0 +1,36 @@
+# Clawmancer Pusher Prop: Guild Brass Claw Gear Module (claw_part)
+# Optimized to 4 draw calls total: brass_gear + inner_web + copper_parts + servo_glow
+
+units("m")
+
+_gear_body = gear(10, m=0.0155, h=0.056, bore=0.038)
+_collar_top = pipe(0.038, 0.019, 0.022, segs=16) | move(0, 0, 0.030) | bevel("top_rim", 0.003, segs=1)
+_collar_bot = pipe(0.038, 0.019, 0.022, segs=16) | move(0, 0, -0.030) | bevel("bottom_rim", 0.003, segs=1)
+
+brass_gear = _gear_body
+  | add(_collar_top)
+  | add(_collar_bot)
+  | mat("mat_brass_gear", color=(0.95, 0.74, 0.24), metallic=0.94, roughness=0.22)
+  | group("gear/brass")
+
+_web_cut = (cyl(0.014, 0.08, segs=12, axis=z) | move(0.044, 0, 0)) | radial(4, r=0.0, axis=z)
+inner_web = cyl(0.064, 0.038, segs=24, axis=z)
+  | cut(_web_cut)
+  | mat("mat_gunmetal", color=(0.24, 0.26, 0.30), metallic=0.86, roughness=0.40)
+  | group("gear/web")
+
+_hex_shaft = cyl(0.022, 0.094, segs=6, axis=z)
+_rivets_top = (cyl(0.007, 0.012, segs=8, axis=z) | move(0.056, 0, 0.029)) | radial(5, r=0.0, axis=z)
+_rivets_bot = (cyl(0.007, 0.012, segs=8, axis=z) | move(0.056, 0, -0.029)) | radial(5, r=0.0, axis=z)
+copper_parts = _hex_shaft
+  | add(_rivets_top)
+  | add(_rivets_bot)
+  | mat("mat_copper", color=(0.86, 0.45, 0.22), metallic=0.90, roughness=0.28)
+  | group("gear/copper")
+
+_servo_top = cyl(0.014, 0.010, segs=12, axis=z) | move(0, 0, 0.045)
+_servo_bot = cyl(0.014, 0.010, segs=12, axis=z) | move(0, 0, -0.045)
+servo_glow = _servo_top
+  | add(_servo_bot)
+  | mat("mat_servo_core", color=(0.22, 0.90, 0.96), metallic=0.15, roughness=0.10, emissive=(0.18, 0.86, 0.98))
+  | group("gear/core")

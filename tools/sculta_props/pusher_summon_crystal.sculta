@@ -1,0 +1,22 @@
+# Clawmancer Pusher Prop: Summon Prism Crystal Cluster (fragment)
+# Optimized to 2 draw calls total: bronze_base + crystal_spires
+
+units("m")
+
+_rune_base = revolve([(0.0, -0.088), (0.052, -0.088), (0.068, -0.068), (0.064, -0.046), (0.048, -0.036), (0.0, -0.036)], segs=6) | flat()
+_base_ring = torus(0.062, 0.007, segs=18) | move(0, 0, -0.058)
+
+bronze_base = _rune_base
+  | add(_base_ring)
+  | mat("mat_bronze_socket", color=(0.68, 0.50, 0.22), metallic=0.90, roughness=0.28)
+  | group("crystal/base")
+
+_spire_main = revolve([(0.0, -0.055), (0.034, -0.050), (0.044, 0.035), (0.032, 0.072), (0.0, 0.108)], segs=6) | flat() | rot(6, -5, 12) | move(-0.005, 0.0, 0.0)
+_spire_a = revolve([(0.0, -0.052), (0.025, -0.048), (0.032, 0.016), (0.022, 0.045), (0.0, 0.070)], segs=6) | flat() | rot(-24, 22, -20) | move(0.032, -0.022, -0.012)
+_spire_b = revolve([(0.0, -0.050), (0.022, -0.046), (0.027, 0.006), (0.018, 0.030), (0.0, 0.052)], segs=6) | flat() | rot(20, -26, 35) | move(-0.030, 0.024, -0.018)
+
+crystal_spires = _spire_main
+  | add(_spire_a)
+  | add(_spire_b)
+  | mat("mat_prism_crystal", color=(0.42, 0.28, 0.98), metallic=0.14, roughness=0.06, emissive=(0.38, 0.22, 0.92))
+  | group("crystal/relic_gem")
