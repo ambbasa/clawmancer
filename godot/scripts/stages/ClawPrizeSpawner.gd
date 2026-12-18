@@ -57,8 +57,9 @@ func build_multimeshes() -> void:
 
 	var bot_mesh := _build_hollow_hemisphere_mesh(1.0, rad_seg, rings)
 	var bot_mat := StandardMaterial3D.new()
-	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.14; bot_mat.metallic = 0.06
-	bot_mat.clearcoat_enabled = true; bot_mat.clearcoat = 0.68; bot_mat.clearcoat_roughness = 0.09
+	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.16; bot_mat.metallic = 0.03
+	bot_mat.clearcoat_enabled = true; bot_mat.clearcoat = 0.72; bot_mat.clearcoat_roughness = 0.08
+	bot_mat.backlight_enabled = true; bot_mat.backlight = Color("#5a4d45")
 	bot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	bot_mesh.surface_set_material(0, bot_mat)
 	_cap_bottom_mm = _make_mm("CapsuleBottomMM", bot_mesh, max_n, true)
@@ -170,7 +171,7 @@ func prepare_tutorial_grab(pull: int) -> void:
 	_stage.register_body(rb)
 	var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
 	if lod_node != null:
-		var fig_scale := cap_r * 1.42
+		var fig_scale := cap_r * 1.56
 		lod_node.scale = Vector3.ONE * fig_scale
 		lod_node.position = Vector3(0.0, -0.50 * fig_scale, 0.0)
 		rb.add_child(lod_node)
@@ -208,8 +209,8 @@ func respawn_bin_capsules() -> void:
 	]
 	# Concept art dreamy macaron pastel lower bowls (lavender, mint, rose-pink, peach, sky, cream-gold)
 	var cap_palette := [
-		Color("#b598de"), Color("#86cfa8"), Color("#e893ad"),
-		Color("#e8a87e"), Color("#89bdd9"), Color("#e6cc86"),
+		Color("#b28ee6"), Color("#72cc9c"), Color("#ee82a2"),
+		Color("#ef9b66"), Color("#7ab9de"), Color("#eccd70"),
 	]
 
 	for i in range(total):
@@ -275,27 +276,27 @@ func respawn_bin_capsules() -> void:
 		var col := i % 4
 		var row := (i / 4) % 3
 		var tier := i / 12
-		var sx := -0.74 + float(col) * 0.49 + randf_range(-0.05, 0.05)
-		var sz := -0.74 + float(row) * 0.50 + randf_range(-0.05, 0.05)
-		if sx < -0.28 and sz > 0.14:
-			sx = 0.56 + randf_range(-0.22, 0.26)
-			sz = 0.34 + randf_range(-0.22, 0.22)
+		var sx := -0.68 + float(col) * 0.48 + randf_range(-0.04, 0.04)
+		var sz := -0.68 + float(row) * 0.46 + randf_range(-0.04, 0.04)
+		if sx < -0.22 and sz > 0.06:
+			sx = 0.46 + randf_range(-0.24, 0.32)
+			sz = 0.30 + randf_range(-0.18, 0.22)
 		rb.position = Vector3(sx, 0.23 + float(tier) * 0.36 + randf_range(0.0, 0.05), sz)
-		rb.rotation = Vector3(randf_range(-0.2, 0.2), randf_range(0.0, TAU), randf_range(-0.2, 0.2))
+		rb.rotation = Vector3(randf_range(-0.10, 0.10), randf_range(0.0, TAU), randf_range(-0.10, 0.10))
 		_cap_container.add_child(rb)
 		_stage.register_body(rb)
 
 		var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
 		if lod_node != null:
-			var fig_scale := cap_r * 1.42
+			var fig_scale := cap_r * 1.56
 			lod_node.scale = Vector3.ONE * fig_scale
 			lod_node.position = Vector3(0.0, -0.50 * fig_scale, 0.0)
 			rb.add_child(lod_node)
 
 		var variant_pastel := {
-			"capsule_ring": [Color("#ecc08a"), Color("#e498ac")],
-			"capsule_metal_hex": [Color("#a898d4"), Color("#8eb6d4")],
-			"capsule_tumbler": [Color("#e69e82"), Color("#8cc8ac")],
+			"capsule_ring": [Color("#efb676"), Color("#ec88a6")],
+			"capsule_metal_hex": [Color("#a88ee0"), Color("#7cb4dc")],
+			"capsule_tumbler": [Color("#ee9468"), Color("#74c99e")],
 		}
 		var cup_col: Color = (variant_pastel[pkey] as Array)[i % 2] if variant_pastel.has(pkey) else cap_palette[i % cap_palette.size()]
 		_capsules.append({

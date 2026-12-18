@@ -260,7 +260,7 @@ def build_workshop():
 
     # 7. TWO PLUMP TUFTED VELVET STOOLS (Turned Baluster Legs + Shelf Ring) & CORNER SIDE TABLE
     navy_parts = []
-    for (stx, stz) in [(-4.15, -1.35), (0.55, -3.65)]:
+    for (stx, stz) in [(0.55, -3.65)]:
         cush = trimesh.creation.icosphere(subdivisions=2, radius=0.49)
         cush.apply_scale([1.0, 0.40, 1.0])
         cush.apply_translation([stx, Y_FLOOR + 0.93, stz])
@@ -296,16 +296,20 @@ def build_workshop():
     # Calm upper cream plaster toward warm parchment (#D8C8AE) so walls never blow out white under KeyLight!
     _wlum = (_wall_raw[:, :, 0] * 0.299 + _wall_raw[:, :, 1] * 0.587 + _wall_raw[:, :, 2] * 0.114) / 255.0
     _is_cream = np.clip((_wlum - 0.52) / 0.28, 0.0, 1.0)
-    _wall_raw[:, :, 0] = np.clip(_wall_raw[:, :, 0] * (1.0 - 0.14 * _is_cream), 0, 255)
-    _wall_raw[:, :, 1] = np.clip(_wall_raw[:, :, 1] * (1.0 - 0.17 * _is_cream), 0, 255)
-    _wall_raw[:, :, 2] = np.clip(_wall_raw[:, :, 2] * (1.0 - 0.22 * _is_cream), 0, 255)
+    _wall_raw[:, :, 0] = np.clip(_wall_raw[:, :, 0] * (1.0 - 0.18 * _is_cream), 0, 255)
+    _wall_raw[:, :, 1] = np.clip(_wall_raw[:, :, 1] * (1.0 - 0.21 * _is_cream), 0, 255)
+    _wall_raw[:, :, 2] = np.clip(_wall_raw[:, :, 2] * (1.0 - 0.27 * _is_cream), 0, 255)
     wall_alb = Image.fromarray(_wall_raw.astype(np.uint8), mode="RGBA")
     wall_nrm = make_normal_from_albedo(wall_alb, strength=2.0)
 
     carpet_alb = load_tex("d1_carpet.png", 1024)
     carpet_nrm = make_normal_from_albedo(carpet_alb, strength=1.8)
 
-    walnut_alb = load_tex("dark_oak_timber.png", 512)
+    _wal_raw = np.asarray(load_tex("dark_oak_timber.png", 512).convert("RGBA"), dtype=np.float32)
+    _wal_raw[:, :, 0] = np.clip(_wal_raw[:, :, 0] * 0.56, 0, 255)
+    _wal_raw[:, :, 1] = np.clip(_wal_raw[:, :, 1] * 0.48, 0, 255)
+    _wal_raw[:, :, 2] = np.clip(_wal_raw[:, :, 2] * 0.44, 0, 255)
+    walnut_alb = Image.fromarray(_wal_raw.astype(np.uint8), mode="RGBA")
     walnut_nrm = make_normal_from_albedo(walnut_alb, strength=1.8)
 
     stone_alb = load_tex("d1_stone_pilaster.png", 512)

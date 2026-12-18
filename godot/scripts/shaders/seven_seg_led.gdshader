@@ -1,11 +1,11 @@
 shader_type spatial;
-render_mode cull_back, specular_schlick_ggx;
+render_mode unshaded, cull_back;
 
 uniform int display_value = 18;
-uniform vec4 on_color : source_color = vec4(1.0, 0.22, 0.14, 1.0);
-uniform vec4 off_color : source_color = vec4(0.14, 0.04, 0.035, 1.0);
-uniform vec4 bg_color : source_color = vec4(0.035, 0.018, 0.018, 1.0);
-uniform float led_energy : hint_range(0.5, 4.0) = 2.45;
+uniform vec4 on_color : source_color = vec4(1.0, 0.07, 0.04, 1.0);
+uniform vec4 off_color : source_color = vec4(0.14, 0.022, 0.018, 1.0);
+uniform vec4 bg_color : source_color = vec4(0.032, 0.014, 0.014, 1.0);
+uniform float led_energy : hint_range(0.5, 4.0) = 1.48;
 
 float seg_h(vec2 p, vec2 c, float hl, float ht) {
 	vec2 q = abs(p - c);
@@ -34,10 +34,9 @@ bool digit_has_seg(int d, int s) {
 }
 
 vec2 eval_digit(vec2 p, int d) {
-	// Subtle classic arcade italic slant
-	p.x -= p.y * 0.08;
+	p.x -= p.y * 0.05;
 	float hl = 0.22;
-	float ht = 0.064;
+	float ht = 0.072;
 	float vx = 0.265;
 	float vy = 0.275;
 	float ds[7];
@@ -53,15 +52,15 @@ vec2 eval_digit(vec2 p, int d) {
 	float ghost = 0.0;
 	float glow = 0.0;
 	for (int s = 0; s < 7; s++) {
-		float mask = 1.0 - smoothstep(-0.010, 0.014, ds[s]);
+		float mask = 1.0 - smoothstep(-0.012, 0.016, ds[s]);
 		if (digit_has_seg(d, s)) {
 			lit = max(lit, mask);
-			glow = max(glow, exp(-max(ds[s], 0.0) * 14.0));
+			glow = max(glow, exp(-max(ds[s], 0.0) * 9.5));
 		} else {
 			ghost = max(ghost, mask);
 		}
 	}
-	return vec2(lit, max(ghost * 0.35, glow * 0.42));
+	return vec2(lit, max(ghost * 0.22, glow * 0.55));
 }
 
 void fragment() {
@@ -69,23 +68,24 @@ void fragment() {
 	int d_tens = val / 10;
 	int d_ones = val - d_tens * 10;
 
-	// Centered digit coordinates inside obsidian glass window
 	vec2 uv = UV * 2.0 - 1.0;
 	uv.y = -uv.y;
-	vec2 p_left = vec2((uv.x + 0.28) * 1.18, uv.y * 1.06);
-	vec2 p_right = vec2((uv.x - 0.28) * 1.18, uv.y * 1.06);
+	// Bold, well-separated arcade 2-digit framing matching Concept Art "18"
+	vec2 p_left = vec2((uv.x + 0.31) * 1.48, uv.y * 1.18);
+	vec2 p_right = vec2((uv.x - 0.31) * 1.48, uv.y * 1.18);
 
 	vec2 r1 = eval_digit(p_left, d_tens);
 	vec2 r2 = eval_digit(p_right, d_ones);
 	float lit = max(r1.x, r2.x);
 	float halo = max(r1.y, r2.y);
 
-	// Subtle glossy smoked glass diagonal sheen
-	float sheen = smoothstep(0.18, 0.34, uv.x * 0.6 + uv.y * 0.8) * (1.0 - smoothstep(0.36, 0.56, uv.x * 0.6 + uv.y * 0.8)) * 0.06;
-	vec3 core_rgb = mix(on_color.rgb, vec3(1.0, 0.72, 0.52), 0.32);
-
-	ALBEDO = mix(bg_color.rgb, off_color.rgb, clamp(halo, 0.0, 1.0)) + vec3(sheen);
-	ROUGHNESS = 0.14;
-	METALLIC = 0.05;
-	EMISSION = on_color.rgb * (halo * 0.42 * led_energy) + core_rgb * (lit * led_energy);
+	// Deep smoked obsidian glass with subtle upper-left specular stripe (zero gray washout!)
+	float vig = clamp(1.0 - dot(uv * vec2(0.75, 0.85), uv * vec2(0.75, 0.85)) * 0.45, 0.35, 1.0);
+	float sheen = smoothstep(0.16, 0.32, uv.x * 0.55 + uv.y * 0.85) * (1.0 - smoothstep(0.36, 0.54, uv.x * 0.55 + uv.y * 0.85)) * 0.045;
+	vec3 base_glass = bg_color.rgb * vig + vec3(sheen);
+	vec3 core_rgb = mix(on_color.rgb, vec3(1.0, 0.16, 0.10), 0.26);
+	vec3 led_rgb = base_glass + off_color.rgb * clamp(halo * 0.45, 0.0, 1.0)
+		+ on_color.rgb * (halo * 0.42 * led_energy)
+		+ core_rgb * (lit * led_energy);
+	ALBEDO = led_rgb;
 }

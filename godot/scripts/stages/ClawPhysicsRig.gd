@@ -120,7 +120,7 @@ func build_assembly(prong_count: int) -> void:
 	tip_sm.radius = 0.019; tip_sm.height = 0.088; tip_sm.radial_segments = 10; tip_sm.rings = 4
 	var prong_tube_mesh := _build_tubular_prong_mesh()
 	# 3d-metal-material brushed gunmetal-chrome (zero white emission -> sleek dark steel!)
-	var prong_steel := _make_mat(Color("#cbd2dc"), 0.19, 0.92)
+	var prong_steel := _make_mat(Color("#dce3ec"), 0.19, 0.92)
 	var hook_bm := BoxMesh.new()
 	hook_bm.size = Vector3(0.085, 0.026, 0.034)
 
@@ -462,6 +462,7 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 		var tutorial_force := TutorialManager.force_claw_success() and bool(entry.get("tutorial_target", false))
 		if tutorial_force and tutorial_release_drop:
 			# Let gravity drop naturally from the open prongs directly into the chute below
+			b.collision_mask = 1 | 2 | 4
 			b.sleeping = false
 			b.linear_damp = 0.12
 			b.angular_damp = 0.20
@@ -472,6 +473,7 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 			var d_pocket := b.global_position.distance_to(pocket_center)
 			if d_pocket <= 0.65:
 				any_carried = true
+				b.collision_mask = 1
 				b.sleeping = false
 				var max_step := maxf(0.08, claw_hub.linear_velocity.length() * delta + 0.04)
 				var step_dist := max_step if lifting_or_chute else minf(max_step, d_pocket * clampf(16.0 * delta, 0.0, 1.0))

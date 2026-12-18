@@ -34,7 +34,7 @@ var _turn_solenoid_ready: bool = false
 var _current_weak_prong_idx: int = -1
 var _current_voltage_is_low: bool = false
 
-var trolley_pos := Vector3(0.22, CEILING_Y, -0.08)
+var trolley_pos := Vector3(0.04, CEILING_Y, -0.06)
 var trolley_vel := Vector3.ZERO
 var cable_len: float = MIN_CABLE_LEN
 var input_move := Vector2.ZERO
@@ -440,10 +440,14 @@ func _step_claw_state(delta: float) -> void:
 				trolley_vel = Vector3.ZERO
 				cable_len = MIN_CABLE_LEN
 				if physics_rig != null and physics_rig.claw_hub != null:
-					physics_rig.claw_hub.position.x = txz.x
-					physics_rig.claw_hub.position.z = txz.y
-					physics_rig.claw_hub.linear_velocity.x = 0.0
-					physics_rig.claw_hub.linear_velocity.z = 0.0
+					var hub_err := Vector2(physics_rig.claw_hub.position.x - txz.x, physics_rig.claw_hub.position.z - txz.y).length()
+					if hub_err > 0.05:
+						physics_rig.snap_to_trolley(trolley_pos, cable_len)
+					else:
+						physics_rig.claw_hub.position.x = txz.x
+						physics_rig.claw_hub.position.z = txz.y
+						physics_rig.claw_hub.linear_velocity.x = 0.0
+						physics_rig.claw_hub.linear_velocity.z = 0.0
 			else:
 				var target_vel := Vector3(move.x * max_spd, 0.0, move.y * max_spd)
 				trolley_vel = trolley_vel.lerp(target_vel, 1.0 - exp(-12.0 * delta))
@@ -468,6 +472,15 @@ func _step_claw_state(delta: float) -> void:
 				var txz2 := ClawPrizeSpawner.TUTORIAL_TARGET_XZ
 				physics_rig.claw_hub.position.x = lerpf(physics_rig.claw_hub.position.x, txz2.x, clampf(14.0 * delta, 0.0, 1.0))
 				physics_rig.claw_hub.position.z = lerpf(physics_rig.claw_hub.position.z, txz2.y, clampf(14.0 * delta, 0.0, 1.0))
+				for entry in spawner.get_capsules():
+					if bool(entry.get("tutorial_target", false)):
+						var trb: RigidBody3D = entry["rb"]
+						if is_instance_valid(trb):
+							trb.position.x = lerpf(trb.position.x, txz2.x, clampf(18.0 * delta, 0.0, 1.0))
+							trb.position.z = lerpf(trb.position.z, txz2.y, clampf(18.0 * delta, 0.0, 1.0))
+							trb.linear_velocity.x *= exp(-16.0 * delta)
+							trb.linear_velocity.z *= exp(-16.0 * delta)
+						break
 				physics_rig.claw_hub.linear_velocity.x *= 0.5
 				physics_rig.claw_hub.linear_velocity.z *= 0.5
 				for entry in spawner.get_capsules():

@@ -6,8 +6,8 @@ extends Node3D
 
 var camera: Camera3D
 var _tween: Tween
-var _base_pos: Vector3 = Vector3(-1.95, 1.30, 1.60)
-var _base_look: Vector3 = Vector3(-1.95, 1.18, -3.55)
+var _base_pos: Vector3 = Vector3(-1.95, 0.82, 3.30)
+var _base_look: Vector3 = Vector3(-1.95, 0.68, -3.55)
 var _trauma: float = 0.0
 var _shake_t: float = 0.0
 var _claw_view_mode: int = 0   # 0=Front, 1=Side Aim (90 deg), 2=360 Orbit
@@ -32,7 +32,7 @@ const STAGE_ORBIT := {
 	"BATTLE": {"center": Vector3(-1.35, -0.05, 2.05), "dist": 7.8, "height": 3.65},
 }
 const PRESETS := {
-	"CLAW": {"pos": Vector3(-1.95, 1.30, 1.60), "look": Vector3(-1.95, 1.18, -3.55)},
+	"CLAW": {"pos": Vector3(-1.95, 0.82, 3.30), "look": Vector3(-1.95, 0.68, -3.55)},
 	"CLAW_SIDE": {"pos": Vector3(1.55, 1.18, -3.55), "look": Vector3(-1.95, 0.65, -3.55)},
 	"PUSHER": {"pos": Vector3(0.32, 1.68, 1.35), "look": Vector3(3.55, 0.44, 1.35)},
 	"PUSHER_SIDE": {"pos": Vector3(0.75, 2.25, 4.75), "look": Vector3(3.55, 0.35, 1.35)},
@@ -214,11 +214,12 @@ func _process(delta: float) -> void:
 		var ws := DisplayServer.window_get_size()
 		var sz := Vector2(ws.x, ws.y) if (ws.x > 0 and ws.y > 0) else root_vp.get_visible_rect().size
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
+		var is_portrait_claw := sz.y > 0.0 and sz.x < sz.y and _current_phase == "CLAW" and _claw_view_mode == 0
 		if sz.y > 0.0 and sz.x < sz.y:
 			var aspect := sz.x / sz.y
-			camera.fov = clampf(50.0 + (1.0 - aspect) * 22.0, 50.0, 62.0)
+			camera.fov = clampf(56.0 + (1.0 - aspect) * 18.0, 56.0, 66.0) if is_portrait_claw else clampf(50.0 + (1.0 - aspect) * 22.0, 50.0, 62.0)
 		else:
-			camera.fov = 58.5 if (_current_phase == "CLAW" and _claw_view_mode == 0) else 50.0
+			camera.fov = 53.5 if (_current_phase == "CLAW" and _claw_view_mode == 0) else 50.0
 	if _claw_view_mode == 2:
 		var q := Input.is_key_pressed(KEY_Q)
 		var e := Input.is_key_pressed(KEY_E)
@@ -255,6 +256,14 @@ func _process(delta: float) -> void:
 			var shake := _trauma * _trauma * 0.16
 			_shake_t += real_dt * 32.0
 			offset = Vector3(shake * sin(_shake_t * 1.7), shake * sin(_shake_t * 2.3), 0.0)
+	var look_pt := _base_look
+	if _current_phase == "CLAW" and _claw_view_mode == 0 and root_vp != null:
+		var ws2 := DisplayServer.window_get_size()
+		var sz2 := Vector2(ws2.x, ws2.y) if (ws2.x > 0 and ws2.y > 0) else root_vp.get_visible_rect().size
+		if sz2.y > 0.0 and sz2.x < sz2.y:
+			# Pull slightly farther & lift aim slightly on narrow phones so top HUD clears marquee AND bottom HUD clears coin door
+			cam_pos += Vector3(0.0, 0.06, 0.24)
+			look_pt += Vector3(0.0, 0.02, 0.0)
 	camera.position = cam_pos + offset
-	if camera.position.distance_squared_to(_base_look) > 0.001:
-		camera.look_at(_base_look, Vector3.UP)
+	if camera.position.distance_squared_to(look_pt) > 0.001:
+		camera.look_at(look_pt, Vector3.UP)

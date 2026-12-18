@@ -37,20 +37,9 @@ func _build_workshop() -> void:
 	qm.size = Vector2(10.20, 7.80)
 	left_wall.mesh = qm
 	var wm := StandardMaterial3D.new()
-	wm.albedo_color = Color("#efe6d6")
-	wm.roughness = 0.88
+	wm.albedo_color = Color("#c8a080")
+	wm.roughness = 0.90
 	wm.metallic = 0.0
-	var wall_alb: Texture2D = load("res://assets/stage_modular/workshop_room_8.jpg")
-	var wall_nrm: Texture2D = load("res://assets/stage_modular/workshop_room_9.jpg")
-	if wall_alb != null:
-		wm.albedo_texture = wall_alb
-		wm.uv1_scale = Vector3(2.0, 1.0, 1.0)
-	else:
-		wm.albedo_color = Color("#d8ccb4")
-	if wall_nrm != null:
-		wm.normal_enabled = true
-		wm.normal_texture = wall_nrm
-		wm.normal_scale = 0.85
 	left_wall.material_override = wm
 	left_wall.position = Vector3(-5.10, 1.62, 0.0)
 	left_wall.rotation.y = PI * 0.5

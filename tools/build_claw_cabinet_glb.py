@@ -352,13 +352,24 @@ def make_sobel_normal(img: Image.Image, strength: float = 2.2, max_w: int = 512)
 
 
 def make_antique_brass_tex(img: Image.Image) -> Image.Image:
-    # 3d-metal-material compliant museum antique olive-gold cast brass (zero neon yellow)
+    # Rich burnished museum antique-brass with directional metallic sheen, champagne specular streaks & bronze crevices
     rgb = img.convert("RGB")
-    soft = rgb.filter(ImageFilter.GaussianBlur(radius=1.8))
-    arr = np.asarray(rgb, dtype=np.float32) * 0.35 + np.asarray(soft, dtype=np.float32) * 0.65
+    h, w = rgb.size[1], rgb.size[0]
+    arr = np.asarray(rgb, dtype=np.float32)
     lum = (arr[:, :, 0] * 0.299 + arr[:, :, 1] * 0.587 + arr[:, :, 2] * 0.114) / 255.0
-    lum = np.clip(0.82 + (lum - float(np.mean(lum))) * 0.58, 0.54, 1.04)
-    out = np.stack([lum * 204.0, lum * 162.0, lum * 82.0], axis=-1)
+    lum_norm = (lum - float(np.mean(lum))) * 1.15
+    yy, xx = np.mgrid[0:h, 0:w]
+    v = yy / float(max(1, h - 1))
+    u = xx / float(max(1, w - 1))
+    # Baked cylindrical/bevel sheen waves + fine horizontal brushed grain so WebGL2 reads as true lustrous metal!
+    bevel_sheen = 0.18 * np.sin(v * math.pi * 4.0) + 0.10 * np.cos(u * math.pi * 2.0)
+    micro_brush = 0.045 * np.sin(yy * 0.85 + np.sin(xx * 0.06) * 2.2)
+    t = np.clip(0.62 + lum_norm + bevel_sheen + micro_brush, 0.12, 1.0)
+    # 3-stop burnished gold gradient: dark bronze (84,56,22) -> satin antique brass (192,148,66) -> champagne glint (248,216,134)
+    r = np.where(t < 0.65, 84.0 + (t / 0.65) * 108.0, 192.0 + ((t - 0.65) / 0.35) * 56.0)
+    g = np.where(t < 0.65, 56.0 + (t / 0.65) * 92.0, 148.0 + ((t - 0.65) / 0.35) * 68.0)
+    b = np.where(t < 0.65, 22.0 + (t / 0.65) * 44.0, 66.0 + ((t - 0.65) / 0.35) * 68.0)
+    out = np.stack([r, g, b], axis=-1)
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), mode="RGB")
 
 
@@ -502,9 +513,9 @@ def clean_console_plate_tex(img: Image.Image) -> Image.Image:
     r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
     is_gold = np.clip((r - b * 0.85) / 72.0, 0.0, 1.0)
     # Lift warm bronze background AND crisp gold scrollwork so filigree pops like ref_lower.png
-    arr[:, :, 0] = np.clip(r * (1.14 + 0.16 * is_gold) + 10.0 * (1.0 - is_gold), 0, 255)
-    arr[:, :, 1] = np.clip(g * (1.08 + 0.14 * is_gold) + 5.0 * (1.0 - is_gold), 0, 255)
-    arr[:, :, 2] = np.clip(b * (0.94 + 0.10 * is_gold) + 2.0 * (1.0 - is_gold), 0, 255)
+    arr[:, :, 0] = np.clip(r * (1.08 + 0.38 * is_gold) + 6.0 * (1.0 - is_gold), 0, 255)
+    arr[:, :, 1] = np.clip(g * (1.02 + 0.34 * is_gold) + 3.0 * (1.0 - is_gold), 0, 255)
+    arr[:, :, 2] = np.clip(b * (0.90 + 0.22 * is_gold) + 1.0 * (1.0 - is_gold), 0, 255)
     # Blank out baked "08 / 1 CREDIT" glass interior cleanly
     x0, x1 = int(w * 0.405), int(w * 0.595)
     y0, y1 = int(h * 0.315), int(h * 0.695)
@@ -596,6 +607,7 @@ def build_cabinet():
     crimson_parts.append(box_at(0.0, Y_CROWN_TOP + 0.004, 0.0, OUT_W - 0.14, 0.012, OUT_D - 0.14))
     # Stepped 2-tier lower antique-brass marquee ledge above showcase glass
     brass_parts.append(chamfer_pillar(0.0, Y_GLASS_TOP + 0.058, 0.0, OUT_W + 0.095, 0.050, OUT_D + 0.095, bevel=0.012))
+    dark_steel_parts.append(box_at(0.0, Y_GLASS_TOP + 0.036, OUT_D * 0.5 + 0.038, OUT_W + 0.058, 0.010, 0.012))
     brass_parts.append(chamfer_pillar(0.0, Y_GLASS_TOP + 0.016, 0.0, OUT_W + 0.042, 0.042, OUT_D + 0.042, bevel=0.010))
     # Slim vertical brass framing posts flanking marquee front left/right
     for sx in (-1.0, 1.0):
@@ -612,13 +624,15 @@ def build_cabinet():
     brass_parts.append(box_at(-(IN_W * 0.5 - 0.08), ceil_y, 0.0, 0.024, 0.016, IN_D - 0.18))
     # Twin recessed circular antique-brass downlight bezels + warm glowing lenses
     for dlx in (-0.56, 0.56):
-        brass_parts.append(ring_at(dlx, Y_GLASS_TOP - 0.020, 0.10, 0.165, 0.022, axis="y", sections=16))
-        warm_glow_parts.append(cyl_at(dlx, Y_GLASS_TOP - 0.019, 0.10, 0.152, 0.012, axis="y", sections=16))
+        dark_steel_parts.append(ring_at(dlx, Y_GLASS_TOP - 0.022, 0.10, 0.186, 0.022, axis="y", sections=16))
+        brass_parts.append(ring_at(dlx, Y_GLASS_TOP - 0.026, 0.10, 0.162, 0.018, axis="y", sections=16))
+        warm_glow_parts.append(cyl_at(dlx, Y_GLASS_TOP - 0.018, 0.10, 0.148, 0.010, axis="y", sections=16))
 
     # 3. SHOWCASE LOWER BRASS SILL & PEDESTAL BODY (Y = -2.02 .. 0.00)
     sill_h = Y_BED - Y_SILL_BOT
     brass_parts.append(chamfer_pillar(0.0, (Y_BED + Y_SILL_BOT) * 0.5 + 0.018, 0.0, OUT_W + 0.085, sill_h * 0.58, OUT_D + 0.085, bevel=0.014))
-    brass_parts.append(chamfer_pillar(0.0, Y_SILL_BOT + 0.024, 0.0, OUT_W + 0.040, sill_h * 0.48, OUT_D + 0.040, bevel=0.010))
+    dark_steel_parts.append(box_at(0.0, Y_SILL_BOT + 0.046, OUT_D * 0.5 + 0.036, OUT_W + 0.055, 0.010, 0.012))
+    brass_parts.append(chamfer_pillar(0.0, Y_SILL_BOT + 0.022, 0.0, OUT_W + 0.040, sill_h * 0.44, OUT_D + 0.040, bevel=0.010))
 
     # Sleek beveled antique-brass corner moldings below front sill (paired with baroque scroll filigree quad below!)
     for sx in (-1.0, 1.0):
@@ -871,17 +885,15 @@ def build_cabinet():
     # 8. MERGE BY MATERIAL (12 draw calls total, replacing separate CeilingSpotlightsMM!)
     _crim_base = make_warm_crimson_tex(Image.open(os.path.join(_tex_dir, "d1_crimson_enamel.png")))
     _crim_arr = np.asarray(_crim_base, dtype=np.float32)
-    _crim_tex = Image.fromarray(np.clip(np.stack([_crim_arr[:,:,0]*1.26, _crim_arr[:,:,1]*1.18, _crim_arr[:,:,2]*1.10], axis=-1), 0, 255).astype(np.uint8), mode="RGB")
-    _brass_base = make_antique_brass_tex(Image.open(os.path.join(_tex_dir, "d1_brushed_brass_tile.png")))
-    _brass_arr = np.asarray(_brass_base, dtype=np.float32)
-    _brass_tex = Image.fromarray(np.clip(np.stack([_brass_arr[:,:,0]*1.16, _brass_arr[:,:,1]*1.14, _brass_arr[:,:,2]*1.04], axis=-1), 0, 255).astype(np.uint8), mode="RGB")
+    _crim_tex = Image.fromarray(np.clip(np.stack([_crim_arr[:,:,0]*0.90, _crim_arr[:,:,1]*0.74, _crim_arr[:,:,2]*0.72], axis=-1), 0, 255).astype(np.uint8), mode="RGB")
+    _brass_tex = make_antique_brass_tex(Image.open(os.path.join(_tex_dir, "d1_brushed_brass_tile.png")))
     _chrome_raw = np.asarray(Image.open(os.path.join(_tex_dir, "d1_brushed_chrome_tile.png")).convert("RGB"), dtype=np.float32)
     _chrome_tex = Image.fromarray(np.clip(np.stack([_chrome_raw[:,:,0]*0.86, _chrome_raw[:,:,1]*0.81, _chrome_raw[:,:,2]*0.72], axis=-1), 0, 255).astype(np.uint8), mode="RGB")
     _dark_tex = Image.open(os.path.join(_tex_dir, "d1_dark_forged_metal_tile.png")).convert("RGB")
 
     m_crimson = concat_with_mat(crimson_parts, pbr_tex_mat("CrimsonEnamel", _crim_tex, 0.06, 0.25, normal_img=make_sobel_normal(_crim_tex, 0.55, max_w=256)), tile_m=3.6, uv_offset=0.5)
     # True 3d-metal-material Antique Brass: metallic=0.84, roughness=0.28, ZERO yellow emission, fine satin normal
-    m_brass = concat_with_mat(brass_parts, pbr_tex_mat("AntiqueBrass", _brass_tex, 0.62, 0.25, normal_img=make_sobel_normal(_brass_tex, 0.38, max_w=256)), tile_m=1.1)
+    m_brass = concat_with_mat(brass_parts, pbr_tex_mat("AntiqueBrass", _brass_tex, 0.46, 0.22, normal_img=make_sobel_normal(_brass_tex, 0.95, max_w=256)), tile_m=0.85)
     m_chrome = concat_with_mat(chrome_parts, pbr_tex_mat("BrushedChrome", _chrome_tex, 0.88, 0.22, normal_img=make_sobel_normal(_chrome_tex, 0.8, max_w=256)), tile_m=0.6)
     m_steel = concat_with_mat(dark_steel_parts, pbr_tex_mat("DarkForgedBronze", _dark_tex, 0.58, 0.42, normal_img=make_sobel_normal(_dark_tex, 0.9, max_w=256)), tile_m=0.8)
     m_rubber = concat_with_mat(rubber_parts, pbr_tex_mat("CasterRubber", _dark_tex, 0.04, 0.85, normal_img=make_sobel_normal(_dark_tex, 0.8, max_w=256)), tile_m=0.4)

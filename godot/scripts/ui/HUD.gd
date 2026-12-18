@@ -1003,13 +1003,20 @@ func _refresh_labels() -> void:
 
 	match _current_phase:
 		"CLAW":
-			var v_txt := "전압: [주의] 저전압 (가벼운 캡슐)" if _claw_voltage_low else "전압: 정상 (100%)"
-			_lbl_synergy.text = (
-				"뽑기 %d회 · 배치 %d/%d\n" % [RunState.grabs_left, RunState.get_deployed_units().size(), RunState.max_deploy_slots]
-				+ v_txt + "\n"
-				+ "조각 %d/3 · 황금석 %d · 부품 %d" % [RunState.summon_fragments, RunState.golden_stone_charges, RunState.claw_parts_pending]
-				+ junk_line
-			)
+			var v_txt := "전압: [주의] 저전압" if (_last_portrait and _claw_voltage_low) else ("전압: 정상" if _last_portrait else ("전압: [주의] 저전압 (가벼운 캡슐)" if _claw_voltage_low else "전압: 정상 (100%)"))
+			if _last_portrait:
+				_lbl_synergy.text = (
+					"뽑기 %d · 배치 %d/%d · %s\n" % [RunState.grabs_left, RunState.get_deployed_units().size(), RunState.max_deploy_slots, v_txt]
+					+ "조각 %d/3 · 황금석 %d · 부품 %d" % [RunState.summon_fragments, RunState.golden_stone_charges, RunState.claw_parts_pending]
+					+ junk_line
+				)
+			else:
+				_lbl_synergy.text = (
+					"뽑기 %d회 · 배치 %d/%d\n" % [RunState.grabs_left, RunState.get_deployed_units().size(), RunState.max_deploy_slots]
+					+ v_txt + "\n"
+					+ "조각 %d/3 · 황금석 %d · 부품 %d" % [RunState.summon_fragments, RunState.golden_stone_charges, RunState.claw_parts_pending]
+					+ junk_line
+				)
 		"PUSHER":
 			_lbl_synergy.text = (
 				"수동 코인 %d/%d · 피버 %d%%\n" % [RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max, int(roundf(RunState.fever_gauge * 100.0))]
@@ -1157,30 +1164,30 @@ func _update_responsive_controls() -> void:
 			_reparent_keep_order(_timer_pill, _top_row2)
 			_reparent_keep_order(_top_spacer2, _top_row2)
 
-	var pill_fs := int(roundf(32.0 * k)) if is_p else 13
+	var pill_fs := int(roundf(22.0 * k)) if is_p else 13
 	for lbl in [_lbl_gold, _lbl_hp, _lbl_wave, _lbl_grabs, _lbl_timer, _lbl_perf]:
 		if lbl != null:
 			lbl.add_theme_font_size_override("font_size", pill_fs)
 	if _btn_mod_shop != null:
-		_btn_mod_shop.custom_minimum_size = Vector2(210.0 * k, 68.0 * k) if is_p else Vector2(96, 36)
-		_btn_mod_shop.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 14)
+		_btn_mod_shop.custom_minimum_size = Vector2(182.0 * k, 50.0 * k) if is_p else Vector2(96, 36)
+		_btn_mod_shop.add_theme_font_size_override("font_size", int(roundf(23.0 * k)) if is_p else 14)
 	if _btn_mute != null:
-		_btn_mute.custom_minimum_size = Vector2(146.0 * k, 68.0 * k) if is_p else Vector2(72, 36)
-		_btn_mute.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 14)
+		_btn_mute.custom_minimum_size = Vector2(128.0 * k, 50.0 * k) if is_p else Vector2(72, 36)
+		_btn_mute.add_theme_font_size_override("font_size", int(roundf(23.0 * k)) if is_p else 14)
 	if _btn_settings != null:
-		_btn_settings.custom_minimum_size = Vector2(128.0 * k, 68.0 * k) if is_p else Vector2(62, 36)
-		_btn_settings.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 14)
+		_btn_settings.custom_minimum_size = Vector2(110.0 * k, 50.0 * k) if is_p else Vector2(62, 36)
+		_btn_settings.add_theme_font_size_override("font_size", int(roundf(23.0 * k)) if is_p else 14)
 	if _settings_popup != null:
-		_settings_popup.offset_top = int(roundf(166.0 * k)) if is_p else 54
+		_settings_popup.offset_top = int(roundf(124.0 * k)) if is_p else 54
 		_settings_popup.offset_bottom = _settings_popup.offset_top
-		_settings_popup.offset_left = -int(roundf(500.0 * k)) if is_p else -256
+		_settings_popup.offset_left = -int(roundf(460.0 * k)) if is_p else -256
 	if _side_panel != null and _lbl_synergy != null:
-		var base_side_top := int(roundf(166.0 * k)) if is_p else 58
+		var base_side_top := int(roundf(120.0 * k)) if is_p else 58
 		var final_side_top := maxi(base_side_top, int(roundf(_tutorial_banner_clearance_y)))
-		_side_panel.offset_left = -int(roundf(510.0 * k)) if is_p else -258
+		_side_panel.offset_left = -int(roundf(470.0 * k)) if is_p else -258
 		_side_panel.offset_top = final_side_top
 		_side_panel.offset_bottom = final_side_top
-		_lbl_synergy.add_theme_font_size_override("font_size", int(roundf(26.0 * k)) if is_p else 13)
+		_lbl_synergy.add_theme_font_size_override("font_size", int(roundf(21.0 * k)) if is_p else 13)
 		if _syn_help_btn != null:
 			_syn_help_btn.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 11)
 			_syn_help_btn.custom_minimum_size = Vector2(0, 44.0 * k) if is_p else Vector2(0, 24)
@@ -1214,24 +1221,24 @@ func _update_responsive_controls() -> void:
 				s2b.add_theme_stylebox_override("focus", chip_hov)
 				s2b.add_theme_stylebox_override("disabled", chip_dis)
 				s2b.add_theme_font_size_override("font_size", int(roundf(20.0 * k)) if is_p else 11)
-				s2b.custom_minimum_size = Vector2(0, 42.0 * k) if is_p else Vector2(0, 24)
+				s2b.custom_minimum_size = Vector2(0, 34.0 * k) if is_p else Vector2(0, 24)
 	if _bottom_margin != null:
-		_bottom_margin.offset_top = -int(roundf(248.0 * k)) if is_p else -104
+		_bottom_margin.offset_top = -int(roundf(206.0 * k)) if is_p else -104
 	if _util_box != null:
 		_util_box.vertical = is_p
-		_util_box.add_theme_constant_override("separation", int(roundf(12.0 * k)) if is_p else 10)
-	var dsz := Vector2(108.0 * k, 100.0 * k) if is_p else Vector2(44, 42)
+		_util_box.add_theme_constant_override("separation", int(roundf(8.0 * k)) if is_p else 10)
+	var dsz := Vector2(92.0 * k, 84.0 * k) if is_p else Vector2(44, 42)
 	for c in _dpad_box.get_children():
 		if c is Button:
 			var btn := c as Button
 			btn.custom_minimum_size = dsz
-			btn.add_theme_font_size_override("font_size", int(roundf(40.0 * k)) if is_p else 14)
+			btn.add_theme_font_size_override("font_size", int(roundf(34.0 * k)) if is_p else 14)
 	for b in _phase_btns.values():
 		var pb := b as Button
-		pb.custom_minimum_size = Vector2(68.0 * k, 64.0 * k) if is_p else Vector2(76, 48)
+		pb.custom_minimum_size = Vector2(64.0 * k, 58.0 * k) if is_p else Vector2(76, 48)
 		pb.add_theme_font_size_override("font_size", int(roundf(16.0 * k)) if is_p else 14)
-	var util_sz := Vector2(246.0 * k, 82.0 * k) if is_p else Vector2(104, 48)
-	var util_fs := int(roundf(28.0 * k)) if is_p else 14
+	var util_sz := Vector2(216.0 * k, 68.0 * k) if is_p else Vector2(104, 48)
+	var util_fs := int(roundf(24.0 * k)) if is_p else 14
 	if _btn_shake != null:
 		_btn_shake.custom_minimum_size = util_sz if is_p else Vector2(96, 48)
 		_btn_shake.add_theme_font_size_override("font_size", util_fs)
@@ -1245,8 +1252,8 @@ func _update_responsive_controls() -> void:
 		_btn_next_wave.custom_minimum_size = util_sz if is_p else Vector2(112, 56)
 		_btn_next_wave.add_theme_font_size_override("font_size", util_fs if is_p else 16)
 	if _btn_action != null:
-		_btn_action.custom_minimum_size = Vector2(296.0 * k, 180.0 * k) if is_p else Vector2(126, 56)
-		_btn_action.add_theme_font_size_override("font_size", int(roundf(38.0 * k)) if is_p else 18)
+		_btn_action.custom_minimum_size = Vector2(256.0 * k, 152.0 * k) if is_p else Vector2(126, 56)
+		_btn_action.add_theme_font_size_override("font_size", int(roundf(34.0 * k)) if is_p else 18)
 	if _toast_panel != null:
 		_toast_panel.offset_top = int(roundf(456.0 * k)) if is_p else 58
 		_toast_panel.offset_left = -int(roundf(540.0 * k)) if is_p else -260

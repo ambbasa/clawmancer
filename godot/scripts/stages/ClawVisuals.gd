@@ -90,10 +90,10 @@ func build_cabinet() -> void:
 	if ResourceLoader.exists("res://scripts/shaders/arcade_glass_fresnel.gdshader"):
 		var asm := ShaderMaterial.new()
 		asm.shader = load("res://scripts/shaders/arcade_glass_fresnel.gdshader")
-		asm.set_shader_parameter("tint_color", Color(0.24, 0.22, 0.18, 0.12))
+		asm.set_shader_parameter("tint_color", Color(0.18, 0.22, 0.18, 0.06))
 		asm.set_shader_parameter("edge_glass_color", Color(0.16, 0.22, 0.15, 0.68))
 		asm.set_shader_parameter("rim_color", Color(0.95, 0.88, 0.74, 0.26))
-		asm.set_shader_parameter("glare_strength", 0.08)
+		asm.set_shader_parameter("glare_strength", 0.04)
 		acrylic_mat = asm
 	else:
 		var fallback_am := StandardMaterial3D.new()
@@ -296,9 +296,9 @@ func build_gantry_and_console() -> void:
 	_console_stick.add_child(shaft)
 	var ball := MeshInstance3D.new()
 	var sball := SphereMesh.new()
-	sball.radius = 0.068; sball.height = 0.136; sball.radial_segments = 12; sball.rings = 6
+	sball.radius = 0.056; sball.height = 0.112; sball.radial_segments = 12; sball.rings = 6
 	ball.mesh = sball
-	ball.position.y = 0.23
+	ball.position.y = 0.218
 	ball.material_override = red_mat
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_console_stick.add_child(ball)
@@ -477,14 +477,14 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 		if urgent_mode != _console_led_urgent:
 			_console_led_urgent = urgent_mode
 			if urgent_mode == 2:
-				_console_led_mat.set_shader_parameter("on_color", Color("#ff1814"))
-				_console_led_mat.set_shader_parameter("led_energy", 2.65)
+				_console_led_mat.set_shader_parameter("on_color", Color("#ff1410"))
+				_console_led_mat.set_shader_parameter("led_energy", 1.45)
 			elif urgent_mode == 1:
-				_console_led_mat.set_shader_parameter("on_color", Color("#ff3522"))
-				_console_led_mat.set_shader_parameter("led_energy", 2.15)
+				_console_led_mat.set_shader_parameter("on_color", Color("#ff2418"))
+				_console_led_mat.set_shader_parameter("led_energy", 1.48)
 			else:
-				_console_led_mat.set_shader_parameter("on_color", Color("#ff7b24"))
-				_console_led_mat.set_shader_parameter("led_energy", 1.85)
+				_console_led_mat.set_shader_parameter("on_color", Color("#ff4c1e"))
+				_console_led_mat.set_shader_parameter("led_energy", 1.38)
 
 	if _push_flap_pivot != null:
 		if _push_flap_t > 0.0:
@@ -748,9 +748,9 @@ func _build_downlight_cones_mesh() -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segs := 10
 	var y_top := 2.80
-	var y_bot := 1.62
-	var r_top := 0.145
-	var r_bot := 0.62
+	var y_bot := 1.10
+	var r_top := 0.155
+	var r_bot := 0.78
 	for dlx in [-0.56, 0.56]:
 		for i in range(segs):
 			var a0 := (float(i) / float(segs)) * TAU
