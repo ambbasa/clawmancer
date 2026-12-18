@@ -21,6 +21,7 @@ var _clamp_ring_t: float = 0.0
 var _console_stick: Node3D
 var _console_btn: MeshInstance3D
 var _console_btn_mat: StandardMaterial3D
+var _console_btn_shader: ShaderMaterial
 var _chute_led_mat: StandardMaterial3D
 var _corner_led_mat: StandardMaterial3D
 var _ir_beam_mat: StandardMaterial3D
@@ -38,52 +39,17 @@ func _init(stage: StageBase) -> void:
 
 
 func build_cabinet() -> void:
-	var floor_mat := _make_mat(Color("#f2e6cf"), 0.30, 0.10)
+	# Clean smooth cream-ivory marble playfield deck (matches concept art — zero tiled gold grid!)
+	var floor_mat := _make_mat(Color("#f4ece0"), 0.20, 0.06)
 	floor_mat.albedo_texture = _build_inlaid_marble_floor_tex()
 	floor_mat.uv1_triplanar = true
 	floor_mat.uv1_world_triplanar = true
-	floor_mat.uv1_scale = Vector3(1.18, 1.18, 1.18)
-	var cream_nrm: Texture2D = load("res://assets/textures/d1_cream_enamel_tile_normal.jpg")
-	if cream_nrm != null:
-		floor_mat.normal_enabled = true
-		floor_mat.normal_texture = cream_nrm
-		floor_mat.normal_scale = 0.85
+	floor_mat.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	floor_mat.clearcoat_enabled = true
+	floor_mat.clearcoat = 0.45
+	floor_mat.clearcoat_roughness = 0.16
 
 	_mount_stage_glb("res://assets/stage_modular/claw_cabinet_blueprint.glb", Vector3.ZERO, Vector3.ONE)
-
-	# Twin recessed circular showcase ceiling spotlights batched into 1 MultiMesh (-1 draw)
-	var ceil_led := _make_emissive_mat(Color("#fff9eb"), Color("#ffe6a3"), 2.2)
-	var spot_m := CylinderMesh.new()
-	spot_m.top_radius = 0.14; spot_m.bottom_radius = 0.14; spot_m.height = 0.03; spot_m.radial_segments = 10
-	var spot_mmi := MultiMeshInstance3D.new()
-	spot_mmi.name = "CeilingSpotlightsMM"
-	var spot_mm := MultiMesh.new()
-	spot_mm.transform_format = MultiMesh.TRANSFORM_3D
-	spot_mm.mesh = spot_m
-	spot_mm.instance_count = 2
-	spot_mm.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(-0.58, 2.78, 0.12)))
-	spot_mm.set_instance_transform(1, Transform3D(Basis.IDENTITY, Vector3(0.58, 2.78, 0.12)))
-	spot_mmi.multimesh = spot_mm
-	spot_mmi.material_override = ceil_led
-	spot_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_stage.add_child(spot_mmi)
-
-	# Twin vertical corner warm-amber LED bars batched into 1 MultiMesh (-1 draw)
-	_corner_led_mat = _make_emissive_mat(Color("#ffe9b0"), Color("#ffbe55"), 1.45)
-	var led_box := BoxMesh.new()
-	led_box.size = Vector3(0.036, 2.82 - 0.20, 0.036)
-	var led_mmi := MultiMeshInstance3D.new()
-	led_mmi.name = "CornerLEDStripsMM"
-	var led_mm := MultiMesh.new()
-	led_mm.transform_format = MultiMesh.TRANSFORM_3D
-	led_mm.mesh = led_box
-	led_mm.instance_count = 2
-	led_mm.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(-(2.45 * 0.5 - 0.07), 2.82 * 0.5, -(2.20 * 0.5 - 0.07))))
-	led_mm.set_instance_transform(1, Transform3D(Basis.IDENTITY, Vector3((2.45 * 0.5 - 0.07), 2.82 * 0.5, -(2.20 * 0.5 - 0.07))))
-	led_mmi.multimesh = led_mm
-	led_mmi.material_override = _corner_led_mat
-	led_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_stage.add_child(led_mmi)
 
 	var wall_body := StaticBody3D.new()
 	wall_body.name = "CabinetWalls"
@@ -115,14 +81,14 @@ func build_cabinet() -> void:
 	_stage.add_child(acrylic_body)
 
 	var acrylic_mat := StandardMaterial3D.new()
-	acrylic_mat.albedo_color = Color(0.96, 0.93, 0.86, 0.18)
-	acrylic_mat.roughness = 0.05
-	acrylic_mat.metallic = 0.08
+	acrylic_mat.albedo_color = Color(0.95, 0.97, 0.98, 0.13)
+	acrylic_mat.roughness = 0.04
+	acrylic_mat.metallic = 0.06
 	acrylic_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	# Slim vertical acrylic panels + invisible 45-deg top knife-edge bevels (0 extra draw calls; prevents rim perching)
-	_add_static_box(acrylic_body, Vector3(-0.44, 0.34, 0.72), Vector3(0.022, 0.48, 0.76), acrylic_mat)
+	# Slim crystal-clear acrylic chute partition (zero thick yellow LED bars — matches concept art!)
+	_add_static_box(acrylic_body, Vector3(-0.44, 0.34, 0.72), Vector3(0.018, 0.48, 0.76), acrylic_mat)
 	_add_static_box(acrylic_body, Vector3(-0.44, 0.595, 0.72), Vector3(0.024, 0.024, 0.76), null, Vector3(0.0, 0.0, deg_to_rad(45.0)))
-	_add_static_box(acrylic_body, Vector3(-0.84, 0.34, 0.34), Vector3(0.80, 0.48, 0.022), acrylic_mat)
+	_add_static_box(acrylic_body, Vector3(-0.84, 0.34, 0.34), Vector3(0.80, 0.48, 0.018), acrylic_mat)
 	_add_static_box(acrylic_body, Vector3(-0.84, 0.595, 0.34), Vector3(0.80, 0.024, 0.024), null, Vector3(deg_to_rad(45.0), 0.0, 0.0))
 
 	# Thick invisible containment walls
@@ -131,72 +97,44 @@ func build_cabinet() -> void:
 	_add_static_box(wall_body, Vector3(0.0, 2.82 * 0.5, -2.20 * 0.5 - 0.18), Vector3(2.45 + 0.4, 2.82 + 0.6, 0.36), null)
 	_add_static_box(wall_body, Vector3(0.0, 2.82 * 0.5, 2.20 * 0.5 + 0.18), Vector3(2.45 + 0.4, 2.82 + 0.6, 0.36), null)
 
-	# True recessed deep dark drop-well floor (Y=-0.26, well below Y=0.12 prize deck -> open drop shaft!)
-	var well_mat := _make_mat(Color("#080606"), 0.95, 0.0)
-	_add_visual_box(_stage, Vector3(-0.84, 0.005, 0.72), Vector3(0.76, 0.015, 0.72), well_mat)
-	# Angled smoked-amber acrylic chute flap + brass deck trim
-	var flap_mat := StandardMaterial3D.new()
-	flap_mat.albedo_color = Color(0.55, 0.34, 0.16, 0.42)
-	flap_mat.roughness = 0.12
-	flap_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	flap_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var flap_mi := MeshInstance3D.new()
-	var fqm := QuadMesh.new()
-	fqm.size = Vector2(0.70, 0.46)
-	flap_mi.mesh = fqm
-	flap_mi.material_override = flap_mat
-	flap_mi.position = Vector3(-0.84, 0.04, 0.88)
-	flap_mi.rotation_degrees = Vector3(-62.0, 0.0, 0.0)
-	flap_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_stage.add_child(flap_mi)
-	var lip_brass := _make_mat(Color("#f0c562"), 0.22, 0.74)
-	lip_brass.emission_enabled = true
-	lip_brass.emission = Color("#6e4c14")
-	lip_brass.emission_energy_multiplier = 0.14
-	_add_visual_box(_stage, Vector3(0.39, 0.125, 1.09), Vector3(1.68, 0.025, 0.032), lip_brass)
+	# Deep dark-walnut prize chute drop-well + slim antique-brass deck edge lip
+	var well_mat := _make_mat(Color("#120b08"), 0.88, 0.06)
+	_add_visual_box(_stage, Vector3(-0.84, 0.005, 0.72), Vector3(0.78, 0.020, 0.74), well_mat)
+	# Warm antique-bronze chute inner step surround (matches concept art dark bronze left chute box)
+	var chute_trim := _make_mat(Color("#4b3522"), 0.52, 0.25)
+	_add_visual_box(_stage, Vector3(-0.84, 0.075, 1.07), Vector3(0.80, 0.11, 0.045), chute_trim)
+	# Antique brass front marble deck edge trim (zero neon emission)
+	var lip_brass := _make_mat(Color("#b69148"), 0.28, 0.84)
+	_add_visual_box(_stage, Vector3(0.39, 0.122, 1.092), Vector3(1.68, 0.022, 0.028), lip_brass)
 
-	_chute_led_mat = _make_emissive_mat(Color("#e8b648"), Color("#d4961a"), 0.72)
-	_chute_led_mat.metallic = 0.55
-	_chute_led_mat.roughness = 0.24
-	_add_batched_boxes(_stage, "ChuteLEDBars", [
-		[Vector3(-0.44, 0.60, 0.72), Vector3(0.024, 0.022, 0.78)],
-		[Vector3(-0.84, 0.60, 0.34), Vector3(0.82, 0.022, 0.024)],
-	], _chute_led_mat)
-
-	_ir_beam_mat = _make_emissive_mat(Color(1.0, 0.25, 0.25, 0.65), Color("#ff3b3b"), 2.0)
-	_ir_beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_add_visual_box(_stage, Vector3(-0.84, 0.22, 0.72), Vector3(0.74, 0.016, 0.016), _ir_beam_mat)
-
+	# Unified 3-sided showcase glass (Front + Left + Right merged into 1 draw call!)
 	_glass_pane = MeshInstance3D.new()
-	_glass_pane.name = "FrontGlass"
-	var qm := QuadMesh.new()
-	qm.size = Vector2(2.84, 2.86)
-	_glass_pane.mesh = qm
-	_glass_pane.position = Vector3(0.0, 1.40, 1.335)
+	_glass_pane.name = "ShowcaseGlass3Sides"
+	_glass_pane.mesh = _build_showcase_glass_3sides_mesh()
 	_glass_pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_stage.add_child(_glass_pane)
 
 
 func build_gantry_and_console() -> void:
-	var rail_mat := _make_mat(Color("#dce4f0"), 0.22, 0.85)
-	var gold_mat := _make_mat(Color("#f5b82e"), 0.22, 0.70)
-	var red_mat := _make_mat(Color("#d92638"), 0.08, 0.06)
+	var rail_mat := _make_mat(Color("#9aa3b0"), 0.24, 0.88)
+	var gold_mat := _make_mat(Color("#b69148"), 0.28, 0.84)
+	var red_mat := _make_mat(Color("#c8222a"), 0.07, 0.06)
 	red_mat.clearcoat_enabled = true
-	red_mat.clearcoat = 0.92
-	red_mat.clearcoat_roughness = 0.06
+	red_mat.clearcoat = 0.94
+	red_mat.clearcoat_roughness = 0.05
 
+	# Slim cylindrical brushed-steel side rails (matches concept art twin precision rods)
 	_add_batched_boxes(_stage, "GantrySideRails", [
-		[Vector3(-(2.45 * 0.5 - 0.10), 2.68 + 0.12, 0.0), Vector3(0.055, 0.055, 2.20 - 0.14)],
-		[Vector3(+(2.45 * 0.5 - 0.10), 2.68 + 0.12, 0.0), Vector3(0.055, 0.055, 2.20 - 0.14)],
+		[Vector3(-(2.45 * 0.5 - 0.08), 2.68 + 0.10, 0.0), Vector3(0.032, 0.032, 2.20 - 0.12)],
+		[Vector3(+(2.45 * 0.5 - 0.08), 2.68 + 0.10, 0.0), Vector3(0.032, 0.032, 2.20 - 0.12)],
 	], rail_mat)
 
-	# Brass depth-ruler tick marks along both Z side rails (1 batched MultiMesh draw call for stock depth aiming!)
-	_build_rail_depth_ticks()
-
+	# Sleek twin-feel horizontal bridge rod riding along Z
 	_gantry_bar = MeshInstance3D.new()
-	var gm := BoxMesh.new()
-	gm.size = Vector3(2.45 - 0.14, 0.065, 0.08)
+	var gm := CylinderMesh.new()
+	gm.top_radius = 0.022; gm.bottom_radius = 0.022; gm.height = 2.45 - 0.12; gm.radial_segments = 10
 	_gantry_bar.mesh = gm
+	_gantry_bar.rotation.z = PI * 0.5
 	_gantry_bar.material_override = rail_mat
 	_gantry_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_stage.add_child(_gantry_bar)
@@ -211,59 +149,60 @@ func build_gantry_and_console() -> void:
 			ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_trolley_box.add_child(ti)
 	else:
-		_add_visual_box(_trolley_box, Vector3.ZERO, Vector3(0.32, 0.20, 0.26), gold_mat)
+		_add_visual_box(_trolley_box, Vector3.ZERO, Vector3(0.28, 0.18, 0.22), gold_mat)
 
-	# Front-facing solenoid voltage status LED on brass trolley (emerald = normal, flashing red/amber = low voltage)
+	# Compact refined solenoid voltage indicator jewel on brass trolley front plate
 	_voltage_led_mesh = MeshInstance3D.new()
 	_voltage_led_mesh.name = "VoltageStatusLED"
 	var vlm := CylinderMesh.new()
-	vlm.top_radius = 0.052
-	vlm.bottom_radius = 0.052
-	vlm.height = 0.024
-	vlm.radial_segments = 14
+	vlm.top_radius = 0.018
+	vlm.bottom_radius = 0.018
+	vlm.height = 0.014
+	vlm.radial_segments = 8
 	_voltage_led_mesh.mesh = vlm
-	_voltage_led_mat = _make_emissive_mat(Color("#34d399"), Color("#10b981"), 1.8)
+	_voltage_led_mat = _make_emissive_mat(Color("#5eead4"), Color("#14b8a6"), 1.05)
 	_voltage_led_mesh.material_override = _voltage_led_mat
-	_voltage_led_mesh.position = Vector3(0.0, -0.01, 0.145)
+	_voltage_led_mesh.position = Vector3(0.0, 0.008, 0.124)
 	_voltage_led_mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	_voltage_led_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_trolley_box.add_child(_voltage_led_mesh)
 	apply_guild_skin_tint()
 
+	# 26-segment dark rubber coiled helical power cord (matches concept art hanging coiled cord!)
 	_power_cord_mm = MultiMeshInstance3D.new()
 	_power_cord_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_power_cord_mm.name = "PowerCordMultiMesh"
 	_power_cord_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var cord_mesh := CylinderMesh.new()
-	cord_mesh.top_radius = 0.014; cord_mesh.bottom_radius = 0.014; cord_mesh.height = 1.0; cord_mesh.radial_segments = 6
-	cord_mesh.material = _make_mat(Color("#5a606c"), 0.55, 0.25)
+	var cord_mesh := TorusMesh.new()
+	cord_mesh.inner_radius = 0.010; cord_mesh.outer_radius = 0.027; cord_mesh.rings = 7; cord_mesh.ring_segments = 4
+	cord_mesh.material = _make_mat(Color("#1b1d24"), 0.58, 0.18)
 	var cord_mm := MultiMesh.new()
 	cord_mm.transform_format = MultiMesh.TRANSFORM_3D
 	cord_mm.mesh = cord_mesh
-	cord_mm.instance_count = 10
+	cord_mm.instance_count = 34
 	_power_cord_mm.multimesh = cord_mm
 	_stage.add_child(_power_cord_mm)
 
 	_interior_light = OmniLight3D.new()
-	_interior_light.position = Vector3(0.0, 2.82 - 0.35, 0.15)
-	_interior_light.light_color = Color("#ffebca")
-	_interior_light.light_energy = 1.82
-	_interior_light.omni_range = 5.2
+	_interior_light.position = Vector3(0.0, 2.55, 0.12)
+	_interior_light.light_color = Color("#ffe4b8")
+	_interior_light.light_energy = 1.65
+	_interior_light.omni_range = 4.8
 	_interior_light.shadow_enabled = false
 	_stage.add_child(_interior_light)
 
 	_cable_mesh = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 0.014; cm.bottom_radius = 0.014; cm.height = 1.0; cm.radial_segments = 8
+	cm.top_radius = 0.011; cm.bottom_radius = 0.011; cm.height = 1.0; cm.radial_segments = 8
 	_cable_mesh.mesh = cm
-	_cable_mesh.material_override = rail_mat
+	_cable_mesh.material_override = _make_mat(Color("#474d59"), 0.32, 0.85)
 	_cable_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_stage.add_child(_cable_mesh)
 
 	# Ceiling LED projected drop shadow disc (always visible in IDLE/DESCEND for natural depth cue!)
 	_drop_shadow_disc = MeshInstance3D.new()
 	var sm_disc := CylinderMesh.new()
-	sm_disc.top_radius = 0.22; sm_disc.bottom_radius = 0.22; sm_disc.height = 0.008; sm_disc.radial_segments = 16
+	sm_disc.top_radius = 0.22; sm_disc.bottom_radius = 0.22; sm_disc.height = 0.008; sm_disc.radial_segments = 12
 	_drop_shadow_disc.mesh = sm_disc
 	var shad_mat := StandardMaterial3D.new()
 	shad_mat.albedo_color = Color(0.04, 0.02, 0.01, 0.42)
@@ -293,7 +232,7 @@ func build_gantry_and_console() -> void:
 
 	_reticle_ring = MeshInstance3D.new()
 	var rm := TorusMesh.new()
-	rm.inner_radius = 0.15; rm.outer_radius = 0.195; rm.rings = 18; rm.ring_segments = 6
+	rm.inner_radius = 0.15; rm.outer_radius = 0.195; rm.rings = 14; rm.ring_segments = 5
 	_reticle_ring.mesh = rm
 	_reticle_ring.material_override = laser_mat
 	_reticle_ring.visible = false
@@ -302,7 +241,7 @@ func build_gantry_and_console() -> void:
 
 	_clamp_ring = MeshInstance3D.new()
 	var crm := TorusMesh.new()
-	crm.inner_radius = 0.14; crm.outer_radius = 0.19; crm.rings = 16; crm.ring_segments = 6
+	crm.inner_radius = 0.14; crm.outer_radius = 0.19; crm.rings = 12; crm.ring_segments = 5
 	_clamp_ring.mesh = crm
 	_clamp_ring.material_override = _make_emissive_mat(Color("#fde047"), Color("#facc15"), 2.4)
 	_clamp_ring.visible = false
@@ -323,71 +262,52 @@ func build_gantry_and_console() -> void:
 	_console_stick.add_child(shaft)
 	var ball := MeshInstance3D.new()
 	var sball := SphereMesh.new()
-	sball.radius = 0.068; sball.height = 0.136; sball.radial_segments = 14; sball.rings = 8
+	sball.radius = 0.068; sball.height = 0.136; sball.radial_segments = 12; sball.rings = 6
 	ball.mesh = sball
 	ball.position.y = 0.22
 	ball.material_override = red_mat
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_console_stick.add_child(ball)
 
+	# Convex translucent internal-LED glowing amber dome DROP button (Concept Art Zone 6!)
 	_console_btn = MeshInstance3D.new()
-	var bcm := CylinderMesh.new()
-	bcm.top_radius = 0.086; bcm.bottom_radius = 0.106; bcm.height = 0.062; bcm.radial_segments = 16
-	_console_btn.mesh = bcm
-	_console_btn_mat = _make_emissive_mat(Color("#d48212"), Color("#b45309"), 0.18)
-	_console_btn_mat.roughness = 0.14
-	_console_btn_mat.metallic = 0.14
-	_console_btn_mat.clearcoat_enabled = true
-	_console_btn_mat.clearcoat = 0.85
-	_console_btn_mat.clearcoat_roughness = 0.08
-	_console_btn.material_override = _console_btn_mat
-	_console_btn.position = Vector3(0.425, -0.142, 1.582)
-	_console_btn.rotation.x = deg_to_rad(28.0)
+	var bsm := SphereMesh.new()
+	bsm.radius = 0.104; bsm.height = 0.132; bsm.radial_segments = 14; bsm.rings = 7
+	_console_btn.mesh = bsm
+	_console_btn.scale = Vector3(1.0, 0.72, 1.0)
+	if ResourceLoader.exists("res://scripts/shaders/amber_dome_button.gdshader"):
+		_console_btn_shader = ShaderMaterial.new()
+		_console_btn_shader.shader = load("res://scripts/shaders/amber_dome_button.gdshader")
+		_console_btn_shader.set_shader_parameter("glow_boost", 0.85)
+		_console_btn.material_override = _console_btn_shader
+	else:
+		_console_btn_mat = _make_emissive_mat(Color("#f5a524"), Color("#f59e0b"), 0.85)
+		_console_btn.material_override = _console_btn_mat
+	_console_btn.position = Vector3(0.425, -0.148, 1.584)
+	_console_btn.rotation.x = deg_to_rad(27.5)
 	_console_btn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_stage.add_child(_console_btn)
 
-	# 7-segment console display (live turn timer / grabs readout)
-	var led_bg := MeshInstance3D.new()
-	var led_bm := BoxMesh.new()
-	led_bm.size = Vector3(0.40, 0.175, 0.016)
-	led_bg.mesh = led_bm
-	var led_mat := StandardMaterial3D.new()
-	led_mat.albedo_color = Color("#08070a")
-	led_mat.roughness = 0.16
-	led_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	led_bg.material_override = led_mat
-	led_bg.position = Vector3(0.0, -0.150, 1.589)
-	led_bg.rotation_degrees = Vector3(-62.5, 0.0, 0.0)
-	_stage.add_child(led_bg)
-
+	# 7-segment console display seated cleanly inside blanked obsidian window of ConsolePlateMat
 	_console_led_lbl = Label3D.new()
 	_console_led_lbl.text = "%02d" % int(RunState.get_turn_time_limit())
-	_console_led_lbl.font_size = 64
-	_console_led_lbl.pixel_size = 0.0023
-	_console_led_lbl.modulate = Color("#ff3b2a")
-	_console_led_lbl.outline_size = 8
-	_console_led_lbl.outline_modulate = Color("#5a0b07")
+	_console_led_lbl.font_size = 76
+	_console_led_lbl.pixel_size = 0.00175
+	_console_led_lbl.modulate = Color("#ff3528")
+	_console_led_lbl.outline_size = 6
+	_console_led_lbl.outline_modulate = Color("#4a0805")
 	_console_led_lbl.shaded = false
-	_console_led_lbl.position = Vector3(0.0, -0.140, 1.597)
+	_console_led_lbl.position = Vector3(0.0, -0.153, 1.594)
 	_console_led_lbl.rotation_degrees = Vector3(-62.5, 0.0, 0.0)
 	_stage.add_child(_console_led_lbl)
 
-	# Hinged PUSH prize flap pivot
+	# Hinged PUSH prize flap pivot (reparents real embossed PushPrizeFlap from cabinet GLB — zero hazy overlay!)
 	_push_flap_pivot = Node3D.new()
-	_push_flap_pivot.position = Vector3(-0.74, -0.94, 1.295)
+	_push_flap_pivot.position = Vector3(-0.74, -0.925, 1.340)
 	_stage.add_child(_push_flap_pivot)
-	var flap_mi := MeshInstance3D.new()
-	var flap_bm := BoxMesh.new()
-	flap_bm.size = Vector3(0.82, 0.70, 0.025)
-	flap_mi.mesh = flap_bm
-	flap_mi.position = Vector3(0.0, -0.35, 0.0)
-	var flap_mat := StandardMaterial3D.new()
-	flap_mat.albedo_color = Color(0.18, 0.20, 0.24, 0.35)
-	flap_mat.roughness = 0.16
-	flap_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	flap_mi.material_override = flap_mat
-	flap_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_push_flap_pivot.add_child(flap_mi)
+	var real_push := _stage.find_child("PushPrizeFlap", true, false) as Node3D
+	if real_push != null:
+		real_push.reparent(_push_flap_pivot, true)
 
 
 func _build_rail_depth_ticks() -> void:
@@ -472,32 +392,38 @@ func update_console_controls(delta: float, move: Vector2, state: int) -> void:
 		_console_stick.rotation.x = lerpf(_console_stick.rotation.x, move.y * 0.38, clampf(14.0 * delta, 0.0, 1.0))
 	if _console_btn != null:
 		var pressed := (state == 1 or state == 2)
-		_console_btn.position.y = lerpf(_console_btn.position.y, -0.168 if pressed else -0.142, clampf(16.0 * delta, 0.0, 1.0))
-		_console_btn_mat.emission_energy_multiplier = 0.85 if state == 1 else (0.18 if state == 0 else 0.10)
+		_console_btn.position.y = lerpf(_console_btn.position.y, -0.168 if pressed else -0.148, clampf(16.0 * delta, 0.0, 1.0))
+		if _console_btn_shader != null:
+			_console_btn_shader.set_shader_parameter("glow_boost", 1.35 if state == 1 else (0.85 if state == 0 else 0.55))
+		elif _console_btn_mat != null:
+			_console_btn_mat.emission_energy_multiplier = 1.25 if state == 1 else (0.75 if state == 0 else 0.35)
 
 
 func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hub: RigidBody3D, carrying_prize: bool, turn_time_left: float, turn_timer_active: bool) -> void:
 	_gantry_bar.position = Vector3(0.0, 2.68 + 0.08, trolley_pos.z)
 	_trolley_box.position = trolley_pos + Vector3(0.0, 0.04, 0.0)
 	if _power_cord_mm != null and _power_cord_mm.multimesh != null:
-		var cord_a := Vector3(-2.45 * 0.5 + 0.08, 2.68 + 0.04, -0.32)
-		var cord_b := Vector3(trolley_pos.x - 0.14, 2.68 + 0.02, trolley_pos.z)
-		var sag := clampf(0.76 - cord_a.distance_to(cord_b) * 0.14, 0.28, 0.70)
+		var cord_a := Vector3(-2.45 * 0.5 + 0.09, 2.68 + 0.06, -0.18)
+		var cord_b := Vector3(trolley_pos.x - 0.13, 2.68 + 0.02, trolley_pos.z)
+		var sag := clampf(0.72 - cord_a.distance_to(cord_b) * 0.14, 0.26, 0.64)
 		var mm := _power_cord_mm.multimesh
 		var n_seg := mm.instance_count
 		for si in range(n_seg):
-			var t0 := float(si) / float(n_seg)
-			var t1 := float(si + 1) / float(n_seg)
+			var t := (float(si) + 0.5) / float(n_seg)
+			var t0 := maxf(0.0, t - 0.02)
+			var t1 := minf(1.0, t + 0.02)
+			var p := cord_a.lerp(cord_b, t) - Vector3(0.0, 4.0 * sag * t * (1.0 - t), 0.0)
 			var p0 := cord_a.lerp(cord_b, t0) - Vector3(0.0, 4.0 * sag * t0 * (1.0 - t0), 0.0)
 			var p1 := cord_a.lerp(cord_b, t1) - Vector3(0.0, 4.0 * sag * t1 * (1.0 - t1), 0.0)
-			var seg_v := p1 - p0
-			var seg_l := maxf(seg_v.length(), 0.01)
-			var up_dir := seg_v / seg_l
-			var ref_v := Vector3.FORWARD if absf(up_dir.y) > 0.9 else Vector3.UP
-			var x_dir := up_dir.cross(ref_v).normalized()
-			var z_dir := x_dir.cross(up_dir).normalized()
-			var b_seg := Basis(x_dir, up_dir * seg_l, z_dir)
-			mm.set_instance_transform(si, Transform3D(b_seg, (p0 + p1) * 0.5))
+			var tang := (p1 - p0).normalized()
+			if tang.length_squared() < 0.001:
+				tang = Vector3.RIGHT
+			var ref_v := Vector3.FORWARD if absf(tang.y) > 0.9 else Vector3.UP
+			var x_dir := tang.cross(ref_v).normalized()
+			var z_dir := x_dir.cross(tang).normalized()
+			# Tilt each torus ring slightly along tangent so 26 coils read as a continuous coiled arcade cord!
+			var b_ring := Basis(x_dir, tang * 1.32, z_dir).rotated(x_dir, 0.36)
+			mm.set_instance_transform(si, Transform3D(b_ring, p))
 
 	if claw_hub != null:
 		var a := trolley_pos
@@ -577,24 +503,12 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 
 	if _chute_flash_t > 0.0:
 		_chute_flash_t = maxf(0.0, _chute_flash_t - delta)
-		var strobe := Color("#fde047") if int(_chute_flash_t * 14.0) % 2 == 0 else Color("#f5c249")
-		_chute_led_mat.albedo_color = strobe
-		_chute_led_mat.emission = strobe
-		_chute_led_mat.emission_energy_multiplier = 1.95
-		_corner_led_mat.albedo_color = strobe
-		_corner_led_mat.emission = strobe
-		_ir_beam_mat.emission = Color("#fde047")
-	elif carrying_prize:
-		var pulse := Color("#38bdf8")
-		_corner_led_mat.albedo_color = pulse
-		_corner_led_mat.emission = pulse
-	else:
-		_chute_led_mat.albedo_color = Color("#e8b648")
-		_chute_led_mat.emission = Color("#d4961a")
-		_chute_led_mat.emission_energy_multiplier = 0.72
-		_corner_led_mat.albedo_color = Color("#ffe9b0")
-		_corner_led_mat.emission = Color("#ffbe55")
-		_ir_beam_mat.emission = Color("#ff3b3b")
+		if _interior_light != null:
+			_interior_light.light_energy = 2.25 if int(_chute_flash_t * 12.0) % 2 == 0 else 1.75
+			_interior_light.light_color = Color("#fff0b8")
+	elif _interior_light != null:
+		_interior_light.light_energy = 1.72 if carrying_prize else 1.65
+		_interior_light.light_color = Color("#ffe4b8")
 
 
 func _mount_stage_glb(path: String, pos: Vector3, scl: Vector3) -> void:
@@ -700,29 +614,45 @@ func apply_guild_skin_tint() -> void:
 				(sub as MeshInstance3D).material_override = gold_mat
 
 func _build_inlaid_marble_floor_tex() -> ImageTexture:
-	var s := 128
+	# Smooth warm cream-ivory Italian marble with delicate organic diagonal veins (no tile squares!)
+	var s := 256
 	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	var base := Color("#e9dcc2")
-	var vein := Color("#d3bfa0")
-	var gold := Color("#d7a645")
-	var gold_hi := Color("#f2d07a")
+	var base := Color("#f4ecdd")
+	var warm := Color("#ebe0cb")
+	var vein := Color("#d2c2a8")
 	for y in range(s):
 		for x in range(s):
 			var u := float(x) / float(s)
 			var v := float(y) / float(s)
-			var wave := sin((u * 2.0 + v * 1.4) * TAU) * 0.5 + sin((u * 5.0 - v * 3.0) * TAU) * 0.25
-			var t := clampf(absf(wave) * 0.22, 0.0, 0.28)
-			var col := base.lerp(vein, t)
-			var d_edge := mini(mini(x, s - 1 - x), mini(y, s - 1 - y))
-			if d_edge <= 1 or d_edge == 6:
-				col = gold
-			elif d_edge == 2 or d_edge == 7:
-				col = gold_hi
-			else:
-				var dx := absf(float(x) - float(s) * 0.5)
-				var dy := absf(float(y) - float(s) * 0.5)
-				var diamond := absf(dx + dy - float(s) * 0.34)
-				if diamond < 1.2:
-					col = gold.lerp(base, 0.35)
+			var w1 := sin((u * 1.0 + v * 1.0) * TAU + sin((u * 2.0 - v * 2.0) * TAU) * 0.65)
+			var w2 := sin((u * 2.0 - v * 1.0) * TAU + cos((u * 3.0 + v * 2.0) * TAU) * 0.45)
+			var cloud := clampf(0.5 + 0.5 * w1, 0.0, 1.0) * 0.22
+			var fine_vein := pow(maxf(0.0, 1.0 - absf(w2) * 3.8), 2.4) * 0.45
+			var col := base.lerp(warm, cloud).lerp(vein, fine_vein)
 			img.set_pixel(x, y, col)
 	return ImageTexture.create_from_image(img)
+
+
+func _build_showcase_glass_3sides_mesh() -> ArrayMesh:
+	# Single draw call 3-sided showcase glass (Front + Left + Right) with per-pane 0..1 UVs for cut-glass edge tint
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var add_quad := func(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, nrm: Vector3):
+		st.set_normal(nrm); st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(p0)
+		st.set_normal(nrm); st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(p1)
+		st.set_normal(nrm); st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(p2)
+		st.set_normal(nrm); st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(p0)
+		st.set_normal(nrm); st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(p2)
+		st.set_normal(nrm); st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p3)
+	var y0 := -0.02
+	var y1 := 2.82
+	var xw := 1.402
+	var zf := 1.335
+	var zb := -1.115
+	# Front pane (+Z)
+	add_quad.call(Vector3(-xw, y0, zf), Vector3(xw, y0, zf), Vector3(xw, y1, zf), Vector3(-xw, y1, zf), Vector3(0.0, 0.0, 1.0))
+	# Left pane (-X outward + visible from oblique front-left)
+	add_quad.call(Vector3(-xw, y0, zb), Vector3(-xw, y0, zf), Vector3(-xw, y1, zf), Vector3(-xw, y1, zb), Vector3(-1.0, 0.0, 0.0))
+	# Right pane (+X outward + visible from oblique front-right)
+	add_quad.call(Vector3(xw, y0, zf), Vector3(xw, y0, zb), Vector3(xw, y1, zb), Vector3(xw, y1, zf), Vector3(1.0, 0.0, 0.0))
+	return st.commit()

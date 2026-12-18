@@ -64,11 +64,10 @@ func build_multimeshes() -> void:
 	_cap_bottom_mm = _make_mm("CapsuleBottomMM", bot_mesh, max_n, true)
 
 	var seam_mesh := TorusMesh.new()
-	seam_mesh.inner_radius = 0.94; seam_mesh.outer_radius = 1.04
+	seam_mesh.inner_radius = 0.972; seam_mesh.outer_radius = 1.016
 	seam_mesh.rings = rad_seg; seam_mesh.ring_segments = 6
 	var seam_mat := StandardMaterial3D.new()
-	seam_mat.albedo_color = Color("#f0c96a"); seam_mat.metallic = 0.68; seam_mat.roughness = 0.20
-	seam_mat.emission_enabled = true; seam_mat.emission = Color("#8f6214"); seam_mat.emission_energy_multiplier = 0.14
+	seam_mat.albedo_color = Color("#efe6d6"); seam_mat.metallic = 0.14; seam_mat.roughness = 0.24
 	seam_mesh.material = seam_mat
 	_cap_seam_mm = _make_mm("CapsuleSeamMM", seam_mesh, max_n, false)
 
@@ -96,10 +95,10 @@ func build_multimeshes() -> void:
 
 	# Variant 3 visual: Hexagonal metallic equatorial band on capsule_metal_hex (keeps clear dome visible!)
 	var rib_mesh := TorusMesh.new()
-	rib_mesh.inner_radius = 0.178; rib_mesh.outer_radius = 0.214
+	rib_mesh.inner_radius = 0.188; rib_mesh.outer_radius = 0.208
 	rib_mesh.rings = 6; rib_mesh.ring_segments = 4
 	var metal_mat := StandardMaterial3D.new()
-	metal_mat.albedo_color = Color("#c084fc"); metal_mat.roughness = 0.20; metal_mat.metallic = 0.85
+	metal_mat.albedo_color = Color("#b8a4d6"); metal_mat.roughness = 0.24; metal_mat.metallic = 0.78
 	rib_mesh.material = metal_mat
 	_metal_rib_mm = _make_mm("CapsuleMetalHexMM", rib_mesh, 8, false)
 
@@ -207,9 +206,10 @@ func respawn_bin_capsules() -> void:
 		"capsule_metal_hex", "capsule_tumbler", "capsule_standard", "capsule_ring",
 		"capsule_standard", "capsule_ring", "capsule_metal_hex", "capsule_tumbler",
 	]
+	# Concept art dreamy macaron pastel lower bowls (lavender, mint, rose-pink, peach, sky, cream-gold)
 	var cap_palette := [
-		Color("#38bdf8"), Color("#34d399"), Color("#fb7185"),
-		Color("#facc15"), Color("#a78bfa"), Color("#fb923c"),
+		Color("#b598de"), Color("#86cfa8"), Color("#e893ad"),
+		Color("#e8a87e"), Color("#89bdd9"), Color("#e6cc86"),
 	]
 
 	for i in range(total):

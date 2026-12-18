@@ -312,7 +312,7 @@ func _build_side_panel() -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	panel.grow_vertical = Control.GROW_DIRECTION_END
-	panel.offset_left = -236
+	panel.offset_left = -258
 	panel.offset_right = -12
 	panel.offset_top = 58
 	panel.offset_bottom = 58
@@ -1003,7 +1003,7 @@ func _refresh_labels() -> void:
 
 	match _current_phase:
 		"CLAW":
-			var v_txt := "전압: ⚠ 저전압 (가벼운 캡슐)" if _claw_voltage_low else "전압: ● 정상 (100%)"
+			var v_txt := "전압: [주의] 저전압 (가벼운 캡슐)" if _claw_voltage_low else "전압: 정상 (100%)"
 			_lbl_synergy.text = (
 				"뽑기 %d회 · 배치 %d/%d\n" % [RunState.grabs_left, RunState.get_deployed_units().size(), RunState.max_deploy_slots]
 				+ v_txt + "\n"
@@ -1172,7 +1172,7 @@ func _update_responsive_controls() -> void:
 	if _side_panel != null and _lbl_synergy != null:
 		var base_side_top := int(roundf(166.0 * k)) if is_p else 58
 		var final_side_top := maxi(base_side_top, int(roundf(_tutorial_banner_clearance_y)))
-		_side_panel.offset_left = -int(roundf(510.0 * k)) if is_p else -236
+		_side_panel.offset_left = -int(roundf(510.0 * k)) if is_p else -258
 		_side_panel.offset_top = final_side_top
 		_side_panel.offset_bottom = final_side_top
 		_lbl_synergy.add_theme_font_size_override("font_size", int(roundf(26.0 * k)) if is_p else 13)
@@ -1186,10 +1186,30 @@ func _update_responsive_controls() -> void:
 			if _lbl_syn_help != null:
 				_lbl_syn_help.custom_minimum_size = Vector2(500.0 * k, 0) if is_p else Vector2(288, 0)
 				_lbl_syn_help.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 12)
-		for s2b in [_btn_reroll, _btn_extra_grab, _btn_slot_up, _btn_run_map, _btn_forge_amp, _btn_forge_imp, _btn_forge_emb]:
+		var chip_pad_h := int(roundf(8.0 * k)) if is_p else 5
+		var chip_pad_v := int(roundf(6.0 * k)) if is_p else 3
+		var chip_sb := StyleBoxFlat.new()
+		chip_sb.bg_color = Color("#f7ecd5")
+		chip_sb.border_color = Color("#b48334")
+		chip_sb.set_border_width_all(1)
+		chip_sb.set_corner_radius_all(6)
+		chip_sb.content_margin_left = chip_pad_h; chip_sb.content_margin_right = chip_pad_h
+		chip_sb.content_margin_top = chip_pad_v; chip_sb.content_margin_bottom = chip_pad_v
+		var chip_hov := chip_sb.duplicate()
+		chip_hov.bg_color = Color("#fff5df")
+		chip_hov.border_color = Color("#d49e3d")
+		var chip_dis := chip_sb.duplicate()
+		chip_dis.bg_color = Color("#e7dac0c8")
+		chip_dis.border_color = Color("#9f865c")
+		for s2b in [_syn_help_btn, _btn_reroll, _btn_extra_grab, _btn_slot_up, _btn_run_map, _btn_forge_amp, _btn_forge_imp, _btn_forge_emb]:
 			if s2b != null:
+				s2b.add_theme_stylebox_override("normal", chip_sb)
+				s2b.add_theme_stylebox_override("hover", chip_hov)
+				s2b.add_theme_stylebox_override("pressed", chip_hov)
+				s2b.add_theme_stylebox_override("focus", chip_hov)
+				s2b.add_theme_stylebox_override("disabled", chip_dis)
 				s2b.add_theme_font_size_override("font_size", int(roundf(20.0 * k)) if is_p else 11)
-				s2b.custom_minimum_size = Vector2(0, 44.0 * k) if is_p else Vector2(0, 24)
+				s2b.custom_minimum_size = Vector2(0, 42.0 * k) if is_p else Vector2(0, 24)
 	if _bottom_margin != null:
 		_bottom_margin.offset_top = -int(roundf(248.0 * k)) if is_p else -104
 	if _util_box != null:

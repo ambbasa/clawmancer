@@ -45,6 +45,7 @@ func _initialize() -> void:
 		"test_v23_pusher_props_and_skill_vfx",
 		"test_v24_audio_layering_branch_projectiles_and_evolution_vfx",
 		"test_v25_element_orbs_and_board_drag_merge",
+		"test_v26_claw_concept_art_overhaul",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -3329,6 +3330,73 @@ func test_v25_element_orbs_and_board_drag_merge() -> bool:
 			int(w1_after.get("bonus_atk", 0)), str(badge_ok)
 		]
 	)
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_v26_claw_concept_art_overhaul() -> bool:
+	var sm := root.get_node("/root/SaveManager")
+	var tm := root.get_node("/root/TutorialManager")
+	var rs := root.get_node("/root/RunState")
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+
+	# 1. Sculta GLBs & Amber Dome shader load cleanly
+	var sol_glb := load("res://assets/stage_modular/claw_head_solenoid.glb")
+	var tro_glb := load("res://assets/stage_modular/claw_trolley_brass.glb")
+	var btn_sh := load("res://scripts/shaders/amber_dome_button.gdshader")
+	check(sol_glb != null and tro_glb != null and btn_sh != null,
+		"v26_sculta_claw_glbs_and_amber_shader_load",
+		"sol=%s tro=%s sh=%s" % [str(sol_glb != null), str(tro_glb != null), str(btn_sh != null)])
+
+	var main := (load("res://scenes/Main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	if tm.call("is_run_active"):
+		tm.call("skip_tutorial")
+		await process_frame
+	rs.start_new_run(26026)
+	main.set_phase("CLAW")
+	await process_frame
+
+	var cs = main.claw_stage
+	var vis = cs.visuals
+	var rig = cs.physics_rig
+
+	# 2. 3-sided ShowcaseGlass3Sides, 44-coil helical power cord, convex amber dome button, real PUSH flap pivot
+	var glass_3: Node = cs.find_child("ShowcaseGlass3Sides", true, false)
+	var cord_mm := cs.find_child("PowerCordMultiMesh", true, false) as MultiMeshInstance3D
+	var cord_cnt := cord_mm.multimesh.instance_count if (cord_mm != null and cord_mm.multimesh != null) else 0
+	var btn_dome: MeshInstance3D = vis._console_btn
+	var btn_mat_ok: bool = btn_dome != null and (btn_dome.material_override is ShaderMaterial) and (btn_dome.material_override as ShaderMaterial).shader.resource_path.ends_with("amber_dome_button.gdshader")
+	var push_pivot_ok: bool = vis._push_flap_pivot != null and vis._push_flap_pivot.find_child("PushPrizeFlap", true, false) != null
+	var legacy_gone: bool = cs.find_child("CeilingSpotlightsMM", true, false) == null and cs.find_child("CornerLEDStripsMM", true, false) == null and cs.find_child("RailDepthTicksMultiMesh", true, false) == null
+	check(glass_3 != null and cord_cnt >= 32 and btn_mat_ok and push_pivot_ok and legacy_gone,
+		"v26_claw_visuals_concept_art_parity_and_draw_trim",
+		"glass3=%s coils=%d amber=%s push=%s clean=%s" % [str(glass_3 != null), cord_cnt, str(btn_mat_ok), str(push_pivot_ok), str(legacy_gone)])
+
+	# 3. Sculta Solenoid Head mounted with intact 3 Jolt HingeJoint3D prongs
+	var sol_node: Node = cs.find_child("MechanicalClawHead", true, false)
+	var hinge_cnt := 0
+	for ch in cs.get_children():
+		if ch is HingeJoint3D:
+			hinge_cnt += 1
+	check(sol_node != null and hinge_cnt == 3,
+		"v26_sculta_solenoid_mounted_with_intact_jolt_prongs",
+		"sol=%s hinges=%d" % [str(sol_node != null), hinge_cnt])
+
+	# 4. Workshop sconces + halos present and HUD voltage label free of missing-glyph tofu symbols
+	var halos: Node = main.workshop_stage.find_child("D1SconceWallHalos", true, false)
+	main.hud._refresh_labels()
+	var hud_txt: String = main.hud._lbl_synergy.text
+	var hud_clean: bool = hud_txt.find("전압:") != -1 and hud_txt.find("⚠") == -1 and hud_txt.find("●") == -1
+	check(halos != null and hud_clean,
+		"v26_workshop_sconce_halos_and_hud_glyph_clean",
+		"halos=%s hud_clean=%s" % [str(halos != null), str(hud_clean)])
 
 	main.queue_free()
 	await process_frame

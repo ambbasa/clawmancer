@@ -14,7 +14,7 @@ import os
 import sys
 import numpy as np
 import trimesh
-from PIL import Image
+from PIL import Image, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from d1_dimensions import ROOM_W, ROOM_H, ROOM_HALF, Y_FLOOR, Y_CEIL
@@ -211,21 +211,41 @@ def build_workshop():
         sconce_glow.append(cyl_at(arm_x, y_ch + 0.18, arm_z, 0.045, 0.20, axis="y", sections=8))
         sconce_glow.append(sphere_at(arm_x, y_ch + 0.32, arm_z, 0.065, subs=1))
 
-    # 5. WARM BRASS WALL SCONCES
-    for sx in (-4.25, 0.45):
-        sy = 2.15
-        sz = -RH + 0.06
-        gold_parts.append(box_at(sx, sy, sz, 0.22, 0.42, 0.08))
-        gold_parts.append(cyl_at(sx, sy - 0.06, sz + 0.15, 0.045, 0.22, axis="z", sections=8))
-        gold_parts.append(cyl_at(sx, sy + 0.04, sz + 0.24, 0.12, 0.06, axis="y", sections=10))
-        sconce_glow.append(sphere_at(sx, sy + 0.20, sz + 0.24, 0.11, subs=1))
+    # 5. SCULPTED SCULTA ANTIQUE BRASS WALL SCONCES + FLUTED FROSTED BELL SHADES (Concept Art Zone 10)
+    sconce_glb_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sculta_props", "workshop_wall_sconce.glb")
+    sc_brass_tpl = None
+    sc_shade_tpl = None
+    if os.path.exists(sconce_glb_path):
+        sc_scene = trimesh.load(sconce_glb_path, force="scene")
+        for gname, gmesh in sc_scene.geometry.items():
+            low = gname.lower()
+            if "shade" in low or "glow" in low:
+                sc_shade_tpl = gmesh.copy()
+            else:
+                sc_brass_tpl = gmesh.copy()
+
+    def _add_sconce(pos, rot_y_rad=0.0):
+        if sc_brass_tpl is not None and sc_shade_tpl is not None:
+            rot_m = trimesh.transformations.rotation_matrix(rot_y_rad, [0, 1, 0])
+            sb = sc_brass_tpl.copy()
+            ss = sc_shade_tpl.copy()
+            if abs(rot_y_rad) > 1e-6:
+                sb.apply_transform(rot_m)
+                ss.apply_transform(rot_m)
+            sb.apply_translation(list(pos))
+            ss.apply_translation(list(pos))
+            gold_parts.append(sb)
+            sconce_glow.append(ss)
+        else:
+            gold_parts.append(box_at(pos[0], pos[1], pos[2], 0.20, 0.36, 0.06))
+            sconce_glow.append(sphere_at(pos[0], pos[1] + 0.18, pos[2] + 0.20, 0.10, subs=1))
+
+    # Flanking sconces on Wall A (Z=-RH, facing +Z) matching Concept Art flanking the Claw Machine!
+    for sx in (-4.10, 0.32):
+        _add_sconce((sx, 2.02, -RH + 0.01), 0.0)
+    # Wall B sconces (X=+RH, facing -X)
     for sz_s in (-2.15, 3.65):
-        sy = 2.15
-        sx = RH - 0.06
-        gold_parts.append(box_at(sx, sy, sz_s, 0.08, 0.42, 0.22))
-        gold_parts.append(cyl_at(sx - 0.15, sy - 0.06, sz_s, 0.045, 0.22, axis="x", sections=8))
-        gold_parts.append(cyl_at(sx - 0.24, sy + 0.04, sz_s, 0.12, 0.06, axis="y", sections=10))
-        sconce_glow.append(sphere_at(sx - 0.24, sy + 0.20, sz_s, 0.11, subs=1))
+        _add_sconce((RH - 0.01, 2.02, sz_s), -math.pi * 0.5)
 
     # 6. GUILD PROPS: D1 GUILD BANNER, 3 FRAMED PAINTINGS, PARCHMENT NOTICE
     #Note: PIL top-left (0..0.5, 0..0.5) corresponds to GLTF UV v in [0.5, 1.0] (since PIL y=0 is top = UV v=1)
@@ -251,17 +271,19 @@ def build_workshop():
         # Footrest ring
         walnut_parts.append(cyl_at(stx, Y_FLOOR + 0.28, stz, 0.34, 0.05, axis="y", sections=12))
         for lx, lz in [(-0.26, -0.26), (0.26, -0.26), (-0.26, 0.26), (0.26, 0.26)]:
-            walnut_parts.append(cyl_at(stx + lx, Y_FLOOR + 0.36, stz + lz, 0.055, 0.72, axis="y", sections=8))
+            walnut_parts.append(cyl_at(stx + lx, Y_FLOOR + 0.36, stz + lz, 0.048, 0.72, axis="y", sections=12))
 
-    # Corner Wooden Side Table (at X=3.55, Z=-3.85)
+    # Corner Wooden Side Table (at X=3.55, Z=-3.85) with twin dark-walnut trinket chests (Concept Art!)
     tx, tz = 3.55, -3.85
-    walnut_parts.append(box_at(tx, Y_FLOOR + 1.38, tz, 1.35, 0.12, 0.95))
-    walnut_parts.append(box_at(tx, Y_FLOOR + 0.68, tz, 1.18, 0.08, 0.80))
+    walnut_parts.append(box_at(tx, Y_FLOOR + 1.38, tz, 1.35, 0.11, 0.95))
+    walnut_parts.append(box_at(tx, Y_FLOOR + 0.68, tz, 1.18, 0.07, 0.80))
     for lx, lz in [(-0.56, -0.38), (0.56, -0.38), (-0.56, 0.38), (0.56, 0.38)]:
-        walnut_parts.append(box_at(tx + lx, Y_FLOOR + 0.69, tz + lz, 0.10, 1.38, 0.10))
-    # Brass coin bowl on side table
-    gold_parts.append(cyl_at(tx - 0.30, Y_FLOOR + 1.54, tz + 0.05, 0.22, 0.20, axis="y", sections=10))
-    gold_parts.append(cyl_at(tx + 0.26, Y_FLOOR + 1.50, tz - 0.08, 0.18, 0.14, axis="y", sections=10))
+        walnut_parts.append(box_at(tx + lx, Y_FLOOR + 0.69, tz + lz, 0.095, 1.38, 0.095))
+    # Twin dark-walnut lidded boxes with subtle brass clasps matching right edge of concept art
+    walnut_parts.append(box_at(tx - 0.26, Y_FLOOR + 1.54, tz + 0.04, 0.48, 0.22, 0.34))
+    gold_parts.append(box_at(tx - 0.26, Y_FLOOR + 1.56, tz + 0.215, 0.08, 0.05, 0.015))
+    walnut_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.50, tz - 0.06, 0.42, 0.16, 0.30))
+    gold_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.52, tz + 0.095, 0.07, 0.04, 0.015))
 
     # 8. LOAD TEXTURES & BUILD SOBEL NORMALS
     wall_alb = load_tex("d1_wall_panel.png", 1024)
@@ -276,8 +298,13 @@ def build_workshop():
     stone_alb = load_tex("d1_stone_pilaster.png", 512)
     stone_nrm = make_normal_from_albedo(stone_alb, strength=2.2)
 
-    brass_alb = load_tex("d1_brushed_brass_tile.png", 512)
-    brass_nrm = make_normal_from_albedo(brass_alb, strength=1.4)
+    _brass_raw = load_tex("d1_brushed_brass_tile.png", 512).convert("RGB")
+    _brass_soft = _brass_raw.filter(ImageFilter.GaussianBlur(radius=1.8))
+    _ba = np.asarray(_brass_raw, dtype=np.float32) * 0.35 + np.asarray(_brass_soft, dtype=np.float32) * 0.65
+    _blum = (_ba[:, :, 0] * 0.299 + _ba[:, :, 1] * 0.587 + _ba[:, :, 2] * 0.114) / 255.0
+    _blum = np.clip(0.84 + (_blum - float(np.mean(_blum))) * 0.55, 0.58, 1.06)
+    brass_alb = Image.fromarray(np.clip(np.stack([_blum * 212.0, _blum * 170.0, _blum * 86.0], axis=-1), 0, 255).astype(np.uint8), mode="RGB").convert("RGBA")
+    brass_nrm = make_normal_from_albedo(brass_alb, strength=0.45)
 
     atlas_alb = load_tex("d1_guild_props_atlas.png", 1024)
     navy_alb = load_tex("d1_royal_blue_enamel_tile.png", 512)
@@ -294,12 +321,42 @@ def build_workshop():
     scene = trimesh.Scene()
     scene.add_geometry(concat_with_mat(walnut_parts, pbr_tex_mat("D1WalnutTimber", walnut_alb, 0.04, 0.58, normal_img=walnut_nrm), box_uv_scale=0.35), node_name="D1WalnutTimber")
     scene.add_geometry(concat_with_mat(stone_parts, pbr_tex_mat("D1StonePilaster", stone_alb, 0.02, 0.82, normal_img=stone_nrm), box_uv_scale=0.45), node_name="D1StonePilaster")
-    scene.add_geometry(concat_with_mat(gold_parts, pbr_tex_mat("D1AntiqueGold", brass_alb, 0.85, 0.28, normal_img=brass_nrm), box_uv_scale=0.50), node_name="D1AntiqueGold")
-    scene.add_geometry(concat_with_mat(sconce_glow, pbr_color_mat("D1SconceGlow", lin(1.0, 0.88, 0.58), 0.0, 0.15, emissive=[1.0, 0.78, 0.36])), node_name="D1SconceGlow")
+    scene.add_geometry(concat_with_mat(gold_parts, pbr_tex_mat("D1AntiqueGold", brass_alb, 0.72, 0.26, normal_img=brass_nrm), box_uv_scale=0.50), node_name="D1AntiqueGold")
+    scene.add_geometry(concat_with_mat(sconce_glow, pbr_color_mat("D1SconceGlow", lin(0.98, 0.78, 0.36), 0.0, 0.22, emissive=[0.74, 0.42, 0.10])), node_name="D1SconceGlow")
     scene.add_geometry(q_floor, node_name="D1RoyalCarpet")
     scene.add_geometry(concat_with_mat(wall_quads, pbr_tex_mat("D1WallPanelMat", wall_alb, 0.02, 0.74, normal_img=wall_nrm)), node_name="D1WallPanels")
     scene.add_geometry(concat_with_mat(atlas_quads, atlas_mat), node_name="D1GuildProps")
     scene.add_geometry(concat_with_mat(navy_parts, pbr_tex_mat("D1VelvetStools", navy_alb, 0.02, 0.85), box_uv_scale=0.5), node_name="D1VelvetStools")
+    # Soft warm radial candlelight wall halo quads behind all 4 wall sconces (1 draw, 8 tris, appended last to preserve texture indices!)
+    h_sz = 128
+    yy, xx = np.mgrid[0:h_sz, 0:h_sz]
+    dx = (xx - h_sz * 0.5) / (h_sz * 0.5)
+    dy = (yy - h_sz * 0.48) / (h_sz * 0.5)
+    r2 = dx * dx + dy * dy
+    a_glow = np.exp(-r2 * 4.2) * 0.58
+    a_glow = np.clip(a_glow * (1.0 - np.clip((r2 - 0.65) / 0.35, 0.0, 1.0)), 0.0, 1.0)
+    halo_rgba = np.zeros((h_sz, h_sz, 4), dtype=np.uint8)
+    halo_rgba[:, :, 0] = 255
+    halo_rgba[:, :, 1] = 200
+    halo_rgba[:, :, 2] = 105
+    halo_rgba[:, :, 3] = np.clip(a_glow * 255.0, 0, 255).astype(np.uint8)
+    halo_img = Image.fromarray(halo_rgba, mode="RGBA")
+    halo_mat = trimesh.visual.material.PBRMaterial(
+        name="D1SconceWallHalo",
+        baseColorTexture=halo_img,
+        emissiveTexture=halo_img,
+        emissiveFactor=[0.95, 0.64, 0.24],
+        metallicFactor=0.0,
+        roughnessFactor=1.0,
+        alphaMode="BLEND",
+    )
+    halo_quads = [
+        uv_quad((-4.10, 2.24, -RH + 0.014), (1.10, 1.18), "+z"),
+        uv_quad(( 0.32, 2.24, -RH + 0.014), (1.10, 1.18), "+z"),
+        uv_quad((RH - 0.014, 2.24, -2.15), (1.10, 1.18), "-x"),
+        uv_quad((RH - 0.014, 2.24,  3.65), (1.10, 1.18), "-x"),
+    ]
+    scene.add_geometry(concat_with_mat(halo_quads, halo_mat), node_name="D1SconceWallHalos")
 
     os.makedirs(OUT_DIR, exist_ok=True)
     scene.export(OUT_GLB)

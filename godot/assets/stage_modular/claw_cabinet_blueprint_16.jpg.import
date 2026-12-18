@@ -2,13 +2,13 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d0n5x6fjj57ux"
+uid="uid://cpcnlgik0w0nx"
 path="res://.godot/imported/claw_cabinet_blueprint_16.jpg-f05be8cffdec25ee4117c81a74809b42.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "1ccc7ac2d30c03081f9dedebf6dcffd8"
+"md5": "47f0d6355ad1ead0fa22f857ce0240a3"
 }
 
 [deps]
@@ -39,5 +39,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=1024
+process/size_limit=0
 detect_3d/compress_to=1

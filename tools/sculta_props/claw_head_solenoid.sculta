@@ -1,0 +1,55 @@
+# Clawmancer v2.6: Mechanical Antique Brass + Forged Steel Claw Solenoid Head
+# Sculta Z-up (+Z -> glTF +Y up, -Y -> glTF +Z front). Origin = ClawHub center (0, 0, 0).
+# Prong hinge radius = 0.115 at glTF Y = -0.055 (Sculta Z = -0.055), yaw = i*120 + 17.19 deg.
+
+units("m")
+
+# Lathe-turned antique brass solenoid housing (watertight single revolved profile!)
+_brass_body = revolve([
+    (0.0,   -0.068),
+    (0.098, -0.068),
+    (0.126, -0.048),
+    (0.124, -0.012),
+    (0.114,  0.008),
+    (0.120,  0.032),
+    (0.120,  0.092),
+    (0.106,  0.114),
+    (0.084,  0.148),
+    (0.052,  0.162),
+    (0.046,  0.195),
+    (0.0,    0.195)
+], segs=16)
+
+# 3 sculpted clevis knuckle lugs + hinge pins aligned with ClawPhysicsRig yaw = i*120 + 17.1887 deg
+# Note: in glTF, radial = (cos(yaw), 0, sin(yaw)); since Sculta (x,y,z) -> glTF (x,z,-y),
+# Sculta angle = -yaw!
+_lug = (box(0.092, 0.042, 0.054, at=(0.092, 0.0, -0.048)) | bevel("all", 0.006, segs=1))
+_pin = cyl(0.013, 0.058, segs=10, axis=y) | move(0.116, 0.0, -0.055)
+_clevis_all = (_lug | add(_pin)) | radial(3, r=0.0, axis=z) | rot(0, 0, -17.19)
+
+claw_head_brass = _brass_body
+  | add(_clevis_all)
+  | mat("mat_claw_brass", color=(0.71, 0.56, 0.28), metallic=0.84, roughness=0.28)
+  | group("claw_head/brass")
+
+# Dark forged-steel drive shaft, cooling band, lower solenoid plunger & 3 linkage struts
+_shaft = cyl(0.030, 0.22, segs=12, axis=z) | move(0.0, 0.0, 0.245)
+_cool_ring = pipe(0.128, 0.116, 0.022, segs=16) | move(0.0, 0.0, 0.048)
+_plunger = revolve([
+    (0.0,   -0.172),
+    (0.048, -0.172),
+    (0.056, -0.155),
+    (0.052, -0.136),
+    (0.034, -0.128),
+    (0.034, -0.055),
+    (0.0,   -0.055)
+], segs=12)
+_strut = (box(0.102, 0.018, 0.020) | rot(0, -30, 0) | move(0.080, 0.0, -0.116))
+_struts_all = _strut | radial(3, r=0.0, axis=z) | rot(0, 0, -17.19)
+
+claw_head_steel = _shaft
+  | add(_cool_ring)
+  | add(_plunger)
+  | add(_struts_all)
+  | mat("mat_claw_steel", color=(0.26, 0.29, 0.34), metallic=0.86, roughness=0.28)
+  | group("claw_head/steel")

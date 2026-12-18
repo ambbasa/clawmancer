@@ -71,12 +71,20 @@ func build_assembly(prong_count: int) -> void:
 	var brass_hub_mat := _make_mat(Color("#c89d4c"), 0.30, 0.84)
 	var spring_mat := _make_mat(Color("#252830"), 0.45, 0.60)
 
-	var hub_mi := MeshInstance3D.new()
-	hub_mi.name = "MechanicalClawHead"
-	hub_mi.mesh = _build_claw_head_assembly_mesh(prong_count)
-	hub_mi.material_override = brass_hub_mat
-	hub_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	claw_hub.add_child(hub_mi)
+	var head_scn: PackedScene = load("res://assets/stage_modular/claw_head_solenoid.glb")
+	if head_scn != null:
+		var hi := head_scn.instantiate()
+		hi.name = "MechanicalClawHead"
+		for ch in hi.find_children("*", "GeometryInstance3D", true, false):
+			ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		claw_hub.add_child(hi)
+	else:
+		var hub_mi := MeshInstance3D.new()
+		hub_mi.name = "MechanicalClawHead"
+		hub_mi.mesh = _build_claw_head_assembly_mesh(prong_count)
+		hub_mi.material_override = brass_hub_mat
+		hub_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		claw_hub.add_child(hub_mi)
 
 	_mod_magnet_ring = MeshInstance3D.new()
 	var mrm := TorusMesh.new()
@@ -109,12 +117,10 @@ func build_assembly(prong_count: int) -> void:
 	var upper_cm := CylinderMesh.new()
 	upper_cm.top_radius = 0.028; upper_cm.bottom_radius = 0.032; upper_cm.height = 0.36; upper_cm.radial_segments = 12
 	var tip_sm := CapsuleMesh.new()
-	tip_sm.radius = 0.025; tip_sm.height = 0.105; tip_sm.radial_segments = 8; tip_sm.rings = 3
+	tip_sm.radius = 0.019; tip_sm.height = 0.088; tip_sm.radial_segments = 10; tip_sm.rings = 4
 	var prong_tube_mesh := _build_tubular_prong_mesh()
-	var prong_steel := _make_mat(Color("#e6ecf5"), 0.24, 0.72)
-	prong_steel.emission_enabled = true
-	prong_steel.emission = Color("#3a4252")
-	prong_steel.emission_energy_multiplier = 0.12
+	# 3d-metal-material brushed gunmetal-chrome (zero white emission -> sleek dark steel!)
+	var prong_steel := _make_mat(Color("#9aa4b4"), 0.22, 0.88)
 	var hook_bm := BoxMesh.new()
 	hook_bm.size = Vector3(0.085, 0.026, 0.034)
 
@@ -580,8 +586,8 @@ func _build_tubular_prong_mesh() -> ArrayMesh:
 		Vector3(0.095, -0.395, 0.0),
 		Vector3(0.062, -0.440, 0.0),
 	]
-	var radii: Array[float] = [0.025, 0.022, 0.021, 0.024, 0.029, 0.022, 0.019, 0.016]
-	var segs := 8
+	var radii: Array[float] = [0.018, 0.016, 0.014, 0.016, 0.019, 0.014, 0.012, 0.010]
+	var segs := 10
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings: Array = []

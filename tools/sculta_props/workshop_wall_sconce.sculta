@@ -1,0 +1,45 @@
+# Clawmancer v2.6: Sculpted Antique Brass Wall Sconce + Fluted Frosted Bell Glass Shade
+# Sculta Z-up (+Z -> glTF +Y up, -Y -> glTF +Z front away from wall).
+# Origin = center of wall backplate resting against wall plane Y=0, projecting into -Y (glTF +Z).
+
+units("m")
+
+_plate_outer = box(0.21, 0.044, 0.38, at=(0.0, -0.022, 0.0)) | bevel("all", 0.010, segs=1)
+_plate_inner = box(0.14, 0.028, 0.28, at=(0.0, -0.046, 0.0)) | bevel("all", 0.006, segs=1)
+_boss = cyl(0.042, 0.050, segs=12, axis=y) | move(0.0, -0.068, -0.055)
+_arm_h = cyl(0.020, 0.165, segs=10, axis=y) | move(0.0, -0.148, -0.055)
+_elbow = sphere(0.028, segs=10) | move(0.0, -0.225, -0.055)
+_arm_v = cyl(0.022, 0.110, segs=10, axis=z) | move(0.0, -0.225, -0.002)
+_bobeche = revolve([
+    (0.0,   0.042),
+    (0.044, 0.042),
+    (0.088, 0.064),
+    (0.098, 0.084),
+    (0.082, 0.094),
+    (0.0,   0.094)
+], segs=16) | move(0.0, -0.225, 0.0)
+
+sconce_brass = _plate_outer
+  | add(_plate_inner)
+  | add(_boss)
+  | add(_arm_h)
+  | add(_elbow)
+  | add(_arm_v)
+  | add(_bobeche)
+  | mat("mat_sconce_brass", color=(0.71, 0.56, 0.28), metallic=0.85, roughness=0.28)
+  | group("sconce/brass")
+
+# Smooth upward-flared frosted bell glass shade matching concept art silhouette
+sconce_shade = revolve([
+    (0.0,   0.090),
+    (0.068, 0.090),
+    (0.076, 0.135),
+    (0.094, 0.210),
+    (0.118, 0.285),
+    (0.142, 0.340),
+    (0.132, 0.352),
+    (0.0,   0.340)
+], segs=18)
+  | move(0.0, -0.225, 0.0)
+  | mat("mat_sconce_glow", color=(1.0, 0.93, 0.72), metallic=0.0, roughness=0.18, emissive=(1.0, 0.84, 0.48))
+  | group("sconce/shade")

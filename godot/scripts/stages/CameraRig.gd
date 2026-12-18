@@ -6,8 +6,8 @@ extends Node3D
 
 var camera: Camera3D
 var _tween: Tween
-var _base_pos: Vector3 = Vector3(-1.95, 1.15, 0.42)
-var _base_look: Vector3 = Vector3(-1.95, 0.62, -3.55)
+var _base_pos: Vector3 = Vector3(-1.95, 1.30, 1.60)
+var _base_look: Vector3 = Vector3(-1.95, 1.18, -3.55)
 var _trauma: float = 0.0
 var _shake_t: float = 0.0
 var _claw_view_mode: int = 0   # 0=Front, 1=Side Aim (90 deg), 2=360 Orbit
@@ -32,7 +32,7 @@ const STAGE_ORBIT := {
 	"BATTLE": {"center": Vector3(-1.35, -0.05, 2.05), "dist": 7.8, "height": 3.65},
 }
 const PRESETS := {
-	"CLAW": {"pos": Vector3(-1.95, 1.15, 0.26), "look": Vector3(-1.95, 0.62, -3.55)},
+	"CLAW": {"pos": Vector3(-1.95, 1.30, 1.60), "look": Vector3(-1.95, 1.18, -3.55)},
 	"CLAW_SIDE": {"pos": Vector3(1.55, 1.18, -3.55), "look": Vector3(-1.95, 0.65, -3.55)},
 	"PUSHER": {"pos": Vector3(0.32, 1.68, 1.35), "look": Vector3(3.55, 0.44, 1.35)},
 	"PUSHER_SIDE": {"pos": Vector3(0.75, 2.25, 4.75), "look": Vector3(3.55, 0.35, 1.35)},
@@ -218,7 +218,7 @@ func _process(delta: float) -> void:
 			var aspect := sz.x / sz.y
 			camera.fov = clampf(50.0 + (1.0 - aspect) * 22.0, 50.0, 62.0)
 		else:
-			camera.fov = 50.0
+			camera.fov = 58.5 if (_current_phase == "CLAW" and _claw_view_mode == 0) else 50.0
 	if _claw_view_mode == 2:
 		var q := Input.is_key_pressed(KEY_Q)
 		var e := Input.is_key_pressed(KEY_E)

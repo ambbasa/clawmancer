@@ -17,7 +17,7 @@ import math
 import os
 import numpy as np
 import trimesh
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -349,12 +349,50 @@ def make_sobel_normal(img: Image.Image, strength: float = 2.2, max_w: int = 512)
     return Image.fromarray(np.clip(rgb * 255.0, 0, 255).astype(np.uint8), mode="RGB")
 
 
-def make_luminous_brass_tex(img: Image.Image) -> Image.Image:
+def make_antique_brass_tex(img: Image.Image) -> Image.Image:
+    # 3d-metal-material compliant antique olive-gold cast brass (zero neon yellow, zero wood-grain blotch)
+    rgb = img.convert("RGB")
+    soft = rgb.filter(ImageFilter.GaussianBlur(radius=1.8))
+    arr = np.asarray(rgb, dtype=np.float32) * 0.35 + np.asarray(soft, dtype=np.float32) * 0.65
+    # Normalize luminance variance and tint to aged museum olive-gold (#b69148)
+    lum = (arr[:, :, 0] * 0.299 + arr[:, :, 1] * 0.587 + arr[:, :, 2] * 0.114) / 255.0
+    lum = np.clip(0.84 + (lum - float(np.mean(lum))) * 0.55, 0.58, 1.06)
+    out = np.stack([lum * 214.0, lum * 172.0, lum * 88.0], axis=-1)
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), mode="RGB")
+
+
+def make_warm_crimson_tex(img: Image.Image) -> Image.Image:
+    # Rich cherry-mahogany lacquered cabinet wood matching concept art
     arr = np.asarray(img.convert("RGB"), dtype=np.float32)
-    arr[:, :, 0] = np.clip(arr[:, :, 0] * 1.18 + 20.0, 0, 255)
-    arr[:, :, 1] = np.clip(arr[:, :, 1] * 1.14 + 14.0, 0, 255)
-    arr[:, :, 2] = np.clip(arr[:, :, 2] * 0.98 + 4.0, 0, 255)
+    arr[:, :, 0] = np.clip(arr[:, :, 0] * 1.26 + 10.0, 0, 255)
+    arr[:, :, 1] = np.clip(arr[:, :, 1] * 1.08 + 2.0, 0, 255)
+    arr[:, :, 2] = np.clip(arr[:, :, 2] * 1.02 + 1.0, 0, 255)
     return Image.fromarray(arr.astype(np.uint8), mode="RGB")
+
+
+def clean_console_plate_tex(img: Image.Image) -> Image.Image:
+    # Warm dark-bronze console plate + clean pure-obsidian 7-seg window so live Label3D has zero baked double-digits!
+    arr = np.asarray(img.convert("RGBA"), dtype=np.float32)
+    h, w = arr.shape[:2]
+    # Slightly warm dark metal surround toward antique bronze while preserving gold filigree
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+    is_gold = np.clip((r - b * 0.85) / 80.0, 0.0, 1.0)
+    arr[:, :, 0] = np.clip(r * (1.0 + 0.10 * (1.0 - is_gold)) + 6.0 * (1.0 - is_gold), 0, 255)
+    arr[:, :, 1] = np.clip(g * (1.0 + 0.04 * (1.0 - is_gold)) + 3.0 * (1.0 - is_gold), 0, 255)
+    arr[:, :, 2] = np.clip(b * (0.90 + 0.10 * is_gold), 0, 255)
+    # Blank out baked "08 / 1 CREDIT" glass interior cleanly (inside ornate brass frame)
+    x0, x1 = int(w * 0.410), int(w * 0.590)
+    y0, y1 = int(h * 0.320), int(h * 0.690)
+    yy, xx = np.mgrid[y0:y1, x0:x1]
+    u = (xx - x0) / float(max(1, x1 - x0))
+    v = (yy - y0) / float(max(1, y1 - y0))
+    # Subtle dark crimson-obsidian glass sheen inside recessed LED window
+    sheen = np.clip(1.0 - (u * 0.7 + v * 0.8), 0.0, 1.0) * 10.0
+    arr[y0:y1, x0:x1, 0] = 14.0 + sheen * 0.8
+    arr[y0:y1, x0:x1, 1] = 8.0 + sheen * 0.5
+    arr[y0:y1, x0:x1, 2] = 9.0 + sheen * 0.6
+    arr[y0:y1, x0:x1, 3] = 255.0
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGBA")
 
 
 def make_gold_emissive_mask(img: Image.Image) -> Image.Image:
@@ -380,7 +418,7 @@ def pbr_tex_mat(name: str, img: Image.Image, metallic: float, roughness: float, 
     return mat
 
 
-def concat_with_mat(meshes: list, mat, tile_m: float | None = None) -> trimesh.Trimesh:
+def concat_with_mat(meshes: list, mat, tile_m: float | None = None, uv_offset: float = 0.0) -> trimesh.Trimesh:
     combined = trimesh.util.concatenate(meshes)
     if tile_m is not None and tile_m > 0.0:
         scale = 1.0 / tile_m
@@ -393,7 +431,7 @@ def concat_with_mat(meshes: list, mat, tile_m: float | None = None) -> trimesh.T
         mz = ~(mx | my)
         uv[mx, 0] = v[mx, 2] * scale; uv[mx, 1] = v[mx, 1] * scale
         uv[my, 0] = v[my, 0] * scale; uv[my, 1] = v[my, 2] * scale
-        uv[mz, 0] = v[mz, 0] * scale; uv[mz, 1] = v[mz, 1] * scale
+        uv[mz, 0] = v[mz, 0] * scale + uv_offset; uv[mz, 1] = v[mz, 1] * scale
         out = trimesh.Trimesh(vertices=v, faces=f, process=False)
         out.visual = trimesh.visual.TextureVisuals(uv=uv, material=mat)
         return out
@@ -403,137 +441,147 @@ def concat_with_mat(meshes: list, mat, tile_m: float | None = None) -> trimesh.T
 
 def build_cabinet():
     crimson_parts = []
-    cream_parts = []
     brass_parts = []
     chrome_parts = []
     dark_steel_parts = []
     rubber_parts = []
+    warm_glow_parts = []
 
-    # 1. FOUR CHAMFERED CORNER PILLARS (Y = -0.11 .. 3.35)
+    # 1. FOUR CORNER PILLARS (Rear solid + ultra-slim antique brass front showcase posts)
     pillar_h = Y_GLASS_TOP - Y_SILL_BOT
     pillar_cy = (Y_GLASS_TOP + Y_SILL_BOT) * 0.5
     px = OUT_W * 0.5 - PILLAR_W * 0.5
     pz = OUT_D * 0.5 - PILLAR_D * 0.5
-    # Rear corner pillars + ultra-slim gilded antique-brass front showcase corner frames (matches D1 concept art!)
     for sx in (-1.0, 1.0):
-        crimson_parts.append(chamfer_pillar(sx * px, pillar_cy, -pz, PILLAR_W, pillar_h, PILLAR_D, bevel=0.022))
-        brass_parts.append(chamfer_pillar(sx * (OUT_W * 0.5 + 0.008), pillar_cy, -(OUT_D * 0.5 + 0.008), 0.038, pillar_h, 0.038, bevel=0.008))
-        # Ultra-slim front corner gilded glass frame edge (0.042m wide — frames panoramic glass without blocking view)
-        fx_edge = sx * (OUT_W * 0.5 - 0.012)
-        fz_edge = OUT_D * 0.5 - 0.012
-        brass_parts.append(box_at(fx_edge, pillar_cy, fz_edge, 0.042, pillar_h, 0.042))
-        # Small sculpted corner bracket accents at top & bottom of front showcase glass
-        brass_parts.append(box_at(sx * (OUT_W * 0.5 - 0.08), Y_GLASS_TOP - 0.04, fz_edge + 0.006, 0.14, 0.045, 0.048))
-        brass_parts.append(box_at(sx * (OUT_W * 0.5 - 0.08), Y_BED + 0.025, fz_edge + 0.006, 0.14, 0.045, 0.048))
+        crimson_parts.append(chamfer_pillar(sx * px, pillar_cy, -pz, PILLAR_W, pillar_h, PILLAR_D, bevel=0.020))
+        brass_parts.append(chamfer_pillar(sx * (OUT_W * 0.5 + 0.005), pillar_cy, -(OUT_D * 0.5 + 0.005), 0.032, pillar_h, 0.032, bevel=0.006))
+        # Ultra-slim antique-brass front showcase corner rails (matches concept art sleek panoramic glass)
+        fx_edge = sx * (OUT_W * 0.5 - 0.014)
+        fz_edge = OUT_D * 0.5 - 0.014
+        brass_parts.append(box_at(fx_edge, pillar_cy, fz_edge, 0.034, pillar_h, 0.034))
+        # Subtle inner rear brass trim along backwall left/right borders
+        brass_parts.append(box_at(sx * (IN_W * 0.5 + 0.015), pillar_cy, -IN_D * 0.5 + 0.015, 0.032, pillar_h, 0.032))
 
-    # 2. UPPER MARQUEE CROWN (Y = 3.35 .. 4.03)
+    # 2. UPPER MARQUEE CROWN & STEPPED MITERED CORNICE (Concept Art Zone 1)
     marq_h = Y_MARQUEE_TOP - Y_GLASS_TOP
     marq_cy = (Y_MARQUEE_TOP + Y_GLASS_TOP) * 0.5
-    crimson_parts.append(chamfer_pillar(0.0, marq_cy, 0.0, OUT_W, marq_h, OUT_D, bevel=0.024))
-    cap_h = Y_CROWN_TOP - Y_MARQUEE_TOP
-    cap_cy = (Y_CROWN_TOP + Y_MARQUEE_TOP) * 0.5
-    brass_parts.append(chamfer_pillar(0.0, cap_cy, 0.0, OUT_W + 0.06, cap_h, OUT_D + 0.06, bevel=0.025))
-    crimson_parts.append(box_at(0.0, Y_CROWN_TOP + 0.005, 0.0, OUT_W - 0.18, 0.014, OUT_D - 0.18))
-    brass_parts.append(chamfer_pillar(0.0, Y_GLASS_TOP + 0.01, 0.0, OUT_W + 0.05, 0.095, OUT_D + 0.05, bevel=0.020))
-
+    crimson_parts.append(chamfer_pillar(0.0, marq_cy, 0.0, OUT_W, marq_h, OUT_D, bevel=0.018))
+    # Stepped 2-tier upper antique-brass crown cornice (clean mitered overhang, no blocky corner cubes)
+    brass_parts.append(chamfer_pillar(0.0, Y_MARQUEE_TOP + 0.026, 0.0, OUT_W + 0.04, 0.052, OUT_D + 0.04, bevel=0.012))
+    brass_parts.append(chamfer_pillar(0.0, Y_CROWN_TOP - 0.034, 0.0, OUT_W + 0.11, 0.068, OUT_D + 0.11, bevel=0.016))
+    crimson_parts.append(box_at(0.0, Y_CROWN_TOP + 0.004, 0.0, OUT_W - 0.14, 0.012, OUT_D - 0.14))
+    # Stepped 2-tier lower antique-brass marquee ledge above showcase glass
+    brass_parts.append(chamfer_pillar(0.0, Y_GLASS_TOP + 0.058, 0.0, OUT_W + 0.095, 0.050, OUT_D + 0.095, bevel=0.012))
+    brass_parts.append(chamfer_pillar(0.0, Y_GLASS_TOP + 0.016, 0.0, OUT_W + 0.042, 0.042, OUT_D + 0.042, bevel=0.010))
+    # Slim vertical brass framing posts flanking marquee front left/right
     for sx in (-1.0, 1.0):
-        for sz in (-1.0, 1.0):
-            brass_parts.append(box_at(sx * (OUT_W * 0.5 + 0.025), Y_CROWN_TOP - 0.07, sz * (OUT_D * 0.5 + 0.025), 0.145, 0.16, 0.145))
-            brass_parts.append(box_at(sx * (OUT_W * 0.5 + 0.025), Y_GLASS_TOP + 0.02, sz * (OUT_D * 0.5 + 0.025), 0.145, 0.13, 0.145))
-    for rx in np.linspace(-1.22, 1.22, 7):
-        brass_parts.append(cyl_at(rx, Y_CROWN_TOP - 0.065, OUT_D * 0.5 + 0.036, 0.020, 0.018, axis="z", sections=6))
-        brass_parts.append(cyl_at(rx, Y_GLASS_TOP + 0.01, OUT_D * 0.5 + 0.032, 0.018, 0.016, axis="z", sections=6))
-        brass_parts.append(cyl_at(rx, Y_SILL_BOT + 0.055, OUT_D * 0.5 + 0.032, 0.018, 0.016, axis="z", sections=6))
-        brass_parts.append(cyl_at(rx, (Y_BASE_BOT + Y_TRIM_BOT) * 0.5, OUT_D * 0.5 + 0.034, 0.020, 0.018, axis="z", sections=6))
+        brass_parts.append(box_at(sx * (OUT_W * 0.5 - 0.022), marq_cy, OUT_D * 0.5 + 0.006, 0.044, marq_h, 0.034))
+
+    # 2B. RECESSED DARK BRONZE COFFERED SHOWCASE CEILING + TWIN RECESSED BRASS DOWNLIGHTS (Concept Art Zone 2)
+    # Dark bronze-walnut recessed ceiling plate hides the brass underside cleanly
+    dark_steel_parts.append(box_at(0.0, Y_GLASS_TOP + 0.004, 0.0, IN_W + 0.24, 0.036, IN_D + 0.24))
+    # Recessed gilded brass inner ceiling coffer perimeter molding
+    ceil_y = Y_GLASS_TOP - 0.016
+    brass_parts.append(box_at(0.0, ceil_y,  (IN_D * 0.5 - 0.10), IN_W - 0.16, 0.016, 0.024))
+    brass_parts.append(box_at(0.0, ceil_y, -(IN_D * 0.5 - 0.10), IN_W - 0.16, 0.016, 0.024))
+    brass_parts.append(box_at( (IN_W * 0.5 - 0.08), ceil_y, 0.0, 0.024, 0.016, IN_D - 0.18))
+    brass_parts.append(box_at(-(IN_W * 0.5 - 0.08), ceil_y, 0.0, 0.024, 0.016, IN_D - 0.18))
+    # Twin recessed circular antique-brass downlight bezels + warm glowing lenses
+    for dlx in (-0.56, 0.56):
+        brass_parts.append(ring_at(dlx, Y_GLASS_TOP - 0.016, 0.10, 0.165, 0.022, axis="y", sections=22))
+        warm_glow_parts.append(cyl_at(dlx, Y_GLASS_TOP - 0.015, 0.10, 0.152, 0.012, axis="y", sections=20))
 
     # 3. SHOWCASE LOWER BRASS SILL & PEDESTAL BODY (Y = -2.02 .. 0.00)
     sill_h = Y_BED - Y_SILL_BOT
-    brass_parts.append(chamfer_pillar(0.0, (Y_BED + Y_SILL_BOT) * 0.5, 0.0, OUT_W + 0.05, sill_h, OUT_D + 0.05, bevel=0.020))
+    brass_parts.append(chamfer_pillar(0.0, (Y_BED + Y_SILL_BOT) * 0.5 + 0.018, 0.0, OUT_W + 0.085, sill_h * 0.58, OUT_D + 0.085, bevel=0.014))
+    brass_parts.append(chamfer_pillar(0.0, Y_SILL_BOT + 0.024, 0.0, OUT_W + 0.040, sill_h * 0.48, OUT_D + 0.040, bevel=0.010))
 
-    # Cream upper fascia + double crimson/cream horizontal pinstripes
-    fascia_h = Y_SILL_BOT - Y_SPLIT
-    crimson_parts.append(chamfer_pillar(0.0, (Y_SILL_BOT + Y_SPLIT) * 0.5, 0.0, OUT_W - 0.01, fascia_h, OUT_D - 0.01, bevel=0.020))
-    crimson_parts.append(box_at(0.0, Y_SPLIT - 0.035, 0.0, OUT_W + 0.004, 0.07, OUT_D + 0.004))
-    crimson_parts.append(box_at(0.0, Y_SPLIT - 0.095, 0.0, OUT_W + 0.006, 0.032, OUT_D + 0.006))
+    # Sleek beveled antique-brass corner moldings below front sill (paired with baroque scroll filigree quad below!)
+    for sx in (-1.0, 1.0):
+        bz_f = OUT_D * 0.5 + 0.004
+        brass_parts.append(box_at(sx * (OUT_W * 0.5 - 0.175), Y_SILL_BOT - 0.018, bz_f, 0.34, 0.026, 0.018))
+        brass_parts.append(box_at(sx * (OUT_W * 0.5 - 0.018), Y_SILL_BOT - 0.175, bz_f, 0.026, 0.34, 0.018))
 
-    # Lower crimson pedestal body with REAL 3D RECESSED PUSH CAVITY on front-left!
+    # Seamless upper crimson fascia (eliminates horizontal Z-fighting seam above PUSH / coin door!)
+    fascia_h = Y_SILL_BOT - (Y_SPLIT - 0.12)
+    crimson_parts.append(chamfer_pillar(0.0, (Y_SILL_BOT + (Y_SPLIT - 0.12)) * 0.5, 0.0, OUT_W - 0.01, fascia_h, OUT_D - 0.01, bevel=0.018))
+
+    # Lower crimson pedestal body with REAL 3D RECESSED PUSH CAVITY on front-left
     lower_top = Y_SPLIT - 0.11
     lower_h = lower_top - Y_TRIM_BOT
     lower_cy = (lower_top + Y_TRIM_BOT) * 0.5
-    # Back/right solid core (recessed front-left pocket leaves room for real 3D PUSH cavity)
     crimson_parts.append(box_at(0.0, lower_cy, -0.14, OUT_W - 0.01, lower_h, OUT_D - 0.29))
-    # Front-right crimson pedestal section (X: -0.18 .. +1.407)
     crimson_parts.append(box_at(0.614, lower_cy, OUT_D * 0.5 - 0.14, 1.588, lower_h, 0.28))
 
-    # Front-left CREAM surround framing a REAL 0.22m deep PUSH cavity (X: -1.407 .. -0.18)
-    # 4 framing bars around PUSH opening (opening: X = -1.16 .. -0.32, Y = -1.68 .. -0.94)
+    # Front-left crimson surround framing the PUSH prize recess (X: -1.18 .. -0.30, Y: -1.70 .. -0.92)
     zf = OUT_D * 0.5 - 0.11
-    crimson_parts.append(box_at(-1.285, lower_cy, zf, 0.245, lower_h, 0.22))   # left jamb
-    crimson_parts.append(box_at(-0.250, lower_cy, zf, 0.140, lower_h, 0.22))   # right jamb
-    crimson_parts.append(box_at(-0.740, -0.815, zf, 0.90, 0.25, 0.22))         # top header
-    crimson_parts.append(box_at(-0.740, -1.785, zf, 0.90, 0.21, 0.22))         # bottom sill
-    # 4-sided raised BRASS bezel frame around PUSH recess
-    zb = OUT_D * 0.5 + 0.012
-    brass_parts.append(box_at(-0.740, -0.925, zb, 0.94, 0.045, 0.045))       # top bar
-    brass_parts.append(box_at(-0.740, -1.695, zb, 0.94, 0.045, 0.045))       # bottom bar
-    brass_parts.append(box_at(-1.188, -1.310, zb, 0.045, 0.815, 0.045))      # left bar
-    brass_parts.append(box_at(-0.292, -1.310, zb, 0.045, 0.815, 0.045))      # right bar
-    # Dark recessed interior box lining the PUSH prize bin
-    dark_steel_parts.append(box_at(-0.740, -1.310, OUT_D * 0.5 - 0.22, 0.86, 0.74, 0.03))
+    crimson_parts.append(box_at(-1.292, lower_cy, zf, 0.230, lower_h, 0.22))   # left jamb
+    crimson_parts.append(box_at(-0.242, lower_cy, zf, 0.128, lower_h, 0.22))   # right jamb
+    crimson_parts.append(box_at(-0.740, -0.805, zf, 0.92, 0.23, 0.22))         # top header
+    crimson_parts.append(box_at(-0.740, -1.795, zf, 0.92, 0.20, 0.22))         # bottom sill
+    # Razor-slim dark bronze recessed shadow liner (NO duplicate bright outer yellow frame — d1_claw_push_flap.png owns the sculpted frame!)
+    zb = OUT_D * 0.5 + 0.006
+    dark_steel_parts.append(box_at(-0.740, -0.916, zb - 0.010, 0.90, 0.020, 0.032))
+    dark_steel_parts.append(box_at(-0.740, -1.704, zb - 0.010, 0.90, 0.020, 0.032))
+    dark_steel_parts.append(box_at(-1.182, -1.310, zb - 0.010, 0.020, 0.808, 0.032))
+    dark_steel_parts.append(box_at(-0.298, -1.310, zb - 0.010, 0.020, 0.808, 0.032))
+    dark_steel_parts.append(box_at(-0.740, -1.310, OUT_D * 0.5 - 0.20, 0.86, 0.74, 0.03))
 
-    # 3D SCULPTED LOWER-RIGHT SERVICE & COIN DOOR (X: -0.08 .. +1.24, Y: -1.84 .. -0.74)
-    dx0, dx1 = -0.08, 1.24
+    # 3D SCULPTED LOWER-RIGHT SERVICE & COIN DOOR (X: -0.06 .. +1.22, Y: -1.84 .. -0.74)
+    dx0, dx1 = -0.06, 1.22
     dy0, dy1 = -1.84, -0.74
     dcx, dcy = (dx0 + dx1) * 0.5, (dy0 + dy1) * 0.5
     dw, dh = dx1 - dx0, dy1 - dy0
-    # 4-sided raised brass door perimeter frame
-    brass_parts.append(box_at(dcx, dy1, zb, dw + 0.04, 0.042, 0.038))
-    brass_parts.append(box_at(dcx, dy0, zb, dw + 0.04, 0.042, 0.038))
-    brass_parts.append(box_at(dx0, dcy, zb, 0.042, dh + 0.04, 0.038))
-    brass_parts.append(box_at(dx1, dcy, zb, 0.042, dh + 0.04, 0.038))
+    # Slim antique-brass door perimeter frame (refined 0.024m bar, matching concept art!)
+    brass_parts.append(box_at(dcx, dy1, zb, dw + 0.024, 0.024, 0.022))
+    brass_parts.append(box_at(dcx, dy0, zb, dw + 0.024, 0.024, 0.022))
+    brass_parts.append(box_at(dx0, dcy, zb, 0.024, dh + 0.024, 0.022))
+    brass_parts.append(box_at(dx1, dcy, zb, 0.024, dh + 0.024, 0.022))
+    # Subtle dark recessed shadow groove inside door frame
+    dark_steel_parts.append(box_at(dcx, dy1 - 0.016, zb - 0.004, dw - 0.012, 0.010, 0.014))
+    dark_steel_parts.append(box_at(dx0 + 0.016, dcy, zb - 0.004, 0.010, dh - 0.012, 0.014))
 
-    # Dual 3D raised brass speaker bezels (torus rings) + dark backing discs
+    # Dual 24-seg smooth antique-brass speaker bezels + dark backing discs
     spk_y = -1.03
     for spk_x in (0.24, 0.92):
-        brass_parts.append(ring_at(spk_x, spk_y, OUT_D * 0.5 + 0.018, 0.145, 0.022, axis="z", sections=16))
-        dark_steel_parts.append(cyl_at(spk_x, spk_y, OUT_D * 0.5 + 0.008, 0.142, 0.016, axis="z", sections=20))
+        brass_parts.append(ring_at(spk_x, spk_y, OUT_D * 0.5 + 0.012, 0.142, 0.018, axis="z", sections=24))
+        dark_steel_parts.append(cyl_at(spk_x, spk_y, OUT_D * 0.5 + 0.006, 0.138, 0.014, axis="z", sections=24))
 
-    # 3D protruding brushed-chrome COIN ACCEPTOR housing + brass collar + crimson 25c reject button
+    # Dark forged-steel COIN ACCEPTOR housing with slim brass trim + crimson reject button (Concept Art!)
     coin_x, coin_y = 0.58, -1.03
-    brass_parts.append(box_at(coin_x, coin_y, OUT_D * 0.5 + 0.016, 0.245, 0.405, 0.032))
-    chrome_parts.append(box_at(coin_x, coin_y, OUT_D * 0.5 + 0.028, 0.20, 0.36, 0.05))
-    # Dark vertical coin slot + crimson translucent 25c coin reject button + 4 brass corner rivets
-    dark_steel_parts.append(box_at(coin_x, coin_y + 0.065, OUT_D * 0.5 + 0.055, 0.028, 0.125, 0.014))
-    crimson_parts.append(box_at(coin_x, coin_y - 0.085, OUT_D * 0.5 + 0.058, 0.11, 0.095, 0.028))
-    for rx in (-0.082, 0.082):
-        for ry in (-0.155, 0.155):
-            brass_parts.append(cyl_at(coin_x + rx, coin_y + ry, OUT_D * 0.5 + 0.054, 0.012, 0.012, axis="z", sections=8))
+    brass_parts.append(box_at(coin_x, coin_y, OUT_D * 0.5 + 0.012, 0.228, 0.388, 0.024))
+    dark_steel_parts.append(box_at(coin_x, coin_y, OUT_D * 0.5 + 0.022, 0.194, 0.348, 0.034))
+    # Crisp brushed-brass slot escutcheon + deep-black vertical coin slit + framed crimson reject button
+    brass_parts.append(box_at(coin_x, coin_y + 0.068, OUT_D * 0.5 + 0.040, 0.062, 0.148, 0.012))
+    rubber_parts.append(box_at(coin_x, coin_y + 0.068, OUT_D * 0.5 + 0.048, 0.018, 0.108, 0.008))
+    brass_parts.append(box_at(coin_x, coin_y - 0.082, OUT_D * 0.5 + 0.040, 0.116, 0.102, 0.014))
+    crimson_parts.append(box_at(coin_x, coin_y - 0.082, OUT_D * 0.5 + 0.047, 0.094, 0.082, 0.018))
+    for rx in (-0.078, 0.078):
+        for ry in (-0.150, 0.150):
+            brass_parts.append(cyl_at(coin_x + rx, coin_y + ry, OUT_D * 0.5 + 0.040, 0.010, 0.010, axis="z", sections=8))
 
-    # 3D recessed COIN RETURN POCKET (lower-left of service door)
+    # Warm AMBER GLOWING COIN RETURN POCKET (lower-left of coin door — iconic warm glow in Concept Art!)
     ret_x, ret_y = 0.24, -1.56
-    chrome_parts.append(box_at(ret_x, ret_y + 0.115, OUT_D * 0.5 + 0.020, 0.25, 0.036, 0.042))
-    chrome_parts.append(box_at(ret_x, ret_y - 0.115, OUT_D * 0.5 + 0.020, 0.25, 0.036, 0.042))
-    chrome_parts.append(box_at(ret_x - 0.110, ret_y, OUT_D * 0.5 + 0.020, 0.036, 0.23, 0.042))
-    chrome_parts.append(box_at(ret_x + 0.110, ret_y, OUT_D * 0.5 + 0.020, 0.036, 0.23, 0.042))
-    dark_steel_parts.append(box_at(ret_x, ret_y, OUT_D * 0.5 + 0.004, 0.19, 0.19, 0.016))
+    brass_parts.append(box_at(ret_x, ret_y + 0.112, OUT_D * 0.5 + 0.014, 0.244, 0.024, 0.028))
+    brass_parts.append(box_at(ret_x, ret_y - 0.112, OUT_D * 0.5 + 0.014, 0.244, 0.024, 0.028))
+    brass_parts.append(box_at(ret_x - 0.110, ret_y, OUT_D * 0.5 + 0.014, 0.024, 0.224, 0.028))
+    brass_parts.append(box_at(ret_x + 0.110, ret_y, OUT_D * 0.5 + 0.014, 0.024, 0.224, 0.028))
+    dark_steel_parts.append(box_at(ret_x, ret_y + 0.055, OUT_D * 0.5 + 0.008, 0.194, 0.095, 0.014))
+    # Glowing amber backlit interior tray at bottom-center of coin return recess
+    warm_glow_parts.append(box_at(ret_x, ret_y - 0.032, OUT_D * 0.5 + 0.011, 0.172, 0.125, 0.010))
 
-    # 3D brass lock cylinder on right of service door
-    brass_parts.append(cyl_at(1.06, -1.36, OUT_D * 0.5 + 0.022, 0.042, 0.036, axis="z", sections=16))
-    chrome_parts.append(cyl_at(1.06, -1.36, OUT_D * 0.5 + 0.042, 0.024, 0.012, axis="z", sections=12))
+    # Antique brass lock cylinder with dark vertical keyhole slit (right of coin door)
+    brass_parts.append(cyl_at(1.06, -1.36, OUT_D * 0.5 + 0.016, 0.040, 0.024, axis="z", sections=18))
+    dark_steel_parts.append(box_at(1.06, -1.36, OUT_D * 0.5 + 0.030, 0.011, 0.036, 0.008))
 
-    # Bottom brass kick-plate frame + 4 corner brackets
+    # Clean bottom antique-brass kick-plate skirt (no oversized corner blocks)
     trim_h = Y_TRIM_BOT - Y_BASE_BOT
-    brass_parts.append(chamfer_pillar(0.0, (Y_BASE_BOT + Y_TRIM_BOT) * 0.5, 0.0, OUT_W + 0.05, trim_h, OUT_D + 0.05, bevel=0.020))
-    for sx in (-1.0, 1.0):
-        for sz in (-1.0, 1.0):
-            brass_parts.append(box_at(sx * (OUT_W * 0.5 + 0.025), Y_BASE_BOT + 0.08, sz * (OUT_D * 0.5 + 0.025), 0.15, 0.18, 0.15))
+    brass_parts.append(chamfer_pillar(0.0, (Y_BASE_BOT + Y_TRIM_BOT) * 0.5, 0.0, OUT_W + 0.05, trim_h, OUT_D + 0.05, bevel=0.016))
 
-    # 4. TRUE 28-DEG SLOPED WEDGE CONTROL DECK (Matches Blueprint View 2 Side Profile!)
-    deck_w = 1.65
+    # 4. TRUE 28-DEG SLOPED WEDGE CONTROL DECK (Matches Concept Art Zone 6)
+    deck_w = 1.66
     z_back = OUT_D * 0.5 - 0.02
     z_front = OUT_D * 0.5 + 0.48
-    # Exact side-view trapezoid/wedge profile in (Z, Y):
-    # back-top=(z_back, -0.06), front-top=(z_front, -0.32), front-bot=(z_front, -0.52), back-bot=(z_back, -0.52)
     wedge_prof = [
         (z_back, -0.52),
         (z_front, -0.52),
@@ -541,24 +589,27 @@ def build_cabinet():
         (z_back, -0.05),
     ]
     crimson_parts.append(sloped_wedge_x(0.0, deck_w, wedge_prof))
-    # Brass bottom lip & front bumper trim on control deck
-    brass_parts.append(box_at(0.0, -0.525, (z_back + z_front) * 0.5 + 0.01, deck_w + 0.03, 0.045, (z_front - z_back) + 0.02))
-    # 3D joystick dust-cover collar & 3D brass DROP button bezel seated on the 28-deg sloped face!
+    # Slim brass bottom lip & front horizontal pinstripe on control deck
+    brass_parts.append(box_at(0.0, -0.524, (z_back + z_front) * 0.5 + 0.006, deck_w + 0.024, 0.034, (z_front - z_back) + 0.018))
+    brass_parts.append(box_at(0.0, -0.314, z_front + 0.005, deck_w + 0.016, 0.022, 0.018))
+    # 3D joystick brass collar + dark dust washer & stepped brass DROP dome bezel seated on 27.5-deg slope
     slope_ang = math.atan2(0.26, 0.50)  # ~27.47 deg
     deck_mid_z = (z_back + z_front) * 0.5 + 0.015
     deck_mid_y = (-0.05 + -0.31) * 0.5 + 0.012
-    # Dust cover collar (left stick)
-    collar = ring_at(-0.425, deck_mid_y + 0.012, deck_mid_z, 0.085, 0.016, axis="y", sections=18)
-    collar.apply_transform(trimesh.transformations.rotation_matrix(slope_ang, [1, 0, 0], [-0.425, deck_mid_y, deck_mid_z]))
-    dark_steel_parts.append(collar)
-    # Brass DROP button bezel (right button)
-    bezel = ring_at(0.425, deck_mid_y + 0.012, deck_mid_z, 0.115, 0.018, axis="y", sections=20)
+    # Left joystick antique brass ring + dark rubber dust washer
+    j_ring = ring_at(-0.425, deck_mid_y + 0.012, deck_mid_z, 0.094, 0.016, axis="y", sections=22)
+    j_ring.apply_transform(trimesh.transformations.rotation_matrix(slope_ang, [1, 0, 0], [-0.425, deck_mid_y, deck_mid_z]))
+    brass_parts.append(j_ring)
+    j_dust = cyl_at(-0.425, deck_mid_y + 0.011, deck_mid_z, 0.080, 0.012, axis="y", sections=20)
+    j_dust.apply_transform(trimesh.transformations.rotation_matrix(slope_ang, [1, 0, 0], [-0.425, deck_mid_y, deck_mid_z]))
+    dark_steel_parts.append(j_dust)
+    # Right DROP button stepped antique-brass bezel ring cradling glowing amber dome
+    bezel = ring_at(0.425, deck_mid_y + 0.014, deck_mid_z, 0.118, 0.020, axis="y", sections=24)
     bezel.apply_transform(trimesh.transformations.rotation_matrix(slope_ang, [1, 0, 0], [0.425, deck_mid_y, deck_mid_z]))
     brass_parts.append(bezel)
 
-    # 5. TRUE 3D REAR PANEL: LOUVERS, BRASS SERVICE HATCH, POWER SWITCH (Blueprint View 3)
+    # 5. TRUE 3D REAR PANEL: LOUVERS, BRASS SERVICE HATCH, POWER SWITCH
     z_rear = -OUT_D * 0.5 - 0.012
-    # 5 cols x 6 rows of 3D horizontal ventilation louver slats
     for ci in range(5):
         lx = -0.96 + ci * 0.48
         for ri in range(6):
@@ -566,15 +617,13 @@ def build_cabinet():
             slat = box_at(lx, ly, z_rear - 0.012, 0.34, 0.042, 0.036)
             slat.apply_transform(trimesh.transformations.rotation_matrix(math.radians(-20.0), [1, 0, 0], [lx, ly, z_rear]))
             crimson_parts.append(slat)
-    # Raised brass-framed rear service hatch
     hx0, hx1, hy0, hy1 = -0.52, 0.68, -1.82, -0.62
     hcx, hcy = (hx0 + hx1) * 0.5, (hy0 + hy1) * 0.5
-    brass_parts.append(box_at(hcx, hy1, z_rear - 0.015, (hx1 - hx0) + 0.04, 0.045, 0.04))
-    brass_parts.append(box_at(hcx, hy0, z_rear - 0.015, (hx1 - hx0) + 0.04, 0.045, 0.04))
-    brass_parts.append(box_at(hx0, hcy, z_rear - 0.015, 0.045, (hy1 - hy0) + 0.04, 0.04))
-    brass_parts.append(box_at(hx1, hcy, z_rear - 0.015, 0.045, (hy1 - hy0) + 0.04, 0.04))
-    chrome_parts.append(cyl_at(0.54, -1.22, z_rear - 0.025, 0.036, 0.03, axis="z", sections=12))
-    # Rear power toggle switch + AC cord socket
+    brass_parts.append(box_at(hcx, hy1, z_rear - 0.015, (hx1 - hx0) + 0.04, 0.036, 0.032))
+    brass_parts.append(box_at(hcx, hy0, z_rear - 0.015, (hx1 - hx0) + 0.04, 0.036, 0.032))
+    brass_parts.append(box_at(hx0, hcy, z_rear - 0.015, 0.036, (hy1 - hy0) + 0.04, 0.032))
+    brass_parts.append(box_at(hx1, hcy, z_rear - 0.015, 0.036, (hy1 - hy0) + 0.04, 0.032))
+    chrome_parts.append(cyl_at(0.54, -1.22, z_rear - 0.025, 0.034, 0.028, axis="z", sections=12))
     dark_steel_parts.append(box_at(-0.96, -1.45, z_rear - 0.02, 0.14, 0.20, 0.04))
     dark_steel_parts.append(cyl_at(-0.96, -1.72, z_rear - 0.02, 0.085, 0.045, axis="z", sections=14))
 
@@ -591,7 +640,7 @@ def build_cabinet():
             dark_steel_parts.append(cyl_at(fx, (Y_FLOOR + Y_BASE_BOT) * 0.5, fz, 0.024, Y_BASE_BOT - Y_FLOOR, axis="y", sections=10))
             rubber_parts.append(cyl_at(fx, Y_FLOOR + 0.022, fz, 0.060, 0.044, axis="y", sections=14))
 
-    # 7. HAND-PAINTED 2D UV ARTWORK PANELS + SOBEL NORMAL MAPS
+    # 7. HAND-PAINTED 2D UV ARTWORK PANELS + REFINED NORMAL MAPS
     _tex_dir = os.path.join(os.path.dirname(__file__), "textures")
     def _load_tex(fname: str, fallback_fn):
         p = os.path.join(_tex_dir, fname)
@@ -603,54 +652,59 @@ def build_cabinet():
     spk_img = make_speaker_grille_texture()
     cons_path = os.path.join(_tex_dir, "d1_claw_console.png")
     if os.path.exists(cons_path):
-        cons_albedo = Image.open(cons_path).convert("RGBA")
-        # Extract warm glowing LED digits in center window for subtle emissive glow
-        arr = np.asarray(cons_albedo, dtype=np.float32)
-        h_c, w_c = arr.shape[:2]
-        em = np.zeros_like(arr[:, :, :3])
-        x0, x1 = int(w_c * 0.40), int(w_c * 0.60)
-        y0, y1 = int(h_c * 0.26), int(h_c * 0.72)
-        sub = arr[y0:y1, x0:x1, :3]
-        bright = (sub[:, :, 0] > 180) & (sub[:, :, 1] > 110)
-        em[y0:y1, x0:x1][bright] = sub[bright]
-        cons_emissive = Image.fromarray(np.clip(em, 0, 255).astype(np.uint8), mode="RGB")
+        cons_albedo = clean_console_plate_tex(Image.open(cons_path).convert("RGBA"))
     else:
-        cons_albedo, cons_emissive = make_console_plate_textures()
+        cons_albedo, _ = make_console_plate_textures()
     rear_decal_img = make_rear_decals_texture()
 
-    q_marq = uv_quad((0.0, marq_cy, OUT_D * 0.5 + 0.008), (OUT_W - 0.12, marq_h - 0.06), "+z")
+    q_marq = uv_quad((0.0, marq_cy, OUT_D * 0.5 + 0.008), (OUT_W - 0.10, marq_h - 0.03), "+z")
     q_marq.visual = trimesh.visual.TextureVisuals(
         uv=q_marq.visual.uv,
-        material=pbr_tex_mat("MarqueeFrontMat", marq_img, 0.06, 0.22, emissive_img=marq_img, emissive_factor=[0.36, 0.25, 0.14]),
+        material=pbr_tex_mat("MarqueeFrontMat", marq_img, 0.06, 0.22, emissive_img=marq_img, emissive_factor=[0.44, 0.31, 0.18]),
     )
 
     back_em = make_gold_emissive_mask(back_img)
     q_back = uv_quad((0.0, Y_GLASS_TOP * 0.5, -IN_D * 0.5 + 0.012), (IN_W + 0.04, Y_GLASS_TOP - 0.04), "+z")
     q_back.visual = trimesh.visual.TextureVisuals(
         uv=q_back.visual.uv,
-        material=pbr_tex_mat("BackwallMat", back_img, 0.16, 0.36, emissive_img=back_em, emissive_factor=[0.26, 0.20, 0.09], normal_img=make_sobel_normal(back_img, 2.2)),
+        material=pbr_tex_mat("BackwallMat", back_img, 0.12, 0.40, emissive_img=back_em, emissive_factor=[0.42, 0.33, 0.16], normal_img=make_sobel_normal(back_img, 1.3)),
     )
 
-    # Recessed embossed PUSH flap seated 0.06m INSIDE the 3D brass frame!
-    q_push = uv_quad((-0.740, -1.310, OUT_D * 0.5 - 0.06), (0.86, 0.74), "+z")
+    # Single-framed embossed PUSH flap seated cleanly in recessed front-left pocket (no duplicate yellow frame!)
+    q_push = uv_quad((-0.740, -1.310, OUT_D * 0.5 - 0.010), (0.86, 0.77), "+z")
     q_push.visual = trimesh.visual.TextureVisuals(
         uv=q_push.visual.uv,
-        material=pbr_tex_mat("PushFlapMat", push_img, 0.34, 0.28, normal_img=make_sobel_normal(push_img, 2.4)),
+        material=pbr_tex_mat("PushFlapMat", push_img, 0.62, 0.34, normal_img=make_sobel_normal(push_img, 1.5)),
     )
 
-    # Dual perforated speaker grille discs inside the 3D brass torus bezels
-    spk_mat = pbr_tex_mat("SpeakerGrilleMat", spk_img, 0.45, 0.55)
-    q_spk_l = uv_quad((0.24, spk_y, OUT_D * 0.5 + 0.019), (0.265, 0.265), "+z")
-    q_spk_r = uv_quad((0.92, spk_y, OUT_D * 0.5 + 0.019), (0.265, 0.265), "+z")
+    # Dual circular 24-seg perforated speaker grille discs (zero protruding square black corners!)
+    def uv_disc(center, radius, segs=24):
+        cx, cy, cz = center
+        verts = [[cx, cy, cz]]
+        uvs = [[0.5, 0.5]]
+        faces = []
+        for i in range(segs):
+            a = (i / float(segs)) * 2.0 * math.pi
+            ca, sa = math.cos(a), math.sin(a)
+            verts.append([cx + ca * radius, cy + sa * radius, cz])
+            uvs.append([0.5 + ca * 0.48, 0.5 + sa * 0.48])
+            faces.append([0, 1 + i, 1 + ((i + 1) % segs)])
+        m = trimesh.Trimesh(vertices=np.array(verts, dtype=float), faces=np.array(faces, dtype=int), process=False)
+        m.visual = trimesh.visual.TextureVisuals(uv=np.array(uvs, dtype=float))
+        return m
+
+    spk_mat = pbr_tex_mat("SpeakerGrilleMat", spk_img, 0.40, 0.58)
+    q_spk_l = uv_disc((0.24, spk_y, OUT_D * 0.5 + 0.015), 0.136, segs=24)
+    q_spk_r = uv_disc((0.92, spk_y, OUT_D * 0.5 + 0.015), 0.136, segs=24)
     q_spk = trimesh.util.concatenate([q_spk_l, q_spk_r])
     q_spk.visual = trimesh.visual.TextureVisuals(uv=np.vstack([q_spk_l.visual.uv, q_spk_r.visual.uv]), material=spk_mat)
 
-    # Sloped brushed-steel control deck faceplate seated flush on the 27.5-deg wedge!
+    # Sloped antique-bronze engraved control deck faceplate (clean dark LED recess, ZERO static baked digits)
     face_len = math.hypot(0.50, 0.26) - 0.04
     q_console = uv_quad((0.0, deck_mid_y + 0.008, deck_mid_z), (deck_w - 0.10, face_len), "+y", tilt_x_rad=slope_ang)
     q_console.visual = trimesh.visual.TextureVisuals(
         uv=q_console.visual.uv,
-        material=pbr_tex_mat("ConsolePlateMat", cons_albedo, 0.48, 0.32, emissive_img=cons_emissive, emissive_factor=[1.2, 0.95, 0.75], normal_img=make_sobel_normal(cons_albedo, 2.2)),
+        material=pbr_tex_mat("ConsolePlateMat", cons_albedo, 0.52, 0.32, normal_img=make_sobel_normal(cons_albedo, 1.4)),
     )
 
     # Rear warning/spec decal plate
@@ -660,47 +714,80 @@ def build_cabinet():
         material=pbr_tex_mat("RearDecalMat", rear_decal_img, 0.10, 0.42),
     )
 
-    # 8. MERGE BY MATERIAL (12 draw calls total for entire 3D sculpted cabinet!)
-    _crim_tex = Image.open(os.path.join(os.path.dirname(__file__), "textures", "d1_crimson_enamel.png")).convert("RGBA")
-    _crim_mesh = trimesh.util.concatenate(crimson_parts)
-    _cv = _crim_mesh.vertices[_crim_mesh.faces].reshape(-1, 3)
-    _cf = np.arange(len(_cv), dtype=np.int64).reshape(-1, 3)
-    _cn = np.abs(np.repeat(_crim_mesh.face_normals, 3, axis=0))
-    _cuv = np.zeros((len(_cv), 2), dtype=np.float64)
-    _mx = (_cn[:, 0] >= _cn[:, 1]) & (_cn[:, 0] >= _cn[:, 2])
-    _my = (_cn[:, 1] > _cn[:, 0]) & (_cn[:, 1] >= _cn[:, 2])
-    _mz = ~(_mx | _my)
-    _cuv[_mx, 0] = _cv[_mx, 2] * 0.45; _cuv[_mx, 1] = _cv[_mx, 1] * 0.45
-    _cuv[_my, 0] = _cv[_my, 0] * 0.45; _cuv[_my, 1] = _cv[_my, 2] * 0.45
-    _cuv[_mz, 0] = _cv[_mz, 0] * 0.45; _cuv[_mz, 1] = _cv[_mz, 1] * 0.45
-    m_crimson = trimesh.Trimesh(vertices=_cv, faces=_cf, process=False)
-    m_crimson.visual = trimesh.visual.TextureVisuals(uv=_cuv, material=pbr_tex_mat("CrimsonEnamel", _crim_tex, 0.10, 0.28))
-    _cream_tex = Image.open(os.path.join(_tex_dir, "d1_cream_enamel_tile.png")).convert("RGB")
-    _brass_tex = Image.open(os.path.join(_tex_dir, "d1_brushed_brass_tile.png")).convert("RGB")
+    # 8. MERGE BY MATERIAL (12 draw calls total, replacing separate CeilingSpotlightsMM!)
+    _crim_tex = make_warm_crimson_tex(Image.open(os.path.join(_tex_dir, "d1_crimson_enamel.png")))
+    _brass_tex = make_antique_brass_tex(Image.open(os.path.join(_tex_dir, "d1_brushed_brass_tile.png")))
     _chrome_tex = Image.open(os.path.join(_tex_dir, "d1_brushed_chrome_tile.png")).convert("RGB")
     _dark_tex = Image.open(os.path.join(_tex_dir, "d1_dark_forged_metal_tile.png")).convert("RGB")
 
-    
-    _brass_lum = make_luminous_brass_tex(_brass_tex)
-    m_brass = concat_with_mat(brass_parts, pbr_tex_mat("BrushedBrass", _brass_lum, 0.64, 0.24, emissive_img=_brass_lum, emissive_factor=[0.075, 0.052, 0.015], normal_img=make_sobel_normal(_brass_tex, 1.8, max_w=256)), tile_m=0.8)
-    m_chrome = concat_with_mat(chrome_parts, pbr_tex_mat("BrushedChrome", _chrome_tex, 0.88, 0.22, normal_img=make_sobel_normal(_chrome_tex, 1.5, max_w=256)), tile_m=0.6)
-    m_steel = concat_with_mat(dark_steel_parts, pbr_tex_mat("DarkSteel", _dark_tex, 0.68, 0.40, normal_img=make_sobel_normal(_dark_tex, 2.0, max_w=256)), tile_m=0.8)
-    m_rubber = concat_with_mat(rubber_parts, pbr_tex_mat("CasterRubber", _dark_tex, 0.04, 0.85, normal_img=make_sobel_normal(_dark_tex, 1.6, max_w=256)), tile_m=0.4)
+    m_crimson = concat_with_mat(crimson_parts, pbr_tex_mat("CrimsonEnamel", _crim_tex, 0.06, 0.25, normal_img=make_sobel_normal(_crim_tex, 0.55, max_w=256)), tile_m=3.6, uv_offset=0.5)
+    # True 3d-metal-material Antique Brass: metallic=0.84, roughness=0.28, ZERO yellow emission, fine satin normal
+    m_brass = concat_with_mat(brass_parts, pbr_tex_mat("AntiqueBrass", _brass_tex, 0.72, 0.26, normal_img=make_sobel_normal(_brass_tex, 0.38, max_w=256)), tile_m=1.1)
+    m_chrome = concat_with_mat(chrome_parts, pbr_tex_mat("BrushedChrome", _chrome_tex, 0.88, 0.22, normal_img=make_sobel_normal(_chrome_tex, 0.8, max_w=256)), tile_m=0.6)
+    m_steel = concat_with_mat(dark_steel_parts, pbr_tex_mat("DarkForgedBronze", _dark_tex, 0.58, 0.42, normal_img=make_sobel_normal(_dark_tex, 0.9, max_w=256)), tile_m=0.8)
+    m_rubber = concat_with_mat(rubber_parts, pbr_tex_mat("CasterRubber", _dark_tex, 0.04, 0.85, normal_img=make_sobel_normal(_dark_tex, 0.8, max_w=256)), tile_m=0.4)
+    warm_glow_mat = trimesh.visual.material.PBRMaterial(
+        name="CabinetWarmGlow",
+        baseColorFactor=lin(0.98, 0.78, 0.38),
+        metallicFactor=0.0,
+        roughnessFactor=0.18,
+        emissiveFactor=[0.76, 0.44, 0.12],
+    )
+    m_glow = concat_with_mat(warm_glow_parts, warm_glow_mat)
+
+    # Ornate baroque gold filigree corner brackets below front brass sill (matching Concept Art!)
+    def make_corner_filigree_tex() -> Image.Image:
+        sz = 256
+        im = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        gold_dark = (140, 102, 42, 255)
+        gold_mid = (204, 162, 78, 255)
+        gold_hi = (238, 202, 118, 255)
+        # Outer baroque corner frame & curved diagonal scalloped edge (top-left triangle)
+        poly = [(6, 6), (246, 6), (220, 42), (168, 56), (138, 96), (96, 138), (56, 168), (42, 220), (6, 246)]
+        d.polygon(poly, fill=gold_dark)
+        poly2 = [(14, 14), (232, 14), (206, 40), (156, 54), (128, 92), (92, 128), (54, 156), (40, 206), (14, 232)]
+        d.polygon(poly2, fill=gold_mid)
+        # Recessed dark crimson inner filigree cutout for delicate scroll look
+        inner_cut = [(34, 34), (170, 34), (118, 72), (72, 118), (34, 170)]
+        d.polygon(inner_cut, fill=(92, 20, 22, 255))
+        # Gold scroll curls & central diamond rosette inside
+        d.ellipse([44, 44, 104, 104], outline=gold_hi, width=6)
+        d.ellipse([60, 60, 88, 88], fill=gold_hi)
+        d.arc([96, 26, 168, 88], 10, 220, fill=gold_hi, width=5)
+        d.arc([26, 96, 88, 168], 250, 90, fill=gold_hi, width=5)
+        d.line([(16, 16), (232, 16)], fill=gold_hi, width=4)
+        d.line([(16, 16), (16, 232)], fill=gold_hi, width=4)
+        return im
+
+    fil_img = make_corner_filigree_tex()
+    fil_mat = pbr_tex_mat("SillFiligreeMat", fil_img, 0.70, 0.28, normal_img=make_sobel_normal(fil_img, 1.4, max_w=256))
+    fil_mat.alphaMode = "MASK"
+    fil_mat.alphaCutoff = 0.45
+    q_fil_l = uv_quad((-OUT_W * 0.5 + 0.20, Y_SILL_BOT - 0.20, OUT_D * 0.5 + 0.012), (0.36, 0.36), "+z")
+    q_fil_r = uv_quad(( OUT_W * 0.5 - 0.20, Y_SILL_BOT - 0.20, OUT_D * 0.5 + 0.012), (0.36, 0.36), "+z")
+    # Mirror UV.x on right corner bracket so it wraps symmetrically into the right corner!
+    r_uv = q_fil_r.visual.uv.copy()
+    r_uv[:, 0] = 1.0 - r_uv[:, 0]
+    q_fil = trimesh.util.concatenate([q_fil_l, q_fil_r])
+    q_fil.visual = trimesh.visual.TextureVisuals(uv=np.vstack([q_fil_l.visual.uv, r_uv]), material=fil_mat)
+    q_filigree = q_fil
 
     scene = trimesh.Scene()
     for node_name, geom in [
         ("CabinetCrimsonBody", m_crimson),
-        
         ("CabinetBrassTrim", m_brass),
         ("CabinetChromeHardware", m_chrome),
         ("CabinetDarkSteel", m_steel),
         ("CabinetCasters", m_rubber),
+        ("CabinetWarmGlow", m_glow),
         ("MarqueeFrontFace", q_marq),
         ("BackwallStripes", q_back),
         ("PushPrizeFlap", q_push),
         ("SpeakerGrilles", q_spk),
         ("ControlDeckFaceplate", q_console),
         ("RearDecalPlate", q_rear_decal),
+        ("SillCornerFiligree", q_filigree),
     ]:
         scene.add_geometry(geom, node_name=node_name)
 
@@ -722,6 +809,44 @@ def build_trolley_glb():
         for sz in (-1.0, 1.0):
             chrome.append(cyl_at(sx * 0.14, 0.15, sz * 0.11, 0.046, 0.04, axis="z", sections=14))
             brass.append(sphere_at(sx * 0.14, 0.0, sz * 0.145, 0.016, subs=1))
+    # Ornate baroque gold filigree corner brackets below front brass sill (matching Concept Art!)
+    def make_corner_filigree_tex() -> Image.Image:
+        sz = 256
+        im = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        gold_dark = (140, 102, 42, 255)
+        gold_mid = (204, 162, 78, 255)
+        gold_hi = (238, 202, 118, 255)
+        # Outer baroque corner frame & curved diagonal scalloped edge (top-left triangle)
+        poly = [(6, 6), (246, 6), (220, 42), (168, 56), (138, 96), (96, 138), (56, 168), (42, 220), (6, 246)]
+        d.polygon(poly, fill=gold_dark)
+        poly2 = [(14, 14), (232, 14), (206, 40), (156, 54), (128, 92), (92, 128), (54, 156), (40, 206), (14, 232)]
+        d.polygon(poly2, fill=gold_mid)
+        # Recessed dark crimson inner filigree cutout for delicate scroll look
+        inner_cut = [(34, 34), (170, 34), (118, 72), (72, 118), (34, 170)]
+        d.polygon(inner_cut, fill=(92, 20, 22, 255))
+        # Gold scroll curls & central diamond rosette inside
+        d.ellipse([44, 44, 104, 104], outline=gold_hi, width=6)
+        d.ellipse([60, 60, 88, 88], fill=gold_hi)
+        d.arc([96, 26, 168, 88], 10, 220, fill=gold_hi, width=5)
+        d.arc([26, 96, 88, 168], 250, 90, fill=gold_hi, width=5)
+        d.line([(16, 16), (232, 16)], fill=gold_hi, width=4)
+        d.line([(16, 16), (16, 232)], fill=gold_hi, width=4)
+        return im
+
+    fil_img = make_corner_filigree_tex()
+    fil_mat = pbr_tex_mat("SillFiligreeMat", fil_img, 0.70, 0.28, normal_img=make_sobel_normal(fil_img, 1.4, max_w=256))
+    fil_mat.alphaMode = "MASK"
+    fil_mat.alphaCutoff = 0.45
+    q_fil_l = uv_quad((-OUT_W * 0.5 + 0.20, Y_SILL_BOT - 0.20, OUT_D * 0.5 + 0.012), (0.36, 0.36), "+z")
+    q_fil_r = uv_quad(( OUT_W * 0.5 - 0.20, Y_SILL_BOT - 0.20, OUT_D * 0.5 + 0.012), (0.36, 0.36), "+z")
+    # Mirror UV.x on right corner bracket so it wraps symmetrically into the right corner!
+    r_uv = q_fil_r.visual.uv.copy()
+    r_uv[:, 0] = 1.0 - r_uv[:, 0]
+    q_fil = trimesh.util.concatenate([q_fil_l, q_fil_r])
+    q_fil.visual = trimesh.visual.TextureVisuals(uv=np.vstack([q_fil_l.visual.uv, r_uv]), material=fil_mat)
+    q_filigree = q_fil
+
     scene = trimesh.Scene()
     _td = os.path.join(os.path.dirname(__file__), "textures")
     _bt = Image.open(os.path.join(_td, "d1_brushed_brass_tile.png")).convert("RGB")
@@ -781,6 +906,44 @@ def build_curved_prong_glb():
     knuckle = cyl_at(0.0, 0.0, 0.0, 0.036, 0.055, axis="z", sections=12)
     _ct = Image.open(os.path.join(os.path.dirname(__file__), "textures", "d1_brushed_chrome_tile.png")).convert("RGB")
     combined = concat_with_mat([arch, knuckle], pbr_tex_mat("ClawChrome", _ct, 0.92, 0.18, normal_img=make_sobel_normal(_ct, 1.4, max_w=256)), tile_m=0.5)
+    # Ornate baroque gold filigree corner brackets below front brass sill (matching Concept Art!)
+    def make_corner_filigree_tex() -> Image.Image:
+        sz = 256
+        im = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        gold_dark = (140, 102, 42, 255)
+        gold_mid = (204, 162, 78, 255)
+        gold_hi = (238, 202, 118, 255)
+        # Outer baroque corner frame & curved diagonal scalloped edge (top-left triangle)
+        poly = [(6, 6), (246, 6), (220, 42), (168, 56), (138, 96), (96, 138), (56, 168), (42, 220), (6, 246)]
+        d.polygon(poly, fill=gold_dark)
+        poly2 = [(14, 14), (232, 14), (206, 40), (156, 54), (128, 92), (92, 128), (54, 156), (40, 206), (14, 232)]
+        d.polygon(poly2, fill=gold_mid)
+        # Recessed dark crimson inner filigree cutout for delicate scroll look
+        inner_cut = [(34, 34), (170, 34), (118, 72), (72, 118), (34, 170)]
+        d.polygon(inner_cut, fill=(92, 20, 22, 255))
+        # Gold scroll curls & central diamond rosette inside
+        d.ellipse([44, 44, 104, 104], outline=gold_hi, width=6)
+        d.ellipse([60, 60, 88, 88], fill=gold_hi)
+        d.arc([96, 26, 168, 88], 10, 220, fill=gold_hi, width=5)
+        d.arc([26, 96, 88, 168], 250, 90, fill=gold_hi, width=5)
+        d.line([(16, 16), (232, 16)], fill=gold_hi, width=4)
+        d.line([(16, 16), (16, 232)], fill=gold_hi, width=4)
+        return im
+
+    fil_img = make_corner_filigree_tex()
+    fil_mat = pbr_tex_mat("SillFiligreeMat", fil_img, 0.70, 0.28, normal_img=make_sobel_normal(fil_img, 1.4, max_w=256))
+    fil_mat.alphaMode = "MASK"
+    fil_mat.alphaCutoff = 0.45
+    q_fil_l = uv_quad((-OUT_W * 0.5 + 0.20, Y_SILL_BOT - 0.20, OUT_D * 0.5 + 0.012), (0.36, 0.36), "+z")
+    q_fil_r = uv_quad(( OUT_W * 0.5 - 0.20, Y_SILL_BOT - 0.20, OUT_D * 0.5 + 0.012), (0.36, 0.36), "+z")
+    # Mirror UV.x on right corner bracket so it wraps symmetrically into the right corner!
+    r_uv = q_fil_r.visual.uv.copy()
+    r_uv[:, 0] = 1.0 - r_uv[:, 0]
+    q_fil = trimesh.util.concatenate([q_fil_l, q_fil_r])
+    q_fil.visual = trimesh.visual.TextureVisuals(uv=np.vstack([q_fil_l.visual.uv, r_uv]), material=fil_mat)
+    q_filigree = q_fil
+
     scene = trimesh.Scene()
     scene.add_geometry(combined, node_name="CurvedChromeProng")
     scene.export(OUT_PRONG_GLB)
@@ -789,5 +952,5 @@ def build_curved_prong_glb():
 
 if __name__ == "__main__":
     build_cabinet()
-    build_trolley_glb()
+    # claw_trolley_brass.glb is now built via Sculta (tools/sculta_props/claw_trolley_carriage.sculta)
     build_curved_prong_glb()

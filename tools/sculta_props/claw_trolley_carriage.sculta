@@ -1,0 +1,43 @@
+# Clawmancer v2.6: Compact Victorian Antique Brass Gantry Trolley Carriage
+# Sculta Z-up (+Z -> glTF +Y up, -Y -> glTF +Z front). Origin = trolley center (0, 0, 0).
+
+units("m")
+
+_body = box(0.28, 0.21, 0.175, at=(0.0, 0.0, 0.008)) | bevel("all", 0.014, segs=1)
+_flange = box(0.34, 0.25, 0.040, at=(0.0, 0.0, 0.100)) | bevel("all", 0.008, segs=1)
+_plate_f = box(0.22, 0.026, 0.120, at=(0.0, -0.106, 0.008)) | bevel("all", 0.005, segs=1)
+_plate_b = box(0.22, 0.026, 0.120, at=(0.0,  0.106, 0.008)) | bevel("all", 0.005, segs=1)
+_grommet = revolve([
+    (0.0,   -0.135),
+    (0.036, -0.135),
+    (0.048, -0.098),
+    (0.056, -0.072),
+    (0.0,   -0.072)
+], segs=14)
+_b1 = cyl(0.010, 0.014, segs=8, axis=y) | move(-0.086, -0.121,  0.048)
+_b2 = cyl(0.010, 0.014, segs=8, axis=y) | move( 0.086, -0.121,  0.048)
+_b3 = cyl(0.010, 0.014, segs=8, axis=y) | move(-0.086, -0.121, -0.032)
+_b4 = cyl(0.010, 0.014, segs=8, axis=y) | move( 0.086, -0.121, -0.032)
+
+trolley_brass = _body
+  | add(_flange)
+  | add(_plate_f)
+  | add(_plate_b)
+  | add(_grommet)
+  | add(_b1) | add(_b2) | add(_b3) | add(_b4)
+  | mat("mat_trolley_brass", color=(0.71, 0.56, 0.28), metallic=0.84, roughness=0.28)
+  | group("trolley/brass")
+
+_w1 = cyl(0.038, 0.030, segs=12, axis=y) | move(-0.122, -0.088, 0.128)
+_w2 = cyl(0.038, 0.030, segs=12, axis=y) | move( 0.122, -0.088, 0.128)
+_w3 = cyl(0.038, 0.030, segs=12, axis=y) | move(-0.122,  0.088, 0.128)
+_w4 = cyl(0.038, 0.030, segs=12, axis=y) | move( 0.122,  0.088, 0.128)
+_ax1 = cyl(0.013, 0.24, segs=8, axis=y) | move(-0.122, 0.0, 0.128)
+_ax2 = cyl(0.013, 0.24, segs=8, axis=y) | move( 0.122, 0.0, 0.128)
+_sleeve = cyl(0.024, 0.045, segs=10, axis=z) | move(0.0, 0.0, -0.145)
+
+trolley_steel = _w1
+  | add(_w2) | add(_w3) | add(_w4)
+  | add(_ax1) | add(_ax2) | add(_sleeve)
+  | mat("mat_trolley_steel", color=(0.28, 0.31, 0.36), metallic=0.86, roughness=0.26)
+  | group("trolley/steel")
