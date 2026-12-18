@@ -820,7 +820,7 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	_claw_descending = false
 	_dpad_box.visible = (new_phase == "CLAW")
 	if _lbl_grabs != null and _lbl_grabs.get_parent() is Control:
-		(_lbl_grabs.get_parent() as Control).visible = (new_phase != "PUSHER")
+		(_lbl_grabs.get_parent() as Control).visible = (new_phase == "CLAW")
 	if _timer_pill != null:
 		_timer_pill.visible = (new_phase == "CLAW") and not TutorialManager.hide_claw_timer()
 	if _btn_shake != null:
@@ -1429,14 +1429,14 @@ func _build_dps_panel() -> void:
 	_dps_panel.name = "BattleDpsPanel"
 	_dps_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_dps_panel.offset_left = 12
-	_dps_panel.offset_top = 60
-	_dps_panel.offset_right = 248
-	_dps_panel.offset_bottom = 60
+	_dps_panel.offset_top = 56
+	_dps_panel.offset_right = 252
+	_dps_panel.offset_bottom = 56
 	_dps_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dps_panel.visible = false
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#141a28dc")
-	sb.border_color = Color("#d8a444")
+	sb.bg_color = Color(0.16, 0.08, 0.07, 0.88)
+	sb.border_color = Color("#c89844")
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(8)
 	sb.set_content_margin_all(8)

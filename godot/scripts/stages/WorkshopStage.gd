@@ -17,6 +17,7 @@ func _build_workshop() -> void:
 	position = Vector3.ZERO
 
 	var room_scn: PackedScene = load("res://assets/stage_modular/workshop_room.glb")
+	var wall_mat_shared: Material = null
 	if room_scn != null:
 		var inst := room_scn.instantiate()
 		inst.name = "WorkshopRoomGLB"
@@ -27,36 +28,30 @@ func _build_workshop() -> void:
 				var sm := ShaderMaterial.new()
 				sm.shader = sconce_sh
 				(ch as MeshInstance3D).material_override = sm
+			elif wall_mat_shared == null and ch is MeshInstance3D and (ch.name.find("Wall") != -1 or ch.name.find("Panel") != -1):
+				var mi := ch as MeshInstance3D
+				if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+					var m0 := mi.get_active_material(0)
+					if m0 is BaseMaterial3D:
+						var dup := m0.duplicate() as BaseMaterial3D
+						dup.cull_mode = BaseMaterial3D.CULL_BACK
+						dup.uv1_scale = Vector3(2.0, 1.0, 1.0)
+						wall_mat_shared = dup
 		add_child(inst)
 
-	# Seamless 2-tri warm terracotta studio plaster left wall with soft floor bounce & corner vignette
+	# One-way (cull_back) D1 Guild Parchment & Wainscoting Left Wall (visible inside CLAW view, transparent from cutaway diorama!)
 	var left_wall := MeshInstance3D.new()
 	left_wall.name = "LeftWallBackdrop"
 	var qm := QuadMesh.new()
 	qm.size = Vector2(10.20, 7.80)
 	left_wall.mesh = qm
-	var lw_sh := Shader.new()
-	lw_sh.code = """shader_type spatial;
-render_mode cull_back, specular_schlick_ggx;
-void fragment() {
-	vec3 top_col = vec3(0.54, 0.36, 0.24);
-	vec3 mid_col = vec3(0.72, 0.51, 0.36);
-	vec3 bot_col = vec3(0.92, 0.80, 0.67);
-	float y = clamp(1.0 - UV.y, 0.0, 1.0);
-	vec3 col = mix(bot_col, mid_col, smoothstep(0.0, 0.36, y));
-	col = mix(col, top_col, smoothstep(0.45, 1.0, y));
-	// Soft studio shadow darkening near pilaster seam & gentle floor bounce glow matching Concept Art
-	float right_ao = mix(0.86, 1.0, smoothstep(0.0, 0.18, UV.x));
-	float floor_bounce = smoothstep(0.42, 0.0, y) * smoothstep(0.08, 0.75, UV.x);
-	ALBEDO = col * right_ao;
-	EMISSION = col * (0.16 + 0.30 * floor_bounce) * right_ao;
-	ROUGHNESS = 0.90;
-	METALLIC = 0.0;
-}
-"""
-	var wm := ShaderMaterial.new()
-	wm.shader = lw_sh
-	left_wall.material_override = wm
+	if wall_mat_shared != null:
+		left_wall.material_override = wall_mat_shared
+	else:
+		var fallback_wm := StandardMaterial3D.new()
+		fallback_wm.albedo_color = Color("#d8c8ae")
+		fallback_wm.roughness = 0.85
+		left_wall.material_override = fallback_wm
 	left_wall.position = Vector3(-5.10, 1.62, 0.0)
 	left_wall.rotation.y = PI * 0.5
 	left_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

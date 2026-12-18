@@ -58,9 +58,10 @@ func build_multimeshes() -> void:
 
 	var bot_mesh := _build_hollow_hemisphere_mesh(1.0, rad_seg, rings)
 	var bot_mat := StandardMaterial3D.new()
-	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.16; bot_mat.metallic = 0.03
-	bot_mat.clearcoat_enabled = true; bot_mat.clearcoat = 0.72; bot_mat.clearcoat_roughness = 0.08
-	bot_mat.backlight_enabled = true; bot_mat.backlight = Color("#5a4d45")
+	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.09; bot_mat.metallic = 0.06
+	bot_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bot_mat.clearcoat_enabled = true; bot_mat.clearcoat = 0.85; bot_mat.clearcoat_roughness = 0.06
+	bot_mat.backlight_enabled = true; bot_mat.backlight = Color("#4a3e34")
 	bot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	bot_mesh.surface_set_material(0, bot_mat)
 	_cap_bottom_mm = _make_mm("CapsuleBottomMM", bot_mesh, max_n, true)
@@ -69,7 +70,7 @@ func build_multimeshes() -> void:
 	seam_mesh.inner_radius = 0.972; seam_mesh.outer_radius = 1.016
 	seam_mesh.rings = rad_seg; seam_mesh.ring_segments = 6
 	var seam_mat := StandardMaterial3D.new()
-	seam_mat.albedo_color = Color("#efe6d6"); seam_mat.metallic = 0.14; seam_mat.roughness = 0.24
+	seam_mat.albedo_color = Color("#cfa24c"); seam_mat.metallic = 0.78; seam_mat.roughness = 0.24
 	seam_mesh.material = seam_mat
 	_cap_seam_mm = _make_mm("CapsuleSeamMM", seam_mesh, max_n, false)
 
@@ -201,7 +202,7 @@ func prepare_tutorial_grab(pull: int) -> void:
 		"unit_id": hid,
 		"phys_key": pkey,
 		"radius": cap_r,
-		"color": Color("#fde047"),
+		"color": Color(0.84, 0.64, 0.16, 0.74),
 		"magnetic": true,
 		"coins": 0,
 		"tutorial_target": true,
@@ -228,10 +229,10 @@ func respawn_bin_capsules() -> void:
 		"capsule_metal_hex", "capsule_tumbler", "capsule_standard", "capsule_ring",
 		"capsule_standard", "capsule_ring", "capsule_metal_hex", "capsule_tumbler",
 	]
-	# Concept art dreamy macaron pastel lower bowls (lavender, mint, rose-pink, peach, sky, cream-gold)
+	# D1 Guild antique jewel crystal lower bowls (deep sapphire, emerald, ruby, burnished amber, royal amethyst, smoked teal)
 	var cap_palette := [
-		Color("#b28ee6"), Color("#72cc9c"), Color("#ee82a2"),
-		Color("#ef9b66"), Color("#7ab9de"), Color("#eccd70"),
+		Color(0.18, 0.34, 0.56, 0.74), Color(0.18, 0.44, 0.36, 0.74), Color(0.56, 0.18, 0.22, 0.74),
+		Color(0.72, 0.52, 0.20, 0.74), Color(0.36, 0.24, 0.50, 0.74), Color(0.22, 0.42, 0.48, 0.74),
 	]
 
 	for i in range(total):
@@ -315,9 +316,9 @@ func respawn_bin_capsules() -> void:
 			rb.add_child(lod_node)
 
 		var variant_pastel := {
-			"capsule_ring": [Color("#efb676"), Color("#ec88a6")],
-			"capsule_metal_hex": [Color("#a88ee0"), Color("#7cb4dc")],
-			"capsule_tumbler": [Color("#ee9468"), Color("#74c99e")],
+			"capsule_ring": [Color(0.74, 0.44, 0.14, 0.72), Color(0.68, 0.16, 0.24, 0.72)],
+			"capsule_metal_hex": [Color(0.36, 0.20, 0.58, 0.72), Color(0.14, 0.36, 0.64, 0.72)],
+			"capsule_tumbler": [Color(0.12, 0.48, 0.36, 0.72), Color(0.14, 0.44, 0.52, 0.72)],
 		}
 		var cup_col: Color = (variant_pastel[pkey] as Array)[i % 2] if variant_pastel.has(pkey) else cap_palette[i % cap_palette.size()]
 		_capsules.append({

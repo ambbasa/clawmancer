@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dyyks6n0yf6dw"
+uid="uid://dgglavbuxspu0"
 path="res://.godot/imported/workshop_room_1.jpg-47eff076cd658cbcbb3503eec158a50f.ctex"
 metadata={
 "vram_texture": false
@@ -39,5 +39,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=1024
 detect_3d/compress_to=1

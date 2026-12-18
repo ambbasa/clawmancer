@@ -197,19 +197,27 @@ def build_workshop():
     gold_parts.append(box_at(0.0, Y_CEIL - 0.20, -RH + 0.10, W + 0.10, 0.16, 0.20))
     gold_parts.append(box_at(RH - 0.10, Y_CEIL - 0.20, 0.0, 0.20, 0.16, W + 0.10))
 
-    # 4. CENTRAL BRASS CHANDELIER (in upper 90° corner)
-    cx_ch, cz_ch = 1.65, -1.65
-    y_ch = Y_CEIL - 1.35
-    gold_parts.append(cyl_at(cx_ch, (Y_CEIL + y_ch) * 0.5 + 0.15, cz_ch, 0.04, 1.25, axis="y", sections=8))
-    gold_parts.append(cyl_at(cx_ch, y_ch, cz_ch, 0.16, 0.24, axis="y", sections=10))
+    # 4. GRAND BRASS CHANDELIER WITH CANDLE SAUCERS & RADIANT FLAMES (Concept Art!)
+    cx_ch, cz_ch = 1.15, -1.15
+    y_ch = Y_CEIL - 1.50
+    gold_parts.append(cyl_at(cx_ch, (Y_CEIL + y_ch) * 0.5 + 0.12, cz_ch, 0.026, 1.48, axis="y", sections=8))
+    gold_parts.append(cyl_at(cx_ch, Y_CEIL - 0.12, cz_ch, 0.16, 0.08, axis="y", sections=12))
+    gold_parts.append(cyl_at(cx_ch, y_ch + 0.12, cz_ch, 0.20, 0.18, axis="y", sections=12))
+    gold_parts.append(sphere_at(cx_ch, y_ch - 0.14, cz_ch, 0.16, subs=1))
+    gold_parts.append(cyl_at(cx_ch, y_ch - 0.32, cz_ch, 0.06, 0.20, axis="y", sections=8))
     for i in range(6):
         ang = i * (math.pi * 2.0 / 6.0)
-        arm_x = cx_ch + math.cos(ang) * 0.58
-        arm_z = cz_ch + math.sin(ang) * 0.58
-        gold_parts.append(box_at((cx_ch + arm_x) * 0.5, y_ch - 0.05, (cz_ch + arm_z) * 0.5, 0.34, 0.05, 0.05))
-        gold_parts.append(cyl_at(arm_x, y_ch + 0.04, arm_z, 0.09, 0.06, axis="y", sections=8))
-        sconce_glow.append(cyl_at(arm_x, y_ch + 0.18, arm_z, 0.045, 0.20, axis="y", sections=8))
-        sconce_glow.append(sphere_at(arm_x, y_ch + 0.32, arm_z, 0.065, subs=1))
+        ca, sa = math.cos(ang), math.sin(ang)
+        arm_x = cx_ch + ca * 0.82
+        arm_z = cz_ch + sa * 0.82
+        # Curved stepped brass chandelier arm
+        m_arm = cyl_at(0.0, 0.0, 0.0, 0.032, 0.78, axis="x", sections=6)
+        m_arm.apply_transform(trimesh.transformations.rotation_matrix(-ang, [0.0, 1.0, 0.0]))
+        m_arm.apply_translation([cx_ch + ca * 0.42, y_ch - 0.06, cz_ch + sa * 0.42])
+        gold_parts.append(m_arm)
+        gold_parts.append(cyl_at(arm_x, y_ch + 0.04, arm_z, 0.125, 0.055, axis="y", sections=8))
+        sconce_glow.append(cyl_at(arm_x, y_ch + 0.20, arm_z, 0.052, 0.24, axis="y", sections=6))
+        sconce_glow.append(sphere_at(arm_x, y_ch + 0.37, arm_z, 0.088, subs=1))
 
     # 5. SCULPTED SCULTA ANTIQUE BRASS WALL SCONCES + FLUTED FROSTED BELL SHADES (Concept Art Zone 10)
     sconce_glb_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sculta_props", "workshop_wall_sconce.glb")
@@ -283,13 +291,34 @@ def build_workshop():
     walnut_parts.append(box_at(tx, Y_FLOOR + 0.62, tz, 1.20, 0.07, 0.82))
     for lx, lz in [(-0.56, -0.38), (0.56, -0.38), (-0.56, 0.38), (0.56, 0.38)]:
         walnut_parts.append(box_at(tx + lx, Y_FLOOR + 0.69, tz + lz, 0.095, 1.38, 0.095))
-    # Twin dark-walnut rounded-lid chests with brass clasps
-    walnut_parts.append(box_at(tx - 0.26, Y_FLOOR + 1.52, tz + 0.04, 0.50, 0.18, 0.35))
-    walnut_parts.append(box_at(tx - 0.26, Y_FLOOR + 1.63, tz + 0.04, 0.44, 0.06, 0.29))
-    gold_parts.append(box_at(tx - 0.26, Y_FLOOR + 1.55, tz + 0.220, 0.08, 0.05, 0.015))
-    walnut_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.49, tz - 0.05, 0.44, 0.14, 0.30))
-    walnut_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.58, tz - 0.05, 0.38, 0.05, 0.24))
-    gold_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.51, tz + 0.105, 0.07, 0.04, 0.015))
+    # Concept Art Side Table Props: 2 overflowing gold coin bowls + lower parchment scrolls + propped ledger!
+    for (bx_o, bz_o, br) in [(-0.34, 0.08, 0.22), (0.16, 0.18, 0.19)]:
+        walnut_parts.append(cyl_at(tx + bx_o, Y_FLOOR + 1.49, tz + bz_o, br, 0.14, axis="y", sections=10))
+        walnut_parts.append(cyl_at(tx + bx_o, Y_FLOOR + 1.57, tz + bz_o, br * 1.10, 0.04, axis="y", sections=10))
+        # Heaped antique-gold coins brimming inside each bowl
+        gold_parts.append(cyl_at(tx + bx_o, Y_FLOOR + 1.58, tz + bz_o, br * 0.90, 0.05, axis="y", sections=10))
+        for ci in range(5):
+            ang = ci * 1.25
+            gold_parts.append(cyl_at(tx + bx_o + math.cos(ang) * br * 0.42, Y_FLOOR + 1.61 + (ci % 2) * 0.018, tz + bz_o + math.sin(ang) * br * 0.42, 0.065, 0.022, axis="y", sections=6))
+    # Rolled cream parchment scrolls resting snugly INSIDE the lower shelf (rotate at local origin first!)
+    for (sx_o, sz_o, s_ang) in [(-0.26, 0.08, 0.16), (-0.12, -0.14, -0.12)]:
+        sc = cyl_at(0.0, 0.0, 0.0, 0.078, 0.50, axis="z", sections=8)
+        sc.apply_transform(trimesh.transformations.rotation_matrix(s_ang, [0.0, 1.0, 0.0]))
+        sc.apply_translation([tx + sx_o, Y_FLOOR + 0.725, tz + sz_o])
+        stone_parts.append(sc)
+        sb = cyl_at(0.0, 0.0, 0.0, 0.085, 0.055, axis="z", sections=8)
+        sb.apply_transform(trimesh.transformations.rotation_matrix(s_ang, [0.0, 1.0, 0.0]))
+        sb.apply_translation([tx + sx_o, Y_FLOOR + 0.725, tz + sz_o])
+        gold_parts.append(sb)
+    # Propped guild ledger / commission sheet on back-right of side table
+    led = box_at(0.0, 0.0, 0.0, 0.36, 0.46, 0.04)
+    led.apply_transform(trimesh.transformations.rotation_matrix(-0.32, [1.0, 0.0, 0.0]))
+    led.apply_translation([tx + 0.38, Y_FLOOR + 1.64, tz - 0.18])
+    stone_parts.append(led)
+    # Small lower drawer cabinet box on right side of shelf
+    walnut_parts.append(box_at(tx + 0.28, Y_FLOOR + 0.92, tz, 0.52, 0.56, 0.70))
+    gold_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.04, tz + 0.37, 0.10, 0.035, 0.035))
+    gold_parts.append(box_at(tx + 0.28, Y_FLOOR + 0.80, tz + 0.37, 0.10, 0.035, 0.035))
     # 3 decorative spilled antique-gold coins on the blue carpet right in front of the Coin Pusher (Concept Art!)
     for (fcx, fcz, fr) in [(1.62, 1.24, 0.112), (1.42, 1.48, 0.106), (1.82, 1.56, 0.108)]:
         gold_parts.append(cyl_at(fcx, Y_FLOOR + 0.016, fcz, fr, 0.026, axis="y", sections=12))

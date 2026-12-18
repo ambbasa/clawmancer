@@ -204,9 +204,59 @@ func _build_board() -> void:
 	_tiles_mm.multimesh = mm
 	_tiles_mm.visible = false  # D1 hand-painted 5x4 marble UV board renders directly on battle_board_artisan.glb
 	add_child(_tiles_mm)
+	_build_corner_crystal_glow()
 	_build_unit_shadows()
 	_build_prep_zone_guide()
 	_build_env_floor_tiles()
+
+
+func _build_corner_crystal_glow() -> void:
+	# Soft radial cyan arcane aura + subtle local bounce light around the 4 corner crystal clusters (Concept Art!)
+	var sz := 64
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half := float(sz - 1) * 0.5
+	for y in range(sz):
+		for x in range(sz):
+			var dx := (float(x) - half) / half
+			var dy := (float(y) - half) / half
+			var r := sqrt(dx * dx + dy * dy)
+			var a := clampf(pow(maxf(0.0, 1.0 - r), 2.2), 0.0, 1.0)
+			img.set_pixel(x, y, Color(0.56, 0.96, 1.0, a))
+	var glow_tex := ImageTexture.create_from_image(img)
+	var glow_mat := StandardMaterial3D.new()
+	glow_mat.albedo_texture = glow_tex
+	glow_mat.albedo_color = Color(0.14, 0.78, 1.0, 0.36)
+	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	glow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	glow_mat.render_priority = -1
+	var gq := QuadMesh.new()
+	gq.size = Vector2(0.96, 1.06)
+	gq.material = glow_mat
+	var corners := [
+		Vector2(-1.76 * BOARD_SCALE, -1.4225 * BOARD_SCALE),
+		Vector2( 1.76 * BOARD_SCALE, -1.4225 * BOARD_SCALE),
+		Vector2(-1.76 * BOARD_SCALE,  1.4225 * BOARD_SCALE),
+		Vector2( 1.76 * BOARD_SCALE,  1.4225 * BOARD_SCALE),
+	]
+	for idx in range(corners.size()):
+		var cp: Vector2 = corners[idx]
+		var halo := MeshInstance3D.new()
+		halo.name = "CrystalGlowHalo_%d" % idx
+		halo.mesh = gq
+		halo.position = Vector3(cp.x, 0.30, cp.y)
+		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(halo)
+		var l := OmniLight3D.new()
+		l.name = "CrystalCornerLight_%d" % idx
+		l.position = Vector3(cp.x, 0.34, cp.y)
+		l.light_color = Color("#6bf0ff")
+		l.light_energy = 0.52
+		l.omni_range = 2.35
+		l.shadow_enabled = false
+		add_child(l)
 
 
 func _build_unit_shadows() -> void:
@@ -237,7 +287,7 @@ func _build_unit_plinths() -> void:
 	# Sculpted beveled miniature diorama plinth base (1 draw call: antique gold for allies, bronze for enemies)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 14
+	var segs := 12
 	var r_bot := 0.29
 	var r_mid := 0.27
 	var r_top := 0.24
@@ -263,11 +313,9 @@ func _build_unit_plinths() -> void:
 	var plinth_mesh := st.commit()
 	var pmat := StandardMaterial3D.new()
 	pmat.vertex_color_use_as_albedo = true
-	pmat.metallic = 0.56
-	pmat.roughness = 0.26
-	pmat.clearcoat_enabled = true
-	pmat.clearcoat = 0.35
-	pmat.clearcoat_roughness = 0.20
+	pmat.metallic = 0.38
+	pmat.roughness = 0.46
+	pmat.clearcoat_enabled = false
 	plinth_mesh.surface_set_material(0, pmat)
 	_plinth_mm = MultiMeshInstance3D.new()
 	_plinth_mm.name = "UnitDioramaPlinthsMM"
@@ -280,7 +328,7 @@ func _build_unit_plinths() -> void:
 	pmm.instance_count = 24
 	for i in range(24):
 		pmm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0)))
-		pmm.set_instance_color(i, Color("#e8be5a"))
+		pmm.set_instance_color(i, Color("#5a4938"))
 	_plinth_mm.multimesh = pmm
 	add_child(_plinth_mm)
 
@@ -335,10 +383,10 @@ func _sync_unit_shadows() -> void:
 			if not is_instance_valid(n):
 				continue
 			var ps := clampf(float(a.get("shadow_scale", 0.78)) * 0.96, 0.68, 1.38)
-			pmm.set_instance_transform(pslot, Transform3D(Basis.from_scale(Vector3(ps, 1.0, ps)), Vector3(n.position.x, 0.004, n.position.z)))
+			pmm.set_instance_transform(pslot, Transform3D(Basis.from_scale(Vector3(ps, 1.0, ps)), Vector3(n.position.x, n.position.y + 0.004, n.position.z)))
 			var is_ally_u := bool(a.get("ally", true))
 			var is_boss_u := bool(a.get("is_boss", false))
-			var pcol := Color("#c99636") if is_ally_u else (Color("#b84b44") if is_boss_u else Color("#4e4238"))
+			var pcol := Color("#5c4a36") if is_ally_u else (Color("#732f2b") if is_boss_u else Color("#383238"))
 			pmm.set_instance_color(pslot, pcol)
 			pslot += 1
 		for j in range(pslot, pcap):
@@ -437,10 +485,10 @@ func _make_prep_zone_texture() -> ImageTexture:
 	var w := 256
 	var h := 256
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var fill_col := Color(0.28, 0.78, 0.55, 0.045)
-	var gold_outer := Color(0.98, 0.86, 0.48, 0.78)
-	var gold_inner := Color(0.74, 0.96, 0.78, 0.50)
-	var div_col := Color(0.96, 0.84, 0.46, 0.34)
+	var fill_col := Color(0.24, 0.66, 0.54, 0.025)
+	var gold_outer := Color(0.92, 0.78, 0.42, 0.56)
+	var gold_inner := Color(0.68, 0.90, 0.86, 0.34)
+	var div_col := Color(0.90, 0.76, 0.40, 0.20)
 	var c1 := w / 3
 	var c2 := (w * 2) / 3
 	for y in range(h):
@@ -565,7 +613,7 @@ func _refresh_prep_preview(include_bench: bool = true) -> void:
 			var star: int = int(u["star"])
 			var b_col := b / 3
 			var b_row := b % 3
-			var bench_pos := Vector3(-2.58 - float(b_col) * 0.56, 0.0, -0.68 + float(b_row) * 0.68)
+			var bench_pos := Vector3(-2.91 - float(b_col) * 0.64, -0.018, -0.676 + float(b_row) * 0.676)
 			b += 1
 			var act_b := _spawn_actor(true, uid_key, star, bench_pos, u)
 			act_b["roster_uid"] = int(u["uid"])
@@ -624,7 +672,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var is_boss_unit := bool(def.get("is_boss", false))
 	var hp_bar := MeshInstance3D.new()
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.80, 0.125) if is_boss_unit else Vector2(0.64, 0.105)
+	qm.size = Vector2(0.56, 0.078) if is_boss_unit else Vector2(0.42, 0.062)
 	hp_bar.mesh = qm
 	if ResourceLoader.exists("res://scripts/shaders/hp_bar_frame.gdshader"):
 		var hsm := ShaderMaterial.new()
@@ -633,8 +681,8 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		hsm.set_shader_parameter("trail_ratio", 1.0)
 		hsm.set_shader_parameter("shield_ratio", 0.0)
 		hsm.set_shader_parameter("mana_ratio", 0.0)
-		hsm.set_shader_parameter("fill_color", Color("#3be274") if is_ally else (Color("#ff3b4a") if is_boss_unit else Color("#e64c4c")))
-		hsm.set_shader_parameter("border_color", Color("#ffd859") if (is_boss_unit or star >= 2) else Color("#c99d45"))
+		hsm.set_shader_parameter("fill_color", Color("#36a860") if is_ally else (Color("#d93640") if is_boss_unit else Color("#bf3e3e")))
+		hsm.set_shader_parameter("border_color", Color("#e5be62") if (is_boss_unit or star >= 2) else Color("#b88e42"))
 		hp_bar.material_override = hsm
 	else:
 		var hm := StandardMaterial3D.new()
@@ -892,10 +940,9 @@ func _apply_vinyl_sheen(node: Node) -> void:
 					var key := mat.get_instance_id()
 					if not _vinyl_mat_cache.has(key):
 						var dup := mat.duplicate() as StandardMaterial3D
-						dup.roughness = clampf(dup.roughness, 0.28, 0.44)
-						dup.clearcoat_enabled = true
-						dup.clearcoat = 0.32
-						dup.clearcoat_roughness = 0.22
+						dup.roughness = clampf(dup.roughness, 0.64, 0.84)
+						dup.clearcoat_enabled = false
+						dup.albedo_color = dup.albedo_color * Color(0.91, 0.87, 0.82, 1.0)
 						_vinyl_mat_cache[key] = dup
 					mi.set_surface_override_material(s, _vinyl_mat_cache[key])
 	for c in node.get_children():

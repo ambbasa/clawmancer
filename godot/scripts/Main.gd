@@ -56,7 +56,8 @@ func _build_viewport_and_world() -> void:
 	world_env = WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#080a10")
+	env.background_color = Color(0.010, 0.014, 0.022, 1.0)
+	env.background_energy_multiplier = 0.38
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color("#3a3242"); sky_mat.sky_horizon_color = Color("#ffdfb0")
 	sky_mat.ground_bottom_color = Color("#281c14"); sky_mat.ground_horizon_color = Color("#ba905a")
@@ -84,9 +85,9 @@ func _build_viewport_and_world() -> void:
 	fill_light.shadow_enabled = false
 	sub_vp.add_child(fill_light)
 
-	# Compact floor underlay matching Layout 09 9.6 x 9.6 footprint
-	var table := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(24.0, 24.0); table.mesh = pm
-	var tm := StandardMaterial3D.new(); tm.albedo_color = Color("#3a2518"); tm.roughness = 0.62
+	# Exact floor underlay matching D1 Guild 10.2 x 10.2 walnut cutaway footprint (clean twilight void outside!)
+	var table := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(10.6, 10.6); table.mesh = pm
+	var tm := StandardMaterial3D.new(); tm.albedo_color = Color("#1c130d"); tm.roughness = 0.82
 	table.material_override = tm; table.position = Vector3(0.0, -2.295, 0.0); table.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sub_vp.add_child(table)
 
