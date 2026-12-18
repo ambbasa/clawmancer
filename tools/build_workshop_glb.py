@@ -265,9 +265,9 @@ def build_workshop():
         cush.apply_scale([1.0, 0.40, 1.0])
         cush.apply_translation([stx, Y_FLOOR + 0.93, stz])
         navy_parts.append(cush)
-        # Turned walnut seat apron + antique-brass piping trim
+        # Turned walnut seat apron + carved walnut lip ring (Concept Art!)
         walnut_parts.append(cyl_at(stx, Y_FLOOR + 0.76, stz, 0.47, 0.09, axis="y", sections=16))
-        gold_parts.append(cyl_at(stx, Y_FLOOR + 0.81, stz, 0.475, 0.032, axis="y", sections=16))
+        walnut_parts.append(cyl_at(stx, Y_FLOOR + 0.81, stz, 0.485, 0.045, axis="y", sections=16))
         # Lower circular turned wooden shelf disc
         walnut_parts.append(cyl_at(stx, Y_FLOOR + 0.28, stz, 0.37, 0.065, axis="y", sections=14))
         # 4 lathe-turned baluster legs (top collar, turned bulge, tapered foot)
@@ -299,18 +299,32 @@ def build_workshop():
     _wall_raw[:, :, 0] = np.clip(_wall_raw[:, :, 0] * (1.0 - 0.18 * _is_cream), 0, 255)
     _wall_raw[:, :, 1] = np.clip(_wall_raw[:, :, 1] * (1.0 - 0.21 * _is_cream), 0, 255)
     _wall_raw[:, :, 2] = np.clip(_wall_raw[:, :, 2] * (1.0 - 0.27 * _is_cream), 0, 255)
+    # Subtle vintage plaster veining & top/bottom ambient vignette on cream upper plaster (matches Concept Art!)
+    _wh, _ww = _wall_raw.shape[:2]
+    _wy, _wx = np.mgrid[0:_wh, 0:_ww].astype(np.float32)
+    _yn = _wy / float(_wh)
+    _xn = _wx / float(_ww)
+    _vein = (np.sin(_xn * 18.0 + np.sin(_yn * 11.0) * 1.4) * np.cos(_yn * 15.0 - _xn * 7.0))
+    _crack_a = np.exp(-((np.sin(_xn * 9.5 + _yn * 6.2 + np.sin(_yn * 14.0) * 0.35)) / 0.045) ** 2) * np.clip(np.sin(_xn * 5.0 - _yn * 4.0) + 0.25, 0.0, 1.0)
+    _crack_b = np.exp(-((np.cos(_xn * 7.0 - _yn * 11.5 + np.cos(_xn * 16.0) * 0.30)) / 0.040) ** 2) * np.clip(np.cos(_xn * 4.5 + _yn * 3.5) + 0.15, 0.0, 1.0)
+    _plaster_var = 1.0 + _vein * 0.048 * _is_cream - (_crack_a * 0.075 + _crack_b * 0.062) * _is_cream - (np.exp(-((_yn) / 0.14) ** 2) * 0.11 + np.exp(-((_yn - 0.56) / 0.06) ** 2) * 0.09) * _is_cream
+    for _ch in range(3):
+        _wall_raw[:, :, _ch] = np.clip(_wall_raw[:, :, _ch] * _plaster_var, 0, 255)
     wall_alb = Image.fromarray(_wall_raw.astype(np.uint8), mode="RGBA")
-    wall_nrm = make_normal_from_albedo(wall_alb, strength=2.0)
+    wall_nrm = make_normal_from_albedo(wall_alb, strength=2.3)
 
     carpet_alb = load_tex("d1_carpet.png", 1024)
     carpet_nrm = make_normal_from_albedo(carpet_alb, strength=1.8)
 
     _wal_raw = np.asarray(load_tex("dark_oak_timber.png", 512).convert("RGBA"), dtype=np.float32)
-    _wal_raw[:, :, 0] = np.clip(_wal_raw[:, :, 0] * 0.56, 0, 255)
-    _wal_raw[:, :, 1] = np.clip(_wal_raw[:, :, 1] * 0.48, 0, 255)
-    _wal_raw[:, :, 2] = np.clip(_wal_raw[:, :, 2] * 0.44, 0, 255)
+    # Warm hand-rubbed antique walnut (#845B3A) with rich grain contrast so side table & stool legs catch light cleanly!
+    _wmean = np.mean(_wal_raw[:, :, :3], axis=(0, 1), keepdims=True)
+    _wal_c = np.clip(_wmean + (_wal_raw[:, :, :3] - _wmean) * 1.50, 0, 255)
+    _wal_raw[:, :, 0] = np.clip(_wal_c[:, :, 0] * 1.02, 0, 255)
+    _wal_raw[:, :, 1] = np.clip(_wal_c[:, :, 1] * 1.05, 0, 255)
+    _wal_raw[:, :, 2] = np.clip(_wal_c[:, :, 2] * 1.08, 0, 255)
     walnut_alb = Image.fromarray(_wal_raw.astype(np.uint8), mode="RGBA")
-    walnut_nrm = make_normal_from_albedo(walnut_alb, strength=1.8)
+    walnut_nrm = make_normal_from_albedo(walnut_alb, strength=2.5)
 
     stone_alb = load_tex("d1_stone_pilaster.png", 512)
     stone_nrm = make_normal_from_albedo(stone_alb, strength=2.2)
@@ -324,7 +338,15 @@ def build_workshop():
     brass_nrm = make_normal_from_albedo(brass_alb, strength=0.45)
 
     atlas_alb = load_tex("d1_guild_props_atlas.png", 1024)
-    navy_alb = load_tex("d1_royal_blue_enamel_tile.png", 512)
+    _nv_raw = np.asarray(load_tex("d1_royal_blue_enamel_tile.png", 512).convert("RGBA"), dtype=np.float32)
+    # Plush royal-blue velvet shading & fine cloth weave normal for the tufted stool cushion
+    _ny, _nx = np.mgrid[0:512, 0:512].astype(np.float32)
+    _weave = 1.0 + 0.06 * np.sin(_nx * 0.35) * np.sin(_ny * 0.35) + 0.08 * np.sin(_nx * 0.045) * np.cos(_ny * 0.045)
+    _nv_raw[:, :, 0] = np.clip(_nv_raw[:, :, 0] * 0.92 * _weave, 0, 255)
+    _nv_raw[:, :, 1] = np.clip(_nv_raw[:, :, 1] * 0.96 * _weave, 0, 255)
+    _nv_raw[:, :, 2] = np.clip(_nv_raw[:, :, 2] * 1.08 * _weave, 0, 255)
+    navy_alb = Image.fromarray(_nv_raw.astype(np.uint8), mode="RGBA")
+    navy_nrm = make_normal_from_albedo(navy_alb, strength=1.5)
     atlas_mat = pbr_tex_mat("D1GuildPropsMat", atlas_alb, 0.04, 0.65)
     atlas_mat.alphaMode = "MASK"
     atlas_mat.alphaCutoff = 0.45
@@ -336,7 +358,7 @@ def build_workshop():
     )
 
     scene = trimesh.Scene()
-    scene.add_geometry(concat_with_mat(walnut_parts, pbr_tex_mat("D1WalnutTimber", walnut_alb, 0.04, 0.58, normal_img=walnut_nrm), box_uv_scale=0.35), node_name="D1WalnutTimber")
+    scene.add_geometry(concat_with_mat(walnut_parts, pbr_tex_mat("D1WalnutTimber", walnut_alb, 0.06, 0.44, normal_img=walnut_nrm), box_uv_scale=0.35), node_name="D1WalnutTimber")
     scene.add_geometry(concat_with_mat(stone_parts, pbr_tex_mat("D1StonePilaster", stone_alb, 0.02, 0.82, normal_img=stone_nrm), box_uv_scale=0.45), node_name="D1StonePilaster")
     # Deeper museum bronze-gold brackets + warm frosted-amber candle gradient glass on sconces
     scene.add_geometry(concat_with_mat(gold_parts, pbr_tex_mat("D1AntiqueGold", brass_alb, 0.76, 0.28, normal_img=brass_nrm), box_uv_scale=0.50), node_name="D1AntiqueGold")
@@ -344,7 +366,7 @@ def build_workshop():
     scene.add_geometry(q_floor, node_name="D1RoyalCarpet")
     scene.add_geometry(concat_with_mat(wall_quads, pbr_tex_mat("D1WallPanelMat", wall_alb, 0.02, 0.76, normal_img=wall_nrm)), node_name="D1WallPanels")
     scene.add_geometry(concat_with_mat(atlas_quads, atlas_mat), node_name="D1GuildProps")
-    scene.add_geometry(concat_with_mat(navy_parts, pbr_tex_mat("D1VelvetStools", navy_alb, 0.02, 0.88), box_uv_scale=0.5), node_name="D1VelvetStools")
+    scene.add_geometry(concat_with_mat(navy_parts, pbr_tex_mat("D1VelvetStools", navy_alb, 0.04, 0.74, normal_img=navy_nrm), box_uv_scale=0.5), node_name="D1VelvetStools")
     # Rich 2-tier warm golden candlelight wall halo quads behind all 4 wall sconces (appended last to preserve workshop_room_8/9.jpg!)
     h_sz = 128
     yy, xx = np.mgrid[0:h_sz, 0:h_sz]
@@ -369,10 +391,10 @@ def build_workshop():
         alphaMode="BLEND",
     )
     halo_quads = [
-        uv_quad((-4.10, 2.26, -RH + 0.014), (1.35, 1.45), "+z"),
-        uv_quad(( 0.32, 2.26, -RH + 0.014), (1.35, 1.45), "+z"),
-        uv_quad((RH - 0.014, 2.26, -2.15), (1.35, 1.45), "-x"),
-        uv_quad((RH - 0.014, 2.26,  3.65), (1.35, 1.45), "-x"),
+        uv_quad((-4.10, 2.24, -RH + 0.014), (1.58, 1.68), "+z"),
+        uv_quad(( 0.32, 2.24, -RH + 0.014), (1.58, 1.68), "+z"),
+        uv_quad((RH - 0.014, 2.24, -2.15), (1.58, 1.68), "-x"),
+        uv_quad((RH - 0.014, 2.24,  3.65), (1.58, 1.68), "-x"),
     ]
     scene.add_geometry(concat_with_mat(halo_quads, halo_mat), node_name="D1SconceWallHalos")
 
@@ -383,7 +405,7 @@ def build_workshop():
     uy = np.abs((sy_g - s_sz * 0.5) / (s_sz * 0.5))
     fx = np.clip((1.0 - ux) / 0.22, 0.0, 1.0)
     fy = np.clip((1.0 - uy) / 0.22, 0.0, 1.0)
-    sh_a = (fx * fy) ** 1.3 * 0.42
+    sh_a = (fx * fy) ** 1.4 * 0.56
     sh_rgba = np.zeros((s_sz, s_sz, 4), dtype=np.uint8)
     sh_rgba[:, :, 0] = 36
     sh_rgba[:, :, 1] = 24
@@ -398,9 +420,14 @@ def build_workshop():
         alphaMode="BLEND",
     )
     sh_quads = [
-        uv_quad((1.79, 2.60, -RH + 0.022), (0.90, 1.15), "+z"),
-        uv_quad((2.89, 2.70, -RH + 0.022), (0.82, 1.04), "+z"),
-        uv_quad((2.34, 1.43, -RH + 0.022), (1.08, 0.99), "+z"),
+        uv_quad((1.79, 2.60, -RH + 0.022), (0.94, 1.18), "+z"),
+        uv_quad((2.89, 2.70, -RH + 0.022), (0.86, 1.08), "+z"),
+        uv_quad((2.34, 1.43, -RH + 0.022), (1.12, 1.02), "+z"),
+        # Grounding carpet contact shadows under Claw Cabinet, right velvet stool, side table & back wall baseboard (0 extra draws!)
+        uv_quad((-1.95, Y_FLOOR + 0.008, -3.55), (3.32, 3.12), "+y"),
+        uv_quad(( 0.55, Y_FLOOR + 0.009, -3.65), (1.28, 1.28), "+y"),
+        uv_quad(( 3.55, Y_FLOOR + 0.009, -3.85), (1.82, 1.38), "+y"),
+        uv_quad(( 0.00, Y_FLOOR + 0.006, -RH + 0.34), (W, 0.78), "+y"),
     ]
     scene.add_geometry(concat_with_mat(sh_quads, sh_mat), node_name="D1PaintingShadows")
 

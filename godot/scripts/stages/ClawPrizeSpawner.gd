@@ -22,6 +22,7 @@ var _cap_top_mm: MultiMeshInstance3D
 var _ring_loop_mm: MultiMeshInstance3D
 var _metal_rib_mm: MultiMeshInstance3D
 var _tumbler_weight_mm: MultiMeshInstance3D
+var _cap_shadow_mm: MultiMeshInstance3D
 
 
 func _init(stage: StageBase) -> void:
@@ -110,6 +111,26 @@ func build_multimeshes() -> void:
 	weight_mat.albedo_color = Color("#b88a56"); weight_mat.roughness = 0.28; weight_mat.metallic = 0.72
 	weight_mesh.material = weight_mat
 	_tumbler_weight_mm = _make_mm("CapsuleTumblerWeightMM", weight_mesh, 8, false)
+
+	# 1-draw soft radial contact shadow disc under resting capsules on the marble deck
+	var sh_quad := QuadMesh.new()
+	sh_quad.size = Vector2(2.35, 2.35)
+	sh_quad.orientation = PlaneMesh.FACE_Y
+	var sh_code := Shader.new()
+	sh_code.code = """shader_type spatial;
+render_mode blend_mix, depth_draw_never, unshaded, cull_back;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r2 = dot(p, p);
+	float a = exp(-r2 * 3.1) * (1.0 - smoothstep(0.58, 1.0, r2)) * 0.44;
+	ALBEDO = vec3(0.14, 0.09, 0.06);
+	ALPHA = a * COLOR.a;
+}
+"""
+	var sh_mat := ShaderMaterial.new()
+	sh_mat.shader = sh_code
+	sh_quad.material = sh_mat
+	_cap_shadow_mm = _make_mm("CapsuleShadowMM", sh_quad, max_n, true)
 
 
 func _make_mm(node_name: String, mesh: Mesh, count: int, use_colors: bool) -> MultiMeshInstance3D:
@@ -282,7 +303,7 @@ func respawn_bin_capsules() -> void:
 			sx = 0.46 + randf_range(-0.24, 0.32)
 			sz = 0.30 + randf_range(-0.18, 0.22)
 		rb.position = Vector3(sx, 0.23 + float(tier) * 0.36 + randf_range(0.0, 0.05), sz)
-		rb.rotation = Vector3(randf_range(-0.10, 0.10), randf_range(0.0, TAU), randf_range(-0.10, 0.10))
+		rb.rotation = Vector3(randf_range(-0.08, 0.08), randf_range(-0.66, 0.66), randf_range(-0.08, 0.08))
 		_cap_container.add_child(rb)
 		_stage.register_body(rb)
 
@@ -392,6 +413,17 @@ func sync_multimeshes(_delta: float = 0.016) -> void:
 				mm_bot.set_instance_transform(i, Transform3D(scaled_basis * flip_bot, rb.transform.origin))
 				var col: Color = Color("#ffd859") if (i == 0 and RunState.golden_stone_charges > 0) else entry["color"]
 				mm_bot.set_instance_color(i, col)
+				if _cap_shadow_mm != null:
+					var bp := rb.transform.origin
+					var in_chute_hole := (bp.x < -0.34 and bp.z > 0.22)
+					var lift_h := maxf(0.0, bp.y - r)
+					if in_chute_hole or lift_h > 0.65:
+						_cap_shadow_mm.multimesh.set_instance_transform(i, hide_xf)
+					else:
+						var fade := clampf(1.0 - lift_h / 0.65, 0.0, 1.0)
+						var srad := r * (0.96 + lift_h * 0.45)
+						_cap_shadow_mm.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(srad, 1.0, srad)), Vector3(bp.x, 0.016, bp.z)))
+						_cap_shadow_mm.multimesh.set_instance_color(i, Color(1.0, 1.0, 1.0, fade))
 
 				var pkey := String(entry["phys_key"])
 				if pkey == "capsule_ring" and ring_i < _ring_loop_mm.multimesh.instance_count:
@@ -407,6 +439,8 @@ func sync_multimeshes(_delta: float = 0.016) -> void:
 		mm_top.set_instance_transform(i, hide_xf)
 		mm_seam.set_instance_transform(i, hide_xf)
 		mm_bot.set_instance_transform(i, hide_xf)
+		if _cap_shadow_mm != null:
+			_cap_shadow_mm.multimesh.set_instance_transform(i, hide_xf)
 
 	for i in range(ring_i, _ring_loop_mm.multimesh.instance_count):
 		_ring_loop_mm.multimesh.set_instance_transform(i, hide_xf)

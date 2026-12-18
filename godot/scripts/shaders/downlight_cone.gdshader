@@ -10,7 +10,8 @@ void fragment() {
 	float edge = pow(abs(dot(n, v)), 1.12);
 	float top_in = smoothstep(0.0, 0.05, UV.y);
 	float bot_out = pow(clamp(1.0 - UV.y, 0.0, 1.0), 1.25);
-	float a = edge * top_in * bot_out * intensity;
+	float shimmer = 0.96 + 0.04 * sin(TIME * 1.35 + UV.x * 6.28318);
+	float a = edge * top_in * bot_out * intensity * shimmer;
 	ALBEDO = beam_color.rgb * a;
 	ALPHA = a;
 }

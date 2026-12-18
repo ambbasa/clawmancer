@@ -136,6 +136,47 @@ func build_cabinet() -> void:
 	cones_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_stage.add_child(cones_mi)
 
+	# 1-draw subtle drifting golden dust motes illuminated inside the twin volumetric downlight cones
+	var dust_mmi := MultiMeshInstance3D.new()
+	dust_mmi.name = "DownlightDustMM"
+	dust_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dust_mmi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var dust_q := QuadMesh.new()
+	dust_q.size = Vector2(0.042, 0.042)
+	var dust_sh := Shader.new()
+	dust_sh.code = """shader_type spatial;
+render_mode blend_add, depth_draw_never, unshaded, cull_disabled;
+varying float v_twinkle;
+void vertex() {
+	float seed = float(INSTANCE_ID) * 1.731;
+	vec3 drift = vec3(sin(TIME * 0.45 + seed) * 0.09, mod(TIME * 0.055 + fract(seed * 0.37), 1.0) * 1.15 - 0.58, cos(TIME * 0.38 + seed * 1.3) * 0.07);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3] + vec4(drift, 0.0));
+	v_twinkle = 0.45 + 0.55 * sin(TIME * 1.9 + seed * 3.1);
+}
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r2 = dot(p, p);
+	float a = exp(-r2 * 4.0) * (1.0 - smoothstep(0.68, 1.0, r2)) * 0.72 * v_twinkle;
+	ALBEDO = vec3(1.0, 0.88, 0.56) * a;
+	ALPHA = a;
+}
+"""
+	var dust_mat := ShaderMaterial.new()
+	dust_mat.shader = dust_sh
+	dust_q.material = dust_mat
+	var dust_mm := MultiMesh.new()
+	dust_mm.transform_format = MultiMesh.TRANSFORM_3D
+	dust_mm.mesh = dust_q
+	dust_mm.instance_count = 24
+	for di in range(24):
+		var side_x := -0.50 if (di % 2 == 0) else 0.50
+		var ang := float(di) * 2.39996
+		var rad := 0.08 + fmod(float(di) * 0.137, 0.42)
+		var py := 1.48 + fmod(float(di) * 0.293, 1.05)
+		dust_mm.set_instance_transform(di, Transform3D(Basis(), Vector3(side_x + cos(ang) * rad, py, -0.10 + sin(ang) * rad * 0.85)))
+	dust_mmi.multimesh = dust_mm
+	_stage.add_child(dust_mmi)
+
 	# Unified 3-sided showcase glass (Front + Left + Right merged into 1 draw call!)
 	_glass_pane = MeshInstance3D.new()
 	_glass_pane.name = "ShowcaseGlass3Sides"
