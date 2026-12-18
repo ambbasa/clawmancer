@@ -314,6 +314,8 @@ def uv_quad(center: tuple, size: tuple, normal_axis: str = "+z", tilt_x_rad: flo
         verts = np.array([[hw, -hh, 0], [-hw, -hh, 0], [-hw, hh, 0], [hw, hh, 0]], dtype=float)
     elif normal_axis == "+y":
         verts = np.array([[-hw, 0, hh], [hw, 0, hh], [hw, 0, -hh], [-hw, 0, -hh]], dtype=float)
+    elif normal_axis == "-y":
+        verts = np.array([[-hw, 0, -hh], [hw, 0, -hh], [hw, 0, hh], [-hw, 0, hh]], dtype=float)
     else:
         raise ValueError(normal_axis)
     faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=int)
@@ -350,44 +352,166 @@ def make_sobel_normal(img: Image.Image, strength: float = 2.2, max_w: int = 512)
 
 
 def make_antique_brass_tex(img: Image.Image) -> Image.Image:
-    # 3d-metal-material compliant antique olive-gold cast brass (zero neon yellow, zero wood-grain blotch)
+    # 3d-metal-material compliant museum antique olive-gold cast brass (zero neon yellow)
     rgb = img.convert("RGB")
     soft = rgb.filter(ImageFilter.GaussianBlur(radius=1.8))
     arr = np.asarray(rgb, dtype=np.float32) * 0.35 + np.asarray(soft, dtype=np.float32) * 0.65
-    # Normalize luminance variance and tint to aged museum olive-gold (#b69148)
     lum = (arr[:, :, 0] * 0.299 + arr[:, :, 1] * 0.587 + arr[:, :, 2] * 0.114) / 255.0
-    lum = np.clip(0.84 + (lum - float(np.mean(lum))) * 0.55, 0.58, 1.06)
-    out = np.stack([lum * 214.0, lum * 172.0, lum * 88.0], axis=-1)
+    lum = np.clip(0.82 + (lum - float(np.mean(lum))) * 0.58, 0.54, 1.04)
+    out = np.stack([lum * 204.0, lum * 162.0, lum * 82.0], axis=-1)
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), mode="RGB")
 
 
 def make_warm_crimson_tex(img: Image.Image) -> Image.Image:
-    # Rich cherry-mahogany lacquered cabinet wood matching concept art
+    # Calmer, richer cherry-mahogany lacquered wood (matches ref_upper & ref_lower dark wine-mahogany)
     arr = np.asarray(img.convert("RGB"), dtype=np.float32)
-    arr[:, :, 0] = np.clip(arr[:, :, 0] * 1.26 + 10.0, 0, 255)
-    arr[:, :, 1] = np.clip(arr[:, :, 1] * 1.08 + 2.0, 0, 255)
-    arr[:, :, 2] = np.clip(arr[:, :, 2] * 1.02 + 1.0, 0, 255)
+    arr[:, :, 0] = np.clip(arr[:, :, 0] * 1.06 + 4.0, 0, 255)
+    arr[:, :, 1] = np.clip(arr[:, :, 1] * 0.86 + 1.0, 0, 255)
+    arr[:, :, 2] = np.clip(arr[:, :, 2] * 0.84 + 1.0, 0, 255)
     return Image.fromarray(arr.astype(np.uint8), mode="RGB")
 
 
-def clean_console_plate_tex(img: Image.Image) -> Image.Image:
-    # Warm dark-bronze console plate + clean pure-obsidian 7-seg window so live Label3D has zero baked double-digits!
+def remap_marquee_gem_tex(img: Image.Image) -> Image.Image:
+    # Remap top-center cyan/mint diamond gem to warm amber-gold jewel matching Concept Art!
     arr = np.asarray(img.convert("RGBA"), dtype=np.float32)
     h, w = arr.shape[:2]
-    # Slightly warm dark metal surround toward antique bronze while preserving gold filigree
+    x0, x1 = int(w * 0.44), int(w * 0.56)
+    y0, y1 = int(h * 0.00), int(h * 0.34)
+    sub = arr[y0:y1, x0:x1]
+    r, g, b = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
+    # Detect cool cyan/mint/teal gem pixels
+    cool = np.clip(((g + b) * 0.5 - r * 0.72) / 55.0, 0.0, 1.0)
+    mx = np.maximum(np.maximum(r, g), b)
+    sub[:, :, 0] = r * (1.0 - cool) + np.clip(mx * 1.06, 0, 255) * cool
+    sub[:, :, 1] = g * (1.0 - cool) + np.clip(mx * 0.72, 0, 255) * cool
+    sub[:, :, 2] = b * (1.0 - cool) + np.clip(mx * 0.24, 0, 255) * cool
+    arr[y0:y1, x0:x1] = sub
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGBA")
+
+
+def enhance_backwall_astrolabe_tex(img: Image.Image) -> Image.Image:
+    # Add subtle concentric celestial orbit rings & radial astrolabe engravings matching ref_upper/ref_mid!
+    im = img.convert("RGBA").copy()
+    w, h = im.size
+    ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+    cx, cy = int(w * 0.50), int(h * 0.345)
+    line_col = (178, 194, 212, 52)
+    gold_line = (212, 184, 126, 46)
+    for frac, col in [(0.23, gold_line), (0.31, line_col), (0.41, line_col), (0.52, line_col)]:
+        rad = int(w * frac)
+        d.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], outline=col, width=max(1, w // 420))
+    for deg in range(0, 360, 22):
+        ang = math.radians(deg)
+        r_in = int(w * 0.23)
+        r_out = int(w * 0.56)
+        x0 = cx + int(math.cos(ang) * r_in)
+        y0 = cy + int(math.sin(ang) * r_in)
+        x1 = cx + int(math.cos(ang) * r_out)
+        y1 = cy + int(math.sin(ang) * r_out)
+        d.line([(x0, y0), (x1, y1)], fill=(176, 192, 210, 34), width=max(1, w // 512))
+    # Mask inside ornate border so lines stay strictly on navy slate
+    mask = Image.new("L", (w, h), 0)
+    dm = ImageDraw.Draw(mask)
+    dm.rectangle([int(w * 0.11), int(h * 0.08), int(w * 0.89), int(h * 0.92)], fill=255)
+    im = Image.composite(Image.alpha_composite(im, ov), im, mask)
+    return im
+
+
+def clean_push_flap_tex(img: Image.Image) -> Image.Image:
+    # Trim outer dark border edge & enrich antique bronze patina so PUSH sits flush in crimson wood
+    im = img.convert("RGBA")
+    w, h = im.size
+    mx, my = int(w * 0.025), int(h * 0.025)
+    im = im.crop((mx, my, w - mx, h - my)).resize((w, h), Image.LANCZOS)
+    arr = np.asarray(im, dtype=np.float32)
+    arr[:, :, 0] = np.clip(arr[:, :, 0] * 0.90, 0, 255)
+    arr[:, :, 1] = np.clip(arr[:, :, 1] * 0.86, 0, 255)
+    arr[:, :, 2] = np.clip(arr[:, :, 2] * 0.80, 0, 255)
+    return Image.fromarray(arr.astype(np.uint8), mode="RGBA")
+
+
+def make_walnut_ceiling_tex(walnut_base: Image.Image) -> Image.Image:
+    # Dark mahogany-walnut coffered showcase ceiling with 4-corner gilded baroque scrolls (Concept Art Zone 2!)
+    sz = 512
+    wb = walnut_base.convert("RGB").resize((sz, sz), Image.LANCZOS)
+    arr = np.asarray(wb, dtype=np.float32)
+    # Warm rich dark walnut mahogany tone with subtle center vignette
+    yy, xx = np.mgrid[0:sz, 0:sz]
+    u = (xx - sz * 0.5) / (sz * 0.5)
+    v = (yy - sz * 0.5) / (sz * 0.5)
+    vig = np.clip(1.0 - (u * u + v * v) * 0.24, 0.58, 1.0)[:, :, None]
+    arr[:, :, 0] = np.clip(arr[:, :, 0] * 0.92 * vig[:, :, 0] + 18.0, 0, 255)
+    arr[:, :, 1] = np.clip(arr[:, :, 1] * 0.72 * vig[:, :, 0] + 8.0, 0, 255)
+    arr[:, :, 2] = np.clip(arr[:, :, 2] * 0.56 * vig[:, :, 0] + 4.0, 0, 255)
+    im = Image.fromarray(arr.astype(np.uint8), mode="RGB").convert("RGBA")
+    d = ImageDraw.Draw(im)
+    # Double gilded inner border lines
+    d.rectangle([22, 22, sz - 22, sz - 22], outline=(198, 156, 78, 225), width=4)
+    d.rectangle([34, 34, sz - 34, sz - 34], outline=(168, 128, 60, 175), width=2)
+    # Delicate baroque corner gold scroll filigree in all 4 corners
+    for sx in (0, 1):
+        for sy in (0, 1):
+            def pt(px, py):
+                return (px if sx == 0 else sz - px, py if sy == 0 else sz - py)
+            c1 = (212, 170, 86, 220)
+            c2 = (176, 134, 62, 195)
+            # Corner acanthus curves & rosette dots
+            d.line([pt(36, 36), pt(124, 36)], fill=c1, width=3)
+            d.line([pt(36, 36), pt(36, 124)], fill=c1, width=3)
+            for r_o in (28, 44, 62):
+                p0 = pt(36, 36)
+                p1 = pt(36 + r_o, 36 + r_o)
+                bx0, bx1 = min(p0[0], p1[0]), max(p0[0], p1[0])
+                by0, by1 = min(p0[1], p1[1]), max(p0[1], p1[1])
+                d.arc([bx0, by0, bx1, by1], 0, 360, fill=c2, width=2)
+            for cx_o, cy_o, rr in [(56, 56, 8), (82, 48, 5), (48, 82, 5), (104, 44, 4), (44, 104, 4)]:
+                px, py = pt(cx_o, cy_o)
+                d.ellipse([px - rr, py - rr, px + rr, py + rr], outline=c1, width=2)
+    return im
+
+
+def make_coin_return_amber_tex() -> Image.Image:
+    # Vertical depth gradient: dark recessed shadow top -> glowing warm amber reflection pool at bottom-center (ref_lower!)
+    sz = 128
+    yy, xx = np.mgrid[0:sz, 0:sz]
+    u = (xx - sz * 0.5) / (sz * 0.5)
+    v = yy / float(sz - 1)  # 0=top (dark shadow), 1=bottom (warm amber floor glow)
+    # Glowing elliptical amber reflection centered near v=0.76
+    dx = u / 0.72
+    dy = (v - 0.76) / 0.34
+    hotspot = np.exp(-(dx * dx + dy * dy) * 2.2)
+    side_shade = np.clip(1.0 - np.abs(u) * 0.48, 0.35, 1.0)
+    top_shadow = np.clip((v - 0.14) / 0.65, 0.0, 1.0) ** 1.6
+    r = np.clip(18.0 + top_shadow * 138.0 * side_shade + hotspot * 238.0, 0, 255)
+    g = np.clip(12.0 + top_shadow * 82.0 * side_shade + hotspot * 172.0, 0, 255)
+    b = np.clip(8.0 + top_shadow * 28.0 * side_shade + hotspot * 64.0, 0, 255)
+    # Subtle dark bevel lip at very bottom & sides
+    border = (xx < 6) | (xx > sz - 7) | (yy < 8) | (yy > sz - 6)
+    r[border] *= 0.45
+    g[border] *= 0.45
+    b[border] *= 0.45
+    rgb = np.stack([r, g, b], axis=-1).astype(np.uint8)
+    return Image.fromarray(rgb, mode="RGB")
+
+
+def clean_console_plate_tex(img: Image.Image) -> Image.Image:
+    # Warm dark-bronze console plate + brighter gold compass filigree + pure obsidian 7-seg window
+    arr = np.asarray(img.convert("RGBA"), dtype=np.float32)
+    h, w = arr.shape[:2]
     r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
-    is_gold = np.clip((r - b * 0.85) / 80.0, 0.0, 1.0)
-    arr[:, :, 0] = np.clip(r * (1.0 + 0.10 * (1.0 - is_gold)) + 6.0 * (1.0 - is_gold), 0, 255)
-    arr[:, :, 1] = np.clip(g * (1.0 + 0.04 * (1.0 - is_gold)) + 3.0 * (1.0 - is_gold), 0, 255)
-    arr[:, :, 2] = np.clip(b * (0.90 + 0.10 * is_gold), 0, 255)
-    # Blank out baked "08 / 1 CREDIT" glass interior cleanly (inside ornate brass frame)
-    x0, x1 = int(w * 0.410), int(w * 0.590)
-    y0, y1 = int(h * 0.320), int(h * 0.690)
+    is_gold = np.clip((r - b * 0.85) / 72.0, 0.0, 1.0)
+    # Lift warm bronze background AND crisp gold scrollwork so filigree pops like ref_lower.png
+    arr[:, :, 0] = np.clip(r * (1.14 + 0.16 * is_gold) + 10.0 * (1.0 - is_gold), 0, 255)
+    arr[:, :, 1] = np.clip(g * (1.08 + 0.14 * is_gold) + 5.0 * (1.0 - is_gold), 0, 255)
+    arr[:, :, 2] = np.clip(b * (0.94 + 0.10 * is_gold) + 2.0 * (1.0 - is_gold), 0, 255)
+    # Blank out baked "08 / 1 CREDIT" glass interior cleanly
+    x0, x1 = int(w * 0.405), int(w * 0.595)
+    y0, y1 = int(h * 0.315), int(h * 0.695)
     yy, xx = np.mgrid[y0:y1, x0:x1]
     u = (xx - x0) / float(max(1, x1 - x0))
     v = (yy - y0) / float(max(1, y1 - y0))
-    # Subtle dark crimson-obsidian glass sheen inside recessed LED window
-    sheen = np.clip(1.0 - (u * 0.7 + v * 0.8), 0.0, 1.0) * 10.0
+    sheen = np.clip(1.0 - (u * 0.7 + v * 0.8), 0.0, 1.0) * 9.0
     arr[y0:y1, x0:x1, 0] = 14.0 + sheen * 0.8
     arr[y0:y1, x0:x1, 1] = 8.0 + sheen * 0.5
     arr[y0:y1, x0:x1, 2] = 9.0 + sheen * 0.6
@@ -481,15 +605,15 @@ def build_cabinet():
     # Dark bronze-walnut recessed ceiling plate hides the brass underside cleanly
     dark_steel_parts.append(box_at(0.0, Y_GLASS_TOP + 0.004, 0.0, IN_W + 0.24, 0.036, IN_D + 0.24))
     # Recessed gilded brass inner ceiling coffer perimeter molding
-    ceil_y = Y_GLASS_TOP - 0.016
+    ceil_y = Y_GLASS_TOP - 0.021
     brass_parts.append(box_at(0.0, ceil_y,  (IN_D * 0.5 - 0.10), IN_W - 0.16, 0.016, 0.024))
     brass_parts.append(box_at(0.0, ceil_y, -(IN_D * 0.5 - 0.10), IN_W - 0.16, 0.016, 0.024))
     brass_parts.append(box_at( (IN_W * 0.5 - 0.08), ceil_y, 0.0, 0.024, 0.016, IN_D - 0.18))
     brass_parts.append(box_at(-(IN_W * 0.5 - 0.08), ceil_y, 0.0, 0.024, 0.016, IN_D - 0.18))
     # Twin recessed circular antique-brass downlight bezels + warm glowing lenses
     for dlx in (-0.56, 0.56):
-        brass_parts.append(ring_at(dlx, Y_GLASS_TOP - 0.016, 0.10, 0.165, 0.022, axis="y", sections=22))
-        warm_glow_parts.append(cyl_at(dlx, Y_GLASS_TOP - 0.015, 0.10, 0.152, 0.012, axis="y", sections=20))
+        brass_parts.append(ring_at(dlx, Y_GLASS_TOP - 0.020, 0.10, 0.165, 0.022, axis="y", sections=16))
+        warm_glow_parts.append(cyl_at(dlx, Y_GLASS_TOP - 0.019, 0.10, 0.152, 0.012, axis="y", sections=16))
 
     # 3. SHOWCASE LOWER BRASS SILL & PEDESTAL BODY (Y = -2.02 .. 0.00)
     sill_h = Y_BED - Y_SILL_BOT
@@ -519,12 +643,8 @@ def build_cabinet():
     crimson_parts.append(box_at(-0.242, lower_cy, zf, 0.128, lower_h, 0.22))   # right jamb
     crimson_parts.append(box_at(-0.740, -0.805, zf, 0.92, 0.23, 0.22))         # top header
     crimson_parts.append(box_at(-0.740, -1.795, zf, 0.92, 0.20, 0.22))         # bottom sill
-    # Razor-slim dark bronze recessed shadow liner (NO duplicate bright outer yellow frame — d1_claw_push_flap.png owns the sculpted frame!)
+    # Clean interior shadow backing behind real PUSH flap (zero protruding dark outer border!)
     zb = OUT_D * 0.5 + 0.006
-    dark_steel_parts.append(box_at(-0.740, -0.916, zb - 0.010, 0.90, 0.020, 0.032))
-    dark_steel_parts.append(box_at(-0.740, -1.704, zb - 0.010, 0.90, 0.020, 0.032))
-    dark_steel_parts.append(box_at(-1.182, -1.310, zb - 0.010, 0.020, 0.808, 0.032))
-    dark_steel_parts.append(box_at(-0.298, -1.310, zb - 0.010, 0.020, 0.808, 0.032))
     dark_steel_parts.append(box_at(-0.740, -1.310, OUT_D * 0.5 - 0.20, 0.86, 0.74, 0.03))
 
     # 3D SCULPTED LOWER-RIGHT SERVICE & COIN DOOR (X: -0.06 .. +1.22, Y: -1.84 .. -0.74)
@@ -541,34 +661,41 @@ def build_cabinet():
     dark_steel_parts.append(box_at(dcx, dy1 - 0.016, zb - 0.004, dw - 0.012, 0.010, 0.014))
     dark_steel_parts.append(box_at(dx0 + 0.016, dcy, zb - 0.004, 0.010, dh - 0.012, 0.014))
 
-    # Dual 24-seg smooth antique-brass speaker bezels + dark backing discs
+    # Two sculpted cylindrical antique-brass door hinges along left vertical edge (Concept Art ref_lower!)
+    for hy in (-0.98, -1.60):
+        brass_parts.append(cyl_at(dx0 - 0.006, hy, zb + 0.008, 0.016, 0.165, axis="y", sections=12))
+        dark_steel_parts.append(cyl_at(dx0 - 0.006, hy, zb + 0.008, 0.017, 0.012, axis="y", sections=10))
+        brass_parts.append(box_at(dx0 + 0.014, hy, zb + 0.004, 0.028, 0.145, 0.014))
+
+    # Dual 24-seg smooth antique-brass speaker bezels + 4-way cardinal rivets + dark backing discs
     spk_y = -1.03
     for spk_x in (0.24, 0.92):
-        brass_parts.append(ring_at(spk_x, spk_y, OUT_D * 0.5 + 0.012, 0.142, 0.018, axis="z", sections=24))
-        dark_steel_parts.append(cyl_at(spk_x, spk_y, OUT_D * 0.5 + 0.006, 0.138, 0.014, axis="z", sections=24))
+        brass_parts.append(ring_at(spk_x, spk_y, OUT_D * 0.5 + 0.012, 0.142, 0.018, axis="z", sections=16))
+        dark_steel_parts.append(cyl_at(spk_x, spk_y, OUT_D * 0.5 + 0.006, 0.138, 0.014, axis="z", sections=16))
+        for ang_deg in (0, 90, 180, 270):
+            rad = math.radians(ang_deg)
+            dark_steel_parts.append(cyl_at(spk_x + math.cos(rad) * 0.142, spk_y + math.sin(rad) * 0.142, OUT_D * 0.5 + 0.030, 0.0095, 0.012, axis="z", sections=8))
 
-    # Dark forged-steel COIN ACCEPTOR housing with slim brass trim + crimson reject button (Concept Art!)
+    # Aged brushed bronze-nickel COIN ACCEPTOR housing with 4 corner rivets + deep black slot + dark ruby reject button (ref_lower!)
     coin_x, coin_y = 0.58, -1.03
     brass_parts.append(box_at(coin_x, coin_y, OUT_D * 0.5 + 0.012, 0.228, 0.388, 0.024))
-    dark_steel_parts.append(box_at(coin_x, coin_y, OUT_D * 0.5 + 0.022, 0.194, 0.348, 0.034))
-    # Crisp brushed-brass slot escutcheon + deep-black vertical coin slit + framed crimson reject button
-    brass_parts.append(box_at(coin_x, coin_y + 0.068, OUT_D * 0.5 + 0.040, 0.062, 0.148, 0.012))
-    rubber_parts.append(box_at(coin_x, coin_y + 0.068, OUT_D * 0.5 + 0.048, 0.018, 0.108, 0.008))
-    brass_parts.append(box_at(coin_x, coin_y - 0.082, OUT_D * 0.5 + 0.040, 0.116, 0.102, 0.014))
-    crimson_parts.append(box_at(coin_x, coin_y - 0.082, OUT_D * 0.5 + 0.047, 0.094, 0.082, 0.018))
-    for rx in (-0.078, 0.078):
+    chrome_parts.append(box_at(coin_x, coin_y, OUT_D * 0.5 + 0.022, 0.196, 0.352, 0.034))
+    # Deep-black vertical coin slot + framed dark ruby reject button
+    dark_steel_parts.append(box_at(coin_x, coin_y + 0.068, OUT_D * 0.5 + 0.041, 0.042, 0.136, 0.010))
+    rubber_parts.append(box_at(coin_x, coin_y + 0.068, OUT_D * 0.5 + 0.046, 0.018, 0.114, 0.008))
+    brass_parts.append(box_at(coin_x, coin_y - 0.082, OUT_D * 0.5 + 0.040, 0.112, 0.098, 0.014))
+    crimson_parts.append(box_at(coin_x, coin_y - 0.082, OUT_D * 0.5 + 0.047, 0.086, 0.074, 0.018))
+    for rx in (-0.076, 0.076):
         for ry in (-0.150, 0.150):
-            brass_parts.append(cyl_at(coin_x + rx, coin_y + ry, OUT_D * 0.5 + 0.040, 0.010, 0.010, axis="z", sections=8))
+            brass_parts.append(cyl_at(coin_x + rx, coin_y + ry, OUT_D * 0.5 + 0.042, 0.011, 0.012, axis="z", sections=8))
 
-    # Warm AMBER GLOWING COIN RETURN POCKET (lower-left of coin door — iconic warm glow in Concept Art!)
+    # Brushed bronze-nickel COIN RETURN POCKET frame (interior uses vertical amber gradient quad below!)
     ret_x, ret_y = 0.24, -1.56
-    brass_parts.append(box_at(ret_x, ret_y + 0.112, OUT_D * 0.5 + 0.014, 0.244, 0.024, 0.028))
-    brass_parts.append(box_at(ret_x, ret_y - 0.112, OUT_D * 0.5 + 0.014, 0.244, 0.024, 0.028))
-    brass_parts.append(box_at(ret_x - 0.110, ret_y, OUT_D * 0.5 + 0.014, 0.024, 0.224, 0.028))
-    brass_parts.append(box_at(ret_x + 0.110, ret_y, OUT_D * 0.5 + 0.014, 0.024, 0.224, 0.028))
-    dark_steel_parts.append(box_at(ret_x, ret_y + 0.055, OUT_D * 0.5 + 0.008, 0.194, 0.095, 0.014))
-    # Glowing amber backlit interior tray at bottom-center of coin return recess
-    warm_glow_parts.append(box_at(ret_x, ret_y - 0.032, OUT_D * 0.5 + 0.011, 0.172, 0.125, 0.010))
+    chrome_parts.append(box_at(ret_x, ret_y + 0.112, OUT_D * 0.5 + 0.016, 0.244, 0.026, 0.030))
+    chrome_parts.append(box_at(ret_x, ret_y - 0.112, OUT_D * 0.5 + 0.016, 0.244, 0.026, 0.030))
+    chrome_parts.append(box_at(ret_x - 0.110, ret_y, OUT_D * 0.5 + 0.016, 0.026, 0.224, 0.030))
+    chrome_parts.append(box_at(ret_x + 0.110, ret_y, OUT_D * 0.5 + 0.016, 0.026, 0.224, 0.030))
+    dark_steel_parts.append(box_at(ret_x, ret_y, OUT_D * 0.5 + 0.004, 0.204, 0.204, 0.010))
 
     # Antique brass lock cylinder with dark vertical keyhole slit (right of coin door)
     brass_parts.append(cyl_at(1.06, -1.36, OUT_D * 0.5 + 0.016, 0.040, 0.024, axis="z", sections=18))
@@ -596,17 +723,44 @@ def build_cabinet():
     slope_ang = math.atan2(0.26, 0.50)  # ~27.47 deg
     deck_mid_z = (z_back + z_front) * 0.5 + 0.015
     deck_mid_y = (-0.05 + -0.31) * 0.5 + 0.012
-    # Left joystick antique brass ring + dark rubber dust washer
-    j_ring = ring_at(-0.425, deck_mid_y + 0.012, deck_mid_z, 0.094, 0.016, axis="y", sections=22)
-    j_ring.apply_transform(trimesh.transformations.rotation_matrix(slope_ang, [1, 0, 0], [-0.425, deck_mid_y, deck_mid_z]))
-    brass_parts.append(j_ring)
-    j_dust = cyl_at(-0.425, deck_mid_y + 0.011, deck_mid_z, 0.080, 0.012, axis="y", sections=20)
-    j_dust.apply_transform(trimesh.transformations.rotation_matrix(slope_ang, [1, 0, 0], [-0.425, deck_mid_y, deck_mid_z]))
+    # 3D sloped antique-brass perimeter frame + 4 corner rivets around control deck faceplate (Concept Art ref_lower!)
+    rot_deck = trimesh.transformations.rotation_matrix(slope_ang, [1, 0, 0], [0.0, deck_mid_y, deck_mid_z])
+    fw_half = (deck_w - 0.09) * 0.5
+    fl_half = (math.hypot(0.50, 0.26) - 0.03) * 0.5
+    for bar in [
+        box_at(0.0, deck_mid_y + 0.015, deck_mid_z - fl_half, fw_half * 2.0 + 0.026, 0.018, 0.026),
+        box_at(0.0, deck_mid_y + 0.015, deck_mid_z + fl_half, fw_half * 2.0 + 0.026, 0.018, 0.026),
+        box_at(-fw_half, deck_mid_y + 0.015, deck_mid_z, 0.026, 0.018, fl_half * 2.0 + 0.026),
+        box_at( fw_half, deck_mid_y + 0.015, deck_mid_z, 0.026, 0.018, fl_half * 2.0 + 0.026),
+        # Center 3D rectangular antique-brass LED window frame
+        box_at(0.0, deck_mid_y + 0.017, deck_mid_z - 0.115, 0.36, 0.022, 0.022),
+        box_at(0.0, deck_mid_y + 0.017, deck_mid_z + 0.115, 0.36, 0.022, 0.022),
+        box_at(-0.170, deck_mid_y + 0.017, deck_mid_z, 0.022, 0.022, 0.245),
+        box_at( 0.170, deck_mid_y + 0.017, deck_mid_z, 0.022, 0.022, 0.245),
+    ]:
+        bar.apply_transform(rot_deck)
+        brass_parts.append(bar)
+    for rx in (-fw_half + 0.034, fw_half - 0.034):
+        for rz in (-fl_half + 0.034, fl_half - 0.034):
+            rv = cyl_at(rx, deck_mid_y + 0.022, deck_mid_z + rz, 0.012, 0.014, axis="y", sections=10)
+            rv.apply_transform(rot_deck)
+            brass_parts.append(rv)
+
+    # Left joystick stepped double antique-brass collar + tighter dark dust slot (ref_lower!)
+    j_ring_out = ring_at(-0.425, deck_mid_y + 0.014, deck_mid_z, 0.094, 0.018, axis="y", sections=22)
+    j_ring_in = ring_at(-0.425, deck_mid_y + 0.020, deck_mid_z, 0.072, 0.012, axis="y", sections=20)
+    j_dust = cyl_at(-0.425, deck_mid_y + 0.013, deck_mid_z, 0.064, 0.012, axis="y", sections=18)
+    for jm in (j_ring_out, j_ring_in):
+        jm.apply_transform(rot_deck)
+        brass_parts.append(jm)
+    j_dust.apply_transform(rot_deck)
     dark_steel_parts.append(j_dust)
-    # Right DROP button stepped antique-brass bezel ring cradling glowing amber dome
-    bezel = ring_at(0.425, deck_mid_y + 0.014, deck_mid_z, 0.118, 0.020, axis="y", sections=24)
-    bezel.apply_transform(trimesh.transformations.rotation_matrix(slope_ang, [1, 0, 0], [0.425, deck_mid_y, deck_mid_z]))
-    brass_parts.append(bezel)
+    # Right DROP button double-stepped antique-brass crown bezel cradling glowing amber dome
+    bezel_out = ring_at(0.425, deck_mid_y + 0.015, deck_mid_z, 0.122, 0.022, axis="y", sections=16)
+    bezel_in = ring_at(0.425, deck_mid_y + 0.024, deck_mid_z, 0.105, 0.014, axis="y", sections=16)
+    for bm in (bezel_out, bezel_in):
+        bm.apply_transform(rot_deck)
+        brass_parts.append(bm)
 
     # 5. TRUE 3D REAR PANEL: LOUVERS, BRASS SERVICE HATCH, POWER SWITCH
     z_rear = -OUT_D * 0.5 - 0.012
@@ -646,9 +800,9 @@ def build_cabinet():
         p = os.path.join(_tex_dir, fname)
         return Image.open(p).convert("RGBA") if os.path.exists(p) else fallback_fn()
 
-    marq_img = _load_tex("d1_claw_marquee.png", make_marquee_texture)
-    back_img = _load_tex("d1_claw_backwall.png", make_backwall_texture)
-    push_img = _load_tex("d1_claw_push_flap.png", make_push_flap_texture)
+    marq_img = remap_marquee_gem_tex(_load_tex("d1_claw_marquee.png", make_marquee_texture))
+    back_img = enhance_backwall_astrolabe_tex(_load_tex("d1_claw_backwall.png", make_backwall_texture))
+    push_img = clean_push_flap_tex(_load_tex("d1_claw_push_flap.png", make_push_flap_texture))
     spk_img = make_speaker_grille_texture()
     cons_path = os.path.join(_tex_dir, "d1_claw_console.png")
     if os.path.exists(cons_path):
@@ -715,14 +869,19 @@ def build_cabinet():
     )
 
     # 8. MERGE BY MATERIAL (12 draw calls total, replacing separate CeilingSpotlightsMM!)
-    _crim_tex = make_warm_crimson_tex(Image.open(os.path.join(_tex_dir, "d1_crimson_enamel.png")))
-    _brass_tex = make_antique_brass_tex(Image.open(os.path.join(_tex_dir, "d1_brushed_brass_tile.png")))
-    _chrome_tex = Image.open(os.path.join(_tex_dir, "d1_brushed_chrome_tile.png")).convert("RGB")
+    _crim_base = make_warm_crimson_tex(Image.open(os.path.join(_tex_dir, "d1_crimson_enamel.png")))
+    _crim_arr = np.asarray(_crim_base, dtype=np.float32)
+    _crim_tex = Image.fromarray(np.clip(np.stack([_crim_arr[:,:,0]*1.26, _crim_arr[:,:,1]*1.18, _crim_arr[:,:,2]*1.10], axis=-1), 0, 255).astype(np.uint8), mode="RGB")
+    _brass_base = make_antique_brass_tex(Image.open(os.path.join(_tex_dir, "d1_brushed_brass_tile.png")))
+    _brass_arr = np.asarray(_brass_base, dtype=np.float32)
+    _brass_tex = Image.fromarray(np.clip(np.stack([_brass_arr[:,:,0]*1.16, _brass_arr[:,:,1]*1.14, _brass_arr[:,:,2]*1.04], axis=-1), 0, 255).astype(np.uint8), mode="RGB")
+    _chrome_raw = np.asarray(Image.open(os.path.join(_tex_dir, "d1_brushed_chrome_tile.png")).convert("RGB"), dtype=np.float32)
+    _chrome_tex = Image.fromarray(np.clip(np.stack([_chrome_raw[:,:,0]*0.86, _chrome_raw[:,:,1]*0.81, _chrome_raw[:,:,2]*0.72], axis=-1), 0, 255).astype(np.uint8), mode="RGB")
     _dark_tex = Image.open(os.path.join(_tex_dir, "d1_dark_forged_metal_tile.png")).convert("RGB")
 
     m_crimson = concat_with_mat(crimson_parts, pbr_tex_mat("CrimsonEnamel", _crim_tex, 0.06, 0.25, normal_img=make_sobel_normal(_crim_tex, 0.55, max_w=256)), tile_m=3.6, uv_offset=0.5)
     # True 3d-metal-material Antique Brass: metallic=0.84, roughness=0.28, ZERO yellow emission, fine satin normal
-    m_brass = concat_with_mat(brass_parts, pbr_tex_mat("AntiqueBrass", _brass_tex, 0.72, 0.26, normal_img=make_sobel_normal(_brass_tex, 0.38, max_w=256)), tile_m=1.1)
+    m_brass = concat_with_mat(brass_parts, pbr_tex_mat("AntiqueBrass", _brass_tex, 0.62, 0.25, normal_img=make_sobel_normal(_brass_tex, 0.38, max_w=256)), tile_m=1.1)
     m_chrome = concat_with_mat(chrome_parts, pbr_tex_mat("BrushedChrome", _chrome_tex, 0.88, 0.22, normal_img=make_sobel_normal(_chrome_tex, 0.8, max_w=256)), tile_m=0.6)
     m_steel = concat_with_mat(dark_steel_parts, pbr_tex_mat("DarkForgedBronze", _dark_tex, 0.58, 0.42, normal_img=make_sobel_normal(_dark_tex, 0.9, max_w=256)), tile_m=0.8)
     m_rubber = concat_with_mat(rubber_parts, pbr_tex_mat("CasterRubber", _dark_tex, 0.04, 0.85, normal_img=make_sobel_normal(_dark_tex, 0.8, max_w=256)), tile_m=0.4)
@@ -735,43 +894,79 @@ def build_cabinet():
     )
     m_glow = concat_with_mat(warm_glow_parts, warm_glow_mat)
 
-    # Ornate baroque gold filigree corner brackets below front brass sill (matching Concept Art!)
+    # High-density 512px sculpted antique bronze-gold acanthus corner brackets below front sill (Concept Art ref_lower!)
     def make_corner_filigree_tex() -> Image.Image:
-        sz = 256
+        sz = 512
         im = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
-        gold_dark = (140, 102, 42, 255)
-        gold_mid = (204, 162, 78, 255)
-        gold_hi = (238, 202, 118, 255)
-        # Outer baroque corner frame & curved diagonal scalloped edge (top-left triangle)
-        poly = [(6, 6), (246, 6), (220, 42), (168, 56), (138, 96), (96, 138), (56, 168), (42, 220), (6, 246)]
-        d.polygon(poly, fill=gold_dark)
-        poly2 = [(14, 14), (232, 14), (206, 40), (156, 54), (128, 92), (92, 128), (54, 156), (40, 206), (14, 232)]
-        d.polygon(poly2, fill=gold_mid)
-        # Recessed dark crimson inner filigree cutout for delicate scroll look
-        inner_cut = [(34, 34), (170, 34), (118, 72), (72, 118), (34, 170)]
-        d.polygon(inner_cut, fill=(92, 20, 22, 255))
-        # Gold scroll curls & central diamond rosette inside
-        d.ellipse([44, 44, 104, 104], outline=gold_hi, width=6)
-        d.ellipse([60, 60, 88, 88], fill=gold_hi)
-        d.arc([96, 26, 168, 88], 10, 220, fill=gold_hi, width=5)
-        d.arc([26, 96, 88, 168], 250, 90, fill=gold_hi, width=5)
-        d.line([(16, 16), (232, 16)], fill=gold_hi, width=4)
-        d.line([(16, 16), (16, 232)], fill=gold_hi, width=4)
+        bronze_deep = (82, 58, 26, 255)
+        bronze_mid = (146, 110, 50, 255)
+        gold_mid = (196, 154, 74, 255)
+        gold_hi = (232, 194, 108, 255)
+        # Sculpted baroque scalloped corner silhouette (solid antique bronze casting, zero red triangle cutout!)
+        outer = [
+            (8, 8), (496, 8), (484, 52), (430, 82), (382, 92), (344, 134),
+            (292, 168), (262, 214), (214, 262), (168, 292), (134, 344),
+            (92, 382), (82, 430), (52, 484), (8, 496)
+        ]
+        d.polygon(outer, fill=bronze_deep)
+        inner_b = [
+            (20, 20), (472, 20), (456, 54), (404, 80), (358, 96), (322, 134),
+            (272, 166), (242, 208), (208, 242), (166, 272), (134, 322),
+            (96, 358), (80, 404), (54, 456), (20, 472)
+        ]
+        d.polygon(inner_b, fill=bronze_mid)
+        # Beveled gold top & left outer border rails
+        d.line([(24, 26), (464, 26)], fill=gold_hi, width=10)
+        d.line([(26, 24), (26, 464)], fill=gold_hi, width=10)
+        d.line([(44, 44), (416, 44)], fill=bronze_deep, width=6)
+        d.line([(44, 44), (44, 416)], fill=bronze_deep, width=6)
+        # Dense baroque acanthus leaf curls & spiral volutes across the bracket field
+        for cx_f, cy_f, r_f in [
+            (110, 110, 58), (110, 110, 36), (110, 110, 16),
+            (218, 96, 42), (96, 218, 42),
+            (318, 72, 28), (72, 318, 28),
+            (196, 178, 30), (178, 196, 30),
+        ]:
+            d.ellipse([cx_f - r_f, cy_f - r_f, cx_f + r_f, cy_f + r_f], outline=bronze_deep, width=10)
+            d.ellipse([cx_f - r_f + 3, cy_f - r_f + 3, cx_f + r_f - 3, cy_f + r_f - 3], outline=gold_mid, width=6)
+            d.arc([cx_f - r_f + 4, cy_f - r_f + 4, cx_f + r_f - 4, cy_f + r_f - 4], 195, 345, fill=gold_hi, width=4)
+        # Fine diagonal acanthus spine + central gilded fleur-de-lis accent
+        d.line([(48, 48), (220, 220)], fill=gold_hi, width=8)
+        d.polygon([(96, 96), (138, 86), (124, 124), (86, 138)], fill=gold_hi)
+        # Corner rivets
+        for rx_f, ry_f in [(54, 54), (434, 44), (44, 434)]:
+            d.ellipse([rx_f - 10, ry_f - 10, rx_f + 10, ry_f + 10], fill=gold_hi, outline=bronze_deep, width=3)
         return im
 
     fil_img = make_corner_filigree_tex()
-    fil_mat = pbr_tex_mat("SillFiligreeMat", fil_img, 0.70, 0.28, normal_img=make_sobel_normal(fil_img, 1.4, max_w=256))
+    fil_mat = pbr_tex_mat("SillFiligreeMat", fil_img, 0.76, 0.30, normal_img=make_sobel_normal(fil_img, 2.2, max_w=256))
     fil_mat.alphaMode = "MASK"
     fil_mat.alphaCutoff = 0.45
-    q_fil_l = uv_quad((-OUT_W * 0.5 + 0.20, Y_SILL_BOT - 0.20, OUT_D * 0.5 + 0.012), (0.36, 0.36), "+z")
-    q_fil_r = uv_quad(( OUT_W * 0.5 - 0.20, Y_SILL_BOT - 0.20, OUT_D * 0.5 + 0.012), (0.36, 0.36), "+z")
-    # Mirror UV.x on right corner bracket so it wraps symmetrically into the right corner!
+    q_fil_l = uv_quad((-OUT_W * 0.5 + 0.19, Y_SILL_BOT - 0.19, OUT_D * 0.5 + 0.012), (0.35, 0.35), "+z")
+    q_fil_r = uv_quad(( OUT_W * 0.5 - 0.19, Y_SILL_BOT - 0.19, OUT_D * 0.5 + 0.012), (0.35, 0.35), "+z")
     r_uv = q_fil_r.visual.uv.copy()
     r_uv[:, 0] = 1.0 - r_uv[:, 0]
     q_fil = trimesh.util.concatenate([q_fil_l, q_fil_r])
     q_fil.visual = trimesh.visual.TextureVisuals(uv=np.vstack([q_fil_l.visual.uv, r_uv]), material=fil_mat)
     q_filigree = q_fil
+
+    # Dark Walnut Coffered Showcase Ceiling with 4-corner gilded baroque scrolls (Concept Art Zone 2!)
+    _walnut_src = Image.open(os.path.join(_tex_dir, "dark_oak_timber.png")) if os.path.exists(os.path.join(_tex_dir, "dark_oak_timber.png")) else _crim_tex
+    ceil_img = make_walnut_ceiling_tex(_walnut_src)
+    q_ceil = uv_quad((0.0, Y_GLASS_TOP - 0.017, 0.0), (IN_W + 0.16, IN_D + 0.16), "-y")
+    q_ceil.visual = trimesh.visual.TextureVisuals(
+        uv=q_ceil.visual.uv,
+        material=pbr_tex_mat("CeilingWalnutMat", ceil_img, 0.08, 0.38, normal_img=make_sobel_normal(ceil_img, 1.1, max_w=256), emissive_img=ceil_img, emissive_factor=[0.30, 0.21, 0.11]),
+    )
+
+    # Vertical amber-gradient backlit Coin Return Interior (dark shadowy top -> golden amber bottom reflection!)
+    ret_img = make_coin_return_amber_tex()
+    q_coin_ret = uv_quad((0.24, -1.56, OUT_D * 0.5 + 0.012), (0.196, 0.196), "+z")
+    q_coin_ret.visual = trimesh.visual.TextureVisuals(
+        uv=q_coin_ret.visual.uv,
+        material=pbr_tex_mat("CoinReturnAmberMat", ret_img, 0.06, 0.28, emissive_img=ret_img, emissive_factor=[0.85, 0.56, 0.22]),
+    )
 
     scene = trimesh.Scene()
     for node_name, geom in [
@@ -788,6 +983,8 @@ def build_cabinet():
         ("ControlDeckFaceplate", q_console),
         ("RearDecalPlate", q_rear_decal),
         ("SillCornerFiligree", q_filigree),
+        ("CeilingWalnutCoffered", q_ceil),
+        ("CoinReturnAmberInterior", q_coin_ret),
     ]:
         scene.add_geometry(geom, node_name=node_name)
 

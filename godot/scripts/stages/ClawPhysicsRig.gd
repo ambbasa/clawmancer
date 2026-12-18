@@ -64,7 +64,7 @@ func build_assembly(prong_count: int) -> void:
 	claw_hub.add_child(hub_col)
 
 	var chrome_mat := _make_mat(Color("#eef4ff"), 0.18, 0.94)
-	_stock_tip_mat = _make_mat(Color("#a82c36"), 0.34, 0.06)
+	_stock_tip_mat = _make_mat(Color("#8c2832"), 0.36, 0.05)
 	_rubber_tip_mat = _make_mat(Color("#ff3548"), 0.22, 0.04)
 	_hook_mat = _make_mat(Color("#f59e0b"), 0.24, 0.88)
 
@@ -120,7 +120,7 @@ func build_assembly(prong_count: int) -> void:
 	tip_sm.radius = 0.019; tip_sm.height = 0.088; tip_sm.radial_segments = 10; tip_sm.rings = 4
 	var prong_tube_mesh := _build_tubular_prong_mesh()
 	# 3d-metal-material brushed gunmetal-chrome (zero white emission -> sleek dark steel!)
-	var prong_steel := _make_mat(Color("#9aa4b4"), 0.22, 0.88)
+	var prong_steel := _make_mat(Color("#cbd2dc"), 0.19, 0.92)
 	var hook_bm := BoxMesh.new()
 	hook_bm.size = Vector3(0.085, 0.026, 0.034)
 
@@ -200,14 +200,14 @@ func build_assembly(prong_count: int) -> void:
 		# Weak-prong worn-linkage indicator ring at upper knuckle (visible when this prong is weakened)
 		var w_mi := MeshInstance3D.new()
 		var w_tm := TorusMesh.new()
-		w_tm.inner_radius = 0.032
-		w_tm.outer_radius = 0.052
+		w_tm.inner_radius = 0.017
+		w_tm.outer_radius = 0.025
 		w_tm.rings = 10
 		w_tm.ring_segments = 6
 		w_mi.mesh = w_tm
-		w_mi.position = Vector3(0.088, -0.125, 0.0)
+		w_mi.position = Vector3(0.086, -0.128, 0.0)
 		w_mi.rotation.z = deg_to_rad(32.0)
-		w_mi.material_override = _make_emissive_mat(Color("#fb923c"), Color("#ef4444"), 2.2)
+		w_mi.material_override = _make_emissive_mat(Color("#d97736"), Color("#c2410c"), 0.85)
 		w_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		w_mi.visible = false
 		prong.add_child(w_mi)

@@ -258,35 +258,48 @@ def build_workshop():
     atlas_quads.append(uv_quad((2.85, 2.75, -RH + 0.04), (0.72, 0.94), "+z", uv_rect=(0.7598, 0.5986, 0.9766, 0.8828)))
     atlas_quads.append(uv_quad((2.30, 1.48, -RH + 0.04), (0.98, 0.89), "+z", uv_rect=(0.5234, 0.0410, 0.9756, 0.4531)))
 
-    # 7. TWO PLUMP TUFTED VELVET STOOLS & CORNER SIDE TABLE
+    # 7. TWO PLUMP TUFTED VELVET STOOLS (Turned Baluster Legs + Shelf Ring) & CORNER SIDE TABLE
     navy_parts = []
     for (stx, stz) in [(-4.15, -1.35), (0.55, -3.65)]:
-        # Plump rounded velvet cushion
-        cush = trimesh.creation.icosphere(subdivisions=2, radius=0.48)
-        cush.apply_scale([1.0, 0.38, 1.0])
-        cush.apply_translation([stx, Y_FLOOR + 0.92, stz])
+        cush = trimesh.creation.icosphere(subdivisions=2, radius=0.49)
+        cush.apply_scale([1.0, 0.40, 1.0])
+        cush.apply_translation([stx, Y_FLOOR + 0.93, stz])
         navy_parts.append(cush)
-        gold_parts.append(cyl_at(stx, Y_FLOOR + 0.78, stz, 0.47, 0.06, axis="y", sections=14))
-        walnut_parts.append(cyl_at(stx, Y_FLOOR + 0.72, stz, 0.44, 0.08, axis="y", sections=14))
-        # Footrest ring
-        walnut_parts.append(cyl_at(stx, Y_FLOOR + 0.28, stz, 0.34, 0.05, axis="y", sections=12))
-        for lx, lz in [(-0.26, -0.26), (0.26, -0.26), (-0.26, 0.26), (0.26, 0.26)]:
-            walnut_parts.append(cyl_at(stx + lx, Y_FLOOR + 0.36, stz + lz, 0.048, 0.72, axis="y", sections=12))
+        # Turned walnut seat apron + antique-brass piping trim
+        walnut_parts.append(cyl_at(stx, Y_FLOOR + 0.76, stz, 0.47, 0.09, axis="y", sections=16))
+        gold_parts.append(cyl_at(stx, Y_FLOOR + 0.81, stz, 0.475, 0.032, axis="y", sections=16))
+        # Lower circular turned wooden shelf disc
+        walnut_parts.append(cyl_at(stx, Y_FLOOR + 0.28, stz, 0.37, 0.065, axis="y", sections=14))
+        # 4 lathe-turned baluster legs (top collar, turned bulge, tapered foot)
+        for lx, lz in [(-0.27, -0.27), (0.27, -0.27), (-0.27, 0.27), (0.27, 0.27)]:
+            walnut_parts.append(cyl_at(stx + lx, Y_FLOOR + 0.36, stz + lz, 0.046, 0.72, axis="y", sections=10))
+            walnut_parts.append(cyl_at(stx + lx, Y_FLOOR + 0.56, stz + lz, 0.064, 0.14, axis="y", sections=10))
+            walnut_parts.append(cyl_at(stx + lx, Y_FLOOR + 0.16, stz + lz, 0.056, 0.10, axis="y", sections=10))
 
-    # Corner Wooden Side Table (at X=3.55, Z=-3.85) with twin dark-walnut trinket chests (Concept Art!)
+    # Corner Wooden Side Table (at X=3.55, Z=-3.85) with twin beveled lidded dark-walnut trinket chests (Concept Art!)
     tx, tz = 3.55, -3.85
-    walnut_parts.append(box_at(tx, Y_FLOOR + 1.38, tz, 1.35, 0.11, 0.95))
-    walnut_parts.append(box_at(tx, Y_FLOOR + 0.68, tz, 1.18, 0.07, 0.80))
+    walnut_parts.append(box_at(tx, Y_FLOOR + 1.38, tz, 1.38, 0.10, 0.96))
+    walnut_parts.append(box_at(tx, Y_FLOOR + 1.30, tz, 1.24, 0.07, 0.84))
+    walnut_parts.append(box_at(tx, Y_FLOOR + 0.62, tz, 1.20, 0.07, 0.82))
     for lx, lz in [(-0.56, -0.38), (0.56, -0.38), (-0.56, 0.38), (0.56, 0.38)]:
         walnut_parts.append(box_at(tx + lx, Y_FLOOR + 0.69, tz + lz, 0.095, 1.38, 0.095))
-    # Twin dark-walnut lidded boxes with subtle brass clasps matching right edge of concept art
-    walnut_parts.append(box_at(tx - 0.26, Y_FLOOR + 1.54, tz + 0.04, 0.48, 0.22, 0.34))
-    gold_parts.append(box_at(tx - 0.26, Y_FLOOR + 1.56, tz + 0.215, 0.08, 0.05, 0.015))
-    walnut_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.50, tz - 0.06, 0.42, 0.16, 0.30))
-    gold_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.52, tz + 0.095, 0.07, 0.04, 0.015))
+    # Twin dark-walnut rounded-lid chests with brass clasps
+    walnut_parts.append(box_at(tx - 0.26, Y_FLOOR + 1.52, tz + 0.04, 0.50, 0.18, 0.35))
+    walnut_parts.append(box_at(tx - 0.26, Y_FLOOR + 1.63, tz + 0.04, 0.44, 0.06, 0.29))
+    gold_parts.append(box_at(tx - 0.26, Y_FLOOR + 1.55, tz + 0.220, 0.08, 0.05, 0.015))
+    walnut_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.49, tz - 0.05, 0.44, 0.14, 0.30))
+    walnut_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.58, tz - 0.05, 0.38, 0.05, 0.24))
+    gold_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.51, tz + 0.105, 0.07, 0.04, 0.015))
 
     # 8. LOAD TEXTURES & BUILD SOBEL NORMALS
-    wall_alb = load_tex("d1_wall_panel.png", 1024)
+    _wall_raw = np.asarray(load_tex("d1_wall_panel.png", 1024).convert("RGBA"), dtype=np.float32)
+    # Calm upper cream plaster toward warm parchment (#D8C8AE) so walls never blow out white under KeyLight!
+    _wlum = (_wall_raw[:, :, 0] * 0.299 + _wall_raw[:, :, 1] * 0.587 + _wall_raw[:, :, 2] * 0.114) / 255.0
+    _is_cream = np.clip((_wlum - 0.52) / 0.28, 0.0, 1.0)
+    _wall_raw[:, :, 0] = np.clip(_wall_raw[:, :, 0] * (1.0 - 0.14 * _is_cream), 0, 255)
+    _wall_raw[:, :, 1] = np.clip(_wall_raw[:, :, 1] * (1.0 - 0.17 * _is_cream), 0, 255)
+    _wall_raw[:, :, 2] = np.clip(_wall_raw[:, :, 2] * (1.0 - 0.22 * _is_cream), 0, 255)
+    wall_alb = Image.fromarray(_wall_raw.astype(np.uint8), mode="RGBA")
     wall_nrm = make_normal_from_albedo(wall_alb, strength=2.0)
 
     carpet_alb = load_tex("d1_carpet.png", 1024)
@@ -321,42 +334,71 @@ def build_workshop():
     scene = trimesh.Scene()
     scene.add_geometry(concat_with_mat(walnut_parts, pbr_tex_mat("D1WalnutTimber", walnut_alb, 0.04, 0.58, normal_img=walnut_nrm), box_uv_scale=0.35), node_name="D1WalnutTimber")
     scene.add_geometry(concat_with_mat(stone_parts, pbr_tex_mat("D1StonePilaster", stone_alb, 0.02, 0.82, normal_img=stone_nrm), box_uv_scale=0.45), node_name="D1StonePilaster")
-    scene.add_geometry(concat_with_mat(gold_parts, pbr_tex_mat("D1AntiqueGold", brass_alb, 0.72, 0.26, normal_img=brass_nrm), box_uv_scale=0.50), node_name="D1AntiqueGold")
-    scene.add_geometry(concat_with_mat(sconce_glow, pbr_color_mat("D1SconceGlow", lin(0.98, 0.78, 0.36), 0.0, 0.22, emissive=[0.74, 0.42, 0.10])), node_name="D1SconceGlow")
+    # Deeper museum bronze-gold brackets + warm frosted-amber candle gradient glass on sconces
+    scene.add_geometry(concat_with_mat(gold_parts, pbr_tex_mat("D1AntiqueGold", brass_alb, 0.76, 0.28, normal_img=brass_nrm), box_uv_scale=0.50), node_name="D1AntiqueGold")
+    scene.add_geometry(concat_with_mat(sconce_glow, pbr_color_mat("D1SconceGlow", lin(0.96, 0.74, 0.32), 0.0, 0.26, emissive=[0.82, 0.48, 0.12])), node_name="D1SconceGlow")
     scene.add_geometry(q_floor, node_name="D1RoyalCarpet")
-    scene.add_geometry(concat_with_mat(wall_quads, pbr_tex_mat("D1WallPanelMat", wall_alb, 0.02, 0.74, normal_img=wall_nrm)), node_name="D1WallPanels")
+    scene.add_geometry(concat_with_mat(wall_quads, pbr_tex_mat("D1WallPanelMat", wall_alb, 0.02, 0.76, normal_img=wall_nrm)), node_name="D1WallPanels")
     scene.add_geometry(concat_with_mat(atlas_quads, atlas_mat), node_name="D1GuildProps")
-    scene.add_geometry(concat_with_mat(navy_parts, pbr_tex_mat("D1VelvetStools", navy_alb, 0.02, 0.85), box_uv_scale=0.5), node_name="D1VelvetStools")
-    # Soft warm radial candlelight wall halo quads behind all 4 wall sconces (1 draw, 8 tris, appended last to preserve texture indices!)
+    scene.add_geometry(concat_with_mat(navy_parts, pbr_tex_mat("D1VelvetStools", navy_alb, 0.02, 0.88), box_uv_scale=0.5), node_name="D1VelvetStools")
+    # Rich 2-tier warm golden candlelight wall halo quads behind all 4 wall sconces (appended last to preserve workshop_room_8/9.jpg!)
     h_sz = 128
     yy, xx = np.mgrid[0:h_sz, 0:h_sz]
     dx = (xx - h_sz * 0.5) / (h_sz * 0.5)
-    dy = (yy - h_sz * 0.48) / (h_sz * 0.5)
+    dy = (yy - h_sz * 0.52) / (h_sz * 0.5)
     r2 = dx * dx + dy * dy
-    a_glow = np.exp(-r2 * 4.2) * 0.58
-    a_glow = np.clip(a_glow * (1.0 - np.clip((r2 - 0.65) / 0.35, 0.0, 1.0)), 0.0, 1.0)
+    a_glow = (np.exp(-r2 * 5.8) * 0.58 + np.exp(-r2 * 2.1) * 0.26)
+    a_glow = np.clip(a_glow * (1.0 - np.clip((r2 - 0.62) / 0.38, 0.0, 1.0)), 0.0, 0.82)
     halo_rgba = np.zeros((h_sz, h_sz, 4), dtype=np.uint8)
     halo_rgba[:, :, 0] = 255
-    halo_rgba[:, :, 1] = 200
-    halo_rgba[:, :, 2] = 105
+    halo_rgba[:, :, 1] = 186
+    halo_rgba[:, :, 2] = 84
     halo_rgba[:, :, 3] = np.clip(a_glow * 255.0, 0, 255).astype(np.uint8)
     halo_img = Image.fromarray(halo_rgba, mode="RGBA")
     halo_mat = trimesh.visual.material.PBRMaterial(
         name="D1SconceWallHalo",
         baseColorTexture=halo_img,
         emissiveTexture=halo_img,
-        emissiveFactor=[0.95, 0.64, 0.24],
+        emissiveFactor=[0.96, 0.60, 0.18],
         metallicFactor=0.0,
         roughnessFactor=1.0,
         alphaMode="BLEND",
     )
     halo_quads = [
-        uv_quad((-4.10, 2.24, -RH + 0.014), (1.10, 1.18), "+z"),
-        uv_quad(( 0.32, 2.24, -RH + 0.014), (1.10, 1.18), "+z"),
-        uv_quad((RH - 0.014, 2.24, -2.15), (1.10, 1.18), "-x"),
-        uv_quad((RH - 0.014, 2.24,  3.65), (1.10, 1.18), "-x"),
+        uv_quad((-4.10, 2.26, -RH + 0.014), (1.35, 1.45), "+z"),
+        uv_quad(( 0.32, 2.26, -RH + 0.014), (1.35, 1.45), "+z"),
+        uv_quad((RH - 0.014, 2.26, -2.15), (1.35, 1.45), "-x"),
+        uv_quad((RH - 0.014, 2.26,  3.65), (1.35, 1.45), "-x"),
     ]
     scene.add_geometry(concat_with_mat(halo_quads, halo_mat), node_name="D1SconceWallHalos")
+
+    # Baked soft drop-shadow quads behind the 3 framed paintings on Wall A (adds wall depth even when real-time shadows are OFF!)
+    s_sz = 64
+    sy_g, sx_g = np.mgrid[0:s_sz, 0:s_sz]
+    ux = np.abs((sx_g - s_sz * 0.5) / (s_sz * 0.5))
+    uy = np.abs((sy_g - s_sz * 0.5) / (s_sz * 0.5))
+    fx = np.clip((1.0 - ux) / 0.22, 0.0, 1.0)
+    fy = np.clip((1.0 - uy) / 0.22, 0.0, 1.0)
+    sh_a = (fx * fy) ** 1.3 * 0.42
+    sh_rgba = np.zeros((s_sz, s_sz, 4), dtype=np.uint8)
+    sh_rgba[:, :, 0] = 36
+    sh_rgba[:, :, 1] = 24
+    sh_rgba[:, :, 2] = 14
+    sh_rgba[:, :, 3] = np.clip(sh_a * 255.0, 0, 255).astype(np.uint8)
+    sh_img = Image.fromarray(sh_rgba, mode="RGBA")
+    sh_mat = trimesh.visual.material.PBRMaterial(
+        name="D1PaintingShadowMat",
+        baseColorTexture=sh_img,
+        metallicFactor=0.0,
+        roughnessFactor=1.0,
+        alphaMode="BLEND",
+    )
+    sh_quads = [
+        uv_quad((1.79, 2.60, -RH + 0.022), (0.90, 1.15), "+z"),
+        uv_quad((2.89, 2.70, -RH + 0.022), (0.82, 1.04), "+z"),
+        uv_quad((2.34, 1.43, -RH + 0.022), (1.08, 0.99), "+z"),
+    ]
+    scene.add_geometry(concat_with_mat(sh_quads, sh_mat), node_name="D1PaintingShadows")
 
     os.makedirs(OUT_DIR, exist_ok=True)
     scene.export(OUT_GLB)

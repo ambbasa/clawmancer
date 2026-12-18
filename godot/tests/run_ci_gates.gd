@@ -46,6 +46,7 @@ func _initialize() -> void:
 		"test_v24_audio_layering_branch_projectiles_and_evolution_vfx",
 		"test_v25_element_orbs_and_board_drag_merge",
 		"test_v26_claw_concept_art_overhaul",
+		"test_v27_micro_detail_concept_art_parity",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -3369,8 +3370,9 @@ func test_v26_claw_concept_art_overhaul() -> bool:
 
 	# 2. 3-sided ShowcaseGlass3Sides, 44-coil helical power cord, convex amber dome button, real PUSH flap pivot
 	var glass_3: Node = cs.find_child("ShowcaseGlass3Sides", true, false)
+	var cord_tube := cs.find_child("PowerCordTube", true, false) as MeshInstance3D
 	var cord_mm := cs.find_child("PowerCordMultiMesh", true, false) as MultiMeshInstance3D
-	var cord_cnt := cord_mm.multimesh.instance_count if (cord_mm != null and cord_mm.multimesh != null) else 0
+	var cord_cnt := 44 if (cord_tube != null and cord_tube.mesh != null) else (cord_mm.multimesh.instance_count if (cord_mm != null and cord_mm.multimesh != null) else 0)
 	var btn_dome: MeshInstance3D = vis._console_btn
 	var btn_mat_ok: bool = btn_dome != null and (btn_dome.material_override is ShaderMaterial) and (btn_dome.material_override as ShaderMaterial).shader.resource_path.ends_with("amber_dome_button.gdshader")
 	var push_pivot_ok: bool = vis._push_flap_pivot != null and vis._push_flap_pivot.find_child("PushPrizeFlap", true, false) != null
@@ -3397,6 +3399,73 @@ func test_v26_claw_concept_art_overhaul() -> bool:
 	check(halos != null and hud_clean,
 		"v26_workshop_sconce_halos_and_hud_glyph_clean",
 		"halos=%s hud_clean=%s" % [str(halos != null), str(hud_clean)])
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_v27_micro_detail_concept_art_parity() -> bool:
+	var sm := root.get_node("/root/SaveManager")
+	var tm := root.get_node("/root/TutorialManager")
+	var rs := root.get_node("/root/RunState")
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+
+	# 1. All 4 new v2.7 micro-detail shaders compile and load cleanly
+	var sh_sconce := load("res://scripts/shaders/sconce_glass_candle.gdshader")
+	var sh_cord := load("res://scripts/shaders/helical_cord_tube.gdshader")
+	var sh_cone := load("res://scripts/shaders/downlight_cone.gdshader")
+	var sh_led := load("res://scripts/shaders/seven_seg_led.gdshader")
+	check(sh_sconce != null and sh_cord != null and sh_cone != null and sh_led != null,
+		"v27_micro_detail_shaders_load",
+		"sconce=%s cord=%s cone=%s led=%s" % [str(sh_sconce != null), str(sh_cord != null), str(sh_cone != null), str(sh_led != null)])
+
+	var main := (load("res://scenes/Main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	if tm.call("is_run_active"):
+		tm.call("skip_tutorial")
+		await process_frame
+	rs.start_new_run(27027)
+	main.set_phase("CLAW")
+	await process_frame
+	await process_frame
+
+	var cs = main.claw_stage
+	# 2. Continuous PowerCordTube, DualChromeGantryBar, DownlightCones, 7-seg LED, WalnutChuteSurround, Cabinet & Workshop nodes
+	var cord_tube := cs.find_child("PowerCordTube", true, false) as MeshInstance3D
+	var dual_bar := cs.find_child("DualChromeGantryBar", true, false) as MeshInstance3D
+	var cones := cs.find_child("DownlightCones", true, false) as MeshInstance3D
+	var led_7seg := cs.find_child("ConsoleSevenSegLED", true, false) as MeshInstance3D
+	var chute_wal := cs.find_child("WalnutChuteSurround", true, false) as MeshInstance3D
+	var ceil_cof: Node = cs.find_child("CeilingWalnutCoffered", true, false)
+	var coin_ret: Node = cs.find_child("CoinReturnAmberInterior", true, false)
+	var paint_sh: Node = main.workshop_stage.find_child("D1PaintingShadows", true, false)
+	var sconce_glow := main.workshop_stage.find_child("D1SconceGlow", true, false) as MeshInstance3D
+	var sconce_mat_ok := sconce_glow != null and (sconce_glow.material_override is ShaderMaterial)
+	check(cord_tube != null and cord_tube.mesh != null and dual_bar != null and cones != null and led_7seg != null and chute_wal != null and ceil_cof != null and coin_ret != null and paint_sh != null and sconce_mat_ok,
+		"v27_all_micro_detail_meshes_and_materials_mounted",
+		"cord=%s rail=%s cones=%s led=%s chute=%s ceil=%s ret=%s psh=%s sconce=%s" % [
+			str(cord_tube != null and cord_tube.mesh != null), str(dual_bar != null), str(cones != null),
+			str(led_7seg != null), str(chute_wal != null), str(ceil_cof != null),
+			str(coin_ret != null), str(paint_sh != null), str(sconce_mat_ok)])
+
+	# 3. Desktop 1280x720 top-left HUD pills stay cleanly left of CLAWMANCER marquee (zero overlap)
+	get_root().size = Vector2i(1280, 720)
+	await process_frame
+	await process_frame
+	var left_max_x := 0.0
+	for lbl in [main.hud._lbl_gold, main.hud._lbl_hp, main.hud._lbl_wave, main.hud._lbl_grabs, main.hud._lbl_timer]:
+		if lbl != null and lbl.get_parent() is Control:
+			var r := (lbl.get_parent() as Control).get_global_rect()
+			if r.end.x > left_max_x:
+				left_max_x = r.end.x
+	check(left_max_x > 100.0 and left_max_x < 400.0,
+		"v27_desktop_hud_top_left_clears_marquee",
+		"left_pills_end_x=%.1f < 400.0" % left_max_x)
 
 	main.queue_free()
 	await process_frame

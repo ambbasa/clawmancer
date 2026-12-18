@@ -86,10 +86,10 @@ func build_multimeshes() -> void:
 
 	# Variant 2 visual: Brass keyring loop on top of capsule_ring
 	var loop_mesh := TorusMesh.new()
-	loop_mesh.inner_radius = 0.036; loop_mesh.outer_radius = 0.056
+	loop_mesh.inner_radius = 0.026; loop_mesh.outer_radius = 0.040
 	loop_mesh.rings = 10; loop_mesh.ring_segments = 5
 	var brass_mat := StandardMaterial3D.new()
-	brass_mat.albedo_color = Color("#eab308"); brass_mat.roughness = 0.22; brass_mat.metallic = 0.88
+	brass_mat.albedo_color = Color("#c89d4c"); brass_mat.roughness = 0.24; brass_mat.metallic = 0.88
 	loop_mesh.material = brass_mat
 	_ring_loop_mm = _make_mm("CapsuleBrassRingMM", loop_mesh, 8, false)
 
@@ -98,7 +98,7 @@ func build_multimeshes() -> void:
 	rib_mesh.inner_radius = 0.188; rib_mesh.outer_radius = 0.208
 	rib_mesh.rings = 6; rib_mesh.ring_segments = 4
 	var metal_mat := StandardMaterial3D.new()
-	metal_mat.albedo_color = Color("#b8a4d6"); metal_mat.roughness = 0.24; metal_mat.metallic = 0.78
+	metal_mat.albedo_color = Color("#b4bac6"); metal_mat.roughness = 0.22; metal_mat.metallic = 0.84
 	rib_mesh.material = metal_mat
 	_metal_rib_mm = _make_mm("CapsuleMetalHexMM", rib_mesh, 8, false)
 
@@ -106,7 +106,7 @@ func build_multimeshes() -> void:
 	var weight_mesh := CylinderMesh.new()
 	weight_mesh.top_radius = 0.13; weight_mesh.bottom_radius = 0.08; weight_mesh.height = 0.055; weight_mesh.radial_segments = 10
 	var weight_mat := StandardMaterial3D.new()
-	weight_mat.albedo_color = Color("#fb923c"); weight_mat.roughness = 0.26; weight_mat.metallic = 0.72
+	weight_mat.albedo_color = Color("#b88a56"); weight_mat.roughness = 0.28; weight_mat.metallic = 0.72
 	weight_mesh.material = weight_mat
 	_tumbler_weight_mm = _make_mm("CapsuleTumblerWeightMM", weight_mesh, 8, false)
 
@@ -292,7 +292,12 @@ func respawn_bin_capsules() -> void:
 			lod_node.position = Vector3(0.0, -0.50 * fig_scale, 0.0)
 			rb.add_child(lod_node)
 
-		var cup_col: Color = pdef["shell_color"] if pkey != "capsule_standard" else cap_palette[i % cap_palette.size()]
+		var variant_pastel := {
+			"capsule_ring": [Color("#ecc08a"), Color("#e498ac")],
+			"capsule_metal_hex": [Color("#a898d4"), Color("#8eb6d4")],
+			"capsule_tumbler": [Color("#e69e82"), Color("#8cc8ac")],
+		}
+		var cup_col: Color = (variant_pastel[pkey] as Array)[i % 2] if variant_pastel.has(pkey) else cap_palette[i % cap_palette.size()]
 		_capsules.append({
 			"rb": rb,
 			"unit_id": hid,

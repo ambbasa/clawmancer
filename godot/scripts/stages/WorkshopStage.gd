@@ -20,8 +20,13 @@ func _build_workshop() -> void:
 	if room_scn != null:
 		var inst := room_scn.instantiate()
 		inst.name = "WorkshopRoomGLB"
+		var sconce_sh: Shader = load("res://scripts/shaders/sconce_glass_candle.gdshader") if ResourceLoader.exists("res://scripts/shaders/sconce_glass_candle.gdshader") else null
 		for ch in inst.find_children("*", "GeometryInstance3D", true, false):
 			ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if sconce_sh != null and ch is MeshInstance3D and ch.name.find("D1SconceGlow") != -1:
+				var sm := ShaderMaterial.new()
+				sm.shader = sconce_sh
+				(ch as MeshInstance3D).material_override = sm
 		add_child(inst)
 
 	# Seamless 2-tri left wall matching exact D1 cream plaster & slate wainscot texture
@@ -32,8 +37,8 @@ func _build_workshop() -> void:
 	qm.size = Vector2(10.20, 7.80)
 	left_wall.mesh = qm
 	var wm := StandardMaterial3D.new()
-	wm.albedo_color = Color("#ffffff")
-	wm.roughness = 0.84
+	wm.albedo_color = Color("#efe6d6")
+	wm.roughness = 0.88
 	wm.metallic = 0.0
 	var wall_alb: Texture2D = load("res://assets/stage_modular/workshop_room_8.jpg")
 	var wall_nrm: Texture2D = load("res://assets/stage_modular/workshop_room_9.jpg")

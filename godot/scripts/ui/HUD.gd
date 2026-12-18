@@ -245,12 +245,12 @@ func _build_top_bar() -> void:
 	margin.add_child(_top_vbox)
 
 	_top_row1 = HBoxContainer.new()
-	_top_row1.add_theme_constant_override("separation", 10)
+	_top_row1.add_theme_constant_override("separation", 6)
 	_top_row1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_vbox.add_child(_top_row1)
 
 	_top_row2 = HBoxContainer.new()
-	_top_row2.add_theme_constant_override("separation", 10)
+	_top_row2.add_theme_constant_override("separation", 6)
 	_top_row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_row2.visible = false
 	_top_vbox.add_child(_top_row2)
@@ -1133,9 +1133,11 @@ func _update_responsive_controls() -> void:
 
 	if _top_row1 != null and _top_row2 != null:
 		var perf_pill := _lbl_perf.get_parent() as Control
+		var grabs_pill := _lbl_grabs.get_parent() as Control
 		if is_p:
 			_top_row2.visible = true
 			_top_spacer1.visible = false
+			_reparent_keep_order(grabs_pill, _top_row1)
 			_reparent_keep_order(_timer_pill, _top_row2)
 			_reparent_keep_order(_top_spacer2, _top_row2)
 			_reparent_keep_order(perf_pill, _top_row2)
@@ -1143,16 +1145,19 @@ func _update_responsive_controls() -> void:
 			_reparent_keep_order(_btn_mute, _top_row2)
 			_reparent_keep_order(_btn_settings, _top_row2)
 		else:
-			_top_row2.visible = false
+			# Desktop: keep top-left pills in 2 compact rows completely clear of the center CLAWMANCER marquee!
+			_top_row2.visible = true
 			_top_spacer1.visible = true
-			_reparent_keep_order(_timer_pill, _top_row1)
 			_reparent_keep_order(_top_spacer1, _top_row1)
 			_reparent_keep_order(perf_pill, _top_row1)
 			_reparent_keep_order(_btn_mod_shop, _top_row1)
 			_reparent_keep_order(_btn_mute, _top_row1)
 			_reparent_keep_order(_btn_settings, _top_row1)
+			_reparent_keep_order(grabs_pill, _top_row2)
+			_reparent_keep_order(_timer_pill, _top_row2)
+			_reparent_keep_order(_top_spacer2, _top_row2)
 
-	var pill_fs := int(roundf(32.0 * k)) if is_p else 14
+	var pill_fs := int(roundf(32.0 * k)) if is_p else 13
 	for lbl in [_lbl_gold, _lbl_hp, _lbl_wave, _lbl_grabs, _lbl_timer, _lbl_perf]:
 		if lbl != null:
 			lbl.add_theme_font_size_override("font_size", pill_fs)
