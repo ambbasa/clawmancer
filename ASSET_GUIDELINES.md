@@ -7,6 +7,18 @@
 
 ---
 
+## 0. 설치된 개발 스킬 우선 적용 원칙 (필수)
+
+- 신규 3D 프롭(푸셔 유물·부품·조각·오브 등), 캐릭터, 머신, 머티리얼·셰이더, 전투 VFX, 오디오 에셋을 제작하거나 개선할 때 **설치된 개발 스킬이 해당 작업에 적합하면 반드시 작업 전에 해당 스킬을 먼저 조회하고 그 파이프라인과 품질·QA 기준을 그대로 따른다.**
+- 3D 모델링·셰이더·VFX 스킬이 설치된 영역에서 코드 임시 프리미티브(`BoxMesh`, `TorusMesh`, 저폴리곤 임시 도형)나 단일 기본 이펙트(단순 원형 링 등) 재탕으로 최종 결과물을 대체하는 것을 금지한다.
+- 주요 적용 스킬:
+  - 3D 모델링 · 최적화 · QA: `sculta`, `blender-image-to-3d`, `3d-character-mocap-pipeline`, `asset-qa-3d-object`, `asset-optimization`, `uv-workflow`, `materials`, `lighting`, `anime-style`
+  - 셰이더 · 재질 · 전투 VFX · 타격감: `godot-shaders`, `game-dev-combat-skill-polish`, `game-dev-combat-animation`, `lightning-energy-skill-vfx`, `game-feel`, `3d-metal-material`, `3d-wood-material`, `3d-cloth-material`, `3d-paper-material`
+  - 오디오: `game-audio-director`, `asset-qa-audio`
+- 전체 영역별 스킬 매핑과 시각/CI 검수 게이트는 저장소 루트의 `AGENTS.md`를 따른다.
+
+---
+
 ## 1. 좌표 · 크기 · 네이밍
 
 - **포맷/축:** glTF 2.0 `.glb` 1파일 1에셋, **+Y Up**, 미터 단위(1유닛 = Godot 장면 단위).
