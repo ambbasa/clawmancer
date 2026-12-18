@@ -34,8 +34,8 @@ const STAGE_ORBIT := {
 const PRESETS := {
 	"CLAW": {"pos": Vector3(-1.95, 0.82, 3.30), "look": Vector3(-1.95, 0.68, -3.55)},
 	"CLAW_SIDE": {"pos": Vector3(1.55, 1.18, -3.55), "look": Vector3(-1.95, 0.65, -3.55)},
-	"PUSHER": {"pos": Vector3(0.32, 1.68, 1.35), "look": Vector3(3.55, 0.44, 1.35)},
-	"PUSHER_SIDE": {"pos": Vector3(0.75, 2.25, 4.75), "look": Vector3(3.55, 0.35, 1.35)},
+	"PUSHER": {"pos": Vector3(-1.82, 1.16, 1.82), "look": Vector3(3.75, 0.24, 1.35)},
+	"PUSHER_SIDE": {"pos": Vector3(-1.25, 1.72, 4.95), "look": Vector3(3.75, 0.22, 1.35)},
 	"PREP": {"pos": Vector3(-5.65, 4.20, 6.40), "look": Vector3(-1.50, -0.15, 2.05)},
 	"PREP_SIDE": {"pos": Vector3(-1.50, 4.45, 7.45), "look": Vector3(-1.50, -0.15, 2.05)},
 	"BATTLE": {"pos": Vector3(-5.50, 3.85, 6.30), "look": Vector3(-1.35, -0.10, 2.05)},
@@ -214,12 +214,12 @@ func _process(delta: float) -> void:
 		var ws := DisplayServer.window_get_size()
 		var sz := Vector2(ws.x, ws.y) if (ws.x > 0 and ws.y > 0) else root_vp.get_visible_rect().size
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
-		var is_portrait_claw := sz.y > 0.0 and sz.x < sz.y and _current_phase == "CLAW" and _claw_view_mode == 0
+		var is_portrait_arcade := sz.y > 0.0 and sz.x < sz.y and (_current_phase in ["CLAW", "PUSHER"]) and _claw_view_mode == 0
 		if sz.y > 0.0 and sz.x < sz.y:
 			var aspect := sz.x / sz.y
-			camera.fov = clampf(56.0 + (1.0 - aspect) * 18.0, 56.0, 66.0) if is_portrait_claw else clampf(50.0 + (1.0 - aspect) * 22.0, 50.0, 62.0)
+			camera.fov = clampf(56.0 + (1.0 - aspect) * 18.0, 56.0, 66.0) if is_portrait_arcade else clampf(50.0 + (1.0 - aspect) * 22.0, 50.0, 62.0)
 		else:
-			camera.fov = 53.5 if (_current_phase == "CLAW" and _claw_view_mode == 0) else 50.0
+			camera.fov = 53.5 if ((_current_phase in ["CLAW", "PUSHER"]) and _claw_view_mode == 0) else 50.0
 	if _claw_view_mode == 2:
 		var q := Input.is_key_pressed(KEY_Q)
 		var e := Input.is_key_pressed(KEY_E)

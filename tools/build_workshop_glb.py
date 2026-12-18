@@ -290,6 +290,9 @@ def build_workshop():
     walnut_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.49, tz - 0.05, 0.44, 0.14, 0.30))
     walnut_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.58, tz - 0.05, 0.38, 0.05, 0.24))
     gold_parts.append(box_at(tx + 0.28, Y_FLOOR + 1.51, tz + 0.105, 0.07, 0.04, 0.015))
+    # 3 decorative spilled antique-gold coins on the blue carpet right in front of the Coin Pusher (Concept Art!)
+    for (fcx, fcz, fr) in [(1.88, 1.96, 0.108), (1.68, 2.18, 0.102), (2.06, 2.28, 0.105)]:
+        gold_parts.append(cyl_at(fcx, Y_FLOOR + 0.016, fcz, fr, 0.026, axis="y", sections=12))
 
     # 8. LOAD TEXTURES & BUILD SOBEL NORMALS
     _wall_raw = np.asarray(load_tex("d1_wall_panel.png", 1024).convert("RGBA"), dtype=np.float32)
@@ -428,6 +431,8 @@ def build_workshop():
         uv_quad(( 0.55, Y_FLOOR + 0.009, -3.65), (1.28, 1.28), "+y"),
         uv_quad(( 3.55, Y_FLOOR + 0.009, -3.85), (1.82, 1.38), "+y"),
         uv_quad(( 0.00, Y_FLOOR + 0.006, -RH + 0.34), (W, 0.78), "+y"),
+        uv_quad(( 3.75, Y_FLOOR + 0.008,  1.35), (3.08, 3.04), "+y"),
+        uv_quad(( RH - 0.34, Y_FLOOR + 0.006, 0.00), (0.78, W), "+y"),
     ]
     scene.add_geometry(concat_with_mat(sh_quads, sh_mat), node_name="D1PaintingShadows")
 

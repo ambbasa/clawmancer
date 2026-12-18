@@ -53,6 +53,8 @@ var _nozzle_tween: Tween = null
 var _coin_mm: MultiMeshInstance3D
 var _orb_mm: MultiMeshInstance3D
 var _orb_cage_mm: MultiMeshInstance3D
+var _orb_aura_mm: MultiMeshInstance3D
+var _shadow_mm: MultiMeshInstance3D
 var _coins: Array[RigidBody3D] = []
 var _orbs: Array[Dictionary] = []
 var _misc_items: Array[Dictionary] = []
@@ -106,19 +108,9 @@ func _build_housing() -> void:
 				mi.material_override = _led_mat
 			elif "DarkInterior" in mi.name:
 				var dm := StandardMaterial3D.new()
-				dm.albedo_color = Color("#753e2b")
-				dm.roughness = 0.48
-				dm.metallic = 0.16
-				var d_alb: Texture2D = load("res://assets/textures/d1_brushed_brass_tile.jpg")
-				var d_nrm: Texture2D = load("res://assets/textures/d1_brushed_brass_tile_normal.jpg")
-				if d_alb != null:
-					dm.albedo_texture = d_alb
-					dm.uv1_triplanar = true
-					dm.uv1_scale = Vector3(1.5, 1.5, 1.5)
-				if d_nrm != null:
-					dm.normal_enabled = true
-					dm.normal_texture = d_nrm
-					dm.normal_scale = 0.9
+				dm.albedo_color = Color("#2a1812")
+				dm.roughness = 0.64
+				dm.metallic = 0.14
 				mi.material_override = dm
 	_vfx_root = Node3D.new()
 	_vfx_root.name = "PusherVFX"
@@ -126,30 +118,28 @@ func _build_housing() -> void:
 
 	var showcase_light := OmniLight3D.new()
 	showcase_light.name = "PusherShowcaseLight"
-	showcase_light.position = Vector3(0.0, 1.24, 0.18)
-	showcase_light.light_color = Color("#ffe3b2")
-	showcase_light.light_energy = 1.65
-	showcase_light.omni_range = 4.8
+	showcase_light.position = Vector3(0.0, 0.96, 0.44)
+	showcase_light.light_color = Color("#ffdfa8")
+	showcase_light.light_energy = 1.48
+	showcase_light.omni_range = 5.2
 	showcase_light.shadow_enabled = false
 	add_child(showcase_light)
 
 	var brass_slab_mat := StandardMaterial3D.new()
-	brass_slab_mat.albedo_color = Color("#f6d27a")
-	brass_slab_mat.roughness = 0.23
-	brass_slab_mat.metallic = 0.68
+	brass_slab_mat.vertex_color_use_as_albedo = true
+	brass_slab_mat.albedo_color = Color("#ffffff")
+	brass_slab_mat.roughness = 0.34
+	brass_slab_mat.metallic = 0.56
 	brass_slab_mat.emission_enabled = true
-	brass_slab_mat.emission = Color("#6e4c14")
-	brass_slab_mat.emission_energy_multiplier = 0.15
-	var brass_alb: Texture2D = load("res://assets/textures/d1_brushed_brass_tile.jpg")
+	brass_slab_mat.emission = Color("#3a240c")
+	brass_slab_mat.emission_energy_multiplier = 0.10
 	var brass_nrm: Texture2D = load("res://assets/textures/d1_brushed_brass_tile_normal.jpg")
-	if brass_alb != null:
-		brass_slab_mat.albedo_texture = brass_alb
-		brass_slab_mat.uv1_triplanar = true
-		brass_slab_mat.uv1_scale = Vector3(1.25, 1.25, 1.25)
 	if brass_nrm != null:
 		brass_slab_mat.normal_enabled = true
 		brass_slab_mat.normal_texture = brass_nrm
-		brass_slab_mat.normal_scale = 0.8
+		brass_slab_mat.normal_scale = 0.42
+		brass_slab_mat.uv1_triplanar = true
+		brass_slab_mat.uv1_scale = Vector3(1.1, 1.1, 1.1)
 
 	var walls := StaticBody3D.new()
 	walls.name = "PusherHousing"
@@ -193,33 +183,32 @@ func _build_housing() -> void:
 			peg_cs.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 			pegs_body.add_child(peg_cs)
 
-	# Crisp frameless arcade showcase front glass (Fresnel specular rim + diagonal studio glare)
+	# Seamless curved S-profile showcase glass tucked cleanly from marquee soffit (Y=1.84) into crimson bumper lip (Y=-0.14) — ZERO floating cut line!
 	var front_glass := MeshInstance3D.new()
 	front_glass.name = "PusherFrontGlass"
-	var fgm := QuadMesh.new()
-	fgm.size = Vector2(2.24, 1.90)
-	front_glass.mesh = fgm
+	front_glass.mesh = _build_curved_showcase_glass_mesh()
 	if ResourceLoader.exists("res://scripts/shaders/arcade_glass_fresnel.gdshader"):
 		var fg_sm := ShaderMaterial.new()
 		fg_sm.shader = load("res://scripts/shaders/arcade_glass_fresnel.gdshader")
-		fg_sm.set_shader_parameter("tint_color", Color(0.88, 0.95, 1.0, 0.055))
-		fg_sm.set_shader_parameter("rim_color", Color(1.0, 0.94, 0.80, 0.28))
-		fg_sm.set_shader_parameter("fresnel_power", 3.6)
-		fg_sm.set_shader_parameter("glare_strength", 0.11)
+		fg_sm.set_shader_parameter("tint_color", Color(0.86, 0.95, 0.93, 0.026))
+		fg_sm.set_shader_parameter("edge_glass_color", Color(0.56, 0.78, 0.69, 0.42))
+		fg_sm.set_shader_parameter("rim_color", Color(1.0, 0.95, 0.84, 0.42))
+		fg_sm.set_shader_parameter("fresnel_power", 3.2)
+		fg_sm.set_shader_parameter("glare_strength", 0.28)
 		front_glass.material_override = fg_sm
 	else:
 		var glass_mat := StandardMaterial3D.new()
-		glass_mat.albedo_color = Color(0.86, 0.94, 1.0, 0.09)
+		glass_mat.albedo_color = Color(0.86, 0.94, 1.0, 0.08)
 		glass_mat.roughness = 0.05
 		glass_mat.metallic = 0.06
 		glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		front_glass.material_override = glass_mat
-	front_glass.position = Vector3(0.0, 0.56, 1.408)
+	front_glass.position = Vector3.ZERO
 	front_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(front_glass)
 
-	# Long continuous moving brushed-brass pusher slab (100% FLUSH on Y=0.00 deck, ZERO air gap!)
+	# Long continuous moving dark antique-bronze pusher slab with gilded brass front face (1 draw, 100% FLUSH on Y=0.00 deck!)
 	_pusher_slab = AnimatableBody3D.new()
 	_pusher_slab.name = "PusherSlab"
 	_pusher_slab.sync_to_physics = false
@@ -227,48 +216,55 @@ func _build_housing() -> void:
 	_pusher_slab.collision_mask = 8
 	_pusher_slab.position = Vector3(0.0, 0.12, SHELF_MIN_Z)
 	add_child(_pusher_slab)
-	_add_box(_pusher_slab, Vector3.ZERO, Vector3(2.16, 0.24, 1.10), brass_slab_mat)
+	var slab_cs := CollisionShape3D.new()
+	var slab_bs := BoxShape3D.new()
+	slab_bs.size = Vector3(2.16, 0.24, 1.10)
+	slab_cs.shape = slab_bs
+	_pusher_slab.add_child(slab_cs)
+	var slab_mi := MeshInstance3D.new()
+	slab_mi.mesh = _build_pusher_slab_mesh(Vector3(2.16, 0.24, 1.10))
+	slab_mi.material_override = brass_slab_mat
+	slab_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pusher_slab.add_child(slab_mi)
 
-	# Aiming brass drop chute nozzle + shelf drop-target ring (auto-oscillates; A/D or Left/Right fine-aims)
+	# Sleek antique-brass drop chute nozzle + subtle translucent golden vertical drop-beam guide
 	_drop_nozzle = MeshInstance3D.new()
 	_drop_nozzle.name = "DropAimNozzle"
 	var noz_m := CylinderMesh.new()
-	noz_m.top_radius = 0.092
-	noz_m.bottom_radius = 0.062
-	noz_m.height = 0.16
+	noz_m.top_radius = 0.072
+	noz_m.bottom_radius = 0.048
+	noz_m.height = 0.12
 	noz_m.radial_segments = 14
 	var nozzle_gold_mat := StandardMaterial3D.new()
-	nozzle_gold_mat.albedo_color = Color("#f8d578")
-	nozzle_gold_mat.metallic = 0.72
-	nozzle_gold_mat.roughness = 0.22
+	nozzle_gold_mat.albedo_color = Color("#cfa14e")
+	nozzle_gold_mat.metallic = 0.78
+	nozzle_gold_mat.roughness = 0.26
 	nozzle_gold_mat.emission_enabled = true
-	nozzle_gold_mat.emission = Color("#8c6016")
-	nozzle_gold_mat.emission_energy_multiplier = 0.26
+	nozzle_gold_mat.emission = Color("#5a3b0e")
+	nozzle_gold_mat.emission_energy_multiplier = 0.16
 	_drop_nozzle.mesh = noz_m
 	_drop_nozzle.material_override = nozzle_gold_mat
-	_drop_nozzle.position = Vector3(0.0, 1.70, NOZZLE_Z)
-	_drop_nozzle.scale = Vector3(1.0, 1.0, 0.58)
+	_drop_nozzle.position = Vector3(0.0, 1.72, NOZZLE_Z)
+	_drop_nozzle.scale = Vector3(1.0, 1.0, 0.56)
 	_drop_nozzle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_drop_nozzle.visible = false
 	add_child(_drop_nozzle)
 
 	_drop_guide_dot = MeshInstance3D.new()
 	_drop_guide_dot.name = "DropAimGuideRing"
-	var gtm := TorusMesh.new()
-	gtm.inner_radius = 0.075
-	gtm.outer_radius = 0.105
-	gtm.rings = 14
-	gtm.ring_segments = 6
-	_drop_guide_dot.mesh = gtm
+	var gqm := QuadMesh.new()
+	gqm.size = Vector2(0.065, 0.28)
+	_drop_guide_dot.mesh = gqm
 	_drop_guide_mat = StandardMaterial3D.new()
-	_drop_guide_mat.albedo_color = Color("#fde047")
+	_drop_guide_mat.albedo_color = Color(1.0, 0.90, 0.52, 0.36)
 	_drop_guide_mat.emission_enabled = true
-	_drop_guide_mat.emission = Color("#f59e0b")
-	_drop_guide_mat.emission_energy_multiplier = 1.6
+	_drop_guide_mat.emission = Color("#f5c24c")
+	_drop_guide_mat.emission_energy_multiplier = 1.25
+	_drop_guide_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_drop_guide_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_drop_guide_mat.no_depth_test = false
 	_drop_guide_dot.material_override = _drop_guide_mat
-	_drop_guide_dot.position = Vector3(0.0, 1.58, NOZZLE_Z)
-	_drop_guide_dot.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_drop_guide_dot.position = Vector3(0.0, 1.54, NOZZLE_Z + 0.015)
 	_drop_guide_dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_drop_guide_dot.visible = false
 	add_child(_drop_guide_dot)
@@ -318,15 +314,12 @@ func _build_multimeshes() -> void:
 	_coin_mm.multimesh = mm_c
 	add_child(_coin_mm)
 
-	# 1 draw call for all elemental orbs (colored per instance)
-	var orb_mesh: Mesh = _extract_glb_mesh("res://assets/props/pusher_element_orb_core.glb")
-	if orb_mesh == null:
-		var fb_orb := SphereMesh.new()
-		fb_orb.radius = 0.115
-		fb_orb.height = 0.23
-		fb_orb.radial_segments = 12
-		fb_orb.rings = 6
-		orb_mesh = fb_orb
+	# 1 draw call for all elemental orbs — smooth glass crystal spheres with glowing view-aligned elemental icons
+	var orb_mesh := SphereMesh.new()
+	orb_mesh.radius = 0.118
+	orb_mesh.height = 0.236
+	orb_mesh.radial_segments = 20
+	orb_mesh.rings = 12
 	var orb_mat_ov: Material = null
 	if ResourceLoader.exists("res://scripts/shaders/orb_crystal.gdshader"):
 		var osm := ShaderMaterial.new()
@@ -376,6 +369,67 @@ func _build_multimeshes() -> void:
 		_orb_cage_mm.multimesh = mm_oc
 		add_child(_orb_cage_mm)
 
+	# v3.0: 1-draw additive OrbAuraMM (glowing halo behind each crystal orb + colored floor light bounce beneath!)
+	var aura_sh := Shader.new()
+	aura_sh.code = """
+shader_type spatial;
+render_mode blend_add, depth_draw_never, unshaded, cull_disabled;
+void fragment() {
+	vec2 d = UV * 2.0 - 1.0;
+	float r2 = dot(d, d);
+	float soft = exp(-r2 * 4.4) * 0.58 + exp(-r2 * 1.9) * 0.24;
+	float edge = 1.0 - smoothstep(0.68, 1.0, r2);
+	float a = clamp(soft * edge, 0.0, 0.85);
+	ALBEDO = COLOR.rgb * (a * COLOR.a);
+	ALPHA = a * COLOR.a;
+}
+"""
+	var aura_mat := ShaderMaterial.new()
+	aura_mat.shader = aura_sh
+	var aura_qm := QuadMesh.new()
+	aura_qm.size = Vector2(0.68, 0.68)
+	_orb_aura_mm = MultiMeshInstance3D.new()
+	_orb_aura_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_orb_aura_mm.name = "OrbAuraMultiMesh"
+	_orb_aura_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_orb_aura_mm.material_override = aura_mat
+	var mm_a := MultiMesh.new()
+	mm_a.transform_format = MultiMesh.TRANSFORM_3D
+	mm_a.use_colors = true
+	mm_a.mesh = aura_qm
+	mm_a.instance_count = MAX_ORBS * 2
+	_orb_aura_mm.multimesh = mm_a
+	add_child(_orb_aura_mm)
+
+	# v3.0: 1-draw soft radial contact shadows grounding every gold coin & crystal orb onto the dark antique-bronze deck!
+	var sh_sh := Shader.new()
+	sh_sh.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, unshaded, cull_disabled;
+void fragment() {
+	vec2 d = UV * 2.0 - 1.0;
+	float r2 = dot(d, d);
+	float a = exp(-r2 * 3.8) * (1.0 - smoothstep(0.65, 1.0, r2)) * 0.56;
+	ALBEDO = vec3(0.05, 0.03, 0.015);
+	ALPHA = a;
+}
+"""
+	var sh_mat := ShaderMaterial.new()
+	sh_mat.shader = sh_sh
+	var sh_qm := QuadMesh.new()
+	sh_qm.size = Vector2(0.28, 0.28)
+	_shadow_mm = MultiMeshInstance3D.new()
+	_shadow_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_shadow_mm.name = "PusherShadowMultiMesh"
+	_shadow_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shadow_mm.material_override = sh_mat
+	var mm_s := MultiMesh.new()
+	mm_s.transform_format = MultiMesh.TRANSFORM_3D
+	mm_s.mesh = sh_qm
+	mm_s.instance_count = max_coins + 28 + MAX_ORBS
+	_shadow_mm.multimesh = mm_s
+	add_child(_shadow_mm)
+
 
 func _spawn_initial_bed() -> void:
 	var target_n := ProfileManager.profile.max_pusher_coins if ProfileManager.profile != null else 38
@@ -399,12 +453,13 @@ func _spawn_initial_bed() -> void:
 		var ux := -0.78 + float(ucol) * 0.31 + randf_range(-0.02, 0.02)
 		var uz := -0.58 + float(urow) * 0.15 + randf_range(-0.015, 0.015)
 		_spawn_coin(Vector3(clampf(ux, -0.92, 0.92), 0.268, clampf(uz, -0.60, -0.28)))
-	# 2 orbs solidly on deep lower deck, 2 orbs on forward-reaching upper pusher + 1 physical Relic Capsule
-	_spawn_orb("frost", Vector3(-0.56, 0.12, 0.62))
-	_spawn_orb("volt", Vector3(0.54, 0.12, 0.76))
-	_spawn_orb("fire", Vector3(-0.46, 0.36, -0.42))
-	_spawn_orb("heal", Vector3(0.46, 0.36, -0.40))
-	_spawn_misc_item("relic_random", Vector3(0.02, 0.16, 0.56))
+	# Concept-art elemental showcase: Fire/Frost/Volt/Heal glowing across upper pusher ridge + 1 Frost orb & Relic Capsule on lower coin deck
+	_spawn_orb("fire",  Vector3(-0.68, 0.36, -0.34))
+	_spawn_orb("frost", Vector3(-0.22, 0.36, -0.32))
+	_spawn_orb("volt",  Vector3( 0.24, 0.36, -0.34))
+	_spawn_orb("heal",  Vector3( 0.68, 0.36, -0.32))
+	_spawn_orb("frost", Vector3( 0.58, 0.12,  0.76))
+	_spawn_misc_item("relic_random", Vector3(-0.48, 0.15, 0.58))
 
 
 func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
@@ -704,9 +759,9 @@ func _physics_process(delta: float) -> void:
 		_drop_guide_dot.position.x = _aim_x
 		var sweet_spot := z < -0.60
 		if _drop_guide_mat != null:
-			_drop_guide_mat.albedo_color = Color("#fef08a") if sweet_spot else Color("#f59e0b")
-			_drop_guide_mat.emission = Color("#fde047") if sweet_spot else Color("#b45309")
-			_drop_guide_mat.emission_energy_multiplier = 2.4 if sweet_spot else 0.9
+			_drop_guide_mat.albedo_color = Color(1.0, 0.94, 0.62, 0.52) if sweet_spot else Color(0.96, 0.72, 0.24, 0.28)
+			_drop_guide_mat.emission = Color("#fde68a") if sweet_spot else Color("#d99124")
+			_drop_guide_mat.emission_energy_multiplier = 1.8 if sweet_spot else 0.85
 
 	# Check scored coins falling through the front drop slot (lip at Z = +1.20) & release pegboard locks below Y = 0.44
 	for i in range(_coins.size() - 1, -1, -1):
@@ -839,26 +894,64 @@ func _process(_delta: float) -> void:
 	if not visible:
 		return
 	var hide_xf := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -50, 0))
+	var flat_rot := Basis(Vector3.RIGHT, -PI * 0.5)
+	var collar_basis := Basis().scaled(Vector3(0.88, 0.28, 0.88))
 	var mm_c := _coin_mm.multimesh
+	var mm_s: MultiMesh = _shadow_mm.multimesh if _shadow_mm != null else null
+	var sh_idx := 0
 	for i in range(mm_c.instance_count):
 		if i < _coins.size() and is_instance_valid(_coins[i]):
-			mm_c.set_instance_transform(i, _coins[i].transform)
+			var cxf := _coins[i].transform
+			mm_c.set_instance_transform(i, cxf)
+			if mm_s != null and sh_idx < mm_s.instance_count:
+				var cp := cxf.origin
+				if not _coins[i].get_meta("peg_lane", false) and cp.z < DECK_FRONT_LIP_Z and cp.y > -0.02 and cp.y < 0.36:
+					var sy := 0.244 if cp.y > 0.20 else 0.006
+					mm_s.set_instance_transform(sh_idx, Transform3D(flat_rot, Vector3(cp.x, sy, cp.z)))
+				else:
+					mm_s.set_instance_transform(sh_idx, hide_xf)
+				sh_idx += 1
 		else:
 			mm_c.set_instance_transform(i, hide_xf)
+			if mm_s != null and sh_idx < mm_s.instance_count:
+				mm_s.set_instance_transform(sh_idx, hide_xf)
+				sh_idx += 1
 
 	var mm_o := _orb_mm.multimesh
 	var mm_oc: MultiMesh = _orb_cage_mm.multimesh if _orb_cage_mm != null else null
+	var mm_a: MultiMesh = _orb_aura_mm.multimesh if _orb_aura_mm != null else null
 	for i in range(mm_o.instance_count):
 		if i < _orbs.size() and is_instance_valid(_orbs[i]["rb"]):
 			var xf: Transform3D = (_orbs[i]["rb"] as RigidBody3D).transform
+			var op := xf.origin
+			var col: Color = _orbs[i]["color"]
 			mm_o.set_instance_transform(i, xf)
-			mm_o.set_instance_color(i, _orbs[i]["color"])
+			mm_o.set_instance_color(i, col)
 			if mm_oc != null:
-				mm_oc.set_instance_transform(i, xf)
+				# Sleek basal antique-gold setting collar cupping the bottom of the crystal orb (never covers glowing icon!)
+				mm_oc.set_instance_transform(i, Transform3D(collar_basis, op + Vector3(0.0, -0.062, 0.0)))
+			if mm_a != null:
+				# Halo quad slightly behind orb facing front (+Z) + colored floor bounce disc beneath orb!
+				var pulse := 0.94 + 0.06 * sin(_phase_t * 2.2 + float(i) * 1.4)
+				mm_a.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * pulse), op + Vector3(0.0, 0.01, -0.055)))
+				mm_a.set_instance_color(i, Color(col.r, col.g, col.b, 0.88))
+				var by := 0.246 if op.y > 0.22 else 0.008
+				mm_a.set_instance_transform(MAX_ORBS + i, Transform3D(flat_rot.scaled(Vector3(1.12, 1.0, 1.12)), Vector3(op.x, by, op.z)))
+				mm_a.set_instance_color(MAX_ORBS + i, Color(col.r, col.g, col.b, 0.76))
+			if mm_s != null and sh_idx < mm_s.instance_count:
+				var osy := 0.244 if op.y > 0.22 else 0.006
+				mm_s.set_instance_transform(sh_idx, Transform3D(flat_rot.scaled(Vector3(1.15, 1.0, 1.15)), Vector3(op.x, osy, op.z)))
+				sh_idx += 1
 		else:
 			mm_o.set_instance_transform(i, hide_xf)
 			if mm_oc != null:
 				mm_oc.set_instance_transform(i, hide_xf)
+			if mm_a != null:
+				mm_a.set_instance_transform(i, hide_xf)
+				mm_a.set_instance_transform(MAX_ORBS + i, hide_xf)
+			if mm_s != null and sh_idx < mm_s.instance_count:
+				mm_s.set_instance_transform(sh_idx, hide_xf)
+				sh_idx += 1
 
 
 func _add_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material) -> void:
@@ -1041,3 +1134,76 @@ func _extract_glb_mesh(glb_path: String) -> Mesh:
 			stack.append(ch)
 	inst.free()
 	return found
+
+func _build_curved_showcase_glass_mesh() -> ArrayMesh:
+	# Smooth S-curve glass ribbon seated inside the gilded side-cheek brass trim (Y=1.84 down to Y=-0.14)
+	var curve_zy := [
+		Vector2(1.155,  1.84),
+		Vector2(0.980,  1.68),
+		Vector2(0.760,  1.42),
+		Vector2(0.660,  1.10),
+		Vector2(0.740,  0.76),
+		Vector2(0.960,  0.46),
+		Vector2(1.260,  0.22),
+		Vector2(1.422,  0.00),
+		Vector2(1.422, -0.14),
+	]
+	var half_w := 1.14
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var arc_len: PackedFloat32Array = [0.0]
+	var total := 0.0
+	for k in range(1, curve_zy.size()):
+		total += (curve_zy[k] as Vector2).distance_to(curve_zy[k - 1] as Vector2)
+		arc_len.append(total)
+	for k in range(curve_zy.size() - 1):
+		var p0: Vector2 = curve_zy[k]
+		var p1: Vector2 = curve_zy[k + 1]
+		var v0 := arc_len[k] / maxf(total, 0.001)
+		var v1 := arc_len[k + 1] / maxf(total, 0.001)
+		var tl := Vector3(-half_w, p0.y, p0.x)
+		var tr := Vector3( half_w, p0.y, p0.x)
+		var bl := Vector3(-half_w, p1.y, p1.x)
+		var br := Vector3( half_w, p1.y, p1.x)
+		# Front-facing (+Z) winding
+		st.set_uv(Vector2(0.0, v0)); st.add_vertex(tl)
+		st.set_uv(Vector2(1.0, v0)); st.add_vertex(tr)
+		st.set_uv(Vector2(1.0, v1)); st.add_vertex(br)
+		st.set_uv(Vector2(0.0, v0)); st.add_vertex(tl)
+		st.set_uv(Vector2(1.0, v1)); st.add_vertex(br)
+		st.set_uv(Vector2(0.0, v1)); st.add_vertex(bl)
+	st.generate_normals()
+	return st.commit()
+
+
+func _build_pusher_slab_mesh(sz: Vector3) -> ArrayMesh:
+	# 1-draw dual-tone pusher slab: rich dark antique-bronze top & sides + luminous satin-brass front pushing face!
+	var hx := sz.x * 0.5
+	var hy := sz.y * 0.5
+	var hz := sz.z * 0.5
+	var top_col := Color("#5c3d22")
+	var side_col := Color("#472e18")
+	var front_col := Color("#deb358")
+	var lip_col := Color("#e8c36c")
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var emit_quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
+		st.set_color(col); st.set_uv(Vector2(0, 0)); st.add_vertex(a)
+		st.set_color(col); st.set_uv(Vector2(1, 0)); st.add_vertex(b)
+		st.set_color(col); st.set_uv(Vector2(1, 1)); st.add_vertex(c)
+		st.set_color(col); st.set_uv(Vector2(0, 0)); st.add_vertex(a)
+		st.set_color(col); st.set_uv(Vector2(1, 1)); st.add_vertex(c)
+		st.set_color(col); st.set_uv(Vector2(0, 1)); st.add_vertex(d)
+	# Top face (dark bronze rear + thin satin-gold front lip band)
+	var lip_z := hz - 0.06
+	emit_quad.call(Vector3(-hx, hy, -hz), Vector3(hx, hy, -hz), Vector3(hx, hy, lip_z), Vector3(-hx, hy, lip_z), top_col)
+	emit_quad.call(Vector3(-hx, hy, lip_z), Vector3(hx, hy, lip_z), Vector3(hx, hy, hz), Vector3(-hx, hy, hz), lip_col)
+	# Front pushing face (+Z, gleaming satin brass!)
+	emit_quad.call(Vector3(-hx, -hy, hz), Vector3(hx, -hy, hz), Vector3(hx, hy, hz), Vector3(-hx, hy, hz), front_col)
+	# Left & Right & Back sides
+	emit_quad.call(Vector3(-hx, -hy, -hz), Vector3(-hx, -hy, hz), Vector3(-hx, hy, hz), Vector3(-hx, hy, -hz), side_col)
+	emit_quad.call(Vector3(hx, -hy, hz), Vector3(hx, -hy, -hz), Vector3(hx, hy, -hz), Vector3(hx, hy, hz), side_col)
+	emit_quad.call(Vector3(hx, -hy, -hz), Vector3(-hx, -hy, -hz), Vector3(-hx, hy, -hz), Vector3(hx, hy, -hz), side_col)
+	st.generate_normals()
+	return st.commit()
+

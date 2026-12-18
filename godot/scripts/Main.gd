@@ -169,7 +169,7 @@ func set_phase(next_phase: String) -> void:
 	var cull := ProfileManager.profile.cull_inactive_stages if ProfileManager.profile != null else false
 	claw_stage.set_stage_active(next_phase == "CLAW", cull)
 	pusher_stage.set_stage_active(next_phase == "PUSHER", cull)
-	battle_stage.set_stage_active(next_phase in ["PREP", "BATTLE"], cull or next_phase == "CLAW")
+	battle_stage.set_stage_active(next_phase in ["PREP", "BATTLE"], cull or next_phase in ["CLAW", "PUSHER"])
 	if next_phase == "PUSHER": pusher_stage.ensure_wave_floor_bed()
 	EventBus.phase_changed.emit(next_phase, prev)
 	if next_phase == "BATTLE": EventBus.battle_start_requested.emit()

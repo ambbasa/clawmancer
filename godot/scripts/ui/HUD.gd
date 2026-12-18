@@ -802,6 +802,8 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	_claw_busy = false
 	_claw_descending = false
 	_dpad_box.visible = (new_phase == "CLAW")
+	if _lbl_grabs != null and _lbl_grabs.get_parent() is Control:
+		(_lbl_grabs.get_parent() as Control).visible = (new_phase != "PUSHER")
 	if _timer_pill != null:
 		_timer_pill.visible = (new_phase == "CLAW") and not TutorialManager.hide_claw_timer()
 	if _btn_shake != null:
@@ -1018,12 +1020,19 @@ func _refresh_labels() -> void:
 					+ junk_line
 				)
 		"PUSHER":
-			_lbl_synergy.text = (
-				"수동 코인 %d/%d · 피버 %d%%\n" % [RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max, int(roundf(RunState.fever_gauge * 100.0))]
-				+ "조각 %d/3 · 부품 %d · 프리즘 %d/%d\n" % [RunState.summon_fragments, RunState.claw_parts_pending, RunState.prism_pity, RunState.get_prism_pity_max()]
-				+ "유물 %d개" % RunState.relics.size()
-				+ orb_line
-			)
+			if _last_portrait:
+				_lbl_synergy.text = (
+					"코인 %d/%d · 피버 %d%% · 유물 %d\n" % [RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max, int(roundf(RunState.fever_gauge * 100.0)), RunState.relics.size()]
+					+ "조각 %d/3 · 부품 %d · 프리즘 %d/%d" % [RunState.summon_fragments, RunState.claw_parts_pending, RunState.prism_pity, RunState.get_prism_pity_max()]
+					+ orb_line
+				)
+			else:
+				_lbl_synergy.text = (
+					"수동 코인 %d/%d · 피버 %d%%\n" % [RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max, int(roundf(RunState.fever_gauge * 100.0))]
+					+ "조각 %d/3 · 부품 %d · 프리즘 %d/%d\n" % [RunState.summon_fragments, RunState.claw_parts_pending, RunState.prism_pity, RunState.get_prism_pity_max()]
+					+ "유물 %d개" % RunState.relics.size()
+					+ orb_line
+				)
 		_:
 			var s_iron := ("★철벽%d" if int(syn.get("iron", 0)) >= 2 else "철벽%d") % int(syn.get("iron", 0))
 			var s_fire := ("★화염%d" if int(syn.get("fire", 0)) >= 2 else "화염%d") % int(syn.get("fire", 0))
