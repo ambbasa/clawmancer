@@ -1471,7 +1471,7 @@ func _process(delta: float) -> void:
 				if _skills.execute_hero_skill(a, target, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_lightning_arc, _spawn_damage_floater, _sync_hp_bar, _spawn_clockwork_drone, _spawn_skill_vfx):
 					a["lunge_t"] = 0.65
 					a["cd"] = 0.35
-					BattleWeaponSockets.play_rig_anim(a, "attack", true, clampf(_speed_mult * 1.2, 0.9, 2.5))
+					BattleWeaponSockets.play_rig_anim(a, "skill", true, clampf(_speed_mult * 1.15, 0.9, 2.5))
 					continue
 		if dist > stop_dist:
 			var step_len := minf((1.45 * BOARD_SCALE) * slow_factor * dt, dist - stop_dist)

@@ -13,55 +13,62 @@ const UNIT_LOADOUTS: Dictionary = {
 	"hero_archer": {"weapon": "weapon_bow", "offhand": "weapon_quiver"},
 	"hero_spearman": {"weapon": "weapon_spear", "offhand": ""},
 	"hero_mage": {"weapon": "weapon_staff", "offhand": ""},
-	"hero_cavalry": {"weapon": "weapon_mace", "offhand": "weapon_shield"},
+	"hero_cavalry": {"weapon": "weapon_mace", "offhand": "weapon_cavalry_shield"},
 	"hero_duelist": {"weapon": "weapon_rapier", "offhand": ""},
-	"enemy_screw": {"weapon": "weapon_mace", "offhand": ""},
-	"enemy_vac": {"weapon": "weapon_sword", "offhand": ""},
-	"enemy_collector": {"weapon": "weapon_sword", "offhand": "weapon_shield"},
-	"boss_red_stamp": {"weapon": "weapon_sword", "offhand": "weapon_shield"},
-	"boss_shred_roller": {"weapon": "weapon_mace", "offhand": ""},
+	"enemy_dust": {"weapon": "weapon_enemy_dust_dagger", "offhand": ""},
+	"enemy_mold": {"weapon": "weapon_enemy_mold_staff", "offhand": ""},
+	"enemy_screw": {"weapon": "weapon_enemy_screw_mace", "offhand": ""},
+	"enemy_vac": {"weapon": "weapon_enemy_vac_sword", "offhand": ""},
+	"enemy_collector": {"weapon": "weapon_enemy_collector_cleaver", "offhand": "weapon_enemy_collector_shield"},
+	"boss_red_stamp": {"weapon": "weapon_boss_red_sword", "offhand": "weapon_boss_red_shield"},
+	"boss_shred_roller": {"weapon": "weapon_boss_shred_hammer", "offhand": ""},
 }
 
-# Exact user-tuned socket transforms (bone, pos, rot_deg in EULER_ORDER_YXZ, scale).
-# Hero 6-unit values are verbatim from commit 5eabaa22 (RIGGED_SOCKET_CFG).
+# Calibrated socket transforms for 1.0m grip-origin / center-origin battle_weapons/*.glb on 5-head rigs.
 const SOCKET_CFG: Dictionary = {
 	"hero_warrior": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.031, -0.086, 0.047), "rot": Vector3(5.0, 77.0, -14.0), "scale": 0.48},
-		"offhand": {"bone": "hand.L", "pos": Vector3(0.0, -0.165, -0.141), "rot": Vector3(-6.0, 176.0, -1.0), "scale": 0.36},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.006, 0.044, -0.013), "rot": Vector3(6.7, 88.0, -16.0), "scale": 0.54},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.064, 0.020, -0.027), "rot": Vector3(0.0, 90.0, -17.5), "scale": 0.42},
 	},
 	"hero_archer": {
-		"weapon": {"bone": "hand.L", "pos": Vector3(-0.078, 0.025, -0.255), "rot": Vector3(66.0, 97.0, 83.0), "scale": 0.56},
-		"offhand": {"bone": "chest", "pos": Vector3(0.061, -0.138, -0.302), "rot": Vector3(0.0, 0.0, 41.0), "scale": 0.40},
+		"weapon": {"bone": "hand.L", "pos": Vector3(-0.004, 0.004, -0.035), "rot": Vector3(20.3, 75.1, -97.3), "scale": 0.60},
+		"offhand": {"bone": "chest", "pos": Vector3(-0.034, 0.065, -0.112), "rot": Vector3(-11.8, 10.2, 46.4), "scale": 0.38},
 	},
 	"hero_spearman": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.0, -0.120, 0.094), "rot": Vector3(15.0, -109.0, 22.0), "scale": 0.64},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.004, 0.004, 0.002), "rot": Vector3(-6.2, 0.0, 19.3), "scale": 0.86},
 	},
 	"hero_mage": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.031, -0.092, 0.051), "rot": Vector3(-5.0, 84.0, -8.0), "scale": 0.56},
+		"weapon": {"bone": "weapon_grip.L", "pos": Vector3(0.011, -0.001, 0.001), "rot": Vector3(-11.8, -90.7, 9.4), "scale": 0.76},
 	},
 	"hero_cavalry": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.026, -0.082, -0.022), "rot": Vector3(5.0, -1.0, 4.0), "scale": 0.44},
-		"offhand": {"bone": "hand.L", "pos": Vector3(0.009, -0.138, -0.127), "rot": Vector3(-6.0, 156.0, 1.0), "scale": 0.34},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.013, 0.000, 0.000), "rot": Vector3(8.6, 0.0, -10.1), "scale": 0.52},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.050, 0.006, -0.013), "rot": Vector3(-7.1, 73.4, -22.5), "scale": 0.42},
 	},
 	"hero_duelist": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.016, -0.091, -0.007), "rot": Vector3(2.0, -97.0, -3.0), "scale": 0.52},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.036, 0.064, -0.027), "rot": Vector3(7.4, -136.8, -41.7), "scale": 0.56},
+	},
+	"enemy_dust": {
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.029, 0.024, 0.009), "rot": Vector3(11.7, -72.0, -179.6), "scale": 0.38},
+	},
+	"enemy_mold": {
+		"weapon": {"bone": "weapon_grip.L", "pos": Vector3(0.010, 0.021, -0.016), "rot": Vector3(-24.9, -91.5, -10.5), "scale": 0.72},
 	},
 	"enemy_screw": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.020, -0.082, 0.020), "rot": Vector3(5.0, 0.0, 4.0), "scale": 0.40},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.031, 0.000, 0.000), "rot": Vector3(-3.7, 0.0, 0.0), "scale": 0.54},
 	},
 	"enemy_vac": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.026, -0.086, 0.040), "rot": Vector3(5.0, 77.0, -12.0), "scale": 0.44},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.022, 0.000, 0.006), "rot": Vector3(0.7, 103.9, -3.0), "scale": 0.56},
 	},
 	"enemy_collector": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.026, -0.086, 0.040), "rot": Vector3(5.0, 77.0, -12.0), "scale": 0.44},
-		"offhand": {"bone": "hand.L", "pos": Vector3(0.004, -0.150, -0.130), "rot": Vector3(-6.0, 170.0, -1.0), "scale": 0.33},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.010, -0.021, 0.006), "rot": Vector3(-2.3, -72.2, 7.1), "scale": 0.56},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.050, 0.020, 0.020), "rot": Vector3(-21.4, 73.1, 6.3), "scale": 0.42},
 	},
 	"boss_red_stamp": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.030, -0.090, 0.045), "rot": Vector3(5.0, 77.0, -14.0), "scale": 0.52},
-		"offhand": {"bone": "hand.L", "pos": Vector3(0.0, -0.165, -0.141), "rot": Vector3(-6.0, 176.0, -1.0), "scale": 0.40},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.024, 0.007, -0.012), "rot": Vector3(-16.7, -54.9, -6.7), "scale": 0.70},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.050, 0.009, -0.015), "rot": Vector3(0.0, 90.0, -16.8), "scale": 0.46},
 	},
 	"boss_shred_roller": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.026, -0.085, -0.015), "rot": Vector3(5.0, 0.0, 4.0), "scale": 0.54},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.039, -0.022, 0.005), "rot": Vector3(-0.8, -88.3, -5.9), "scale": 0.80},
 	},
 }
 
@@ -164,8 +171,7 @@ static func attach_weapons(model: Node3D, def_id: String, initially_visible: boo
 		if inst == null:
 			ba.queue_free()
 			continue
-		var is_foe := def_id.begins_with("enemy_") or def_id.begins_with("boss_")
-		var w_tint := Color(0.95, 0.56, 0.48) if (is_foe and asset_name == "weapon_shield") else (Color(0.86, 0.80, 0.80) if is_foe else Color.WHITE)
+		var w_tint := Color.WHITE
 		_style_weapon_node(inst, strip_shadows, w_tint)
 		inst.scale = Vector3.ONE * float(scfg.get("scale", slot["default_scale"]))
 		inst.position = scfg.get("pos", Vector3.ZERO) as Vector3
@@ -189,7 +195,7 @@ static func init_rig_anim(model: Node3D, active: bool) -> AnimationPlayer:
 			var anim := ap.get_animation(clip_name)
 			if anim != null:
 				anim.loop_mode = Animation.LOOP_LINEAR
-	for clip_name in ["attack", "hit", "death"]:
+	for clip_name in ["attack", "skill", "hit", "death"]:
 		if ap.has_animation(clip_name):
 			var anim := ap.get_animation(clip_name)
 			if anim != null:
@@ -205,19 +211,24 @@ static func init_rig_anim(model: Node3D, active: bool) -> AnimationPlayer:
 
 static func play_rig_anim(actor: Dictionary, clip: String, force: bool = false, speed_scale: float = 1.0) -> void:
 	var ap: AnimationPlayer = actor.get("anim_player") as AnimationPlayer
-	if ap == null or not is_instance_valid(ap) or not ap.has_animation(clip):
+	if ap == null or not is_instance_valid(ap):
+		return
+	var target_clip := clip
+	if target_clip == "skill" and not ap.has_animation("skill"):
+		target_clip = "attack"
+	if not ap.has_animation(target_clip):
 		return
 	var cur := String(ap.current_animation)
 	if not force:
 		if cur == "death":
 			return
-		if (cur == "attack" or cur == "hit") and ap.is_playing():
+		if (cur == "attack" or cur == "skill" or cur == "hit") and ap.is_playing():
 			return
-		if cur == clip and ap.is_playing():
+		if cur == target_clip and ap.is_playing():
 			ap.speed_scale = speed_scale
 			return
 	ap.speed_scale = speed_scale
-	ap.play(clip, 0.10 if clip != "death" else 0.06)
+	ap.play(target_clip, 0.10 if target_clip != "death" else 0.06)
 
 
 static func set_actor_stage_active(actor: Dictionary, active: bool) -> void:
