@@ -17,10 +17,10 @@ const DECK_FRONT_LIP_Z := 1.20
 const DROP_SCORE_Z := 1.44
 const NOZZLE_Z := -0.635
 const PEG_ROWS := [
-	{"y": 1.42, "xs": [-0.660, -0.330, 0.000, 0.330, 0.660]},
-	{"y": 1.14, "xs": [-0.825, -0.495, -0.165, 0.165, 0.495, 0.825]},
-	{"y": 0.86, "xs": [-0.660, -0.330, 0.000, 0.330, 0.660]},
-	{"y": 0.58, "xs": [-0.825, -0.495, -0.165, 0.165, 0.495, 0.825]},
+	{"y": 1.36, "xs": [-0.660, -0.220, 0.220, 0.660]},
+	{"y": 1.08, "xs": [-0.840, -0.440, 0.000, 0.440, 0.840]},
+	{"y": 0.80, "xs": [-0.660, -0.220, 0.220, 0.660]},
+	{"y": 0.54, "xs": [-0.840, -0.440, 0.000, 0.440, 0.840]},
 ]
 const AIM_MIN_X := -0.78
 const AIM_MAX_X := 0.78
@@ -119,9 +119,9 @@ func _build_housing() -> void:
 	var showcase_light := OmniLight3D.new()
 	showcase_light.name = "PusherShowcaseLight"
 	showcase_light.position = Vector3(0.0, 0.96, 0.44)
-	showcase_light.light_color = Color("#ffdfa8")
-	showcase_light.light_energy = 1.48
-	showcase_light.omni_range = 5.2
+	showcase_light.light_color = Color("#fff0d0")
+	showcase_light.light_energy = 2.35
+	showcase_light.omni_range = 6.0
 	showcase_light.shadow_enabled = false
 	add_child(showcase_light)
 
@@ -129,7 +129,7 @@ func _build_housing() -> void:
 	front_fill.name = "PusherFrontFill"
 	front_fill.position = Vector3(0.0, -1.05, 2.35)
 	front_fill.light_color = Color("#ffebc8")
-	front_fill.light_energy = 0.18
+	front_fill.light_energy = 0.62
 	front_fill.omni_range = 4.6
 	front_fill.shadow_enabled = false
 	add_child(front_fill)
@@ -177,7 +177,7 @@ func _build_housing() -> void:
 	pegs_body.collision_mask = 8
 	var peg_pm := PhysicsMaterial.new()
 	peg_pm.friction = 0.03
-	peg_pm.bounce = 0.56
+	peg_pm.bounce = 0.26
 	pegs_body.physics_material_override = peg_pm
 	add_child(pegs_body)
 	for row_def in PEG_ROWS:
@@ -185,7 +185,7 @@ func _build_housing() -> void:
 		for px_v in row_def["xs"]:
 			var peg_cs := CollisionShape3D.new()
 			var peg_cyl := CylinderShape3D.new()
-			peg_cyl.radius = 0.022
+			peg_cyl.radius = 0.015
 			peg_cyl.height = 0.12
 			peg_cs.shape = peg_cyl
 			peg_cs.position = Vector3(float(px_v), py, -0.617)
@@ -199,11 +199,11 @@ func _build_housing() -> void:
 	if ResourceLoader.exists("res://scripts/shaders/arcade_glass_fresnel.gdshader"):
 		var fg_sm := ShaderMaterial.new()
 		fg_sm.shader = load("res://scripts/shaders/arcade_glass_fresnel.gdshader")
-		fg_sm.set_shader_parameter("tint_color", Color(0.86, 0.95, 0.93, 0.026))
-		fg_sm.set_shader_parameter("edge_glass_color", Color(0.56, 0.78, 0.69, 0.42))
-		fg_sm.set_shader_parameter("rim_color", Color(1.0, 0.95, 0.84, 0.42))
-		fg_sm.set_shader_parameter("fresnel_power", 3.2)
-		fg_sm.set_shader_parameter("glare_strength", 0.28)
+		fg_sm.set_shader_parameter("tint_color", Color(0.92, 0.98, 0.96, 0.015))
+		fg_sm.set_shader_parameter("edge_glass_color", Color(0.60, 0.82, 0.74, 0.34))
+		fg_sm.set_shader_parameter("rim_color", Color(1.0, 0.96, 0.88, 0.28))
+		fg_sm.set_shader_parameter("fresnel_power", 3.4)
+		fg_sm.set_shader_parameter("glare_strength", 0.14)
 		front_glass.material_override = fg_sm
 	else:
 		var glass_mat := StandardMaterial3D.new()
@@ -319,7 +319,7 @@ func _build_multimeshes() -> void:
 	var mm_c := MultiMesh.new()
 	mm_c.transform_format = MultiMesh.TRANSFORM_3D
 	mm_c.mesh = coin_mesh
-	mm_c.instance_count = max_coins + 28
+	mm_c.instance_count = max_coins + 48
 	_coin_mm.multimesh = mm_c
 	add_child(_coin_mm)
 
@@ -435,7 +435,7 @@ void fragment() {
 	var mm_s := MultiMesh.new()
 	mm_s.transform_format = MultiMesh.TRANSFORM_3D
 	mm_s.mesh = sh_qm
-	mm_s.instance_count = max_coins + 28 + MAX_ORBS
+	mm_s.instance_count = max_coins + 48 + MAX_ORBS
 	_shadow_mm.multimesh = mm_s
 	add_child(_shadow_mm)
 
@@ -473,7 +473,23 @@ func _spawn_initial_bed() -> void:
 
 func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
 	if _coins.size() >= _coin_mm.multimesh.instance_count:
-		return
+		if not vertical_drop:
+			return
+		# Always honor manual/active vertical drops by recycling the oldest non-falling bed coin
+		var evict_idx := -1
+		for ci in range(_coins.size()):
+			var cand: RigidBody3D = _coins[ci]
+			if is_instance_valid(cand) and not cand.get_meta("peg_lane", false) and cand.position.z < 0.78:
+				evict_idx = ci
+				break
+		if evict_idx < 0 and _coins.size() > 0:
+			evict_idx = 0
+		if evict_idx >= 0:
+			var old_rb: RigidBody3D = _coins[evict_idx]
+			if is_instance_valid(old_rb):
+				unregister_body(old_rb)
+				old_rb.queue_free()
+			_coins.remove_at(evict_idx)
 	var rb := RigidBody3D.new()
 	rb.collision_layer = 8  # Layer 4: Pusher_Coins
 	rb.collision_mask = 1 | 8
@@ -501,6 +517,7 @@ func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
 		rb.axis_lock_angular_y = true
 		rb.axis_lock_angular_z = true
 		rb.set_meta("peg_lane", true)
+		rb.set_meta("peg_t", 0.0)
 		rb.contact_monitor = true
 		rb.max_contacts_reported = 2
 		rb.body_entered.connect(func(body: Node):
@@ -508,7 +525,7 @@ func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
 				AudioManager.play_sfx("pusher_peg_ping", randf_range(0.94, 1.24), -7.5)
 		)
 		var kick_sign := -1.0 if randf() < 0.5 else 1.0
-		var local_v := Vector3(kick_sign * randf_range(0.18, 0.48), -0.35, 0.0)
+		var local_v := Vector3(kick_sign * randf_range(0.14, 0.36), -0.85, 0.0)
 		var local_w := Vector3(0.0, 0.0, randf_range(-6.5, 6.5))
 		rb.linear_velocity = global_transform.basis * local_v
 		rb.angular_velocity = global_transform.basis * local_w
@@ -704,7 +721,8 @@ func drop_manual_coin() -> bool:
 		var cost := int(PusherItemsBalance.PUSHER_ITEMS["coin"].get("manual_drop_cost", 3))
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
 		return false
-	_spawn_coin(Vector3(_aim_x, 1.64, NOZZLE_Z), true)
+	_spawn_coin(Vector3(_aim_x, 1.56, NOZZLE_Z), true)
+	_spawn_drop_spark(Vector3(_aim_x, 1.56, NOZZLE_Z + 0.04), Color("#ffe066"))
 	AudioManager.play_sfx_layered([
 		{"key": "joystick_click", "pitch": 1.18, "jitter": 0.05, "vol_db": -4.0},
 		{"key": "coin_clink", "pitch": 0.98, "jitter": 0.06, "vol_db": -0.5, "delay": 0.025},
@@ -779,7 +797,9 @@ func _physics_process(delta: float) -> void:
 			_coins.remove_at(i)
 			continue
 		if rb.get_meta("peg_lane", false):
-			if rb.position.y <= 0.44:
+			var pt: float = float(rb.get_meta("peg_t", 0.0)) + delta
+			rb.set_meta("peg_t", pt)
+			if rb.position.y <= 0.44 or pt >= 1.6:
 				rb.set_meta("peg_lane", false)
 				rb.axis_lock_linear_x = false
 				rb.axis_lock_angular_y = false

@@ -57,14 +57,14 @@ func _build_viewport_and_world() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.010, 0.014, 0.022, 1.0)
-	env.background_energy_multiplier = 0.38
+	env.background_energy_multiplier = 0.68
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#3a3242"); sky_mat.sky_horizon_color = Color("#ffdfb0")
-	sky_mat.ground_bottom_color = Color("#281c14"); sky_mat.ground_horizon_color = Color("#ba905a")
+	sky_mat.sky_top_color = Color("#5d546a"); sky_mat.sky_horizon_color = Color("#ffe8c2")
+	sky_mat.ground_bottom_color = Color("#4a372a"); sky_mat.ground_horizon_color = Color("#d2a874")
 	env.sky = Sky.new(); env.sky.sky_material = sky_mat
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.37
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.78
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.03; env.adjustment_enabled = true; env.adjustment_brightness = 1.00; env.adjustment_contrast = 1.13; env.adjustment_saturation = 1.12
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.16; env.adjustment_enabled = true; env.adjustment_brightness = 1.04; env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.10
 	world_env.environment = env
 	sub_vp.add_child(world_env)
 
@@ -73,15 +73,15 @@ func _build_viewport_and_world() -> void:
 	key_light.name = "KeyLight"
 	key_light.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
 	key_light.light_color = Color("#ffebc4")
-	key_light.light_energy = 1.12
+	key_light.light_energy = 1.38
 	key_light.shadow_bias = 0.04
 	sub_vp.add_child(key_light)
 
 	fill_light = DirectionalLight3D.new()
 	fill_light.name = "FillLight"
 	fill_light.rotation_degrees = Vector3(-28.0, 145.0, 0.0)
-	fill_light.light_color = Color("#8faed9")
-	fill_light.light_energy = 0.34
+	fill_light.light_color = Color("#b8d2f4")
+	fill_light.light_energy = 0.66
 	fill_light.shadow_enabled = false
 	sub_vp.add_child(fill_light)
 

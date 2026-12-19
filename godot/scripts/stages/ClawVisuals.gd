@@ -260,9 +260,9 @@ func build_gantry_and_console() -> void:
 
 	_interior_light = OmniLight3D.new()
 	_interior_light.position = Vector3(0.0, 2.55, 0.12)
-	_interior_light.light_color = Color("#ffdfb0")
-	_interior_light.light_energy = 1.42
-	_interior_light.omni_range = 4.8
+	_interior_light.light_color = Color("#fff0d4")
+	_interior_light.light_energy = 2.35
+	_interior_light.omni_range = 5.6
 	_interior_light.shadow_enabled = false
 	_stage.add_child(_interior_light)
 
@@ -394,7 +394,9 @@ func apply_profile(profile: RenderProfile) -> void:
 	if ResourceLoader.exists("res://scripts/shaders/arcade_glass_fresnel.gdshader"):
 		var sm := ShaderMaterial.new()
 		sm.shader = load("res://scripts/shaders/arcade_glass_fresnel.gdshader")
-		sm.set_shader_parameter("glare_strength", 0.16 if profile.enable_custom_glass_shader else 0.10)
+		sm.set_shader_parameter("tint_color", Color(0.94, 0.98, 1.0, 0.012))
+		sm.set_shader_parameter("rim_color", Color(1.0, 0.97, 0.90, 0.26))
+		sm.set_shader_parameter("glare_strength", 0.07 if profile.enable_custom_glass_shader else 0.05)
 		_glass_pane.material_override = sm
 	else:
 		var m := StandardMaterial3D.new()
@@ -551,11 +553,11 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 	if _chute_flash_t > 0.0:
 		_chute_flash_t = maxf(0.0, _chute_flash_t - delta)
 		if _interior_light != null:
-			_interior_light.light_energy = 1.95 if int(_chute_flash_t * 12.0) % 2 == 0 else 1.50
-			_interior_light.light_color = Color("#ffebb2")
+			_interior_light.light_energy = 3.00 if int(_chute_flash_t * 12.0) % 2 == 0 else 2.40
+			_interior_light.light_color = Color("#fff3cc")
 	elif _interior_light != null:
-		_interior_light.light_energy = 1.52 if carrying_prize else 1.42
-		_interior_light.light_color = Color("#ffdfb0")
+		_interior_light.light_energy = 2.55 if carrying_prize else 2.35
+		_interior_light.light_color = Color("#fff0d4")
 
 
 func _mount_stage_glb(path: String, pos: Vector3, scl: Vector3) -> void:

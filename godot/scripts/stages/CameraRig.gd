@@ -2,40 +2,52 @@ class_name CameraRig
 extends Node3D
 
 ## Smooth pivot camera controller for TRUE Layout 09 90-deg L-Corner Workshop.
-## Phase 5-2: 0.18s one-touch snap (Q/E, Tab, Right-Click) + ±10° mouse micro-parallax.
+## Supports 0.18s one-touch Front/Side snap (Q/E, Tab, Right-Click), direct 1-finger/mouse
+## free orbit + 2-finger pinch / wheel zoom in CLAW & PUSHER, and full 360° mode.
 
 var camera: Camera3D
 var _tween: Tween
-var _base_pos: Vector3 = Vector3(-1.95, 0.82, 3.30)
-var _base_look: Vector3 = Vector3(-1.95, 0.68, -3.55)
+var _base_pos: Vector3 = Vector3(-1.95, 1.08, 1.75)
+var _base_look: Vector3 = Vector3(-1.95, 0.96, -3.55)
 var _trauma: float = 0.0
 var _shake_t: float = 0.0
 var _claw_view_mode: int = 0   # 0=Front, 1=Side Aim (90 deg), 2=360 Orbit
 var _orbit_yaw: float = 0.62
 var _orbit_dist: float = 8.4
 var _orbit_dragging: bool = false
+var _free_yaw: float = 0.0
+var _free_pitch: float = 0.0
+var _free_zoom: float = 1.0
+var _free_dragging: bool = false
+var _touches: Dictionary = {}
+var _prev_pinch_dist: float = 0.0
 var _current_phase: String = "CLAW"
 var _parallax_target := Vector2.ZERO
 var _parallax_cur := Vector2.ZERO
 var _mouse_moved: bool = false
 
-const CLAW_CENTER := Vector3(-1.95, 0.85, -3.55)
+const CLAW_CENTER := Vector3(-1.95, 0.96, -3.55)
 const SNAP_DURATION := 0.18
 const PHASE_DURATION := 0.35
 const MAX_PARALLAX_YAW_DEG := 8.5
 const MAX_PARALLAX_PITCH_DEG := 4.5
+const MAX_FREE_YAW_RAD := deg_to_rad(55.0)
+const MIN_FREE_PITCH_RAD := deg_to_rad(-18.0)
+const MAX_FREE_PITCH_RAD := deg_to_rad(34.0)
+const MIN_FREE_ZOOM := 0.68
+const MAX_FREE_ZOOM := 1.28
 
 const STAGE_ORBIT := {
-	"CLAW": {"center": Vector3(-1.95, 0.85, -3.55), "dist": 8.4, "height": 1.25},
-	"PUSHER": {"center": Vector3(3.55, 0.40, 1.35), "dist": 7.2, "height": 1.80},
+	"CLAW": {"center": Vector3(-1.95, 0.92, -3.55), "dist": 6.4, "height": 1.25},
+	"PUSHER": {"center": Vector3(3.75, 0.48, 1.35), "dist": 5.4, "height": 1.60},
 	"PREP": {"center": Vector3(-1.45, -0.10, 2.05), "dist": 7.6, "height": 3.85},
 	"BATTLE": {"center": Vector3(-1.35, -0.05, 2.05), "dist": 7.8, "height": 3.65},
 }
 const PRESETS := {
-	"CLAW": {"pos": Vector3(-1.95, 0.82, 3.30), "look": Vector3(-1.95, 0.68, -3.55)},
-	"CLAW_SIDE": {"pos": Vector3(1.55, 1.18, -3.55), "look": Vector3(-1.95, 0.65, -3.55)},
-	"PUSHER": {"pos": Vector3(-1.92, 1.06, 1.62), "look": Vector3(3.75, 0.06, 0.56)},
-	"PUSHER_SIDE": {"pos": Vector3(-1.25, 1.72, 4.95), "look": Vector3(3.75, 0.22, 1.35)},
+	"CLAW": {"pos": Vector3(-1.95, 1.08, 1.75), "look": Vector3(-1.95, 0.96, -3.55)},
+	"CLAW_SIDE": {"pos": Vector3(1.45, 1.20, -3.55), "look": Vector3(-1.95, 0.72, -3.55)},
+	"PUSHER": {"pos": Vector3(0.05, 1.16, 1.35), "look": Vector3(3.75, 0.44, 1.35)},
+	"PUSHER_SIDE": {"pos": Vector3(-0.35, 1.62, 4.25), "look": Vector3(3.75, 0.36, 1.35)},
 	"PREP": {"pos": Vector3(-5.65, 4.20, 6.40), "look": Vector3(-1.50, -0.15, 2.05)},
 	"PREP_SIDE": {"pos": Vector3(-1.50, 4.45, 7.45), "look": Vector3(-1.50, -0.15, 2.05)},
 	"BATTLE": {"pos": Vector3(-5.50, 3.85, 6.30), "look": Vector3(-1.35, -0.10, 2.05)},
@@ -78,8 +90,18 @@ func get_claw_view_mode() -> int:
 	return _claw_view_mode
 
 
+func reset_free_orbit() -> void:
+	_free_yaw = 0.0
+	_free_pitch = 0.0
+	_free_zoom = 1.0
+	_free_dragging = false
+	_touches.clear()
+	_prev_pinch_dist = 0.0
+
+
 func set_claw_view_mode(mode: int, fast_snap: bool = true) -> int:
 	_claw_view_mode = posmod(mode, 3)
+	reset_free_orbit()
 	if _claw_view_mode == 2:
 		var cfg: Dictionary = STAGE_ORBIT.get(_current_phase, STAGE_ORBIT["CLAW"])
 		_orbit_yaw = 0.62
@@ -100,6 +122,7 @@ func cycle_claw_view() -> int:
 
 func snap_to_phase(phase_name: String) -> void:
 	_current_phase = phase_name
+	reset_free_orbit()
 	var target := _resolve_target()
 	_base_pos = target["pos"]
 	_base_look = target["look"]
@@ -112,6 +135,7 @@ func snap_to_phase(phase_name: String) -> void:
 func _on_phase_changed(new_phase: String, _prev_phase: String) -> void:
 	_current_phase = new_phase
 	_parallax_target = Vector2.ZERO
+	reset_free_orbit()
 	_transition_to_current(PHASE_DURATION)
 
 
@@ -144,12 +168,53 @@ func _transition_to_current(duration: float = PHASE_DURATION) -> void:
 	_tween.tween_property(self, "_base_look", p["look"], duration)
 
 
+func _can_free_orbit() -> bool:
+	return _claw_view_mode != 2 and (_current_phase in ["CLAW", "PUSHER"])
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	# Track subtle mouse parallax only after actual pointer motion (keeps headless captures centered)
+	# Multi-touch tracking for 1-finger drag orbit + 2-finger pinch zoom (isolated from HUD via _unhandled_input)
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			_touches[st.index] = st.position
+		else:
+			_touches.erase(st.index)
+		if _touches.size() == 2:
+			var pts := _touches.values()
+			_prev_pinch_dist = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+		else:
+			_prev_pinch_dist = 0.0
+		return
+
+	if event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		_touches[sd.index] = sd.position
+		if _claw_view_mode == 2:
+			_orbit_yaw -= sd.relative.x * 0.0095
+			return
+		if _can_free_orbit():
+			if _touches.size() >= 2:
+				var pts := _touches.values()
+				var dist: float = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+				if _prev_pinch_dist > 8.0 and dist > 8.0:
+					var ratio := _prev_pinch_dist / dist
+					_free_zoom = clampf(_free_zoom * ratio, MIN_FREE_ZOOM, MAX_FREE_ZOOM)
+				_prev_pinch_dist = dist
+			else:
+				_free_yaw = clampf(_free_yaw - sd.relative.x * 0.0065, -MAX_FREE_YAW_RAD, MAX_FREE_YAW_RAD)
+				_free_pitch = clampf(_free_pitch + sd.relative.y * 0.0048, MIN_FREE_PITCH_RAD, MAX_FREE_PITCH_RAD)
+		return
+
+	# Track mouse drag orbit + subtle mouse parallax
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if _claw_view_mode == 2 and _orbit_dragging:
 			_orbit_yaw -= mm.relative.x * 0.0085
+			return
+		if _can_free_orbit() and _free_dragging:
+			_free_yaw = clampf(_free_yaw - mm.relative.x * 0.0060, -MAX_FREE_YAW_RAD, MAX_FREE_YAW_RAD)
+			_free_pitch = clampf(_free_pitch + mm.relative.y * 0.0045, MIN_FREE_PITCH_RAD, MAX_FREE_PITCH_RAD)
 			return
 		var vp := get_viewport()
 		if vp != null:
@@ -180,15 +245,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
 				_orbit_dragging = mb.pressed
 			elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-				_orbit_dist = clampf(_orbit_dist - 0.7, 5.2, 14.0)
+				_orbit_dist = clampf(_orbit_dist - 0.7, 4.4, 14.0)
 			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-				_orbit_dist = clampf(_orbit_dist + 0.7, 5.2, 14.0)
-		elif _current_phase == "CLAW" and mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-			toggle_front_side_snap()
-			get_viewport().set_input_as_handled()
-	elif event is InputEventScreenDrag and _claw_view_mode == 2:
-		var sd := event as InputEventScreenDrag
-		_orbit_yaw -= sd.relative.x * 0.0095
+				_orbit_dist = clampf(_orbit_dist + 0.7, 4.4, 14.0)
+		elif _can_free_orbit():
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				_free_dragging = mb.pressed
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+				_free_zoom = clampf(_free_zoom - 0.08, MIN_FREE_ZOOM, MAX_FREE_ZOOM)
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+				_free_zoom = clampf(_free_zoom + 0.08, MIN_FREE_ZOOM, MAX_FREE_ZOOM)
+			elif _current_phase == "CLAW" and mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+				toggle_front_side_snap()
+				get_viewport().set_input_as_handled()
 
 
 func add_trauma(amount: float) -> void:
@@ -210,16 +279,18 @@ func clear_trauma() -> void:
 func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 	var root_vp := get_tree().root if get_tree() != null else null
+	var is_portrait := false
 	if root_vp != null and camera != null:
 		var ws := DisplayServer.window_get_size()
 		var sz := Vector2(ws.x, ws.y) if (ws.x > 0 and ws.y > 0) else root_vp.get_visible_rect().size
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
-		var is_portrait_arcade := sz.y > 0.0 and sz.x < sz.y and (_current_phase in ["CLAW", "PUSHER"]) and _claw_view_mode == 0
-		if sz.y > 0.0 and sz.x < sz.y:
+		is_portrait = sz.y > 0.0 and sz.x < sz.y
+		var is_portrait_arcade := is_portrait and (_current_phase in ["CLAW", "PUSHER"]) and _claw_view_mode == 0
+		if is_portrait:
 			var aspect := sz.x / sz.y
-			camera.fov = clampf(56.0 + (1.0 - aspect) * 18.0, 56.0, 66.0) if is_portrait_arcade else clampf(50.0 + (1.0 - aspect) * 22.0, 50.0, 62.0)
+			camera.fov = clampf(54.0 + (1.0 - aspect) * 14.0, 54.0, 62.0) if is_portrait_arcade else clampf(50.0 + (1.0 - aspect) * 20.0, 50.0, 60.0)
 		else:
-			camera.fov = 53.5 if ((_current_phase in ["CLAW", "PUSHER"]) and _claw_view_mode == 0) else 50.0
+			camera.fov = 52.0 if ((_current_phase in ["CLAW", "PUSHER"]) and _claw_view_mode == 0) else 50.0
 	if _claw_view_mode == 2:
 		var q := Input.is_key_pressed(KEY_Q)
 		var e := Input.is_key_pressed(KEY_E)
@@ -234,18 +305,39 @@ func _process(delta: float) -> void:
 			_base_pos = _base_pos.lerp(desired, clampf(10.0 * real_dt, 0.0, 1.0))
 			_base_look = ctr
 
-	# Apply ±10° micro-parallax around _base_look during CLAW Front/Side views
-	var cam_pos := _base_pos
-	if _current_phase == "CLAW" and _claw_view_mode != 2 and _mouse_moved:
+	var look_pt := _base_look
+	var base_pos_adj := _base_pos
+	if is_portrait and _claw_view_mode == 0:
+		if _current_phase == "CLAW":
+			# Snug showcase framing on phones: marquee clears top HUD, capsules fill center
+			base_pos_adj += Vector3(0.0, 0.12, 0.55)
+			look_pt += Vector3(0.0, 0.04, 0.0)
+		elif _current_phase == "PUSHER":
+			# Centered on Pusher cabinet & coin bed with zero right-edge marquee clipping
+			base_pos_adj += Vector3(-0.55, 0.06, 0.0)
+			look_pt += Vector3(0.0, 0.02, 0.0)
+
+	# Apply direct free orbit + pinch zoom (and subtle mouse parallax when not manually orbited)
+	var cam_pos := base_pos_adj
+	var has_free_adjust := absf(_free_yaw) > 0.001 or absf(_free_pitch) > 0.001 or absf(_free_zoom - 1.0) > 0.001
+	if _can_free_orbit() and has_free_adjust:
+		var rel := (base_pos_adj - look_pt) * _free_zoom
+		rel = rel.rotated(Vector3.UP, _free_yaw)
+		var right_axis := rel.cross(Vector3.UP).normalized()
+		if right_axis.length_squared() > 0.001:
+			rel = rel.rotated(right_axis, _free_pitch)
+		cam_pos = look_pt + rel
+		_parallax_cur = _parallax_cur.lerp(Vector2.ZERO, clampf(8.0 * real_dt, 0.0, 1.0))
+	elif _current_phase == "CLAW" and _claw_view_mode != 2 and _mouse_moved:
 		_parallax_cur = _parallax_cur.lerp(_parallax_target, clampf(8.5 * real_dt, 0.0, 1.0))
-		var rel := _base_pos - _base_look
+		var rel := base_pos_adj - look_pt
 		var yaw_rad := -_parallax_cur.x * deg_to_rad(MAX_PARALLAX_YAW_DEG)
 		var pitch_rad := -_parallax_cur.y * deg_to_rad(MAX_PARALLAX_PITCH_DEG)
 		rel = rel.rotated(Vector3.UP, yaw_rad)
 		var right_axis := rel.cross(Vector3.UP).normalized()
 		if right_axis.length_squared() > 0.001:
 			rel = rel.rotated(right_axis, pitch_rad)
-		cam_pos = _base_look + rel
+		cam_pos = look_pt + rel
 	else:
 		_parallax_cur = _parallax_cur.lerp(Vector2.ZERO, clampf(8.0 * real_dt, 0.0, 1.0))
 
@@ -256,14 +348,6 @@ func _process(delta: float) -> void:
 			var shake := _trauma * _trauma * 0.16
 			_shake_t += real_dt * 32.0
 			offset = Vector3(shake * sin(_shake_t * 1.7), shake * sin(_shake_t * 2.3), 0.0)
-	var look_pt := _base_look
-	if _current_phase == "CLAW" and _claw_view_mode == 0 and root_vp != null:
-		var ws2 := DisplayServer.window_get_size()
-		var sz2 := Vector2(ws2.x, ws2.y) if (ws2.x > 0 and ws2.y > 0) else root_vp.get_visible_rect().size
-		if sz2.y > 0.0 and sz2.x < sz2.y:
-			# Pull slightly farther & lift aim slightly on narrow phones so top HUD clears marquee AND bottom HUD clears coin door
-			cam_pos += Vector3(0.0, 0.06, 0.24)
-			look_pt += Vector3(0.0, 0.02, 0.0)
 	camera.position = cam_pos + offset
 	if camera.position.distance_squared_to(look_pt) > 0.001:
 		camera.look_at(look_pt, Vector3.UP)

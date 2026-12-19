@@ -253,8 +253,8 @@ func _build_corner_crystal_glow() -> void:
 		l.name = "CrystalCornerLight_%d" % idx
 		l.position = Vector3(cp.x, 0.34, cp.y)
 		l.light_color = Color("#6bf0ff")
-		l.light_energy = 0.52
-		l.omni_range = 2.35
+		l.light_energy = 0.85
+		l.omni_range = 3.20
 		l.shadow_enabled = false
 		add_child(l)
 
@@ -940,9 +940,15 @@ func _apply_vinyl_sheen(node: Node) -> void:
 					var key := mat.get_instance_id()
 					if not _vinyl_mat_cache.has(key):
 						var dup := mat.duplicate() as StandardMaterial3D
-						dup.roughness = clampf(dup.roughness, 0.64, 0.84)
+						# Clamp metallic so v4.1 armor reads crisply in WebGL2 instead of reflecting dark sky
+						dup.metallic = minf(dup.metallic, 0.24)
+						dup.roughness = clampf(dup.roughness, 0.48, 0.78)
 						dup.clearcoat_enabled = false
-						dup.albedo_color = dup.albedo_color * Color(0.91, 0.87, 0.82, 1.0)
+						dup.albedo_color = Color(minf(dup.albedo_color.r * 1.16, 1.0), minf(dup.albedo_color.g * 1.14, 1.0), minf(dup.albedo_color.b * 1.12, 1.0), dup.albedo_color.a)
+						if not dup.emission_enabled:
+							dup.emission_enabled = true
+							dup.emission = Color(0.08, 0.07, 0.06)
+							dup.emission_energy_multiplier = 0.24
 						_vinyl_mat_cache[key] = dup
 					mi.set_surface_override_material(s, _vinyl_mat_cache[key])
 	for c in node.get_children():

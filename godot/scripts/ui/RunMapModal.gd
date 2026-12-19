@@ -1,137 +1,202 @@
 class_name RunMapModal
 extends PanelContainer
 
-## GDD v2.0 Slice 2: 3-Act Branching Run Map Modal (Standard / Elite / Workshop / Prism Vault).
+## Slay-the-Spire-style Act & Wave Branching Expedition Map (3 paths per wave: Standard / Elite / Prism Vault).
+## Responsive: compact 1-column horizontal cards on mobile portrait, 3-column grid on desktop landscape.
 
-signal node_chosen(node_type: String)
+signal node_picked(node_type: String)
 
-var _lbl_header: Label
-var _lbl_acts: Label
-var _cards_row: HBoxContainer
+var _title_lbl: Label
+var _act_lbl: Label
+var _cards_row: GridContainer
 var _btn_close: Button
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	grow_vertical = Control.GROW_DIRECTION_BOTH
-	custom_minimum_size = Vector2(680, 340)
 	visible = false
-	z_index = 44
-
+	z_index = 90
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#141a28f5")
-	sb.border_color = Color("#d8a444")
+	sb.bg_color = Color(0.08, 0.10, 0.16, 0.97)
+	sb.border_color = Color("#60a5fa")
 	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(14)
-	sb.set_content_margin_all(16)
+	sb.set_corner_radius_all(12)
+	sb.set_content_margin_all(14)
 	add_theme_stylebox_override("panel", sb)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
+	vbox.add_theme_constant_override("separation", 8)
 	add_child(vbox)
 
-	var head := HBoxContainer.new()
-	vbox.add_child(head)
+	var top := HBoxContainer.new()
+	vbox.add_child(top)
 
-	_lbl_header = Label.new()
-	_lbl_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_lbl_header.add_theme_font_size_override("font_size", 20)
-	_lbl_header.add_theme_color_override("font_color", Color("#fde68a"))
-	head.add_child(_lbl_header)
+	_title_lbl = Label.new()
+	_title_lbl.text = "진열장 원정 지도"
+	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_lbl.add_theme_font_size_override("font_size", 18)
+	_title_lbl.add_theme_color_override("font_color", Color("#fde047"))
+	top.add_child(_title_lbl)
 
 	_btn_close = Button.new()
 	_btn_close.text = "닫기 ✕"
-	_btn_close.custom_minimum_size = Vector2(76, 32)
+	_btn_close.custom_minimum_size = Vector2(72, 32)
 	_btn_close.pressed.connect(func(): visible = false)
-	head.add_child(_btn_close)
+	top.add_child(_btn_close)
 
-	_lbl_acts = Label.new()
-	_lbl_acts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_lbl_acts.add_theme_font_size_override("font_size", 13)
-	_lbl_acts.add_theme_color_override("font_color", Color("#93c5fd"))
-	vbox.add_child(_lbl_acts)
+	_act_lbl = Label.new()
+	_act_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_act_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_act_lbl.add_theme_font_size_override("font_size", 12)
+	_act_lbl.add_theme_color_override("font_color", Color("#cbd5e1"))
+	vbox.add_child(_act_lbl)
 
-	_cards_row = HBoxContainer.new()
-	_cards_row.add_theme_constant_override("separation", 10)
-	_cards_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_cards_row = GridContainer.new()
+	_cards_row.columns = 3
+	_cards_row.add_theme_constant_override("h_separation", 10)
+	_cards_row.add_theme_constant_override("v_separation", 8)
 	vbox.add_child(_cards_row)
+
+
+func _viewport_size() -> Vector2:
+	var vp := get_viewport()
+	if vp != null:
+		return vp.get_visible_rect().size
+	return Vector2(1280, 720)
 
 
 func open_modal() -> void:
 	var act := RunState.get_current_act()
 	var act_def: Dictionary = GameCatalog.ACTS.get(act, {})
-	_lbl_header.text = "진열장 원정 지도 · %s (WAVE %d/%d)" % [String(act_def.get("name", "1막")), RunState.wave, RunState.max_waves]
-	var act_parts: PackedStringArray = []
-	for a_idx in [1, 2, 3]:
-		var ad: Dictionary = GameCatalog.ACTS[a_idx]
-		var mark := "▶ " if a_idx == act else ("✓ " if a_idx < act else "")
-		act_parts.append("%s%d막(%s)" % [mark, a_idx, String(ad["waves"])])
-	_lbl_acts.text = "  →  ".join(act_parts) + ("\n[이번 웨이브 경로 확정됨]" if RunState.node_locked_this_wave else "\n이번 웨이브 분기 경로를 선택하세요 (1회 확정)")
+	var act_name: String = String(act_def.get("name", "%d막" % act))
+	_title_lbl.text = "진열장 원정 지도 · %s (WAVE %d/%d)" % [act_name, RunState.wave, RunState.max_waves]
+	var progress_parts: PackedStringArray = []
+	for a in [1, 2, 3]:
+		var mark := "▶ " if a == act else ("✓ " if a < act else "○ ")
+		var w_rng := "W1-W2" if a == 1 else ("W3-W4" if a == 2 else "W5 최종보스")
+		progress_parts.append("%s%d막(%s)" % [mark, a, w_rng])
+	var chosen := RunState.current_node_type
+	var lock_note := "이번 웨이브 경로 확정됨: %s" % String(GameCatalog.RUN_NODE_TYPES.get(chosen, {}).get("name", chosen)) if RunState.node_locked_this_wave else "이번 웨이브 분기 경로를 선택하세요 (1회 확정)"
+	_act_lbl.text = "  →  ".join(progress_parts) + "\n" + lock_note
 
 	for ch in _cards_row.get_children():
 		ch.queue_free()
-	var opts := RunState.next_wave_node_options
+
+	var sz := _viewport_size()
+	var is_portrait := sz.y > sz.x and sz.x < 900.0
+	var modal_w := clampf(sz.x - 36.0, 320.0, 620.0) if is_portrait else 680.0
+	_cards_row.columns = 1 if is_portrait else 3
+	custom_minimum_size = Vector2(modal_w, 0.0)
+
+	_title_lbl.add_theme_font_size_override("font_size", 17 if is_portrait else 18)
+	_act_lbl.add_theme_font_size_override("font_size", 12)
+
+	var opts: Array = RunState.next_wave_node_options
 	if opts.is_empty():
 		opts = RunState.generate_next_wave_nodes(RunState.wave)
-	for nd in opts:
-		_cards_row.add_child(_build_node_card(nd))
+	var first_btn: Button = null
+	for nd_v in opts:
+		var nd: Dictionary = nd_v
+		var nid: String = String(nd.get("id", "normal"))
+		var col: Color = nd.get("color", Color("#93c5fd"))
+		var is_cur: bool = (String(chosen) == nid)
+
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = Color(0.14, 0.18, 0.28, 0.98) if is_cur else Color(0.10, 0.13, 0.21, 0.96)
+		csb.border_color = Color("#fde047") if is_cur else col
+		csb.set_border_width_all(3 if is_cur else 2)
+		csb.set_corner_radius_all(10)
+		csb.set_content_margin_all(10)
+		card.add_theme_stylebox_override("panel", csb)
+
+		var btn := Button.new()
+		btn.text = "선택됨 ✓" if (is_cur and RunState.node_locked_this_wave) else ("선택" if is_portrait else "이 경로로 진행")
+		btn.disabled = RunState.node_locked_this_wave
+		btn.custom_minimum_size = Vector2(92, 44) if is_portrait else Vector2(0, 34)
+		btn.add_theme_font_size_override("font_size", 14 if is_portrait else 13)
+		btn.pressed.connect(func():
+			if RunState.select_next_wave_node(nid):
+				visible = false
+				node_picked.emit(nid)
+		)
+
+		if is_portrait:
+			card.custom_minimum_size = Vector2(modal_w - 32.0, 86.0)
+			var hbox := HBoxContainer.new()
+			hbox.add_theme_constant_override("separation", 10)
+			card.add_child(hbox)
+
+			var left := VBoxContainer.new()
+			left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			left.add_theme_constant_override("separation", 3)
+			hbox.add_child(left)
+
+			var top_line := Label.new()
+			top_line.text = "[%s]  %s" % [String(nd.get("tag", "")), String(nd.get("name", nid))]
+			top_line.add_theme_font_size_override("font_size", 15)
+			top_line.add_theme_color_override("font_color", col)
+			left.add_child(top_line)
+
+			var desc := Label.new()
+			desc.text = String(nd.get("desc", ""))
+			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			desc.add_theme_font_size_override("font_size", 12)
+			desc.add_theme_color_override("font_color", Color("#e2e8f0"))
+			left.add_child(desc)
+
+			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			hbox.add_child(btn)
+		else:
+			card.custom_minimum_size = Vector2(204, 174)
+			var cv := VBoxContainer.new()
+			cv.add_theme_constant_override("separation", 6)
+			card.add_child(cv)
+
+			var badge := Label.new()
+			badge.text = "[%s]" % String(nd.get("tag", ""))
+			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			badge.add_theme_font_size_override("font_size", 11)
+			badge.add_theme_color_override("font_color", col)
+			cv.add_child(badge)
+
+			var title := Label.new()
+			title.text = String(nd.get("name", nid))
+			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			title.add_theme_font_size_override("font_size", 16)
+			title.add_theme_color_override("font_color", Color("#f8fafc"))
+			cv.add_child(title)
+
+			var desc := Label.new()
+			desc.text = String(nd.get("desc", ""))
+			desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			desc.add_theme_font_size_override("font_size", 12)
+			desc.add_theme_color_override("font_color", Color("#cbd5e1"))
+			cv.add_child(desc)
+
+			cv.add_child(btn)
+
+		_cards_row.add_child(card)
+		if first_btn == null and not btn.disabled:
+			first_btn = btn
+
 	visible = true
-
-
-func _build_node_card(nd: Dictionary) -> PanelContainer:
-	var nid := String(nd.get("id", "normal"))
-	var col: Color = nd.get("color", Color("#60a5fa"))
-	var is_cur := (RunState.current_node_type == nid)
-	var card := PanelContainer.new()
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(198, 200)
-	var csb := StyleBoxFlat.new()
-	csb.bg_color = Color("#1e293bf0") if not is_cur else Color("#2d2214f5")
-	csb.border_color = Color("#fde047") if is_cur else col
-	csb.set_border_width_all(3 if is_cur else 2)
-	csb.set_corner_radius_all(10)
-	csb.set_content_margin_all(10)
-	card.add_theme_stylebox_override("panel", csb)
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
-	card.add_child(vb)
-
-	var tag := Label.new()
-	tag.text = "[%s]" % String(nd.get("tag", ""))
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tag.add_theme_font_size_override("font_size", 12)
-	tag.add_theme_color_override("font_color", col)
-	vb.add_child(tag)
-
-	var nm := Label.new()
-	nm.text = String(nd.get("name", nid))
-	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nm.add_theme_font_size_override("font_size", 16)
-	nm.add_theme_color_override("font_color", Color("#f8fafc"))
-	vb.add_child(nm)
-
-	var desc := Label.new()
-	desc.text = String(nd.get("desc", ""))
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	desc.add_theme_font_size_override("font_size", 12)
-	desc.add_theme_color_override("font_color", Color("#cbd5e1"))
-	vb.add_child(desc)
-
-	var btn := Button.new()
-	if RunState.node_locked_this_wave:
-		btn.text = "현재 선택됨 ✓" if is_cur else "잠김"
-		btn.disabled = true
+	reset_size()
+	call_deferred("_recenter")
+	if first_btn != null:
+		first_btn.grab_focus()
 	else:
-		btn.text = "이 경로로 진행"
-		btn.disabled = false
-	btn.custom_minimum_size = Vector2(0, 34)
-	btn.pressed.connect(func():
-		if RunState.select_next_wave_node(nid):
-			node_chosen.emit(nid)
-			visible = false
-	)
-	vb.add_child(btn)
-	return card
+		_btn_close.grab_focus()
+
+
+func _recenter() -> void:
+	if not visible:
+		return
+	var sz := _viewport_size()
+	var ms := get_combined_minimum_size()
+	var w := minf(maxf(custom_minimum_size.x, ms.x), sz.x - 24.0)
+	var h := minf(ms.y, sz.y - 80.0)
+	size = Vector2(w, h)
+	position = (sz - size) * 0.5

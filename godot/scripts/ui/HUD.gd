@@ -62,6 +62,7 @@ var _mod_modal: ModShopModal
 var _claw_part_modal: ClawPartPickModal
 var _run_over_modal: RunOverModal
 var _evolution_modal: EvolutionPickModal
+var _pending_evolutions: Array[Dictionary] = []
 var _relic_modal: RelicPickModal
 var _map_modal: RunMapModal
 var _slice2_row: HBoxContainer
@@ -214,9 +215,12 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.toast_requested.connect(_show_toast)
 	EventBus.unit_acquired.connect(_on_unit_acquired_banner)
 	EventBus.unit_inspected.connect(_on_unit_inspected)
-	EventBus.unit_evolution_ready.connect(func(uid: int, unit_id: String): _evolution_modal.open_for_unit(uid, unit_id))
+	EventBus.unit_evolution_ready.connect(_on_unit_evolution_ready)
+	_evolution_modal.branch_chosen.connect(func(_uid: int, _bid: String): _flush_pending_evolutions())
 	EventBus.relic_pick_requested.connect(func(choices: Array):
 		if not TutorialManager.is_run_active():
+			if _unit_inspect_card != null:
+				_unit_inspect_card.visible = false
 			_relic_modal.open_choices(choices)
 	)
 	EventBus.relic_acquired.connect(func(_id: String): _refresh_labels())
@@ -234,9 +238,9 @@ func _apply_obsidian_brass_theme() -> void:
 func _build_top_bar() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 12)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(margin)
 
@@ -414,6 +418,8 @@ func _build_side_panel() -> void:
 	_btn_run_map.custom_minimum_size = Vector2(0, 24)
 	_btn_run_map.add_theme_font_size_override("font_size", 11)
 	_btn_run_map.pressed.connect(func():
+		if _unit_inspect_card != null:
+			_unit_inspect_card.visible = false
 		if _map_modal != null:
 			_map_modal.open_modal()
 	)
@@ -856,8 +862,43 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 		"BATTLE":
 			_btn_action.text = "전투 중..."
 			_btn_action.disabled = true
+	if new_phase == "PREP":
+		_flush_pending_evolutions()
 	_refresh_labels()
 	sync_tutorial_locks()
+
+
+func _on_unit_evolution_ready(uid: int, unit_id: String) -> void:
+	if _current_phase == "CLAW":
+		for entry in _pending_evolutions:
+			if int(entry.get("uid", -1)) == uid:
+				return
+		_pending_evolutions.append({"uid": uid, "unit_id": unit_id})
+		var udef: Dictionary = GameCatalog.UNITS.get(unit_id, {})
+		EventBus.toast_requested.emit("★2 %s 진화 대기! 배치 단계에서 전직을 선택하세요" % String(udef.get("name", unit_id)), Color("#fde047"))
+		return
+	if _unit_inspect_card != null:
+		_unit_inspect_card.visible = false
+	_evolution_modal.open_for_unit(uid, unit_id)
+
+
+func _flush_pending_evolutions() -> void:
+	if _pending_evolutions.is_empty() or _evolution_modal == null or _evolution_modal.visible:
+		return
+	while not _pending_evolutions.is_empty():
+		var next_ev: Dictionary = _pending_evolutions.pop_front()
+		var uid := int(next_ev.get("uid", -1))
+		var unit_id := String(next_ev.get("unit_id", ""))
+		var still_valid := false
+		for u in RunState.roster:
+			if int(u.get("uid", -1)) == uid and String(u.get("branch", "")) == "":
+				still_valid = true
+				break
+		if still_valid:
+			if _unit_inspect_card != null:
+				_unit_inspect_card.visible = false
+			_evolution_modal.open_for_unit(uid, unit_id)
+			return
 
 
 func sync_tutorial_locks() -> void:
