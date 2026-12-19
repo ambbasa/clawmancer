@@ -39,7 +39,10 @@ var _battle_timer: float = 0.0
 var _hitstop_timer: float = 0.0
 var _hitstop_cd: float = 0.0
 var _battle_damage_dealt: int = 0
+const BASE_COMBAT_TEMPO := 1.32
 var _active_floaters: int = 0
+var _floater_pool: Array[Label3D] = []
+var _corner_lights: Array[OmniLight3D] = []
 var _battle_pending_orbs: Dictionary = {}
 var _battle_orbs_total: int = 0
 var _battle_orbs_triggered: bool = true
@@ -114,6 +117,9 @@ func _ready() -> void:
 
 	EventBus.roster_changed.connect(_on_roster_changed)
 	EventBus.wave_changed.connect(func(_w): _refresh_prep_preview())
+	_init_floater_pool()
+	_apply_battle_light_budget(ProfileManager.profile)
+	EventBus.profile_changed.connect(_apply_battle_light_budget)
 	EventBus.battle_start_requested.connect(start_battle)
 	EventBus.battle_orbs_trigger_requested.connect(func(): trigger_battle_orbs_now(true))
 	EventBus.unit_absorb_mode_requested.connect(start_absorb_mode)
@@ -257,6 +263,7 @@ func _build_corner_crystal_glow() -> void:
 		l.omni_range = 3.20
 		l.shadow_enabled = false
 		add_child(l)
+		_corner_lights.append(l)
 
 
 func _build_unit_shadows() -> void:
@@ -447,6 +454,47 @@ func _clear_field_drops() -> void:
 	_field_drops.clear()
 
 
+func _init_floater_pool() -> void:
+	if not _floater_pool.is_empty():
+		return
+	for _i in range(MAX_ACTIVE_FLOATERS):
+		var lbl := Label3D.new()
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		lbl.pixel_size = 0.0058
+		lbl.outline_modulate = Color("#140c08")
+		lbl.set_meta("pooled_floater", true)
+		_floater_pool.append(lbl)
+
+
+func _exit_tree() -> void:
+	for lbl in _floater_pool:
+		if is_instance_valid(lbl) and lbl.get_parent() == null:
+			lbl.free()
+	_floater_pool.clear()
+
+
+func _apply_battle_light_budget(profile: RenderProfile) -> void:
+	var allow_extra := profile == null or profile.max_active_lights > 2
+	for l in _corner_lights:
+		if is_instance_valid(l):
+			l.visible = allow_extra
+
+
+func _recycle_floater(lbl: Label3D) -> void:
+	if not is_instance_valid(lbl):
+		return
+	var tw: Tween = lbl.get_meta("active_tween", null)
+	if tw != null and tw.is_valid():
+		tw.kill()
+	lbl.set_meta("active_tween", null)
+	if lbl.get_parent() != null:
+		lbl.get_parent().remove_child(lbl)
+	_active_floaters = maxi(0, _active_floaters - 1)
+	if not _floater_pool.has(lbl):
+		_floater_pool.append(lbl)
+
+
 func _clear_transient_vfx() -> void:
 	_active_floaters = 0
 	_boss_ctrl.clear_visuals()
@@ -454,8 +502,14 @@ func _clear_transient_vfx() -> void:
 	if _vfx_root == null:
 		return
 	for ch in _vfx_root.get_children():
-		if ch != _select_ring and ch != _range_ring and not _boss_ctrl.owns_node(ch) and is_instance_valid(ch):
+		if not is_instance_valid(ch):
+			continue
+		if ch is Label3D and ch.get_meta("pooled_floater", false):
+			_recycle_floater(ch as Label3D)
+			continue
+		if ch != _select_ring and ch != _range_ring and not _boss_ctrl.owns_node(ch):
 			ch.queue_free()
+	_active_floaters = 0
 
 
 func _build_prep_zone_guide() -> void:
@@ -1209,23 +1263,33 @@ func trigger_battle_orbs_now(manual: bool = true) -> bool:
 	var frost_def: Dictionary = PusherItemsBalance.ORB_TYPES["frost"]
 	var volt_def: Dictionary = PusherItemsBalance.ORB_TYPES["volt"]
 	var heal_def: Dictionary = PusherItemsBalance.ORB_TYPES["heal"]
+	var power_mult := 1.40 if manual else 1.0
+	var broke_boss := false
 	for a in _actors:
 		if not bool(a.get("alive", true)) or bool(a.get("bench_preview", false)):
 			continue
 		if a["ally"]:
 			if volt_n > 0:
-				a["aps"] = float(a["aps"]) * (1.0 + float(volt_def["value_per_gem"]) * float(volt_n))
+				a["aps"] = float(a["aps"]) * (1.0 + float(volt_def["value_per_gem"]) * float(volt_n) * power_mult)
 			if heal_n > 0:
-				var sh: int = int(roundf(float(a["max_hp"]) * float(heal_def["value_per_gem"]) * float(heal_n)))
+				var sh: int = int(roundf(float(a["max_hp"]) * float(heal_def["value_per_gem"]) * float(heal_n) * power_mult))
 				a["shield"] = int(a["shield"]) + sh
 		else:
 			if fire_n > 0:
-				var f_raw := int(roundf(float(a["max_hp"]) * float(fire_def["value_per_gem"]) * float(fire_n)))
+				var f_raw := int(roundf(float(a["max_hp"]) * float(fire_def["value_per_gem"]) * float(fire_n) * power_mult))
 				if bool(a.get("is_boss", false)):
-					f_raw = mini(f_raw, int(roundf(float(a["max_hp"]) * 0.10)))
+					f_raw = mini(f_raw, int(roundf(float(a["max_hp"]) * (0.14 if manual else 0.10))))
 				_damage_actor(a, f_raw, "crit", Vector3.UP)
 			if frost_n > 0:
-				a["gem_slow_t"] = float(frost_def["duration_s_per_gem"]) * float(frost_n)
+				a["gem_slow_t"] = float(frost_def["duration_s_per_gem"]) * float(frost_n) * power_mult
+			if manual and bool(a.get("alive", true)):
+				if bool(a.get("is_boss", false)) and float(a.get("telegraph_t", 0.0)) > 0.0:
+					a["telegraph_t"] = 0.0
+					a["stun_t"] = maxf(float(a.get("stun_t", 0.0)), 1.25)
+					broke_boss = true
+					_spawn_damage_floater((a["node"] as Node3D).position + Vector3(0.0, 1.35, 0.0), "⚡ BREAK! 시전 차단!", "enrage")
+				else:
+					a["stun_t"] = maxf(float(a.get("stun_t", 0.0)), 0.55)
 		_sync_hp_bar(a)
 	if fire_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.18, 0.0), Color("#ff6b35"), 0.5, 5.2, 0.52)
 	if frost_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.22, 0.0), Color("#60d8ff"), 0.5, 5.2, 0.56)
@@ -1236,7 +1300,7 @@ func trigger_battle_orbs_now(manual: bool = true) -> bool:
 		"pitch": 1.08 if manual else 1.0,
 		"skip_hit_stop": (not manual) or _in_qa_step,
 	})
-	var label := "★ 보석 해방!" if manual else "원소 보석 자동 발동!"
+	var label := ("★ 보석 해방! +40% & 보스 시전 차단!" if broke_boss else "★ 보석 해방! (+40% 위력·적 기절)") if manual else "원소 보석 자동 발동!"
 	EventBus.toast_requested.emit("%s (화%d/빙%d/번%d/치%d)" % [label, fire_n, frost_n, volt_n, heal_n], Color("#ffd859") if manual else Color("#ff9840"))
 	TutorialManager.notify_orb_used_in_battle()
 	_battle_orbs_total = 0
@@ -1268,7 +1332,7 @@ func _process(delta: float) -> void:
 	if _hitstop_timer > 0.0:
 		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
 		return
-	var dt := delta * _speed_mult
+	var dt := delta * _speed_mult * (1.0 if _in_qa_step else BASE_COMBAT_TEMPO)
 	_battle_timer += dt
 	_combat_vfx.update(dt)
 	if _battle_orbs_total > 0 and not _battle_orbs_triggered:
@@ -1704,13 +1768,12 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 					if chained >= max_chains:
 						break
 	if is_heavy and _hitstop_cd <= 0.0:
-		_hitstop_cd = 0.18
-		FeedbackBus.trigger("medium", tgt_node.position, {
+		_hitstop_cd = 0.22
+		FeedbackBus.trigger("small", tgt_node.position, {
 			"sfx": "crit",
-			"pitch": randf_range(0.92, 1.12),
-			"trauma_scale": 0.45,
-			"hit_stop": 0.038,
-			"skip_hit_stop": _in_qa_step,
+			"pitch": randf_range(0.96, 1.14),
+			"trauma_scale": 0.55,
+			"skip_hit_stop": true,
 		})
 	elif a["ally"] and dmg >= 28:
 		FeedbackBus.trigger("small", tgt_node.position, {
@@ -1758,32 +1821,34 @@ func _spawn_skill_vfx(kind: String, branch: String, from_pos: Vector3, to_pos: V
 		var is_heavy_ult := kind in ["taunt_slam", "meteor_ignition", "volt_charge", "flash_execute"]
 		if is_heavy_ult and not no_stop:
 			_hitstop_cd = 0.22
-		FeedbackBus.trigger("medium" if is_heavy_ult else "small", to_pos, {
-			"trauma_scale": 1.15 if is_heavy_ult else 1.25,
-			"hit_stop": 0.042 if is_heavy_ult else 0.0,
-			"skip_hit_stop": no_stop or (not is_heavy_ult),
+		FeedbackBus.trigger("small", to_pos, {
+			"trauma_scale": 1.10 if is_heavy_ult else 0.85,
+			"skip_hit_stop": true,
 		})
 	else:
 		_combat_vfx.spawn_synergy_proc_vfx(kind, to_pos, b_scale)
 		if kind in ["fire_detonate", "frost_shatter", "overclock_overtime"]:
 			if not no_stop:
 				_hitstop_cd = 0.22
-			FeedbackBus.trigger("medium", to_pos, {
-				"trauma_scale": 1.35 if kind == "overclock_overtime" else 0.90,
-				"hit_stop": 0.052 if kind == "overclock_overtime" else 0.036,
-				"skip_hit_stop": no_stop,
+			FeedbackBus.trigger("small", to_pos, {
+				"trauma_scale": 1.25 if kind == "overclock_overtime" else 0.80,
+				"skip_hit_stop": true,
 			})
 
 
 func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = "normal") -> void:
 	if _vfx_root == null or _active_floaters >= MAX_ACTIVE_FLOATERS:
 		return
+	# Filter noisy normal chip hits when combat is busy so crits/skills/breaks stay crystal clear
+	if kind == "normal" and _active_floaters >= 5:
+		return
+	if _floater_pool.is_empty():
+		_init_floater_pool()
+	if _floater_pool.is_empty():
+		return
 	_active_floaters += 1
-	var lbl := Label3D.new()
+	var lbl: Label3D = _floater_pool.pop_back()
 	lbl.text = text_str
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.no_depth_test = true
-	lbl.pixel_size = 0.0058
 	lbl.outline_modulate = Color("#140c08")
 	lbl.outline_size = 7
 	var col := Color(1.0, 0.96, 0.88, 0.84)
@@ -1844,14 +1909,14 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 	lbl.position = world_pos + jitter
 	lbl.scale = Vector3.ONE * 0.55
 	_vfx_root.add_child(lbl)
-	lbl.tree_exited.connect(_on_floater_exited)
 	var tw := lbl.create_tween().set_parallel(true)
+	lbl.set_meta("active_tween", tw)
 	tw.tween_property(lbl, "position", lbl.position + Vector3(lane.x * 0.42, rise, 0.0), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lbl, "scale", Vector3.ONE * peak_s, 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lbl, "scale", Vector3.ONE * 0.92, dur - 0.13).set_delay(0.13)
 	tw.tween_property(lbl, "modulate:a", 0.0, dur * 0.42).set_delay(dur * 0.58)
 	tw.tween_property(lbl, "outline_modulate:a", 0.0, dur * 0.42).set_delay(dur * 0.58)
-	tw.chain().tween_callback(lbl.queue_free)
+	tw.chain().tween_callback(func(): _recycle_floater(lbl))
 
 
 func _on_floater_exited() -> void:
