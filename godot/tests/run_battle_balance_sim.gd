@@ -111,7 +111,7 @@ func _on_battle_finished_snapshot(victory: bool, _dmg: int) -> void:
 				enemy_hp += int(a["hp"])
 	_last_battle_snapshot = {
 		"victory": victory,
-		"timed_out": _battle._battle_timer >= 32.0,
+		"timed_out": _battle._battle_timer >= 42.0,
 		"duration": _battle._battle_timer,
 		"ally_hp": ally_hp,
 		"enemy_hp": enemy_hp,
@@ -124,6 +124,10 @@ func _cleanup_battle_nodes() -> void:
 	for c in _battle._units_root.get_children():
 		c.free()
 	_battle._actors.clear()
+	_battle._drop_marker_pool.clear()
+	_battle._floater_pool_sm.clear()
+	_battle._floater_pool_lg.clear()
+	_battle._active_floater_anims.clear()
 	for c in _battle._drops_root.get_children():
 		c.free()
 	_battle._field_drops.clear()
@@ -231,7 +235,7 @@ func _run_single_battle(rs: Node, wave_num: int, battle_seed: int, immediate_cle
 			enemy_count += 1
 
 	var steps := 0
-	while _battle._in_battle and steps < 800:
+	while _battle._in_battle and steps < 1000:
 		_battle._process(FIXED_DT)
 		steps += 1
 

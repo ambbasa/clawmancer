@@ -970,8 +970,8 @@ func buy_forge_amp(target_uid: int = -1) -> Dictionary:
 	if has_relic("glutton_spoon"):
 		xp_gain = int(roundf(float(xp_gain) * 1.5))
 	target["xp"] = int(target.get("xp", 0)) + xp_gain
-	target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 20
-	target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 4
+	target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 14
+	target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 2
 	var promoted := _promote_if_xp_ready(target)
 	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
 	AudioManager.play_sfx("merge_chime" if promoted else "coin_clink", 1.15)

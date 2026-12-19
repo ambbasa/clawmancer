@@ -136,16 +136,16 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 			a["mana"] = minf(float(a["max_mana"]), float(a.get("mana", 0.0)) + 15.0)
 			a["vuln_mult"] = float(a.get("vuln_mult", 1.0)) * 1.12
 		elif tkind == "bulwark":
-			a["shield"] = int(a.get("shield", 0)) + 100
+			a["shield"] = int(a.get("shield", 0)) + 28
 
 		# Inherited Imprints & Branch opening hooks
 		var imps: Array = a.get("imprints", [])
 		if imps.has("start_shield"):
-			a["shield"] = int(a.get("shield", 0)) + 110
+			a["shield"] = int(a.get("shield", 0)) + 32
 		if imps.has("mana_surge"):
-			a["mana"] = minf(float(a["max_mana"]), float(a.get("mana", 0.0)) + 25.0)
+			a["mana"] = minf(float(a["max_mana"]), float(a.get("mana", 0.0)) + 18.0)
 		if imps.has("thorns_shell"):
-			a["thorns"] = int(a.get("thorns", 0)) + 12
+			a["thorns"] = int(a.get("thorns", 0)) + 6
 		if imps.has("chain_crit"):
 			a["crit_chance"] = float(a.get("crit_chance", 0.12)) + 0.15
 		if imps.has("vampiric"):
@@ -154,11 +154,11 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 
 		var br := String(a.get("branch", ""))
 		if br == "paladin":
-			a["thorns"] = int(a.get("thorns", 0)) + 14
+			a["thorns"] = int(a.get("thorns", 0)) + 6
 		elif br == "berserker":
 			a["lifesteal"] = float(a.get("lifesteal", 0.0)) + 0.15
 		elif br == "sentinel":
-			a["armor"] = int(a.get("armor", 0)) + 8
+			a["armor"] = int(a.get("armor", 0)) + 3
 		elif br == "clockwork_rider":
 			drone_budget += 1
 		elif br == "assassin" and not enemies.is_empty():
@@ -175,8 +175,8 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 		# Iron Bulwark synergy opening shield + thorns
 		var iron_lv := int(syn.get("iron", 0))
 		if iron_lv >= 2:
-			a["thorns"] = int(a.get("thorns", 0)) + (26 if iron_lv >= 4 else 12)
-			a["shield"] = int(a.get("shield", 0)) + (90 if iron_lv >= 4 else 45)
+			a["thorns"] = int(a.get("thorns", 0)) + (10 if iron_lv >= 4 else 5)
+			a["shield"] = int(a.get("shield", 0)) + (30 if iron_lv >= 4 else 16)
 			a["had_bulwark_shield"] = true
 
 	# Spawn Clockwork Drones (hard-capped at MAX_CLOCKWORK_DRONES for 60fps & readability)
@@ -190,7 +190,7 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 		var edef: Dictionary = GameCatalog.ENEMIES.get(eid, {})
 		var erole := String(edef.get("enemy_role", ""))
 		if erole == "shield_wall":
-			e["shield"] = int(e.get("shield", 0)) + maxi(140, int(roundf(float(e["max_hp"]) * 0.25)))
+			e["shield"] = int(e.get("shield", 0)) + maxi(55, int(roundf(float(e["max_hp"]) * 0.22)))
 			e["taunt_t"] = 3.0
 		elif String(edef.get("target_rule", "")) == "backline_jump" and not allies.is_empty():
 			# Dust flanker leaps along a 0.45s parabolic arc onto a strictly in-bounds tile near the backline ally
@@ -367,7 +367,7 @@ func execute_hero_skill(
 	match skill_id:
 		"taunt_slam":
 			a["taunt_t"] = 2.2
-			var sh_amt := 230 if br == "paladin" else 140
+			var sh_amt := 58 if br == "paladin" else 36
 			a["shield"] = int(a.get("shield", 0)) + sh_amt
 			sync_hp_fn.call(a)
 			if not skill_vfx_fn.is_valid():
@@ -386,7 +386,7 @@ func execute_hero_skill(
 						apply_burn_stacks(f, burn_add, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
 		"frost_volley":
 			var crit_mult := 1.65 if br == "marksman" else 1.35
-			var per_shot := int(roundf(float(atk) * 0.82))
+			var per_shot := int(roundf(float(atk) * 0.72))
 			for _i in range(3):
 				if not bool(target["alive"]):
 					break
@@ -407,7 +407,7 @@ func execute_hero_skill(
 			fwd.y = 0.0
 			var dir := fwd.normalized() if fwd.length_squared() > 0.001 else Vector3.RIGHT
 			if br == "sentinel":
-				a["shield"] = int(a.get("shield", 0)) + 110
+				a["shield"] = int(a.get("shield", 0)) + 30
 				sync_hp_fn.call(a)
 			if not skill_vfx_fn.is_valid():
 				ring_fn.call(tgt_pos + Vector3(0.0, 0.24, 0.0), Color("#4db8d8"), 0.35, 2.3, 0.32)
@@ -549,14 +549,16 @@ func apply_burn_stacks(
 		target["burn_stacks"] = mini(3, cur - 5)
 		target["burn_det_cd"] = 1.6
 		var fire_lv := int(syn.get("fire", 0))
-		var src_atk := maxf(18.0, float(source.get("atk", 28)))
+		var src_atk := maxf(8.0, float(source.get("atk", 12)))
 		var blast := 0
 		if bool(target.get("is_boss", false)):
-			var raw_b := src_atk * (2.5 if fire_lv >= 4 else 1.75) + float(target["max_hp"]) * (0.035 if fire_lv >= 4 else 0.025)
-			var cap_b := float(target["max_hp"]) * (0.06 if fire_lv >= 4 else 0.045)
-			blast = maxi(45, int(roundf(minf(raw_b, cap_b))))
+			var raw_b := src_atk * (2.2 if fire_lv >= 4 else 1.6) + float(target["max_hp"]) * (0.035 if fire_lv >= 4 else 0.025)
+			var cap_b := float(90 if fire_lv >= 4 else 68)
+			blast = clampi(int(roundf(raw_b)), 24, int(cap_b))
 		else:
-			blast = maxi(35, int(roundf(src_atk * (2.5 if fire_lv >= 4 else 1.75) + float(target["max_hp"]) * (0.09 if fire_lv >= 4 else 0.055))))
+			blast = maxi(20, int(roundf(src_atk * (2.2 if fire_lv >= 4 else 1.6) + float(target["max_hp"]) * (0.16 if fire_lv >= 4 else 0.10))))
+		if not source.is_empty() and bool(source.get("ally", false)) and bool(source.get("alive", false)):
+			source["shield"] = int(source.get("shield", 0)) + (20 if fire_lv >= 4 else 12)
 		var tp: Vector3 = (target["node"] as Node3D).position
 		if skill_vfx_fn.is_valid():
 			skill_vfx_fn.call("fire_detonate", "", tp, tp, board_scale)
@@ -609,7 +611,7 @@ func check_frost_shatter(
 		if bool(target.get("boss_shattered", false)):
 			return false
 		target["boss_shattered"] = true
-		var chunk := maxi(65, mini(680, int(roundf(float(target["max_hp"]) * 0.06))))
+		var chunk := clampi(int(roundf(float(target["max_hp"]) * 0.07)), 32, 95)
 		floater_fn.call(tp + Vector3(0.0, 1.40, 0.0), "❄ 파쇄 %d!" % chunk, "crit")
 		damage_fn.call(target, chunk, "crit", Vector3.UP, source)
 		return true
@@ -619,7 +621,7 @@ func check_frost_shatter(
 		if not other["ally"] and bool(other["alive"]) and other != target:
 			var op: Vector3 = (other["node"] as Node3D).position
 			if op.distance_to(tp) <= 1.65 * board_scale:
-				damage_fn.call(other, 26 if frost_lv >= 4 else 16, "normal", (op - tp).normalized(), source)
+				damage_fn.call(other, 14 if frost_lv >= 4 else 9, "normal", (op - tp).normalized(), source)
 				other["slow_t"] = maxf(float(other.get("slow_t", 0.0)), 2.0)
 	return true
 

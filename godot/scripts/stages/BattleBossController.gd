@@ -175,7 +175,13 @@ func check_phase2_transition(boss: Dictionary, actors: Array[Dictionary], battle
 	if floater_cb.is_valid():
 		floater_cb.call(bpos + Vector3(0.0, float(boss.get("hp_bar_y", 1.25)) + 0.34, 0.0), "광폭화!", "enrage")
 	var am := _autoload("AudioManager")
-	if am != null:
+	if DisplayServer.get_name() != "headless":
+		var fb_p2 := _autoload("FeedbackBus")
+		if fb_p2 != null:
+			fb_p2.trigger("large", bpos, {"hit_stop": 0.16, "slow_scale": 0.22, "trauma_scale": 1.0, "sfx": "tilt_alarm", "pitch": 1.18})
+		elif am != null:
+			am.play_sfx("tilt_alarm", 1.18)
+	elif am != null:
 		am.play_sfx("tilt_alarm", 1.18)
 	var eb := _autoload("EventBus")
 	if eb != null:

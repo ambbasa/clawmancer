@@ -230,6 +230,12 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 	if not _turn_solenoid_ready:
 		_init_drop_solenoid_profile()
 	_turn_solenoid_ready = false
+	for entry in spawner.get_capsules():
+		var rb_ecc: RigidBody3D = entry.get("rb")
+		if is_instance_valid(rb_ecc):
+			entry["_lift_ecc"] = Vector2(rb_ecc.position.x - trolley_pos.x, rb_ecc.position.z - trolley_pos.z).length()
+		else:
+			entry.erase("_lift_ecc")
 	state = ClawState.DESCEND
 	state_timer = 0.0
 	if physics_rig != null:
@@ -268,15 +274,15 @@ func _init_drop_solenoid_profile() -> void:
 	# Readable arcade solenoid VR2 PWM voltage profile & worn-linkage 1-prong asymmetry (power_grip Lv2+ stabilizes 100%)
 	var dip_roll := randf()
 	if grip_lv == 0:
-		var dip_p := maxf(0.05, 0.22 - float(swivel_lv) * 0.05)
-		_drop_vr2_jitter = randf_range(0.42, 0.56) if dip_roll < dip_p else randf_range(0.96, 1.24)
+		var dip_p := maxf(0.08, 0.24 - float(swivel_lv) * 0.06)
+		_drop_vr2_jitter = randf_range(0.42, 0.56) if dip_roll < dip_p else randf_range(0.95, 1.18)
 	elif grip_lv == 1:
-		_drop_vr2_jitter = randf_range(0.60, 0.74) if dip_roll < 0.08 else randf_range(0.98, 1.24)
+		_drop_vr2_jitter = randf_range(0.58, 0.72) if dip_roll < 0.10 else randf_range(0.98, 1.22)
 	else:
-		_drop_vr2_jitter = randf_range(1.02, 1.26)
+		_drop_vr2_jitter = randf_range(1.04, 1.26)
 	_current_voltage_is_low = _drop_vr2_jitter < 0.75
 	var weak_idx := randi() % maxi(1, n)
-	var weak_scale := clampf(0.68 + float(grip_lv) * 0.15, 0.68, 1.0)
+	var weak_scale := clampf(0.55 + float(grip_lv) * 0.20, 0.55, 1.0)
 	_current_weak_prong_idx = weak_idx if weak_scale < 0.92 else -1
 	var strong_scale := 1.0 + (1.0 - weak_scale) * 0.22
 	for i in range(n):
@@ -423,8 +429,8 @@ func _step_claw_state(delta: float) -> void:
 	var swivel_lv := RunState.get_mod_level("swivel")
 	var grip_mult := TutorialManager.claw_grip_multiplier()
 	# Calibrated physical solenoid torque in N*m (set_hinge_motor multiplies by dt for exact 60Hz/120Hz parity)
-	var vr1_torque := (15.6 + float(grip_lv) * 1.4 + float(hook_lv) * 1.8 + float(swivel_lv) * 1.4) * grip_mult
-	var vr2_ratio := clampf(0.172 + float(grip_lv) * 0.042 + float(swivel_lv) * 0.036 + float(hook_lv) * 0.030, 0.12, 0.90)
+	var vr1_torque := (14.4 + float(grip_lv) * 2.0 + float(hook_lv) * 1.8 + float(swivel_lv) * 1.2) * grip_mult
+	var vr2_ratio := clampf(0.150 + float(grip_lv) * 0.048 + float(swivel_lv) * 0.030 + float(hook_lv) * 0.026, 0.10, 0.90)
 	if grip_mult > 1.1:
 		vr2_ratio = maxf(vr2_ratio, 0.85)
 	var vr2_torque := vr1_torque * vr2_ratio * _drop_vr2_jitter
@@ -545,7 +551,7 @@ func _step_claw_state(delta: float) -> void:
 			if _ceiling_thud_timer > 0.0 and physics_rig.claw_hub != null:
 				# Frame-rate-invariant 75ms ceiling bumper recoil pulse (damped 80%/96% by stopper Lv1/Lv2)
 				_ceiling_thud_timer = maxf(0.0, _ceiling_thud_timer - delta)
-				physics_rig.claw_hub.apply_central_force(Vector3(0.0, -physics_rig.claw_hub.mass * 28.0 * _ceiling_thud_damp, 0.0))
+				physics_rig.claw_hub.apply_central_force(Vector3(0.0, -physics_rig.claw_hub.mass * 38.0 * _ceiling_thud_damp, 0.0))
 			if cable_len <= MIN_CABLE_LEN + 0.02 and _ceiling_thud_timer <= 0.0:
 				_chute_settle_timer = 0.0
 				state = ClawState.TO_CHUTE
@@ -605,6 +611,10 @@ func _step_claw_state(delta: float) -> void:
 				physics_rig.set_free_open_limit(false)
 				state = ClawState.IDLE
 				state_timer = 0.0
+				if not _captured_this_turn and not TutorialManager.is_run_active() and not TutorialManager.force_claw_success():
+					RunState.add_fever_charge(0.08)
+					RunState.bank_battle_fever_coins(1)
+					EventBus.toast_requested.emit("아깝다! 피버 +8% · 푸셔 보너스 코인 +1 적립", Color("#fbbf24"))
 				EventBus.claw_turn_finished.emit(_captured_this_turn)
 				_init_drop_solenoid_profile()
 				reset_turn_timer()

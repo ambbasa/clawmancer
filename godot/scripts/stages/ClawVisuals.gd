@@ -26,6 +26,7 @@ var _cable_mesh: MeshInstance3D
 var _laser_beam: MeshInstance3D
 var _reticle_ring: MeshInstance3D
 var _drop_shadow_disc: MeshInstance3D
+var _drop_shadow_mat: ShaderMaterial
 var _clamp_ring: MeshInstance3D
 var _clamp_ring_t: float = 0.0
 var _console_stick: Node3D
@@ -289,16 +290,28 @@ func build_gantry_and_console() -> void:
 	_cable_mesh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_cable_mesh)
 
-	# Ceiling LED projected drop shadow disc (always visible in IDLE/DESCEND for natural depth cue!)
+	# Ceiling LED diffused floor shadow disc (anchored to floor & scales softly by height; laser stays exclusive to mod!)
 	_drop_shadow_disc = MeshInstance3D.new()
-	var sm_disc := CylinderMesh.new()
-	sm_disc.top_radius = 0.22; sm_disc.bottom_radius = 0.22; sm_disc.height = 0.008; sm_disc.radial_segments = 12
+	var sm_disc := QuadMesh.new()
+	sm_disc.size = Vector2(0.56, 0.56)
+	sm_disc.orientation = PlaneMesh.FACE_Y
 	_drop_shadow_disc.mesh = sm_disc
-	var shad_mat := StandardMaterial3D.new()
-	shad_mat.albedo_color = Color(0.04, 0.02, 0.01, 0.42)
-	shad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	shad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_drop_shadow_disc.material_override = shad_mat
+	var shad_sh := Shader.new()
+	shad_sh.code = """shader_type spatial;
+render_mode blend_mix, depth_draw_never, unshaded, cull_back;
+uniform float u_alpha = 0.24;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r2 = dot(p, p);
+	float a = exp(-r2 * 2.6) * (1.0 - smoothstep(0.55, 1.0, r2)) * u_alpha;
+	ALBEDO = vec3(0.05, 0.03, 0.015);
+	ALPHA = a;
+}
+"""
+	_drop_shadow_mat = ShaderMaterial.new()
+	_drop_shadow_mat.shader = shad_sh
+	_drop_shadow_mat.set_shader_parameter("u_alpha", 0.24)
+	_drop_shadow_disc.material_override = _drop_shadow_mat
 	_drop_shadow_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_drop_shadow_disc.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_drop_shadow_disc)
@@ -522,7 +535,12 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 		var has_laser := RunState.get_mod_level("precision_laser") >= 1
 		var beam_h := maxf(0.08, claw_hub.position.y - 0.12 - surface_y)
 
-		_drop_shadow_disc.position = Vector3(claw_hub.position.x, surface_y, claw_hub.position.z)
+		var h_above := clampf((claw_hub.position.y - 0.55) / 2.0, 0.0, 1.0)
+		var sh_s := lerpf(0.88, 1.48, h_above)
+		_drop_shadow_disc.position = Vector3(claw_hub.position.x, 0.136, claw_hub.position.z)
+		_drop_shadow_disc.scale = Vector3(sh_s, 1.0, sh_s)
+		if _drop_shadow_mat != null:
+			_drop_shadow_mat.set_shader_parameter("u_alpha", lerpf(0.32, 0.16, h_above))
 		_drop_shadow_disc.visible = aiming
 
 		_laser_beam.position = Vector3(claw_hub.position.x, surface_y + beam_h * 0.5, claw_hub.position.z)

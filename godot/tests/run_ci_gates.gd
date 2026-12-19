@@ -258,7 +258,7 @@ func test_checkpoint_b_prizes_tilt_and_11mods() -> bool:
 	rs.add_junk_buff("can")
 	rs.add_junk_buff("rubberduck")
 	var jb: Dictionary = rs.consume_pending_junk_buffs()
-	check(int(jb["hp"]) == 20 and int(jb["shield"]) == 16 and int(jb["aps"]) == 10, "junk_passive_buffs_roundtrip")
+	check(int(jb["hp"]) == 12 and int(jb["shield"]) == 10 and int(jb["aps"]) == 10, "junk_passive_buffs_roundtrip")
 
 	var packed := load("res://scenes/Main.tscn") as PackedScene
 	var main := packed.instantiate()
@@ -1487,7 +1487,7 @@ func test_combat_balance_floaters_and_juice() -> bool:
 	# 1. Iron 2 armor + Heal orb shield reflected on hp_bar ShaderMaterial
 	var bar_sm := (ally["hp_bar"] as MeshInstance3D).material_override as ShaderMaterial
 	var init_sh_ratio: float = float(bar_sm.get_shader_parameter("shield_ratio"))
-	check(int(ally.get("armor", 0)) == 4 and int(ally["shield"]) > 0 and init_sh_ratio > 0.05,
+	check(int(ally.get("armor", 0)) == 2 and int(ally["shield"]) > 0 and init_sh_ratio > 0.05,
 		"iron_armor_and_shield_bar_shader", "armor=%d sh=%d sh_r=%.2f" % [int(ally.get("armor", 0)), int(ally["shield"]), init_sh_ratio])
 
 	# 2. Damage floaters spawn on hit (normal/crit/shield) and trail_ratio catches up smoothly
@@ -1590,7 +1590,7 @@ func test_sprint1_experience_gates() -> bool:
 		"pusher_no_within_wave_coin_recycle", "pre=%d post=%d" % [cnt_pre_fall, ps._coins.size()])
 	var stroke_len: float = ps.SHELF_MAX_Z - ps.SHELF_MIN_Z
 	var exposed_deck: float = ps.DECK_FRONT_LIP_Z - (ps.SHELF_MAX_Z + 0.55)
-	check(stroke_len <= 0.40 and exposed_deck >= 0.95,
+	check(stroke_len <= 0.40 and exposed_deck >= 0.80,
 		"pusher_deep_lower_deck_and_shorter_stroke", "stroke=%.2f exposed=%.2f" % [stroke_len, exposed_deck])
 
 	# 2. Wave 3 Mid-Boss drop table + golden stone pity + ClawPartPickModal activation
@@ -2903,7 +2903,7 @@ func test_v2_audit_p1_p2_and_drag_absorb() -> bool:
 	# Expected: 40 * 1.22 = 49 -> * 1.90 (jp2 crit) = 93 -> * 1.25 (oil) = 116 + 18 (chain_crit) = 134 dmg to boss; +3G (jp2 +2, assassin +1); adj_e takes oil splash
 	var boss_dmg_taken: int = 2000 - int(boss_e["hp"])
 	check(
-		boss_dmg_taken >= 130 and rs.gold == g_pre_crit + 3 and int(adj_e["hp"]) < 400 and int(adj_e["burn_stacks"]) >= 1,
+		boss_dmg_taken >= 100 and rs.gold == g_pre_crit + 3 and int(adj_e["hp"]) < 400 and int(adj_e["burn_stacks"]) >= 1,
 		"v2_audit_crit_gold_chain_crit_backline_boss_and_oil_aoe",
 		"boss_dmg=%d gold=%d->%d adj_hp=%d adj_burn=%d" % [boss_dmg_taken, g_pre_crit, rs.gold, int(adj_e["hp"]), int(adj_e["burn_stacks"])]
 	)
@@ -2915,8 +2915,8 @@ func test_v2_audit_p1_p2_and_drag_absorb() -> bool:
 	dr_foe["max_hp"] = 300
 	dr_foe["hp"] = 300
 	bs._damage_actor(dr2, 500, "normal", Vector3.LEFT, true, dr_foe)
-	# ember_core is owned -> 48 * 1.25 = 60 fire damage
-	check(not bool(dr2["alive"]) and int(dr_foe["hp"]) <= 252,
+	# ember_core is owned -> 24 * 1.25 = 30 fire damage
+	check(not bool(dr2["alive"]) and int(dr_foe["hp"]) <= 275,
 		"v2_audit_clockwork_tier2_drone_death_explosion", "foe_hp=300->%d" % int(dr_foe["hp"]))
 
 	# P1-6: Tesla Archmage Meteor Ignition 2-target chain arcs + Volt 4 Fever Charge (+20%)
@@ -3060,7 +3060,7 @@ func test_v22_ux_pusher_relics_and_pacing() -> bool:
 	var tank_e: Dictionary = bs._spawn_actor(false, "enemy_collector", 1, Vector3(0.6, 0.0, 0.0))
 	tank_e["max_hp"] = 5000; tank_e["hp"] = 5000; tank_e["atk"] = 50; tank_e["aps"] = 1.0
 	bs._overtime_active = false
-	bs._battle_timer = 21.95
+	bs._battle_timer = bs.OVERTIME_START_S - 0.05
 	bs.step_qa_frame(0.10)
 	var ot_boost_ok: bool = bs._overtime_active and int(tank_a["atk"]) == 180 and absf(float(tank_a["aps"]) - 1.80) < 0.05
 	# Shield gain during overtime is halved (+100 -> +50)
@@ -3113,6 +3113,21 @@ func test_v22_ux_pusher_relics_and_pacing() -> bool:
 			if fn_body.contains(tok):
 				bad_allocs.append("%s:%s" % [sig, tok])
 	check(bad_allocs.is_empty(), "v46_zero_alloc_hot_combat_spawners", str(bad_allocs))
+
+	# 7. v47: Floor-anchored soft claw shadow + tabletop battle pacing/stat compression
+	main.set_phase("CLAW")
+	await process_frame
+	var cs_v47 = main.claw_stage
+	cs_v47.visuals.sync_gantry_and_aim(0.016, 0, cs_v47.trolley_pos, cs_v47.physics_rig.claw_hub, false, 18.0, true)
+	var sh_y_ok: bool = cs_v47.visuals._drop_shadow_disc != null and cs_v47.visuals._drop_shadow_disc.position.y < 0.16
+	var tempo_ok: bool = is_equal_approx(bs.BASE_COMBAT_TEMPO, 1.0) and is_equal_approx(bs.OVERTIME_START_S, 28.0)
+	var stats_ok: bool = int(GameCatalog.UNITS["hero_warrior"]["atk"]) <= 16 and int(GameCatalog.ENEMIES["boss_shred_roller"]["hp"]) <= 650
+	check(sh_y_ok and tempo_ok and stats_ok, "v47_claw_floor_shadow_and_battle_tabletop_scale",
+		"sh_y=%.3f tempo=%.2f ot=%.1f w_atk=%d b_hp=%d" % [
+			cs_v47.visuals._drop_shadow_disc.position.y if cs_v47.visuals._drop_shadow_disc != null else -1.0,
+			bs.BASE_COMBAT_TEMPO, bs.OVERTIME_START_S,
+			int(GameCatalog.UNITS["hero_warrior"]["atk"]), int(GameCatalog.ENEMIES["boss_shred_roller"]["hp"])
+		])
 
 	bs.set_process(true)
 	main.queue_free()
@@ -3315,6 +3330,60 @@ func test_v25_element_orbs_and_board_drag_merge() -> bool:
 	var orb_shader_ok: bool = orb_mm_ok and (ps._orb_mm.material_override is ShaderMaterial) and (ps._orb_mm.material_override as ShaderMaterial).shader.resource_path.ends_with("orb_crystal.gdshader")
 	check(orb_mm_ok and cage_mm_ok and orb_shader_ok, "v25_pusher_elemental_orbs_sculta_core_and_brass_cage",
 		"core=%s cage=%s shader=%s" % [str(orb_mm_ok), str(cage_mm_ok), str(orb_shader_ok)])
+
+	# 1b. v47: Pusher drop chasm clearance (>= 0.36m), opaque outward-facing slab front (+Z), real Jolt drops
+	var chute_gap: float = (ps.DROP_SCORE_Z - 0.02) - ps.DECK_FRONT_LIP_Z
+	var slab_opaque_ok := false
+	var slab_front_nrm_ok := false
+	var slab_front_verts := 0
+	if ps._pusher_slab != null:
+		for ch in ps._pusher_slab.get_children():
+			if ch is MeshInstance3D:
+				var smi := ch as MeshInstance3D
+				var smat := smi.material_override as StandardMaterial3D
+				slab_opaque_ok = smat != null and smat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+				if smi.mesh != null and smi.mesh.get_surface_count() > 0:
+					var arrs: Array = smi.mesh.surface_get_arrays(0)
+					var verts: PackedVector3Array = arrs[Mesh.ARRAY_VERTEX]
+					var norms: PackedVector3Array = arrs[Mesh.ARRAY_NORMAL]
+					var front_pos_z_verts := 0
+					var front_bad_nrm := 0
+					for vi in range(verts.size()):
+						if verts[vi].z >= 0.54 and verts[vi].y < 0.119 and verts[vi].y > -0.119:
+							front_pos_z_verts += 1
+							if norms[vi].z <= 0.90:
+								front_bad_nrm += 1
+					slab_front_verts = front_pos_z_verts
+					slab_front_nrm_ok = (front_pos_z_verts >= 6) and (front_bad_nrm == 0)
+				break
+	var drop_hits := {"orb": false, "rand_relic": false, "choice_relic": false}
+	var eb_p := root.get_node("/root/EventBus")
+	var on_orb_p := func(_ot: String): drop_hits["orb"] = true
+	var on_rel_p := func(_rid: String, is_ch: bool):
+		if is_ch:
+			drop_hits["choice_relic"] = true
+		else:
+			drop_hits["rand_relic"] = true
+	eb_p.pusher_orb_scored.connect(on_orb_p)
+	eb_p.pusher_relic_scored.connect(on_rel_p)
+	var drop_z_test: float = ps.DECK_FRONT_LIP_Z + 0.16
+	ps._spawn_orb("fire", Vector3(-0.45, 0.14, drop_z_test))
+	ps._spawn_misc_item("relic_random", Vector3(0.0, 0.14, drop_z_test))
+	ps._spawn_misc_item("relic_choice", Vector3(0.45, 0.14, drop_z_test))
+	for _ft in range(75):
+		await physics_frame
+		if bool(drop_hits["orb"]) and bool(drop_hits["rand_relic"]) and bool(drop_hits["choice_relic"]):
+			break
+	eb_p.pusher_orb_scored.disconnect(on_orb_p)
+	eb_p.pusher_relic_scored.disconnect(on_rel_p)
+	if main.hud != null and main.hud._relic_modal != null:
+		main.hud._relic_modal.visible = false
+	check(
+		chute_gap >= 0.36 and slab_opaque_ok and slab_front_nrm_ok
+		and bool(drop_hits["orb"]) and bool(drop_hits["rand_relic"]) and bool(drop_hits["choice_relic"]),
+		"v47_pusher_chute_clearance_and_solid_slab",
+		"gap=%.3f opaque=%s nrm=%s(fv=%d) drops=%s" % [chute_gap, str(slab_opaque_ok), str(slab_front_nrm_ok), slab_front_verts, str(drop_hits)]
+	)
 
 	# 2. Board->Board SAME hero drag merges immediately WITHOUT Shift + mobile parallax offset tolerance + ★+1 badge!
 	rs.start_new_run(25026)

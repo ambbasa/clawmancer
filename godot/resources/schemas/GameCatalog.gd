@@ -11,26 +11,26 @@ const SYNERGIES := {
 	"iron": {
 		"name": "철벽 반격", "color": Color("#6488a8"),
 		"desc": "체력·방어 + 가시 반사 + 보호막 파괴 충격파 (2/4)",
-		"tier2": "HP +24%, 방어 +4, 피격 시 12 반사",
-		"tier4": "HP +52%, 방어 +9, 피격 시 26 반사 + 보호막 파괴 기절",
+		"tier2": "HP +24%, 방어 +2, 피격 시 5 반사",
+		"tier4": "HP +48%, 방어 +4, 피격 시 10 반사 + 보호막 파괴 기절",
 	},
 	"fire": {
 		"name": "기폭", "color": Color("#e05a36"),
-		"desc": "화상 중첩 → 5스택 광역 기폭 및 화상 전이 (2/4)",
-		"tier2": "공격 +20%, 화상 +1스택 (5스택 시 최대HP 12% 기폭)",
-		"tier4": "공격 +38%, 화상 +2스택 (5스택 시 최대HP 22% 연쇄 기폭)",
+		"desc": "화상 중첩 → 5스택 광역 기폭 · 보호막 생성 (2/4)",
+		"tier2": "공격 +18%, 화상 +1스택 (기폭 시 보호막 +12)",
+		"tier4": "공격 +34%, 화상 +2스택 (기폭 시 보호막 +20)",
 	},
 	"frost": {
 		"name": "파쇄", "color": Color("#4db8d8"),
 		"desc": "빙결 감속·취약 → 임계 체력 이하 즉사 파쇄 (2/4)",
-		"tier2": "적 감속 28%, 빙결 대상 체력 15% 이하 파쇄 처형",
-		"tier4": "적 감속 45%, 빙결 대상 체력 24% 이하 광역 파쇄",
+		"tier2": "적 감속 35%, 빙결 대상 체력 15% 이하 파쇄 처형",
+		"tier4": "적 감속 50%, 빙결 대상 체력 24% 이하 광역 파쇄",
 	},
 	"volt": {
 		"name": "과부하", "color": Color("#f0c438"),
-		"desc": "공속·연쇄 번개 + 스킬 시 인접 마나 전파 (2/4)",
-		"tier2": "공속 +16%, 연쇄 번개, 스킬 시 인접 마나 +12",
-		"tier4": "공속 +34%, 다중 번개, 스킬 시 인접 마나 +22 + 피버 +15%",
+		"desc": "공속·연쇄 번개(0.25s 경직) + 인접 마나 전파 (2/4)",
+		"tier2": "공속 +16%, 연쇄 번개(0.25초 경직), 스킬 시 마나 +8",
+		"tier4": "공속 +34%, 다중 번개(0.25초 경직), 스킬 시 마나 +13 + 피버",
 	},
 	"clockwork": {
 		"name": "태엽 군단", "color": Color("#a88b5a"),
@@ -48,11 +48,11 @@ const SYNERGIES := {
 
 const IMPRINTS := {
 	"vampiric": {"id": "vampiric", "name": "흡혈 각인", "desc": "가한 피해의 14% 체력 회복"},
-	"chain_crit": {"id": "chain_crit", "name": "전격 치명", "desc": "치명타 확률 +15%, 치명타 시 번개 +18"},
-	"start_shield": {"id": "start_shield", "name": "강철 막", "desc": "전투 시작 시 보호막 +110"},
-	"mana_surge": {"id": "mana_surge", "name": "마력 충전", "desc": "전투 시작 마나 +25"},
+	"chain_crit": {"id": "chain_crit", "name": "전격 치명", "desc": "치명타 확률 +15%, 치명타 시 번개 +10"},
+	"start_shield": {"id": "start_shield", "name": "강철 막", "desc": "전투 시작 시 보호막 +32"},
+	"mana_surge": {"id": "mana_surge", "name": "마력 충전", "desc": "전투 시작 마나 +18"},
 	"backline_hunter": {"id": "backline_hunter", "name": "후열 사냥꾼", "desc": "원거리·보스 대상 피해 +22%"},
-	"thorns_shell": {"id": "thorns_shell", "name": "가시 외피", "desc": "피격 시 공격자에게 반사 피해 +12"},
+	"thorns_shell": {"id": "thorns_shell", "name": "가시 외피", "desc": "피격 시 공격자에게 반사 피해 +6"},
 	"burn_edge": {"id": "burn_edge", "name": "인화 칼날", "desc": "기본 공격마다 화상 +1스택 부여"},
 	"frost_touch": {"id": "frost_touch", "name": "서리 손길", "desc": "공격 시 빙결 감속 1.5초 추가"},
 	"jackpot_coin": {"id": "jackpot_coin", "name": "황금 손", "desc": "적 처치 시 골드 +3G 및 피버 +12%"},
@@ -62,15 +62,15 @@ const IMPRINTS := {
 const UNITS := {
 	"hero_warrior": {
 		"id": "hero_warrior", "name": "철갑 기사", "rarity": "common",
-		"synergies": ["iron", "fire"], "hp": 235, "atk": 25, "range": 1.35, "aps": 0.95,
-		"max_mana": 60, "target_rule": "nearest", "role_label": "전열 도발 탱커",
+		"synergies": ["iron", "fire"], "hp": 155, "atk": 8, "range": 1.35, "aps": 0.85,
+		"max_mana": 45, "target_rule": "nearest", "role_label": "전열 도발 탱커",
 		"skill_id": "taunt_slam", "skill_name": "도발 방패 강타",
-		"skill_desc": "마나 60: 2.2초 도발 + 보호막 140 + 광역 화상 2스택",
+		"skill_desc": "마나 45: 2.2초 도발 + 보호막 36 + 광역 화상 2스택",
 		"aura_id": "back_guard", "aura_desc": "후방 1칸 아군 피해 25% 대신 흡수",
 		"branches": {
 			"paladin": {
 				"id": "paladin", "name": "성기사", "bonus_trait": "iron",
-				"desc": "[철벽 +1] 방패 강타 보호막 +90, 반사 +14, 최대체력 +18%",
+				"desc": "[철벽 +1] 방패 강타 보호막 +22, 반사 +6, 최대체력 +18%",
 				"hp_mult": 1.18, "atk_mult": 1.0, "aps_mult": 1.0,
 			},
 			"berserker": {
@@ -85,10 +85,10 @@ const UNITS := {
 	},
 	"hero_archer": {
 		"id": "hero_archer", "name": "별빛 궁수", "rarity": "common",
-		"synergies": ["frost", "volt"], "hp": 135, "atk": 30, "range": 4.2, "aps": 1.15,
-		"max_mana": 50, "target_rule": "lowest_hp", "role_label": "후열 저격 원딜",
+		"synergies": ["frost", "volt"], "hp": 92, "atk": 9, "range": 4.2, "aps": 1.00,
+		"max_mana": 40, "target_rule": "lowest_hp", "role_label": "후열 저격 원딜",
 		"skill_id": "frost_volley", "skill_name": "관통 서리 3연사",
-		"skill_desc": "마나 50: 최저 체력 적에게 서리 화살 3연사(빙결 시 치명타 + 마나 15 회수)",
+		"skill_desc": "마나 40: 최저 체력 적에게 서리 화살 3연사(빙결 시 치명타 + 마나 15 회수)",
 		"aura_id": "snipe_clear", "aura_desc": "전방 1칸이 비어 있으면 공격력 +18%",
 		"branches": {
 			"marksman": {
@@ -108,15 +108,15 @@ const UNITS := {
 	},
 	"hero_spearman": {
 		"id": "hero_spearman", "name": "창병 파수꾼", "rarity": "common",
-		"synergies": ["iron", "frost"], "hp": 265, "atk": 32, "range": 1.9, "aps": 1.06,
-		"max_mana": 55, "target_rule": "nearest", "role_label": "중열 취약 브루저",
+		"synergies": ["iron", "frost"], "hp": 165, "atk": 10, "range": 1.9, "aps": 0.92,
+		"max_mana": 45, "target_rule": "nearest", "role_label": "중열 취약 브루저",
 		"skill_id": "glacial_thrust", "skill_name": "빙하 관통 찌르기",
-		"skill_desc": "마나 55: 전방 직선 관통 피해 + 3초 취약(+20% 피해) + 2.5초 빙결",
+		"skill_desc": "마나 45: 전방 직선 관통 피해 + 3초 취약(+20% 피해) + 2.5초 빙결",
 		"aura_id": "flank_armor", "aura_desc": "좌우 인접 아군 받는 피해 -14% 공유",
 		"branches": {
 			"sentinel": {
 				"id": "sentinel", "name": "강철 파수꾼", "bonus_trait": "iron",
-				"desc": "[철벽 +1] HP +20%, 방어 +8, 찌르기 시 본인 보호막 +110",
+				"desc": "[철벽 +1] HP +20%, 방어 +3, 찌르기 시 본인 보호막 +30",
 				"hp_mult": 1.20, "atk_mult": 1.08, "aps_mult": 1.02,
 			},
 			"dragoon": {
@@ -131,10 +131,10 @@ const UNITS := {
 	},
 	"hero_mage": {
 		"id": "hero_mage", "name": "화염 마도사", "rarity": "rare",
-		"synergies": ["fire", "volt"], "hp": 130, "atk": 42, "range": 3.8, "aps": 0.85,
-		"max_mana": 65, "target_rule": "cluster", "role_label": "후열 광역 누커",
+		"synergies": ["fire", "volt"], "hp": 88, "atk": 12, "range": 3.8, "aps": 0.78,
+		"max_mana": 50, "target_rule": "cluster", "role_label": "후열 광역 누커",
 		"skill_id": "meteor_ignition", "skill_name": "화염 운석 기폭",
-		"skill_desc": "마나 65: 밀집 지점에 운석 낙하(광역 피해 + 화상 3스택 즉시 부여)",
+		"skill_desc": "마나 50: 밀집 지점에 운석 낙하(광역 피해 + 화상 3스택 즉시 부여)",
 		"aura_id": "mana_spark", "aura_desc": "인접 아군 스킬 발동 시 자신 마나 +14",
 		"branches": {
 			"pyromancer": {
@@ -154,10 +154,10 @@ const UNITS := {
 	},
 	"hero_cavalry": {
 		"id": "hero_cavalry", "name": "돌격 기병", "rarity": "rare",
-		"synergies": ["iron", "volt"], "hp": 245, "atk": 34, "range": 1.45, "aps": 1.05,
-		"max_mana": 60, "target_rule": "farthest", "role_label": "후열 돌파 기병",
+		"synergies": ["iron", "volt"], "hp": 150, "atk": 11, "range": 1.45, "aps": 0.92,
+		"max_mana": 45, "target_rule": "farthest", "role_label": "후열 돌파 기병",
 		"skill_id": "volt_charge", "skill_name": "전격 열 돌진",
-		"skill_desc": "마나 60: 최원거리 적 방향으로 고속 돌진(경로 적 기절 1.1초 + 전격 피해)",
+		"skill_desc": "마나 45: 최원거리 적 방향으로 고속 돌진(경로 적 기절 1.1초 + 전격 피해)",
 		"aura_id": "vanguard_haste", "aura_desc": "인접 아군 공격 속도 +14%",
 		"branches": {
 			"lancer_knight": {
@@ -177,10 +177,10 @@ const UNITS := {
 	},
 	"hero_duelist": {
 		"id": "hero_duelist", "name": "섬광 검사", "rarity": "epic",
-		"synergies": ["fire", "frost"], "hp": 185, "atk": 35, "range": 1.4, "aps": 1.16,
-		"max_mana": 55, "target_rule": "lowest_hp", "role_label": "고속 처형 암살자",
+		"synergies": ["fire", "frost"], "hp": 118, "atk": 12, "range": 1.4, "aps": 1.04,
+		"max_mana": 40, "target_rule": "lowest_hp", "role_label": "고속 처형 암살자",
 		"skill_id": "flash_execute", "skill_name": "섬광 처형",
-		"skill_desc": "마나 55: 최저 체력 적에게 순간이동 처형(처치 시 마나 60% 회수)",
+		"skill_desc": "마나 40: 최저 체력 적에게 순간이동 처형(처치 시 마나 60% 회수)",
 		"aura_id": "lone_blade", "aura_desc": "인접 아군 0명(고립 배치) 시 치명타 +30%",
 		"branches": {
 			"assassin": {
@@ -203,43 +203,43 @@ const UNITS := {
 
 const ENEMIES := {
 	"enemy_screw": {
-		"id": "enemy_screw", "name": "태엽 나사", "hp": 155, "atk": 17, "range": 2.6, "aps": 0.9,
+		"id": "enemy_screw", "name": "태엽 나사", "hp": 155, "atk": 11, "range": 2.6, "aps": 0.85,
 		"role_label": "후열 저격", "target_rule": "farthest", "enemy_role": "sniper",
 		"special": "역할: 최원거리 아군 후열 우선 저격 (전열 탱커·도발로 시선 차단)",
 		"battle_glb": "res://assets/battle_rigged/enemy_screw.glb", "scale": 0.92,
 	},
 	"enemy_dust": {
-		"id": "enemy_dust", "name": "먼지 뭉치", "hp": 135, "atk": 15, "range": 1.25, "aps": 1.05,
+		"id": "enemy_dust", "name": "먼지 뭉치", "hp": 140, "atk": 10, "range": 1.25, "aps": 0.95,
 		"role_label": "측면 암살", "target_rule": "backline_jump", "enemy_role": "flanker",
 		"special": "역할: 전투 시작 시 아군 후열로 도약 기습 (구석 미끼 배치로 대응)",
 		"battle_glb": "res://assets/battle_rigged/enemy_dust.glb", "scale": 0.88,
 	},
 	"enemy_mold": {
-		"id": "enemy_mold", "name": "녹 곰팡이", "hp": 195, "atk": 20, "range": 2.4, "aps": 0.82,
+		"id": "enemy_mold", "name": "녹 곰팡이", "hp": 180, "atk": 11, "range": 2.4, "aps": 0.78,
 		"role_label": "수리 지원", "target_rule": "nearest", "enemy_role": "medic",
 		"special": "역할: 3.5초마다 체력이 가장 낮은 적군 15% 치유 (저격·암살자 우선 처리)",
 		"battle_glb": "res://assets/battle_rigged/enemy_mold.glb", "scale": 0.95,
 	},
 	"enemy_vac": {
-		"id": "enemy_vac", "name": "진공 청소병", "hp": 245, "atk": 26, "range": 1.5, "aps": 0.88,
+		"id": "enemy_vac", "name": "진공 청소병", "hp": 225, "atk": 14, "range": 1.5, "aps": 0.82,
 		"role_label": "전열 방벽", "target_rule": "nearest", "enemy_role": "shield_wall",
-		"special": "역할: 전투 시작 보호막 +140 획득 및 전열 도발 (화상 기폭·기병 돌파 유효)",
+		"special": "역할: 전투 시작 보호막 +55 획득 및 전열 도발 (화상 기폭·기병 돌파 유효)",
 		"battle_glb": "res://assets/battle_rigged/enemy_vac.glb", "scale": 1.02,
 	},
 	"enemy_collector": {
-		"id": "enemy_collector", "name": "고물 수집가", "hp": 310, "atk": 30, "range": 2.8, "aps": 0.92,
+		"id": "enemy_collector", "name": "고물 수집가", "hp": 265, "atk": 15, "range": 2.8, "aps": 0.84,
 		"role_label": "광역 박격포", "target_rule": "cluster", "enemy_role": "mortar",
 		"special": "역할: 가장 뭉친 아군 지점에 광역 스플래시 포격 (산개 배치로 대응)",
 		"battle_glb": "res://assets/battle_rigged/enemy_collector.glb", "scale": 1.05,
 	},
 	"boss_red_stamp": {
-		"id": "boss_red_stamp", "name": "보스: 붉은 도장", "hp": 760, "atk": 44, "range": 1.65, "aps": 0.80,
+		"id": "boss_red_stamp", "name": "보스: 붉은 도장", "hp": 400, "atk": 19, "range": 1.65, "aps": 0.80,
 		"role_label": "1막 보스", "target_rule": "nearest",
 		"battle_glb": "res://assets/battle_rigged/boss_red_stamp.glb", "scale": 1.38, "is_boss": true,
 		"special": "특수기: 3회 공격마다 2×2 도장 낙하 예고(바닥 룬·포즈·경적) · HP 50% 이하 광폭화",
 	},
 	"boss_shred_roller": {
-		"id": "boss_shred_roller", "name": "보스: 파쇄 롤러", "hp": 1080, "atk": 54, "range": 1.75, "aps": 0.88,
+		"id": "boss_shred_roller", "name": "보스: 파쇄 롤러", "hp": 560, "atk": 21, "range": 1.75, "aps": 0.86,
 		"role_label": "2막 보스", "target_rule": "nearest",
 		"battle_glb": "res://assets/battle_rigged/boss_shred_roller.glb", "scale": 1.42, "is_boss": true,
 		"special": "특수기: 3회 공격마다 열(Row) 관통 파쇄 돌진 예고(화살표 레인·포즈·모터 경보) · HP 50% 이하 과부하",
@@ -250,30 +250,30 @@ const ENEMIES := {
 const CAPSULE_PHYSICS := {
 	"capsule_standard": {
 		"label": "일반 캡슐", "shape": "sphere", "radius": 0.185,
-		"mass": 0.82, "friction": 0.62, "bounce": 0.12, "magnetic": false,
+		"mass": 0.78, "friction": 0.58, "bounce": 0.12, "magnetic": false,
 		"com_offset": Vector3.ZERO, "shell_color": Color("#38bdf8"), "coins": 3,
 	},
 	"capsule_ring": {
 		"label": "황동 고리 캡슐", "shape": "ring", "radius": 0.19,
-		"mass": 0.92, "friction": 0.48, "bounce": 0.10, "magnetic": false,
-		"com_offset": Vector3(0.0, -0.02, 0.0), "shell_color": Color("#34d399"), "coins": 4,
+		"mass": 0.94, "friction": 0.42, "bounce": 0.10, "magnetic": false,
+		"com_offset": Vector3(0.0, -0.025, 0.0), "shell_color": Color("#34d399"), "coins": 4,
 	},
 	"capsule_metal_hex": {
 		"label": "금속 자성 캡슐", "shape": "box", "radius": 0.195,
-		"mass": 1.24, "friction": 0.37, "bounce": 0.08, "magnetic": true,
-		"com_offset": Vector3(0.0, -0.02, 0.0), "shell_color": Color("#a78bfa"), "coins": 6,
+		"mass": 1.48, "friction": 0.28, "bounce": 0.08, "magnetic": true,
+		"com_offset": Vector3(0.0, -0.025, 0.0), "shell_color": Color("#a78bfa"), "coins": 6,
 	},
 	"capsule_tumbler": {
 		"label": "편심 오뚝이 캡슐", "shape": "sphere", "radius": 0.19,
-		"mass": 1.04, "friction": 0.38, "bounce": 0.12, "magnetic": true,
-		"com_offset": Vector3(0.020, -0.055, 0.018), "shell_color": Color("#fb923c"), "coins": 5,
+		"mass": 1.08, "friction": 0.30, "bounce": 0.12, "magnetic": true,
+		"com_offset": Vector3(0.032, -0.068, 0.026), "shell_color": Color("#fb923c"), "coins": 5,
 	},
 }
 
 const JUNK_PROPS := {
-	"rock": {"id": "rock", "name": "무거운 돌멩이", "buff_key": "hp", "buff_val": 20, "feed_hp": 35, "feed_atk": 0, "feed_aps": 0.0, "feed_xp": 8, "desc": "아군 최대 체력 +20 (먹이기: 영구 HP+35, XP+8)"},
-	"can": {"id": "can", "name": "구르는 깡통", "buff_key": "shield", "buff_val": 16, "feed_hp": 10, "feed_atk": 5, "feed_aps": 0.0, "feed_xp": 8, "desc": "아군 전투 보호막 +16 (먹이기: 영구 ATK+5, XP+8)"},
-	"rubberduck": {"id": "rubberduck", "name": "고무 오리", "buff_key": "aps", "buff_val": 10, "feed_hp": 0, "feed_atk": 2, "feed_aps": 0.06, "feed_xp": 8, "desc": "아군 공격 속도 +10% (먹이기: 영구 공속+6%, XP+8)"},
+	"rock": {"id": "rock", "name": "무거운 돌멩이", "buff_key": "hp", "buff_val": 12, "feed_hp": 16, "feed_atk": 0, "feed_aps": 0.0, "feed_xp": 8, "desc": "아군 최대 체력 +12 (먹이기: 영구 HP+16, XP+8)"},
+	"can": {"id": "can", "name": "구르는 깡통", "buff_key": "shield", "buff_val": 10, "feed_hp": 6, "feed_atk": 2, "feed_aps": 0.0, "feed_xp": 8, "desc": "아군 전투 보호막 +10 (먹이기: 영구 HP+6·ATK+2, XP+8)"},
+	"rubberduck": {"id": "rubberduck", "name": "고무 오리", "buff_key": "aps", "buff_val": 10, "feed_hp": 0, "feed_atk": 1, "feed_aps": 0.06, "feed_xp": 8, "desc": "아군 공격 속도 +10% (먹이기: 영구 ATK+1·공속+6%, XP+8)"},
 }
 
 ## 6 Core Claw Mod Archetypes (consolidated from 11 — each mod transforms physics & strategy immediately)
@@ -377,7 +377,7 @@ const RELICS := {
 	"aegis_plate": {
 		"id": "aegis_plate", "name": "이지스 장갑판", "category": "철벽",
 		"color": Color("#94a3b8"),
-		"desc": "부스 최대 HP +1 (즉시 회복) · 전열 아군 시작 보호막 +140.",
+		"desc": "부스 최대 HP +1 (즉시 회복) · 전열 아군 시작 보호막 +40.",
 	},
 	"brass_factory": {
 		"id": "brass_factory", "name": "태엽 공방", "category": "태엽",
@@ -397,7 +397,7 @@ const RELICS := {
 	"vampire_fang": {
 		"id": "vampire_fang", "name": "흡혈 송곳니", "category": "지속",
 		"color": Color("#fb7185"),
-		"desc": "아군 전체 흡혈 +10% · 웨이브 승리마다 누적 시작 보호막 +40.",
+		"desc": "아군 전체 흡혈 +10% · 웨이브 승리마다 누적 시작 보호막 +14.",
 	},
 }
 

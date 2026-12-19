@@ -386,7 +386,7 @@ def build_pusher():
         ( 0.68,  1.10),  # narrowest waist near mid-backwall
         ( 0.76,  0.76),  # graceful arc trough
         ( 0.98,  0.46),  # swelling forward toward playfield
-        ( 1.28,  0.22),  # upper playfield lip flare (full clearance over front orbs)
+        ( 1.32,  0.22),  # upper playfield lip flare (full clearance over front orbs)
         ( 1.44,  0.00),  # playfield front corner
         ( 1.44, -0.46),  # crimson front bumper apron edge
         ( 1.42, -2.22),  # lower cabinet base corner
@@ -414,8 +414,8 @@ def build_pusher():
 
     # Dark mahogany ceiling soffit underside (prevents harsh yellow ceiling wash!)
     dark_interior.append(box_at(0.0, 1.855, 0.16, 2.30, 0.03, 1.98))
-    # Recessed under-deck drop pit dark interior (between lower deck lip Z=+1.20 and front apron Z=+1.42)
-    dark_interior.append(box_at(0.0, -0.30, 1.18, 2.16, 0.56, 0.04))
+    # Recessed under-deck drop pit dark interior (between lower deck lip Z=+1.02 and front apron Z=+1.42)
+    dark_interior.append(box_at(0.0, -0.30, 1.00, 2.16, 0.56, 0.04))
     # Deep dark recessed COLLECT coin basin cavity centered on lower royal-blue panel
     dark_interior.append(box_at(0.0, -1.42, 1.38, 0.94, 0.54, 0.16))
 
@@ -442,8 +442,8 @@ def build_pusher():
     brass.append(box_at(0.0, 1.85, 1.185, 2.56, 0.050, 0.085))
     # Base plinth front & rear brass trim
     brass.append(box_at(0.0, -2.21, 0.09, 2.62, 0.088, 2.70))
-    # Extended lower playfield front brass lip bar (Z = +1.20)
-    brass.append(box_at(0.0, -0.04, 1.20, 2.20, 0.075, 0.05))
+    # Extended lower playfield front brass lip bar (Z = +1.02)
+    brass.append(box_at(0.0, -0.04, 1.02, 2.20, 0.075, 0.05))
     # Inner backwall bottom brass trim right above the pusher slot (Y = +0.255, Z = -0.66)
     brass.append(box_at(0.0, 0.255, -0.66, 2.20, 0.032, 0.038))
     # Recessed brass trim framing the guild crest backwall
@@ -451,8 +451,8 @@ def build_pusher():
     for sx in (-1.15, 1.15):
         brass.append(box_at(sx, 1.03, -0.65, 0.042, 1.56, 0.05))
 
-    # Compact angled brushed-brass win-funnel inside front drop chasm (Z in [+1.20, +1.40])
-    brass.append(tilted_plate(0.0, -0.34, 1.29, 2.12, 0.03, 0.30, rx_deg=-52.0))
+    # Compact angled brushed-brass win-funnel inside front drop chasm (Z in [+1.02, +1.42])
+    brass.append(tilted_plate(0.0, -0.36, 1.21, 2.14, 0.03, 0.44, rx_deg=-42.0))
 
     # Substantial ornate baroque S-scroll brass wall bracket seated cleanly against rear cheek & wall!
     bx_side = 1.29
@@ -546,7 +546,7 @@ def build_pusher():
 
     # Dark antique-bronze playfield deck (high contrast against bright gold coins & glowing orbs!)
     playfield_dark = make_dark_bronze_playfield_tex(playfield_img)
-    q_bed = uv_quad((0.0, 0.002, 0.26), (2.20, 1.88), "+y")
+    q_bed = uv_quad((0.0, 0.002, 0.17), (2.20, 1.70), "+y")
     q_bed.visual = trimesh.visual.TextureVisuals(
         uv=q_bed.visual.uv,
         material=pbr_tex_mat("PusherPlayfieldMat", playfield_dark, 0.28, 0.36, normal_img=make_sobel_normal(playfield_img, 1.6)),

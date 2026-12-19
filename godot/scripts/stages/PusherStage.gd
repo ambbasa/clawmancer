@@ -13,7 +13,7 @@ const MAX_ORBS := 16
 const MAX_MISC_ITEMS := 20
 const SHELF_MIN_Z := -0.78
 const SHELF_MAX_Z := -0.40
-const DECK_FRONT_LIP_Z := 1.20
+const DECK_FRONT_LIP_Z := 1.02
 const DROP_SCORE_Z := 1.44
 const NOZZLE_Z := -0.635
 const PEG_ROWS := [
@@ -140,11 +140,13 @@ func _build_housing() -> void:
 	var brass_slab_mat := StandardMaterial3D.new()
 	brass_slab_mat.vertex_color_use_as_albedo = true
 	brass_slab_mat.albedo_color = Color("#ffffff")
-	brass_slab_mat.roughness = 0.34
-	brass_slab_mat.metallic = 0.56
+	brass_slab_mat.roughness = 0.30
+	brass_slab_mat.metallic = 0.62
+	brass_slab_mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+	brass_slab_mat.cull_mode = BaseMaterial3D.CULL_BACK
 	brass_slab_mat.emission_enabled = true
-	brass_slab_mat.emission = Color("#3a240c")
-	brass_slab_mat.emission_energy_multiplier = 0.10
+	brass_slab_mat.emission = Color("#5a3b14")
+	brass_slab_mat.emission_energy_multiplier = 0.16
 	var brass_nrm: Texture2D = load("res://assets/textures/d1_brushed_brass_tile_normal.jpg")
 	if brass_nrm != null:
 		brass_slab_mat.normal_enabled = true
@@ -163,15 +165,15 @@ func _build_housing() -> void:
 	walls.physics_material_override = pm
 	add_child(walls)
 
-	# 1. Deep extended fixed lower playfield deck (top Y = 0.00, Z in [-0.68, +1.20], compact drop slot beyond +1.20)
-	_add_col_only(walls, Vector3(0.0, -0.06, 0.26), Vector3(2.20, 0.12, 1.88))
+	# 1. Deep extended fixed lower playfield deck (top Y = 0.00, Z in [-0.68, +1.02], widened drop slot beyond +1.02)
+	_add_col_only(walls, Vector3(0.0, -0.06, 0.17), Vector3(2.20, 0.12, 1.70))
 	# 2. Flat vertical side glass walls (X = +/-1.15, ZERO raised side shelves)
 	_add_col_only(walls, Vector3(-1.15, 0.52, 0.36), Vector3(0.10, 2.52, 2.26))
 	_add_col_only(walls, Vector3(1.15, 0.52, 0.36), Vector3(0.10, 2.52, 2.26))
 	# 3. Inner vertical backwall ABOVE the 0.24m pusher slot (pushes upper coins off as pusher retracts)
 	_add_col_only(walls, Vector3(0.0, 1.06, -0.73), Vector3(2.28, 1.64, 0.10))
-	# 4. Extended clear front glass collider (keeps falling coins inside the compact front drop chasm!)
-	_add_col_only(walls, Vector3(0.0, 0.52, DROP_SCORE_Z), Vector3(2.28, 2.52, 0.06))
+	# 4. Extended clear front glass collider (keeps falling coins inside the 0.40m front drop chasm!)
+	_add_col_only(walls, Vector3(0.0, 0.52, DROP_SCORE_Z), Vector3(2.28, 2.52, 0.04))
 
 	# 5. Backwall Pachinko Bounce Pegboard (22 staggered brass pegs across 4 rows, flush coin drop lane)
 	var pegs_body := StaticBody3D.new()
@@ -328,8 +330,8 @@ func _build_multimeshes() -> void:
 
 	# 1 draw call for all elemental orbs — smooth glass crystal spheres with glowing view-aligned elemental icons
 	var orb_mesh := SphereMesh.new()
-	orb_mesh.radius = 0.118
-	orb_mesh.height = 0.236
+	orb_mesh.radius = 0.108
+	orb_mesh.height = 0.216
 	orb_mesh.radial_segments = 20
 	orb_mesh.rings = 12
 	var orb_mat_ov: Material = null
@@ -451,13 +453,13 @@ func _spawn_initial_bed() -> void:
 		var row := i / 7
 		var stagger := 0.08 if (row % 2 == 1) else 0.0
 		var x := -0.88 + float(col) * 0.28 + stagger + randf_range(-0.02, 0.02)
-		var z := 0.18 + float(row) * 0.26 + randf_range(-0.02, 0.02)
-		_spawn_coin(Vector3(clampf(x, -0.96, 0.96), 0.022, clampf(z, 0.16, 1.08)))
+		var z := 0.16 + float(row) * 0.23 + randf_range(-0.02, 0.02)
+		_spawn_coin(Vector3(clampf(x, -0.96, 0.96), 0.022, clampf(z, 0.16, 0.90)))
 	# Rich second stacked coin layer across center of the expanded lower deck (concept-art density!)
 	for k in range(10):
 		var sx := -0.82 + float(k % 5) * 0.38 + (0.14 if k >= 5 else 0.0) + randf_range(-0.02, 0.02)
-		var sz := 0.38 + float(k / 5) * 0.36 + randf_range(-0.03, 0.03)
-		_spawn_coin(Vector3(clampf(sx, -0.92, 0.92), 0.056, clampf(sz, 0.28, 0.96)))
+		var sz := 0.32 + float(k / 5) * 0.32 + randf_range(-0.03, 0.03)
+		_spawn_coin(Vector3(clampf(sx, -0.92, 0.92), 0.056, clampf(sz, 0.26, 0.84)))
 	var upper_n := maxi(10, target_n - lower_base_n)
 	for j in range(upper_n):
 		var ucol := j % 6
@@ -470,8 +472,8 @@ func _spawn_initial_bed() -> void:
 	_spawn_orb("frost", Vector3(-0.22, 0.36, -0.32))
 	_spawn_orb("volt",  Vector3( 0.24, 0.36, -0.34))
 	_spawn_orb("heal",  Vector3( 0.68, 0.36, -0.32))
-	_spawn_orb("frost", Vector3( 0.58, 0.12,  0.76))
-	_spawn_misc_item("relic_random", Vector3(-0.48, 0.15, 0.58))
+	_spawn_orb("frost", Vector3( 0.58, 0.12,  0.70))
+	_spawn_misc_item("relic_random", Vector3(-0.48, 0.15, 0.54))
 
 
 func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
@@ -583,11 +585,11 @@ func _spawn_misc_item(kind: String, pos: Vector3) -> RigidBody3D:
 		cs.shape = bx
 	elif kind == "relic_choice":
 		var cbx := BoxShape3D.new()
-		cbx.size = Vector3(0.20, 0.14, 0.16)
+		cbx.size = Vector3(0.19, 0.13, 0.15)
 		cs.shape = cbx
 	else:
 		var ss := SphereShape3D.new()
-		ss.radius = 0.12 if kind == "relic_random" else (0.10 if kind == "fragment" else 0.115)
+		ss.radius = 0.110 if kind == "relic_random" else (0.095 if kind == "fragment" else 0.105)
 		cs.shape = ss
 	rb.add_child(cs)
 	var glb_visual: Node3D = _instantiate_pusher_prop(kind)
@@ -636,7 +638,7 @@ func _spawn_orb(orb_type: String, pos: Vector3) -> void:
 	rb.physics_material_override = opm
 	var cs := CollisionShape3D.new()
 	var ss := SphereShape3D.new()
-	ss.radius = 0.115
+	ss.radius = 0.105
 	cs.shape = ss
 	rb.add_child(cs)
 	rb.position = pos
@@ -706,7 +708,7 @@ func ensure_wave_floor_bed() -> void:
 	while _coins.size() < target_min:
 		var ux := lerpf(-0.76, 0.76, float(idx % 6) / 5.0) + randf_range(-0.03, 0.03)
 		if idx < 10:
-			var lz := 0.28 + float(idx / 5) * 0.36 + randf_range(-0.02, 0.02)
+			var lz := clampf(0.24 + float(idx / 5) * 0.30 + randf_range(-0.02, 0.02), 0.22, 0.86)
 			_spawn_coin(Vector3(clampf(ux, -0.88, 0.88), 0.028, lz))
 		else:
 			var uz := -0.56 + float(((idx - 10) / 4) % 2) * 0.16
@@ -818,7 +820,7 @@ func _physics_process(delta: float) -> void:
 			var coin_def: Dictionary = PusherItemsBalance.PUSHER_ITEMS["coin"]
 			var reward := (int(coin_def["gold_per_coin_fever"]) if _fever_timer > 0.0 else int(coin_def["gold_per_coin"])) + (1 if RunState.has_relic("heavy_pusher") else 0)
 			RunState.add_gold(reward)
-			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.18, 1.28), Color("#ffd859"))
+			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.18, 1.22), Color("#ffd859"))
 			_coin_combo_count = mini(_coin_combo_count + 1, 10)
 			_coin_combo_timer = 0.78
 			AudioManager.play_pusher_coin_combo(_coin_combo_count)
@@ -841,7 +843,7 @@ func _physics_process(delta: float) -> void:
 				RunState.advance_prism_pity(1, "pusher_orb")
 			AudioManager.play_pusher_item_score("orb")
 			EventBus.pusher_orb_scored.emit(ot)
-			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.14, 1.28), entry["color"])
+			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.14, 1.22), entry["color"])
 			var oname: String = PusherItemsBalance.ORB_TYPES[ot]["name"]
 			EventBus.toast_requested.emit("%s 획득! 다음 전투 시작 시 자동 발동" % oname, entry["color"])
 			unregister_body(rb)
@@ -875,7 +877,7 @@ func _physics_process(delta: float) -> void:
 			AudioManager.play_pusher_item_score(kind)
 			if kind == "relic_choice" or kind == "relic_random":
 				FeedbackBus.trigger("small", mrb.global_position, {"trauma_scale": 0.95 if kind == "relic_choice" else 0.65, "skip_hit_stop": true})
-			_spawn_drop_spark(Vector3(clampf(mrb.position.x, -0.95, 0.95), -0.14, 1.28), ment["color"])
+			_spawn_drop_spark(Vector3(clampf(mrb.position.x, -0.95, 0.95), -0.14, 1.22), ment["color"])
 			if kind == "fragment":
 				EventBus.toast_requested.emit("소환석 조각 획득!", ment["color"])
 			elif kind == "claw_part":
@@ -968,7 +970,7 @@ func _process(delta: float) -> void:
 		return
 	var hide_xf := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -50, 0))
 	var flat_rot := Basis(Vector3.RIGHT, -PI * 0.5)
-	var collar_basis := Basis().scaled(Vector3(0.88, 0.28, 0.88))
+	var collar_basis := Basis().scaled(Vector3(0.82, 0.28, 0.82))
 	var mm_c := _coin_mm.multimesh
 	var mm_s: MultiMesh = _shadow_mm.multimesh if _shadow_mm != null else null
 	var inv_self := global_transform.affine_inverse() if is_inside_tree() else Transform3D.IDENTITY
@@ -1005,7 +1007,7 @@ func _process(delta: float) -> void:
 			mm_o.set_instance_color(i, col)
 			if mm_oc != null:
 				# Sleek basal antique-gold setting collar cupping the bottom of the crystal orb (never covers glowing icon!)
-				mm_oc.set_instance_transform(i, Transform3D(collar_basis, op + Vector3(0.0, -0.062, 0.0)))
+				mm_oc.set_instance_transform(i, Transform3D(collar_basis, op + Vector3(0.0, -0.056, 0.0)))
 			if mm_a != null:
 				# Halo quad slightly behind orb facing front (+Z) + colored floor bounce disc beneath orb!
 				var pulse := 0.94 + 0.06 * sin(_phase_t * 2.2 + float(i) * 1.4)
@@ -1220,7 +1222,7 @@ func _build_curved_showcase_glass_mesh() -> ArrayMesh:
 		Vector2(0.660,  1.10),
 		Vector2(0.740,  0.76),
 		Vector2(0.960,  0.46),
-		Vector2(1.260,  0.22),
+		Vector2(1.320,  0.22),
 		Vector2(1.422,  0.00),
 		Vector2(1.422, -0.14),
 	]
@@ -1253,13 +1255,15 @@ func _build_curved_showcase_glass_mesh() -> ArrayMesh:
 
 
 func _build_pusher_slab_mesh(sz: Vector3) -> ArrayMesh:
-	# 1-draw dual-tone pusher slab: rich dark antique-bronze top & sides + luminous satin-brass front pushing face!
+	# 1-draw dual-tone solid pusher slab (CW outward winding verified for front +Z pushing face!)
 	var hx := sz.x * 0.5
 	var hy := sz.y * 0.5
 	var hz := sz.z * 0.5
 	var top_col := Color("#5c3d22")
 	var side_col := Color("#472e18")
-	var front_col := Color("#deb358")
+	var front_trim_col := Color("#f0cf7a")
+	var front_wall_col := Color("#d9a94c")
+	var front_base_col := Color("#6a4624")
 	var lip_col := Color("#e8c36c")
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1270,16 +1274,22 @@ func _build_pusher_slab_mesh(sz: Vector3) -> ArrayMesh:
 		st.set_color(col); st.set_uv(Vector2(0, 0)); st.add_vertex(a)
 		st.set_color(col); st.set_uv(Vector2(1, 1)); st.add_vertex(c)
 		st.set_color(col); st.set_uv(Vector2(0, 1)); st.add_vertex(d)
-	# Top face (dark bronze rear + thin satin-gold front lip band)
+	# Top face (+Y, CW from above)
 	var lip_z := hz - 0.06
 	emit_quad.call(Vector3(-hx, hy, -hz), Vector3(hx, hy, -hz), Vector3(hx, hy, lip_z), Vector3(-hx, hy, lip_z), top_col)
 	emit_quad.call(Vector3(-hx, hy, lip_z), Vector3(hx, hy, lip_z), Vector3(hx, hy, hz), Vector3(-hx, hy, hz), lip_col)
-	# Front pushing face (+Z, gleaming satin brass!)
-	emit_quad.call(Vector3(-hx, -hy, hz), Vector3(hx, -hy, hz), Vector3(hx, hy, hz), Vector3(-hx, hy, hz), front_col)
-	# Left & Right & Back sides
-	emit_quad.call(Vector3(-hx, -hy, -hz), Vector3(-hx, -hy, hz), Vector3(-hx, hy, hz), Vector3(-hx, hy, -hz), side_col)
-	emit_quad.call(Vector3(hx, -hy, hz), Vector3(hx, -hy, -hz), Vector3(hx, hy, -hz), Vector3(hx, hy, hz), side_col)
-	emit_quad.call(Vector3(hx, -hy, -hz), Vector3(-hx, -hy, -hz), Vector3(-hx, hy, -hz), Vector3(hx, hy, -hz), side_col)
+	# Front pushing face (+Z, CW from +Z): bright top trim + satin-brass bumper wall + dark bronze base flange
+	var y_trim_b := hy - 0.038
+	var y_base_t := -hy + 0.032
+	emit_quad.call(Vector3(-hx, hy, hz), Vector3(hx, hy, hz), Vector3(hx, y_trim_b, hz), Vector3(-hx, y_trim_b, hz), front_trim_col)
+	emit_quad.call(Vector3(-hx, y_trim_b, hz), Vector3(hx, y_trim_b, hz), Vector3(hx, y_base_t, hz), Vector3(-hx, y_base_t, hz), front_wall_col)
+	emit_quad.call(Vector3(-hx, y_base_t, hz), Vector3(hx, y_base_t, hz), Vector3(hx, -hy, hz), Vector3(-hx, -hy, hz), front_base_col)
+	# Left (-X), Right (+X), Back (-Z), Bottom (-Y) faces (all CW outward)
+	emit_quad.call(Vector3(-hx, hy, -hz), Vector3(-hx, hy, hz), Vector3(-hx, -hy, hz), Vector3(-hx, -hy, -hz), side_col)
+	emit_quad.call(Vector3(hx, hy, hz), Vector3(hx, hy, -hz), Vector3(hx, -hy, -hz), Vector3(hx, -hy, hz), side_col)
+	emit_quad.call(Vector3(hx, hy, -hz), Vector3(-hx, hy, -hz), Vector3(-hx, -hy, -hz), Vector3(hx, -hy, -hz), side_col)
+	emit_quad.call(Vector3(-hx, -hy, hz), Vector3(hx, -hy, hz), Vector3(hx, -hy, -hz), Vector3(-hx, -hy, -hz), side_col)
 	st.generate_normals()
+	st.generate_tangents()
 	return st.commit()
 
