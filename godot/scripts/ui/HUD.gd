@@ -1004,7 +1004,7 @@ func _refresh_labels() -> void:
 		_btn_action.modulate.a = 1.0 if can_drop else 0.50
 	elif _current_phase == "BATTLE" and _btn_action != null:
 		if _battle_orbs_ready > 0:
-			_btn_action.text = "★ 보석 해방! +40%·차단 (%d개)\n(%d초 후 자동)" % [_battle_orbs_ready, maxi(1, int(ceilf(_battle_orbs_auto_left)))]
+			_btn_action.text = "★ 보석 해방! +40%%·차단 (%d개)\n(%d초 후 자동)" % [_battle_orbs_ready, maxi(1, int(ceilf(_battle_orbs_auto_left)))]
 			_btn_action.disabled = false
 			_btn_action.modulate.a = 1.0
 		else:

@@ -405,7 +405,7 @@ func _activate_signature(boss: Dictionary, actors: Array[Dictionary], battle_t: 
 		fb.trigger("large", center, {
 			"sfx": String(contract["impact_sfx"]),
 			"pitch": float(contract["impact_pitch"]),
-			"skip_hit_stop": skip_hit_stop,
+			"skip_hit_stop": true,
 		})
 
 	var snap := _active_state.duplicate(false)

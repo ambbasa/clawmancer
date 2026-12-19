@@ -70,7 +70,8 @@ func apply_to_subviewport(svp: SubViewport, host_viewport: Viewport) -> void:
 		var short_side := mini(target.x, target.y)
 		if host_sz.y > host_sz.x and host_sz.x > 0.0:
 			var aspect_h := clampf(host_sz.y / host_sz.x, 1.0, 2.25)
-			svp.size = Vector2i(short_side, int(roundf(float(short_side) * aspect_h)))
+			var p_short := mini(short_side, 540) if is_lightweight() else short_side
+			svp.size = Vector2i(p_short, int(roundf(float(p_short) * aspect_h)))
 		elif host_sz.x > host_sz.y and host_sz.y > 0.0:
 			var aspect_w := clampf(host_sz.x / host_sz.y, 1.0, 2.25)
 			svp.size = Vector2i(int(roundf(float(short_side) * aspect_w)), short_side)

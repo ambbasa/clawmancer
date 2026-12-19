@@ -468,6 +468,8 @@ func _init_floater_pool() -> void:
 
 
 func _exit_tree() -> void:
+	if _combat_vfx != null:
+		_combat_vfx.dispose_pools()
 	for lbl in _floater_pool:
 		if is_instance_valid(lbl) and lbl.get_parent() == null:
 			lbl.free()
@@ -1298,7 +1300,7 @@ func trigger_battle_orbs_now(manual: bool = true) -> bool:
 	FeedbackBus.trigger("medium", Vector3.ZERO, {
 		"sfx": "crit",
 		"pitch": 1.08 if manual else 1.0,
-		"skip_hit_stop": (not manual) or _in_qa_step,
+		"skip_hit_stop": true,
 	})
 	var label := ("★ 보석 해방! +40% & 보스 시전 차단!" if broke_boss else "★ 보석 해방! (+40% 위력·적 기절)") if manual else "원소 보석 자동 발동!"
 	EventBus.toast_requested.emit("%s (화%d/빙%d/번%d/치%d)" % [label, fire_n, frost_n, volt_n, heal_n], Color("#ffd859") if manual else Color("#ff9840"))
@@ -1954,7 +1956,7 @@ func _play_death_pop(target: Dictionary) -> void:
 	_spawn_vfx_ring(n.position + Vector3(0.0, 0.25, 0.0), ring_col, 0.4, 3.8 if is_boss_u else 2.2, 0.45 if is_boss_u else 0.28)
 	if is_boss_u:
 		_spawn_vfx_ring(n.position + Vector3(0.0, 0.42, 0.0), Color("#ff5a2a"), 0.5, 5.2, 0.55)
-		FeedbackBus.trigger("large", n.position, {"sfx": "jackpot", "pitch": 1.05, "skip_hit_stop": _in_qa_step})
+		FeedbackBus.trigger("large", n.position, {"sfx": "jackpot", "pitch": 1.05, "hit_stop": 0.055, "slow_scale": 0.28, "skip_hit_stop": _in_qa_step})
 	elif not is_ally_u:
 		FeedbackBus.trigger("small", n.position)
 	if _vfx_root == null:
