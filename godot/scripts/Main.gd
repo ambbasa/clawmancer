@@ -29,6 +29,7 @@ func _ready() -> void:
 	set_phase(start_p if start_p != "" else "CLAW")
 	if start_p != "": camera_rig.snap_to_phase(start_p)
 	AudioManager.play_bgm("bgm_workshop")
+	ShaderWarmup.start(self)
 
 func _build_viewport_and_world() -> void:
 	var world_layer := CanvasLayer.new()
@@ -150,7 +151,7 @@ func _apply_world_profile(profile: RenderProfile) -> void:
 	key_light.shadow_enabled = profile.enable_shadows
 	var env := world_env.environment
 	env.ssao_enabled = profile.enable_postfx
-	env.ssil_enabled = profile.enable_postfx
+	env.ssil_enabled = false
 	env.glow_enabled = profile.enable_postfx
 	if profile.enable_postfx and ResourceLoader.exists("res://scripts/shaders/tilt_shift.gdshader"):
 		var sm := ShaderMaterial.new()

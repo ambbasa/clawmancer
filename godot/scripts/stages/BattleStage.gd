@@ -41,7 +41,9 @@ var _hitstop_cd: float = 0.0
 var _battle_damage_dealt: int = 0
 const BASE_COMBAT_TEMPO := 1.32
 var _active_floaters: int = 0
-var _floater_pool: Array[Label3D] = []
+var _floater_pool_sm: Array[Label3D] = []
+var _floater_pool_lg: Array[Label3D] = []
+var _cached_battle_syn: Dictionary = {}
 var _corner_lights: Array[OmniLight3D] = []
 var _battle_pending_orbs: Dictionary = {}
 var _battle_orbs_total: int = 0
@@ -93,9 +95,11 @@ func _ready() -> void:
 	_build_board()
 	_units_root = Node3D.new()
 	_units_root.name = "BattleUnits"
+	_units_root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_units_root)
 	_vfx_root = Node3D.new()
 	_vfx_root.name = "BattleVFX"
+	_vfx_root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_vfx_root)
 	_combat_vfx.bind_root(_vfx_root)
 	_boss_ctrl.bind(_vfx_root, _combat_vfx, TILE_SIZE, TILE_SIZE_Z, COLS, ROWS, BOARD_SCALE)
@@ -113,6 +117,7 @@ func _ready() -> void:
 	_hit_tint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_drops_root = Node3D.new()
 	_drops_root.name = "BattleFieldDrops"
+	_drops_root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_drops_root)
 
 	EventBus.roster_changed.connect(_on_roster_changed)
@@ -454,26 +459,36 @@ func _clear_field_drops() -> void:
 	_field_drops.clear()
 
 
+func _make_floater_label(tier: String, fsize: int, osize: int) -> Label3D:
+	var lbl := Label3D.new()
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.pixel_size = 0.0058
+	lbl.font_size = fsize
+	lbl.outline_size = osize
+	lbl.outline_modulate = Color("#140c08")
+	lbl.set_meta("pooled_floater", true)
+	lbl.set_meta("floater_tier", tier)
+	return lbl
+
+
 func _init_floater_pool() -> void:
-	if not _floater_pool.is_empty():
-		return
-	for _i in range(MAX_ACTIVE_FLOATERS):
-		var lbl := Label3D.new()
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.no_depth_test = true
-		lbl.pixel_size = 0.0058
-		lbl.outline_modulate = Color("#140c08")
-		lbl.set_meta("pooled_floater", true)
-		_floater_pool.append(lbl)
+	if _floater_pool_sm.is_empty():
+		for _i in range(16):
+			_floater_pool_sm.append(_make_floater_label("sm", 24, 7))
+	if _floater_pool_lg.is_empty():
+		for _i in range(12):
+			_floater_pool_lg.append(_make_floater_label("lg", 38, 10))
 
 
 func _exit_tree() -> void:
 	if _combat_vfx != null:
 		_combat_vfx.dispose_pools()
-	for lbl in _floater_pool:
-		if is_instance_valid(lbl) and lbl.get_parent() == null:
-			lbl.free()
-	_floater_pool.clear()
+	for pool in [_floater_pool_sm, _floater_pool_lg]:
+		for lbl in pool:
+			if is_instance_valid(lbl) and lbl.get_parent() == null:
+				lbl.free()
+		pool.clear()
 
 
 func _apply_battle_light_budget(profile: RenderProfile) -> void:
@@ -492,9 +507,13 @@ func _recycle_floater(lbl: Label3D) -> void:
 	lbl.set_meta("active_tween", null)
 	if lbl.get_parent() != null:
 		lbl.get_parent().remove_child(lbl)
+	if String(lbl.get_meta("floater_tier", "sm")) == "lg":
+		if not _floater_pool_lg.has(lbl):
+			_floater_pool_lg.append(lbl)
+	else:
+		if not _floater_pool_sm.has(lbl):
+			_floater_pool_sm.append(lbl)
 	_active_floaters = maxi(0, _active_floaters - 1)
-	if not _floater_pool.has(lbl):
-		_floater_pool.append(lbl)
 
 
 func _clear_transient_vfx() -> void:
@@ -508,6 +527,10 @@ func _clear_transient_vfx() -> void:
 			continue
 		if ch is Label3D and ch.get_meta("pooled_floater", false):
 			_recycle_floater(ch as Label3D)
+			continue
+		if ch.get_meta("pooled_vfx", false):
+			if ch is Node3D:
+				(ch as Node3D).visible = false
 			continue
 		if ch != _select_ring and ch != _range_ring and not _boss_ctrl.owns_node(ch):
 			ch.queue_free()
@@ -713,7 +736,8 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		model.scale = Vector3.ONE * base_scale
 		model.position.y = 0.044
 		visual_pivot.add_child(model)
-		attached_weapons = BattleWeaponSockets.attach_weapons(model, def_id, stage_active, strip_sh)
+		var allow_cc := ProfileManager.profile != null and ProfileManager.profile.enable_clearcoat
+		attached_weapons = BattleWeaponSockets.attach_weapons(model, def_id, stage_active, strip_sh, allow_cc)
 		anim_player = BattleWeaponSockets.init_rig_anim(model, stage_active)
 	else:
 		var fb := MeshInstance3D.new()
@@ -981,8 +1005,8 @@ func _instantiate_model(path: String) -> Node3D:
 	var inst := ps.instantiate() as Node3D
 	if inst != null:
 		_apply_vinyl_sheen(inst)
-		if ProfileManager.profile != null and not ProfileManager.profile.enable_shadows:
-			_strip_shadows(inst)
+		# Battle units use dedicated ground contact shadow MultiMesh + plinths (avoids 2x shadow pass skinning!)
+		_strip_shadows(inst)
 	return inst
 
 
@@ -1155,13 +1179,85 @@ func _collect_all_field_drops_for_pusher() -> void:
 		_pickup_field_drop(0)
 
 
+func _can_reuse_prep_actors() -> bool:
+	var deployed := RunState.get_deployed_units()
+	var want_enemies := ["enemy_dust", "enemy_dust"] if TutorialManager.tutorial_wave_rules() else GameCatalog.get_wave_enemies(RunState.wave)
+	var live_allies: Array[Dictionary] = []
+	var live_enemies: Array[Dictionary] = []
+	for a in _actors:
+		if bool(a.get("bench_preview", false)):
+			continue
+		if not bool(a.get("alive", false)) or bool(a.get("is_drone", false)):
+			return false
+		var n: Node3D = a.get("node")
+		if not is_instance_valid(n):
+			return false
+		if bool(a.get("ally", false)):
+			live_allies.append(a)
+		else:
+			live_enemies.append(a)
+	if live_allies.size() != deployed.size() or live_enemies.size() != want_enemies.size():
+		return false
+	for i in range(deployed.size()):
+		var u: Dictionary = deployed[i]
+		var found := false
+		for la in live_allies:
+			if int(la.get("roster_uid", -1)) == int(u["uid"]) and String(la.get("id", "")) == String(u["unit_id"]) and int(la.get("star", 0)) == int(u["star"]):
+				found = true
+				break
+		if not found:
+			return false
+	for j in range(want_enemies.size()):
+		if String(live_enemies[j].get("id", "")) != String(want_enemies[j]):
+			return false
+	return true
+
+
+func _strip_bench_previews_and_reuse_board() -> void:
+	for i in range(_actors.size() - 1, -1, -1):
+		var a := _actors[i]
+		if bool(a.get("bench_preview", false)):
+			var rn: Node3D = a.get("node")
+			if is_instance_valid(rn):
+				rn.queue_free()
+			_actors.remove_at(i)
+		else:
+			a["hp"] = a["max_hp"]
+			a["shield"] = 0
+			a["mana"] = 0.0
+			a["mana_lock_t"] = 0.0
+			a["trail_ratio"] = 1.0
+			a["trail_hold_t"] = 0.0
+			a["pending_atk"] = {}
+			a["windup_t"] = 0.0
+			a["lunge_t"] = 0.0
+			a["hit_t"] = 0.0
+			a["hit_flash_t"] = 0.0
+			a["taunt_t"] = 0.0
+			a["stun_t"] = 0.0
+			a["slow_t"] = 0.0
+			a["gem_slow_t"] = 0.0
+			a["burn_stacks"] = 0
+			a["atk_count"] = 0
+			a["phase2_triggered"] = false
+			a["telegraph_t"] = 0.0
+			a["cd"] = randf_range(0.05, 0.25)
+			_set_actor_hit_flash(a, false)
+	_clear_field_drops()
+	_clear_transient_vfx()
+	_sync_unit_shadows()
+
+
 func start_battle() -> void:
 	_selected_uid = -1
 	_absorb_target_uid = -1
 	_prep_phase = false
 	_in_battle = true
 	_skills.reset_battle()
-	_refresh_prep_preview(false)
+	if _can_reuse_prep_actors():
+		_strip_bench_previews_and_reuse_board()
+	else:
+		_refresh_prep_preview(false)
 	_battle_timer = 0.0
 	_overtime_active = false
 	_floater_slot = 0
@@ -1173,8 +1269,9 @@ func start_battle() -> void:
 	_drop_wave_fragments = 0
 	_boss_wave_bonus_pending = PusherItemsBalance.is_drop_boss_wave(RunState.wave) and RunState.wave < RunState.max_waves
 
-	# Apply 4 core synergies (+ unlock 4-synergy guild achievement)
+	# Apply 4 core synergies (+ unlock 4-synergy guild achievement) and cache for battle hot loop
 	var syn := RunState.compute_active_synergies()
+	_cached_battle_syn = syn
 	for sv in syn.values():
 		if int(sv) >= 4:
 			SaveManager.unlock_achievement("ach_synergy4")
@@ -1361,7 +1458,7 @@ func _process(delta: float) -> void:
 
 	var allies_alive := 0
 	var enemies_alive := 0
-	var syn := RunState.compute_active_synergies()
+	var syn := _cached_battle_syn if not _cached_battle_syn.is_empty() else RunState.compute_active_synergies()
 
 	for a in _actors:
 		if not bool(a["alive"]) or bool(a.get("bench_preview", false)):
@@ -1653,7 +1750,7 @@ func _execute_attack_contact(a: Dictionary, target: Dictionary, syn: Dictionary,
 		var st_lv := int(a.get("star", 1))
 		_combat_vfx.spawn_ranged_projectile(my_node.position, target, def_id, elem, func(_arr_pos: Vector3, arr_dir: Vector3) -> void:
 			if _in_battle:
-				_resolve_attack_impact(a, target, RunState.compute_active_synergies(), arr_dir, true)
+				_resolve_attack_impact(a, target, _cached_battle_syn if not _cached_battle_syn.is_empty() else RunState.compute_active_synergies(), arr_dir, true)
 		, br_str, st_lv)
 	else:
 		var diff := tgt_node.position - my_node.position
@@ -1844,66 +1941,60 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 	# Filter noisy normal chip hits when combat is busy so crits/skills/breaks stay crystal clear
 	if kind == "normal" and _active_floaters >= 5:
 		return
-	if _floater_pool.is_empty():
+	var use_lg := kind in ["crit", "fire", "volt", "enrage"]
+	if _floater_pool_sm.is_empty() or _floater_pool_lg.is_empty():
 		_init_floater_pool()
-	if _floater_pool.is_empty():
-		return
+	var pool: Array[Label3D] = _floater_pool_lg if use_lg else _floater_pool_sm
+	if pool.is_empty():
+		pool.append(_make_floater_label("lg", 38, 10) if use_lg else _make_floater_label("sm", 24, 7))
 	_active_floaters += 1
-	var lbl: Label3D = _floater_pool.pop_back()
+	var lbl: Label3D = pool.pop_back()
 	lbl.text = text_str
 	lbl.outline_modulate = Color("#140c08")
-	lbl.outline_size = 7
 	var col := Color(1.0, 0.96, 0.88, 0.84)
-	var fsize := 24
 	var rise := 0.54
 	var dur := 0.48
 	var peak_s := 1.08
+	var end_s := 0.92
 	var y_boost := 0.0
 	match kind:
 		"crit":
 			col = Color("#ffd859")
-			fsize = 38
-			lbl.outline_size = 11
 			rise = 0.84
 			dur = 0.70
 			peak_s = 1.40
+			end_s = 0.96
 			y_boost = 0.18
 		"fire":
 			col = Color("#ff7847")
-			fsize = 31
-			lbl.outline_size = 9
 			rise = 0.68
 			dur = 0.58
-			peak_s = 1.22
+			peak_s = 1.05
+			end_s = 0.78
 			y_boost = 0.08
 		"volt":
 			col = Color("#ffe040")
-			fsize = 32
-			lbl.outline_size = 9
 			rise = 0.72
 			dur = 0.60
-			peak_s = 1.26
+			peak_s = 1.08
+			end_s = 0.80
 			y_boost = 0.10
 		"shield":
 			col = Color(0.37, 0.92, 0.83, 0.84)
-			fsize = 24
 			rise = 0.50
 			dur = 0.46
 		"ally", "boss_sw":
 			col = Color("#ff6b7a") if kind == "boss_sw" else Color(1.0, 0.42, 0.48, 0.86)
-			fsize = 30 if kind == "boss_sw" else 24
-			lbl.outline_size = 9 if kind == "boss_sw" else 7
 			rise = 0.56
 			dur = 0.50
+			peak_s = 1.32 if kind == "boss_sw" else 1.08
 		"enrage":
 			col = Color("#ff3b4a")
-			fsize = 42
-			lbl.outline_size = 12
 			rise = 0.96
 			dur = 0.92
-			peak_s = 1.44
+			peak_s = 1.56
+			end_s = 1.08
 			y_boost = 0.24
-	lbl.font_size = fsize
 	lbl.modulate = col
 	var lane: Vector3 = FLOATER_LANES[_floater_slot % FLOATER_LANES.size()]
 	_floater_slot += 1
@@ -1915,7 +2006,7 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 	lbl.set_meta("active_tween", tw)
 	tw.tween_property(lbl, "position", lbl.position + Vector3(lane.x * 0.42, rise, 0.0), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lbl, "scale", Vector3.ONE * peak_s, 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "scale", Vector3.ONE * 0.92, dur - 0.13).set_delay(0.13)
+	tw.tween_property(lbl, "scale", Vector3.ONE * end_s, dur - 0.13).set_delay(0.13)
 	tw.tween_property(lbl, "modulate:a", 0.0, dur * 0.42).set_delay(dur * 0.58)
 	tw.tween_property(lbl, "outline_modulate:a", 0.0, dur * 0.42).set_delay(dur * 0.58)
 	tw.chain().tween_callback(func(): _recycle_floater(lbl))

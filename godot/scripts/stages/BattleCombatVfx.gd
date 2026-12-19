@@ -49,6 +49,8 @@ static var _mesh_spark_needle: ArrayMesh = null
 static var _mesh_rock_shard: ArrayMesh = null
 static var _mesh_thin_ring: TorusMesh = null
 static var _mesh_sphere: SphereMesh = null
+static var _mesh_lightning_out: Array[ArrayMesh] = []
+static var _mesh_lightning_core: Array[ArrayMesh] = []
 
 const MAX_FX_WEB_PHONE := 32
 const MAX_FX_STEAM := 84
@@ -58,11 +60,17 @@ var _fx_list: Array[Dictionary] = []
 var _projectiles: Array[Dictionary] = []
 var _delayed_fx: Array[Dictionary] = []
 var _pools: Dictionary = {
-	"spark": [],
+	"spark_unshaded": [],
+	"rock_chunk": [],
 	"dust_wisp": [],
 	"ring": [],
 	"core_flash": [],
 	"ground_glow": [],
+	"slash": [],
+	"crater": [],
+	"shockwave": [],
+	"lightning_out": [],
+	"lightning_core": [],
 }
 var _shaders_prewarmed: bool = false
 
@@ -75,36 +83,122 @@ func _max_fx_budget() -> int:
 	return MAX_FX_WEB_PHONE if _is_lightweight() else MAX_FX_STEAM
 
 
+func _make_pool_material(pool_key: String) -> Material:
+	match pool_key:
+		"slash":
+			var sm := ShaderMaterial.new()
+			sm.shader = _slash_shader
+			sm.set_shader_parameter("u_noise_tex", _tex_brush)
+			return sm
+		"crater":
+			var sm_c := ShaderMaterial.new()
+			sm_c.shader = _crater_shader
+			sm_c.set_shader_parameter("u_crater_tex", _tex_crater)
+			return sm_c
+		"shockwave":
+			var sm_sw := ShaderMaterial.new()
+			sm_sw.shader = _shockwave_shader
+			sm_sw.set_shader_parameter("u_noise_tex", _tex_brush)
+			return sm_sw
+		"rock_chunk":
+			var m_rc := StandardMaterial3D.new()
+			m_rc.albedo_color = Color("#3b2f28")
+			m_rc.emission_enabled = false
+			m_rc.roughness = 0.88
+			m_rc.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+			m_rc.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m_rc.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+			m_rc.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+			return m_rc
+		"spark_unshaded":
+			var m_sp := StandardMaterial3D.new()
+			m_sp.albedo_texture = null
+			m_sp.emission_enabled = true
+			m_sp.emission_energy_multiplier = 2.2
+			m_sp.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m_sp.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			m_sp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m_sp.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+			m_sp.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+			return m_sp
+		"dust_wisp":
+			var m_dw := StandardMaterial3D.new()
+			m_dw.albedo_texture = _tex_glow
+			m_dw.emission_enabled = false
+			m_dw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m_dw.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			m_dw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m_dw.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			m_dw.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			return m_dw
+		"lightning_out":
+			var m_lo := StandardMaterial3D.new()
+			m_lo.emission_enabled = true
+			m_lo.emission_energy_multiplier = 1.25
+			m_lo.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m_lo.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			m_lo.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m_lo.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m_lo.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			m_lo.render_priority = 1
+			return m_lo
+		"lightning_core":
+			var m_lc := StandardMaterial3D.new()
+			m_lc.emission_enabled = true
+			m_lc.emission_energy_multiplier = 2.5
+			m_lc.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m_lc.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			m_lc.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m_lc.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m_lc.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			m_lc.render_priority = 3
+			return m_lc
+		_:
+			var m_def := StandardMaterial3D.new()
+			m_def.emission_enabled = true
+			m_def.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m_def.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			m_def.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			return m_def
+
+
 func _acquire_pooled_mesh(pool_key: String, mesh: Mesh) -> Dictionary:
 	var bucket: Array = _pools.get(pool_key, [])
 	while not bucket.is_empty():
 		var entry: Dictionary = bucket.pop_back()
-		var mi: MeshInstance3D = entry.get("node") as MeshInstance3D
-		if is_instance_valid(mi):
+		var raw_n: Variant = entry.get("node")
+		if is_instance_valid(raw_n) and raw_n is MeshInstance3D:
+			var mi := raw_n as MeshInstance3D
 			mi.mesh = mesh
 			mi.rotation = Vector3.ZERO
 			mi.scale = Vector3.ONE
+			if mi.get_parent() == null and _vfx_root != null:
+				_vfx_root.add_child(mi)
 			mi.visible = true
 			return entry
 	var mi_new := MeshInstance3D.new()
 	mi_new.mesh = mesh
+	mi_new.set_meta("pooled_vfx", true)
 	mi_new.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat_new := StandardMaterial3D.new()
+	mi_new.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var mat_new := _make_pool_material(pool_key)
 	mi_new.material_override = mat_new
+	if _vfx_root != null:
+		_vfx_root.add_child(mi_new)
 	return {"node": mi_new, "mat": mat_new, "pool_key": pool_key}
 
 
 func _release_fx_entry(fx: Dictionary) -> void:
-	var n: Node = fx.get("node") as Node
-	if not is_instance_valid(n):
+	var raw_n: Variant = fx.get("node")
+	if not is_instance_valid(raw_n):
 		return
+	var n := raw_n as Node
 	var pk: String = String(fx.get("pool_key", ""))
 	if pk != "" and _pools.has(pk):
 		var bucket: Array = _pools[pk]
-		var max_keep := 24 if pk == "spark" else 12
+		var max_keep := 24 if pk == "spark_unshaded" else 12
 		if bucket.size() < max_keep:
-			if n.get_parent() != null:
-				n.get_parent().remove_child(n)
+			(n as Node3D).visible = false
 			bucket.append({"node": n, "mat": fx.get("mat"), "pool_key": pk})
 			return
 	n.queue_free()
@@ -130,37 +224,15 @@ func dispose_pools() -> void:
 	for pk in _pools.keys():
 		var bucket: Array = _pools[pk]
 		for entry in bucket:
-			var n: Node = entry.get("node") as Node
-			if is_instance_valid(n):
-				n.free()
+			var raw_n: Variant = entry.get("node")
+			if is_instance_valid(raw_n):
+				(raw_n as Node).free()
 		bucket.clear()
 
 
 func _prewarm_shaders() -> void:
-	if _shaders_prewarmed or _vfx_root == null or not _vfx_root.is_inside_tree():
-		return
+	# Handled inside the camera frustum at boot by ShaderWarmup.gd (zero culled wasted nodes).
 	_shaders_prewarmed = true
-	var warm_nodes: Array[Node3D] = []
-	for sh in [_slash_shader, _crater_shader, _shockwave_shader]:
-		if sh == null:
-			continue
-		var mi := MeshInstance3D.new()
-		mi.mesh = _mesh_quad
-		var sm := ShaderMaterial.new()
-		sm.shader = sh
-		mi.material_override = sm
-		mi.position = Vector3(0.0, -20.0, 0.0)
-		mi.scale = Vector3.ONE * 0.001
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_vfx_root.add_child(mi)
-		warm_nodes.append(mi)
-	var tree := _vfx_root.get_tree()
-	if tree != null and not warm_nodes.is_empty():
-		tree.create_timer(0.08, false).timeout.connect(func():
-			for wn in warm_nodes:
-				if is_instance_valid(wn):
-					wn.queue_free()
-		, CONNECT_ONE_SHOT)
 
 
 func bind_root(root_node: Node3D) -> void:
@@ -981,94 +1053,36 @@ func _spawn_projectile_arrival_vfx(pos: Vector3, dir: Vector3, style: String, da
 func spawn_jagged_lightning(from_pos: Vector3, to_pos: Vector3, core_col: Color = Color("#ffffff"), glow_col: Color = Color("#a855f7"), dur: float = 0.22, dark_col: Color = Color("#240b4c")) -> void:
 	if _vfx_root == null:
 		return
+	_ensure_assets()
 	var span := to_pos - from_pos
 	var seg_len := span.length()
-	if seg_len < 0.08:
+	if seg_len < 0.08 or _mesh_lightning_out.is_empty():
 		return
+	_evict_if_over_budget(2)
+	var variant_i := randi() % _mesh_lightning_out.size()
 	var dir := span / seg_len
 	var up_ref := Vector3.FORWARD if absf(dir.dot(Vector3.UP)) > 0.94 else Vector3.UP
-	var side := dir.cross(up_ref).normalized()
-	var ortho := side.cross(dir).normalized()
-	var segs := 8
-	var pts: Array[Vector3] = []
-	for i in range(segs + 1):
-		var f := float(i) / float(segs)
-		var p := from_pos.lerp(to_pos, f)
-		if i > 0 and i < segs:
-			var jitter := seg_len * 0.19 * sin(f * PI)
-			p += side * randf_range(-jitter, jitter) + ortho * randf_range(-jitter * 0.65, jitter * 0.65)
-		pts.append(p)
+	var basis_z := Basis.looking_at(dir, up_ref)
+	var scl := Vector3(clampf(seg_len * 0.72, 0.35, 1.35), clampf(seg_len * 0.72, 0.35, 1.35), seg_len)
 
-	# Hierarchical forks + fine twigs (lightning-energy-skill-vfx rules: tapered points, splayed angles)
-	var b1_start := pts[2]
-	var b1_end := b1_start + (dir * 0.36 + side * 0.62 + ortho * randf_range(-0.20, 0.26)) * seg_len * 0.46
-	var b1_mid := b1_start.lerp(b1_end, 0.44) + ortho * 0.055 + side * 0.03
-	var b1_pts: Array[Vector3] = [b1_start, b1_mid, b1_end]
-	var t1_end := b1_mid + (dir * 0.15 + side * 0.72 + ortho * 0.28) * seg_len * 0.22
-	var t1_pts: Array[Vector3] = [b1_mid, b1_mid.lerp(t1_end, 0.5) - ortho * 0.02, t1_end]
-
-	var b2_start := pts[5]
-	var b2_end := b2_start + (dir * 0.40 - side * 0.58 + ortho * randf_range(-0.22, 0.18)) * seg_len * 0.38
-	var b2_mid := b2_start.lerp(b2_end, 0.52) - ortho * 0.045 - side * 0.02
-	var b2_pts: Array[Vector3] = [b2_start, b2_mid, b2_end]
-	var t2_end := b2_mid + (dir * 0.24 - side * 0.68 - ortho * 0.24) * seg_len * 0.19
-	var t2_pts: Array[Vector3] = [b2_mid, b2_mid.lerp(t2_end, 0.5) + ortho * 0.02, t2_end]
-
-	var b3_start := pts[3]
-	var b3_end := b3_start + (dir * 0.28 - side * 0.44 + ortho * 0.48) * seg_len * 0.28
-	var b3_pts: Array[Vector3] = [b3_start, b3_start.lerp(b3_end, 0.48) + side * 0.03, b3_end]
-
-	var st_out := SurfaceTool.new()
-	st_out.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_emit_tapered_polyline(st_out, pts, side, 0.038, 0.004)
-	_emit_tapered_polyline(st_out, pts, ortho, 0.038, 0.004)
-	_emit_tapered_polyline(st_out, b1_pts, side, 0.019, 0.0018)
-	_emit_tapered_polyline(st_out, b2_pts, side, 0.017, 0.0018)
-	_emit_tapered_polyline(st_out, b3_pts, ortho, 0.014, 0.0015)
-	_emit_tapered_polyline(st_out, t1_pts, side, 0.010, 0.0012)
-	_emit_tapered_polyline(st_out, t2_pts, side, 0.010, 0.0012)
-	var mi_out := MeshInstance3D.new()
-	mi_out.mesh = st_out.commit()
-	var mat_out := StandardMaterial3D.new()
-	mat_out.albedo_color = Color(dark_col.lerp(glow_col, 0.48).r, dark_col.lerp(glow_col, 0.48).g, dark_col.lerp(glow_col, 0.48).b, 0.92)
-	mat_out.emission_enabled = true
+	var oslot := _acquire_pooled_mesh("lightning_out", _mesh_lightning_out[variant_i])
+	var mi_out: MeshInstance3D = oslot["node"]
+	var mat_out: StandardMaterial3D = oslot["mat"]
+	var blended := dark_col.lerp(glow_col, 0.48)
+	mat_out.albedo_color = Color(blended.r, blended.g, blended.b, 0.92)
 	mat_out.emission = glow_col
-	mat_out.emission_energy_multiplier = 1.25
-	mat_out.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat_out.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-	mat_out.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat_out.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat_out.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	mat_out.render_priority = 1
-	mi_out.material_override = mat_out
-	mi_out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_vfx_root.add_child(mi_out)
-	_fx_list.append({"kind": "lightning", "node": mi_out, "mat": mat_out, "age": 0.0, "dur": dur, "base_alpha": 0.92})
+	mi_out.position = from_pos
+	mi_out.basis = basis_z.scaled(scl)
+	_fx_list.append({"kind": "lightning", "node": mi_out, "mat": mat_out, "pool_key": "lightning_out", "age": 0.0, "dur": dur, "base_alpha": 0.92})
 
-	var st_core := SurfaceTool.new()
-	st_core.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_emit_tapered_polyline(st_core, pts, side, 0.011, 0.0014)
-	_emit_tapered_polyline(st_core, pts, ortho, 0.011, 0.0014)
-	_emit_tapered_polyline(st_core, b1_pts, side, 0.006, 0.0010)
-	_emit_tapered_polyline(st_core, b2_pts, side, 0.0055, 0.0010)
-	_emit_tapered_polyline(st_core, b3_pts, ortho, 0.0045, 0.0008)
-	var mi_core := MeshInstance3D.new()
-	mi_core.mesh = st_core.commit()
-	var mat_core := StandardMaterial3D.new()
+	var cslot := _acquire_pooled_mesh("lightning_core", _mesh_lightning_core[variant_i])
+	var mi_core: MeshInstance3D = cslot["node"]
+	var mat_core: StandardMaterial3D = cslot["mat"]
 	mat_core.albedo_color = core_col
-	mat_core.emission_enabled = true
 	mat_core.emission = core_col
-	mat_core.emission_energy_multiplier = 2.5
-	mat_core.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat_core.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-	mat_core.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat_core.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat_core.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	mat_core.render_priority = 3
-	mi_core.material_override = mat_core
-	mi_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_vfx_root.add_child(mi_core)
-	_fx_list.append({"kind": "lightning", "node": mi_core, "mat": mat_core, "age": 0.0, "dur": dur * 0.92, "base_alpha": 0.98})
+	mi_core.position = from_pos
+	mi_core.basis = basis_z.scaled(scl)
+	_fx_list.append({"kind": "lightning", "node": mi_core, "mat": mat_core, "pool_key": "lightning_core", "age": 0.0, "dur": dur * 0.92, "base_alpha": 0.98})
 
 
 func spawn_cooling_crater(pos: Vector3, radius: float, hot_col: Color, _cool_col: Color, dur: float) -> void:
@@ -1087,10 +1101,9 @@ func spawn_shockwave_disc(pos: Vector3, dark_c: Color, edge_c: Color, core_c: Co
 	if _shockwave_shader == null:
 		_spawn_thin_shock_ring(pos, 0.0, edge_c, s0 * 0.5, s1 * 0.5, dur, false)
 		return
-	var mi := MeshInstance3D.new()
-	mi.mesh = _mesh_quad
-	var sm := ShaderMaterial.new()
-	sm.shader = _shockwave_shader
+	var sw_slot := _acquire_pooled_mesh("shockwave", _mesh_quad)
+	var mi: MeshInstance3D = sw_slot["node"]
+	var sm: ShaderMaterial = sw_slot["mat"]
 	sm.set_shader_parameter("u_dark_color", dark_c)
 	sm.set_shader_parameter("u_edge_color", edge_c)
 	sm.set_shader_parameter("u_core_color", core_c)
@@ -1100,14 +1113,11 @@ func spawn_shockwave_disc(pos: Vector3, dark_c: Color, edge_c: Color, core_c: Co
 	sm.set_shader_parameter("u_energy", energy)
 	sm.set_shader_parameter("u_ring_width", ring_w)
 	sm.set_shader_parameter("u_rune_mix", rune_mix)
-	mi.material_override = sm
 	mi.position = Vector3(pos.x, maxf(0.06, pos.y), pos.z)
 	mi.rotation = Vector3(-PI * 0.5, randf_range(0.0, TAU), 0.0)
 	mi.scale = Vector3.ONE * s0
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_vfx_root.add_child(mi)
 	_fx_list.append({
-		"kind": "shockwave", "node": mi, "mat": sm, "age": 0.0, "dur": dur,
+		"kind": "shockwave", "node": mi, "mat": sm, "pool_key": "shockwave", "age": 0.0, "dur": dur,
 		"s0": s0, "s1": s1, "base_alpha": 0.95, "spin_y": randf_range(-1.1, 1.1)
 	})
 
@@ -1365,7 +1375,6 @@ func _spawn_thin_shock_ring(pos: Vector3, yaw: float, col: Color, start_s: float
 	if vertical_axis:
 		ring.rotation = Vector3(deg_to_rad(72.0), yaw + deg_to_rad(32.0), 0.0)
 	ring.scale = Vector3.ONE * start_s if vertical_axis else Vector3(start_s, 1.0, start_s)
-	_vfx_root.add_child(ring)
 	_fx_list.append({
 		"kind": "ring", "node": ring, "mat": mat, "pool_key": "ring", "age": 0.0, "dur": dur,
 		"s0": start_s, "s1": end_s, "base_alpha": 0.92, "uniform_scale": vertical_axis
@@ -1388,10 +1397,9 @@ func spawn_target_hit_sparks(pos: Vector3, hit_dir: Vector3, dmg_kind: String, i
 
 func _spawn_slash_ribbon(pos: Vector3, yaw: float, tilt: Vector3, mesh: ArrayMesh, dark_c: Color, core_c: Color, edge_c: Color, dur: float, s0: float, s1: float, energy: float, spin_y: float, p0: float = 0.62, base_alpha: float = 1.0) -> void:
 	_evict_if_over_budget(1)
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	var sm := ShaderMaterial.new()
-	sm.shader = _slash_shader
+	var sl_slot := _acquire_pooled_mesh("slash", mesh)
+	var mi: MeshInstance3D = sl_slot["node"]
+	var sm: ShaderMaterial = sl_slot["mat"]
 	sm.set_shader_parameter("u_dark_color", dark_c)
 	sm.set_shader_parameter("u_core_color", core_c)
 	sm.set_shader_parameter("u_edge_color", edge_c)
@@ -1400,24 +1408,20 @@ func _spawn_slash_ribbon(pos: Vector3, yaw: float, tilt: Vector3, mesh: ArrayMes
 	sm.set_shader_parameter("u_alpha", base_alpha)
 	sm.set_shader_parameter("u_energy", energy)
 	sm.set_shader_parameter("u_tail_len", 0.78)
-	mi.material_override = sm
 	mi.position = pos
 	mi.rotation = Vector3(tilt.x, yaw + tilt.y, tilt.z)
 	mi.scale = Vector3.ONE * s0
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_vfx_root.add_child(mi)
 	_fx_list.append({
-		"kind": "slash", "node": mi, "mat": sm, "age": 0.0, "dur": dur,
+		"kind": "slash", "node": mi, "mat": sm, "pool_key": "slash", "age": 0.0, "dur": dur,
 		"s0": s0, "s1": s1, "spin_y": spin_y, "base_alpha": base_alpha, "p0": p0
 	})
 
 
 func _spawn_lance_thrust(pos: Vector3, yaw: float, dark_c: Color, core_c: Color, edge_c: Color, dur: float, p0: float = 0.52, scale_mult: float = 1.0, base_alpha: float = 1.0) -> void:
 	_evict_if_over_budget(1)
-	var mi := MeshInstance3D.new()
-	mi.mesh = _mesh_lance_needle
-	var sm := ShaderMaterial.new()
-	sm.shader = _slash_shader
+	var sl_slot := _acquire_pooled_mesh("slash", _mesh_lance_needle)
+	var mi: MeshInstance3D = sl_slot["node"]
+	var sm: ShaderMaterial = sl_slot["mat"]
 	sm.set_shader_parameter("u_dark_color", dark_c)
 	sm.set_shader_parameter("u_core_color", core_c)
 	sm.set_shader_parameter("u_edge_color", edge_c)
@@ -1426,14 +1430,11 @@ func _spawn_lance_thrust(pos: Vector3, yaw: float, dark_c: Color, core_c: Color,
 	sm.set_shader_parameter("u_alpha", base_alpha)
 	sm.set_shader_parameter("u_energy", 1.85)
 	sm.set_shader_parameter("u_tail_len", 0.78)
-	mi.material_override = sm
 	mi.position = pos
 	mi.rotation = Vector3(deg_to_rad(-2.0), yaw, 0.0)
 	mi.scale = Vector3.ONE * scale_mult
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_vfx_root.add_child(mi)
 	_fx_list.append({
-		"kind": "thrust", "node": mi, "mat": sm, "age": 0.0, "dur": dur,
+		"kind": "thrust", "node": mi, "mat": sm, "pool_key": "slash", "age": 0.0, "dur": dur,
 		"p0": p0, "scale_mult": scale_mult, "base_alpha": base_alpha
 	})
 
@@ -1441,10 +1442,9 @@ func _spawn_lance_thrust(pos: Vector3, yaw: float, dark_c: Color, core_c: Color,
 func _spawn_smite_pillar(pos: Vector3, dark_c: Color, core_c: Color, edge_c: Color, w0: float, w1: float, h0: float, h1: float, dur: float) -> void:
 	_evict_if_over_budget(1)
 	# Cavalry overhead concussive smite dome/column — unmistakable blunt mace slam silhouette!
-	var mi := MeshInstance3D.new()
-	mi.mesh = _mesh_smite_pillar
-	var sm := ShaderMaterial.new()
-	sm.shader = _slash_shader
+	var sl_slot := _acquire_pooled_mesh("slash", _mesh_smite_pillar)
+	var mi: MeshInstance3D = sl_slot["node"]
+	var sm: ShaderMaterial = sl_slot["mat"]
 	sm.set_shader_parameter("u_dark_color", dark_c)
 	sm.set_shader_parameter("u_core_color", core_c)
 	sm.set_shader_parameter("u_edge_color", edge_c)
@@ -1453,13 +1453,10 @@ func _spawn_smite_pillar(pos: Vector3, dark_c: Color, core_c: Color, edge_c: Col
 	sm.set_shader_parameter("u_alpha", 0.96)
 	sm.set_shader_parameter("u_energy", 1.85)
 	sm.set_shader_parameter("u_tail_len", 0.85)
-	mi.material_override = sm
 	mi.position = pos
 	mi.scale = Vector3(w0, h0, w0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_vfx_root.add_child(mi)
 	_fx_list.append({
-		"kind": "smite", "node": mi, "mat": sm, "age": 0.0, "dur": dur,
+		"kind": "smite", "node": mi, "mat": sm, "pool_key": "slash", "age": 0.0, "dur": dur,
 		"w0": w0, "w1": w1, "h0": h0, "h1": h1, "base_alpha": 0.96
 	})
 
@@ -1483,7 +1480,6 @@ func _spawn_core_burst(pos: Vector3, dark_c: Color, core_c: Color, edge_c: Color
 		rmat.render_priority = 1
 		rim.position = pos
 		rim.scale = Vector3.ONE * s_peak * 1.12
-		_vfx_root.add_child(rim)
 		_fx_list.append({"kind": "core_flash", "node": rim, "mat": rmat, "pool_key": "core_flash", "age": 0.0, "dur": dur, "s0": s_peak * 1.12, "s1": s_end * 1.12, "base_alpha": 0.86, "spin_z": -4.0})
 
 	var islot := _acquire_pooled_mesh("core_flash", _mesh_glint_star)
@@ -1501,7 +1497,6 @@ func _spawn_core_burst(pos: Vector3, dark_c: Color, core_c: Color, edge_c: Color
 	inner.position = pos
 	var sc_in := s_peak * (0.94 if lw else 0.78)
 	inner.scale = Vector3.ONE * sc_in
-	_vfx_root.add_child(inner)
 	_fx_list.append({"kind": "core_flash", "node": inner, "mat": imat, "pool_key": "core_flash", "age": 0.0, "dur": dur * 0.88, "s0": sc_in, "s1": s_end * 0.78, "base_alpha": 0.96, "spin_z": 5.0})
 
 
@@ -1523,7 +1518,6 @@ func _spawn_ground_glow(pos: Vector3, col: Color, s0: float, s1: float, dur: flo
 	mi.position = pos
 	mi.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
 	mi.scale = Vector3.ONE * s0
-	_vfx_root.add_child(mi)
 	_fx_list.append({
 		"kind": "ground_glow", "node": mi, "mat": mat, "pool_key": "ground_glow", "age": 0.0, "dur": dur,
 		"s0": s0, "s1": s1, "base_alpha": alpha
@@ -1532,22 +1526,18 @@ func _spawn_ground_glow(pos: Vector3, col: Color, s0: float, s1: float, dur: flo
 
 func _spawn_ground_crater(pos: Vector3, diameter: float, ember_col: Color, dur: float) -> void:
 	_evict_if_over_budget(1)
-	var mi := MeshInstance3D.new()
-	mi.mesh = _mesh_quad
-	var sm := ShaderMaterial.new()
-	sm.shader = _crater_shader
+	var c_slot := _acquire_pooled_mesh("crater", _mesh_quad)
+	var mi: MeshInstance3D = c_slot["node"]
+	var sm: ShaderMaterial = c_slot["mat"]
 	sm.set_shader_parameter("u_crater_tex", _tex_crater)
 	sm.set_shader_parameter("u_scorch_color", Color("#1b1310"))
 	sm.set_shader_parameter("u_ember_color", ember_col)
 	sm.set_shader_parameter("u_cool", 0.05)
 	sm.set_shader_parameter("u_alpha", 0.92)
-	mi.material_override = sm
 	mi.position = pos
 	mi.rotation = Vector3(-PI * 0.5, randf_range(0.0, TAU), 0.0)
 	mi.scale = Vector3.ONE * diameter
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_vfx_root.add_child(mi)
-	_fx_list.append({"kind": "crater", "node": mi, "mat": sm, "age": 0.0, "dur": dur})
+	_fx_list.append({"kind": "crater", "node": mi, "mat": sm, "pool_key": "crater", "age": 0.0, "dur": dur})
 
 
 func _spawn_low_dust(pos: Vector3, count: int, dur: float, tint: Color = Color(0.82, 0.72, 0.56, 0.34)) -> void:
@@ -1562,18 +1552,10 @@ func _spawn_low_dust(pos: Vector3, count: int, dur: float, tint: Color = Color(0
 		var slot := _acquire_pooled_mesh("dust_wisp", _mesh_quad)
 		var mi: MeshInstance3D = slot["node"]
 		var mat: StandardMaterial3D = slot["mat"]
-		mat.albedo_texture = _tex_glow
 		mat.albedo_color = tint
-		mat.emission_enabled = false
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		mi.position = pos + Vector3(cos(ang) * 0.14, 0.02, sin(ang) * 0.14)
 		var s0 := randf_range(0.18, 0.28)
 		mi.scale = Vector3.ONE * s0
-		_vfx_root.add_child(mi)
 		var vel := Vector3(cos(ang) * randf_range(0.8, 1.5), randf_range(0.35, 0.75), sin(ang) * randf_range(0.8, 1.5))
 		_fx_list.append({
 			"kind": "dust_wisp", "node": mi, "mat": mat, "pool_key": "dust_wisp", "age": 0.0, "dur": dur,
@@ -1593,30 +1575,18 @@ func _spawn_directional_sparks(pos: Vector3, hit_dir: Vector3, col: Color, count
 	var side := base_dir.cross(Vector3.UP).normalized()
 	for i in range(eff_n):
 		var is_chunk := heavy_debris and (i % 2 == 0)
-		var slot := _acquire_pooled_mesh("spark", _mesh_rock_shard if is_chunk else _mesh_spark_needle)
+		var pk := "rock_chunk" if is_chunk else "spark_unshaded"
+		var slot := _acquire_pooled_mesh(pk, _mesh_rock_shard if is_chunk else _mesh_spark_needle)
 		var mi: MeshInstance3D = slot["node"]
 		var mat: StandardMaterial3D = slot["mat"]
-		mat.albedo_texture = null
-		mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
-		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 		if is_chunk:
 			mat.albedo_color = Color("#3b2f28")
-			mat.emission_enabled = false
-			mat.roughness = 0.88
-			mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		else:
 			mat.albedo_color = col.lerp(Color.WHITE, 0.32)
-			mat.emission_enabled = true
 			mat.emission = col
-			mat.emission_energy_multiplier = 2.2
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mi.position = pos + Vector3(randf_range(-0.07, 0.07), randf_range(-0.06, 0.10), randf_range(-0.07, 0.07))
 		var bsc := Vector3.ONE * randf_range(0.060, 0.095) if is_chunk else Vector3(0.017, 0.017, randf_range(0.17, 0.28))
 		mi.scale = bsc
-		_vfx_root.add_child(mi)
 		var spread := randf_range(-0.74, 0.74)
 		var fwd := randf_range(0.55, 1.25)
 		var up_v := randf_range(0.75, 1.85) if is_chunk else randf_range(0.35, 1.45)
@@ -1626,7 +1596,7 @@ func _spawn_directional_sparks(pos: Vector3, hit_dir: Vector3, col: Color, count
 			var up_s := Vector3.UP if absf(vel.normalized().dot(Vector3.UP)) < 0.95 else Vector3.FORWARD
 			mi.look_at(_vfx_root.to_global(mi.position + vel), up_s)
 		_fx_list.append({
-			"kind": "spark", "node": mi, "mat": mat, "pool_key": "spark", "age": 0.0, "dur": dur * randf_range(0.82, 1.18),
+			"kind": "spark", "node": mi, "mat": mat, "pool_key": pk, "age": 0.0, "dur": dur * randf_range(0.82, 1.18),
 			"vel": vel, "grav": 9.8 if is_chunk else 6.4, "drag": 1.6 if is_chunk else 2.8,
 			"base_scale": bsc, "base_alpha": 0.96, "tumble": is_chunk, "floor_bounce": is_chunk
 		})
@@ -1735,6 +1705,63 @@ static func _ensure_assets() -> void:
 	_mesh_sphere.height = 1.0
 	_mesh_sphere.radial_segments = 10
 	_mesh_sphere.rings = 6
+	_mesh_lightning_out.clear()
+	_mesh_lightning_core.clear()
+	for v_seed in [101, 202, 303]:
+		var pair := _build_unit_lightning_pair(v_seed)
+		_mesh_lightning_out.append(pair[0])
+		_mesh_lightning_core.append(pair[1])
+
+
+static func _build_unit_lightning_pair(seed_val: int) -> Array[ArrayMesh]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var dir := Vector3(0.0, 0.0, -1.0)
+	var side := Vector3.RIGHT
+	var ortho := Vector3.UP
+	var segs := 8
+	var pts: Array[Vector3] = []
+	for i in range(segs + 1):
+		var f := float(i) / float(segs)
+		var p := dir * f
+		if i > 0 and i < segs:
+			var jitter := 0.19 * sin(f * PI)
+			p += side * rng.randf_range(-jitter, jitter) + ortho * rng.randf_range(-jitter * 0.65, jitter * 0.65)
+		pts.append(p)
+	var b1_s := pts[2]
+	var b1_e := b1_s + (dir * 0.36 + side * 0.62 + ortho * rng.randf_range(-0.20, 0.26)) * 0.46
+	var b1_m := b1_s.lerp(b1_e, 0.44) + ortho * 0.055 + side * 0.03
+	var b1_pts: Array[Vector3] = [b1_s, b1_m, b1_e]
+	var t1_e := b1_m + (dir * 0.15 + side * 0.72 + ortho * 0.28) * 0.22
+	var t1_pts: Array[Vector3] = [b1_m, b1_m.lerp(t1_e, 0.5) - ortho * 0.02, t1_e]
+	var b2_s := pts[5]
+	var b2_e := b2_s + (dir * 0.40 - side * 0.58 + ortho * rng.randf_range(-0.22, 0.18)) * 0.38
+	var b2_m := b2_s.lerp(b2_e, 0.52) - ortho * 0.045 - side * 0.02
+	var b2_pts: Array[Vector3] = [b2_s, b2_m, b2_e]
+	var t2_e := b2_m + (dir * 0.24 - side * 0.68 - ortho * 0.24) * 0.19
+	var t2_pts: Array[Vector3] = [b2_m, b2_m.lerp(t2_e, 0.5) + ortho * 0.02, t2_e]
+	var b3_s := pts[3]
+	var b3_e := b3_s + (dir * 0.28 - side * 0.44 + ortho * 0.48) * 0.28
+	var b3_pts: Array[Vector3] = [b3_s, b3_s.lerp(b3_e, 0.48) + side * 0.03, b3_e]
+
+	var st_out := SurfaceTool.new()
+	st_out.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_emit_tapered_polyline(st_out, pts, side, 0.038, 0.004)
+	_emit_tapered_polyline(st_out, pts, ortho, 0.038, 0.004)
+	_emit_tapered_polyline(st_out, b1_pts, side, 0.019, 0.0018)
+	_emit_tapered_polyline(st_out, b2_pts, side, 0.017, 0.0018)
+	_emit_tapered_polyline(st_out, b3_pts, ortho, 0.014, 0.0015)
+	_emit_tapered_polyline(st_out, t1_pts, side, 0.010, 0.0012)
+	_emit_tapered_polyline(st_out, t2_pts, side, 0.010, 0.0012)
+
+	var st_core := SurfaceTool.new()
+	st_core.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_emit_tapered_polyline(st_core, pts, side, 0.011, 0.0014)
+	_emit_tapered_polyline(st_core, pts, ortho, 0.011, 0.0014)
+	_emit_tapered_polyline(st_core, b1_pts, side, 0.006, 0.0010)
+	_emit_tapered_polyline(st_core, b2_pts, side, 0.0055, 0.0010)
+	_emit_tapered_polyline(st_core, b3_pts, ortho, 0.0045, 0.0008)
+	return [st_out.commit(), st_core.commit()]
 
 
 static func _build_arc_ribbon_mesh(r_in: float, r_out: float, a0: float, a1: float, segs: int) -> ArrayMesh:

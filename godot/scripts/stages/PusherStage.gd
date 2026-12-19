@@ -61,11 +61,14 @@ var _misc_items: Array[Dictionary] = []
 var _items_root: Node3D
 var _led_mat: StandardMaterial3D
 var _vfx_root: Node3D
+var _drop_spark_pool: Array[Dictionary] = []
+var _drop_spark_mesh: TorusMesh = null
 
 
 func _ready() -> void:
 	_build_housing()
 	_build_multimeshes()
+	_init_drop_spark_pool()
 	_spawn_initial_bed()
 	EventBus.pusher_drop_requested.connect(_on_drop_requested)
 	EventBus.pusher_fever_changed.connect(_on_fever_changed)
@@ -886,33 +889,74 @@ func _physics_process(delta: float) -> void:
 			_misc_items.remove_at(i)
 
 
-func _spawn_drop_spark(pos: Vector3, col: Color) -> void:
-	if _vfx_root == null:
+func _init_drop_spark_pool() -> void:
+	if _vfx_root == null or not _drop_spark_pool.is_empty():
 		return
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.08
-	tm.outer_radius = 0.14
-	tm.rings = 10
-	tm.ring_segments = 6
-	ring.mesh = tm
-	var mat := StandardMaterial3D.new()
+	_drop_spark_mesh = TorusMesh.new()
+	_drop_spark_mesh.inner_radius = 0.08
+	_drop_spark_mesh.outer_radius = 0.14
+	_drop_spark_mesh.rings = 10
+	_drop_spark_mesh.ring_segments = 6
+	for _i in range(8):
+		var ring := MeshInstance3D.new()
+		ring.mesh = _drop_spark_mesh
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(1.0, 0.85, 0.35, 0.0)
+		mat.emission_enabled = true
+		mat.emission = Color("#ffd859")
+		mat.emission_energy_multiplier = 2.6
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ring.material_override = mat
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		ring.visible = false
+		_vfx_root.add_child(ring)
+		_drop_spark_pool.append({"node": ring, "mat": mat, "age": -1.0, "dur": 0.30})
+
+
+func _spawn_drop_spark(pos: Vector3, col: Color) -> void:
+	if _drop_spark_pool.is_empty():
+		_init_drop_spark_pool()
+	var chosen: Dictionary = {}
+	for entry in _drop_spark_pool:
+		if float(entry["age"]) < 0.0:
+			chosen = entry
+			break
+	if chosen.is_empty() and not _drop_spark_pool.is_empty():
+		chosen = _drop_spark_pool[0]
+	if chosen.is_empty():
+		return
+	var ring: MeshInstance3D = chosen["node"]
+	var mat: StandardMaterial3D = chosen["mat"]
 	mat.albedo_color = col
-	mat.emission_enabled = true
 	mat.emission = col
-	mat.emission_energy_multiplier = 2.6
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring.material_override = mat
 	ring.position = pos
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_vfx_root.add_child(ring)
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(ring, "scale", Vector3(3.4, 3.4, 3.4), 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.30)
-	tw.chain().tween_callback(ring.queue_free)
+	ring.scale = Vector3.ONE
+	ring.visible = true
+	chosen["age"] = 0.0
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not _drop_spark_pool.is_empty():
+		for sp in _drop_spark_pool:
+			var age := float(sp["age"])
+			if age < 0.0:
+				continue
+			age += delta
+			var dur := float(sp["dur"])
+			var ring: MeshInstance3D = sp["node"]
+			var mat: StandardMaterial3D = sp["mat"]
+			if age >= dur:
+				sp["age"] = -1.0
+				ring.visible = false
+			else:
+				sp["age"] = age
+				var t := age / dur
+				var ease_out := 1.0 - (1.0 - t) * (1.0 - t)
+				ring.scale = Vector3.ONE * lerpf(1.0, 3.4, ease_out)
+				var c := mat.albedo_color
+				c.a = 1.0 - t
+				mat.albedo_color = c
 	if _led_mat != null:
 		if _fever_timer > 0.0:
 			_led_mat.emission = Color("#ffe066")
@@ -927,14 +971,16 @@ func _process(_delta: float) -> void:
 	var collar_basis := Basis().scaled(Vector3(0.88, 0.28, 0.88))
 	var mm_c := _coin_mm.multimesh
 	var mm_s: MultiMesh = _shadow_mm.multimesh if _shadow_mm != null else null
+	var inv_self := global_transform.affine_inverse() if is_inside_tree() else Transform3D.IDENTITY
 	var sh_idx := 0
 	for i in range(mm_c.instance_count):
 		if i < _coins.size() and is_instance_valid(_coins[i]):
-			var cxf := _coins[i].transform
+			var crb := _coins[i]
+			var cxf := (inv_self * crb.get_global_transform_interpolated()) if crb.is_inside_tree() else crb.transform
 			mm_c.set_instance_transform(i, cxf)
 			if mm_s != null and sh_idx < mm_s.instance_count:
 				var cp := cxf.origin
-				if not _coins[i].get_meta("peg_lane", false) and cp.z < DECK_FRONT_LIP_Z and cp.y > -0.02 and cp.y < 0.36:
+				if not crb.get_meta("peg_lane", false) and cp.z < DECK_FRONT_LIP_Z and cp.y > -0.02 and cp.y < 0.36:
 					var sy := 0.244 if cp.y > 0.20 else 0.006
 					mm_s.set_instance_transform(sh_idx, Transform3D(flat_rot, Vector3(cp.x, sy, cp.z)))
 				else:
@@ -951,7 +997,8 @@ func _process(_delta: float) -> void:
 	var mm_a: MultiMesh = _orb_aura_mm.multimesh if _orb_aura_mm != null else null
 	for i in range(mm_o.instance_count):
 		if i < _orbs.size() and is_instance_valid(_orbs[i]["rb"]):
-			var xf: Transform3D = (_orbs[i]["rb"] as RigidBody3D).transform
+			var orb_rb := _orbs[i]["rb"] as RigidBody3D
+			var xf: Transform3D = (inv_self * orb_rb.get_global_transform_interpolated()) if orb_rb.is_inside_tree() else orb_rb.transform
 			var op := xf.origin
 			var col: Color = _orbs[i]["color"]
 			mm_o.set_instance_transform(i, xf)

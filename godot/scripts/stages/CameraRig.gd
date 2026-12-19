@@ -56,8 +56,10 @@ const PRESETS := {
 
 
 func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera = Camera3D.new()
 	camera.name = "MainCamera"
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera.fov = 50.0
 	camera.near = 0.1
 	camera.far = 90.0

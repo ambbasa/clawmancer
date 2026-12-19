@@ -8,7 +8,12 @@ var _stage: StageBase
 var _gantry_bar: MeshInstance3D
 var _trolley_box: Node3D
 var _power_cord_mesh: MeshInstance3D
+var _power_cord_mat: ShaderMaterial
 var _power_cord_last_b: Vector3 = Vector3(999.0, 999.0, 999.0)
+var _aim_ray_query: PhysicsRayQueryParameters3D = null
+var _last_ray_pos: Vector3 = Vector3(999.0, 999.0, 999.0)
+var _last_ray_surface_y: float = 0.14
+var _ray_tick: int = 0
 var _rail_ticks_mm: MultiMeshInstance3D
 var _interior_light: OmniLight3D
 var _console_led_mesh: MeshInstance3D
@@ -50,8 +55,9 @@ func build_cabinet() -> void:
 	floor_mat.uv1_triplanar = true
 	floor_mat.uv1_world_triplanar = true
 	floor_mat.uv1_scale = Vector3(0.46, 0.74, 0.46)
-	floor_mat.clearcoat_enabled = true
-	floor_mat.clearcoat = 0.42
+	var allow_cc := ProfileManager != null and ProfileManager.profile != null and ProfileManager.profile.enable_clearcoat
+	floor_mat.clearcoat_enabled = allow_cc
+	floor_mat.clearcoat = 0.42 if allow_cc else 0.0
 	floor_mat.clearcoat_roughness = 0.16
 
 	_mount_stage_glb("res://assets/stage_modular/claw_cabinet_blueprint.glb", Vector3.ZERO, Vector3.ONE)
@@ -187,11 +193,12 @@ void fragment() {
 
 func build_gantry_and_console() -> void:
 	var rail_mat := _make_mat(Color("#cad2de"), 0.17, 0.92)
-	var chrome_shaft_mat := _make_mat(Color("#e6edf6"), 0.16, 0.76); chrome_shaft_mat.clearcoat_enabled = true; chrome_shaft_mat.clearcoat = 0.75
+	var allow_cc_g := ProfileManager != null and ProfileManager.profile != null and ProfileManager.profile.enable_clearcoat
+	var chrome_shaft_mat := _make_mat(Color("#e6edf6"), 0.16, 0.76); chrome_shaft_mat.clearcoat_enabled = allow_cc_g; chrome_shaft_mat.clearcoat = 0.75 if allow_cc_g else 0.0
 	var gold_mat := _make_mat(Color("#aa823c"), 0.28, 0.84)
 	var red_mat := _make_mat(Color("#c41e26"), 0.06, 0.06)
-	red_mat.clearcoat_enabled = true
-	red_mat.clearcoat = 0.96
+	red_mat.clearcoat_enabled = allow_cc_g
+	red_mat.clearcoat = 0.96 if allow_cc_g else 0.0
 	red_mat.clearcoat_roughness = 0.04
 
 	# Slim brushed-chrome side rails (1 draw)
@@ -215,10 +222,12 @@ func build_gantry_and_console() -> void:
 	_gantry_bar.mesh = _build_dual_gantry_rail_mesh(2.45 - 0.14)
 	_gantry_bar.material_override = rail_mat
 	_gantry_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_gantry_bar.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_gantry_bar)
 
 	_trolley_box = Node3D.new()
 	_trolley_box.name = "BrassTrolley"
+	_trolley_box.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_trolley_box)
 	var trolley_scn: PackedScene = load("res://assets/stage_modular/claw_trolley_brass.glb")
 	if trolley_scn != null:
@@ -246,14 +255,19 @@ func build_gantry_and_console() -> void:
 	_trolley_box.add_child(_voltage_led_mesh)
 	apply_guild_skin_tint()
 
-	# Continuous ribbed helical coiled rubber power cord tube (0 gaps, saves ~1,400 tris!)
+	# Continuous ribbed helical coiled rubber power cord tube (GPU catenary vertex shader, 0 VBO rebuilds!)
 	_power_cord_mesh = MeshInstance3D.new()
 	_power_cord_mesh.name = "PowerCordTube"
+	_power_cord_mesh.mesh = _build_unit_power_cord_tube()
+	_power_cord_mesh.extra_cull_margin = 2.0
+	_power_cord_mesh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_power_cord_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if ResourceLoader.exists("res://scripts/shaders/helical_cord_tube.gdshader"):
-		var cord_sm := ShaderMaterial.new()
-		cord_sm.shader = load("res://scripts/shaders/helical_cord_tube.gdshader")
-		_power_cord_mesh.material_override = cord_sm
+		_power_cord_mat = ShaderMaterial.new()
+		_power_cord_mat.shader = load("res://scripts/shaders/helical_cord_tube.gdshader")
+		_power_cord_mat.set_shader_parameter("u_dynamic", 1.0)
+		_power_cord_mat.set_shader_parameter("u_radius", 0.025)
+		_power_cord_mesh.material_override = _power_cord_mat
 	else:
 		_power_cord_mesh.material_override = _make_mat(Color("#1b1d24"), 0.52, 0.20)
 	_stage.add_child(_power_cord_mesh)
@@ -272,6 +286,7 @@ func build_gantry_and_console() -> void:
 	_cable_mesh.mesh = cm
 	_cable_mesh.material_override = _make_mat(Color("#545b68"), 0.28, 0.88)
 	_cable_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cable_mesh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_cable_mesh)
 
 	# Ceiling LED projected drop shadow disc (always visible in IDLE/DESCEND for natural depth cue!)
@@ -285,6 +300,7 @@ func build_gantry_and_console() -> void:
 	shad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_drop_shadow_disc.material_override = shad_mat
 	_drop_shadow_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_drop_shadow_disc.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_drop_shadow_disc)
 
 	# Precision laser beam + spinning aiming reticle (HIDDEN in stock mode; enabled only with precision_laser mod!)
@@ -303,6 +319,7 @@ func build_gantry_and_console() -> void:
 	_laser_beam.material_override = laser_mat
 	_laser_beam.visible = false
 	_laser_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_laser_beam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_laser_beam)
 
 	_reticle_ring = MeshInstance3D.new()
@@ -312,6 +329,7 @@ func build_gantry_and_console() -> void:
 	_reticle_ring.material_override = laser_mat
 	_reticle_ring.visible = false
 	_reticle_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_reticle_ring.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_reticle_ring)
 
 	_clamp_ring = MeshInstance3D.new()
@@ -321,6 +339,7 @@ func build_gantry_and_console() -> void:
 	_clamp_ring.material_override = _make_emissive_mat(Color("#fde047"), Color("#facc15"), 2.4)
 	_clamp_ring.visible = false
 	_clamp_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_clamp_ring.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_clamp_ring)
 
 	# Interactive front arcade joystick (mirror-chrome shaft + glossy crimson ball top)
@@ -459,9 +478,13 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 	if _power_cord_mesh != null:
 		var cord_a := Vector3(-2.45 * 0.5 + 0.08, 2.68 + 0.07, -0.14)
 		var cord_b := Vector3(trolley_pos.x - 0.13, 2.68 + 0.02, trolley_pos.z)
-		if cord_b.distance_squared_to(_power_cord_last_b) > 0.000025 or _power_cord_mesh.mesh == null:
+		if cord_b.distance_squared_to(_power_cord_last_b) > 0.000004:
 			_power_cord_last_b = cord_b
-			_power_cord_mesh.mesh = _build_coiled_power_cord_tube(cord_a, cord_b)
+			if _power_cord_mat != null:
+				var sag := clampf(0.72 - cord_a.distance_to(cord_b) * 0.14, 0.26, 0.64)
+				_power_cord_mat.set_shader_parameter("u_cord_a", cord_a)
+				_power_cord_mat.set_shader_parameter("u_cord_b", cord_b)
+				_power_cord_mat.set_shader_parameter("u_sag", sag)
 
 	if claw_hub != null:
 		var a := trolley_pos
@@ -478,16 +501,22 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 				_cable_mesh.basis = Basis()
 		_cable_mesh.scale = Vector3(1.0, length, 1.0)
 
-		# Jolt Raycast downward from claw_hub onto capsule pile / floor for ceiling LED drop shadow
-		var surface_y := 0.14
-		var space := _stage.get_world_3d().direct_space_state
-		if space != null:
-			var ray_from := claw_hub.global_position + Vector3(0.0, -0.45, 0.0)
-			var ray_to := ray_from + Vector3(0.0, -3.2, 0.0)
-			var q := PhysicsRayQueryParameters3D.create(ray_from, ray_to, 1 | 2)
-			var hit := space.intersect_ray(q)
-			if not hit.is_empty():
-				surface_y = _stage.to_local(hit["position"]).y + 0.015
+		# Throttled Jolt Raycast downward from claw_hub (reuses query object, 0 allocs)
+		_ray_tick += 1
+		if claw_hub.position.distance_squared_to(_last_ray_pos) > 0.000064 or _ray_tick >= 4:
+			_ray_tick = 0
+			_last_ray_pos = claw_hub.position
+			var space := _stage.get_world_3d().direct_space_state
+			if space != null:
+				if _aim_ray_query == null:
+					_aim_ray_query = PhysicsRayQueryParameters3D.new()
+					_aim_ray_query.collision_mask = 1 | 2
+				var ray_from := claw_hub.global_position + Vector3(0.0, -0.45, 0.0)
+				_aim_ray_query.from = ray_from
+				_aim_ray_query.to = ray_from + Vector3(0.0, -3.2, 0.0)
+				var hit := space.intersect_ray(_aim_ray_query)
+				_last_ray_surface_y = (_stage.to_local(hit["position"]).y + 0.015) if not hit.is_empty() else 0.14
+		var surface_y := _last_ray_surface_y
 
 		var aiming := (state == 0 or state == 1)
 		var has_laser := RunState.get_mod_level("precision_laser") >= 1
@@ -709,6 +738,36 @@ func _build_dual_gantry_rail_mesh(length: float) -> ArrayMesh:
 			st.set_normal(n0); st.add_vertex(p00)
 			st.set_normal(n1); st.add_vertex(p11)
 			st.set_normal(n1); st.add_vertex(p10)
+	return st.commit()
+
+
+func _build_unit_power_cord_tube() -> ArrayMesh:
+	# Static unit tube deformed dynamically by helical_cord_tube.gdshader vertex() — built ONCE at boot.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n_rings := 22
+	var n_sides := 7
+	var rad := 0.025
+	for i in range(n_rings):
+		var v0 := float(i) / float(n_rings)
+		var v1 := float(i + 1) / float(n_rings)
+		for j in range(n_sides):
+			var u0 := float(j) / float(n_sides)
+			var u1 := float(j + 1) / float(n_sides)
+			var a0 := u0 * TAU
+			var a1 := u1 * TAU
+			var p00 := Vector3(v0, cos(a0) * rad, sin(a0) * rad)
+			var p01 := Vector3(v0, cos(a1) * rad, sin(a1) * rad)
+			var p10 := Vector3(v1, cos(a0) * rad, sin(a0) * rad)
+			var p11 := Vector3(v1, cos(a1) * rad, sin(a1) * rad)
+			var n0 := Vector3(0.0, cos(a0), sin(a0))
+			var n1 := Vector3(0.0, cos(a1), sin(a1))
+			st.set_normal(n0); st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+			st.set_normal(n0); st.set_uv(Vector2(u0, v1)); st.add_vertex(p10)
+			st.set_normal(n1); st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+			st.set_normal(n0); st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+			st.set_normal(n1); st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+			st.set_normal(n1); st.set_uv(Vector2(u1, v0)); st.add_vertex(p01)
 	return st.commit()
 
 

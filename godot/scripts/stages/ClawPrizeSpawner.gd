@@ -60,7 +60,10 @@ func build_multimeshes() -> void:
 	var bot_mat := StandardMaterial3D.new()
 	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.09; bot_mat.metallic = 0.06
 	bot_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bot_mat.clearcoat_enabled = true; bot_mat.clearcoat = 0.85; bot_mat.clearcoat_roughness = 0.06
+	var allow_cc := prof != null and prof.enable_clearcoat
+	bot_mat.clearcoat_enabled = allow_cc
+	bot_mat.clearcoat = 0.85 if allow_cc else 0.0
+	bot_mat.clearcoat_roughness = 0.06
 	bot_mat.backlight_enabled = true; bot_mat.backlight = Color("#4a3e34")
 	bot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	bot_mesh.surface_set_material(0, bot_mat)
@@ -400,22 +403,24 @@ func sync_multimeshes(_delta: float = 0.016) -> void:
 	var ring_i := 0
 	var metal_i := 0
 	var tumbler_i := 0
+	var inv_stage := _stage.global_transform.affine_inverse() if _stage.is_inside_tree() else Transform3D.IDENTITY
 
 	for i in range(mm_bot.instance_count):
 		if i < cap_count:
 			var entry := _capsules[i]
 			var rb: RigidBody3D = entry["rb"]
 			if is_instance_valid(rb):
+				var rb_xf := (inv_stage * rb.get_global_transform_interpolated()) if rb.is_inside_tree() else rb.transform
 				var r: float = float(entry["radius"])
-				var scaled_basis := rb.transform.basis.scaled(Vector3.ONE * r)
-				var xf := Transform3D(scaled_basis, rb.transform.origin)
+				var scaled_basis := rb_xf.basis.scaled(Vector3.ONE * r)
+				var xf := Transform3D(scaled_basis, rb_xf.origin)
 				mm_top.set_instance_transform(i, xf)
 				mm_seam.set_instance_transform(i, xf)
-				mm_bot.set_instance_transform(i, Transform3D(scaled_basis * flip_bot, rb.transform.origin))
+				mm_bot.set_instance_transform(i, Transform3D(scaled_basis * flip_bot, rb_xf.origin))
 				var col: Color = Color("#ffd859") if (i == 0 and RunState.golden_stone_charges > 0) else entry["color"]
 				mm_bot.set_instance_color(i, col)
 				if _cap_shadow_mm != null:
-					var bp := rb.transform.origin
+					var bp := rb_xf.origin
 					var in_chute_hole := (bp.x < -0.34 and bp.z > 0.22)
 					var lift_h := maxf(0.0, bp.y - r)
 					if in_chute_hole or lift_h > 0.65:
@@ -428,13 +433,13 @@ func sync_multimeshes(_delta: float = 0.016) -> void:
 
 				var pkey := String(entry["phys_key"])
 				if pkey == "capsule_ring" and ring_i < _ring_loop_mm.multimesh.instance_count:
-					_ring_loop_mm.multimesh.set_instance_transform(ring_i, Transform3D(rb.transform.basis.rotated(rb.transform.basis.x, PI * 0.5), rb.transform * Vector3(0.0, r + 0.032, 0.0)))
+					_ring_loop_mm.multimesh.set_instance_transform(ring_i, Transform3D(rb_xf.basis.rotated(rb_xf.basis.x, PI * 0.5), rb_xf * Vector3(0.0, r + 0.032, 0.0)))
 					ring_i += 1
 				elif pkey == "capsule_metal_hex" and metal_i < _metal_rib_mm.multimesh.instance_count:
-					_metal_rib_mm.multimesh.set_instance_transform(metal_i, rb.transform)
+					_metal_rib_mm.multimesh.set_instance_transform(metal_i, rb_xf)
 					metal_i += 1
 				elif pkey == "capsule_tumbler" and tumbler_i < _tumbler_weight_mm.multimesh.instance_count:
-					_tumbler_weight_mm.multimesh.set_instance_transform(tumbler_i, Transform3D(rb.transform.basis, rb.transform * Vector3(0.0, -r * 0.72, 0.0)))
+					_tumbler_weight_mm.multimesh.set_instance_transform(tumbler_i, Transform3D(rb_xf.basis, rb_xf * Vector3(0.0, -r * 0.72, 0.0)))
 					tumbler_i += 1
 				continue
 		mm_top.set_instance_transform(i, hide_xf)

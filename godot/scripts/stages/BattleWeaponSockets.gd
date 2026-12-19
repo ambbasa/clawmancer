@@ -108,31 +108,30 @@ static func _load_weapon_scene(weapon_name: String) -> PackedScene:
 	return _scene_cache[path] as PackedScene
 
 
-static func _style_weapon_node(node: Node, strip_shadows: bool, tint: Color = Color.WHITE) -> void:
+static func _style_weapon_node(node: Node, _strip_shadows: bool, tint: Color = Color.WHITE, allow_cc: bool = false) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
-		if strip_shadows:
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if mi.mesh != null:
 			for s in range(mi.mesh.get_surface_count()):
 				var mat := mi.get_active_material(s)
 				if mat is StandardMaterial3D:
-					var key := "%d_%s" % [mat.get_instance_id(), tint.to_html(false)]
+					var key := "%d_%s_%d" % [mat.get_instance_id(), tint.to_html(false), 1 if allow_cc else 0]
 					if not _mat_cache.has(key):
 						var dup := mat.duplicate() as StandardMaterial3D
 						dup.albedo_color = dup.albedo_color * tint
 						dup.metallic = maxf(dup.metallic, 0.22)
 						dup.roughness = clampf(dup.roughness, 0.24, 0.40)
-						dup.clearcoat_enabled = true
-						dup.clearcoat = 0.38
+						dup.clearcoat_enabled = allow_cc
+						dup.clearcoat = 0.38 if allow_cc else 0.0
 						dup.clearcoat_roughness = 0.18
 						_mat_cache[key] = dup
 					mi.set_surface_override_material(s, _mat_cache[key])
 	for c in node.get_children():
-		_style_weapon_node(c, strip_shadows, tint)
+		_style_weapon_node(c, _strip_shadows, tint, allow_cc)
 
 
-static func attach_weapons(model: Node3D, def_id: String, initially_visible: bool, strip_shadows: bool) -> Array[Node3D]:
+static func attach_weapons(model: Node3D, def_id: String, initially_visible: bool, strip_shadows: bool, allow_clearcoat: bool = false) -> Array[Node3D]:
 	var attached: Array[Node3D] = []
 	if model == null or not UNIT_LOADOUTS.has(def_id):
 		return attached
@@ -172,7 +171,7 @@ static func attach_weapons(model: Node3D, def_id: String, initially_visible: boo
 			ba.queue_free()
 			continue
 		var w_tint := Color.WHITE
-		_style_weapon_node(inst, strip_shadows, w_tint)
+		_style_weapon_node(inst, strip_shadows, w_tint, allow_clearcoat)
 		inst.scale = Vector3.ONE * float(scfg.get("scale", slot["default_scale"]))
 		inst.position = scfg.get("pos", Vector3.ZERO) as Vector3
 		var rot_deg: Vector3 = scfg.get("rot", Vector3.ZERO) as Vector3
