@@ -3072,19 +3072,47 @@ func test_v22_ux_pusher_relics_and_pacing() -> bool:
 	check(ot_boost_ok and ot_shield_ok, "v22_overclock_overtime_22s_boost_and_shield_halve",
 		"ot=%s atk=%d aps=%.2f sh=%d->%d" % [str(bs._overtime_active), int(tank_a["atk"]), float(tank_a["aps"]), sh_base, int(tank_a["shield"])])
 
-	# 5. Staggered Damage Floater Lanes & Size Hierarchy
+	# 5. Staggered Damage Floater Lanes & Size Hierarchy (permanently parented zero-alloc pool)
 	bs._floater_slot = 0
-	var before_vfx: int = bs._vfx_root.get_child_count()
+	var before_anims: int = bs._active_floater_anims.size()
 	bs._spawn_damage_floater(Vector3(0.0, 1.0, 0.0), "24", "normal")
 	bs._spawn_damage_floater(Vector3(0.0, 1.0, 0.0), "88!", "crit")
-	var after_vfx: int = bs._vfx_root.get_child_count()
+	var after_anims: int = bs._active_floater_anims.size()
 	var fl_ok := false
-	if after_vfx >= before_vfx + 2:
-		var n_lbl := bs._vfx_root.get_child(after_vfx - 2) as Label3D
-		var c_lbl := bs._vfx_root.get_child(after_vfx - 1) as Label3D
-		if n_lbl != null and c_lbl != null:
+	if after_anims >= before_anims + 2:
+		var n_lbl := bs._active_floater_anims[after_anims - 2].get("lbl") as Label3D
+		var c_lbl := bs._active_floater_anims[after_anims - 1].get("lbl") as Label3D
+		if n_lbl != null and c_lbl != null and n_lbl.visible and c_lbl.visible:
 			fl_ok = (c_lbl.font_size > n_lbl.font_size + 10) and (absf(c_lbl.position.x - n_lbl.position.x) > 0.45) and (bs._floater_slot == 2)
 	check(fl_ok, "v22_damage_floater_stagger_lanes_and_size_hierarchy", "slot=%d" % bs._floater_slot)
+
+	# 6. Structural guard: zero hot-path allocations inside combat spawners
+	var spawners := [
+		["res://scripts/stages/BattleCombatVfx.gd", "func spawn_windup_cue("],
+		["res://scripts/stages/BattleCombatVfx.gd", "func spawn_ranged_projectile("],
+		["res://scripts/stages/BattleStage.gd", "func _spawn_field_drop("],
+		["res://scripts/stages/BattleStage.gd", "func _spawn_damage_floater("],
+	]
+	var bad_allocs: Array[String] = []
+	for sp in spawners:
+		var src := FileAccess.get_file_as_string(String(sp[0]))
+		var sig := String(sp[1])
+		var start_i := src.find(sig)
+		if start_i < 0:
+			bad_allocs.append("missing:%s" % sig)
+			continue
+		var next_f := src.find("\nfunc ", start_i + sig.length())
+		var next_sf := src.find("\nstatic func ", start_i + sig.length())
+		var end_i := src.length()
+		if next_f >= 0:
+			end_i = mini(end_i, next_f)
+		if next_sf >= 0:
+			end_i = mini(end_i, next_sf)
+		var fn_body := src.substr(start_i, end_i - start_i)
+		for tok in ["StandardMaterial3D.new()", "CylinderMesh.new()", "SphereMesh.new()", "create_tween()"]:
+			if fn_body.contains(tok):
+				bad_allocs.append("%s:%s" % [sig, tok])
+	check(bad_allocs.is_empty(), "v46_zero_alloc_hot_combat_spawners", str(bad_allocs))
 
 	bs.set_process(true)
 	main.queue_free()

@@ -49,6 +49,9 @@ static var _mesh_spark_needle: ArrayMesh = null
 static var _mesh_rock_shard: ArrayMesh = null
 static var _mesh_thin_ring: TorusMesh = null
 static var _mesh_sphere: SphereMesh = null
+static var _mesh_arrow_shaft: CylinderMesh = null
+static var _mesh_arrow_tip: CylinderMesh = null
+static var _mesh_arrow_fin: QuadMesh = null
 static var _mesh_lightning_out: Array[ArrayMesh] = []
 static var _mesh_lightning_core: Array[ArrayMesh] = []
 
@@ -59,6 +62,12 @@ var _vfx_root: Node3D = null
 var _fx_list: Array[Dictionary] = []
 var _projectiles: Array[Dictionary] = []
 var _delayed_fx: Array[Dictionary] = []
+var _proj_pools: Dictionary = {
+	"archer_arrow": [],
+	"mage_arcane": [],
+	"enemy_orb": [],
+	"meteor": [],
+}
 var _pools: Dictionary = {
 	"spark_unshaded": [],
 	"rock_chunk": [],
@@ -71,6 +80,10 @@ var _pools: Dictionary = {
 	"shockwave": [],
 	"lightning_out": [],
 	"lightning_core": [],
+	"windup_rim": [],
+	"windup_star": [],
+	"essence": [],
+	"ascend_ring": [],
 }
 var _shaders_prewarmed: bool = false
 
@@ -153,6 +166,35 @@ func _make_pool_material(pool_key: String) -> Material:
 			m_lc.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 			m_lc.render_priority = 3
 			return m_lc
+		"windup_rim":
+			var m_wr := StandardMaterial3D.new()
+			m_wr.emission_enabled = false
+			m_wr.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m_wr.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			m_wr.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m_wr.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m_wr.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			m_wr.render_priority = 1
+			return m_wr
+		"windup_star":
+			var m_ws := StandardMaterial3D.new()
+			m_ws.emission_enabled = true
+			m_ws.emission_energy_multiplier = 2.0
+			m_ws.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m_ws.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			m_ws.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m_ws.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m_ws.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			m_ws.render_priority = 2
+			return m_ws
+		"essence", "ascend_ring":
+			var m_ea := StandardMaterial3D.new()
+			m_ea.emission_enabled = true
+			m_ea.emission_energy_multiplier = 2.6
+			m_ea.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m_ea.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			m_ea.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			return m_ea
 		_:
 			var m_def := StandardMaterial3D.new()
 			m_def.emission_enabled = true
@@ -192,6 +234,11 @@ func _release_fx_entry(fx: Dictionary) -> void:
 	var raw_n: Variant = fx.get("node")
 	if not is_instance_valid(raw_n):
 		return
+	var rig_kind: String = String(fx.get("rig_kind", ""))
+	if rig_kind != "" and _proj_pools.has(rig_kind):
+		var rig_data: Dictionary = fx.get("rig", {})
+		_release_projectile_rig(rig_kind, rig_data)
+		return
 	var n := raw_n as Node
 	var pk: String = String(fx.get("pool_key", ""))
 	if pk != "" and _pools.has(pk):
@@ -202,6 +249,177 @@ func _release_fx_entry(fx: Dictionary) -> void:
 			bucket.append({"node": n, "mat": fx.get("mat"), "pool_key": pk})
 			return
 	n.queue_free()
+
+
+func _make_unshaded_opaque_mat(energy: float = 2.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.emission_enabled = true
+	m.emission_energy_multiplier = energy
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
+
+
+func _make_pbr_opaque_emissive_mat(roughness: float, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.roughness = roughness
+	m.emission_enabled = true
+	m.emission_energy_multiplier = energy
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+func _acquire_projectile_rig(kind: String) -> Dictionary:
+	var bucket: Array = _proj_pools.get(kind, [])
+	while not bucket.is_empty():
+		var cached: Dictionary = bucket.pop_back()
+		var raw_h: Variant = cached.get("node")
+		if is_instance_valid(raw_h) and raw_h is Node3D:
+			var h := raw_h as Node3D
+			h.rotation = Vector3.ZERO
+			h.scale = Vector3.ONE
+			if h.get_parent() == null and _vfx_root != null:
+				_vfx_root.add_child(h)
+			h.visible = true
+			return cached
+	var holder := Node3D.new()
+	holder.set_meta("pooled_vfx", true)
+	holder.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var rig: Dictionary = {"node": holder, "kind": kind}
+	match kind:
+		"archer_arrow":
+			var shaft := MeshInstance3D.new()
+			shaft.mesh = _mesh_arrow_shaft
+			shaft.rotation.x = PI * 0.5
+			var s_mat := _make_pbr_opaque_emissive_mat(0.52, 0.04)
+			s_mat.albedo_color = Color("#5c3a1e")
+			s_mat.emission = Color("#5c3a1e")
+			shaft.material_override = s_mat
+			shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(shaft)
+
+			var tip := MeshInstance3D.new()
+			tip.mesh = _mesh_arrow_tip
+			tip.rotation.x = -PI * 0.5
+			tip.position.z = -0.24
+			var t_mat := _make_unshaded_opaque_mat(1.5)
+			t_mat.albedo_color = Color("#f8fafc")
+			tip.material_override = t_mat
+			tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(tip)
+
+			var f_mat := _make_pbr_opaque_emissive_mat(0.52, 1.4)
+			for rot_z: float in [0.0, PI * 0.5]:
+				var fin := MeshInstance3D.new()
+				fin.mesh = _mesh_arrow_fin
+				fin.position.z = 0.17
+				fin.rotation = Vector3(PI * 0.5, 0.0, rot_z)
+				fin.material_override = f_mat
+				fin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				holder.add_child(fin)
+
+			var collar := MeshInstance3D.new()
+			collar.mesh = _mesh_thin_ring
+			collar.rotation.x = PI * 0.5
+			collar.position.z = -0.08
+			var cm := _make_unshaded_opaque_mat(2.4)
+			collar.material_override = cm
+			collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			collar.visible = false
+			holder.add_child(collar)
+
+			var tr := _attach_trail_ribbon(holder, Color("#052e16"), Color("#ecfccb"), Color("#15803d"), 0.14, 0.19, 2.15)
+			rig["tip_mat"] = t_mat
+			rig["fin_mat"] = f_mat
+			rig["collar"] = collar
+			rig["collar_mat"] = cm
+			rig["ribbon_mat"] = tr["mat"]
+			rig["trail_node"] = tr["node"]
+		"mage_arcane":
+			var star_outer := MeshInstance3D.new()
+			star_outer.mesh = _mesh_glint_star
+			star_outer.scale = Vector3.ONE * 0.22
+			var so_mat := StandardMaterial3D.new()
+			so_mat.emission_enabled = true
+			so_mat.emission_energy_multiplier = 1.45
+			so_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			so_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			so_mat.render_priority = 1
+			star_outer.material_override = so_mat
+			star_outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(star_outer)
+
+			var star_core := MeshInstance3D.new()
+			star_core.mesh = _mesh_glint_star
+			star_core.scale = Vector3.ONE * 0.13
+			var c_mat := _make_unshaded_opaque_mat(2.8)
+			c_mat.render_priority = 2
+			star_core.material_override = c_mat
+			star_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(star_core)
+
+			var halo := MeshInstance3D.new()
+			halo.mesh = _mesh_thin_ring
+			halo.scale = Vector3.ONE * 0.42
+			halo.rotation = Vector3(deg_to_rad(52.0), 0.0, deg_to_rad(25.0))
+			var hm := _make_unshaded_opaque_mat(2.6)
+			halo.material_override = hm
+			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			halo.visible = false
+			star_outer.add_child(halo)
+
+			var tr_m := _attach_trail_ribbon(holder, Color("#240b4c"), Color("#fef3c7"), Color("#9333ea"), 0.14, 0.22, 2.2)
+			rig["star_outer"] = star_outer
+			rig["outer_mat"] = so_mat
+			rig["core_mat"] = c_mat
+			rig["halo"] = halo
+			rig["halo_mat"] = hm
+			rig["ribbon_mat"] = tr_m["mat"]
+			rig["trail_node"] = tr_m["node"]
+		"enemy_orb":
+			var orb := MeshInstance3D.new()
+			orb.mesh = _mesh_sphere
+			var om := _make_unshaded_opaque_mat(1.9)
+			orb.material_override = om
+			orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(orb)
+			var tr_e := _attach_trail_ribbon(holder, Color("#451a03"), Color("#fef08a"), Color("#d97706"), 0.12, 0.14, 1.7)
+			rig["orb"] = orb
+			rig["orb_mat"] = om
+			rig["ribbon_mat"] = tr_e["mat"]
+			rig["trail_node"] = tr_e["node"]
+		"meteor":
+			var core := MeshInstance3D.new()
+			core.mesh = _mesh_sphere
+			var mat_m := _make_unshaded_opaque_mat(2.8)
+			mat_m.albedo_color = Color("#ff5a1f")
+			mat_m.emission = Color("#ff7b29")
+			core.material_override = mat_m
+			core.scale = Vector3.ONE * 0.55
+			core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(core)
+			var tr_met := _attach_trail_ribbon(holder, Color("#450a0a"), Color("#fff7d6"), Color("#ff5a1f"), 1.35, 0.34, 2.3)
+			var tn_met: Node3D = tr_met["node"] as Node3D
+			if tn_met != null:
+				tn_met.rotation = Vector3(deg_to_rad(-65.0), 0.0, 0.0)
+			rig["ribbon_mat"] = tr_met["mat"]
+			rig["trail_node"] = tn_met
+	if _vfx_root != null:
+		_vfx_root.add_child(holder)
+	return rig
+
+
+func _release_projectile_rig(kind: String, rig: Dictionary) -> void:
+	var raw_h: Variant = rig.get("node")
+	if not is_instance_valid(raw_h):
+		return
+	var h := raw_h as Node3D
+	if _proj_pools.has(kind):
+		var bucket: Array = _proj_pools[kind]
+		if bucket.size() < 10:
+			h.visible = false
+			bucket.append(rig)
+			return
+	h.queue_free()
 
 
 func _evict_if_over_budget(reserve: int = 1) -> void:
@@ -228,6 +446,13 @@ func dispose_pools() -> void:
 			if is_instance_valid(raw_n):
 				(raw_n as Node).free()
 		bucket.clear()
+	for rk in _proj_pools.keys():
+		var pbucket: Array = _proj_pools[rk]
+		for entry in pbucket:
+			var raw_h: Variant = entry.get("node")
+			if is_instance_valid(raw_h):
+				(raw_h as Node).free()
+		pbucket.clear()
 
 
 func _prewarm_shaders() -> void:
@@ -256,9 +481,7 @@ func clear() -> void:
 		_release_fx_entry(fx)
 	_fx_list.clear()
 	for pr in _projectiles:
-		var n2: Node = pr.get("node") as Node
-		if is_instance_valid(n2):
-			n2.queue_free()
+		_release_projectile_rig(String(pr.get("rig_kind", "enemy_orb")), pr.get("rig", {}))
 	_projectiles.clear()
 	_delayed_fx.clear()
 
@@ -351,7 +574,7 @@ func update(dt: float) -> void:
 			var core_c: Color = pr["core_col"]
 			var edge_c: Color = pr["edge_col"]
 			var cb_arr: Callable = pr["on_arrive"]
-			node.queue_free()
+			_release_projectile_rig(String(pr.get("rig_kind", "enemy_orb")), pr.get("rig", {}))
 			_projectiles.remove_at(pi)
 			_spawn_projectile_arrival_vfx(end_pos, arrive_dir, style, dark_c, core_c, edge_c, String(pr.get("branch", "")))
 			if cb_arr.is_valid():
@@ -571,43 +794,28 @@ func spawn_windup_cue(actor: Dictionary, def_id: String, dur: float, elem: Strin
 	var init_pos := _resolve_weapon_pos(weapon_ba, owner_node, tip_off, off)
 
 	# Dark-backed compact weapon-tip specular crystal (ZERO full-body additive wash, scale=0.001 & alpha=0 on spawn!)
-	var rim := MeshInstance3D.new()
-	rim.mesh = _mesh_glint_star
-	var rmat := StandardMaterial3D.new()
+	var rim_slot := _acquire_pooled_mesh("windup_rim", _mesh_glint_star)
+	var rim: MeshInstance3D = rim_slot["node"]
+	var rmat: StandardMaterial3D = rim_slot["mat"]
 	rmat.albedo_color = Color(dark_c.r, dark_c.g, dark_c.b, 0.0)
-	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rmat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rmat.render_priority = 1
-	rim.material_override = rmat
-	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rim.position = init_pos
 	rim.scale = Vector3.ONE * 0.001
-	_vfx_root.add_child(rim)
 	_fx_list.append({
-		"kind": "windup_star", "node": rim, "mat": rmat, "age": 0.0, "dur": hold_dur,
+		"kind": "windup_star", "node": rim, "mat": rmat, "pool_key": "windup_rim", "age": 0.0, "dur": hold_dur,
 		"owner_node": owner_node, "weapon_ba": weapon_ba, "tip_off": tip_off, "local_off": off,
 		"base_s": sz * 1.18, "base_alpha": 0.80
 	})
 
-	var star := MeshInstance3D.new()
-	star.mesh = _mesh_glint_star
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(col.lerp(Color.WHITE, 0.52).r, col.lerp(Color.WHITE, 0.52).g, col.lerp(Color.WHITE, 0.52).b, 0.0)
-	smat.emission_enabled = true
+	var star_slot := _acquire_pooled_mesh("windup_star", _mesh_glint_star)
+	var star: MeshInstance3D = star_slot["node"]
+	var smat: StandardMaterial3D = star_slot["mat"]
+	var col_w := col.lerp(Color.WHITE, 0.52)
+	smat.albedo_color = Color(col_w.r, col_w.g, col_w.b, 0.0)
 	smat.emission = col
-	smat.emission_energy_multiplier = 2.0
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.render_priority = 2
-	star.material_override = smat
-	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	star.position = init_pos
 	star.scale = Vector3.ONE * 0.001
-	_vfx_root.add_child(star)
 	_fx_list.append({
-		"kind": "windup_star", "node": star, "mat": smat, "age": 0.0, "dur": hold_dur,
+		"kind": "windup_star", "node": star, "mat": smat, "pool_key": "windup_star", "age": 0.0, "dur": hold_dur,
 		"owner_node": owner_node, "weapon_ba": weapon_ba, "tip_off": tip_off, "local_off": off,
 		"base_s": sz * 0.88, "base_alpha": 0.96
 	})
@@ -791,9 +999,6 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 	var spd := maxf(5.5, float(sc.get("proj_speed", 7.6)))
 	var dur := clampf(dist / spd, 0.12, 0.28)
 
-	var holder := Node3D.new()
-	holder.position = start_pos
-	_vfx_root.add_child(holder)
 	if style == "mage_orb":
 		_spawn_core_burst(start_pos - dir * 0.10, Color("#1e0738"), Color("#faf5ff"), Color("#a855f7"), 0.24, 0.08, 0.11)
 		_spawn_directional_sparks(start_pos - dir * 0.06, dir, Color("#c084fc"), 4, 2.8, 0.14, false)
@@ -807,6 +1012,10 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 	var ribbon_mat: ShaderMaterial = null
 	var trail_node: Node3D = null
 	var spin_node: Node3D = null
+	var rig_kind := "archer_arrow" if style == "archer_arrow" else ("mage_arcane" if style == "mage_arcane" else "enemy_orb")
+	var rig := _acquire_projectile_rig(rig_kind)
+	var holder: Node3D = rig["node"]
+	holder.position = start_pos
 
 	var star_sc := clampf(1.0 + float(maxi(0, star_level - 1)) * 0.14, 1.0, 1.32)
 	holder.scale = Vector3.ONE * star_sc
@@ -827,77 +1036,25 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 		arc_h = clampf(dist * 0.068, 0.09, 0.20)
 		trail_len = 0.80
 		trail_w = 0.19
-		var shaft := MeshInstance3D.new()
-		var sm := CylinderMesh.new()
-		sm.top_radius = 0.015
-		sm.bottom_radius = 0.018
-		sm.height = 0.44
-		sm.radial_segments = 6
-		shaft.mesh = sm
-		shaft.rotation.x = PI * 0.5
-		var s_mat := StandardMaterial3D.new()
-		s_mat.albedo_color = Color("#5c3a1e")
-		s_mat.roughness = 0.52
-		shaft.material_override = s_mat
-		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holder.add_child(shaft)
-
-		var tip := MeshInstance3D.new()
-		var tm := CylinderMesh.new()
-		tm.top_radius = 0.002
-		tm.bottom_radius = 0.038
-		tm.height = 0.14
-		tm.radial_segments = 4
-		tip.mesh = tm
-		tip.rotation.x = -PI * 0.5
-		tip.position.z = -0.24
-		var t_mat := StandardMaterial3D.new()
-		t_mat.albedo_color = Color("#f8fafc")
-		t_mat.metallic = 0.85
-		t_mat.roughness = 0.20
-		t_mat.emission_enabled = true
+		var t_mat: StandardMaterial3D = rig["tip_mat"]
 		t_mat.emission = core_col
-		t_mat.emission_energy_multiplier = 1.2
-		tip.material_override = t_mat
-		tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holder.add_child(tip)
-
-		for rot_z: float in [0.0, PI * 0.5]:
-			var fin := MeshInstance3D.new()
-			var fm := QuadMesh.new()
-			fm.size = Vector2(0.11, 0.15)
-			fin.mesh = fm
-			fin.position.z = 0.17
-			fin.rotation = Vector3(PI * 0.5, 0.0, rot_z)
-			var f_mat := StandardMaterial3D.new()
-			f_mat.albedo_color = edge_col
-			f_mat.emission_enabled = true
-			f_mat.emission = edge_col
-			f_mat.emission_energy_multiplier = 1.4
-			f_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-			fin.material_override = f_mat
-			fin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			holder.add_child(fin)
-
+		var f_mat: StandardMaterial3D = rig["fin_mat"]
+		f_mat.albedo_color = edge_col
+		f_mat.emission = edge_col
+		var collar: MeshInstance3D = rig["collar"]
 		if branch == "frost_sniper" or branch == "wind_ranger":
-			var collar := MeshInstance3D.new()
-			collar.mesh = _mesh_thin_ring
-			collar.rotation.x = PI * 0.5
-			collar.position.z = -0.08
+			collar.visible = true
 			collar.scale = Vector3.ONE * (0.26 if branch == "wind_ranger" else 0.22)
-			var cm := StandardMaterial3D.new()
+			collar.rotation = Vector3(PI * 0.5, 0.0, 0.0)
+			var cm: StandardMaterial3D = rig["collar_mat"]
 			cm.albedo_color = edge_col
-			cm.emission_enabled = true
 			cm.emission = core_col if branch == "frost_sniper" else edge_col
-			cm.emission_energy_multiplier = 2.4
-			cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			collar.material_override = cm
-			collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			holder.add_child(collar)
 			spin_node = collar
-		var tr := _attach_trail_ribbon(holder, dark_col, core_col, edge_col, 0.14, trail_w * (1.22 if branch != "" else 1.0), 2.15)
-		ribbon_mat = tr["mat"]
-		trail_node = tr["node"]
+		else:
+			collar.visible = false
+		ribbon_mat = rig["ribbon_mat"]
+		trail_node = rig["trail_node"]
+		_configure_trail_ribbon(ribbon_mat, trail_node, dark_col, core_col, edge_col, 0.14, trail_w * (1.22 if branch != "" else 1.0), 2.15)
 		_spawn_thin_shock_ring(start_pos, atan2(dir.x, dir.z), edge_col, 0.20, 0.68, 0.15, true)
 		_spawn_core_burst(start_pos, dark_col, core_col, edge_col, 0.22, 0.06, 0.10)
 
@@ -917,53 +1074,27 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 		arc_h = clampf(dist * 0.048, 0.06, 0.16)
 		trail_len = 0.84
 		trail_w = 0.22
-		var star_outer := MeshInstance3D.new()
-		star_outer.mesh = _mesh_glint_star
-		star_outer.scale = Vector3.ONE * 0.22
-		var so_mat := StandardMaterial3D.new()
-		so_mat.albedo_color = Color(dark_col.lerp(edge_col, 0.45).r, dark_col.lerp(edge_col, 0.45).g, dark_col.lerp(edge_col, 0.45).b, 0.90)
-		so_mat.emission_enabled = true
+		var star_outer: MeshInstance3D = rig["star_outer"]
+		star_outer.rotation = Vector3.ZERO
+		var so_mat: StandardMaterial3D = rig["outer_mat"]
+		var mix_c := dark_col.lerp(edge_col, 0.45)
+		so_mat.albedo_color = Color(mix_c.r, mix_c.g, mix_c.b, 0.90)
 		so_mat.emission = edge_col
-		so_mat.emission_energy_multiplier = 1.45
-		so_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		so_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		so_mat.render_priority = 1
-		star_outer.material_override = so_mat
-		star_outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holder.add_child(star_outer)
-
-		var star_core := MeshInstance3D.new()
-		star_core.mesh = _mesh_glint_star
-		star_core.scale = Vector3.ONE * 0.13
-		var c_mat := StandardMaterial3D.new()
+		var c_mat: StandardMaterial3D = rig["core_mat"]
 		c_mat.albedo_color = core_col
-		c_mat.emission_enabled = true
 		c_mat.emission = core_col
-		c_mat.emission_energy_multiplier = 2.8
-		c_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		c_mat.render_priority = 2
-		star_core.material_override = c_mat
-		star_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holder.add_child(star_core)
+		var halo: MeshInstance3D = rig["halo"]
 		if branch == "pyromancer" or branch == "tesla_archmage":
-			var halo := MeshInstance3D.new()
-			halo.mesh = _mesh_thin_ring
-			halo.scale = Vector3.ONE * 0.42
-			halo.rotation = Vector3(deg_to_rad(52.0), 0.0, deg_to_rad(25.0))
-			var hm := StandardMaterial3D.new()
+			halo.visible = true
+			var hm: StandardMaterial3D = rig["halo_mat"]
 			hm.albedo_color = edge_col
-			hm.emission_enabled = true
 			hm.emission = core_col if branch == "tesla_archmage" else edge_col
-			hm.emission_energy_multiplier = 2.6
-			hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			halo.material_override = hm
-			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			star_outer.add_child(halo)
+		else:
+			halo.visible = false
 		spin_node = star_outer
-
-		var tr_m := _attach_trail_ribbon(holder, dark_col, core_col, edge_col, 0.14, trail_w * (1.25 if branch != "" else 1.0), 2.2)
-		ribbon_mat = tr_m["mat"]
-		trail_node = tr_m["node"]
+		ribbon_mat = rig["ribbon_mat"]
+		trail_node = rig["trail_node"]
+		_configure_trail_ribbon(ribbon_mat, trail_node, dark_col, core_col, edge_col, 0.14, trail_w * (1.25 if branch != "" else 1.0), 2.2)
 		# Crisp arcane muzzle ring at wand tip on launch
 		_spawn_thin_shock_ring(start_pos, atan2(dir.x, dir.z), edge_col, 0.18, 0.56, 0.14, true)
 		_spawn_core_burst(start_pos, dark_col, core_col, edge_col, 0.24, 0.08, 0.11)
@@ -984,27 +1115,20 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 			arc_h = 0.12
 			trail_len = 0.52
 			trail_w = 0.14
-		var orb := MeshInstance3D.new()
-		orb.mesh = _mesh_sphere
+		var orb: MeshInstance3D = rig["orb"]
 		orb.scale = Vector3(0.14, 0.14, 0.22) if is_mortar else Vector3(0.085, 0.085, 0.15)
-		var om := StandardMaterial3D.new()
+		var om: StandardMaterial3D = rig["orb_mat"]
 		om.albedo_color = edge_col
-		om.emission_enabled = true
 		om.emission = edge_col
-		om.emission_energy_multiplier = 1.9
-		om.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		orb.material_override = om
-		orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holder.add_child(orb)
-		var tr_e := _attach_trail_ribbon(holder, dark_col, core_col, edge_col, 0.12, trail_w, 1.7)
-		ribbon_mat = tr_e["mat"]
-		trail_node = tr_e["node"]
+		ribbon_mat = rig["ribbon_mat"]
+		trail_node = rig["trail_node"]
+		_configure_trail_ribbon(ribbon_mat, trail_node, dark_col, core_col, edge_col, 0.12, trail_w, 1.7)
 
 	var aim_init := start_pos + dir + Vector3(0.0, arc_h * 0.5, 0.0)
 	holder.look_at(_vfx_root.to_global(aim_init), Vector3.UP)
 
 	_projectiles.append({
-		"node": holder, "target": target_actor, "start_pos": start_pos, "end_pos": end_pos,
+		"node": holder, "rig": rig, "rig_kind": rig_kind, "target": target_actor, "start_pos": start_pos, "end_pos": end_pos,
 		"end_y": end_y, "surface_off": surface_off, "prev_pos": start_pos, "t": 0.0, "dur": dur, "arc_h": arc_h,
 		"style": style, "branch": branch, "dark_col": dark_col, "core_col": core_col, "edge_col": edge_col,
 		"ribbon_mat": ribbon_mat, "trail_node": trail_node, "trail_len": trail_len, "trail_w": trail_w,
@@ -1125,27 +1249,11 @@ func spawn_shockwave_disc(pos: Vector3, dark_c: Color, edge_c: Color, core_c: Co
 func _spawn_falling_meteor(from_pos: Vector3, to_pos: Vector3, dur: float) -> void:
 	if _vfx_root == null:
 		return
-	var root_m := Node3D.new()
+	var rig := _acquire_projectile_rig("meteor")
+	var root_m: Node3D = rig["node"]
 	root_m.position = from_pos
-	var core := MeshInstance3D.new()
-	core.mesh = _mesh_sphere
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#ff5a1f")
-	mat.emission_enabled = true
-	mat.emission = Color("#ff7b29")
-	mat.emission_energy_multiplier = 2.8
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	core.material_override = mat
-	core.scale = Vector3.ONE * 0.55
-	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root_m.add_child(core)
-	var trail_d := _attach_trail_ribbon(root_m, Color("#450a0a"), Color("#fff7d6"), Color("#ff5a1f"), 1.35, 0.34, 2.3)
-	var t_node: Node3D = trail_d["node"] as Node3D
-	if t_node != null:
-		t_node.rotation = Vector3(deg_to_rad(-65.0), 0.0, 0.0)
-	_vfx_root.add_child(root_m)
 	_fx_list.append({
-		"kind": "meteor", "node": root_m, "from_pos": from_pos, "to_pos": to_pos,
+		"kind": "meteor", "node": root_m, "rig": rig, "rig_kind": "meteor", "from_pos": from_pos, "to_pos": to_pos,
 		"age": 0.0, "dur": dur, "s0": 0.36, "s1": 0.58
 	})
 
@@ -1280,21 +1388,15 @@ func spawn_absorb_vfx(from_pos: Vector3, to_pos: Vector3, will_evolve: bool = fa
 	var src_p := from_pos + Vector3(0.0, 0.45, 0.0)
 	var dst_p := to_pos + Vector3(0.0, 0.48, 0.0)
 	for i in range(4):
-		var orb := MeshInstance3D.new()
-		orb.mesh = _mesh_sphere
+		var slot_e := _acquire_pooled_mesh("essence", _mesh_sphere)
+		var orb: MeshInstance3D = slot_e["node"]
+		var om: StandardMaterial3D = slot_e["mat"]
 		orb.position = src_p
-		var om := StandardMaterial3D.new()
 		om.albedo_color = core_c if i % 2 == 0 else edge_c
-		om.emission_enabled = true
 		om.emission = edge_c
 		om.emission_energy_multiplier = 2.6
-		om.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		om.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		orb.material_override = om
-		orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_vfx_root.add_child(orb)
 		_fx_list.append({
-			"kind": "essence", "node": orb, "mat": om,
+			"kind": "essence", "node": orb, "mat": om, "pool_key": "essence",
 			"start_pos": src_p, "end_pos": dst_p,
 			"radius": 0.34 + float(i) * 0.06, "angle0": float(i) * (TAU * 0.25),
 			"lift": 0.38 + float(i % 2) * 0.14, "s0": 0.13 if will_evolve else 0.10,
@@ -1330,21 +1432,15 @@ func spawn_evolution_vfx(pos: Vector3, branch: String = "", star_level: int = 2)
 	spawn_shockwave_disc(pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.42, 3.15 * star_boost, 0.56, 0.22, 0.62, 2.40)
 	# 2. Twin rising golden/branch ascension rings spiraling up around the figurine
 	for ri in range(2):
-		var ring := MeshInstance3D.new()
-		ring.mesh = _mesh_thin_ring
+		var slot_r := _acquire_pooled_mesh("ascend_ring", _mesh_thin_ring)
+		var ring: MeshInstance3D = slot_r["node"]
+		var rm: StandardMaterial3D = slot_r["mat"]
 		ring.position = pos + Vector3(0.0, 0.14 + float(ri) * 0.18, 0.0)
-		var rm := StandardMaterial3D.new()
 		rm.albedo_color = core_c if ri == 1 else edge_c
-		rm.emission_enabled = true
 		rm.emission = core_c if ri == 1 else edge_c
 		rm.emission_energy_multiplier = 2.8 if ri == 1 else 2.2
-		rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		ring.material_override = rm
-		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_vfx_root.add_child(ring)
 		_fx_list.append({
-			"kind": "ascend_ring", "node": ring, "mat": rm,
+			"kind": "ascend_ring", "node": ring, "mat": rm, "pool_key": "ascend_ring",
 			"y0": 0.12 + float(ri) * 0.16, "y1": 1.48 * star_boost + float(ri) * 0.22,
 			"s0": (0.72 + float(ri) * 0.16) * star_boost, "s1": (1.28 + float(ri) * 0.22) * star_boost,
 			"spin_y": 6.5 if ri == 0 else -7.8, "base_alpha": 0.94, "age": 0.0, "dur": 0.54 + float(ri) * 0.08,
@@ -1602,21 +1698,27 @@ func _spawn_directional_sparks(pos: Vector3, hit_dir: Vector3, col: Color, count
 		})
 
 
+static func _configure_trail_ribbon(sm: ShaderMaterial, mi: Node3D, dark_c: Color, core_c: Color, edge_c: Color, length: float, width: float, energy: float) -> void:
+	if sm != null:
+		sm.set_shader_parameter("u_dark_color", dark_c)
+		sm.set_shader_parameter("u_core_color", core_c)
+		sm.set_shader_parameter("u_edge_color", edge_c)
+		sm.set_shader_parameter("u_progress", 0.45)
+		sm.set_shader_parameter("u_alpha", 0.94)
+		sm.set_shader_parameter("u_energy", energy)
+		sm.set_shader_parameter("u_tail_len", 0.88)
+	if is_instance_valid(mi):
+		mi.scale = Vector3(width, width, length)
+
+
 func _attach_trail_ribbon(parent: Node3D, dark_c: Color, core_c: Color, edge_c: Color, length: float, width: float, energy: float) -> Dictionary:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _mesh_trail_strip
 	var sm := ShaderMaterial.new()
 	sm.shader = _slash_shader
-	sm.set_shader_parameter("u_dark_color", dark_c)
-	sm.set_shader_parameter("u_core_color", core_c)
-	sm.set_shader_parameter("u_edge_color", edge_c)
 	sm.set_shader_parameter("u_noise_tex", _tex_brush)
-	sm.set_shader_parameter("u_progress", 0.45)
-	sm.set_shader_parameter("u_alpha", 0.94)
-	sm.set_shader_parameter("u_energy", energy)
-	sm.set_shader_parameter("u_tail_len", 0.88)
+	_configure_trail_ribbon(sm, mi, dark_c, core_c, edge_c, length, width, energy)
 	mi.material_override = sm
-	mi.scale = Vector3(width, width, length)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return {"mat": sm, "node": mi}
@@ -1705,6 +1807,18 @@ static func _ensure_assets() -> void:
 	_mesh_sphere.height = 1.0
 	_mesh_sphere.radial_segments = 10
 	_mesh_sphere.rings = 6
+	_mesh_arrow_shaft = CylinderMesh.new()
+	_mesh_arrow_shaft.top_radius = 0.015
+	_mesh_arrow_shaft.bottom_radius = 0.018
+	_mesh_arrow_shaft.height = 0.44
+	_mesh_arrow_shaft.radial_segments = 6
+	_mesh_arrow_tip = CylinderMesh.new()
+	_mesh_arrow_tip.top_radius = 0.002
+	_mesh_arrow_tip.bottom_radius = 0.038
+	_mesh_arrow_tip.height = 0.14
+	_mesh_arrow_tip.radial_segments = 4
+	_mesh_arrow_fin = QuadMesh.new()
+	_mesh_arrow_fin.size = Vector2(0.11, 0.15)
 	_mesh_lightning_out.clear()
 	_mesh_lightning_core.clear()
 	for v_seed in [101, 202, 303]:

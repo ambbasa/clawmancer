@@ -43,6 +43,13 @@ const BASE_COMBAT_TEMPO := 1.32
 var _active_floaters: int = 0
 var _floater_pool_sm: Array[Label3D] = []
 var _floater_pool_lg: Array[Label3D] = []
+var _active_floater_anims: Array[Dictionary] = []
+var _drop_marker_pool: Array[MeshInstance3D] = []
+var _drop_mesh: SphereMesh = null
+var _drop_mat: StandardMaterial3D = null
+var _hp_quad_normal: QuadMesh = null
+var _hp_quad_boss: QuadMesh = null
+var _hp_shader: Shader = null
 var _cached_battle_syn: Dictionary = {}
 var _corner_lights: Array[OmniLight3D] = []
 var _battle_pending_orbs: Dictionary = {}
@@ -451,11 +458,59 @@ func _clear_actors() -> void:
 	_clear_transient_vfx()
 
 
+func _ensure_drop_assets() -> void:
+	if _drop_mesh != null:
+		return
+	_drop_mesh = SphereMesh.new()
+	_drop_mesh.radius = 0.11
+	_drop_mesh.height = 0.22
+	_drop_mesh.radial_segments = 12
+	_drop_mesh.rings = 6
+	_drop_mat = StandardMaterial3D.new()
+	_drop_mat.albedo_color = Color("#ffd859")
+	_drop_mat.emission_enabled = true
+	_drop_mat.emission = Color("#ffd859")
+	_drop_mat.emission_energy_multiplier = 2.0
+	_drop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+
+func _acquire_drop_marker(world_pos: Vector3) -> MeshInstance3D:
+	_ensure_drop_assets()
+	var marker: MeshInstance3D = null
+	while not _drop_marker_pool.is_empty():
+		var cand: MeshInstance3D = _drop_marker_pool.pop_back()
+		if is_instance_valid(cand):
+			marker = cand
+			break
+	if marker == null:
+		marker = MeshInstance3D.new()
+		marker.mesh = _drop_mesh
+		marker.material_override = _drop_mat
+		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		marker.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		_drops_root.add_child(marker)
+	elif marker.get_parent() == null:
+		_drops_root.add_child(marker)
+	marker.position = Vector3(world_pos.x, 0.22, world_pos.z)
+	marker.visible = true
+	return marker
+
+
+func _release_drop_marker(n: Node3D) -> void:
+	if not is_instance_valid(n):
+		return
+	if n is MeshInstance3D and _drop_marker_pool.size() < 24:
+		n.visible = false
+		if not _drop_marker_pool.has(n as MeshInstance3D):
+			_drop_marker_pool.append(n as MeshInstance3D)
+		return
+	n.queue_free()
+
+
 func _clear_field_drops() -> void:
 	for d in _field_drops:
 		var n: Node3D = d.get("node")
-		if is_instance_valid(n):
-			n.queue_free()
+		_release_drop_marker(n)
 	_field_drops.clear()
 
 
@@ -467,8 +522,12 @@ func _make_floater_label(tier: String, fsize: int, osize: int) -> Label3D:
 	lbl.font_size = fsize
 	lbl.outline_size = osize
 	lbl.outline_modulate = Color("#140c08")
+	lbl.visible = false
+	lbl.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	lbl.set_meta("pooled_floater", true)
 	lbl.set_meta("floater_tier", tier)
+	if _vfx_root != null:
+		_vfx_root.add_child(lbl)
 	return lbl
 
 
@@ -484,11 +543,16 @@ func _init_floater_pool() -> void:
 func _exit_tree() -> void:
 	if _combat_vfx != null:
 		_combat_vfx.dispose_pools()
+	_active_floater_anims.clear()
 	for pool in [_floater_pool_sm, _floater_pool_lg]:
 		for lbl in pool:
 			if is_instance_valid(lbl) and lbl.get_parent() == null:
 				lbl.free()
 		pool.clear()
+	for dm in _drop_marker_pool:
+		if is_instance_valid(dm) and dm.get_parent() == null:
+			dm.free()
+	_drop_marker_pool.clear()
 
 
 func _apply_battle_light_budget(profile: RenderProfile) -> void:
@@ -501,12 +565,7 @@ func _apply_battle_light_budget(profile: RenderProfile) -> void:
 func _recycle_floater(lbl: Label3D) -> void:
 	if not is_instance_valid(lbl):
 		return
-	var tw: Tween = lbl.get_meta("active_tween", null)
-	if tw != null and tw.is_valid():
-		tw.kill()
-	lbl.set_meta("active_tween", null)
-	if lbl.get_parent() != null:
-		lbl.get_parent().remove_child(lbl)
+	lbl.visible = false
 	if String(lbl.get_meta("floater_tier", "sm")) == "lg":
 		if not _floater_pool_lg.has(lbl):
 			_floater_pool_lg.append(lbl)
@@ -517,6 +576,7 @@ func _recycle_floater(lbl: Label3D) -> void:
 
 
 func _clear_transient_vfx() -> void:
+	_active_floater_anims.clear()
 	_active_floaters = 0
 	_boss_ctrl.clear_visuals()
 	_combat_vfx.clear()
@@ -729,7 +789,6 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var glb_path: String = String(def["battle_glb"])
 	var model := _instantiate_model(glb_path)
 	var base_scale := float(def.get("scale", 0.85)) * 0.72 * (1.0 + float(star - 1) * 0.16)
-	var strip_sh := ProfileManager.profile != null and not ProfileManager.profile.enable_shadows
 	var attached_weapons: Array[Node3D] = []
 	var anim_player: AnimationPlayer = null
 	if model != null:
@@ -737,7 +796,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		model.position.y = 0.044
 		visual_pivot.add_child(model)
 		var allow_cc := ProfileManager.profile != null and ProfileManager.profile.enable_clearcoat
-		attached_weapons = BattleWeaponSockets.attach_weapons(model, def_id, stage_active, strip_sh, allow_cc)
+		attached_weapons = BattleWeaponSockets.attach_weapons(model, def_id, stage_active, true, allow_cc)
 		anim_player = BattleWeaponSockets.init_rig_anim(model, stage_active)
 	else:
 		var fb := MeshInstance3D.new()
@@ -748,15 +807,20 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		fb.position.y = 0.36
 		visual_pivot.add_child(fb)
 
-	# Gold-framed billboard HP bar (1 draw call via hp_bar_frame.gdshader)
+	# Gold-framed billboard HP bar (1 draw call via cached hp_bar_frame.gdshader & shared QuadMesh)
 	var is_boss_unit := bool(def.get("is_boss", false))
+	if _hp_quad_normal == null:
+		_hp_quad_normal = QuadMesh.new()
+		_hp_quad_normal.size = Vector2(0.42, 0.062)
+		_hp_quad_boss = QuadMesh.new()
+		_hp_quad_boss.size = Vector2(0.56, 0.078)
+		if ResourceLoader.exists("res://scripts/shaders/hp_bar_frame.gdshader"):
+			_hp_shader = load("res://scripts/shaders/hp_bar_frame.gdshader") as Shader
 	var hp_bar := MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.56, 0.078) if is_boss_unit else Vector2(0.42, 0.062)
-	hp_bar.mesh = qm
-	if ResourceLoader.exists("res://scripts/shaders/hp_bar_frame.gdshader"):
+	hp_bar.mesh = _hp_quad_boss if is_boss_unit else _hp_quad_normal
+	if _hp_shader != null:
 		var hsm := ShaderMaterial.new()
-		hsm.shader = load("res://scripts/shaders/hp_bar_frame.gdshader")
+		hsm.shader = _hp_shader
 		hsm.set_shader_parameter("fill_ratio", 1.0)
 		hsm.set_shader_parameter("trail_ratio", 1.0)
 		hsm.set_shader_parameter("shield_ratio", 0.0)
@@ -1050,24 +1114,7 @@ static func calc_orb_stack(n: int) -> float:
 
 func _spawn_field_drop(world_pos: Vector3, _is_boss_unit: bool) -> void:
 	var payload := _roll_enemy_drop_payload()
-	var marker := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.11
-	sm.height = 0.22
-	sm.radial_segments = 12
-	sm.rings = 6
-	marker.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#ffd859")
-	mat.emission_enabled = true
-	mat.emission = Color("#ffd859")
-	mat.emission_energy_multiplier = 2.0
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	marker.material_override = mat
-	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	marker.position = Vector3(world_pos.x, 0.22, world_pos.z)
-	_drops_root.add_child(marker)
-	payload["node"] = marker
+	payload["node"] = _acquire_drop_marker(world_pos)
 	_field_drops.append(payload)
 	TutorialManager.notify_battle_loot()
 
@@ -1117,24 +1164,7 @@ func _spawn_boss_wave_bonus_drop(world_pos: Vector3) -> void:
 
 
 func _spawn_field_drop_visual(world_pos: Vector3, payload: Dictionary) -> void:
-	var marker := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.11
-	sm.height = 0.22
-	sm.radial_segments = 12
-	sm.rings = 6
-	marker.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#ffd859")
-	mat.emission_enabled = true
-	mat.emission = Color("#ffd859")
-	mat.emission_energy_multiplier = 2.0
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	marker.material_override = mat
-	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	marker.position = Vector3(world_pos.x, 0.22, world_pos.z)
-	_drops_root.add_child(marker)
-	payload["node"] = marker
+	payload["node"] = _acquire_drop_marker(world_pos)
 	_field_drops.append(payload)
 
 
@@ -1150,8 +1180,7 @@ func _pickup_field_drop(index: int) -> bool:
 		"mini_figures": int(d.get("mini_figures", 0)),
 	})
 	var n: Node3D = d.get("node")
-	if is_instance_valid(n):
-		n.queue_free()
+	_release_drop_marker(n)
 	_field_drops.remove_at(index)
 	AudioManager.play_sfx("coin_clink", randf_range(0.96, 1.10))
 	return true
@@ -1407,10 +1436,47 @@ func trigger_battle_orbs_now(manual: bool = true) -> bool:
 	return true
 
 
+func _step_floater_anims(dt: float) -> void:
+	var i := _active_floater_anims.size() - 1
+	while i >= 0:
+		var fa: Dictionary = _active_floater_anims[i]
+		var lbl: Label3D = fa.get("lbl")
+		if not is_instance_valid(lbl) or not lbl.visible:
+			_active_floater_anims.remove_at(i)
+			i -= 1
+			continue
+		var age: float = float(fa["age"]) + dt
+		var dur: float = maxf(0.05, float(fa["dur"]))
+		fa["age"] = age
+		if age >= dur:
+			_active_floater_anims.remove_at(i)
+			_recycle_floater(lbl)
+			i -= 1
+			continue
+		var u := clampf(age / dur, 0.0, 1.0)
+		var q_out := 1.0 - (1.0 - u) * (1.0 - u)
+		lbl.position = (fa["start_pos"] as Vector3) + (fa["delta_pos"] as Vector3) * q_out
+		var peak_s: float = float(fa["peak_s"])
+		if age <= 0.13:
+			var bt := age / 0.13 - 1.0
+			var b_out := 1.0 + 2.70158 * bt * bt * bt + 1.70158 * bt * bt
+			lbl.scale = Vector3.ONE * lerpf(0.55, peak_s, b_out)
+		else:
+			var su := clampf((age - 0.13) / maxf(0.05, dur - 0.13), 0.0, 1.0)
+			lbl.scale = Vector3.ONE * lerpf(peak_s, float(fa["end_s"]), su)
+		if u > 0.58:
+			var a_fade := 1.0 - clampf((u - 0.58) / 0.42, 0.0, 1.0)
+			lbl.modulate.a = float(fa["base_a"]) * a_fade
+			lbl.outline_modulate.a = float(fa["outline_a"]) * a_fade
+		i -= 1
+
+
 func _process(delta: float) -> void:
 	if not stage_active:
 		return
 	_idle_anim_t += delta
+	if not _active_floater_anims.is_empty():
+		_step_floater_anims(delta)
 	if not _in_battle:
 		if _combat_vfx.get_active_vfx_count() > 0:
 			_combat_vfx.update(delta)
@@ -1999,17 +2065,23 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 	var lane: Vector3 = FLOATER_LANES[_floater_slot % FLOATER_LANES.size()]
 	_floater_slot += 1
 	var jitter := lane + Vector3(randf_range(-0.03, 0.03), y_boost, randf_range(-0.03, 0.03))
-	lbl.position = world_pos + jitter
+	var start_pos := world_pos + jitter
+	lbl.position = start_pos
 	lbl.scale = Vector3.ONE * 0.55
-	_vfx_root.add_child(lbl)
-	var tw := lbl.create_tween().set_parallel(true)
-	lbl.set_meta("active_tween", tw)
-	tw.tween_property(lbl, "position", lbl.position + Vector3(lane.x * 0.42, rise, 0.0), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "scale", Vector3.ONE * peak_s, 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "scale", Vector3.ONE * end_s, dur - 0.13).set_delay(0.13)
-	tw.tween_property(lbl, "modulate:a", 0.0, dur * 0.42).set_delay(dur * 0.58)
-	tw.tween_property(lbl, "outline_modulate:a", 0.0, dur * 0.42).set_delay(dur * 0.58)
-	tw.chain().tween_callback(func(): _recycle_floater(lbl))
+	if lbl.get_parent() == null:
+		_vfx_root.add_child(lbl)
+	lbl.visible = true
+	_active_floater_anims.append({
+		"lbl": lbl,
+		"age": 0.0,
+		"dur": dur,
+		"start_pos": start_pos,
+		"delta_pos": Vector3(lane.x * 0.42, rise, 0.0),
+		"peak_s": peak_s,
+		"end_s": end_s,
+		"base_a": col.a,
+		"outline_a": 1.0,
+	})
 
 
 func _on_floater_exited() -> void:
@@ -2140,11 +2212,12 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 	if int(target["hp"]) <= 0:
 		target["alive"] = false
 		if is_instance_valid(tn):
+			var kill_syn := _cached_battle_syn if not _cached_battle_syn.is_empty() else RunState.compute_active_synergies()
 			if not bool(target["ally"]) and _in_battle:
 				_spawn_field_drop(tn.position, bool(target.get("is_boss", false)))
-				_skills.on_enemy_killed(attacker, RunState.compute_active_synergies(), _spawn_damage_floater)
+				_skills.on_enemy_killed(attacker, kill_syn, _spawn_damage_floater)
 			elif bool(target.get("is_drone", false)) and _in_battle:
-				var cw_cur := maxi(int(target.get("cw_lv", 0)), int(RunState.compute_active_synergies().get("clockwork", 0)))
+				var cw_cur := maxi(int(target.get("cw_lv", 0)), int(kill_syn.get("clockwork", 0)))
 				if cw_cur >= 2:
 					_spawn_vfx_ring(tn.position + Vector3(0.0, 0.24, 0.0), Color("#f97316"), 0.35, 2.55, 0.34)
 					_spawn_damage_floater(tn.position + Vector3(0.0, 1.12, 0.0), "💥 드론 자폭!", "fire")

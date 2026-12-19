@@ -7,6 +7,7 @@ var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_idx: int = 0
 var _streams: Dictionary = {}
 var _last_play_ms: Dictionary = {}
+var _delayed_sfx: Array[Dictionary] = []
 var muted: bool = false
 var bgm_volume_scale: float = 1.0
 var sfx_volume_scale: float = 1.0
@@ -176,11 +177,26 @@ func play_sfx_layered(layers: Array, throttle_tag: String = "", min_interval_ms:
 		if delay <= 0.001 or not is_inside_tree():
 			_dispatch_sfx(stream, pitch, vol_db)
 		else:
-			var t := get_tree().create_timer(delay, true, false, true)
-			t.timeout.connect(func():
-				if not muted and sfx_volume_scale > 0.001 and _audio_unlocked:
-					_dispatch_sfx(stream, pitch, vol_db)
-			)
+			_delayed_sfx.append({
+				"due_ms": Time.get_ticks_msec() + int(roundf(delay * 1000.0)),
+				"stream": stream,
+				"pitch": pitch,
+				"vol_db": vol_db,
+			})
+
+
+func _process(_delta: float) -> void:
+	if _delayed_sfx.is_empty():
+		return
+	var now_ms := Time.get_ticks_msec()
+	var i := _delayed_sfx.size() - 1
+	while i >= 0:
+		var item: Dictionary = _delayed_sfx[i]
+		if now_ms >= int(item["due_ms"]):
+			_delayed_sfx.remove_at(i)
+			if not muted and sfx_volume_scale > 0.001 and _audio_unlocked:
+				_dispatch_sfx(item["stream"] as AudioStream, float(item["pitch"]), float(item["vol_db"]))
+		i -= 1
 
 
 func play_skill_sfx(skill_kind: String) -> void:

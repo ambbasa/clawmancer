@@ -6,7 +6,15 @@ extends Node3D
 ## and self-destructs after compiling custom shaders, StandardMaterial3D variants,
 ## skinned material_overlay flashes, Label3D combat glyphs, and culled stage assets.
 
-const WARMUP_GLYPHS := "0123456789+-!%★☆🪙⚡BOSS치명타보호막수리도발방패강타과부하화염빙결번개"
+const WARMUP_GLYPHS := "0123456789+-!%★☆🪙⚡BOSS치명타보호막수리도발방패강타과부하화염빙결번개드론자폭🛡💥×."
+const PRELOAD_WAVE_GLBS := [
+	"res://assets/battle_rigged/enemy_mold.glb",
+	"res://assets/battle_rigged/enemy_screw.glb",
+	"res://assets/battle_rigged/enemy_vac.glb",
+	"res://assets/battle_rigged/enemy_collector.glb",
+	"res://assets/battle_rigged/boss_red_stamp.glb",
+	"res://assets/battle_rigged/boss_shred_roller.glb",
+]
 const SHADER_PATHS := [
 	"res://scripts/shaders/weapon_slash_ribbon.gdshader",
 	"res://scripts/shaders/impact_decal_cool.gdshader",
@@ -29,10 +37,12 @@ const SHADER_PATHS := [
 var _main: Node = null
 var _anchor: Node3D = null
 var _scrim: Control = null
+var _veil: ColorRect = null
 var _step: int = 0
 var _warm_nodes: Array[Node] = []
 var _prev_pusher_vis: bool = false
 var _prev_battle_vis: bool = false
+var _preload_idx: int = 0
 
 
 static func start(main_node: Node) -> ShaderWarmup:
@@ -52,6 +62,15 @@ func _ready() -> void:
 		return
 	var ui_layer := _main.get_node_or_null("UILayer") as CanvasLayer
 	if ui_layer != null:
+		var veil := ColorRect.new()
+		veil.name = "WarmupVeil"
+		veil.color = Color("#1c130d")
+		veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		veil.visible = false
+		ui_layer.add_child(veil)
+		_veil = veil
+
 		var panel := PanelContainer.new()
 		panel.name = "WarmupOverlay"
 		panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -166,44 +185,66 @@ func _warm_std_variants() -> void:
 	m_lt.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 	_spawn_quad(m_lt, tm)
 
+	# Unshaded + Alpha + emission=false (windup_rim)
+	var m_wrim := m_unsh.duplicate() as StandardMaterial3D
+	m_wrim.emission_enabled = false
+	_spawn_quad(m_wrim)
 
-func _warm_skinned_overlay() -> void:
-	var warrior_path := "res://assets/battle_rigged/hero_warrior.glb"
-	if not ResourceLoader.exists(warrior_path):
+	# Unshaded + Opaque + emission=true (projectile cores, arrow tip/collar, enemy orb, meteor core, field drop)
+	var m_uop := StandardMaterial3D.new()
+	m_uop.albedo_color = Color("#ffd859")
+	m_uop.emission_enabled = true
+	m_uop.emission = Color("#ffd859")
+	m_uop.emission_energy_multiplier = 2.2
+	m_uop.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_spawn_quad(m_uop, SphereMesh.new())
+
+	# Per-pixel + Opaque + emission=true + CULL_DISABLED (unified arrow shaft + fins)
+	var m_pop := StandardMaterial3D.new()
+	m_pop.albedo_color = Color("#5c3a1e")
+	m_pop.roughness = 0.52
+	m_pop.emission_enabled = true
+	m_pop.emission = Color("#15803d")
+	m_pop.emission_energy_multiplier = 0.4
+	m_pop.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_spawn_quad(m_pop)
+
+
+func _warm_skinned_unit(glb_path: String, overlay: Material) -> void:
+	if not ResourceLoader.exists(glb_path):
 		return
-	var ps := load(warrior_path) as PackedScene
+	var ps := load(glb_path) as PackedScene
 	if ps == null:
 		return
 	var inst := ps.instantiate() as Node3D
 	if inst == null:
 		return
 	inst.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	var flash_mat: Material = _main.battle_stage._hit_flash_mat if _main.battle_stage != null else null
-	var tint_mat: Material = _main.battle_stage._hit_tint_mat if _main.battle_stage != null else null
+	if _main.battle_stage != null:
+		_main.battle_stage._apply_vinyl_sheen(inst)
 	for ch in inst.find_children("*", "MeshInstance3D", true, false):
 		var mi := ch as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.extra_cull_margin = 100.0
-		if flash_mat != null:
-			mi.material_overlay = flash_mat
+		if overlay != null:
+			mi.material_overlay = overlay
 	_anchor.add_child(inst)
 	_warm_nodes.append(inst)
 
+
+func _warm_skinned_overlay() -> void:
+	var warrior_path := "res://assets/battle_rigged/hero_warrior.glb"
+	var dust_path := "res://assets/battle_rigged/enemy_dust.glb"
+	var flash_mat: Material = _main.battle_stage._hit_flash_mat if _main.battle_stage != null else null
+	var tint_mat: Material = _main.battle_stage._hit_tint_mat if _main.battle_stage != null else null
+	_warm_skinned_unit(warrior_path, flash_mat)
 	if tint_mat != null:
-		var inst2 := ps.instantiate() as Node3D
-		if inst2 != null:
-			inst2.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-			for ch in inst2.find_children("*", "MeshInstance3D", true, false):
-				var mi2 := ch as MeshInstance3D
-				mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mi2.extra_cull_margin = 100.0
-				mi2.material_overlay = tint_mat
-			_anchor.add_child(inst2)
-			_warm_nodes.append(inst2)
+		_warm_skinned_unit(warrior_path, tint_mat)
+	_warm_skinned_unit(dust_path, flash_mat)
 
 
 func _warm_label_glyphs() -> void:
-	for cfg in [[24, 7], [38, 10]]:
+	for cfg in [[21, 5], [24, 7], [28, 7], [38, 10]]:
 		var lbl := Label3D.new()
 		lbl.text = WARMUP_GLYPHS
 		lbl.font_size = int(cfg[0])
@@ -219,8 +260,20 @@ func _warm_label_glyphs() -> void:
 		_warm_nodes.append(lbl)
 
 
+func _aim_cam_preset(preset_key: String) -> void:
+	if _main == null or _main.camera_rig == null or _main.camera_rig.camera == null:
+		return
+	var p: Dictionary = CameraRig.PRESETS.get(preset_key, {})
+	if p.is_empty():
+		return
+	var cam: Camera3D = _main.camera_rig.camera
+	cam.position = p["pos"]
+	cam.look_at(p["look"], Vector3.UP)
+
+
 func _process(_delta: float) -> void:
-	_reposition_anchor()
+	if _step < 6:
+		_reposition_anchor()
 	match _step:
 		0:
 			_warm_shader_slice(0, 6)
@@ -235,27 +288,46 @@ func _process(_delta: float) -> void:
 		5:
 			_warm_label_glyphs()
 		6:
-			# On WebGL2 where cull_inactive_stages hides Pusher/Battle at boot, expose them
-			# briefly (frozen, process_mode DISABLED) so textures upload & shaders compile now.
+			# Sweep camera behind an opaque veil so WebGL2/Vulkan truly rasterizes Pusher assets.
+			if is_instance_valid(_veil):
+				_veil.visible = true
+			if is_instance_valid(_anchor):
+				_anchor.visible = false
 			if _main.pusher_stage != null:
 				_prev_pusher_vis = _main.pusher_stage.visible
 				_main.pusher_stage.visible = true
 			if _main.battle_stage != null:
 				_prev_battle_vis = _main.battle_stage.visible
-				_main.battle_stage.visible = true
+			_aim_cam_preset("PUSHER")
 		7:
-			pass
-		_:
+			# Sweep camera to Battle so board/units/MultiMesh shaders upload & compile at boot.
+			if _main.pusher_stage != null:
+				_main.pusher_stage.visible = _prev_pusher_vis
+			if _main.battle_stage != null:
+				_main.battle_stage.visible = true
+			_aim_cam_preset("BATTLE")
+		8:
 			if _main.pusher_stage != null:
 				_main.pusher_stage.visible = _prev_pusher_vis
 			if _main.battle_stage != null:
 				_main.battle_stage.visible = _prev_battle_vis
+			if _main.camera_rig != null:
+				_main.camera_rig.snap_to_phase(_main.current_phase)
 			for n in _warm_nodes:
 				if is_instance_valid(n):
 					n.queue_free()
 			_warm_nodes.clear()
 			if is_instance_valid(_scrim):
 				_scrim.queue_free()
+			if is_instance_valid(_veil):
+				_veil.queue_free()
+		_:
+			if _preload_idx < PRELOAD_WAVE_GLBS.size():
+				var p: String = PRELOAD_WAVE_GLBS[_preload_idx]
+				_preload_idx += 1
+				if _main.battle_stage != null and not _main.battle_stage._model_cache.has(p):
+					_main.battle_stage._model_cache[p] = load(p) if ResourceLoader.exists(p) else null
+				return
 			queue_free()
 			return
 	_step += 1
