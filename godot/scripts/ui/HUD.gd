@@ -1289,10 +1289,16 @@ func _refresh_labels() -> void:
 			var s_volt := ("★번개%d" if int(syn.get("volt", 0)) >= 2 else "번개%d") % int(syn.get("volt", 0))
 			var s_cw := ("★태엽%d" if int(syn.get("clockwork", 0)) >= 1 else "태엽%d") % int(syn.get("clockwork", 0))
 			var s_jp := ("★잭팟%d" if int(syn.get("jackpot", 0)) >= 1 else "잭팟%d") % int(syn.get("jackpot", 0))
+			var affix_line := ""
+			if RunState.current_node_type == "elite":
+				var aid := RunState.active_elite_affix if RunState.active_elite_affix != "" else RunState.roll_elite_affix_for_wave(RunState.wave)
+				if aid != "" and RunState.ELITE_AFFIXES.has(aid):
+					affix_line = "\n엘리트 접사: %s" % String(RunState.ELITE_AFFIXES[aid]["name"])
 			_lbl_synergy.text = (
 				"배치 %d/%d · 대기석 %d/%d\n" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
 				+ "%s · %s · %s\n%s · %s · %s" % [s_iron, s_fire, s_frost, s_volt, s_cw, s_jp]
 				+ ("\n유물 %d · 프리즘 %d/%d · 피버 %d%%" % [RunState.relics.size(), RunState.prism_pity, RunState.get_prism_pity_max(), int(roundf(RunState.fever_gauge * 100.0))])
+				+ affix_line
 				+ orb_line
 				+ junk_line
 			)

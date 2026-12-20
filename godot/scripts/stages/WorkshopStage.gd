@@ -9,12 +9,16 @@ var _dust_mm: MultiMeshInstance3D = null
 var _dust_seeds: Array[Vector4] = []
 var _dust_t: float = 0.0
 const DUST_MOTE_COUNT := 28
+var _boss_enrage_blend: float = 0.0
+var _boss_enrage_target: float = 0.0
+var _boss_enrage_t: float = 0.0
 
 
 func _ready() -> void:
 	_build_workshop()
 	_build_dust_motes()
 	EventBus.profile_changed.connect(apply_profile)
+	EventBus.boss_phase2_lighting_changed.connect(set_boss_phase2_lighting)
 	apply_profile(ProfileManager.profile)
 
 
@@ -53,7 +57,25 @@ func _build_dust_motes() -> void:
 	add_child(_dust_mm)
 
 
+func set_boss_phase2_lighting(active: bool) -> void:
+	_boss_enrage_target = 1.0 if active else 0.0
+
+
+func get_boss_enrage_blend() -> float:
+	return _boss_enrage_blend
+
+
 func _process(delta: float) -> void:
+	if absf(_boss_enrage_blend - _boss_enrage_target) > 0.001 or _boss_enrage_blend > 0.001:
+		_boss_enrage_blend = move_toward(_boss_enrage_blend, _boss_enrage_target, delta * 2.2)
+		_boss_enrage_t += delta
+		var warm_col := Color("#ffcf86")
+		var alert_col := Color("#ff4b36")
+		var pulse := 0.0 if SaveManager.reduce_flashing else (0.10 * sin(_boss_enrage_t * 3.0) * _boss_enrage_blend)
+		var final_col := warm_col.lerp(alert_col, clampf(_boss_enrage_blend + pulse, 0.0, 1.0))
+		for l in _edison_lights:
+			if is_instance_valid(l):
+				l.light_color = final_col
 	if _dust_mm == null or not _dust_mm.visible or _dust_mm.multimesh == null:
 		return
 	_dust_t += delta

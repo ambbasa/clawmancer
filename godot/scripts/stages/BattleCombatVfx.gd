@@ -57,6 +57,8 @@ static var _mesh_lightning_core: Array[ArrayMesh] = []
 
 const MAX_FX_WEB_PHONE := 32
 const MAX_FX_STEAM := 84
+const MAX_ACTIVE_CRATER_DECALS := 6
+const CRATER_MAX_ALPHA := 0.45
 
 var _vfx_root: Node3D = null
 var _fx_list: Array[Dictionary] = []
@@ -652,8 +654,8 @@ func update(dt: float) -> void:
 				node.scale = Vector3(w_s, h_s, w_s)
 			"crater":
 				var sm_c: ShaderMaterial = fx["mat"]
-				sm_c.set_shader_parameter("u_cool", clampf(u * 1.35, 0.0, 1.0))
-				sm_c.set_shader_parameter("u_alpha", 1.0 - smoothstep(0.58, 1.0, u))
+				sm_c.set_shader_parameter("u_cool", clampf(u * 1.25, 0.0, 1.0))
+				sm_c.set_shader_parameter("u_alpha", (1.0 - smoothstep(0.62, 1.0, u)) * CRATER_MAX_ALPHA)
 			"shockwave":
 				var sm_sw: ShaderMaterial = fx["mat"]
 				sm_sw.set_shader_parameter("u_progress", u)
@@ -1260,7 +1262,7 @@ func spawn_hero_skill_vfx(skill_id: String, branch: String, caster_pos: Vector3,
 			_spawn_lance_thrust(lance_p, yaw, dark_c, core_c, edge_c, 0.28, 0.30, 1.15 * bsc, 0.92)
 			_spawn_thin_shock_ring(target_pos + Vector3(0.0, 0.48, 0.0), yaw, core_c, 0.24, 0.85, 0.24, true)
 			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.35 * bsc, 1.65 * bsc, 0.32, 0.20, 0.46, 2.0)
-			_spawn_ground_crater(target_pos + Vector3(0.0, 0.04, 0.0), 1.00 * bsc, Color("#38bdf8"), 0.65)
+			_spawn_ground_crater(target_pos + Vector3(0.0, 0.04, 0.0), 1.05 * bsc, Color("#38bdf8"), 2.5, Color("#0c2438"))
 			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.45, 0.0), dir, Color("#67e8f9"), 5, 4.0, 0.28, true)
 		"meteor_ignition":
 			var dark_c := Color("#450a0a")
@@ -1270,7 +1272,7 @@ func spawn_hero_skill_vfx(skill_id: String, branch: String, caster_pos: Vector3,
 			_spawn_falling_meteor(sky_p, target_pos + Vector3(0.0, 0.28, 0.0), 0.22)
 			_spawn_thin_shock_ring(target_pos + Vector3(0.0, 0.42, 0.0), yaw, Color("#fde047"), 0.30 * bsc, 1.25 * bsc, 0.30, false)
 			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.40 * bsc, 2.05 * bsc, 0.38, 0.22, 0.44, 2.05)
-			_spawn_ground_crater(target_pos + Vector3(0.0, 0.04, 0.0), 1.35 * bsc, Color("#ff4500"), 0.80)
+			_spawn_ground_crater(target_pos + Vector3(0.0, 0.04, 0.0), 1.35 * bsc, Color("#ff4500"), 2.5, Color("#1b1310"))
 			_spawn_core_burst(target_pos + Vector3(0.0, 0.52, 0.0), dark_c, core_c, edge_c, 0.42, 0.12, 0.22)
 			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.42, 0.0), Vector3.UP, Color("#fb923c"), 6, 4.2, 0.32, true)
 			if branch == "tesla_archmage":
@@ -1282,6 +1284,7 @@ func spawn_hero_skill_vfx(skill_id: String, branch: String, caster_pos: Vector3,
 			spawn_jagged_lightning(caster_pos + Vector3(0.0, 0.55, 0.0), target_pos + Vector3(0.0, 0.55, 0.0), core_c, Color("#60a5fa"), 0.24, Color("#1e1b4b"))
 			spawn_jagged_lightning(target_pos + Vector3(0.0, 1.85, 0.0), target_pos + Vector3(0.0, 0.12, 0.0), core_c, Color("#facc15"), 0.22, dark_c)
 			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), Color("#1e1b4b"), edge_c, core_c, 0.34 * bsc, 1.75 * bsc, 0.32, 0.20, 0.58, 2.05)
+			_spawn_ground_crater(target_pos + Vector3(0.0, 0.04, 0.0), 1.10 * bsc, Color("#facc15"), 2.5, Color("#1b1630"))
 			_spawn_core_burst(target_pos + Vector3(0.0, 0.48, 0.0), dark_c, core_c, edge_c, 0.36, 0.09, 0.18)
 			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.44, 0.0), dir, edge_c, 5, 4.0, 0.28, false)
 		"flash_execute":
@@ -1575,16 +1578,36 @@ func _spawn_ground_glow(pos: Vector3, col: Color, s0: float, s1: float, dur: flo
 	})
 
 
-func _spawn_ground_crater(pos: Vector3, diameter: float, ember_col: Color, dur: float) -> void:
+func get_active_crater_count() -> int:
+	var cnt := 0
+	for fx in _fx_list:
+		if String(fx.get("kind", "")) == "crater":
+			cnt += 1
+	return cnt
+
+
+func _spawn_ground_crater(pos: Vector3, diameter: float, ember_col: Color, dur: float, scorch_col: Color = Color("#1b1310")) -> void:
+	# Pillar 4 cap: keep active ground decals <= 6 by evicting oldest crater first
+	var crater_cnt := 0
+	var oldest_crater_idx := -1
+	for i in range(_fx_list.size()):
+		if String(_fx_list[i].get("kind", "")) == "crater":
+			crater_cnt += 1
+			if oldest_crater_idx < 0:
+				oldest_crater_idx = i
+	if crater_cnt >= MAX_ACTIVE_CRATER_DECALS and oldest_crater_idx >= 0:
+		var old_c: Dictionary = _fx_list[oldest_crater_idx]
+		_fx_list.remove_at(oldest_crater_idx)
+		_release_fx_entry(old_c)
 	_evict_if_over_budget(1)
 	var c_slot := _acquire_pooled_mesh("crater", _mesh_quad)
 	var mi: MeshInstance3D = c_slot["node"]
 	var sm: ShaderMaterial = c_slot["mat"]
 	sm.set_shader_parameter("u_crater_tex", _tex_crater)
-	sm.set_shader_parameter("u_scorch_color", Color("#1b1310"))
+	sm.set_shader_parameter("u_scorch_color", scorch_col)
 	sm.set_shader_parameter("u_ember_color", ember_col)
 	sm.set_shader_parameter("u_cool", 0.05)
-	sm.set_shader_parameter("u_alpha", 0.92)
+	sm.set_shader_parameter("u_alpha", CRATER_MAX_ALPHA)
 	mi.position = pos
 	mi.rotation = Vector3(-PI * 0.5, randf_range(0.0, TAU), 0.0)
 	mi.scale = Vector3.ONE * diameter

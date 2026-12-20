@@ -124,6 +124,8 @@ var _battle_pending_orbs: Dictionary = {}
 var _battle_orbs_total: int = 0
 var _battle_orbs_triggered: bool = true
 var _battle_super_orbs_active: bool = false
+var _elite_affix_active: String = ""
+var _elite_regen_accum: float = 0.0
 var _battle_orbs_auto_timer: float = 0.0
 var _battle_orbs_last_sec: int = -1
 const BATTLE_ORB_AUTO_DELAY := 6.0
@@ -1539,6 +1541,9 @@ func start_battle() -> void:
 	_proc_vfx_cd.clear()
 	_parry_log.clear()
 	_boss_ctrl.reset_battle()
+	EventBus.boss_phase2_lighting_changed.emit(false)
+	_elite_regen_accum = 0.0
+	_elite_affix_active = RunState.roll_elite_affix_for_wave(RunState.wave) if (RunState.current_node_type == "elite" and not TutorialManager.tutorial_wave_rules()) else ""
 	_smash_charge = 0.55
 	var triad_b := RunState.consume_battle_triad_bonus()
 	_battle_super_orbs_active = bool(triad_b.get("super_orbs", false))
@@ -1623,6 +1628,16 @@ func start_battle() -> void:
 				a["aps"] = float(a["aps"]) * (1.0 + (enemy_aps_mult - 1.0) * 0.65)
 			if is_b and RunState.ascension_level >= 1:
 				a["shield"] = int(a.get("shield", 0)) + int(roundf(float(a["max_hp"]) * 0.15))
+			if _elite_affix_active == "iron_plating":
+				a["shield"] = int(a.get("shield", 0)) + int(roundf(float(a["max_hp"]) * 0.28))
+				var pm := float(a.get("poise_max", 100.0)) * 1.30
+				a["poise_max"] = pm
+				a["poise"] = pm
+			elif _elite_affix_active == "overheat_spring":
+				a["aps"] = float(a["aps"]) * 1.18
+	if _elite_affix_active != "":
+		var adef: Dictionary = RunState.ELITE_AFFIXES.get(_elite_affix_active, {})
+		EventBus.toast_requested.emit("★ 엘리트 접사 [%s]: %s" % [String(adef.get("name", "")), String(adef.get("desc", ""))], Color("#fb923c"))
 	if TutorialManager.tutorial_wave_rules():
 		for a in _actors:
 			if not a["ally"]:
@@ -1968,6 +1983,19 @@ func _process(delta: float) -> void:
 	var dt := delta * _speed_mult * (1.0 if _in_qa_step else BASE_COMBAT_TEMPO)
 	_battle_timer += dt
 	_combat_vfx.update(dt)
+	if _elite_affix_active == "regen_oil":
+		_elite_regen_accum += dt
+		if _elite_regen_accum >= 4.0:
+			_elite_regen_accum -= 4.0
+			for ea in _actors:
+				if not bool(ea.get("ally", true)) and bool(ea.get("alive", false)):
+					var heal_amt := maxi(4, int(roundf(float(ea["max_hp"]) * 0.06)))
+					ea["hp"] = mini(int(ea["max_hp"]), int(ea["hp"]) + heal_amt)
+					_sync_hp_bar(ea)
+					var en_n: Node3D = ea["node"] as Node3D
+					if is_instance_valid(en_n):
+						_combat_vfx.spawn_ring_burst(en_n.position + Vector3(0.0, 0.14, 0.0), Color("#34d399"), 0.22, 0.72, 0.28)
+						_spawn_damage_floater(en_n.position + Vector3(0.0, 1.25, 0.0), "+%d 재생" % heal_amt, "heal")
 	_smash_charge = minf(1.0, _smash_charge + dt * 0.045)
 	if _combo_haste_t > 0.0:
 		_combo_haste_t = maxf(0.0, _combo_haste_t - dt)
@@ -2277,6 +2305,7 @@ func _process(delta: float) -> void:
 			var reason := "timeout" if timed_out else "wiped"
 			EventBus.battle_defeat_reason.emit(reason)
 			TutorialManager.notify_defeat(reason)
+		EventBus.boss_phase2_lighting_changed.emit(false)
 		EventBus.battle_finished.emit(victory, _battle_damage_dealt)
 		RunState.resolve_wave(victory)
 		AudioManager.play_bgm("bgm_workshop")
@@ -2781,6 +2810,16 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 		if is_instance_valid(tn):
 			var kill_syn := _cached_battle_syn if not _cached_battle_syn.is_empty() else RunState.compute_active_synergies()
 			if not bool(target["ally"]) and _in_battle:
+				if _elite_affix_active == "overheat_spring":
+					_combat_vfx.spawn_ring_burst(tn.position + Vector3(0.0, 0.22, 0.0), Color("#ff5a1f"), 0.28, 1.75, 0.30)
+					for aa_b in _actors:
+						if bool(aa_b.get("ally", false)) and bool(aa_b.get("alive", false)):
+							var an_b: Node3D = aa_b["node"] as Node3D
+							if is_instance_valid(an_b) and an_b.position.distance_to(tn.position) <= 1.85:
+								var blast_d := maxi(4, int(roundf(float(aa_b["max_hp"]) * 0.10)))
+								aa_b["hp"] = maxi(1, int(aa_b["hp"]) - blast_d)
+								_sync_hp_bar(aa_b)
+								_spawn_damage_floater(an_b.position + Vector3(0.0, 1.28, 0.0), "-%d 과열폭발" % blast_d, "fire")
 				_spawn_field_drop(tn.position, bool(target.get("is_boss", false)))
 				_skills.on_enemy_killed(attacker, kill_syn, _spawn_damage_floater)
 				_smash_charge = minf(1.0, _smash_charge + 0.07)

@@ -4303,6 +4303,43 @@ func test_v50_vertical_polish_gates() -> bool:
 	var gx1: float = float(ps.get_pachinko_gate_x())
 	check(ps._gate_root != null and absf(gx1 - gx0) > 0.01, "v52_pachinko_moving_x2_gate", "gx0=%.3f gx1=%.3f" % [gx0, gx1])
 
+	# 12. v5.3 Pooled lingering ground decals cap (<= 6 active, alpha <= 0.45)
+	main.set_phase("BATTLE")
+	await process_frame
+	var cvfx = bs._combat_vfx
+	cvfx.clear()
+	for ci in range(9):
+		cvfx.spawn_cooling_crater(Vector3(float(ci) * 0.2 - 0.8, 0.04, 0.0), 1.0, Color("#ff4500"), Color("#1b1310"), 2.5)
+	var crater_cnt: int = int(cvfx.get_active_crater_count())
+	check(
+		crater_cnt <= 6 and crater_cnt == 6 and float(cvfx.CRATER_MAX_ALPHA) <= 0.45,
+		"v53_crater_decal_pool_cap_and_alpha",
+		"active=%d max_alpha=%.2f" % [crater_cnt, float(cvfx.CRATER_MAX_ALPHA)]
+	)
+	cvfx.clear()
+
+	# 13. v5.3 Boss Phase 2 ambient lighting shift & restore
+	ws.set_boss_phase2_lighting(true)
+	for _lf in range(20):
+		await process_frame
+	var enr_on: float = float(ws.get_boss_enrage_blend())
+	ws.set_boss_phase2_lighting(false)
+	for _lf2 in range(30):
+		await process_frame
+	var enr_off: float = float(ws.get_boss_enrage_blend())
+	check(enr_on > 0.20 and enr_off < enr_on, "v53_boss_phase2_lighting_shift", "on=%.2f off=%.2f" % [enr_on, enr_off])
+
+	# 14. v5.3 Elite Affixes 3-kind roll & application
+	var prev_node: String = rs.current_node_type
+	rs.current_node_type = "elite"
+	var seen_aff := {}
+	for wi in range(1, 16):
+		var aid_t: String = rs.roll_elite_affix_for_wave(wi)
+		if aid_t != "":
+			seen_aff[aid_t] = true
+	rs.current_node_type = prev_node
+	check(seen_aff.size() == 3, "v53_elite_affixes_3_kinds", "seen=%s" % str(seen_aff.keys()))
+
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()
 	await process_frame

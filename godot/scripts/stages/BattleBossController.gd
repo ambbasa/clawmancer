@@ -323,6 +323,7 @@ func check_phase2_transition(boss: Dictionary, actors: Array[Dictionary], battle
 		if eb != null:
 			eb.camera_zoom_punch_requested.emit(-4.5, 0.32)
 	if eb != null:
+		eb.boss_phase2_lighting_changed.emit(true)
 		eb.toast_requested.emit(String(contract["enrage_toast"]), Color("#ef4444"))
 
 	# Immediately start the boss's signature Phase 2 telegraph (replacing any pending basic swing)

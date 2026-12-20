@@ -94,6 +94,14 @@ var pending_smash_precharge: float = 0.0
 var anvil_crown_used: bool = false
 var anvil_relic_forges: int = 0
 
+# v5.3 Elite Encounter Affixes (3 deterministic per-wave modifiers)
+const ELITE_AFFIXES := {
+	"iron_plating": {"name": "철갑 코팅", "desc": "시작 보호막 +28% · 포이즈 +30%"},
+	"overheat_spring": {"name": "과열 태엽", "desc": "공속 +18% · 사망 시 화염 폭발"},
+	"regen_oil": {"name": "재생 윤활유", "desc": "4초마다 최대 HP 6% 회복"},
+}
+var active_elite_affix: String = "" 
+
 
 func queue_next_run_options(asc_lv: int = -1, daily: bool = false) -> void:
 	_queued_next_ascension = asc_lv
@@ -162,6 +170,7 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	pending_smash_precharge = 0.0
 	anvil_crown_used = false
 	anvil_relic_forges = 0
+	active_elite_affix = ""
 	generate_next_wave_nodes(1)
 	grabs_left = get_grabs_per_round()
 	reset_pusher_drops_for_wave(1)
@@ -1431,6 +1440,18 @@ func consume_battle_triad_bonus() -> Dictionary:
 	pending_super_orbs = false
 	pending_smash_precharge = 0.0
 	return out
+
+
+func roll_elite_affix_for_wave(w: int = -1) -> String:
+	if current_node_type != "elite":
+		active_elite_affix = ""
+		return ""
+	var tw := wave if w < 0 else w
+	var keys := ["iron_plating", "overheat_spring", "regen_oil"]
+	var sub_rng := RandomNumberGenerator.new()
+	sub_rng.seed = get_wave_subseed("elite_affix", tw)
+	active_elite_affix = keys[sub_rng.randi() % keys.size()]
+	return active_elite_affix
 
 
 ## ---- v5.2 Golden Toymaker Anvil (25G Relic / 35G Graft / 60G Master Crown) ----
