@@ -355,7 +355,7 @@ func execute_hero_skill(
 	var atk := int(a["atk"])
 
 	a["mana"] = 0.0
-	a["mana_lock_t"] = 0.75
+	a["mana_lock_t"] = 1.25
 	var dkey := String(a.get("dps_key", aid))
 	dps_casts[dkey] = int(dps_casts.get(dkey, 0)) + 1
 
@@ -398,7 +398,7 @@ func execute_hero_skill(
 				check_frost_shatter(target, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
 			if not skill_vfx_fn.is_valid():
 				ring_fn.call(tgt_pos + Vector3(0.0, 0.24, 0.0), Color("#60d8ff"), 0.3, 1.9, 0.30)
-			a["mana"] = minf(max_m * 0.5, 15.0)
+			a["mana"] = minf(max_m * 0.5, 12.0)
 			if br == "storm_ranger":
 				_trigger_chain_arcs(target, a, actors, 2, int(roundf(float(atk) * 0.75)), board_scale, damage_fn, arc_fn)
 		"glacial_thrust":
@@ -435,7 +435,7 @@ func execute_hero_skill(
 						damage_fn.call(f, mdmg, "fire", (fp - tgt_pos).normalized(), a)
 						apply_burn_stacks(f, stacks, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
 			if br == "tesla_archmage":
-				_radiate_overload_mana(a, actors, 13.0, board_scale, arc_fn)
+				_radiate_overload_mana(a, actors, 9.0, board_scale, arc_fn)
 				_trigger_chain_arcs(target, a, actors, 2, int(roundf(float(atk) * 0.85)), board_scale, damage_fn, arc_fn)
 		"volt_charge":
 			var stun_d := 1.6 if br == "lancer_knight" else 1.1
@@ -465,15 +465,15 @@ func execute_hero_skill(
 				target["slow_t"] = maxf(float(target.get("slow_t", 0.0)), 2.2)
 				target["slow_mult"] = 0.55
 			if not bool(target["alive"]):
-				# Refund 60% mana on kill (balanced chain-execute)
-				a["mana"] = max_m * 0.60
-				a["mana_lock_t"] = 0.25
+				# Refund 45% mana on kill (balanced chain-execute)
+				a["mana"] = max_m * 0.45
+				a["mana_lock_t"] = 0.55
 				floater_fn.call(an2.position + Vector3(0.0, 1.55, 0.0), "⚡ 처형 초기화!", "volt")
 
 	# Volt Overload synergy + Mage Mana Spark aura on ally skill cast
 	var volt_lv := int(syn.get("volt", 0))
 	if volt_lv >= 2:
-		_radiate_overload_mana(a, actors, 13.0 if volt_lv >= 4 else 8.0, board_scale, arc_fn)
+		_radiate_overload_mana(a, actors, 9.0 if volt_lv >= 4 else 6.0, board_scale, arc_fn)
 		RunState.add_fever_charge(0.07 if volt_lv >= 4 else 0.05)
 	else:
 		RunState.add_fever_charge(0.04)
@@ -491,7 +491,7 @@ func execute_hero_skill(
 	for nb in actors:
 		if nb["ally"] and bool(nb["alive"]) and nb != a and String(nb.get("id", "")) == "hero_mage":
 			if (nb["node"] as Node3D).position.distance_to(my_pos) <= ADJ_DIST * board_scale:
-				gain_mana(nb, 8.0)
+				gain_mana(nb, 6.0)
 				sync_hp_fn.call(nb)
 
 	sync_hp_fn.call(a)

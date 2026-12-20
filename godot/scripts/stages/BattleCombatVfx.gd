@@ -749,42 +749,42 @@ func spawn_windup_cue(actor: Dictionary, def_id: String, dur: float, elem: Strin
 	var dark_c := _dark_color_for(def_id, elem)
 	var tip_off := Vector3(0.0, 0.08, 0.08)
 	var off := Vector3(0.20, 0.36, 0.22)
-	var sz := 0.13
+	var sz := 0.09
 	match def_id:
 		"hero_mage":
 			tip_off = Vector3(0.0, 0.16, 0.04)
 			off = Vector3(0.18, 0.42, 0.24)
-			sz = 0.14
+			sz = 0.10
 			col = Color("#a855f7") if elem == "" else col
 		"hero_archer":
 			tip_off = Vector3(0.0, 0.02, 0.10)
 			off = Vector3(0.08, 0.42, 0.28)
-			sz = 0.13
+			sz = 0.09
 			col = Color("#16a34a")
 		"hero_cavalry":
 			tip_off = Vector3(0.0, 0.15, 0.04)
 			off = Vector3(0.20, 0.46, 0.18)
-			sz = 0.14
+			sz = 0.10
 			col = Color("#f59e0b")
 		"hero_spearman":
 			tip_off = Vector3(0.0, 0.03, 0.18)
 			off = Vector3(0.18, 0.32, 0.32)
-			sz = 0.14
+			sz = 0.10
 			col = Color("#0ea5e9")
 		"hero_duelist":
 			tip_off = Vector3(0.0, 0.05, 0.14)
 			off = Vector3(0.20, 0.34, 0.24)
-			sz = 0.12
+			sz = 0.09
 			col = Color("#06b6d4")
 		"hero_warrior":
 			tip_off = Vector3(0.0, 0.10, 0.08)
 			off = Vector3(0.20, 0.36, 0.22)
-			sz = 0.13
+			sz = 0.09
 			col = Color("#f59e0b")
 		"boss_red_stamp", "boss_shred_roller":
 			tip_off = Vector3(0.0, 0.22, 0.10)
 			off = Vector3(0.24, 0.78, 0.26)
-			sz = 0.22
+			sz = 0.18
 			col = Color("#ff5a36")
 		_:
 			return
@@ -803,7 +803,7 @@ func spawn_windup_cue(actor: Dictionary, def_id: String, dur: float, elem: Strin
 	_fx_list.append({
 		"kind": "windup_star", "node": rim, "mat": rmat, "pool_key": "windup_rim", "age": 0.0, "dur": hold_dur,
 		"owner_node": owner_node, "weapon_ba": weapon_ba, "tip_off": tip_off, "local_off": off,
-		"base_s": sz * 1.18, "base_alpha": 0.80
+		"base_s": sz * 1.12, "base_alpha": 0.55
 	})
 
 	var star_slot := _acquire_pooled_mesh("windup_star", _mesh_glint_star)
@@ -817,57 +817,13 @@ func spawn_windup_cue(actor: Dictionary, def_id: String, dur: float, elem: Strin
 	_fx_list.append({
 		"kind": "windup_star", "node": star, "mat": smat, "pool_key": "windup_star", "age": 0.0, "dur": hold_dur,
 		"owner_node": owner_node, "weapon_ba": weapon_ba, "tip_off": tip_off, "local_off": off,
-		"base_s": sz * 0.88, "base_alpha": 0.96
+		"base_s": sz * 0.84, "base_alpha": 0.72
 	})
 
-	# Archer signature: crisp spiraling dark-emerald wind-draw ring pulsing at bowstring mid-draw (NO flat faint vector arrow!)
-	if def_id == "hero_archer" and dur >= 0.14:
-		_delayed_fx.append({
-			"delay": dur * 0.35,
-			"cb": func():
-				if _vfx_root == null or not is_instance_valid(owner_node):
-					return
-				var bp := _resolve_weapon_pos(weapon_ba, owner_node, tip_off, off)
-				var yaw_a := owner_node.rotation.y
-				_spawn_thin_shock_ring(bp, yaw_a, dark_c.lerp(col, 0.55), 0.72, 0.16, dur * 0.55, true)
-		})
 
-	# Mage signature: compact crackling violet mini-arcs directly on the star wand head (f04-f07)
-	if def_id == "hero_mage" and dur >= 0.14:
-		_delayed_fx.append({
-			"delay": dur * 0.38,
-			"cb": func():
-				if _vfx_root == null or not is_instance_valid(owner_node):
-					return
-				var wp := _resolve_weapon_pos(weapon_ba, owner_node, tip_off, off)
-				spawn_jagged_lightning(wp + Vector3(0.0, 0.11, 0.0), wp + Vector3(0.10, -0.05, 0.07), Color("#fef3c7"), col, dur * 0.54, dark_c)
-				spawn_jagged_lightning(wp + Vector3(-0.07, 0.04, 0.06), wp + Vector3(0.08, 0.09, -0.05), Color("#fef3c7"), col, dur * 0.50, dark_c)
-		})
-
-
-func spawn_melee_leadin(attacker_pos: Vector3, target_pos: Vector3, def_id: String, elem: String = "") -> void:
-	## Tight 0.065s pre-contact blade swing strictly inside the attacker's reach so f07 flows seamlessly into f08 [HIT]!
-	if _vfx_root == null:
-		return
-	var diff := target_pos - attacker_pos
-	diff.y = 0.0
-	var yaw := atan2(diff.x, diff.z) if diff.length_squared() > 0.0001 else 0.0
-	var dir := diff.normalized() if diff.length_squared() > 0.0001 else Vector3.RIGHT
-	var sc := get_schedule(def_id)
-	var style: String = String(sc["style"])
-	var dark_c := _dark_color_for(def_id, elem)
-	var edge_c := _accent_color_for(def_id, elem)
-	var core_c := Color("#fffbeb")
-	match style:
-		"warrior_slash":
-			_spawn_slash_ribbon(attacker_pos + Vector3(0.0, 0.44, 0.0) + dir * 0.04, yaw, Vector3(deg_to_rad(10.0), 0.0, deg_to_rad(12.0)), _mesh_arc_wide, dark_c, core_c, edge_c, 0.065, 0.54, 0.68, 1.50, 0.8, 0.16, 0.74)
-		"cavalry_slam":
-			# Overhead mace-raise golden shock ring above the paladin right before downward slam
-			_spawn_thin_shock_ring(attacker_pos + Vector3(0.0, 0.72, 0.0) + dir * 0.16, yaw, edge_c, 0.24, 0.56, 0.075, false)
-		"duelist_xcross":
-			_spawn_slash_ribbon(attacker_pos + Vector3(0.0, 0.44, 0.0) + dir * 0.04, yaw, Vector3(deg_to_rad(14.0), 0.0, deg_to_rad(36.0)), _mesh_arc_rapier, dark_c, Color("#ffffff"), edge_c, 0.060, 0.52, 0.66, 1.55, 0.7, 0.16, 0.72)
-		"spear_thrust":
-			_spawn_lance_thrust(attacker_pos + Vector3(0.0, 0.34, 0.0) + dir * 0.10, yaw, dark_c, Color("#f0f9ff"), edge_c, 0.065, 0.18, 0.58, 0.74)
+func spawn_melee_leadin(_attacker_pos: Vector3, _target_pos: Vector3, _def_id: String, _elem: String = "") -> void:
+	# Disabled for routine hero swings to avoid duplicate pre-hit ribbon/ring clutter.
+	return
 
 
 func spawn_melee_cast(attacker_pos: Vector3, target_pos: Vector3, def_id: String, is_heavy: bool, elem: String = "") -> void:
@@ -884,90 +840,72 @@ func spawn_melee_cast(attacker_pos: Vector3, target_pos: Vector3, def_id: String
 
 	match style:
 		"warrior_slash":
-			# Signature 1: Wide, flat, dark-crimson-framed golden broadsword horizontal cleave + hot steel sparks + scorch
 			var dark_c := Color("#450a0a") if elem != "frost" else Color("#09223d")
 			var edge_c := Color("#ea580c") if elem == "fire" else (Color("#0284c7") if elem == "frost" else (Color("#ca8a04") if elem == "volt" else Color("#d97706")))
 			var core_c := Color("#fffbeb")
 			var arc_origin := attacker_pos + Vector3(0.0, 0.45, 0.0) + dir * 0.08
-			_spawn_slash_ribbon(arc_origin, yaw, Vector3(deg_to_rad(14.0), 0.0, deg_to_rad(12.0)), _mesh_arc_wide, Color("#2c0704"), core_c, edge_c, 0.145, 0.94, 1.04, 2.05, 1.0, 0.64)
-			_spawn_core_burst(hit_p, dark_c, core_c, edge_c, 0.34, 0.10, 0.13)
-			_spawn_ground_glow(target_pos + Vector3(0.0, 0.056, 0.0), edge_c, 0.98, 1.48, 0.28, 0.56)
-			_spawn_ground_crater(target_pos + Vector3(0.0, 0.052, 0.0), 0.84, edge_c, 0.78)
-			_spawn_low_dust(target_pos + Vector3(0.0, 0.11, 0.0), 4, 0.30, Color(0.82, 0.72, 0.56, 0.36))
-			_spawn_directional_sparks(hit_p, dir, Color("#f59e0b"), 10 if is_heavy else 8, 4.3, 0.26, false)
+			_spawn_slash_ribbon(arc_origin, yaw, Vector3(deg_to_rad(14.0), 0.0, deg_to_rad(12.0)), _mesh_arc_wide, Color("#2c0704"), core_c, edge_c, 0.13, 0.68, 0.78, 1.55, 1.0, 0.64, 0.82)
+			_spawn_core_burst(hit_p, dark_c, core_c, edge_c, 0.20, 0.07, 0.10)
+			_spawn_directional_sparks(hit_p, dir, Color("#f59e0b"), 4 if is_heavy else 3, 3.6, 0.20, false)
 
 		"spear_thrust":
-			# Signature 3: Razor-slender dark-navy-framed piercing lance + 2 crisp thin concentric speed rings + ice-blue shards (ZERO bulbous diamond/slab!)
 			var dark_s := Color("#071e3d") if elem != "fire" else Color("#4a1006")
 			var edge_s := Color("#0284c7") if elem != "fire" else Color("#ea580c")
 			var core_s := Color("#e0f2fe")
 			var thrust_origin := attacker_pos + Vector3(0.0, 0.28, 0.0) + dir * 0.18
-			_spawn_lance_thrust(thrust_origin, yaw, dark_s, core_s, edge_s, 0.18, 0.52, 1.05, 0.98)
-			# Crisp ultra-thin concentric shock rings perpendicular to spear axis
-			_spawn_thin_shock_ring(mid + Vector3(0.0, 0.29, 0.0), yaw, dark_s.lerp(edge_s, 0.65), 0.26, 0.66, 0.14, true)
-			_spawn_thin_shock_ring(target_pos + Vector3(0.0, 0.30, 0.0) - dir * 0.14, yaw, core_s.lerp(edge_s, 0.45), 0.20, 0.56, 0.13, true)
-			_spawn_core_burst(target_pos + Vector3(0.0, 0.36, 0.0) - dir * 0.14, dark_s, core_s, edge_s, 0.32, 0.10, 0.13)
-			_spawn_ground_glow(target_pos + Vector3(0.0, 0.056, 0.0), edge_s, 0.94, 1.44, 0.28, 0.58)
-			_spawn_ground_crater(target_pos + Vector3(0.0, 0.052, 0.0), 0.72, Color("#38bdf8"), 0.72)
-			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.36, 0.0) - dir * 0.12, dir, Color("#38bdf8"), 11, 5.0, 0.26, false)
+			_spawn_lance_thrust(thrust_origin, yaw, dark_s, core_s, edge_s, 0.14, 0.52, 0.76, 0.86)
+			_spawn_thin_shock_ring(mid + Vector3(0.0, 0.29, 0.0), yaw, dark_s.lerp(edge_s, 0.65), 0.14, 0.36, 0.11, true)
+			_spawn_core_burst(target_pos + Vector3(0.0, 0.36, 0.0) - dir * 0.14, dark_s, core_s, edge_s, 0.18, 0.06, 0.10)
+			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.36, 0.0) - dir * 0.12, dir, Color("#38bdf8"), 3, 4.0, 0.20, false)
 
 		"cavalry_slam":
-			# Signature 5: PURE BLUNT OVERHEAD MACE SMITE (ZERO blade crescent!) — downward golden-obsidian smite dome + twin ground shock-rings + wide molten fissures + flying rock chunks!
 			var dark_m := Color("#3d0e04") if elem != "frost" else Color("#0a203d")
 			var edge_m := Color("#d97706") if elem != "frost" else Color("#0284c7")
 			var core_m := Color("#fffbeb")
 			var impact_pt := target_pos + Vector3(0.0, 0.06, 0.0) - dir * 0.08
-			_spawn_smite_pillar(impact_pt, Color("#2b0903"), core_m, edge_m, 0.44, 0.92, 0.50, 0.22, 0.17)
-			_spawn_thin_shock_ring(impact_pt + Vector3(0.0, 0.10, 0.0), yaw, dark_m.lerp(edge_m, 0.65), 0.42, 1.55, 0.22, false)
-			_spawn_thin_shock_ring(impact_pt + Vector3(0.0, 0.24, 0.0), yaw, core_m.lerp(edge_m, 0.55), 0.30, 1.25, 0.19, false)
-			_spawn_ground_crater(target_pos + Vector3(0.0, 0.053, 0.0), 1.26, Color("#ff7b24"), 1.12)
-			_spawn_ground_glow(target_pos + Vector3(0.0, 0.057, 0.0), edge_m, 1.12, 1.68, 0.30, 0.62)
-			_spawn_low_dust(target_pos + Vector3(0.0, 0.14, 0.0), 6, 0.40, Color(0.84, 0.72, 0.56, 0.38))
-			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.24, 0.0), dir, Color("#f59e0b"), 10, 3.9, 0.35, true)
-			_spawn_core_burst(target_pos + Vector3(0.0, 0.34, 0.0) - dir * 0.10, dark_m, core_m, edge_m, 0.38, 0.12, 0.14)
+			_spawn_smite_pillar(impact_pt, Color("#2b0903"), core_m, edge_m, 0.26, 0.52, 0.34, 0.16, 0.14)
+			_spawn_thin_shock_ring(impact_pt + Vector3(0.0, 0.10, 0.0), yaw, dark_m.lerp(edge_m, 0.65), 0.22, 0.68, 0.16, false)
+			_spawn_core_burst(target_pos + Vector3(0.0, 0.34, 0.0) - dir * 0.10, dark_m, core_m, edge_m, 0.22, 0.07, 0.10)
+			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.24, 0.0), dir, Color("#f59e0b"), 4, 3.2, 0.24, true)
 
 		"duelist_xcross":
-			# Signature 6: Razor-thin, whip-fast dark-teal X-CROSS fencing double-cut (BOTH crossed blades blazing visibly on f08-f09, zero fat crescent!)
 			var dark_d := Color("#042f2e") if elem != "fire" else Color("#4a0620")
 			var edge_d := Color("#0891b2") if elem != "fire" else Color("#e11d48")
 			var core_d := Color("#ecfeff")
 			var pos1 := attacker_pos + Vector3(0.0, 0.44, 0.0) + dir * 0.08
-			_spawn_slash_ribbon(pos1, yaw, Vector3(deg_to_rad(12.0), 0.0, deg_to_rad(38.0)), _mesh_arc_rapier, dark_d, core_d, edge_d, 0.17, 0.96, 1.06, 2.0, 0.8, 0.60)
-			# Immediate 2nd cross blade at 0.018s stagger -> unmistakable crisp X-cross right on contact frame f08-f09!
+			_spawn_slash_ribbon(pos1, yaw, Vector3(deg_to_rad(12.0), 0.0, deg_to_rad(38.0)), _mesh_arc_rapier, dark_d, core_d, edge_d, 0.13, 0.68, 0.76, 1.55, 0.8, 0.60, 0.84)
 			var pos2 := attacker_pos + Vector3(0.0, 0.46, 0.0) + dir * 0.10
 			_delayed_fx.append({
 				"delay": 0.018,
 				"cb": func():
 					if _vfx_root == null:
 						return
-					_spawn_slash_ribbon(pos2, yaw, Vector3(deg_to_rad(-12.0), 0.0, deg_to_rad(-38.0)), _mesh_arc_rapier, dark_d, core_d, edge_d, 0.16, 0.98, 1.08, 2.05, -0.8, 0.60)
-					_spawn_directional_sparks(hit_p + Vector3(0.0, 0.04, 0.0), dir, Color("#67e8f9"), 6, 4.8, 0.22, false)
+					_spawn_slash_ribbon(pos2, yaw, Vector3(deg_to_rad(-12.0), 0.0, deg_to_rad(-38.0)), _mesh_arc_rapier, dark_d, core_d, edge_d, 0.13, 0.68, 0.76, 1.55, -0.8, 0.60, 0.84)
+					_spawn_directional_sparks(hit_p + Vector3(0.0, 0.04, 0.0), dir, Color("#67e8f9"), 2, 3.8, 0.18, false)
 			})
-			_spawn_core_burst(hit_p, dark_d, core_d, edge_d, 0.28, 0.09, 0.12)
-			_spawn_ground_glow(target_pos + Vector3(0.0, 0.056, 0.0), edge_d, 0.94, 1.46, 0.28, 0.64)
-			_spawn_low_dust(target_pos + Vector3(0.0, 0.09, 0.0), 4, 0.26, Color(0.60, 0.94, 1.0, 0.34))
-			_spawn_directional_sparks(hit_p, dir, Color("#22d3ee"), 8, 4.6, 0.24, false)
+			_spawn_core_burst(hit_p, dark_d, core_d, edge_d, 0.18, 0.06, 0.09)
+			_spawn_directional_sparks(hit_p, dir, Color("#22d3ee"), 3, 3.8, 0.18, false)
 
 		"boss_cleave":
 			var dark_b := Color("#450a0a")
 			var core_b := Color("#ffe4b5")
 			var edge_b := Color("#ef4444")
-			_spawn_slash_ribbon(attacker_pos + Vector3(0.0, 0.60, 0.0) + dir * 0.12, yaw, Vector3(deg_to_rad(14.0), 0.0, deg_to_rad(14.0)), _mesh_arc_wide, dark_b, core_b, edge_b, 0.24, 1.24, 1.44, 2.05, 0.8, 0.60)
-			_spawn_ground_crater(target_pos + Vector3(0.0, 0.054, 0.0), 1.15, Color("#ef4444"), 1.05)
-			_spawn_ground_glow(target_pos + Vector3(0.0, 0.057, 0.0), edge_b, 1.06, 1.58, 0.32, 0.58)
-			_spawn_directional_sparks(hit_p, dir, Color("#ef4444"), 8, 4.0, 0.32, true)
-			_spawn_core_burst(hit_p, dark_b, core_b, edge_b, 0.42, 0.14, 0.17)
+			_spawn_slash_ribbon(attacker_pos + Vector3(0.0, 0.60, 0.0) + dir * 0.12, yaw, Vector3(deg_to_rad(14.0), 0.0, deg_to_rad(14.0)), _mesh_arc_wide, dark_b, core_b, edge_b, 0.22, 0.90, 1.04, 1.80, 0.8, 0.60)
+			_spawn_ground_crater(target_pos + Vector3(0.0, 0.054, 0.0), 0.85, Color("#ef4444"), 0.72)
+			_spawn_ground_glow(target_pos + Vector3(0.0, 0.057, 0.0), edge_b, 0.72, 1.05, 0.24, 0.42)
+			_spawn_directional_sparks(hit_p, dir, Color("#ef4444"), 5, 3.6, 0.26, true)
+			_spawn_core_burst(hit_p, dark_b, core_b, edge_b, 0.30, 0.10, 0.14)
 
 		"boss_crush":
 			var dark_r := Color("#431407")
 			var core_r := Color("#ffedd5")
 			var edge_r := Color("#ea580c")
-			_spawn_smite_pillar(target_pos + Vector3(0.0, 0.06, 0.0), dark_r, core_r, edge_r, 0.48, 0.96, 1.35, 0.44, 0.24)
-			_spawn_thin_shock_ring(target_pos + Vector3(0.0, 0.12, 0.0), yaw, edge_r, 0.48, 1.85, 0.26, false)
-			_spawn_ground_crater(target_pos + Vector3(0.0, 0.054, 0.0), 1.24, Color("#f97316"), 1.15)
-			_spawn_ground_glow(target_pos + Vector3(0.0, 0.057, 0.0), edge_r, 1.12, 1.66, 0.34, 0.60)
-			_spawn_low_dust(target_pos + Vector3(0.0, 0.14, 0.0), 6, 0.44, Color(0.82, 0.68, 0.54, 0.38))
-			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.24, 0.0), dir, Color("#f97316"), 8, 3.8, 0.36, true)
+			_spawn_smite_pillar(target_pos + Vector3(0.0, 0.06, 0.0), dark_r, core_r, edge_r, 0.34, 0.68, 0.95, 0.32, 0.20)
+			_spawn_thin_shock_ring(target_pos + Vector3(0.0, 0.12, 0.0), yaw, edge_r, 0.34, 1.25, 0.22, false)
+			_spawn_ground_crater(target_pos + Vector3(0.0, 0.054, 0.0), 0.85, Color("#f97316"), 0.72)
+			_spawn_ground_glow(target_pos + Vector3(0.0, 0.057, 0.0), edge_r, 0.72, 1.05, 0.26, 0.42)
+			_spawn_low_dust(target_pos + Vector3(0.0, 0.14, 0.0), 3, 0.30, Color(0.82, 0.68, 0.54, 0.30))
+			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.24, 0.0), dir, Color("#f97316"), 5, 3.4, 0.28, true)
 
 		"enemy_smash":
 			_spawn_smite_pillar(target_pos + Vector3(0.0, 0.06, 0.0), Color("#450a0a"), Color("#fed7aa"), Color("#dc2626"), 0.26, 0.52, 0.72, 0.26, 0.17)
@@ -1034,8 +972,8 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 			core_col = Color("#ecfccb")
 			edge_col = Color("#15803d") if elem != "fire" else Color("#ea580c")
 		arc_h = clampf(dist * 0.068, 0.09, 0.20)
-		trail_len = 0.80
-		trail_w = 0.19
+		trail_len = 0.50
+		trail_w = 0.12
 		var t_mat: StandardMaterial3D = rig["tip_mat"]
 		t_mat.emission = core_col
 		var f_mat: StandardMaterial3D = rig["fin_mat"]
@@ -1054,9 +992,7 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 			collar.visible = false
 		ribbon_mat = rig["ribbon_mat"]
 		trail_node = rig["trail_node"]
-		_configure_trail_ribbon(ribbon_mat, trail_node, dark_col, core_col, edge_col, 0.14, trail_w * (1.22 if branch != "" else 1.0), 2.15)
-		_spawn_thin_shock_ring(start_pos, atan2(dir.x, dir.z), edge_col, 0.20, 0.68, 0.15, true)
-		_spawn_core_burst(start_pos, dark_col, core_col, edge_col, 0.22, 0.06, 0.10)
+		_configure_trail_ribbon(ribbon_mat, trail_node, dark_col, core_col, edge_col, 0.14, trail_w * (1.15 if branch != "" else 1.0), 1.55)
 
 	elif style == "mage_arcane":
 		if branch == "pyromancer":
@@ -1072,8 +1008,8 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 			core_col = Color("#fef3c7")
 			edge_col = Color("#9333ea") if elem == "" else (Color("#f97316") if elem == "fire" else (Color("#0ea5e9") if elem == "frost" else Color("#eab308")))
 		arc_h = clampf(dist * 0.048, 0.06, 0.16)
-		trail_len = 0.84
-		trail_w = 0.22
+		trail_len = 0.55
+		trail_w = 0.13
 		var star_outer: MeshInstance3D = rig["star_outer"]
 		star_outer.rotation = Vector3.ZERO
 		var so_mat: StandardMaterial3D = rig["outer_mat"]
@@ -1094,10 +1030,7 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 		spin_node = star_outer
 		ribbon_mat = rig["ribbon_mat"]
 		trail_node = rig["trail_node"]
-		_configure_trail_ribbon(ribbon_mat, trail_node, dark_col, core_col, edge_col, 0.14, trail_w * (1.25 if branch != "" else 1.0), 2.2)
-		# Crisp arcane muzzle ring at wand tip on launch
-		_spawn_thin_shock_ring(start_pos, atan2(dir.x, dir.z), edge_col, 0.18, 0.56, 0.14, true)
-		_spawn_core_burst(start_pos, dark_col, core_col, edge_col, 0.24, 0.08, 0.11)
+		_configure_trail_ribbon(ribbon_mat, trail_node, dark_col, core_col, edge_col, 0.14, trail_w * (1.18 if branch != "" else 1.0), 1.55)
 
 	else:
 		if is_mortar:
@@ -1139,39 +1072,29 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 func _spawn_projectile_arrival_vfx(pos: Vector3, dir: Vector3, style: String, dark_c: Color, core_c: Color, edge_c: Color, branch: String = "") -> void:
 	var yaw := atan2(dir.x, dir.z)
 	if style == "archer_arrow":
-		_spawn_lance_thrust(pos - dir * 0.14, yaw, dark_c, core_c, edge_c, 0.17, 0.52, 0.78, 0.96)
-		_spawn_thin_shock_ring(pos, yaw, edge_c, 0.24, 0.84, 0.16, true)
 		if branch == "wind_ranger":
-			_spawn_thin_shock_ring(pos + dir * 0.14, yaw, core_c, 0.20, 0.96, 0.18, true)
+			_spawn_thin_shock_ring(pos + dir * 0.08, yaw, core_c, 0.16, 0.44, 0.14, true)
 		elif branch == "frost_sniper":
-			spawn_shockwave_disc(Vector3(pos.x, 0.07, pos.z), dark_c, edge_c, core_c, 0.26, 1.35, 0.24, 0.18, 0.56, 2.0)
-		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.38, 0.10, 0.14)
-		_spawn_ground_glow(Vector3(pos.x, 0.056, pos.z), edge_c, 0.88, 1.40, 0.26, 0.54)
-		_spawn_low_dust(Vector3(pos.x, 0.16, pos.z), 4, 0.26, Color(edge_c.r, edge_c.g, edge_c.b, 0.32))
-		_spawn_directional_sparks(pos, dir, edge_c, 11, 5.0, 0.26, false)
+			spawn_shockwave_disc(Vector3(pos.x, 0.07, pos.z), dark_c, edge_c, core_c, 0.20, 0.72, 0.20, 0.18, 0.52, 1.8)
+		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.20, 0.06, 0.10)
+		_spawn_directional_sparks(pos, dir, edge_c, 3, 3.8, 0.18, false)
 	elif style == "mage_arcane":
-		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.44 if branch != "" else 0.40, 0.12, 0.16)
-		_spawn_thin_shock_ring(pos, yaw, edge_c, 0.30, 1.08, 0.18, false)
+		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.24, 0.08, 0.12)
+		_spawn_thin_shock_ring(pos, yaw, edge_c, 0.18, 0.56, 0.14, false)
 		if branch == "pyromancer":
-			spawn_shockwave_disc(Vector3(pos.x, 0.07, pos.z), dark_c, edge_c, core_c, 0.32, 1.75, 0.30, 0.22, 0.58, 2.2)
-			_spawn_low_dust(Vector3(pos.x, 0.18, pos.z), 5, 0.30, Color(edge_c.r, edge_c.g, edge_c.b, 0.36))
-		else:
-			var bolt_cnt := 5 if branch == "tesla_archmage" else 4
-			for i in range(bolt_cnt):
-				var ang := float(i) * (TAU / float(bolt_cnt)) + 0.42 + randf_range(-0.18, 0.18)
-				var b_end := pos + Vector3(cos(ang) * 0.52, randf_range(-0.18, 0.32), sin(ang) * 0.52)
-				spawn_jagged_lightning(pos, b_end, core_c, edge_c, 0.22, dark_c)
-		_spawn_ground_crater(Vector3(pos.x, 0.053, pos.z), 1.05, edge_c, 0.96)
-		_spawn_ground_glow(Vector3(pos.x, 0.057, pos.z), edge_c, 1.06, 1.66, 0.32, 0.62)
-		_spawn_directional_sparks(pos, dir, edge_c, 12 if branch == "pyromancer" else 10, 4.1, 0.28, false)
+			spawn_shockwave_disc(Vector3(pos.x, 0.07, pos.z), dark_c, edge_c, core_c, 0.22, 0.92, 0.22, 0.20, 0.50, 1.9)
+		elif branch == "tesla_archmage":
+			var b_end := pos + Vector3(0.32, 0.20, randf_range(-0.26, 0.26))
+			spawn_jagged_lightning(pos, b_end, core_c, edge_c, 0.16, dark_c)
+		_spawn_directional_sparks(pos, dir, edge_c, 4, 3.4, 0.20, false)
 	elif style == "mortar_shell":
-		spawn_shockwave_disc(Vector3(pos.x, 0.07, pos.z), dark_c, edge_c, core_c, 0.30, 1.85, 0.34, 0.22, 0.60, 2.2)
-		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.42, 0.12, 0.18)
-		_spawn_ground_crater(Vector3(pos.x, 0.053, pos.z), 1.10, edge_c, 0.94)
-		_spawn_directional_sparks(pos, Vector3.UP, edge_c, 10, 4.2, 0.32, true)
+		spawn_shockwave_disc(Vector3(pos.x, 0.07, pos.z), dark_c, edge_c, core_c, 0.22, 1.05, 0.26, 0.20, 0.52, 1.9)
+		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.28, 0.09, 0.14)
+		_spawn_ground_crater(Vector3(pos.x, 0.053, pos.z), 0.65, edge_c, 0.55)
+		_spawn_directional_sparks(pos, Vector3.UP, edge_c, 4, 3.4, 0.24, true)
 	else:
-		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.30, 0.09, 0.14)
-		_spawn_directional_sparks(pos, dir, edge_c, 4, 2.8, 0.22, false)
+		_spawn_core_burst(pos, dark_c, core_c, edge_c, 0.22, 0.07, 0.11)
+		_spawn_directional_sparks(pos, dir, edge_c, 3, 2.4, 0.18, false)
 
 
 func spawn_jagged_lightning(from_pos: Vector3, to_pos: Vector3, core_col: Color = Color("#ffffff"), glow_col: Color = Color("#a855f7"), dur: float = 0.22, dark_col: Color = Color("#240b4c")) -> void:
@@ -1274,13 +1197,12 @@ func spawn_hero_skill_vfx(skill_id: String, branch: String, caster_pos: Vector3,
 			var dark_c := Color("#422006") if is_pal else Color("#4c0519")
 			var edge_c := Color("#fbbf24") if is_pal else Color("#ff5a2a")
 			var core_c := Color("#fffbeb") if is_pal else Color("#fde68a")
-			_spawn_thin_shock_ring(caster_pos + Vector3(0.0, 0.55, 0.0), yaw, core_c, 0.45 * bsc, 1.85 * bsc, 0.34, false)
-			_spawn_core_burst(caster_pos + Vector3(0.0, 0.52, 0.0), dark_c, core_c, edge_c, 0.56, 0.10, 0.24)
-			_spawn_slash_ribbon(caster_pos + Vector3(0.0, 0.45, 0.0), yaw, Vector3(0.0, 0.0, deg_to_rad(8.0)), _mesh_arc_wide, dark_c, core_c, edge_c, 0.30, 1.25 * bsc, 1.65 * bsc, 2.2, 5.2, 0.32, 0.96)
-			spawn_shockwave_disc(caster_pos + Vector3(0.0, 0.07, 0.0), dark_c, edge_c, core_c, 0.65 * bsc, 3.35 * bsc, 0.44, 0.22, 0.58, 2.25)
-			_spawn_ground_crater(caster_pos + Vector3(0.0, 0.04, 0.0), 2.15 * bsc, edge_c, 1.35)
-			_spawn_low_dust(caster_pos + Vector3(0.0, 0.08, 0.0), 6, 0.42, Color(0.55, 0.42, 0.32, 0.38))
-			_spawn_directional_sparks(caster_pos + Vector3(0.0, 0.35, 0.0), dir, edge_c, 10, 4.4, 0.36, true)
+			_spawn_thin_shock_ring(caster_pos + Vector3(0.0, 0.55, 0.0), yaw, core_c, 0.30 * bsc, 1.15 * bsc, 0.28, false)
+			_spawn_core_burst(caster_pos + Vector3(0.0, 0.52, 0.0), dark_c, core_c, edge_c, 0.38, 0.10, 0.20)
+			_spawn_slash_ribbon(caster_pos + Vector3(0.0, 0.45, 0.0), yaw, Vector3(0.0, 0.0, deg_to_rad(8.0)), _mesh_arc_wide, dark_c, core_c, edge_c, 0.26, 0.85 * bsc, 1.15 * bsc, 1.9, 5.2, 0.32, 0.92)
+			spawn_shockwave_disc(caster_pos + Vector3(0.0, 0.07, 0.0), dark_c, edge_c, core_c, 0.38 * bsc, 1.85 * bsc, 0.34, 0.20, 0.54, 2.0)
+			_spawn_ground_crater(caster_pos + Vector3(0.0, 0.04, 0.0), 1.15 * bsc, edge_c, 0.65)
+			_spawn_directional_sparks(caster_pos + Vector3(0.0, 0.35, 0.0), dir, edge_c, 5, 3.8, 0.28, true)
 		"frost_volley":
 			var dark_c := Color("#082f49")
 			var edge_c := Color("#38bdf8")
@@ -1289,60 +1211,56 @@ func spawn_hero_skill_vfx(skill_id: String, branch: String, caster_pos: Vector3,
 				var r_yaw := yaw + deg_to_rad(deg_off)
 				var v_dir := Vector3(sin(r_yaw), 0.0, cos(r_yaw))
 				var mid_p := caster_pos.lerp(target_pos, 0.58) + Vector3(0.0, 0.56, 0.0) + v_dir * 0.14
-				_spawn_lance_thrust(mid_p, r_yaw, dark_c, core_c, edge_c, 0.28, 0.36, 1.18 * bsc, 0.95)
-			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.45 * bsc, 2.55 * bsc, 0.36, 0.19, 0.52, 2.2)
-			_spawn_core_burst(target_pos + Vector3(0.0, 0.52, 0.0), dark_c, core_c, edge_c, 0.52, 0.12, 0.24)
-			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.48, 0.0), dir, Color("#7dd3fc"), 10, 4.2, 0.32, false)
+				_spawn_lance_thrust(mid_p, r_yaw, dark_c, core_c, edge_c, 0.24, 0.36, 0.78 * bsc, 0.90)
+			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.30 * bsc, 1.45 * bsc, 0.30, 0.19, 0.50, 1.95)
+			_spawn_core_burst(target_pos + Vector3(0.0, 0.52, 0.0), dark_c, core_c, edge_c, 0.32, 0.09, 0.18)
+			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.48, 0.0), dir, Color("#7dd3fc"), 5, 3.8, 0.26, false)
 		"glacial_thrust":
 			var dark_c := Color("#071e3d")
 			var edge_c := Color("#06b6d4")
 			var core_c := Color("#ecfeff")
-			var lance_p := caster_pos + dir * (0.65 * bsc) + Vector3(0.0, 0.50, 0.0)
-			_spawn_lance_thrust(lance_p, yaw, dark_c, core_c, edge_c, 0.34, 0.30, 1.65 * bsc, 0.98)
-			_spawn_thin_shock_ring(caster_pos + dir * (0.95 * bsc) + Vector3(0.0, 0.50, 0.0), yaw, edge_c, 0.32, 1.25, 0.28, true)
-			_spawn_thin_shock_ring(target_pos + Vector3(0.0, 0.50, 0.0), yaw, core_c, 0.38, 1.48, 0.30, true)
-			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.55 * bsc, 2.95 * bsc, 0.40, 0.20, 0.48, 2.25)
-			_spawn_ground_crater(target_pos + Vector3(0.0, 0.04, 0.0), 1.75 * bsc, Color("#38bdf8"), 1.15)
-			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.45, 0.0), dir, Color("#67e8f9"), 10, 4.6, 0.34, true)
+			var lance_p := caster_pos + dir * (0.55 * bsc) + Vector3(0.0, 0.48, 0.0)
+			_spawn_lance_thrust(lance_p, yaw, dark_c, core_c, edge_c, 0.28, 0.30, 1.15 * bsc, 0.92)
+			_spawn_thin_shock_ring(target_pos + Vector3(0.0, 0.48, 0.0), yaw, core_c, 0.24, 0.85, 0.24, true)
+			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.35 * bsc, 1.65 * bsc, 0.32, 0.20, 0.46, 2.0)
+			_spawn_ground_crater(target_pos + Vector3(0.0, 0.04, 0.0), 1.00 * bsc, Color("#38bdf8"), 0.65)
+			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.45, 0.0), dir, Color("#67e8f9"), 5, 4.0, 0.28, true)
 		"meteor_ignition":
 			var dark_c := Color("#450a0a")
 			var edge_c := Color("#ff5a1f")
 			var core_c := Color("#fef08a")
-			var sky_p := target_pos + Vector3(-0.65, 2.65, -0.45)
+			var sky_p := target_pos + Vector3(-0.65, 2.35, -0.45)
 			_spawn_falling_meteor(sky_p, target_pos + Vector3(0.0, 0.28, 0.0), 0.22)
-			_spawn_thin_shock_ring(target_pos + Vector3(0.0, 0.42, 0.0), yaw, Color("#fde047"), 0.42 * bsc, 2.05 * bsc, 0.36, false)
-			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.60 * bsc, 3.65 * bsc, 0.48, 0.24, 0.44, 2.35)
-			_spawn_ground_crater(target_pos + Vector3(0.0, 0.04, 0.0), 2.55 * bsc, Color("#ff4500"), 1.65)
-			_spawn_core_burst(target_pos + Vector3(0.0, 0.52, 0.0), dark_c, core_c, edge_c, 0.68, 0.14, 0.26)
-			_spawn_low_dust(target_pos + Vector3(0.0, 0.10, 0.0), 7, 0.46, Color(0.28, 0.18, 0.14, 0.42))
-			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.42, 0.0), Vector3.UP, Color("#fb923c"), 14, 5.0, 0.40, true)
+			_spawn_thin_shock_ring(target_pos + Vector3(0.0, 0.42, 0.0), yaw, Color("#fde047"), 0.30 * bsc, 1.25 * bsc, 0.30, false)
+			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.40 * bsc, 2.05 * bsc, 0.38, 0.22, 0.44, 2.05)
+			_spawn_ground_crater(target_pos + Vector3(0.0, 0.04, 0.0), 1.35 * bsc, Color("#ff4500"), 0.80)
+			_spawn_core_burst(target_pos + Vector3(0.0, 0.52, 0.0), dark_c, core_c, edge_c, 0.42, 0.12, 0.22)
+			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.42, 0.0), Vector3.UP, Color("#fb923c"), 6, 4.2, 0.32, true)
 			if branch == "tesla_archmage":
-				spawn_jagged_lightning(target_pos + Vector3(0.0, 2.1, 0.0), target_pos + Vector3(0.0, 0.2, 0.0), Color("#ffffff"), Color("#a855f7"), 0.28, Color("#240b4c"))
+				spawn_jagged_lightning(target_pos + Vector3(0.0, 1.9, 0.0), target_pos + Vector3(0.0, 0.2, 0.0), Color("#ffffff"), Color("#a855f7"), 0.24, Color("#240b4c"))
 		"volt_charge":
 			var dark_c := Color("#3b1d04")
 			var edge_c := Color("#facc15")
 			var core_c := Color("#ffffff")
-			spawn_jagged_lightning(caster_pos + Vector3(0.0, 0.55, 0.0), target_pos + Vector3(0.0, 0.55, 0.0), core_c, Color("#60a5fa"), 0.28, Color("#1e1b4b"))
-			spawn_jagged_lightning(target_pos + Vector3(0.0, 2.0, 0.0), target_pos + Vector3(0.0, 0.12, 0.0), core_c, Color("#facc15"), 0.26, dark_c)
-			_spawn_thin_shock_ring(target_pos + Vector3(0.0, 0.48, 0.0), yaw, Color("#93c5fd"), 0.36 * bsc, 1.75 * bsc, 0.28, false)
-			spawn_jagged_lightning(target_pos + Vector3(0.0, 0.14, 0.0), target_pos + Vector3(0.55 * bsc, 0.10, -0.35 * bsc), core_c, Color("#60a5fa"), 0.22, Color("#1e1b4b"))
-			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), Color("#1e1b4b"), edge_c, core_c, 0.50 * bsc, 3.05 * bsc, 0.40, 0.20, 0.62, 2.35)
-			_spawn_core_burst(target_pos + Vector3(0.0, 0.48, 0.0), dark_c, core_c, edge_c, 0.58, 0.10, 0.22)
-			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.44, 0.0), dir, edge_c, 12, 4.8, 0.34, false)
+			spawn_jagged_lightning(caster_pos + Vector3(0.0, 0.55, 0.0), target_pos + Vector3(0.0, 0.55, 0.0), core_c, Color("#60a5fa"), 0.24, Color("#1e1b4b"))
+			spawn_jagged_lightning(target_pos + Vector3(0.0, 1.85, 0.0), target_pos + Vector3(0.0, 0.12, 0.0), core_c, Color("#facc15"), 0.22, dark_c)
+			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), Color("#1e1b4b"), edge_c, core_c, 0.34 * bsc, 1.75 * bsc, 0.32, 0.20, 0.58, 2.05)
+			_spawn_core_burst(target_pos + Vector3(0.0, 0.48, 0.0), dark_c, core_c, edge_c, 0.36, 0.09, 0.18)
+			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.44, 0.0), dir, edge_c, 5, 4.0, 0.28, false)
 		"flash_execute":
 			var dark_c := Color("#4c0519")
 			var edge_c := Color("#f43f5e")
 			var core_c := Color("#fff1f2")
 			if caster_pos.distance_to(target_pos) > 0.35:
 				var dash_mid := caster_pos.lerp(target_pos, 0.5) + Vector3(0.0, 0.48, 0.0)
-				_spawn_lance_thrust(dash_mid, yaw, Color("#1f0514"), Color("#fda4af"), edge_c, 0.24, 0.32, 1.35 * bsc, 0.90)
-			_spawn_slash_ribbon(target_pos + Vector3(0.0, 0.58, 0.0), yaw, Vector3(0.0, 0.0, deg_to_rad(40.0)), _mesh_arc_rapier, dark_c, core_c, edge_c, 0.28, 1.32 * bsc, 1.62 * bsc, 2.4, 3.8, 0.34, 0.98)
-			_spawn_slash_ribbon(target_pos + Vector3(0.0, 0.58, 0.0), yaw, Vector3(0.0, 0.0, deg_to_rad(-40.0)), _mesh_arc_rapier, dark_c, Color("#fde047"), edge_c, 0.30, 1.35 * bsc, 1.68 * bsc, 2.4, -3.8, 0.30, 0.98)
-			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.42 * bsc, 2.55 * bsc, 0.34, 0.18, 0.42, 2.3)
-			_spawn_core_burst(target_pos + Vector3(0.0, 0.56, 0.0), dark_c, core_c, edge_c, 0.62, 0.10, 0.24)
-			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.52, 0.0), dir, Color("#fb7185"), 11, 4.9, 0.32, false)
+				_spawn_lance_thrust(dash_mid, yaw, Color("#1f0514"), Color("#fda4af"), edge_c, 0.20, 0.32, 0.96 * bsc, 0.86)
+			_spawn_slash_ribbon(target_pos + Vector3(0.0, 0.58, 0.0), yaw, Vector3(0.0, 0.0, deg_to_rad(40.0)), _mesh_arc_rapier, dark_c, core_c, edge_c, 0.24, 0.92 * bsc, 1.15 * bsc, 2.0, 3.8, 0.34, 0.94)
+			_spawn_slash_ribbon(target_pos + Vector3(0.0, 0.58, 0.0), yaw, Vector3(0.0, 0.0, deg_to_rad(-40.0)), _mesh_arc_rapier, dark_c, Color("#fde047"), edge_c, 0.24, 0.92 * bsc, 1.15 * bsc, 2.0, -3.8, 0.30, 0.94)
+			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.30 * bsc, 1.50 * bsc, 0.28, 0.18, 0.40, 2.0)
+			_spawn_core_burst(target_pos + Vector3(0.0, 0.56, 0.0), dark_c, core_c, edge_c, 0.36, 0.09, 0.20)
+			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.52, 0.0), dir, Color("#fb7185"), 5, 4.0, 0.26, false)
 		_:
-			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), Color("#2e1065"), Color("#e879f9"), Color("#ffffff"), 0.45 * bsc, 2.5 * bsc, 0.36)
+			spawn_shockwave_disc(target_pos + Vector3(0.0, 0.08, 0.0), Color("#2e1065"), Color("#e879f9"), Color("#ffffff"), 0.32 * bsc, 1.55 * bsc, 0.30)
 
 
 func spawn_synergy_proc_vfx(proc_kind: String, pos: Vector3, board_scale: float = 1.0) -> void:
@@ -1352,30 +1270,27 @@ func spawn_synergy_proc_vfx(proc_kind: String, pos: Vector3, board_scale: float 
 	var bsc := clampf(board_scale, 0.75, 1.35)
 	match proc_kind:
 		"fire_detonate":
-			spawn_shockwave_disc(pos + Vector3(0.0, 0.08, 0.0), Color("#450a0a"), Color("#ff4500"), Color("#fef08a"), 0.45 * bsc, 3.10 * bsc, 0.40, 0.24, 0.35, 2.35)
-			_spawn_ground_crater(pos + Vector3(0.0, 0.04, 0.0), 2.0 * bsc, Color("#ff5a1f"), 1.30)
-			_spawn_core_burst(pos + Vector3(0.0, 0.52, 0.0), Color("#450a0a"), Color("#fff7d6"), Color("#ff5a1f"), 0.58, 0.12, 0.22)
-			_spawn_low_dust(pos + Vector3(0.0, 0.10, 0.0), 5, 0.38, Color(0.24, 0.14, 0.12, 0.40))
-			_spawn_directional_sparks(pos + Vector3(0.0, 0.44, 0.0), Vector3.UP, Color("#fb923c"), 10, 4.6, 0.34, true)
+			spawn_shockwave_disc(pos + Vector3(0.0, 0.08, 0.0), Color("#450a0a"), Color("#ff4500"), Color("#fef08a"), 0.30 * bsc, 1.65 * bsc, 0.32, 0.22, 0.35, 2.05)
+			_spawn_ground_crater(pos + Vector3(0.0, 0.04, 0.0), 1.05 * bsc, Color("#ff5a1f"), 0.65)
+			_spawn_core_burst(pos + Vector3(0.0, 0.52, 0.0), Color("#450a0a"), Color("#fff7d6"), Color("#ff5a1f"), 0.34, 0.10, 0.18)
+			_spawn_directional_sparks(pos + Vector3(0.0, 0.44, 0.0), Vector3.UP, Color("#fb923c"), 5, 3.8, 0.28, true)
 		"frost_shatter":
-			spawn_shockwave_disc(pos + Vector3(0.0, 0.08, 0.0), Color("#082f49"), Color("#38bdf8"), Color("#f0f9ff"), 0.40 * bsc, 2.95 * bsc, 0.38, 0.19, 0.64, 2.30)
-			_spawn_core_burst(pos + Vector3(0.0, 0.54, 0.0), Color("#082f49"), Color("#ffffff"), Color("#38bdf8"), 0.62, 0.10, 0.24)
-			_spawn_directional_sparks(pos + Vector3(0.0, 0.48, 0.0), Vector3.UP, Color("#7dd3fc"), 12, 4.8, 0.34, false)
-			_spawn_low_dust(pos + Vector3(0.0, 0.08, 0.0), 4, 0.34, Color(0.75, 0.92, 1.0, 0.30))
+			spawn_shockwave_disc(pos + Vector3(0.0, 0.08, 0.0), Color("#082f49"), Color("#38bdf8"), Color("#f0f9ff"), 0.28 * bsc, 1.60 * bsc, 0.30, 0.19, 0.58, 2.0)
+			_spawn_core_burst(pos + Vector3(0.0, 0.54, 0.0), Color("#082f49"), Color("#ffffff"), Color("#38bdf8"), 0.34, 0.09, 0.18)
+			_spawn_directional_sparks(pos + Vector3(0.0, 0.48, 0.0), Vector3.UP, Color("#7dd3fc"), 5, 3.8, 0.28, false)
 		"overclock_overtime":
-			spawn_shockwave_disc(Vector3(0.0, 0.10, 0.0), Color("#450a0a"), Color("#ff3b4a"), Color("#fde047"), 0.65, 5.85, 0.64, 0.22, 0.72, 2.45)
-			_spawn_core_burst(Vector3(0.0, 0.65, 0.0), Color("#450a0a"), Color("#fffbeb"), Color("#ff3b4a"), 0.72, 0.16, 0.30)
+			spawn_shockwave_disc(Vector3(0.0, 0.10, 0.0), Color("#450a0a"), Color("#ff3b4a"), Color("#fde047"), 0.50, 3.40, 0.52, 0.22, 0.68, 2.2)
+			_spawn_core_burst(Vector3(0.0, 0.65, 0.0), Color("#450a0a"), Color("#fffbeb"), Color("#ff3b4a"), 0.48, 0.14, 0.24)
 			for corner in [Vector3(-1.8, 1.4, -1.1), Vector3(1.8, 1.4, -1.1), Vector3(-1.8, 1.4, 1.1), Vector3(1.8, 1.4, 1.1)]:
-				spawn_jagged_lightning(corner, Vector3(0.0, 0.45, 0.0), Color("#ffffff"), Color("#ff5e57"), 0.32, Color("#450a0a"))
+				spawn_jagged_lightning(corner, Vector3(0.0, 0.45, 0.0), Color("#ffffff"), Color("#ff5e57"), 0.28, Color("#450a0a"))
 		"medic_repair":
-			spawn_shockwave_disc(pos + Vector3(0.0, 0.08, 0.0), Color("#052e16"), Color("#4ade80"), Color("#ecfdf5"), 0.28 * bsc, 1.65 * bsc, 0.36, 0.18, 0.56, 1.90)
-			_spawn_directional_sparks(pos + Vector3(0.0, 0.32, 0.0), Vector3.UP, Color("#86efac"), 5, 2.4, 0.30, false)
+			spawn_shockwave_disc(pos + Vector3(0.0, 0.08, 0.0), Color("#052e16"), Color("#4ade80"), Color("#ecfdf5"), 0.22 * bsc, 1.05 * bsc, 0.28, 0.18, 0.52, 1.75)
+			_spawn_directional_sparks(pos + Vector3(0.0, 0.32, 0.0), Vector3.UP, Color("#86efac"), 3, 2.2, 0.24, false)
 		"oil_ignite", "magma_splash":
-			spawn_shockwave_disc(pos + Vector3(0.0, 0.07, 0.0), Color("#450a0a"), Color("#f97316"), Color("#fef08a"), 0.35 * bsc, 2.35 * bsc, 0.34, 0.22, 0.32, 2.15)
-			_spawn_ground_crater(pos + Vector3(0.0, 0.04, 0.0), 1.65 * bsc, Color("#f97316"), 1.05)
-			_spawn_directional_sparks(pos + Vector3(0.0, 0.36, 0.0), Vector3.UP, Color("#fb923c"), 7, 3.8, 0.28, false)
+			spawn_shockwave_disc(pos + Vector3(0.0, 0.07, 0.0), Color("#450a0a"), Color("#f97316"), Color("#fef08a"), 0.24 * bsc, 1.25 * bsc, 0.26, 0.20, 0.30, 1.90)
+			_spawn_directional_sparks(pos + Vector3(0.0, 0.36, 0.0), Vector3.UP, Color("#fb923c"), 4, 3.2, 0.24, false)
 		_:
-			spawn_shockwave_disc(pos + Vector3(0.0, 0.08, 0.0), Color("#1e1b4b"), Color("#e879f9"), Color("#ffffff"), 0.35 * bsc, 2.2 * bsc, 0.34)
+			spawn_shockwave_disc(pos + Vector3(0.0, 0.08, 0.0), Color("#1e1b4b"), Color("#e879f9"), Color("#ffffff"), 0.28 * bsc, 1.35 * bsc, 0.28)
 
 
 func spawn_absorb_vfx(from_pos: Vector3, to_pos: Vector3, will_evolve: bool = false) -> void:
@@ -1480,15 +1395,18 @@ func _spawn_thin_shock_ring(pos: Vector3, yaw: float, col: Color, start_s: float
 func spawn_target_hit_sparks(pos: Vector3, hit_dir: Vector3, dmg_kind: String, is_ally_target: bool) -> void:
 	if _vfx_root == null:
 		return
-	if _is_lightweight() and _fx_list.size() >= 22 and dmg_kind == "normal":
+	var lw := _is_lightweight()
+	if lw and _fx_list.size() >= 22 and dmg_kind == "normal":
 		return
 	var dir := hit_dir if hit_dir.length_squared() > 0.001 else Vector3.RIGHT
 	var dark := Color("#450a0a") if is_ally_target else Color("#4a1804")
 	var col := Color("#ef4444") if is_ally_target else (Color("#f59e0b") if dmg_kind == "crit" else (Color("#eab308") if dmg_kind == "volt" else Color("#fb923c")))
 	var core := Color("#fffdf0")
-	_spawn_core_burst(pos, dark, core, col, 0.28 if dmg_kind == "crit" else 0.22, 0.08, 0.12)
-	var spark_n := (2 if dmg_kind == "crit" else 1) if _is_lightweight() else (6 if dmg_kind == "crit" else 3)
-	_spawn_directional_sparks(pos, dir, col, spark_n, 3.6 if dmg_kind == "crit" else 2.6, 0.20, false)
+	if dmg_kind == "crit" or dmg_kind == "volt":
+		_spawn_core_burst(pos, dark, core, col, 0.20, 0.06, 0.10)
+		_spawn_directional_sparks(pos, dir, col, 2 if lw else 3, 3.1, 0.18, false)
+	else:
+		_spawn_directional_sparks(pos, dir, col, 1 if lw else 2, 2.4, 0.16, false)
 
 
 func _spawn_slash_ribbon(pos: Vector3, yaw: float, tilt: Vector3, mesh: ArrayMesh, dark_c: Color, core_c: Color, edge_c: Color, dur: float, s0: float, s1: float, energy: float, spin_y: float, p0: float = 0.62, base_alpha: float = 1.0) -> void:

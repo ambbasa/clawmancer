@@ -38,10 +38,10 @@ const MIN_FREE_ZOOM := 0.68
 const MAX_FREE_ZOOM := 1.28
 
 const STAGE_ORBIT := {
-	"CLAW": {"center": Vector3(-1.95, 0.92, -3.55), "dist": 6.4, "height": 1.25},
-	"PUSHER": {"center": Vector3(3.75, 0.48, 1.35), "dist": 5.4, "height": 1.60},
-	"PREP": {"center": Vector3(-1.45, -0.10, 2.05), "dist": 7.6, "height": 3.85},
-	"BATTLE": {"center": Vector3(-1.35, -0.05, 2.05), "dist": 7.8, "height": 3.65},
+	"CLAW": {"center": Vector3(-1.95, 0.92, -3.55), "dist": 6.4, "height": 1.25, "yaw": 0.62},
+	"PUSHER": {"center": Vector3(3.75, 0.48, 1.35), "dist": 4.4, "height": 1.45, "yaw": -1.35},
+	"PREP": {"center": Vector3(-1.45, -0.10, 2.05), "dist": 7.6, "height": 3.85, "yaw": -0.68},
+	"BATTLE": {"center": Vector3(-1.35, -0.05, 2.05), "dist": 7.8, "height": 3.65, "yaw": -0.68},
 }
 const PRESETS := {
 	"CLAW": {"pos": Vector3(-1.95, 1.08, 1.75), "look": Vector3(-1.95, 0.96, -3.55)},
@@ -106,7 +106,7 @@ func set_claw_view_mode(mode: int, fast_snap: bool = true) -> int:
 	reset_free_orbit()
 	if _claw_view_mode == 2:
 		var cfg: Dictionary = STAGE_ORBIT.get(_current_phase, STAGE_ORBIT["CLAW"])
-		_orbit_yaw = 0.62
+		_orbit_yaw = float(cfg.get("yaw", 0.62))
 		_orbit_dist = float(cfg["dist"])
 	_transition_to_current(SNAP_DURATION if fast_snap else PHASE_DURATION)
 	EventBus.claw_view_mode_changed.emit(_claw_view_mode)
@@ -145,6 +145,13 @@ func _on_side_view_toggled(is_side: bool) -> void:
 	set_claw_view_mode(1 if is_side else 0, true)
 
 
+func _clamp_room_orbit_pos(pos: Vector3) -> Vector3:
+	if _current_phase in ["CLAW", "PUSHER"]:
+		pos.x = minf(pos.x, 4.25)
+		pos.z = maxf(pos.z, -4.25)
+	return pos
+
+
 func _resolve_target() -> Dictionary:
 	if _claw_view_mode == 1:
 		var side_key := "%s_SIDE" % _current_phase
@@ -153,8 +160,9 @@ func _resolve_target() -> Dictionary:
 	if _claw_view_mode == 2:
 		var cfg: Dictionary = STAGE_ORBIT.get(_current_phase, STAGE_ORBIT["CLAW"])
 		var ctr: Vector3 = cfg["center"]
+		var orb_pos := _clamp_room_orbit_pos(ctr + Vector3(sin(_orbit_yaw) * _orbit_dist, float(cfg["height"]), cos(_orbit_yaw) * _orbit_dist))
 		return {
-			"pos": ctr + Vector3(sin(_orbit_yaw) * _orbit_dist, float(cfg["height"]), cos(_orbit_yaw) * _orbit_dist),
+			"pos": orb_pos,
 			"look": ctr,
 		}
 	return PRESETS.get(_current_phase, PRESETS["CLAW"])
@@ -303,7 +311,7 @@ func _process(delta: float) -> void:
 		if _tween == null or not _tween.is_running():
 			var cfg: Dictionary = STAGE_ORBIT.get(_current_phase, STAGE_ORBIT["CLAW"])
 			var ctr: Vector3 = cfg["center"]
-			var desired := ctr + Vector3(sin(_orbit_yaw) * _orbit_dist, float(cfg["height"]), cos(_orbit_yaw) * _orbit_dist)
+			var desired := _clamp_room_orbit_pos(ctr + Vector3(sin(_orbit_yaw) * _orbit_dist, float(cfg["height"]), cos(_orbit_yaw) * _orbit_dist))
 			_base_pos = _base_pos.lerp(desired, clampf(10.0 * real_dt, 0.0, 1.0))
 			_base_look = ctr
 

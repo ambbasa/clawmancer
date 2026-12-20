@@ -43,6 +43,8 @@ var _drop_guide_dot: MeshInstance3D
 var _drop_guide_mat: StandardMaterial3D
 var _phase_t: float = 0.0
 var _fever_timer: float = 0.0
+var _fever_wave_used: bool = false
+var _modal_paused: bool = false
 var _aim_x: float = 0.0
 var _aim_dir: float = 1.0
 var _manual_aim_hold_t: float = 0.0
@@ -73,10 +75,29 @@ func _ready() -> void:
 	EventBus.pusher_drop_requested.connect(_on_drop_requested)
 	EventBus.pusher_fever_changed.connect(_on_fever_changed)
 	EventBus.prism_jackpot_triggered.connect(_on_prism_jackpot_triggered)
+	EventBus.blocking_modal_state_changed.connect(set_modal_paused)
+
+
+func set_modal_paused(paused: bool) -> void:
+	_modal_paused = paused
+	if not stage_active:
+		return
+	for i in range(_managed_bodies.size() - 1, -1, -1):
+		var rb: RigidBody3D = _managed_bodies[i]
+		if not is_instance_valid(rb):
+			_managed_bodies.remove_at(i)
+			continue
+		rb.freeze = paused
+		if not paused:
+			rb.sleeping = false
 
 
 func set_stage_active(active: bool, cull_when_inactive: bool = false) -> void:
 	super.set_stage_active(active, cull_when_inactive)
+	if not active:
+		_modal_paused = false
+	elif RunState.blocking_modal_open or _modal_paused:
+		set_modal_paused(true)
 	if _drop_nozzle != null:
 		_drop_nozzle.visible = active
 	if _drop_guide_dot != null:
@@ -663,12 +684,14 @@ func _on_drop_requested(bundle: Dictionary) -> void:
 
 
 func _on_fever_changed(active: bool, _gauge: float) -> void:
-	if active and stage_active:
-		_fever_timer = 8.0
-		RunState.grant_bonus_pusher_drops(2)
-		_on_drop_requested({"coins": 6, "gems": ["fire", "volt"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
-		AudioManager.play_sfx("fever_fanfare", 1.0)
-		EventBus.toast_requested.emit("★ 골든 피버 발동! 코인 폭포 + 추가 투하 2회!", Color("#ffe040"))
+	if not active or not stage_active or _fever_timer > 0.0 or _fever_wave_used:
+		return
+	_fever_wave_used = true
+	_fever_timer = 8.0
+	RunState.grant_bonus_pusher_drops(2)
+	_on_drop_requested({"coins": 6, "gems": ["fire", "volt"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
+	AudioManager.play_sfx("fever_fanfare", 1.0)
+	EventBus.toast_requested.emit("★ 골든 피버 발동! 코인 폭포 + 추가 투하 2회!", Color("#ffe040"))
 
 
 func _on_prism_jackpot_triggered(_source: String, _reward_text: String) -> void:
@@ -693,6 +716,7 @@ func set_aim_x(x: float) -> void:
 
 
 func ensure_wave_floor_bed() -> void:
+	_fever_wave_used = false
 	# Flush bonus coins banked from Battle Fever Overdrive or Prism Vault
 	var banked := RunState.consume_pending_battle_fever_coins()
 	if banked > 0:
@@ -745,7 +769,7 @@ func drop_manual_coin() -> bool:
 
 
 func _physics_process(delta: float) -> void:
-	if not stage_active:
+	if not stage_active or _modal_paused or RunState.blocking_modal_open:
 		return
 	if _coin_combo_timer > 0.0:
 		_coin_combo_timer = maxf(0.0, _coin_combo_timer - delta)

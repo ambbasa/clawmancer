@@ -63,6 +63,7 @@ var _claw_part_modal: ClawPartPickModal
 var _run_over_modal: RunOverModal
 var _evolution_modal: EvolutionPickModal
 var _pending_evolutions: Array[Dictionary] = []
+var _modal_queue: Array[Dictionary] = []
 var _relic_modal: RelicPickModal
 var _map_modal: RunMapModal
 var _slice2_row: HBoxContainer
@@ -144,13 +145,21 @@ func _apply_obsidian_brass_theme() -> void:
 	_mod_modal = ModShopModal.new()
 	add_child(_mod_modal)
 	_claw_part_modal = ClawPartPickModal.new()
+	_claw_part_modal.visibility_changed.connect(_on_reward_modal_visibility_changed.bind(_claw_part_modal))
 	add_child(_claw_part_modal)
 	_run_over_modal = RunOverModal.new()
-	_run_over_modal.restart_confirmed.connect(func(): run_restart_requested.emit())
+	_run_over_modal.restart_confirmed.connect(func():
+		_modal_queue.clear()
+		_pending_evolutions.clear()
+		_sync_blocking_modal_state()
+		run_restart_requested.emit()
+	)
 	add_child(_run_over_modal)
 	_evolution_modal = EvolutionPickModal.new()
+	_evolution_modal.visibility_changed.connect(_on_reward_modal_visibility_changed.bind(_evolution_modal))
 	add_child(_evolution_modal)
 	_relic_modal = RelicPickModal.new()
+	_relic_modal.visibility_changed.connect(_on_reward_modal_visibility_changed.bind(_relic_modal))
 	add_child(_relic_modal)
 	_map_modal = RunMapModal.new()
 	add_child(_map_modal)
@@ -166,7 +175,7 @@ func _apply_obsidian_brass_theme() -> void:
 	_unit_inspect_card.evolve_requested.connect(func(uid: int):
 		var u := RunState.get_roster_unit(uid)
 		if not u.is_empty():
-			_evolution_modal.open_for_unit(uid, String(u["unit_id"]))
+			_enqueue_or_open_modal({"kind": "evolution", "uid": uid, "unit_id": String(u["unit_id"])})
 	)
 	_unit_inspect_card.sell_requested.connect(func(uid: int):
 		var refund := RunState.sell_unit(uid)
@@ -209,7 +218,7 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.pusher_mini_figure_scored.connect(func(): _on_pusher_item_fly("mini_figure"))
 	EventBus.pusher_relic_scored.connect(func(_rid: String, is_choice: bool): _on_pusher_item_fly("relic_choice" if is_choice else "relic_random"))
 	EventBus.pusher_items_changed.connect(_refresh_labels)
-	EventBus.claw_part_pick_requested.connect(func(): _claw_part_modal.open_modal())
+	EventBus.claw_part_pick_requested.connect(func(): _enqueue_or_open_modal({"kind": "claw_part"}))
 	EventBus.pending_orbs_changed.connect(_refresh_labels)
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.toast_requested.connect(_show_toast)
@@ -219,9 +228,7 @@ func _apply_obsidian_brass_theme() -> void:
 	_evolution_modal.branch_chosen.connect(func(_uid: int, _bid: String): _flush_pending_evolutions())
 	EventBus.relic_pick_requested.connect(func(choices: Array):
 		if not TutorialManager.is_run_active():
-			if _unit_inspect_card != null:
-				_unit_inspect_card.visible = false
-			_relic_modal.open_choices(choices)
+			_enqueue_or_open_modal({"kind": "relic", "choices": choices.duplicate()})
 	)
 	EventBus.relic_acquired.connect(func(_id: String): _refresh_labels())
 	EventBus.deploy_slots_changed.connect(func(_m: int): _refresh_labels())
@@ -868,6 +875,90 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	sync_tutorial_locks()
 
 
+func _has_active_reward_modal() -> bool:
+	return (
+		(_relic_modal != null and _relic_modal.visible)
+		or (_claw_part_modal != null and _claw_part_modal.visible)
+		or (_evolution_modal != null and _evolution_modal.visible)
+	)
+
+
+func _sync_blocking_modal_state() -> void:
+	var open_now := _has_active_reward_modal()
+	RunState.blocking_modal_open = open_now
+	EventBus.blocking_modal_state_changed.emit(open_now)
+
+
+func _on_reward_modal_visibility_changed(modal: Control) -> void:
+	_sync_blocking_modal_state()
+	if modal != null and not modal.visible:
+		call_deferred("_flush_modal_queue")
+
+
+func _open_modal_entry(entry: Dictionary) -> bool:
+	var kind := String(entry.get("kind", ""))
+	match kind:
+		"relic":
+			var choices: Array = entry.get("choices", [])
+			if choices.is_empty():
+				return false
+			if _unit_inspect_card != null:
+				_unit_inspect_card.visible = false
+			_relic_modal.open_choices(choices)
+			return _relic_modal.visible
+		"claw_part":
+			if RunState.claw_parts_pending <= 0:
+				return false
+			_claw_part_modal.open_modal()
+			return _claw_part_modal.visible
+		"evolution":
+			var uid := int(entry.get("uid", -1))
+			var unit_id := String(entry.get("unit_id", ""))
+			var still_valid := false
+			for u in RunState.roster:
+				if int(u.get("uid", -1)) == uid and String(u.get("branch", "")) == "":
+					still_valid = true
+					break
+			if not still_valid:
+				return false
+			if _unit_inspect_card != null:
+				_unit_inspect_card.visible = false
+			_evolution_modal.open_for_unit(uid, unit_id)
+			return _evolution_modal.visible
+	return false
+
+
+func _enqueue_or_open_modal(entry: Dictionary) -> void:
+	var kind := String(entry.get("kind", ""))
+	if kind == "claw_part":
+		if _claw_part_modal != null and _claw_part_modal.visible:
+			return
+		for q in _modal_queue:
+			if String(q.get("kind", "")) == "claw_part":
+				return
+	elif kind == "evolution":
+		var uid := int(entry.get("uid", -1))
+		for q in _modal_queue:
+			if String(q.get("kind", "")) == "evolution" and int(q.get("uid", -1)) == uid:
+				return
+	if _has_active_reward_modal():
+		_modal_queue.append(entry)
+		return
+	_open_modal_entry(entry)
+	_sync_blocking_modal_state()
+
+
+func _flush_modal_queue() -> void:
+	_sync_blocking_modal_state()
+	if _has_active_reward_modal():
+		return
+	while not _modal_queue.is_empty():
+		var next_entry: Dictionary = _modal_queue.pop_front()
+		if _open_modal_entry(next_entry):
+			_sync_blocking_modal_state()
+			return
+
+
 func _on_unit_evolution_ready(uid: int, unit_id: String) -> void:
 	if _current_phase == "CLAW":
 		for entry in _pending_evolutions:
@@ -877,13 +968,11 @@ func _on_unit_evolution_ready(uid: int, unit_id: String) -> void:
 		var udef: Dictionary = GameCatalog.UNITS.get(unit_id, {})
 		EventBus.toast_requested.emit("★2 %s 진화 대기! 배치 단계에서 전직을 선택하세요" % String(udef.get("name", unit_id)), Color("#fde047"))
 		return
-	if _unit_inspect_card != null:
-		_unit_inspect_card.visible = false
-	_evolution_modal.open_for_unit(uid, unit_id)
+	_enqueue_or_open_modal({"kind": "evolution", "uid": uid, "unit_id": unit_id})
 
 
 func _flush_pending_evolutions() -> void:
-	if _pending_evolutions.is_empty() or _evolution_modal == null or _evolution_modal.visible:
+	if _pending_evolutions.is_empty() or _evolution_modal == null or _has_active_reward_modal():
 		return
 	while not _pending_evolutions.is_empty():
 		var next_ev: Dictionary = _pending_evolutions.pop_front()
@@ -895,9 +984,7 @@ func _flush_pending_evolutions() -> void:
 				still_valid = true
 				break
 		if still_valid:
-			if _unit_inspect_card != null:
-				_unit_inspect_card.visible = false
-			_evolution_modal.open_for_unit(uid, unit_id)
+			_enqueue_or_open_modal({"kind": "evolution", "uid": uid, "unit_id": unit_id})
 			return
 
 
@@ -1128,6 +1215,8 @@ func set_tutorial_banner_clearance(clearance_y: float) -> void:
 func _on_run_over_summary(victory: bool) -> void:
 	if _run_over_modal == null:
 		return
+	_modal_queue.clear()
+	_sync_blocking_modal_state()
 	var max_star := 1
 	for u in RunState.roster:
 		max_star = maxi(max_star, int(u.get("star", 1)))

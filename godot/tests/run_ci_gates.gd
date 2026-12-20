@@ -3385,6 +3385,60 @@ func test_v25_element_orbs_and_board_drag_merge() -> bool:
 		"gap=%.3f opaque=%s nrm=%s(fv=%d) drops=%s" % [chute_gap, str(slab_opaque_ok), str(slab_front_nrm_ok), slab_front_verts, str(drop_hits)]
 	)
 
+	# 1c. v48: Pusher Fever non-reentrant guard, sequential modal queue + physics pause, and 360 camera wall clearance
+	rs.fever_active = false
+	rs.fever_gauge = 0.0
+	ps._fever_timer = 0.0
+	ps.ensure_wave_floor_bed()
+	rs.add_fever_charge(1.0)
+	var drops_after_fever: int = rs.pusher_manual_drops_left
+	var coins_after_fever: int = ps._coins.size()
+	var fever_reemit := [0]
+	var on_fev_v48 := func(_a: bool, _g: float): fever_reemit[0] = int(fever_reemit[0]) + 1
+	eb_p.pusher_fever_changed.connect(on_fev_v48)
+	rs.add_orb_buff("fire")
+	rs.add_orb_buff("volt")
+	rs.add_orb_buff("fire")
+	rs.add_orb_buff("volt")
+	eb_p.pusher_fever_changed.disconnect(on_fev_v48)
+	check(
+		int(fever_reemit[0]) == 0 and rs.pusher_manual_drops_left == drops_after_fever and ps._coins.size() == coins_after_fever,
+		"v48_pusher_fever_no_infinite_retrigger",
+		"reemit=%d drops=%d->%d coins=%d->%d" % [int(fever_reemit[0]), drops_after_fever, rs.pusher_manual_drops_left, coins_after_fever, ps._coins.size()]
+	)
+	rs.fever_active = false
+	rs.fever_gauge = 0.0
+	ps._fever_timer = 0.0
+
+	main.hud._relic_modal.visible = false
+	main.hud._claw_part_modal.visible = false
+	main.hud._evolution_modal.visible = false
+	main.hud._modal_queue.clear()
+	await process_frame
+	rs.request_relic_pick("v48_test")
+	rs.bank_claw_part()
+	var phase_before_pause: float = ps._phase_t
+	ps._physics_process(0.1)
+	var phase_after_pause: float = ps._phase_t
+	var step1_ok: bool = main.hud._relic_modal.visible and (not main.hud._claw_part_modal.visible) and rs.blocking_modal_open and is_equal_approx(phase_before_pause, phase_after_pause)
+	main.hud._relic_modal.visible = false
+	await process_frame
+	await process_frame
+	var step2_ok: bool = main.hud._claw_part_modal.visible and (not main.hud._relic_modal.visible) and rs.blocking_modal_open
+	main.hud._claw_part_modal.visible = false
+	await process_frame
+	await process_frame
+	var step3_ok: bool = (not main.hud._claw_part_modal.visible) and (not rs.blocking_modal_open)
+	rs.claw_parts_pending = 0
+	rs.pending_relic_choices.clear()
+	check(step1_ok and step2_ok and step3_ok, "v48_modal_queue_no_overlap_and_pusher_pause",
+		"s1=%s s2=%s s3=%s pt=%.3f->%.3f" % [str(step1_ok), str(step2_ok), str(step3_ok), phase_before_pause, phase_after_pause])
+
+	main.camera_rig.set_claw_view_mode(2, true)
+	var cam_orb_x: float = (main.camera_rig._resolve_target()["pos"] as Vector3).x
+	main.camera_rig.set_claw_view_mode(0, true)
+	check(cam_orb_x <= 4.30, "v48_pusher_360_camera_clears_workshop_wall", "orb_x=%.3f <= 4.30" % cam_orb_x)
+
 	# 2. Board->Board SAME hero drag merges immediately WITHOUT Shift + mobile parallax offset tolerance + ★+1 badge!
 	rs.start_new_run(25026)
 	var w1_uid: int = int(rs.roster[0]["uid"])

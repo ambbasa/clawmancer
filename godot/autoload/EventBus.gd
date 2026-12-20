@@ -57,6 +57,7 @@ signal relic_acquired(relic_id: String)
 signal relic_pick_requested(choices: Array)
 signal run_node_selected(node_type: String)
 signal run_over(victory: bool)
+signal blocking_modal_state_changed(is_open: bool)
 
 # Feel & FX
 signal camera_shake_requested(trauma: float)

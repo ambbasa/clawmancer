@@ -29,8 +29,8 @@ const SYNERGIES := {
 	"volt": {
 		"name": "과부하", "color": Color("#f0c438"),
 		"desc": "공속·연쇄 번개(0.25s 경직) + 인접 마나 전파 (2/4)",
-		"tier2": "공속 +16%, 연쇄 번개(0.25초 경직), 스킬 시 마나 +8",
-		"tier4": "공속 +34%, 다중 번개(0.25초 경직), 스킬 시 마나 +13 + 피버",
+		"tier2": "공속 +16%, 연쇄 번개(0.25초 경직), 스킬 시 마나 +6",
+		"tier4": "공속 +34%, 다중 번개(0.25초 경직), 스킬 시 마나 +9 + 피버",
 	},
 	"clockwork": {
 		"name": "태엽 군단", "color": Color("#a88b5a"),
@@ -63,9 +63,9 @@ const UNITS := {
 	"hero_warrior": {
 		"id": "hero_warrior", "name": "철갑 기사", "rarity": "common",
 		"synergies": ["iron", "fire"], "hp": 155, "atk": 8, "range": 1.35, "aps": 0.85,
-		"max_mana": 45, "target_rule": "nearest", "role_label": "전열 도발 탱커",
+		"max_mana": 65, "target_rule": "nearest", "role_label": "전열 도발 탱커",
 		"skill_id": "taunt_slam", "skill_name": "도발 방패 강타",
-		"skill_desc": "마나 45: 2.2초 도발 + 보호막 36 + 광역 화상 2스택",
+		"skill_desc": "마나 65: 2.2초 도발 + 보호막 36 + 광역 화상 2스택",
 		"aura_id": "back_guard", "aura_desc": "후방 1칸 아군 피해 25% 대신 흡수",
 		"branches": {
 			"paladin": {
@@ -86,9 +86,9 @@ const UNITS := {
 	"hero_archer": {
 		"id": "hero_archer", "name": "별빛 궁수", "rarity": "common",
 		"synergies": ["frost", "volt"], "hp": 92, "atk": 9, "range": 4.2, "aps": 1.00,
-		"max_mana": 40, "target_rule": "lowest_hp", "role_label": "후열 저격 원딜",
+		"max_mana": 60, "target_rule": "lowest_hp", "role_label": "후열 저격 원딜",
 		"skill_id": "frost_volley", "skill_name": "관통 서리 3연사",
-		"skill_desc": "마나 40: 최저 체력 적에게 서리 화살 3연사(빙결 시 치명타 + 마나 15 회수)",
+		"skill_desc": "마나 60: 최저 체력 적에게 서리 화살 3연사(빙결 시 치명타 + 마나 12 회수)",
 		"aura_id": "snipe_clear", "aura_desc": "전방 1칸이 비어 있으면 공격력 +18%",
 		"branches": {
 			"marksman": {
@@ -109,9 +109,9 @@ const UNITS := {
 	"hero_spearman": {
 		"id": "hero_spearman", "name": "창병 파수꾼", "rarity": "common",
 		"synergies": ["iron", "frost"], "hp": 165, "atk": 10, "range": 1.9, "aps": 0.92,
-		"max_mana": 45, "target_rule": "nearest", "role_label": "중열 취약 브루저",
+		"max_mana": 65, "target_rule": "nearest", "role_label": "중열 취약 브루저",
 		"skill_id": "glacial_thrust", "skill_name": "빙하 관통 찌르기",
-		"skill_desc": "마나 45: 전방 직선 관통 피해 + 3초 취약(+20% 피해) + 2.5초 빙결",
+		"skill_desc": "마나 65: 전방 직선 관통 피해 + 3초 취약(+20% 피해) + 2.5초 빙결",
 		"aura_id": "flank_armor", "aura_desc": "좌우 인접 아군 받는 피해 -14% 공유",
 		"branches": {
 			"sentinel": {
@@ -132,10 +132,10 @@ const UNITS := {
 	"hero_mage": {
 		"id": "hero_mage", "name": "화염 마도사", "rarity": "rare",
 		"synergies": ["fire", "volt"], "hp": 88, "atk": 12, "range": 3.8, "aps": 0.78,
-		"max_mana": 50, "target_rule": "cluster", "role_label": "후열 광역 누커",
+		"max_mana": 70, "target_rule": "cluster", "role_label": "후열 광역 누커",
 		"skill_id": "meteor_ignition", "skill_name": "화염 운석 기폭",
-		"skill_desc": "마나 50: 밀집 지점에 운석 낙하(광역 피해 + 화상 3스택 즉시 부여)",
-		"aura_id": "mana_spark", "aura_desc": "인접 아군 스킬 발동 시 자신 마나 +14",
+		"skill_desc": "마나 70: 밀집 지점에 운석 낙하(광역 피해 + 화상 3스택 즉시 부여)",
+		"aura_id": "mana_spark", "aura_desc": "인접 아군 스킬 발동 시 자신 마나 +6",
 		"branches": {
 			"pyromancer": {
 				"id": "pyromancer", "name": "기폭 화염술사", "bonus_trait": "fire",
@@ -155,9 +155,9 @@ const UNITS := {
 	"hero_cavalry": {
 		"id": "hero_cavalry", "name": "돌격 기병", "rarity": "rare",
 		"synergies": ["iron", "volt"], "hp": 150, "atk": 11, "range": 1.45, "aps": 0.92,
-		"max_mana": 45, "target_rule": "farthest", "role_label": "후열 돌파 기병",
+		"max_mana": 65, "target_rule": "farthest", "role_label": "후열 돌파 기병",
 		"skill_id": "volt_charge", "skill_name": "전격 열 돌진",
-		"skill_desc": "마나 45: 최원거리 적 방향으로 고속 돌진(경로 적 기절 1.1초 + 전격 피해)",
+		"skill_desc": "마나 65: 최원거리 적 방향으로 고속 돌진(경로 적 기절 1.1초 + 전격 피해)",
 		"aura_id": "vanguard_haste", "aura_desc": "인접 아군 공격 속도 +14%",
 		"branches": {
 			"lancer_knight": {
@@ -178,9 +178,9 @@ const UNITS := {
 	"hero_duelist": {
 		"id": "hero_duelist", "name": "섬광 검사", "rarity": "epic",
 		"synergies": ["fire", "frost"], "hp": 118, "atk": 12, "range": 1.4, "aps": 1.04,
-		"max_mana": 40, "target_rule": "lowest_hp", "role_label": "고속 처형 암살자",
+		"max_mana": 55, "target_rule": "lowest_hp", "role_label": "고속 처형 암살자",
 		"skill_id": "flash_execute", "skill_name": "섬광 처형",
-		"skill_desc": "마나 40: 최저 체력 적에게 순간이동 처형(처치 시 마나 60% 회수)",
+		"skill_desc": "마나 55: 최저 체력 적에게 순간이동 처형(처치 시 마나 45% 회수)",
 		"aura_id": "lone_blade", "aura_desc": "인접 아군 0명(고립 배치) 시 치명타 +30%",
 		"branches": {
 			"assassin": {

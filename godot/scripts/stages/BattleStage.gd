@@ -38,6 +38,7 @@ var _in_battle: bool = false
 var _battle_timer: float = 0.0
 var _hitstop_timer: float = 0.0
 var _hitstop_cd: float = 0.0
+var _proc_vfx_cd: Dictionary = {}
 var _battle_damage_dealt: int = 0
 const BASE_COMBAT_TEMPO := 1.00
 var _active_floaters: int = 0
@@ -1292,6 +1293,7 @@ func start_battle() -> void:
 	_floater_slot = 0
 	_hitstop_timer = 0.0
 	_hitstop_cd = 0.0
+	_proc_vfx_cd.clear()
 	_boss_ctrl.reset_battle()
 	_battle_damage_dealt = 0
 	_drop_wave_gems = 0
@@ -1423,13 +1425,20 @@ func trigger_battle_orbs_now(manual: bool = true) -> bool:
 				else:
 					a["stun_t"] = maxf(float(a.get("stun_t", 0.0)), 0.55)
 		_sync_hp_bar(a)
-	if fire_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.18, 0.0), Color("#ff6b35"), 0.5, 5.2, 0.52)
-	if frost_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.22, 0.0), Color("#60d8ff"), 0.5, 5.2, 0.56)
-	if volt_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.26, 0.0), Color("#ffd93d"), 0.5, 5.2, 0.48)
-	if heal_n > 0: _spawn_vfx_ring(Vector3(0.0, 0.30, 0.0), Color("#4ade80"), 0.5, 5.2, 0.52)
-	FeedbackBus.trigger("medium", Vector3.ZERO, {
+	var orb_rings_emitted := 0
+	for orb_spec in [
+		[fire_n, Color("#ff6b35"), 0.18, 0.36],
+		[frost_n, Color("#60d8ff"), 0.22, 0.38],
+		[volt_n, Color("#ffd93d"), 0.26, 0.36],
+		[heal_n, Color("#4ade80"), 0.30, 0.38],
+	]:
+		if int(orb_spec[0]) > 0 and orb_rings_emitted < 2:
+			_spawn_vfx_ring(Vector3(0.0, float(orb_spec[2]), 0.0), orb_spec[1], 0.35, 2.4, float(orb_spec[3]))
+			orb_rings_emitted += 1
+	FeedbackBus.trigger("small", Vector3.ZERO, {
 		"sfx": "crit",
 		"pitch": 1.08 if manual else 1.0,
+		"trauma_scale": 0.40,
 		"skip_hit_stop": true,
 	})
 	var label := ("★ 보석 해방! +40% & 보스 시전 차단!" if broke_boss else "★ 보석 해방! (+40% 위력·적 기절)") if manual else "원소 보석 자동 발동!"
@@ -1885,7 +1894,8 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 		_damage_actor(target, 10, "volt", hit_dir, true, a)
 	if oil_ignited:
 		var tp_oil := tgt_node.position
-		_spawn_skill_vfx("oil_ignite", "", tp_oil, tp_oil, BOARD_SCALE)
+		if _can_emit_proc_vfx("oil_ignite", 0.18):
+			_spawn_skill_vfx("oil_ignite", "", tp_oil, tp_oil, BOARD_SCALE)
 		var oil_splash := maxi(8, int(roundf(float(a["atk"]) * 0.25)))
 		for other_o in _actors:
 			if not bool(other_o["ally"]) and bool(other_o["alive"]) and other_o != target:
@@ -1916,7 +1926,8 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 					_damage_actor(other, maxi(4, int(roundf(float(dmg) * 0.45))), "ally", (op_m - tp_m).normalized(), true, a)
 	if a["ally"] and fire_lv >= 4:
 		var tp := tgt_node.position
-		_spawn_vfx_ring(tp + Vector3(0.0, 0.26, 0.0), Color("#ff6b35"), 0.35, 2.2, 0.28)
+		if _can_emit_proc_vfx("fire4_ring", 0.18):
+			_spawn_vfx_ring(tp + Vector3(0.0, 0.26, 0.0), Color("#ff6b35"), 0.22, 1.15, 0.22)
 		for other in _actors:
 			if not other["ally"] and bool(other["alive"]) and other != target:
 				var op := (other["node"] as Node3D).position
@@ -1937,22 +1948,7 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 					chained += 1
 					if chained >= max_chains:
 						break
-	if is_heavy and _hitstop_cd <= 0.0:
-		_hitstop_cd = 0.22
-		FeedbackBus.trigger("small", tgt_node.position, {
-			"sfx": "crit",
-			"pitch": randf_range(0.96, 1.14),
-			"trauma_scale": 0.55,
-			"skip_hit_stop": true,
-		})
-	elif a["ally"] and dmg >= 28:
-		FeedbackBus.trigger("small", tgt_node.position, {
-			"sfx": "hit",
-			"pitch": randf_range(0.92, 1.12),
-			"trauma_scale": 0.40,
-		})
-	else:
-		AudioManager.play_sfx("crit" if is_heavy else "hit", randf_range(0.92, 1.12))
+	AudioManager.play_sfx("crit" if is_heavy else "hit", randf_range(0.92, 1.12))
 
 
 func step_qa_frame(dt: float) -> void:
@@ -1983,27 +1979,28 @@ func _pop_actor_scale(actor: Dictionary) -> void:
 	tw.tween_property(vp, "scale", Vector3.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+func _can_emit_proc_vfx(kind: String, cooldown: float = 0.18) -> bool:
+	var last_t := float(_proc_vfx_cd.get(kind, -10.0))
+	if _battle_timer - last_t < cooldown:
+		return false
+	_proc_vfx_cd[kind] = _battle_timer
+	return true
+
+
 func _spawn_skill_vfx(kind: String, branch: String, from_pos: Vector3, to_pos: Vector3, b_scale: float) -> void:
-	var no_stop := _in_qa_step or DisplayServer.get_name() == "headless" or _hitstop_cd > 0.0
 	AudioManager.play_skill_sfx(kind)
 	if kind in ["taunt_slam", "frost_volley", "glacial_thrust", "meteor_ignition", "volt_charge", "flash_execute"]:
 		_combat_vfx.spawn_hero_skill_vfx(kind, branch, from_pos, to_pos, b_scale)
 		var is_heavy_ult := kind in ["taunt_slam", "meteor_ignition", "volt_charge", "flash_execute"]
-		if is_heavy_ult and not no_stop:
-			_hitstop_cd = 0.22
 		FeedbackBus.trigger("medium", to_pos, {
-			"trauma_scale": 1.15 if is_heavy_ult else 0.85,
-			"hit_stop": 0.045,
-			"slow_scale": 0.14,
-			"skip_hit_stop": no_stop,
+			"trauma_scale": 0.25 if is_heavy_ult else 0.0,
+			"skip_hit_stop": true,
 		})
 	else:
 		_combat_vfx.spawn_synergy_proc_vfx(kind, to_pos, b_scale)
 		if kind in ["fire_detonate", "frost_shatter", "overclock_overtime"]:
-			if not no_stop:
-				_hitstop_cd = 0.22
 			FeedbackBus.trigger("small", to_pos, {
-				"trauma_scale": 1.25 if kind == "overclock_overtime" else 0.80,
+				"trauma_scale": 0.65 if kind == "overclock_overtime" else 0.18,
 				"skip_hit_stop": true,
 			})
 
@@ -2012,7 +2009,7 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 	if _vfx_root == null or _active_floaters >= MAX_ACTIVE_FLOATERS:
 		return
 	# Filter noisy normal chip hits when combat is busy so crits/skills/breaks stay crystal clear
-	if kind == "normal" and _active_floaters >= 5:
+	if kind == "normal" and _active_floaters >= 3:
 		return
 	var use_lg := kind in ["crit", "fire", "volt", "enrage"]
 	if _floater_pool_sm.is_empty() or _floater_pool_lg.is_empty():
@@ -2026,7 +2023,7 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 	lbl.outline_modulate = Color("#140c08")
 	var col := Color(1.0, 0.96, 0.88, 0.84)
 	var rise := 0.54
-	var dur := 0.48
+	var dur := 0.40
 	var peak_s := 1.08
 	var end_s := 0.92
 	var y_boost := 0.0
@@ -2123,12 +2120,10 @@ func _play_death_pop(target: Dictionary) -> void:
 	var is_boss_u := bool(target.get("is_boss", false))
 	var is_ally_u := bool(target["ally"])
 	var ring_col := Color("#ef4444") if is_ally_u else (Color("#ffd859") if is_boss_u else Color("#fb923c"))
-	_spawn_vfx_ring(n.position + Vector3(0.0, 0.25, 0.0), ring_col, 0.4, 3.8 if is_boss_u else 2.2, 0.45 if is_boss_u else 0.28)
+	_spawn_vfx_ring(n.position + Vector3(0.0, 0.25, 0.0), ring_col, 0.4 if is_boss_u else 0.24, 2.6 if is_boss_u else 1.10, 0.36 if is_boss_u else 0.20)
 	if is_boss_u:
-		_spawn_vfx_ring(n.position + Vector3(0.0, 0.42, 0.0), Color("#ff5a2a"), 0.5, 5.2, 0.55)
+		_spawn_vfx_ring(n.position + Vector3(0.0, 0.42, 0.0), Color("#ff5a2a"), 0.5, 3.2, 0.42)
 		FeedbackBus.trigger("large", n.position, {"sfx": "jackpot", "pitch": 1.05, "hit_stop": 0.055, "slow_scale": 0.28, "skip_hit_stop": _in_qa_step})
-	elif not is_ally_u:
-		FeedbackBus.trigger("small", n.position)
 	if _vfx_root == null:
 		n.visible = false
 		return
@@ -2178,7 +2173,7 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 		_battle_damage_dealt += total_dealt
 		_skills.record_damage(attacker, total_dealt)
 	elif total_dealt > 0:
-		_skills.gain_mana(target, 6.0)
+		_skills.gain_mana(target, 4.0)
 	target["hit_t"] = 1.0
 	target["hit_flash_t"] = 0.085
 	_set_actor_hit_flash(target, true)
@@ -2978,7 +2973,7 @@ func _trigger_battle_fever_overdrive() -> void:
 			total_dmg += fdmg
 			_damage_actor(a, fdmg, "crit", Vector3.UP)
 			_spawn_damage_floater((a["node"] as Node3D).position + Vector3(0.0, 1.35, 0.0), "★ 피버 폭격!", "crit")
-	_spawn_vfx_ring(Vector3(0.0, 0.28, 0.0), Color("#fde047"), 0.5, 5.8, 0.58)
+	_spawn_vfx_ring(Vector3(0.0, 0.28, 0.0), Color("#fde047"), 0.40, 2.9, 0.40)
 	var gold_bonus := 8 if RunState.has_relic("jackpot_bell") else 3
 	RunState.add_gold(gold_bonus)
 	RunState.bank_battle_fever_coins(4)
@@ -2986,4 +2981,4 @@ func _trigger_battle_fever_overdrive() -> void:
 		RunState.advance_prism_pity(2, "battle_fever")
 	AudioManager.play_sfx("fever_fanfare", 1.08)
 	EventBus.battle_fever_overdrive_triggered.emit(gold_bonus, total_dmg)
-	EventBus.toast_requested.emit("★ 전투 피버 폭격! +%dG · 아군 마나+18 · 푸셔 코인 4개 적립!" % gold_bonus, Color("#fde047"))
+	EventBus.toast_requested.emit("★ 전투 피버 폭격! +%dG · 아군 마나+10 · 푸셔 코인 4개 적립!" % gold_bonus, Color("#fde047"))

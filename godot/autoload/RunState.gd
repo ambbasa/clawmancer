@@ -62,6 +62,7 @@ var total_junk_collected: int = 0
 var fever_gauge: float = 0.0
 var fever_active: bool = false
 var run_over_modal_open: bool = false
+var blocking_modal_open: bool = false
 var pusher_manual_drops_left: int = 5
 var pusher_manual_drops_max: int = 5
 
@@ -126,6 +127,7 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	fever_gauge = 0.0
 	fever_active = false
 	run_over_modal_open = false
+	blocking_modal_open = false
 	relics.clear()
 	pending_relic_choices.clear()
 	prism_pity = 0
@@ -225,7 +227,7 @@ func consume_pusher_manual_drop() -> bool:
 func grant_bonus_pusher_drops(amount: int) -> void:
 	if amount <= 0:
 		return
-	pusher_manual_drops_left += amount
+	pusher_manual_drops_left = mini(pusher_manual_drops_left + amount, 15)
 	pusher_manual_drops_max = maxi(pusher_manual_drops_max, pusher_manual_drops_left)
 	EventBus.pusher_drops_changed.emit(pusher_manual_drops_left, pusher_manual_drops_max)
 
@@ -271,15 +273,15 @@ func add_gold(amount: int) -> void:
 
 
 func add_fever_charge(amount: float) -> void:
-	if amount <= 0.0:
+	if amount <= 0.0 or fever_active:
 		return
 	var mult := 1.18 if has_relic("prism_capacitor") else 1.0
 	fever_gauge = minf(1.0, fever_gauge + amount * mult)
-	if fever_gauge >= 1.0 and not fever_active:
+	if fever_gauge >= 1.0:
 		fever_active = true
 		EventBus.pusher_fever_changed.emit(true, 1.0)
 	else:
-		EventBus.pusher_fever_changed.emit(fever_active, fever_gauge)
+		EventBus.pusher_fever_changed.emit(false, fever_gauge)
 
 
 func add_orb_buff(orb_type: String) -> void:
