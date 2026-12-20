@@ -6,9 +6,9 @@ extends Node
 
 const MAX_BENCH_SLOTS := 6
 const MAX_IMPRINTS_PER_UNIT := 3
-const XP_TO_STAR2 := 30
-const XP_TO_STAR3 := 65
-const XP_PER_OVERFEED := 50
+const XP_TO_STAR2 := 10
+const XP_TO_STAR3 := 20
+const XP_PER_OVERFEED := 10
 
 var seed_value: int = 0
 var rng := RandomNumberGenerator.new()
@@ -16,9 +16,11 @@ var ascension_level: int = 0
 var is_daily_run: bool = false
 var _queued_next_ascension: int = -1
 var _queued_next_daily: bool = false
+var _queued_next_act: int = -1
 
+var current_act: int = 1
 var wave: int = 1
-var max_waves: int = 5
+var max_waves: int = 10
 var gold: int = 30
 var booth_hp: int = 3
 var max_booth_hp: int = 3
@@ -103,16 +105,19 @@ const ELITE_AFFIXES := {
 var active_elite_affix: String = "" 
 
 
-func queue_next_run_options(asc_lv: int = -1, daily: bool = false) -> void:
+func queue_next_run_options(asc_lv: int = -1, daily: bool = false, act_id: int = -1) -> void:
 	_queued_next_ascension = asc_lv
 	_queued_next_daily = daily
+	_queued_next_act = act_id
 
 
-func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: bool = false) -> void:
+func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: bool = false, act_override: int = -1) -> void:
 	var use_daily := daily_mode or _queued_next_daily
 	var use_asc := asc_override if asc_override >= 0 else _queued_next_ascension
+	var use_act := act_override if act_override >= 1 else _queued_next_act
 	_queued_next_ascension = -1
 	_queued_next_daily = false
+	_queued_next_act = -1
 	is_daily_run = use_daily
 	if use_daily:
 		seed_value = SaveManager.get_daily_seed()
@@ -124,6 +129,13 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 		ascension_level = clampi(use_asc, 0, GameCatalog.MAX_ASCENSION)
 	else:
 		ascension_level = clampi(int(SaveManager.meta.get("selected_ascension", 0)), 0, max_u)
+	if use_act >= 1:
+		current_act = clampi(use_act, 1, GameCatalog.MAX_ACTS)
+	else:
+		var max_a := clampi(int(SaveManager.meta.get("max_act_unlocked", 1)), 1, GameCatalog.MAX_ACTS)
+		current_act = clampi(int(SaveManager.meta.get("selected_act", 1)), 1, max_a)
+	var act_cfg: Dictionary = GameCatalog.get_act_config(current_act)
+	max_waves = int(act_cfg.get("max_waves", 10))
 	wave = 1
 	max_booth_hp = 2 if ascension_level >= 4 else 3
 	gold = 34 if (bool(SaveManager.meta.get("ach_first_clear", false)) and not TutorialManager.wants_tutorial_run()) else 30
@@ -184,9 +196,10 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	EventBus.roster_changed.emit()
 
 
-## Mid-Boss (Wave 3) and Final Boss (Wave 5) both follow Boss Wave rules.
-func is_boss_wave() -> bool:
-	return wave in [3, 5] or wave >= max_waves
+## v5.4: Every 5th wave (W5/10/15/20/25/30) and the Act final wave follow Boss Wave rules.
+func is_boss_wave(w: int = -1) -> bool:
+	var tw := wave if w < 0 else w
+	return (tw % 5 == 0) or tw >= max_waves
 
 
 func get_grabs_per_round() -> int:
@@ -244,7 +257,7 @@ func get_wave_subseed(purpose: String, w: int = -1) -> int:
 
 func get_pusher_drops_for_wave(w: int = -1) -> int:
 	var target_w := wave if w < 0 else w
-	var base_d := 7 if (target_w == 3 or target_w >= max_waves) else 5
+	var base_d := 7 if is_boss_wave(target_w) else 5
 	return base_d + (2 if has_relic("heavy_pusher") else 0)
 
 
@@ -362,6 +375,7 @@ func export_run_snapshot(current_phase: String = "CLAW") -> Dictionary:
 		"seed_value": seed_value,
 		"ascension_level": ascension_level,
 		"is_daily_run": is_daily_run,
+		"current_act": current_act,
 		"wave": wave,
 		"max_waves": max_waves,
 		"gold": gold,
@@ -405,8 +419,9 @@ func import_run_snapshot(snap: Dictionary) -> bool:
 	rng.seed = seed_value
 	ascension_level = clampi(int(snap.get("ascension_level", 0)), 0, GameCatalog.MAX_ASCENSION)
 	is_daily_run = bool(snap.get("is_daily_run", false))
+	current_act = clampi(int(snap.get("current_act", 1)), 1, GameCatalog.MAX_ACTS)
 	wave = maxi(1, int(snap.get("wave", 1)))
-	max_waves = maxi(1, int(snap.get("max_waves", 5)))
+	max_waves = maxi(1, int(snap.get("max_waves", int(GameCatalog.get_act_config(current_act).get("max_waves", 10)))))
 	gold = maxi(0, int(snap.get("gold", 30)))
 	run_gold_earned = maxi(0, int(snap.get("run_gold_earned", 0)))
 	run_gold_spent = maxi(0, int(snap.get("run_gold_spent", 0)))
@@ -789,7 +804,9 @@ func absorb_unit(target_uid: int, sacrifice_uid: int) -> Dictionary:
 		return {"ok": false}
 	var sac_star := int(sac.get("star", 1))
 	var same_kind := String(target["unit_id"]) == String(sac["unit_id"])
-	var gain_xp := 40 if sac_star >= 2 else (18 if same_kind else 12)
+	var gain_xp := 5 if sac_star >= 2 else (2 if same_kind else 1)
+	if wave >= 21:
+		gain_xp = int(roundf(float(gain_xp) * 1.5))
 	if has_relic("glutton_spoon"):
 		gain_xp = int(roundf(float(gain_xp) * 1.5))
 	target["xp"] = int(target.get("xp", 0)) + gain_xp
@@ -827,7 +844,7 @@ func feed_junk_to_unit(target_uid: int, junk_id: String = "") -> bool:
 	target["bonus_hp"] = int(target.get("bonus_hp", 0)) + int(jdef.get("feed_hp", 15))
 	target["bonus_atk"] = int(target.get("bonus_atk", 0)) + int(jdef.get("feed_atk", 2))
 	target["bonus_aps"] = float(target.get("bonus_aps", 0.0)) + float(jdef.get("feed_aps", 0.0))
-	var feed_xp := int(jdef.get("feed_xp", 8))
+	var feed_xp := int(jdef.get("feed_xp", 1))
 	if has_relic("glutton_spoon"):
 		feed_xp = int(roundf(float(feed_xp) * 1.5))
 	target["xp"] = int(target.get("xp", 0)) + feed_xp
@@ -1049,7 +1066,8 @@ func resolve_wave(victory: bool) -> void:
 		var ledger_bonus := 3 if has_relic("golden_ledger") else 0
 		var node_gold := 8 if current_node_type == "elite" else (6 if current_node_type == "normal" else (-6 if current_node_type == "workshop" else 0))
 		var asc_pen := -3 if ascension_level >= 3 else 0
-		var clear_gold := maxi(4, 10 + wave * 3 + interest + ledger_bonus + node_gold + asc_pen)
+		var base_wave_gold := 10 + mini(wave, 10) * 2 + maxi(0, wave - 10)
+		var clear_gold := maxi(4, base_wave_gold + interest + ledger_bonus + node_gold + asc_pen)
 		add_gold(clear_gold)
 		if interest > 0:
 			EventBus.toast_requested.emit("★ 웨이브 승리! +%dG (이자 +%dG 포함)" % [clear_gold, interest], Color("#fde047"))
@@ -1067,13 +1085,14 @@ func resolve_wave(victory: bool) -> void:
 		var cleared_node := current_node_type
 		reset_pusher_drops_for_wave(wave)
 		wave += 1
-		max_deploy_slots = mini(GameCatalog.MAX_DEPLOY_SLOTS, mini(6, 3 + wave) + paid_deploy_slots_bought)
+		var act_max_slots := get_max_deploy_slots()
+		max_deploy_slots = mini(act_max_slots, mini(6, 3 + wave) + paid_deploy_slots_bought)
 		current_node_type = "normal"
 		node_locked_this_wave = false
 		generate_next_wave_nodes(wave)
 		grabs_left = get_grabs_per_round()
 		EventBus.wave_changed.emit(wave)
-		if not TutorialManager.is_run_active() and (cleared_node == "elite" or cleared_wave == 3):
+		if not TutorialManager.is_run_active() and (cleared_node == "elite" or is_boss_wave(cleared_wave)):
 			queue_pusher_relic_capsule("choice")
 			EventBus.toast_requested.emit("★ 황금 유물함이 푸셔에 투하되었습니다! 밀어 떨어뜨려 유물을 고르세요!", Color("#f5d0fe"))
 	else:
@@ -1128,24 +1147,29 @@ func sell_unit(uid: int) -> int:
 	return refund
 
 
+func get_max_deploy_slots() -> int:
+	return GameCatalog.get_max_deploy_slots_for_act(current_act)
+
+
 func get_next_deploy_slot_cost() -> int:
-	if max_deploy_slots >= GameCatalog.MAX_DEPLOY_SLOTS:
+	if max_deploy_slots >= get_max_deploy_slots():
 		return -1
 	var idx := clampi(paid_deploy_slots_bought, 0, GameCatalog.DEPLOY_SLOT_COSTS.size() - 1)
 	return int(GameCatalog.DEPLOY_SLOT_COSTS[idx])
 
 
 func buy_deploy_slot() -> bool:
+	var cap := get_max_deploy_slots()
 	var cost := get_next_deploy_slot_cost()
 	if cost < 0 or gold < cost:
 		return false
 	add_gold(-cost)
 	paid_deploy_slots_bought += 1
-	max_deploy_slots = mini(GameCatalog.MAX_DEPLOY_SLOTS, max_deploy_slots + 1)
+	max_deploy_slots = mini(cap, max_deploy_slots + 1)
 	AudioManager.play_sfx("merge_chime", 1.10)
 	EventBus.deploy_slots_changed.emit(max_deploy_slots)
 	EventBus.roster_changed.emit()
-	EventBus.toast_requested.emit("★ 배치 슬롯 확장! (%d/%d)" % [max_deploy_slots, GameCatalog.MAX_DEPLOY_SLOTS], Color("#4ade80"))
+	EventBus.toast_requested.emit("★ 배치 슬롯 확장! (%d/%d)" % [max_deploy_slots, cap], Color("#4ade80"))
 	return true
 
 
@@ -1211,16 +1235,16 @@ func buy_forge_amp(target_uid: int = -1) -> Dictionary:
 	if target.is_empty():
 		return {"ok": false}
 	add_gold(-cost)
-	var xp_gain := 22
+	var xp_gain := 2
 	if has_relic("glutton_spoon"):
 		xp_gain = int(roundf(float(xp_gain) * 1.5))
 	target["xp"] = int(target.get("xp", 0)) + xp_gain
-	target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 14
-	target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 2
+	target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 20
+	target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 4
 	var promoted := _promote_if_xp_ready(target)
 	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
 	AudioManager.play_sfx("merge_chime" if promoted else "coin_clink", 1.15)
-	EventBus.toast_requested.emit("★ 특훈 앰플! %s XP+%d · ATK+4 · HP+20" % [uname, xp_gain], Color("#4ade80"))
+	EventBus.toast_requested.emit("★ 특훈 앰플! %s +%d강 · ATK+4 · HP+20" % [uname, xp_gain], Color("#4ade80"))
 	EventBus.roster_changed.emit()
 	return {"ok": true, "uid": int(target["uid"]), "promoted": promoted, "star": int(target["star"])}
 
@@ -1548,7 +1572,9 @@ func buy_anvil_crown(target_uid: int = -1) -> Dictionary:
 
 ## ---- GDD v2.0 Slice 2: 3-Act Branching Run Map ----
 func get_current_act(w: int = -1) -> int:
-	return GameCatalog.get_act_for_wave(wave if w < 0 else w)
+	if w < 0:
+		return current_act
+	return GameCatalog.get_act_for_wave(w)
 
 
 func generate_next_wave_nodes(target_w: int = -1) -> Array[Dictionary]:
@@ -1556,7 +1582,7 @@ func generate_next_wave_nodes(target_w: int = -1) -> Array[Dictionary]:
 	var sub_rng := RandomNumberGenerator.new()
 	sub_rng.seed = get_wave_subseed("run_map_nodes", w)
 	var ids: Array[String] = []
-	if w in [3, 5] or w >= max_waves:
+	if is_boss_wave(w):
 		ids = ["normal", "workshop", "prism_vault"]
 	else:
 		var third := "workshop" if (sub_rng.randi() % 2 == 0) else "prism_vault"

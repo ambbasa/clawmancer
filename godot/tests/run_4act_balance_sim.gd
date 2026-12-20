@@ -1,0 +1,288 @@
+extends SceneTree
+
+## v5.4 4-Act (10W / 20W / 30W / 30W) Real-Engine Combat & Economy Balance Simulator
+## Runs REAL BattleStage.gd + RunState.gd + GameCatalog.gd with wave-evolving claw capsule pools
+## and +10강(2★) / +20강(3★) / +10강(초월) enhancement rules.
+## Usage: godot --headless --path godot -s res://tests/run_4act_balance_sim.gd
+
+const FIXED_DT := 0.05
+const BASE_SEED := 20261220
+const RUNS_PER_CASE := 24
+
+var _battle: Node
+var _sim_rng := RandomNumberGenerator.new()
+var _last_snap: Dictionary = {}
+
+
+func _initialize() -> void:
+	await process_frame
+	var sm := root.get_node("/root/SaveManager")
+	sm.meta["tutorial_done"] = true
+	sm.meta["tutorial_completed"] = true
+	sm.meta["max_act_unlocked"] = 4
+
+	_battle = load("res://scripts/stages/BattleStage.gd").new()
+	_battle.name = "SimBattle4Act"
+	root.add_child(_battle)
+	await process_frame
+	_battle.set_stage_active(true)
+	var am := root.get_node("/root/AudioManager")
+	am.muted = true
+
+	var eb := root.get_node("/root/EventBus")
+	eb.battle_finished.connect(_on_battle_finished)
+
+	# Lightweight visual stub (identical combat math)
+	for u in GameCatalog.UNITS.values():
+		_battle._model_cache[String(u["battle_glb"])] = null
+	for e in GameCatalog.ENEMIES.values():
+		_battle._model_cache[String(e["battle_glb"])] = null
+	_battle._combat_vfx.clear()
+	_battle._combat_vfx.bind_root(null)
+	_battle._boss_ctrl._vfx_root = null
+	_battle._vfx_root.queue_free()
+	await process_frame
+	_battle._vfx_root = null
+
+	print("==========================================================================")
+	print("CLAWMANCER v5.4 — 4-ACT (10/20/30/30W) +10/+20강 BALANCE SIMULATION")
+	print("Runs/case: %d | dt=%.2fs | BaseSeed=%d" % [RUNS_PER_CASE, FIXED_DT, BASE_SEED])
+	print("==========================================================================")
+
+	var cases := [
+		{"act": 1, "arch": "casual", "label": "1막 (10W) Casual "},
+		{"act": 1, "arch": "average", "label": "1막 (10W) Average"},
+		{"act": 1, "arch": "skilled", "label": "1막 (10W) Skilled"},
+		{"act": 2, "arch": "average", "label": "2막 (20W) Average"},
+		{"act": 2, "arch": "skilled", "label": "2막 (20W) Skilled"},
+		{"act": 3, "arch": "average", "label": "3막 (30W) Average"},
+		{"act": 3, "arch": "skilled", "label": "3막 (30W) Skilled"},
+		{"act": 4, "arch": "skilled", "label": "4막 (30W) Skilled"},
+	]
+
+	for c in cases:
+		await _run_act_case(int(c["act"]), String(c["arch"]), String(c["label"]))
+
+	_run_determinism_check()
+
+	_cleanup()
+	_battle.queue_free()
+	await process_frame
+	quit(0)
+
+
+func _on_battle_finished(victory: bool, _dmg: int) -> void:
+	_last_snap = {
+		"victory": victory,
+		"timed_out": _battle._battle_timer >= 42.0,
+		"duration": _battle._battle_timer,
+	}
+
+
+func _cleanup() -> void:
+	for c in _battle._units_root.get_children():
+		c.free()
+	_battle._actors.clear()
+
+
+func _pick_claw_hero(wave: int, rng: RandomNumberGenerator) -> String:
+	var w: Dictionary = GameCatalog.get_wave_capsule_rarity_weights(wave)
+	var r := rng.randf()
+	var pool: Array[String]
+	if r < float(w["common"]):
+		pool = GameCatalog.get_heroes_by_rarities(["common"])
+	elif r < float(w["common"]) + float(w["rare"]):
+		pool = GameCatalog.get_heroes_by_rarities(["rare"])
+	else:
+		pool = GameCatalog.get_heroes_by_rarities(["epic"])
+	if pool.is_empty():
+		pool = GameCatalog.get_hero_ids()
+	return pool[rng.randi() % pool.size()]
+
+
+func _simulate_between_waves(rs: Node, arch: String, cur_w: int, rng: RandomNumberGenerator) -> void:
+	# 1. Claw grabs based on player skill
+	var grab_rate := 0.62 if arch == "casual" else (0.78 if arch == "average" else 0.90)
+	var grabs: int = rs.get_grabs_per_round()
+	for _g in range(grabs):
+		if rng.randf() < grab_rate:
+			var hid := _pick_claw_hero(cur_w, rng)
+			rs.add_unit(hid)
+		else:
+			# Junk prop pickup
+			var jks := ["rock", "can", "rubberduck"]
+			var jk: String = jks[rng.randi() % jks.size()]
+			rs.junk_inventory[jk] = int(rs.junk_inventory.get(jk, 0)) + 1
+
+	# 2. Pusher coins & orbs
+	var orb_n := 1 if arch == "casual" else (2 if arch == "average" else 3)
+	var orb_types := ["fire", "frost", "volt", "heal"]
+	for _o in range(orb_n):
+		var ot: String = orb_types[rng.randi() % orb_types.size()]
+		rs.pending_orbs[ot] = int(rs.pending_orbs.get(ot, 0)) + 1
+	var pusher_gold := 5 if arch == "casual" else (8 if arch == "average" else 11)
+	rs.add_gold(pusher_gold)
+
+	# 3. Buy deploy slots (average/skilled prioritize up to act cap)
+	if arch != "casual":
+		while rs.get_next_deploy_slot_cost() > 0 and rs.gold >= rs.get_next_deploy_slot_cost() + 10:
+			rs.buy_deploy_slot()
+
+	# 4. Feed bench units into main carry (+10강->2★, +20강->3★) & pick branch
+	var deployed: Array[Dictionary] = rs.get_deployed_units()
+	var bench: Array[Dictionary] = rs.get_bench_units()
+	if not deployed.is_empty():
+		# Pick highest-star or lowest-uid deployed unit as carry
+		deployed.sort_custom(func(a, b): return int(a["star"]) * 100 + int(a["xp"]) > int(b["star"]) * 100 + int(b["xp"]))
+		var carry: Dictionary = deployed[0]
+		var carry_uid: int = int(carry["uid"])
+		# Auto-absorb bench sacrifices (skilled absorbs all bench, average absorbs when >=2, casual when >=4)
+		var min_keep := 0 if arch == "skilled" else (1 if arch == "average" else 3)
+		while bench.size() > min_keep:
+			var sac: Dictionary = bench.pop_back()
+			rs.absorb_unit(carry_uid, int(sac["uid"]))
+		# Feed junk to carry
+		if arch != "casual":
+			for jk in ["rock", "can", "rubberduck"]:
+				while int(rs.junk_inventory.get(jk, 0)) > 0:
+					rs.feed_junk_to_unit(carry_uid, jk)
+		# Buy Forge Amp with surplus gold (keep 20G for interest if skilled)
+		var reserve := 30 if arch == "skilled" else (20 if arch == "average" else 50)
+		var amp_limit := 2 if arch == "skilled" else (1 if arch == "average" else 0)
+		var amps_done := 0
+		while amps_done < amp_limit and rs.gold >= GameCatalog.FORGE_AMP_COST + reserve:
+			if not bool(rs.buy_forge_amp(carry_uid).get("ok", false)):
+				break
+			amps_done += 1
+		# Resolve pending 2★ branch choice
+		for u in rs.roster:
+			if bool(u.get("pending_branch_choice", false)):
+				var udef: Dictionary = GameCatalog.UNITS.get(String(u["unit_id"]), {})
+				var brs: Dictionary = udef.get("branches", {})
+				if not brs.is_empty():
+					var bkeys := brs.keys()
+					rs.choose_unit_branch(int(u["uid"]), String(bkeys[0]))
+
+	# 5. Grant relic on boss waves (W5/10/15/20/25)
+	if cur_w > 1 and rs.is_boss_wave(cur_w - 1) and rs.relics.size() < 6:
+		var all_r := GameCatalog.get_relic_ids()
+		for rid in all_r:
+			if not rs.has_relic(rid):
+				rs.add_relic(rid)
+				break
+
+	# 6. Optimize front/back formation
+	var front_slots := [Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1)]
+	var back_slots := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0)]
+	var fi := 0
+	var bi := 0
+	for u in rs.get_deployed_units():
+		var udef: Dictionary = GameCatalog.UNITS.get(String(u["unit_id"]), {})
+		var rng_val := float(udef.get("range", 1.2))
+		if rng_val < 2.2 and fi < front_slots.size():
+			u["grid_pos"] = front_slots[fi]
+			fi += 1
+		elif bi < back_slots.size():
+			u["grid_pos"] = back_slots[bi]
+			bi += 1
+		elif fi < front_slots.size():
+			u["grid_pos"] = front_slots[fi]
+			fi += 1
+
+
+func _run_single_battle(rs: Node, w: int, bseed: int, use_smash: bool) -> Dictionary:
+	rs.wave = w
+	rs.rng.seed = bseed
+	_cleanup()
+	_last_snap.clear()
+	seed(bseed)
+	_battle.start_battle()
+	var steps := 0
+	while _battle._in_battle and steps < 900:
+		steps += 1
+		if use_smash and _battle.is_smash_ready():
+			if (not _battle.has_active_boss_telegraph() and _battle._battle_timer > 7.5) or _battle.has_active_boss_telegraph():
+				_battle.trigger_battle_smash(true)
+		_battle._process(FIXED_DT)
+	return _last_snap.duplicate()
+
+
+func _run_act_case(act_id: int, arch: String, label: String) -> void:
+	var rs := root.get_node("/root/RunState")
+	var clears := 0
+	var timeouts := 0
+	var total_battles := 0
+	var all_durs: Array[float] = []
+	var boss_durs: Array[float] = []
+	var max_wave_sum := 0.0
+	var end_star_sum := 0.0
+	var end_overfeed_sum := 0.0
+	var end_slots_sum := 0.0
+	var use_smash := (arch != "casual")
+
+	for i in range(RUNS_PER_CASE):
+		if i % 8 == 0:
+			await process_frame
+		var rseed := BASE_SEED + act_id * 100000 + i * 73
+		_sim_rng.seed = rseed
+		rs.start_new_run(rseed, 0, false, act_id)
+		var cleared := false
+		var safety := 0
+		var max_steps: int = rs.max_waves + 12
+		while safety < max_steps:
+			safety += 1
+			var cw: int = rs.wave
+			_simulate_between_waves(rs, arch, cw, _sim_rng)
+			var res := _run_single_battle(rs, cw, rseed + safety * 197, use_smash)
+			total_battles += 1
+			var dur := float(res.get("duration", 0.0))
+			all_durs.append(dur)
+			if rs.is_boss_wave(cw):
+				boss_durs.append(dur)
+			if bool(res.get("timed_out", false)):
+				timeouts += 1
+			if bool(res.get("victory", false)):
+				if cw >= rs.max_waves:
+					cleared = true
+					break
+			else:
+				if rs.booth_hp <= 0:
+					break
+		if cleared:
+			clears += 1
+		max_wave_sum += float(rs.wave)
+		end_slots_sum += float(rs.get_deployed_units().size())
+		var best_st := 1
+		var best_ov := 0
+		for u in rs.roster:
+			best_st = maxi(best_st, int(u.get("star", 1)))
+			best_ov = maxi(best_ov, int(u.get("overfeed_lv", 0)))
+		end_star_sum += float(best_st)
+		end_overfeed_sum += float(best_ov)
+
+	all_durs.sort()
+	boss_durs.sort()
+	var med_all := all_durs[all_durs.size() / 2] if not all_durs.is_empty() else 0.0
+	var med_boss := boss_durs[boss_durs.size() / 2] if not boss_durs.is_empty() else 0.0
+	var clr_pct := 100.0 * float(clears) / float(RUNS_PER_CASE)
+	var to_pct := 100.0 * float(timeouts) / float(maxi(1, total_battles))
+	print("  %s | Clear=%5.1f%% | AvgW=%4.1f | MedTTK=%4.1fs (Boss=%4.1fs) | TO=%4.1f%% | Max★=%.2f (초월=%.2f) | Slots=%.1f" % [
+		label, clr_pct, max_wave_sum / float(RUNS_PER_CASE), med_all, med_boss, to_pct,
+		end_star_sum / float(RUNS_PER_CASE), end_overfeed_sum / float(RUNS_PER_CASE), end_slots_sum / float(RUNS_PER_CASE)
+	])
+
+
+func _run_determinism_check() -> void:
+	var rs := root.get_node("/root/RunState")
+	rs.start_new_run(424242, 0, false, 3)
+	rs.add_unit("hero_archer")
+	rs.add_unit("hero_spearman")
+	var r1 := _run_single_battle(rs, 15, 12345, true)
+	rs.start_new_run(424242, 0, false, 3)
+	rs.add_unit("hero_archer")
+	rs.add_unit("hero_spearman")
+	var r2 := _run_single_battle(rs, 15, 12345, true)
+	var ok: bool = (r1["victory"] == r2["victory"] and is_equal_approx(float(r1["duration"]), float(r2["duration"])))
+	print("\n[Determinism Check (Act 3 W15 Boss)]: %s (t1=%.2f t2=%.2f win=%s)" % [
+		"PASS" if ok else "FAIL", float(r1["duration"]), float(r2["duration"]), str(r1["victory"])
+	])

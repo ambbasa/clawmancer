@@ -156,6 +156,38 @@ var _drag_torso_plane := Plane(Vector3.UP, 0.34)
 const BENCH_DROP_MAX_X := -2.35
 const WAVE_ENEMY_HP_SCALE := [2.15, 3.55, 5.45, 10.60, 7.60]
 const WAVE_ENEMY_ATK_SCALE := [1.68, 2.25, 2.72, 3.45, 4.15]
+
+
+static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = false) -> float:
+	var cw := maxi(1, w)
+	var base: float
+	if cw <= 5:
+		base = 2.15 + float(cw - 1) * 1.35
+	elif cw <= 10:
+		base = 7.55 + float(cw - 5) * 2.25
+	elif cw <= 20:
+		base = 18.80 + float(cw - 10) * 4.50
+	else:
+		base = 63.80 + float(cw - 20) * 7.60
+	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
+	var act_m: float = float(cfg.get("hp_mult", 1.0))
+	var boss_norm: float = 0.76 if is_boss else 1.0
+	return base * act_m * boss_norm
+
+
+static func get_wave_enemy_atk_scale(w: int, act_id: int = 1) -> float:
+	var cw := maxi(1, w)
+	var base: float
+	if cw <= 5:
+		base = 1.75 + float(cw - 1) * 0.55
+	elif cw <= 10:
+		base = 3.95 + float(cw - 5) * 0.88
+	elif cw <= 20:
+		base = 8.35 + float(cw - 10) * 1.85
+	else:
+		base = 26.85 + float(cw - 20) * 3.10
+	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
+	return base * float(cfg.get("atk_mult", 1.0))
 const OVERTIME_START_S := 28.0
 var _overtime_active: bool = false
 var _floater_slot: int = 0
@@ -966,7 +998,7 @@ func _refresh_prep_preview(include_bench: bool = true) -> void:
 	_update_select_ring()
 
 	# Spawn wave enemies preview on right side (cols 3-4)
-	var enemies := GameCatalog.get_wave_enemies(RunState.wave)
+	var enemies := GameCatalog.get_wave_enemies(RunState.wave, RunState.current_act)
 	if TutorialManager.tutorial_wave_rules():
 		enemies = ["enemy_dust", "enemy_dust"]
 	for i in range(enemies.size()):
@@ -1455,7 +1487,7 @@ func _collect_all_field_drops_for_pusher() -> void:
 
 func _can_reuse_prep_actors() -> bool:
 	var deployed := RunState.get_deployed_units()
-	var want_enemies := ["enemy_dust", "enemy_dust"] if TutorialManager.tutorial_wave_rules() else GameCatalog.get_wave_enemies(RunState.wave)
+	var want_enemies := ["enemy_dust", "enemy_dust"] if TutorialManager.tutorial_wave_rules() else GameCatalog.get_wave_enemies(RunState.wave, RunState.current_act)
 	var live_allies: Array[Dictionary] = []
 	var live_enemies: Array[Dictionary] = []
 	for a in _actors:
@@ -1607,19 +1639,22 @@ func start_battle() -> void:
 	_battle_orbs_triggered = (_battle_orbs_total <= 0)
 	_battle_orbs_auto_timer = BATTLE_ORB_AUTO_DELAY if _battle_orbs_total > 0 else 0.0
 	_battle_orbs_last_sec = int(ceilf(_battle_orbs_auto_timer))
-	# Balanced enemy wave + Ascension scaling across Waves 1..5
-	var w_idx := clampi(RunState.wave - 1, 0, WAVE_ENEMY_HP_SCALE.size() - 1)
+	# v5.4: Continuous S-curve 4-Act (10/20/30/30W) + Ascension scaling
+	var act_cfg: Dictionary = GameCatalog.get_act_config(RunState.current_act)
+	var act_aps_mult: float = float(act_cfg.get("aps_mult", 1.0))
 	var node_hp_mult := 1.28 if RunState.current_node_type == "elite" else (0.90 if RunState.current_node_type == "workshop" else 1.0)
 	var node_atk_mult := 1.18 if RunState.current_node_type == "elite" else (1.12 if RunState.current_node_type == "prism_vault" else 1.0)
-	var enemy_hp_scale: float = float(WAVE_ENEMY_HP_SCALE[w_idx]) * RunState.get_ascension_enemy_hp_mult() * node_hp_mult
-	var enemy_atk_scale: float = float(WAVE_ENEMY_ATK_SCALE[w_idx]) * RunState.get_ascension_enemy_atk_mult() * node_atk_mult
-	var boss_atk_mult: float = RunState.get_ascension_boss_atk_mult() / maxf(0.01, RunState.get_ascension_enemy_atk_mult())
-	var enemy_aps_mult: float = RunState.get_ascension_enemy_aps_mult()
+	var asc_hp_mult: float = RunState.get_ascension_enemy_hp_mult()
+	var asc_atk_mult: float = RunState.get_ascension_enemy_atk_mult()
+	var enemy_atk_scale: float = get_wave_enemy_atk_scale(RunState.wave, RunState.current_act) * asc_atk_mult * node_atk_mult
+	var boss_atk_mult: float = RunState.get_ascension_boss_atk_mult() / maxf(0.01, asc_atk_mult)
+	var enemy_aps_mult: float = RunState.get_ascension_enemy_aps_mult() * act_aps_mult
 	for a in _actors:
 		if not a["ally"]:
+			var is_b := bool(a.get("is_boss", false))
+			var enemy_hp_scale: float = get_wave_enemy_hp_scale(RunState.wave, RunState.current_act, is_b) * asc_hp_mult * node_hp_mult
 			a["max_hp"] = int(roundf(float(a["max_hp"]) * enemy_hp_scale))
 			a["hp"] = a["max_hp"]
-			var is_b := bool(a.get("is_boss", false))
 			var atk_m := enemy_atk_scale * (boss_atk_mult if is_b else 1.0)
 			a["atk"] = int(roundf(float(a["atk"]) * atk_m))
 			if is_b or RunState.current_node_type == "elite":
@@ -1652,7 +1687,7 @@ func start_battle() -> void:
 	for a in _actors:
 		_sync_hp_bar(a)
 	_skills.step_dps_emit(1.0, _actors, true)
-	AudioManager.play_bgm("bgm_boss" if RunState.wave in [3, 5] else "bgm_workshop")
+	AudioManager.play_bgm("bgm_boss" if RunState.is_boss_wave() else "bgm_workshop")
 	EventBus.pending_orbs_changed.emit()
 	EventBus.battle_orbs_state_changed.emit(_battle_orbs_total, _battle_orbs_triggered, _battle_orbs_auto_timer)
 	_emit_smash_state(true)
@@ -2991,10 +3026,9 @@ func _build_inspect_info(actor: Dictionary) -> Dictionary:
 				"count": cnt, "next_tier": next_tier, "active": active, "summary": summary,
 			})
 	else:
-		var w_idx := clampi(RunState.wave - 1, 0, WAVE_ENEMY_HP_SCALE.size() - 1)
-		hp_val = int(roundf(float(hp_val) * float(WAVE_ENEMY_HP_SCALE[w_idx]) * RunState.get_ascension_enemy_hp_mult()))
-		var b_atk := RunState.get_ascension_boss_atk_mult() if is_boss else 1.0
-		atk_val = int(roundf(float(atk_val) * float(WAVE_ENEMY_ATK_SCALE[w_idx]) * b_atk))
+		hp_val = int(roundf(float(hp_val) * get_wave_enemy_hp_scale(RunState.wave, RunState.current_act, is_boss) * RunState.get_ascension_enemy_hp_mult()))
+		var b_atk := RunState.get_ascension_boss_atk_mult() if is_boss else RunState.get_ascension_enemy_atk_mult()
+		atk_val = int(roundf(float(atk_val) * get_wave_enemy_atk_scale(RunState.wave, RunState.current_act) * b_atk))
 	var r_uid := int(actor.get("roster_uid", -1))
 	var r_entry := _find_roster_entry(r_uid) if (is_ally and r_uid >= 0) else {}
 	var br_id := String(r_entry.get("branch", actor.get("branch", "")))
@@ -3485,7 +3519,9 @@ func get_drag_absorb_preview(drag_uid: int, local_xz: Vector2, force_board_absor
 		if not same_kind and not force_board_absorb:
 			return {}
 	var sac_star := int(sac_entry.get("star", 1))
-	var gain_xp := 40 if sac_star >= 2 else (18 if same_kind else 12)
+	var gain_xp := 5 if sac_star >= 2 else (2 if same_kind else 1)
+	if RunState.wave >= 21:
+		gain_xp = int(roundf(float(gain_xp) * 1.5))
 	if RunState.has_relic("glutton_spoon"):
 		gain_xp = int(roundf(float(gain_xp) * 1.5))
 	var gain_hp := (24 if sac_star >= 2 else 14) + int(sac_entry.get("bonus_hp", 0)) / 2

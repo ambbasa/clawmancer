@@ -7,9 +7,12 @@ extends Control
 signal play_requested(mode: String, asc_lv: int)
 
 var _selected_asc: int = 0
+var _selected_act: int = 1
 var _btn_continue: Button
 var _btn_new: Button
 var _btn_daily: Button
+var _act_btns: Array[Button] = []
+var _lbl_act_desc: Label
 var _asc_btns: Array[Button] = []
 var _lbl_asc_desc: Label
 var _lbl_record: Label
@@ -71,7 +74,7 @@ func _build_ui() -> void:
 	card.add_child(v)
 
 	var ver := Label.new()
-	ver.text = "v5.0 · VERTICAL POLISH"
+	ver.text = "v5.4 · 4-ACT STAGE & +10/+20강"
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ver.add_theme_font_size_override("font_size", 11)
 	ver.add_theme_color_override("font_color", Color("#facc15"))
@@ -125,6 +128,33 @@ func _build_ui() -> void:
 	_btn_daily.pressed.connect(func(): _emit_play("daily"))
 	v.add_child(_btn_daily)
 
+	var act_row := HBoxContainer.new()
+	act_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	act_row.add_theme_constant_override("separation", 6)
+	v.add_child(act_row)
+	_act_btns.clear()
+	for aid in range(1, GameCatalog.MAX_ACTS + 1):
+		var acfg: Dictionary = GameCatalog.get_act_config(aid)
+		var act_b := Button.new()
+		act_b.text = String(acfg.get("short", "%d막" % aid))
+		act_b.custom_minimum_size = Vector2(92, 42)
+		act_b.add_theme_font_size_override("font_size", 12)
+		var cap_aid := aid
+		act_b.pressed.connect(func():
+			AudioManager.play_combat_sfx("ui_click")
+			_selected_act = cap_aid
+			SaveManager.set_selected_act(cap_aid)
+			_refresh_act_ui()
+		)
+		act_row.add_child(act_b)
+		_act_btns.append(act_b)
+
+	_lbl_act_desc = Label.new()
+	_lbl_act_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_act_desc.add_theme_font_size_override("font_size", 12)
+	_lbl_act_desc.add_theme_color_override("font_color", Color("#f8d794"))
+	v.add_child(_lbl_act_desc)
+
 	var asc_row := HBoxContainer.new()
 	asc_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	asc_row.add_theme_constant_override("separation", 6)
@@ -159,6 +189,29 @@ func _build_ui() -> void:
 	v.add_child(_lbl_record)
 
 
+func _refresh_act_ui() -> void:
+	var max_a := clampi(int(SaveManager.meta.get("max_act_unlocked", 1)), 1, GameCatalog.MAX_ACTS)
+	_selected_act = clampi(_selected_act, 1, max_a)
+	for i in range(_act_btns.size()):
+		var aid := i + 1
+		var ab := _act_btns[i]
+		var acfg: Dictionary = GameCatalog.get_act_config(aid)
+		var locked := aid > max_a
+		ab.disabled = locked
+		ab.text = ("%d막 잠김" % aid) if locked else String(acfg.get("short", "%d막" % aid))
+		var active := (aid == _selected_act)
+		var bg := Color("#b86b24") if active else (Color("#231914") if locked else Color("#3c2a1e"))
+		var bd := Color("#fde68a") if active else (Color("#554438") if locked else Color("#a87b36"))
+		ab.add_theme_stylebox_override("normal", _make_btn_style(bg, bd))
+		ab.add_theme_stylebox_override("hover", _make_btn_style(bg.lightened(0.08), bd))
+		ab.add_theme_color_override("font_color", Color("#1e1206") if active else (Color("#7f7062") if locked else Color("#f7ebd0")))
+	if _lbl_act_desc != null:
+		var sel_cfg: Dictionary = GameCatalog.get_act_config(_selected_act)
+		_lbl_act_desc.text = "%s (%d웨이브 · 해금 %d/%d막)" % [
+			String(sel_cfg.get("name", "1막")), int(sel_cfg.get("max_waves", 10)), max_a, GameCatalog.MAX_ACTS
+		]
+
+
 func _refresh_asc_ui() -> void:
 	var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
 	_selected_asc = clampi(_selected_asc, 0, max_u)
@@ -183,10 +236,13 @@ func open_hub() -> void:
 	visible = true
 	var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
 	_selected_asc = clampi(int(SaveManager.meta.get("selected_ascension", 0)), 0, max_u)
+	var max_a := clampi(int(SaveManager.meta.get("max_act_unlocked", 1)), 1, GameCatalog.MAX_ACTS)
+	_selected_act = clampi(int(SaveManager.meta.get("selected_act", 1)), 1, max_a)
 	_btn_continue.visible = SaveManager.has_run_snapshot()
-	var wins := int(SaveManager.meta.get("total_wins", 0))
+	var wins := int(SaveManager.meta.get("total_clears", 0))
 	var best_w := int(SaveManager.meta.get("best_wave", 1))
-	_lbl_record.text = "클리어 %d회 · 최고 웨이브 W%d · 해금 승천 A%d" % [wins, best_w, max_u]
+	_lbl_record.text = "클리어 %d회 · 최고 W%d · 해금 %d막 · 승천 A%d" % [wins, best_w, max_a, max_u]
+	_refresh_act_ui()
 	_refresh_asc_ui()
 	if _btn_continue.visible:
 		_btn_continue.grab_focus()
@@ -210,4 +266,5 @@ func close_hub() -> void:
 
 func _emit_play(mode: String) -> void:
 	AudioManager.play_combat_sfx("ui_click")
+	SaveManager.set_selected_act(_selected_act)
 	play_requested.emit(mode, _selected_asc)

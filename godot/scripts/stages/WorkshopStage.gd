@@ -71,7 +71,7 @@ func _process(delta: float) -> void:
 		_boss_enrage_t += delta
 		var warm_col := Color("#ffcf86")
 		var alert_col := Color("#ff4b36")
-		var pulse := 0.0 if SaveManager.reduce_flashing else (0.10 * sin(_boss_enrage_t * 3.0) * _boss_enrage_blend)
+		var pulse := 0.0 if SaveManager.get_reduce_flashing() else (0.10 * sin(_boss_enrage_t * 3.0) * _boss_enrage_blend)
 		var final_col := warm_col.lerp(alert_col, clampf(_boss_enrage_blend + pulse, 0.0, 1.0))
 		for l in _edison_lights:
 			if is_instance_valid(l):

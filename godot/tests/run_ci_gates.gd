@@ -326,11 +326,11 @@ func test_checkpoint_c_audio_bench_and_balance() -> bool:
 	var all_sfx: bool = am.has_sfx("countdown_beep") and am.has_sfx("tilt_alarm") and am.has_sfx("joystick_click") and am.has_sfx("capsule_plastic") and am.has_sfx("capsule_metal")
 	check(all_sfx, "phase6_five_arcade_sfx_loaded")
 
-	# Boss wave rules apply to both Wave 3 (Mid-Boss) and Wave 5 (Final Boss)
+	# v5.4: Boss wave rules apply every 5th wave (W5/10/15/20/25/30) and Act final wave
 	var rs := root.get_node("/root/RunState")
 	rs.start_new_run(9090)
-	rs.wave = 3
-	check(rs.is_boss_wave() and rs.get_grabs_per_round() == 2 and is_equal_approx(rs.get_turn_time_limit(), 12.0), "wave3_midboss_rules")
+	rs.wave = 5
+	check(rs.is_boss_wave() and rs.get_grabs_per_round() == 2 and is_equal_approx(rs.get_turn_time_limit(), 12.0), "wave5_midboss_rules")
 	rs.wave = 4
 	check(not rs.is_boss_wave() and rs.get_grabs_per_round() == 3 and is_equal_approx(rs.get_turn_time_limit(), 18.0), "wave4_normal_rules")
 
@@ -447,7 +447,7 @@ func test_checkpoint_d_skills_qa() -> bool:
 	var main := packed.instantiate()
 	root.add_child(main)
 	await process_frame
-	rs.wave = 3
+	rs.wave = 5
 	main.set_phase("BATTLE")
 	await process_frame
 	var boss_actor: Dictionary = {}
@@ -455,7 +455,7 @@ func test_checkpoint_d_skills_qa() -> bool:
 		if not a["ally"] and bool(a.get("is_boss", false)):
 			boss_actor = a
 			break
-	check(not boss_actor.is_empty() and not bool(boss_actor["phase2_triggered"]), "wave3_boss_spawned_phase1")
+	check(not boss_actor.is_empty() and not bool(boss_actor["phase2_triggered"]), "wave5_boss_spawned_phase1")
 	if not boss_actor.is_empty():
 		boss_actor["hp"] = int(boss_actor["max_hp"]) / 3
 		main.battle_stage._process(0.05)
@@ -1430,7 +1430,7 @@ func test_p0_battle_modal_and_audio_regressions() -> bool:
 	var t_before: float = main.claw_stage.turn_time_left
 	main.claw_stage._step_turn_timer(2.0)
 	var timer_paused: bool = is_equal_approx(main.claw_stage.turn_time_left, t_before)
-	var has_wave_txt: bool = main.hud._run_over_modal._lbl_stats.text.find("WAVE 5 / 5") != -1
+	var has_wave_txt: bool = main.hud._run_over_modal._lbl_stats.text.find("WAVE %d / %d" % [rs.max_waves, rs.max_waves]) != -1
 	main.hud._run_over_modal.dismiss()
 	await process_frame
 	check(modal_vis and flag_open and timer_paused and has_wave_txt and not main.hud._run_over_modal.visible and not rs.run_over_modal_open, "run_over_modal_summary_pause_and_dismiss", "vis=%s open=%s paused=%s txt=%s" % [modal_vis, flag_open, timer_paused, has_wave_txt])
@@ -1600,7 +1600,7 @@ func test_sprint1_experience_gates() -> bool:
 
 	# 2. Wave 3 Mid-Boss drop table + golden stone pity + ClawPartPickModal activation
 	rs.start_new_run(20261218)
-	rs.wave = 3
+	rs.wave = 5
 	rs.obtained_golden_stone = false
 	check(PusherItemsBalance.is_drop_boss_wave(3) and rs.should_pity_summon_fragment(),
 		"wave3_midboss_drop_and_pity_active")
@@ -2362,6 +2362,9 @@ func test_v2_slice1_skills_synergies_absorption_and_dps() -> bool:
 	var r2: Dictionary = rs.absorb_unit(w_uid, sac2_uid)
 	var r3: Dictionary = rs.absorb_unit(w_uid, sac3_uid)
 	var w_entry: Dictionary = rs.get_roster_unit(w_uid)
+	rs.gold = 200
+	while int(w_entry.get("star", 1)) < 2:
+		rs.buy_forge_amp(w_uid)
 	check(
 		bool(r1["ok"]) and bool(r2["ok"]) and bool(r3["ok"])
 		and int(w_entry["star"]) == 2
@@ -2689,8 +2692,8 @@ func test_v2_slice2_economy_relics_map_and_prism_jackpot() -> bool:
 	var gold_pre_res: int = rs.gold
 	rs.resolve_wave(true)
 	await process_frame
-	# base(10+3=13) + interest(6) + ledger(3) + elite(8) = +30G
-	check(rs.gold == gold_pre_res + 30 and rs.max_deploy_slots == 7 and rs.wave == 2,
+	# v5.4 gold cap: base(10+2=12) + interest(6) + ledger(3) + elite(8) = +29G
+	check(rs.gold == gold_pre_res + 29 and rs.max_deploy_slots == 7 and rs.wave == 2,
 		"v2_slice2_wave_clear_interest_elite_and_slot_persist",
 		"gold=%d->%d slots=%d wave=%d" % [gold_pre_res, rs.gold, rs.max_deploy_slots, rs.wave])
 
@@ -2759,6 +2762,8 @@ func test_v2_audit_p1_p2_and_drag_absorb() -> bool:
 
 	# Bench -> Board drag absorb preview (+18 XP same kind, then +12 XP -> 30 XP -> 2* Evolution!)
 	var p1: Dictionary = bs.get_drag_absorb_preview(b1_uid, w_xz)
+	var w_pre_drag: Dictionary = rs.get_roster_unit(w_uid)
+	w_pre_drag["xp"] = 7
 	var d1: Dictionary = bs.prep_try_drag_absorb(b1_uid, w_xz)
 	var p2: Dictionary = bs.get_drag_absorb_preview(b2_uid, w_xz)
 	var d2: Dictionary = bs.prep_try_drag_absorb(b2_uid, w_xz)
@@ -2767,7 +2772,7 @@ func test_v2_audit_p1_p2_and_drag_absorb() -> bool:
 	var evo_modal_opened: bool = hud._evolution_modal.visible
 	hud._evolution_modal.visible = false
 	check(
-		int(p1.get("gain_xp", 0)) == 18
+		int(p1.get("gain_xp", 0)) == 2
 		and bool(p2.get("will_evolve_2", false))
 		and bool(d1.get("ok", false)) and bool(d2.get("ok", false))
 		and int(w_after["star"]) == 2
@@ -3476,7 +3481,7 @@ func test_v25_element_orbs_and_board_drag_merge() -> bool:
 		diff_prev.is_empty()
 		and not same_prev.is_empty()
 		and bool(merge_res.get("ok", false))
-		and int(w1_after.get("xp", 0)) == 18
+		and int(w1_after.get("xp", 0)) == 2
 		and int(w1_after.get("bonus_hp", 0)) >= 14
 		and int(w1_after.get("bonus_atk", 0)) >= 3
 		and badge_ok,
@@ -4339,6 +4344,63 @@ func test_v50_vertical_polish_gates() -> bool:
 			seen_aff[aid_t] = true
 	rs.current_node_type = prev_node
 	check(seen_aff.size() == 3, "v53_elite_affixes_3_kinds", "seen=%s" % str(seen_aff.keys()))
+
+	# v5.4: 4-Act Independent Stages (10/20/30/30W) + +10강(2★) / +20강(3★) + S-Curve Scaling
+	var sm54 := root.get_node("/root/SaveManager")
+	var c1: Dictionary = GameCatalog.get_act_config(1)
+	var c2: Dictionary = GameCatalog.get_act_config(2)
+	var c3: Dictionary = GameCatalog.get_act_config(3)
+	var c4: Dictionary = GameCatalog.get_act_config(4)
+	check(
+		int(c1["max_waves"]) == 10 and int(c2["max_waves"]) == 20
+		and int(c3["max_waves"]) == 30 and int(c4["max_waves"]) == 30
+		and bool(c3["dual_boss"]) and bool(c4["dual_boss"]),
+		"v54_four_act_wave_counts_10_20_30_30"
+	)
+	sm54.meta["max_act_unlocked"] = 1
+	sm54.meta["selected_act"] = 1
+	rs.start_new_run(54001, 0, false, 1)
+	var a1_ok: bool = (rs.current_act == 1 and rs.max_waves == 10 and rs.get_max_deploy_slots() == 7)
+	rs.wave = 10
+	var rec1: Dictionary = sm54.record_current_run(true)
+	var unlocked_a2: bool = (int(rec1.get("max_act_unlocked", 1)) >= 2)
+	rs.start_new_run(54002, 0, false, 3)
+	var a3_ok: bool = (rs.current_act == 3 and rs.max_waves == 30 and rs.get_max_deploy_slots() == 8)
+	var w30_enemies: Array[String] = GameCatalog.get_wave_enemies(30, 3)
+	var dual_boss_ok: bool = w30_enemies.has("boss_red_stamp") and w30_enemies.has("boss_shred_roller")
+	check(a1_ok and unlocked_a2 and a3_ok and dual_boss_ok, "v54_act_unlock_8th_slot_and_dual_boss",
+		"a1=%s u2=%s a3=%s dual=%s" % [str(a1_ok), str(unlocked_a2), str(a3_ok), str(dual_boss_ok)])
+
+	rs.start_new_run(54003, 0, false, 1)
+	var h_uid54: int = int(rs.roster[0]["uid"])
+	var h54: Dictionary = rs.get_roster_unit(h_uid54)
+	rs.gold = 999
+	for _i54 in range(4):
+		rs.buy_forge_amp(h_uid54)
+	var still_1: bool = (int(h54["star"]) == 1 and int(h54["xp"]) == 8 and int(h54["xp_next"]) == 10)
+	rs.buy_forge_amp(h_uid54)
+	var now_2: bool = (int(h54["star"]) == 2 and int(h54["xp"]) == 0 and int(h54["xp_next"]) == 20)
+	for _j54 in range(9):
+		rs.buy_forge_amp(h_uid54)
+	var still_2: bool = (int(h54["star"]) == 2 and int(h54["xp"]) == 18)
+	rs.buy_forge_amp(h_uid54)
+	var now_3: bool = (int(h54["star"]) == 3 and int(h54["xp"]) == 0 and int(h54["xp_next"]) == 10)
+	check(still_1 and now_2 and still_2 and now_3, "v54_plus10_star2_and_plus20_star3_thresholds",
+		"s1=%s n2=%s s2=%s n3=%s" % [str(still_1), str(now_2), str(still_2), str(now_3)])
+
+	var hp1: float = bs.get_wave_enemy_hp_scale(1, 1, false)
+	var hp10: float = bs.get_wave_enemy_hp_scale(10, 1, false)
+	var hp20: float = bs.get_wave_enemy_hp_scale(20, 2, false)
+	var hp30: float = bs.get_wave_enemy_hp_scale(30, 4, false)
+	var hp30_boss: float = bs.get_wave_enemy_hp_scale(30, 4, true)
+	var w1_cap: Dictionary = GameCatalog.get_wave_capsule_rarity_weights(1)
+	var w25_cap: Dictionary = GameCatalog.get_wave_capsule_rarity_weights(25)
+	check(
+		hp1 < hp10 and hp10 < hp20 and hp20 < hp30 and hp30_boss < hp30
+		and float(w25_cap["epic"]) > float(w1_cap["epic"]),
+		"v54_scurve_scaling_and_capsule_rarity_evolution",
+		"hp=%.2f/%.2f/%.2f/%.2f boss=%.2f epic=%.2f->%.2f" % [hp1, hp10, hp20, hp30, hp30_boss, float(w1_cap["epic"]), float(w25_cap["epic"])]
+	)
 
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()

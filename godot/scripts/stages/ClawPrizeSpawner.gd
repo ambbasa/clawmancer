@@ -222,9 +222,13 @@ func respawn_bin_capsules() -> void:
 
 	var prof := ProfileManager.profile
 	var total := prof.max_capsules if prof != null else 16
-	var all_heroes := GameCatalog.get_hero_ids()
-	var rare_heroes := GameCatalog.get_heroes_by_rarities(["rare", "epic"])
 	var common_heroes := GameCatalog.get_heroes_by_rarities(["common"])
+	var rare_only := GameCatalog.get_heroes_by_rarities(["rare"])
+	var epic_heroes := GameCatalog.get_heroes_by_rarities(["epic"])
+	var rare_plus := GameCatalog.get_heroes_by_rarities(["rare", "epic"])
+	var weights: Dictionary = GameCatalog.get_wave_capsule_rarity_weights(RunState.wave)
+	var w_common: float = float(weights.get("common", 0.65))
+	var w_rare: float = float(weights.get("rare", 0.28))
 
 	# Balanced 4-variant mix across 2 tiers:
 	# Bottom tier (heavy metal_hex, tumbler, standard) + Top tier (ring, standard)
@@ -242,12 +246,20 @@ func respawn_bin_capsules() -> void:
 		var pkey: String = variant_order[i % variant_order.size()]
 		var pdef: Dictionary = GameCatalog.CAPSULE_PHYSICS[pkey]
 		var hid: String
+		var r_roll: float = RunState.rng.randf()
 		if pkey == "capsule_metal_hex":
-			hid = rare_heroes[i % rare_heroes.size()]
-		elif pkey == "capsule_standard":
-			hid = common_heroes[i % common_heroes.size()]
+			if r_roll < (1.0 - w_common) * 0.45 and not epic_heroes.is_empty():
+				hid = epic_heroes[RunState.rng.randi() % epic_heroes.size()]
+			else:
+				hid = rare_plus[RunState.rng.randi() % rare_plus.size()]
+		elif r_roll < w_common and not common_heroes.is_empty():
+			hid = common_heroes[RunState.rng.randi() % common_heroes.size()]
+		elif r_roll < w_common + w_rare and not rare_only.is_empty():
+			hid = rare_only[RunState.rng.randi() % rare_only.size()]
+		elif not epic_heroes.is_empty():
+			hid = epic_heroes[RunState.rng.randi() % epic_heroes.size()]
 		else:
-			hid = all_heroes[i % all_heroes.size()]
+			hid = rare_plus[i % rare_plus.size()]
 		var udef: Dictionary = GameCatalog.UNITS[hid]
 		var cap_r := float(pdef["radius"])
 

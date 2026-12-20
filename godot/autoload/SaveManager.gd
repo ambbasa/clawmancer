@@ -21,6 +21,8 @@ var meta: Dictionary = {
 	"sfx_volume_scale": 1.0,
 	"max_ascension_unlocked": 0,
 	"selected_ascension": 0,
+	"max_act_unlocked": 1,
+	"selected_act": 1,
 	"daily_seed_done": "",
 	"daily_best_score": 0,
 	"ach_first_clear": false,
@@ -145,6 +147,8 @@ func _migrate(data: Dictionary) -> Dictionary:
 	out["version"] = SAVE_VERSION
 	out["max_ascension_unlocked"] = clampi(int(out.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
 	out["selected_ascension"] = clampi(int(out.get("selected_ascension", 0)), 0, int(out["max_ascension_unlocked"]))
+	out["max_act_unlocked"] = clampi(int(out.get("max_act_unlocked", 1)), 1, GameCatalog.MAX_ACTS)
+	out["selected_act"] = clampi(int(out.get("selected_act", 1)), 1, int(out["max_act_unlocked"]))
 	out["screen_shake_scale"] = clampf(float(out.get("screen_shake_scale", 1.0)), 0.0, 1.0)
 	out["reduce_flashing"] = bool(out.get("reduce_flashing", false))
 	out["bgm_volume_scale"] = clampf(float(out.get("bgm_volume_scale", 1.0)), 0.0, 1.0)
@@ -228,6 +232,25 @@ func set_selected_ascension(lv: int) -> int:
 	return clamped
 
 
+func set_selected_act(act_id: int) -> int:
+	var max_a := clampi(int(meta.get("max_act_unlocked", 1)), 1, GameCatalog.MAX_ACTS)
+	var clamped := clampi(act_id, 1, max_a)
+	meta["selected_act"] = clamped
+	save_meta()
+	EventBus.settings_changed.emit()
+	return clamped
+
+
+func unlock_act(act_id: int) -> bool:
+	var target := clampi(act_id, 1, GameCatalog.MAX_ACTS)
+	var cur := clampi(int(meta.get("max_act_unlocked", 1)), 1, GameCatalog.MAX_ACTS)
+	if target <= cur:
+		return false
+	meta["max_act_unlocked"] = target
+	save_meta()
+	return true
+
+
 func unlock_achievement(key: String) -> bool:
 	if not meta.has(key) or bool(meta.get(key, false)):
 		return false
@@ -240,6 +263,7 @@ func record_current_run(victory: bool) -> Dictionary:
 	meta["total_runs"] = int(meta.get("total_runs", 0)) + 1
 	meta["best_wave"] = maxi(int(meta.get("best_wave", 1)), RunState.wave)
 	var newly_unlocked_asc := false
+	var newly_unlocked_act := 0
 	var newly_unlocked_achs: PackedStringArray = []
 	var max_star := 1
 	for u in RunState.roster:
@@ -261,6 +285,10 @@ func record_current_run(victory: bool) -> Dictionary:
 		if next_max > cur_max:
 			meta["max_ascension_unlocked"] = next_max
 			newly_unlocked_asc = true
+		var next_act := clampi(RunState.current_act + 1, 1, GameCatalog.MAX_ACTS)
+		if next_act > clampi(int(meta.get("max_act_unlocked", 1)), 1, GameCatalog.MAX_ACTS):
+			meta["max_act_unlocked"] = next_act
+			newly_unlocked_act = next_act
 		if RunState.is_daily_run:
 			var dkey := get_daily_seed_key()
 			var score := RunState.booth_hp * 1000 + RunState.gold * 10 + RunState.ascension_level * 500
@@ -270,5 +298,7 @@ func record_current_run(victory: bool) -> Dictionary:
 	return {
 		"newly_unlocked_asc": newly_unlocked_asc,
 		"max_ascension_unlocked": int(meta.get("max_ascension_unlocked", 0)),
+		"newly_unlocked_act": newly_unlocked_act,
+		"max_act_unlocked": int(meta.get("max_act_unlocked", 1)),
 		"newly_unlocked_achs": newly_unlocked_achs,
 	}

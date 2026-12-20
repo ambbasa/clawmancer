@@ -271,9 +271,9 @@ const CAPSULE_PHYSICS := {
 }
 
 const JUNK_PROPS := {
-	"rock": {"id": "rock", "name": "무거운 돌멩이", "buff_key": "hp", "buff_val": 12, "feed_hp": 16, "feed_atk": 0, "feed_aps": 0.0, "feed_xp": 8, "desc": "아군 최대 체력 +12 (먹이기: 영구 HP+16, XP+8)"},
-	"can": {"id": "can", "name": "구르는 깡통", "buff_key": "shield", "buff_val": 10, "feed_hp": 6, "feed_atk": 2, "feed_aps": 0.0, "feed_xp": 8, "desc": "아군 전투 보호막 +10 (먹이기: 영구 HP+6·ATK+2, XP+8)"},
-	"rubberduck": {"id": "rubberduck", "name": "고무 오리", "buff_key": "aps", "buff_val": 10, "feed_hp": 0, "feed_atk": 1, "feed_aps": 0.06, "feed_xp": 8, "desc": "아군 공격 속도 +10% (먹이기: 영구 ATK+1·공속+6%, XP+8)"},
+	"rock": {"id": "rock", "name": "무거운 돌멩이", "buff_key": "hp", "buff_val": 12, "feed_hp": 16, "feed_atk": 0, "feed_aps": 0.0, "feed_xp": 1, "desc": "아군 최대 체력 +12 (먹이기: 영구 HP+16, XP+8)"},
+	"can": {"id": "can", "name": "구르는 깡통", "buff_key": "shield", "buff_val": 10, "feed_hp": 6, "feed_atk": 2, "feed_aps": 0.0, "feed_xp": 1, "desc": "아군 전투 보호막 +10 (먹이기: 영구 HP+6·ATK+2, XP+8)"},
+	"rubberduck": {"id": "rubberduck", "name": "고무 오리", "buff_key": "aps", "buff_val": 10, "feed_hp": 0, "feed_atk": 1, "feed_aps": 0.06, "feed_xp": 1, "desc": "아군 공격 속도 +10% (먹이기: 영구 ATK+1·공속+6%, XP+8)"},
 }
 
 ## 6 Core Claw Mod Archetypes (consolidated from 11 — each mod transforms physics & strategy immediately)
@@ -323,7 +323,9 @@ const GOLD_INTEREST_STEP := 10
 const GOLD_INTEREST_CAP := 5
 const GOLD_INTEREST_CAP_LEDGER := 8
 const MAX_DEPLOY_SLOTS := 7
-const DEPLOY_SLOT_COSTS := [12, 20, 30]
+const MAX_DEPLOY_SLOTS_LATE := 8
+const DEPLOY_SLOT_COSTS := [12, 20, 30, 45]
+const MAX_ACTS := 4
 const CLAW_REROLL_COST := 4
 const CLAW_EXTRA_GRAB_COST := 6
 const PRISM_PITY_MAX := 8
@@ -401,11 +403,35 @@ const RELICS := {
 	},
 }
 
-## GDD v2.0 Slice 2 — 3-Act Branching Run Map (mapped cleanly onto 5-Wave run structure)
+## v5.4 — 4-Act Independent Stage System (10W / 20W / 30W / 30W)
+const ACT_CONFIGS := {
+	1: {
+		"id": 1, "name": "1막 · 황동 공방 입구", "short": "1막 (10W)", "waves": "W1-W10",
+		"max_waves": 10, "hp_mult": 1.00, "atk_mult": 1.00, "aps_mult": 1.00,
+		"dual_boss": false, "accent": Color("#fbbf24"),
+	},
+	2: {
+		"id": 2, "name": "2막 · 태엽 기어 회랑", "short": "2막 (20W)", "waves": "W1-W20",
+		"max_waves": 20, "hp_mult": 1.28, "atk_mult": 1.26, "aps_mult": 1.06,
+		"dual_boss": false, "accent": Color("#f97316"),
+	},
+	3: {
+		"id": 3, "name": "3막 · 프리즘 보물고", "short": "3막 (30W)", "waves": "W1-W30",
+		"max_waves": 30, "hp_mult": 1.65, "atk_mult": 1.58, "aps_mult": 1.12,
+		"dual_boss": true, "accent": Color("#c084fc"),
+	},
+	4: {
+		"id": 4, "name": "4막 · 토이메이커의 심장", "short": "4막 (30W)", "waves": "W1-W30",
+		"max_waves": 30, "hp_mult": 2.15, "atk_mult": 2.05, "aps_mult": 1.18,
+		"dual_boss": true, "accent": Color("#f43f5e"),
+	},
+}
+
 const ACTS := {
-	1: {"name": "1막 · 황동 아케이드 입구", "waves": "W1-W2", "accent": Color("#fbbf24")},
-	2: {"name": "2막 · 증기 기어 공방", "waves": "W3-W4", "accent": Color("#f97316")},
-	3: {"name": "3막 · 진열장 최상층", "waves": "W5 최종보스", "accent": Color("#c084fc")},
+	1: {"name": "1막 · 황동 공방 입구", "waves": "W1-W10", "accent": Color("#fbbf24")},
+	2: {"name": "2막 · 태엽 기어 회랑", "waves": "W1-W20", "accent": Color("#f97316")},
+	3: {"name": "3막 · 프리즘 보물고", "waves": "W1-W30", "accent": Color("#c084fc")},
+	4: {"name": "4막 · 토이메이커의 심장", "waves": "W1-W30", "accent": Color("#f43f5e")},
 }
 
 const RUN_NODE_TYPES := {
@@ -469,15 +495,52 @@ static func get_heroes_by_rarities(rarities: Array[String]) -> Array[String]:
 	return ids
 
 
-static func get_wave_enemies(wave: int) -> Array[String]:
-	match wave:
-		1:
-			return ["enemy_screw", "enemy_dust"]
-		2:
-			return ["enemy_screw", "enemy_mold", "enemy_dust"]
-		3:
-			return ["enemy_vac", "enemy_mold", "boss_red_stamp"]
-		4:
-			return ["enemy_vac", "enemy_collector", "enemy_screw", "enemy_mold", "enemy_dust"]
-		_:
+static func get_act_config(act_id: int) -> Dictionary:
+	return ACT_CONFIGS.get(clampi(act_id, 1, MAX_ACTS), ACT_CONFIGS[1])
+
+
+static func get_max_deploy_slots_for_act(act_id: int) -> int:
+	return MAX_DEPLOY_SLOTS_LATE if act_id >= 3 else MAX_DEPLOY_SLOTS
+
+
+static func get_wave_capsule_rarity_weights(wave: int) -> Dictionary:
+	if wave <= 5:
+		return {"common": 0.65, "rare": 0.28, "epic": 0.07, "imprint_chance": 0.45}
+	if wave <= 12:
+		return {"common": 0.48, "rare": 0.37, "epic": 0.15, "imprint_chance": 0.58}
+	if wave <= 20:
+		return {"common": 0.34, "rare": 0.42, "epic": 0.24, "imprint_chance": 0.72}
+	return {"common": 0.24, "rare": 0.42, "epic": 0.34, "imprint_chance": 0.85}
+
+
+static func get_wave_enemies(wave: int, act_id: int = 1) -> Array[String]:
+	var cfg: Dictionary = get_act_config(act_id)
+	var act_max: int = int(cfg.get("max_waves", 10))
+	var dual_boss: bool = bool(cfg.get("dual_boss", false))
+	if wave <= 1:
+		return ["enemy_screw", "enemy_dust"]
+	if wave == 2:
+		return ["enemy_screw", "enemy_mold", "enemy_dust"]
+	if wave == 3:
+		return ["enemy_screw", "enemy_mold", "enemy_vac"]
+	if wave == 4:
+		return ["enemy_screw", "enemy_mold", "enemy_vac", "enemy_dust"]
+	if wave % 5 == 0 or wave >= act_max:
+		if dual_boss and wave >= act_max:
+			return ["enemy_collector", "enemy_vac", "boss_red_stamp", "boss_shred_roller"]
+		if wave % 10 == 0 or wave >= act_max:
+			if wave >= 20:
+				return ["enemy_collector", "enemy_vac", "enemy_mold", "enemy_screw", "boss_shred_roller"]
 			return ["enemy_collector", "enemy_vac", "enemy_mold", "boss_shred_roller"]
+		if wave >= 15:
+			return ["enemy_collector", "enemy_vac", "enemy_mold", "boss_red_stamp"]
+		return ["enemy_vac", "enemy_mold", "boss_red_stamp"]
+	if wave <= 9:
+		if wave % 2 == 0:
+			return ["enemy_vac", "enemy_collector", "enemy_mold", "enemy_screw"]
+		return ["enemy_vac", "enemy_collector", "enemy_mold", "enemy_dust"]
+	if wave <= 19:
+		if wave % 3 == 0:
+			return ["enemy_collector", "enemy_collector", "enemy_vac", "enemy_mold", "enemy_screw"]
+		return ["enemy_collector", "enemy_vac", "enemy_mold", "enemy_screw", "enemy_dust"]
+	return ["enemy_collector", "enemy_collector", "enemy_vac", "enemy_vac", "enemy_mold", "enemy_screw"]

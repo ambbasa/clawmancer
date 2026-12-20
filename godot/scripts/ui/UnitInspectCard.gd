@@ -160,7 +160,14 @@ func show_info(info: Dictionary) -> void:
 
 	var xp_str := ""
 	if is_ally and int(info.get("xp_next", 0)) > 0:
-		xp_str = " · XP %d/%d" % [int(info.get("xp", 0)), int(info.get("xp_next", 30))]
+		var cur_enh := int(info.get("xp", 0))
+		var req_enh := int(info.get("xp_next", RunState.XP_TO_STAR2))
+		if star >= 3:
+			xp_str = " · 초월 +%d/%d강" % [cur_enh, req_enh]
+		elif star == 2:
+			xp_str = " · +%d/%d강(★★★)" % [cur_enh, req_enh]
+		else:
+			xp_str = " · +%d/%d강(★★)" % [cur_enh, req_enh]
 	_lbl_stats.text = "HP %d · 공격 %d · 공속 %.2f/s · 사거리 %.1f%s" % [
 		int(info.get("hp", 0)),
 		int(info.get("atk", 0)),
@@ -196,7 +203,7 @@ func show_info(info: Dictionary) -> void:
 		if ft != "":
 			var ft_name := "과부하 타일(공속+22%/마나+15)" if ft == "overclock" else ("방벽 타일(실드+100)" if ft == "bulwark" else "기름 타일(화상 증폭·광역 인화)")
 			lines.append("지형: %s" % ft_name)
-		lines.append("[팁] 대기석 영웅을 아군 위로 드래그(보드는 Shift+드래그) → 흡수 강화 (30XP→★★ 진화)")
+		lines.append("[팁] 대기석 영웅을 아군 위로 드래그(보드는 Shift+드래그) → 흡수 강화 (+10강→★★, +20강→★★★)")
 		_lbl_detail.add_theme_color_override("font_color", Color("#bbf7d0") if _has_any_active(syns) else Color("#cbd5e1"))
 
 		var uid := int(info.get("roster_uid", -1))

@@ -306,7 +306,7 @@ func _build_top_bar() -> void:
 
 	_lbl_gold = _make_pill(_top_row1, "30G", Color("#754200"))
 	_lbl_hp = _make_pill(_top_row1, "부스 HP 3/3", Color("#9e1c18"))
-	_lbl_wave = _make_pill(_top_row1, "WAVE 1/5", Color("#261508"))
+	_lbl_wave = _make_pill(_top_row1, "WAVE 1/10", Color("#261508"))
 	_lbl_grabs = _make_pill(_top_row1, "뽑기 3회", Color("#114f6e"))
 	_lbl_timer = _make_pill(_top_row1, "제한 18.0초", Color("#6b3800"))
 	_timer_pill = _lbl_timer.get_parent() as PanelContainer
