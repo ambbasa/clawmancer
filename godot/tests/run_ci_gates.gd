@@ -4247,6 +4247,62 @@ func test_v50_vertical_polish_gates() -> bool:
 	var pc_v2_hits := cfg_txt.count("assets/pc_v2/*")
 	check(pc_v2_hits >= 3, "v50_export_presets_exclude_pc_v2", "hits=%d" % pc_v2_hits)
 
+	# 7. v5.0.1 Title Hub pauses ClawStage turn timer & resumes cleanly
+	main.set_phase("CLAW")
+	await process_frame
+	var cs = main.claw_stage
+	hud.open_title_hub()
+	await process_frame
+	var paused_ok: bool = bool(cs.is_title_paused())
+	var t_before: float = float(cs.turn_time_left)
+	for _f in range(10):
+		await physics_frame
+	var t_frozen: bool = absf(float(cs.turn_time_left) - t_before) < 0.001
+	hud.close_title_hub()
+	await process_frame
+	var resumed_ok: bool = not bool(cs.is_title_paused())
+	check(paused_ok and t_frozen and resumed_ok, "v501_title_hub_pauses_claw_timer", "paused=%s frozen=%s resumed=%s" % [str(paused_ok), str(t_frozen), str(resumed_ok)])
+
+	# 8. v5.0.1 PUSHER camera marquee headroom preset
+	var p_cam: Dictionary = main.camera_rig.PRESETS["PUSHER"]
+	var p_pos: Vector3 = p_cam["pos"]
+	var p_look: Vector3 = p_cam["look"]
+	check(p_pos.x <= -0.50 and p_look.y >= 0.72, "v501_pusher_marquee_headroom", "pos=%s look=%s" % [str(p_pos), str(p_look)])
+
+	# 9. v5.2 Triad physical chain (Claw -> Pusher -> Battle Super Orbs + SMASH 85%)
+	rs.bank_claw_triad_bonus("TECH GRAB")
+	var c_triad: Dictionary = rs.consume_claw_triad_bonus()
+	rs.bank_pusher_cascade_triad()
+	main.set_phase("BATTLE")
+	await process_frame
+	var triad_ok: bool = int(c_triad.get("tokens", 0)) == 1 and float(c_triad.get("fever", 0.0)) >= 25.0 and bool(bs._battle_super_orbs_active) and float(bs._smash_charge) >= 0.85
+	check(triad_ok, "v52_triad_physical_chain", "tokens=%d super=%s smash=%.2f" % [int(c_triad.get("tokens", 0)), str(bs._battle_super_orbs_active), float(bs._smash_charge)])
+
+	# 10. v5.2 Golden Toymaker Anvil (25G / 35G / 60G once-per-run cap)
+	main.set_phase("PREP")
+	await process_frame
+	rs.gold = 150
+	rs.anvil_crown_used = false
+	var r1: Dictionary = rs.buy_anvil_relic(true)
+	var r2: Dictionary = rs.buy_anvil_graft()
+	var r3: Dictionary = rs.buy_anvil_crown()
+	var r3_dup: Dictionary = rs.buy_anvil_crown()
+	check(
+		bool(r1.get("ok", false)) and bool(r2.get("ok", false)) and bool(r3.get("ok", false)) and (not bool(r3_dup.get("ok", false))) and rs.gold == 30,
+		"v52_golden_anvil_gold_sinks",
+		"r1=%s r2=%s r3=%s dup=%s gold=%d" % [str(r1.get("ok")), str(r2.get("ok")), str(r3.get("ok")), str(r3_dup.get("ok")), rs.gold]
+	)
+
+	# 11. v5.2 Moving Pachinko x2 Gate oscillates in PusherStage
+	main.set_phase("PUSHER")
+	await process_frame
+	var ps = main.pusher_stage
+	var gx0: float = float(ps.get_pachinko_gate_x())
+	for _pf in range(15):
+		await physics_frame
+	var gx1: float = float(ps.get_pachinko_gate_x())
+	check(ps._gate_root != null and absf(gx1 - gx0) > 0.01, "v52_pachinko_moving_x2_gate", "gx0=%.3f gx1=%.3f" % [gx0, gx1])
+
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()
 	await process_frame

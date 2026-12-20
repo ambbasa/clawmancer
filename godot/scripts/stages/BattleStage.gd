@@ -123,6 +123,7 @@ var _corner_lights: Array[OmniLight3D] = []
 var _battle_pending_orbs: Dictionary = {}
 var _battle_orbs_total: int = 0
 var _battle_orbs_triggered: bool = true
+var _battle_super_orbs_active: bool = false
 var _battle_orbs_auto_timer: float = 0.0
 var _battle_orbs_last_sec: int = -1
 const BATTLE_ORB_AUTO_DELAY := 6.0
@@ -1539,6 +1540,13 @@ func start_battle() -> void:
 	_parry_log.clear()
 	_boss_ctrl.reset_battle()
 	_smash_charge = 0.55
+	var triad_b := RunState.consume_battle_triad_bonus()
+	_battle_super_orbs_active = bool(triad_b.get("super_orbs", false))
+	var pre_smash := float(triad_b.get("smash_precharge", 0.0))
+	if pre_smash > _smash_charge:
+		_smash_charge = pre_smash
+	if _battle_super_orbs_active or pre_smash >= 0.85:
+		EventBus.toast_requested.emit("★ Triad 시너지 발동! 슈퍼 오브(+35%%) · SMASH 85%% 충전!", Color("#38bdf8"))
 	_smash_uses = 0
 	_smash_last_emit_pct = -1
 	_smash_last_counter_flag = false
@@ -1838,7 +1846,7 @@ func trigger_battle_orbs_now(manual: bool = true) -> bool:
 	var frost_def: Dictionary = PusherItemsBalance.ORB_TYPES["frost"]
 	var volt_def: Dictionary = PusherItemsBalance.ORB_TYPES["volt"]
 	var heal_def: Dictionary = PusherItemsBalance.ORB_TYPES["heal"]
-	var power_mult := 1.40 if manual else 1.0
+	var power_mult := (1.40 if manual else 1.0) * (1.35 if _battle_super_orbs_active else 1.0)
 	var broke_boss := false
 	for a in _actors:
 		if not bool(a.get("alive", true)) or bool(a.get("bench_preview", false)):

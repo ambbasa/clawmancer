@@ -357,8 +357,12 @@ func apply_cabinet_shake(strength: float = 1.0) -> void:
 		rb.apply_central_impulse(imp)
 
 
+var last_capture_batch: Array[Dictionary] = []
+
+
 func check_chute_captures() -> bool:
 	var any_captured := false
+	last_capture_batch.clear()
 	for i in range(_capsules.size() - 1, -1, -1):
 		var entry: Dictionary = _capsules[i]
 		var rb: RigidBody3D = entry["rb"]
@@ -380,6 +384,7 @@ func check_chute_captures() -> bool:
 				golden_bonus = RunState.grant_golden_stone_hero()
 			SaveManager.meta["total_grabs"] = int(SaveManager.meta.get("total_grabs", 0)) + 1
 			FeedbackBus.trigger("large" if merged else "medium", Vector3.ZERO, {"sfx": "jackpot" if merged else "chute_win", "pitch": 1.08 if merged else 1.0, "trauma_scale": 0.65 if merged else 1.0, "skip_hit_stop": true})
+			last_capture_batch.append({"phys_key": pkey, "unit_id": unit_id, "merged": merged, "coins": bonus_coins})
 			EventBus.prize_captured.emit({"phys_key": pkey, "unit_id": unit_id, "merged": merged, "coins": bonus_coins})
 			var uname: String = GameCatalog.UNITS[unit_id]["name"]
 			var plabel: String = GameCatalog.CAPSULE_PHYSICS[pkey]["label"]

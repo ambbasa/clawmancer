@@ -244,6 +244,14 @@ func _simulate_pusher_rewards(rs: Node, arch: String, wave_num: int, rng: Random
 	var otypes := ["fire", "frost", "volt", "heal"]
 	for _i in range(orb_count):
 		rs.add_orb_buff(otypes[rng.randi() % otypes.size()])
+	# v5.2 Golden Anvil gold sink: drain late-game surplus gold into Crown / Graft / Relic
+	if arch != "casual" and wave_num >= 3 and not rs.roster.is_empty():
+		if not rs.anvil_crown_used and rs.gold >= rs.ANVIL_CROWN_COST:
+			rs.buy_anvil_crown()
+		elif rs.gold >= rs.ANVIL_GRAFT_COST + 15:
+			rs.buy_anvil_graft()
+		elif rs.gold >= rs.ANVIL_RELIC_COST + 15:
+			rs.buy_anvil_relic(true)
 
 
 func _optimize_formation(rs: Node, smart: bool) -> void:

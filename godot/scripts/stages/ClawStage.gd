@@ -46,8 +46,13 @@ var _prev_move_active: bool = false
 var turn_time_max: float = 18.0
 var turn_time_left: float = 18.0
 var _turn_timer_active: bool = false
+var _title_paused: bool = false
 var _last_countdown_sec: int = 99
 var _timer_emit_accum: float = 0.0
+var _turn_capture_count: int = 0
+var _turn_tech_awarded: bool = false
+var _turn_triad_awarded: bool = false
+var _com_locked: bool = false
 
 # Phase 5-4: R Cabinet Shake & TILT Warning System (1st warning, 2nd -> 3.0s TILT lock)
 var tilt_strikes: int = 0
@@ -238,10 +243,29 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 			entry.erase("_lift_ecc")
 	state = ClawState.DESCEND
 	state_timer = 0.0
+	_turn_capture_count = 0
+	_turn_tech_awarded = false
+	_turn_triad_awarded = false
 	if physics_rig != null:
 		physics_rig.set_descend_slip_mode(true)
 	AudioManager.play_sfx("cable_drop", 1.0)
 	EventBus.claw_drop_started.emit()
+
+
+func set_title_paused(paused: bool) -> void:
+	_title_paused = paused
+	if not paused and stage_active and state == ClawState.IDLE and RunState.grabs_left > 0:
+		turn_time_left = turn_time_max
+		_last_countdown_sec = 99
+		EventBus.claw_turn_timer_updated.emit(turn_time_left, turn_time_max)
+
+
+func is_title_paused() -> bool:
+	return _title_paused
+
+
+func is_com_locked() -> bool:
+	return _com_locked
 
 
 
@@ -337,7 +361,7 @@ func _camera_relative_move(raw_move: Vector2) -> Vector2:
 
 
 func _physics_process(delta: float) -> void:
-	if not stage_active:
+	if not stage_active or _title_paused:
 		return
 	_step_tilt_state(delta)
 	_step_turn_timer(delta)
@@ -351,12 +375,53 @@ func _physics_process(delta: float) -> void:
 	if spawner.check_chute_captures():
 		_captured_this_turn = true
 		visuals.trigger_capture_fx()
+		_evaluate_tech_and_triad_capture()
+
+
+func _evaluate_tech_and_triad_capture() -> void:
+	var batch: Array[Dictionary] = spawner.last_capture_batch
+	_turn_capture_count += batch.size()
+	var has_tech_phys := false
+	for item in batch:
+		var pk := String(item.get("phys_key", "standard"))
+		if pk in ["heavy", "magnet", "tumbler", "slippery"]:
+			has_tech_phys = true
+			break
+	var is_double := _turn_capture_count >= 2
+	var is_tech := _current_voltage_is_low or has_tech_phys or is_double
+	if is_tech and not _turn_tech_awarded:
+		_turn_tech_awarded = true
+		RunState.add_gold(5)
+		AudioManager.play_sfx("jackpot", 1.18)
+		var tag := "★ DOUBLE GRAB! +5G" if is_double else "★ TECH GRAB! +5G"
+		EventBus.toast_requested.emit("%s · 푸셔 황금 토큰 + 피버 +25%% 예약!" % tag, Color("#34d399"))
+	if (is_double or is_tech) and not _turn_triad_awarded:
+		_turn_triad_awarded = true
+		RunState.bank_claw_triad_bonus("DOUBLE GRAB" if is_double else "TECH GRAB")
+
+
+func _compute_com_lock() -> bool:
+	if physics_rig == null or physics_rig.claw_hub == null or spawner == null:
+		return false
+	if state != ClawState.IDLE and state != ClawState.DESCEND:
+		return false
+	var hx := physics_rig.claw_hub.position.x
+	var hz := physics_rig.claw_hub.position.z
+	for entry in spawner.get_capsules():
+		var rb: RigidBody3D = entry.get("rb")
+		if is_instance_valid(rb):
+			var dx := rb.position.x - hx
+			var dz := rb.position.z - hz
+			if dx * dx + dz * dz <= 0.0135:
+				return true
+	return false
 
 
 func _process(delta: float) -> void:
 	if not visible:
 		return
-	visuals.sync_gantry_and_aim(delta, state, trolley_pos, physics_rig.claw_hub, _carrying_prize, turn_time_left, _turn_timer_active)
+	_com_locked = _compute_com_lock()
+	visuals.sync_gantry_and_aim(delta, state, trolley_pos, physics_rig.claw_hub, _carrying_prize, turn_time_left, _turn_timer_active, _com_locked)
 	spawner.sync_multimeshes(delta)
 
 
@@ -381,7 +446,7 @@ func _step_tilt_state(delta: float) -> void:
 
 
 func _step_turn_timer(delta: float) -> void:
-	if state != ClawState.IDLE or not _turn_timer_active or RunState.grabs_left <= 0 or RunState.run_over_modal_open:
+	if state != ClawState.IDLE or not _turn_timer_active or _title_paused or RunState.grabs_left <= 0 or RunState.run_over_modal_open:
 		return
 	turn_time_left = maxf(0.0, turn_time_left - delta)
 	_timer_emit_accum += delta

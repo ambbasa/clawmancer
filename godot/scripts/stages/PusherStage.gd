@@ -66,11 +66,25 @@ var _vfx_root: Node3D
 var _drop_spark_pool: Array[Dictionary] = []
 var _drop_spark_mesh: TorusMesh = null
 
+# v5.2 Moving Pachinko x2 Gate + Edge-Teeter Glint + Triad Cascade
+var _gate_root: Node3D = null
+var _gate_bar_mat: StandardMaterial3D = null
+var _gate_label: Label3D = null
+var _gate_x: float = 0.0
+var _gate_phase: float = 0.0
+var _gate_mode: int = 0
+var _gate_mode_t: float = 0.0
+var _edge_glint: MeshInstance3D = null
+var _edge_glint_mat: StandardMaterial3D = null
+var _edge_glint_t: float = 0.0
+var _cascade_triad_triggered_wave: bool = false
+
 
 func _ready() -> void:
 	_build_housing()
 	_build_multimeshes()
 	_init_drop_spark_pool()
+	_build_pachinko_gate_and_glint()
 	_spawn_initial_bed()
 	EventBus.pusher_drop_requested.connect(_on_drop_requested)
 	EventBus.pusher_fever_changed.connect(_on_fever_changed)
@@ -715,12 +729,90 @@ func set_aim_x(x: float) -> void:
 		_drop_guide_dot.position.x = _aim_x
 
 
+func _build_pachinko_gate_and_glint() -> void:
+	_gate_root = Node3D.new()
+	_gate_root.name = "PachinkoMultiplierGate"
+	_gate_root.position = Vector3(0.0, 0.56, NOZZLE_Z)
+	_gate_root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_gate_root)
+
+	_gate_bar_mat = StandardMaterial3D.new()
+	_gate_bar_mat.albedo_color = Color("#fde047")
+	_gate_bar_mat.emission_enabled = true
+	_gate_bar_mat.emission = Color("#f59e0b")
+	_gate_bar_mat.emission_energy_multiplier = 2.0
+	_gate_bar_mat.roughness = 0.25
+	_gate_bar_mat.metallic = 0.65
+
+	var bar := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.36, 0.032, 0.05)
+	bar.mesh = bm
+	bar.material_override = _gate_bar_mat
+	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_gate_root.add_child(bar)
+
+	for side in [-1.0, 1.0]:
+		var post := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.03, 0.11, 0.05)
+		post.mesh = pm
+		post.position = Vector3(side * 0.18, 0.04, 0.0)
+		post.material_override = _gate_bar_mat
+		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_gate_root.add_child(post)
+
+	_gate_label = Label3D.new()
+	_gate_label.text = "x2 코인"
+	_gate_label.font_size = 24
+	_gate_label.pixel_size = 0.0024
+	_gate_label.position = Vector3(0.0, 0.11, 0.03)
+	_gate_label.modulate = Color("#fff3c4")
+	_gate_label.outline_modulate = Color("#0b0f1a")
+	_gate_label.outline_size = 6
+	_gate_label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	_gate_root.add_child(_gate_label)
+
+	# Pre-allocated Edge-Teeter Glint halo (zero-alloc in _process)
+	_edge_glint_mat = StandardMaterial3D.new()
+	_edge_glint_mat.albedo_color = Color(1.0, 0.92, 0.48, 0.72)
+	_edge_glint_mat.emission_enabled = true
+	_edge_glint_mat.emission = Color("#fde047")
+	_edge_glint_mat.emission_energy_multiplier = 2.6
+	_edge_glint_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_edge_glint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_edge_glint = MeshInstance3D.new()
+	var gm := TorusMesh.new()
+	gm.inner_radius = 0.085; gm.outer_radius = 0.12; gm.rings = 12; gm.ring_segments = 6
+	_edge_glint.mesh = gm
+	_edge_glint.material_override = _edge_glint_mat
+	_edge_glint.visible = false
+	_edge_glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_edge_glint.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_edge_glint)
+
+
+func get_pachinko_gate_x() -> float:
+	return _gate_x
+
+
 func ensure_wave_floor_bed() -> void:
 	_fever_wave_used = false
+	_cascade_triad_triggered_wave = false
 	# Flush bonus coins banked from Battle Fever Overdrive or Prism Vault
 	var banked := RunState.consume_pending_battle_fever_coins()
 	if banked > 0:
 		_on_drop_requested({"coins": banked, "gems": [], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
+	# v5.2 Triad Claw -> Pusher flush (Double Grab / TECH GRAB golden tokens + Fever)
+	var claw_triad := RunState.consume_claw_triad_bonus()
+	var triad_tokens := int(claw_triad.get("tokens", 0))
+	var triad_fever := float(claw_triad.get("fever", 0.0))
+	if triad_tokens > 0 or triad_fever > 0.0:
+		if triad_tokens > 0:
+			_on_drop_requested({"coins": triad_tokens * 3, "gems": ["volt"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
+		if triad_fever > 0.0:
+			RunState.add_fever(triad_fever / 100.0)
+		EventBus.toast_requested.emit("★ Triad 연쇄! 클로 황금 토큰 %d개 · 피버 +%d%% 투입!" % [triad_tokens, int(roundf(triad_fever))], Color("#fde047"))
 	# Flush queued Golden Relic Chests (Elite / Mid-Boss / Prism Jackpot) onto the Pusher shelf
 	_flush_queued_relic_capsules()
 	# Keep at least 1 physical Relic Capsule active on the shelf on wave transitions (max 2 active)
@@ -788,6 +880,26 @@ func _physics_process(delta: float) -> void:
 	var z := lerpf(SHELF_MIN_Z, SHELF_MAX_Z, (sin(_phase_t) + 1.0) * 0.5)
 	_pusher_slab.position.z = z
 
+	# v5.2 Moving Pachinko x2 Multiplier Gate oscillation & mode cycling
+	_gate_phase += delta * 0.85
+	_gate_x = sin(_gate_phase) * 0.58
+	_gate_mode_t += delta
+	if _gate_mode_t >= 5.0:
+		_gate_mode_t = 0.0
+		_gate_mode = (_gate_mode + 1) % 3
+	if _gate_root != null:
+		_gate_root.position.x = _gate_x
+	if _gate_label != null and _gate_bar_mat != null:
+		if _gate_mode == 0:
+			_gate_label.text = "x2 코인"
+			_gate_bar_mat.emission = Color("#f59e0b")
+		elif _gate_mode == 1:
+			_gate_label.text = "★ 원소 오브"
+			_gate_bar_mat.emission = Color("#38bdf8")
+		else:
+			_gate_label.text = "피버 +18%"
+			_gate_bar_mat.emission = Color("#f43f5e")
+
 	# Aiming rail: manual A/D or Left/Right fine-aiming, otherwise smooth auto-oscillation
 	var manual_dir := 0.0
 	if not RunState.run_over_modal_open:
@@ -828,6 +940,20 @@ func _physics_process(delta: float) -> void:
 		if rb.get_meta("peg_lane", false):
 			var pt: float = float(rb.get_meta("peg_t", 0.0)) + delta
 			rb.set_meta("peg_t", pt)
+			if not rb.get_meta("gate_hit", false) and rb.position.y <= 0.65 and rb.position.y >= 0.45 and absf(rb.position.x - _gate_x) <= 0.21:
+				rb.set_meta("gate_hit", true)
+				_spawn_drop_spark(Vector3(_gate_x, 0.56, NOZZLE_Z), Color("#fde047"))
+				AudioManager.play_sfx("coin_clink", 1.38)
+				if _gate_mode == 0:
+					_spawn_coin(Vector3(clampf(_gate_x + randf_range(-0.12, 0.12), -0.74, 0.74), 0.34, -0.36), false)
+					EventBus.toast_requested.emit("★ 파친코 x2 게이트! 보너스 코인 1개 추가 투하!", Color("#fde047"))
+				elif _gate_mode == 1:
+					var okeys := ["fire", "frost", "volt", "heal"]
+					_spawn_orb(okeys[randi() % okeys.size()], Vector3(clampf(_gate_x, -0.62, 0.62), 0.42, -0.32))
+					EventBus.toast_requested.emit("★ 파친코 오브 게이트! 원소 오브 생성!", Color("#38bdf8"))
+				else:
+					RunState.add_fever(0.18)
+					EventBus.toast_requested.emit("★ 파친코 피버 게이트! 피버 게이지 +18%%!", Color("#fb7185"))
 			if rb.position.y <= 0.44 or pt >= 1.6:
 				rb.set_meta("peg_lane", false)
 				rb.axis_lock_linear_x = false
@@ -848,6 +974,11 @@ func _physics_process(delta: float) -> void:
 			_coin_combo_count = mini(_coin_combo_count + 1, 10)
 			_coin_combo_timer = 0.78
 			AudioManager.play_pusher_coin_combo(_coin_combo_count)
+			if _coin_combo_count >= 5 and not _cascade_triad_triggered_wave:
+				_cascade_triad_triggered_wave = true
+				RunState.bank_pusher_cascade_triad()
+				FeedbackBus.trigger("medium", Vector3(0.0, 0.2, 1.1), {"sfx": "jackpot", "pitch": 1.12, "skip_hit_stop": true})
+				EventBus.toast_requested.emit("★ Triad 코인 폭포! 다음 전투 슈퍼 오브(+35%%) · SMASH 85%% 예약!", Color("#38bdf8"))
 			EventBus.pusher_coin_scored.emit(reward)
 			unregister_body(rb)
 			rb.queue_free()
@@ -999,11 +1130,18 @@ func _process(delta: float) -> void:
 	var mm_s: MultiMesh = _shadow_mm.multimesh if _shadow_mm != null else null
 	var inv_self := global_transform.affine_inverse() if is_inside_tree() else Transform3D.IDENTITY
 	var sh_idx := 0
+	var teeter_found := false
+	var teeter_pos := Vector3.ZERO
+	var teeter_max_z := 0.92
 	for i in range(mm_c.instance_count):
 		if i < _coins.size() and is_instance_valid(_coins[i]):
 			var crb := _coins[i]
 			var cxf := (inv_self * crb.get_global_transform_interpolated()) if crb.is_inside_tree() else crb.transform
 			mm_c.set_instance_transform(i, cxf)
+			if cxf.origin.z >= teeter_max_z and cxf.origin.z <= 1.24 and cxf.origin.y > -0.10:
+				teeter_max_z = cxf.origin.z
+				teeter_pos = cxf.origin
+				teeter_found = true
 			if mm_s != null and sh_idx < mm_s.instance_count:
 				var cp := cxf.origin
 				if not crb.get_meta("peg_lane", false) and cp.z < DECK_FRONT_LIP_Z and cp.y > -0.02 and cp.y < 0.36:
@@ -1017,6 +1155,15 @@ func _process(delta: float) -> void:
 			if mm_s != null and sh_idx < mm_s.instance_count:
 				mm_s.set_instance_transform(sh_idx, hide_xf)
 				sh_idx += 1
+	if _edge_glint != null and _edge_glint_mat != null:
+		if teeter_found and stage_active:
+			_edge_glint_t += delta * 7.5
+			var gs := 1.0 + 0.14 * sin(_edge_glint_t)
+			_edge_glint.position = Vector3(teeter_pos.x, maxf(0.02, teeter_pos.y + 0.03), teeter_pos.z)
+			_edge_glint.scale = Vector3(gs, 1.0, gs)
+			_edge_glint.visible = true
+		else:
+			_edge_glint.visible = false
 
 	var mm_o := _orb_mm.multimesh
 	var mm_oc: MultiMesh = _orb_cage_mm.multimesh if _orb_cage_mm != null else null

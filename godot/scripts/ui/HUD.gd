@@ -82,6 +82,10 @@ var _forge_row: HBoxContainer
 var _btn_forge_amp: Button
 var _btn_forge_imp: Button
 var _btn_forge_emb: Button
+var _anvil_row: HBoxContainer
+var _btn_anvil_relic: Button
+var _btn_anvil_graft: Button
+var _btn_anvil_crown: Button
 var _unit_inspect_card: UnitInspectCard
 var _dps_panel: PanelContainer
 var _lbl_dps: Label
@@ -505,6 +509,47 @@ func _build_side_panel() -> void:
 			RunState.buy_forge_emblem()
 	)
 	_forge_row.add_child(_btn_forge_emb)
+
+	_anvil_row = HBoxContainer.new()
+	_anvil_row.add_theme_constant_override("separation", 4)
+	_anvil_row.visible = false
+	side_v.add_child(_anvil_row)
+
+	_btn_anvil_relic = Button.new()
+	_btn_anvil_relic.text = "모루 유물 25G"
+	_btn_anvil_relic.tooltip_text = "황금 모루: 유물 3지선다 단조 (전 유물 보유 시 아군 전원 ATK+5 · HP+25)"
+	_btn_anvil_relic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_anvil_relic.custom_minimum_size = Vector2(0, 22)
+	_btn_anvil_relic.add_theme_font_size_override("font_size", 10)
+	_btn_anvil_relic.pressed.connect(func():
+		if _current_phase == "PREP":
+			RunState.buy_anvil_relic()
+	)
+	_anvil_row.add_child(_btn_anvil_relic)
+
+	_btn_anvil_graft = Button.new()
+	_btn_anvil_graft.text = "각인 이식 35G"
+	_btn_anvil_graft.tooltip_text = "황금 모루: 주력 영웅 각인 이식 + 영구 ATK+6 · HP+30"
+	_btn_anvil_graft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_anvil_graft.custom_minimum_size = Vector2(0, 22)
+	_btn_anvil_graft.add_theme_font_size_override("font_size", 10)
+	_btn_anvil_graft.pressed.connect(func():
+		if _current_phase == "PREP":
+			RunState.buy_anvil_graft()
+	)
+	_anvil_row.add_child(_btn_anvil_graft)
+
+	_btn_anvil_crown = Button.new()
+	_btn_anvil_crown.text = "크라운 60G"
+	_btn_anvil_crown.tooltip_text = "황금 모루(런당 1회): 주력 영웅 즉시 +1★ 승급 (3★은 초월 ATK+12 · HP+65)"
+	_btn_anvil_crown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_anvil_crown.custom_minimum_size = Vector2(0, 22)
+	_btn_anvil_crown.add_theme_font_size_override("font_size", 10)
+	_btn_anvil_crown.pressed.connect(func():
+		if _current_phase == "PREP":
+			RunState.buy_anvil_crown()
+	)
+	_anvil_row.add_child(_btn_anvil_crown)
 
 	_syn_help_popup = PanelContainer.new()
 	_syn_help_popup.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -1190,6 +1235,15 @@ func _refresh_labels() -> void:
 			var emb_used := RunState.forge_emblems.size() >= 1
 			_btn_forge_emb.text = "엠블럼 완료" if emb_used else ("엠블럼 %dG" % GameCatalog.FORGE_EMBLEM_COST)
 			_btn_forge_emb.disabled = emb_used or RunState.gold < GameCatalog.FORGE_EMBLEM_COST
+	if _anvil_row != null:
+		var show_anvil := _current_phase == "PREP" and not TutorialManager.is_run_active()
+		_anvil_row.visible = show_anvil
+		if show_anvil:
+			_btn_anvil_relic.disabled = RunState.gold < RunState.ANVIL_RELIC_COST
+			_btn_anvil_graft.disabled = RunState.gold < RunState.ANVIL_GRAFT_COST or RunState.roster.is_empty()
+			var crown_used := RunState.anvil_crown_used
+			_btn_anvil_crown.text = "크라운 완료" if crown_used else ("크라운 %dG" % RunState.ANVIL_CROWN_COST)
+			_btn_anvil_crown.disabled = crown_used or RunState.gold < RunState.ANVIL_CROWN_COST or RunState.roster.is_empty()
 	if _syn_help_btn != null:
 		_syn_help_btn.visible = (_current_phase in ["PREP", "BATTLE"]) and not TutorialManager.is_run_active()
 		_syn_help_btn.text = "시너지·유물 (%d) ?" % RunState.relics.size()
@@ -1419,7 +1473,7 @@ func _update_responsive_controls() -> void:
 		var chip_dis := chip_sb.duplicate()
 		chip_dis.bg_color = Color("#e7dac0c8")
 		chip_dis.border_color = Color("#9f865c")
-		for s2b in [_syn_help_btn, _btn_reroll, _btn_extra_grab, _btn_slot_up, _btn_run_map, _btn_forge_amp, _btn_forge_imp, _btn_forge_emb]:
+		for s2b in [_syn_help_btn, _btn_reroll, _btn_extra_grab, _btn_slot_up, _btn_run_map, _btn_forge_amp, _btn_forge_imp, _btn_forge_emb, _btn_anvil_relic, _btn_anvil_graft, _btn_anvil_crown]:
 			if s2b != null:
 				s2b.add_theme_stylebox_override("normal", chip_sb)
 				s2b.add_theme_stylebox_override("hover", chip_hov)
@@ -1671,8 +1725,8 @@ func _build_settings_popup() -> void:
 	_settings_popup.offset_bottom = 54
 	_settings_popup.visible = false
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#16233df2")
-	sb.border_color = Color("#d9a94e")
+	sb.bg_color = Color("#0c1426f7")
+	sb.border_color = Color("#e8b95a")
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(12)
 	sb.set_content_margin_all(12)
@@ -1683,12 +1737,27 @@ func _build_settings_popup() -> void:
 	vb.add_theme_constant_override("separation", 6)
 	_settings_popup.add_child(vb)
 
+	var hdr_panel := PanelContainer.new()
+	var hsb := StyleBoxFlat.new()
+	hsb.bg_color = Color("#1c2b48")
+	hsb.border_color = Color("#ffd859")
+	hsb.border_width_bottom = 2
+	hsb.set_corner_radius_all(7)
+	hsb.content_margin_left = 8
+	hsb.content_margin_right = 8
+	hsb.content_margin_top = 5
+	hsb.content_margin_bottom = 5
+	hdr_panel.add_theme_stylebox_override("panel", hsb)
+	vb.add_child(hdr_panel)
+
 	var title := Label.new()
 	title.text = "설정 · 접근성 · 도전"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 13)
-	title.add_theme_color_override("font_color", Color("#ffd859"))
-	vb.add_child(title)
+	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_color_override("font_color", Color("#fff6d1"))
+	title.add_theme_color_override("font_outline_color", Color("#090d16"))
+	title.add_theme_constant_override("outline_size", 3)
+	hdr_panel.add_child(title)
 
 	_btn_set_shake = Button.new()
 	_btn_set_shake.custom_minimum_size = Vector2(220, 32)
@@ -1787,6 +1856,9 @@ func open_title_hub() -> void:
 	for n in _gameplay_chrome_nodes:
 		if n != null and is_instance_valid(n):
 			n.visible = false
+	var claw := get_tree().root.find_child("ClawStage", true, false)
+	if claw != null and claw.has_method("set_title_paused"):
+		claw.set_title_paused(true)
 	var cam := get_tree().root.find_child("CameraRig", true, false)
 	if cam != null and cam.has_method("set_title_orbit_active"):
 		cam.set_title_orbit_active(true)
@@ -1796,6 +1868,9 @@ func open_title_hub() -> void:
 func close_title_hub() -> void:
 	if _title_hub != null:
 		_title_hub.close_hub()
+	var claw := get_tree().root.find_child("ClawStage", true, false)
+	if claw != null and claw.has_method("set_title_paused"):
+		claw.set_title_paused(false)
 	var cam := get_tree().root.find_child("CameraRig", true, false)
 	if cam != null and cam.has_method("set_title_orbit_active"):
 		cam.set_title_orbit_active(false)

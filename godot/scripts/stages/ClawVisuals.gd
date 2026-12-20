@@ -25,6 +25,9 @@ var _push_flap_t: float = 0.0
 var _cable_mesh: MeshInstance3D
 var _laser_beam: MeshInstance3D
 var _reticle_ring: MeshInstance3D
+var _com_lock_ring: MeshInstance3D
+var _com_lock_mat: StandardMaterial3D
+var _com_lock_pulse_t: float = 0.0
 var _drop_shadow_disc: MeshInstance3D
 var _drop_shadow_mat: ShaderMaterial
 var _clamp_ring: MeshInstance3D
@@ -345,6 +348,24 @@ void fragment() {
 	_reticle_ring.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_reticle_ring)
 
+	# v5.2 CoM Precision Shadow Lock ring (always visible while aiming: amber -> crisp emerald lock-on)
+	_com_lock_mat = StandardMaterial3D.new()
+	_com_lock_mat.albedo_color = Color(0.96, 0.65, 0.14, 0.36)
+	_com_lock_mat.emission_enabled = true
+	_com_lock_mat.emission = Color("#f59e0b")
+	_com_lock_mat.emission_energy_multiplier = 1.1
+	_com_lock_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_com_lock_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_com_lock_ring = MeshInstance3D.new()
+	var clm := TorusMesh.new()
+	clm.inner_radius = 0.115; clm.outer_radius = 0.145; clm.rings = 16; clm.ring_segments = 6
+	_com_lock_ring.mesh = clm
+	_com_lock_ring.material_override = _com_lock_mat
+	_com_lock_ring.visible = false
+	_com_lock_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_com_lock_ring.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_stage.add_child(_com_lock_ring)
+
 	_clamp_ring = MeshInstance3D.new()
 	var crm := TorusMesh.new()
 	crm.inner_radius = 0.14; crm.outer_radius = 0.19; crm.rings = 12; crm.ring_segments = 5
@@ -485,7 +506,7 @@ func update_console_controls(delta: float, move: Vector2, state: int) -> void:
 			_console_btn_mat.emission_energy_multiplier = 1.15 if state == 1 else (0.70 if state == 0 else 0.32)
 
 
-func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hub: RigidBody3D, carrying_prize: bool, turn_time_left: float, turn_timer_active: bool) -> void:
+func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hub: RigidBody3D, carrying_prize: bool, turn_time_left: float, turn_timer_active: bool, com_locked: bool = false) -> void:
 	_gantry_bar.position = Vector3(0.0, 2.68 + 0.08, trolley_pos.z)
 	_trolley_box.position = trolley_pos + Vector3(0.0, 0.04, 0.0)
 	if _power_cord_mesh != null:
@@ -550,6 +571,22 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 		_reticle_ring.position = Vector3(claw_hub.position.x, surface_y + 0.01, claw_hub.position.z)
 		_reticle_ring.rotation.y += delta * 2.1
 		_reticle_ring.visible = aiming and has_laser
+
+		if _com_lock_ring != null and _com_lock_mat != null:
+			_com_lock_ring.position = Vector3(claw_hub.position.x, surface_y + 0.014, claw_hub.position.z)
+			_com_lock_ring.visible = aiming
+			if com_locked:
+				_com_lock_pulse_t += delta * 8.5
+				var ps := 1.0 + 0.08 * sin(_com_lock_pulse_t)
+				_com_lock_ring.scale = Vector3(ps, 1.0, ps)
+				_com_lock_mat.albedo_color = Color(0.20, 0.88, 0.58, 0.88)
+				_com_lock_mat.emission = Color("#34d399")
+				_com_lock_mat.emission_energy_multiplier = 2.4
+			else:
+				_com_lock_ring.scale = Vector3.ONE
+				_com_lock_mat.albedo_color = Color(0.96, 0.65, 0.14, 0.34)
+				_com_lock_mat.emission = Color("#f59e0b")
+				_com_lock_mat.emission_energy_multiplier = 1.05
 
 	if _clamp_ring_t > 0.0:
 		_clamp_ring_t = maxf(0.0, _clamp_ring_t - delta)

@@ -83,6 +83,17 @@ var forge_emblems: Array[String] = []
 var run_gold_earned: int = 0
 var run_gold_spent: int = 0
 
+# v5.2 Triad Physical Chain (Claw <-> Pusher <-> Battle) & Golden Anvil Sinks
+const ANVIL_RELIC_COST: int = 25
+const ANVIL_GRAFT_COST: int = 35
+const ANVIL_CROWN_COST: int = 60
+var pending_triad_golden_tokens: int = 0
+var pending_triad_fever_bonus: float = 0.0
+var pending_super_orbs: bool = false
+var pending_smash_precharge: float = 0.0
+var anvil_crown_used: bool = false
+var anvil_relic_forges: int = 0
+
 
 func queue_next_run_options(asc_lv: int = -1, daily: bool = false) -> void:
 	_queued_next_ascension = asc_lv
@@ -145,6 +156,12 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	forge_emblems.clear()
 	run_gold_earned = 0
 	run_gold_spent = 0
+	pending_triad_golden_tokens = 0
+	pending_triad_fever_bonus = 0.0
+	pending_super_orbs = false
+	pending_smash_precharge = 0.0
+	anvil_crown_used = false
+	anvil_relic_forges = 0
 	generate_next_wave_nodes(1)
 	grabs_left = get_grabs_per_round()
 	reset_pusher_drops_for_wave(1)
@@ -1383,6 +1400,129 @@ func consume_pending_battle_fever_coins() -> int:
 	var out := pending_battle_fever_coins
 	pending_battle_fever_coins = 0
 	return out
+
+
+## ---- v5.2 Triad Physical Chain (Claw <-> Pusher <-> Battle) ----
+func bank_claw_triad_bonus(_reason: String = "TECH GRAB") -> void:
+	pending_triad_golden_tokens += 1
+	pending_triad_fever_bonus = minf(100.0, pending_triad_fever_bonus + 25.0)
+
+
+func consume_claw_triad_bonus() -> Dictionary:
+	var out := {
+		"tokens": pending_triad_golden_tokens,
+		"fever": pending_triad_fever_bonus,
+	}
+	pending_triad_golden_tokens = 0
+	pending_triad_fever_bonus = 0.0
+	return out
+
+
+func bank_pusher_cascade_triad() -> void:
+	pending_super_orbs = true
+	pending_smash_precharge = maxf(pending_smash_precharge, 0.85)
+
+
+func consume_battle_triad_bonus() -> Dictionary:
+	var out := {
+		"super_orbs": pending_super_orbs,
+		"smash_precharge": pending_smash_precharge,
+	}
+	pending_super_orbs = false
+	pending_smash_precharge = 0.0
+	return out
+
+
+## ---- v5.2 Golden Toymaker Anvil (25G Relic / 35G Graft / 60G Master Crown) ----
+func buy_anvil_relic(auto_pick: bool = false) -> Dictionary:
+	if gold < ANVIL_RELIC_COST:
+		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % ANVIL_RELIC_COST, Color("#f87171"))
+		return {"ok": false}
+	add_gold(-ANVIL_RELIC_COST)
+	anvil_relic_forges += 1
+	var unowned: Array[String] = []
+	for rid in GameCatalog.RELICS.keys():
+		if not has_relic(String(rid)):
+			unowned.append(String(rid))
+	if not unowned.is_empty():
+		if auto_pick:
+			var rid := grant_random_relic("golden_anvil")
+			return {"ok": true, "mode": "relic", "relic_id": rid}
+		request_relic_pick("golden_anvil")
+		AudioManager.play_sfx("merge_chime", 1.12)
+		EventBus.toast_requested.emit("★ 황금 모루 유물 단조! 유물 3지선다 개방!", Color("#ffd859"))
+		return {"ok": true, "mode": "relic_pick"}
+	for u in roster:
+		if bool(u.get("deployed", false)):
+			u["bonus_atk"] = int(u.get("bonus_atk", 0)) + 5
+			u["bonus_hp"] = int(u.get("bonus_hp", 0)) + 25
+	AudioManager.play_sfx("merge_chime", 1.18)
+	EventBus.toast_requested.emit("★ 황금 모루 축복! 배치 영웅 전원 ATK+5 · HP+25", Color("#ffd859"))
+	EventBus.roster_changed.emit()
+	return {"ok": true, "mode": "blessing"}
+
+
+func buy_anvil_graft(target_uid: int = -1) -> Dictionary:
+	if gold < ANVIL_GRAFT_COST:
+		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % ANVIL_GRAFT_COST, Color("#f87171"))
+		return {"ok": false}
+	var target := _pick_forge_target(target_uid)
+	if target.is_empty():
+		return {"ok": false}
+	add_gold(-ANVIL_GRAFT_COST)
+	var owned: Array = target.get("imprints", [])
+	var pool: Array[String] = []
+	for iid in GameCatalog.get_imprint_ids():
+		if not owned.has(iid):
+			pool.append(iid)
+	var chosen := ""
+	if not pool.is_empty():
+		chosen = pool[rng.randi() % pool.size()]
+		owned.append(chosen)
+		target["imprints"] = owned
+	target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 6
+	target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 30
+	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
+	AudioManager.play_sfx("merge_chime", 1.16)
+	if chosen != "":
+		var iname := String(GameCatalog.IMPRINTS.get(chosen, {}).get("name", chosen))
+		EventBus.toast_requested.emit("★ 황금 모루 각인 이식! %s <- [%s] · ATK+6 · HP+30" % [uname, iname], Color("#c084fc"))
+	else:
+		EventBus.toast_requested.emit("★ 황금 모루 정밀 단조! %s ATK+6 · HP+30" % uname, Color("#c084fc"))
+	EventBus.roster_changed.emit()
+	return {"ok": true, "uid": int(target["uid"]), "imprint": chosen}
+
+
+func buy_anvil_crown(target_uid: int = -1) -> Dictionary:
+	if anvil_crown_used:
+		EventBus.toast_requested.emit("마스터 크라운은 런당 1회만 사용 가능합니다", Color("#f87171"))
+		return {"ok": false}
+	if gold < ANVIL_CROWN_COST:
+		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % ANVIL_CROWN_COST, Color("#f87171"))
+		return {"ok": false}
+	var target := _pick_forge_target(target_uid)
+	if target.is_empty():
+		return {"ok": false}
+	add_gold(-ANVIL_CROWN_COST)
+	anvil_crown_used = true
+	var cur_star := int(target.get("star", 1))
+	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
+	var promoted := false
+	if cur_star < 3:
+		target["star"] = cur_star + 1
+		promoted = true
+		if cur_star + 1 == 2 and String(target.get("branch", "")) == "":
+			target["pending_branch_choice"] = true
+		target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 4
+		target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 25
+		EventBus.toast_requested.emit("★ 마스터 크라운! %s 즉시 %d★ 승급!" % [uname, cur_star + 1], Color("#ffd859"))
+	else:
+		target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 12
+		target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 65
+		EventBus.toast_requested.emit("★ 마스터 크라운 초월! %s ATK+12 · HP+65!" % uname, Color("#ffd859"))
+	AudioManager.play_sfx("jackpot", 1.10)
+	EventBus.roster_changed.emit()
+	return {"ok": true, "uid": int(target["uid"]), "promoted": promoted, "star": int(target["star"])}
 
 
 ## ---- GDD v2.0 Slice 2: 3-Act Branching Run Map ----
