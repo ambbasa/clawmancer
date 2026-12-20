@@ -74,6 +74,8 @@ var _gate_x: float = 0.0
 var _gate_phase: float = 0.0
 var _gate_mode: int = 0
 var _gate_mode_t: float = 0.0
+const MAX_WAVE_AUTO_BONUS_COINS: int = 10
+var _wave_auto_coins_spawned: int = 0
 var _edge_glint: MeshInstance3D = null
 var _edge_glint_mat: StandardMaterial3D = null
 var _edge_glint_t: float = 0.0
@@ -511,7 +513,7 @@ func _spawn_initial_bed() -> void:
 	_spawn_misc_item("relic_random", Vector3(-0.48, 0.15, 0.54))
 
 
-func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
+func _spawn_coin(pos: Vector3, vertical_drop: bool = false, is_manual_drop: bool = false) -> void:
 	if _coins.size() >= _coin_mm.multimesh.instance_count:
 		if not vertical_drop:
 			return
@@ -531,6 +533,7 @@ func _spawn_coin(pos: Vector3, vertical_drop: bool = false) -> void:
 				old_rb.queue_free()
 			_coins.remove_at(evict_idx)
 	var rb := RigidBody3D.new()
+	rb.set_meta("manual_drop", is_manual_drop)
 	rb.collision_layer = 8  # Layer 4: Pusher_Coins
 	rb.collision_mask = 1 | 8
 	rb.mass = 0.35
@@ -683,10 +686,13 @@ func _spawn_orb(orb_type: String, pos: Vector3) -> void:
 
 
 func _on_drop_requested(bundle: Dictionary) -> void:
-	var coin_n := int(bundle.get("coins", 0))
+	var raw_coin_n := int(bundle.get("coins", 0))
+	var room := maxi(0, MAX_WAVE_AUTO_BONUS_COINS - _wave_auto_coins_spawned)
+	var coin_n := mini(raw_coin_n, room)
+	_wave_auto_coins_spawned += coin_n
 	var gems: Array = bundle.get("gems", [])
 	for i in range(coin_n):
-		_spawn_coin(Vector3(randf_range(-0.76, 0.76), 1.64 + float(i % 4) * 0.07, NOZZLE_Z), true)
+		_spawn_coin(Vector3(randf_range(-0.76, 0.76), 1.64 + float(i % 4) * 0.07, NOZZLE_Z), true, false)
 	for ot in gems:
 		_spawn_orb(String(ot), Vector3(randf_range(-0.68, 0.68), 0.72, randf_range(-0.34, -0.24)))
 	for _f in range(int(bundle.get("fragments", 0))):
@@ -703,7 +709,7 @@ func _on_fever_changed(active: bool, _gauge: float) -> void:
 	_fever_wave_used = true
 	_fever_timer = 8.0
 	RunState.grant_bonus_pusher_drops(2)
-	_on_drop_requested({"coins": 6, "gems": ["fire", "volt"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
+	_on_drop_requested({"coins": 3, "gems": ["fire", "volt"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 	AudioManager.play_sfx("fever_fanfare", 1.0)
 	EventBus.toast_requested.emit("★ 골든 피버 발동! 코인 폭포 + 추가 투하 2회!", Color("#ffe040"))
 
@@ -712,7 +718,7 @@ func _on_prism_jackpot_triggered(_source: String, _reward_text: String) -> void:
 	if not stage_active:
 		return
 	_spawn_drop_spark(Vector3(0.0, 0.35, 0.25), Color("#e879f9"))
-	_on_drop_requested({"coins": 4, "gems": [], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
+	_on_drop_requested({"coins": 2, "gems": [], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 	_flush_queued_relic_capsules()
 
 
@@ -799,6 +805,7 @@ func get_pachinko_gate_x() -> float:
 func ensure_wave_floor_bed() -> void:
 	_fever_wave_used = false
 	_cascade_triad_triggered_wave = false
+	_wave_auto_coins_spawned = 0
 	# Flush bonus coins banked from Battle Fever Overdrive or Prism Vault
 	var banked := RunState.consume_pending_battle_fever_coins()
 	if banked > 0:
@@ -809,7 +816,7 @@ func ensure_wave_floor_bed() -> void:
 	var triad_fever := float(claw_triad.get("fever", 0.0))
 	if triad_tokens > 0 or triad_fever > 0.0:
 		if triad_tokens > 0:
-			_on_drop_requested({"coins": triad_tokens * 3, "gems": ["volt"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
+			_on_drop_requested({"coins": mini(6, triad_tokens * 2), "gems": ["volt"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 		if triad_fever > 0.0:
 			RunState.add_fever(triad_fever / 100.0)
 		EventBus.toast_requested.emit("★ Triad 연쇄! 클로 황금 토큰 %d개 · 피버 +%d%% 투입!" % [triad_tokens, int(roundf(triad_fever))], Color("#fde047"))
@@ -842,7 +849,7 @@ func drop_manual_coin() -> bool:
 		var cost := int(PusherItemsBalance.PUSHER_ITEMS["coin"].get("manual_drop_cost", 3))
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
 		return false
-	_spawn_coin(Vector3(_aim_x, 1.56, NOZZLE_Z), true)
+	_spawn_coin(Vector3(_aim_x, 1.56, NOZZLE_Z), true, true)
 	_spawn_drop_spark(Vector3(_aim_x, 1.56, NOZZLE_Z + 0.04), Color("#ffe066"))
 	AudioManager.play_sfx_layered([
 		{"key": "joystick_click", "pitch": 1.18, "jitter": 0.05, "vol_db": -4.0},
@@ -940,7 +947,7 @@ func _physics_process(delta: float) -> void:
 		if rb.get_meta("peg_lane", false):
 			var pt: float = float(rb.get_meta("peg_t", 0.0)) + delta
 			rb.set_meta("peg_t", pt)
-			if not rb.get_meta("gate_hit", false) and rb.position.y <= 0.65 and rb.position.y >= 0.45 and absf(rb.position.x - _gate_x) <= 0.21:
+			if rb.get_meta("manual_drop", false) and not rb.get_meta("gate_hit", false) and rb.position.y <= 0.65 and rb.position.y >= 0.45 and absf(rb.position.x - _gate_x) <= 0.21:
 				rb.set_meta("gate_hit", true)
 				_spawn_drop_spark(Vector3(_gate_x, 0.56, NOZZLE_Z), Color("#fde047"))
 				AudioManager.play_sfx("coin_clink", 1.38)

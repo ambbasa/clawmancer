@@ -1200,7 +1200,7 @@ func test_pusher_items_balance() -> bool:
 	bs._drop_wave_gems = 0
 	bs._drop_wave_fragments = 0
 	var boss_drop: Dictionary = bs._roll_enemy_drop_payload()
-	check(int(boss_drop["coins"]) == 2 and (boss_drop["gems"] as Array).size() >= 1, "boss_wave_enemy_drop_table")
+	check(int(boss_drop["coins"]) == 1 and (boss_drop["gems"] as Array).size() >= 1, "boss_wave_enemy_drop_table")
 
 	rs.pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
 	rs.add_orb_buff("frost")
@@ -2616,7 +2616,7 @@ func test_v2_slice2_economy_relics_map_and_prism_jackpot() -> bool:
 	var sel_vault: bool = rs.select_next_wave_node("prism_vault")
 	var sel_double_blocked: bool = not rs.select_next_wave_node("workshop")
 	main.hud._map_modal.visible = false
-	check(map_cards_ok and sel_vault and sel_double_blocked and rs.gold >= gold_pre_vault + 8 and rs.pending_battle_fever_coins >= 5,
+	check(map_cards_ok and sel_vault and sel_double_blocked and rs.gold >= gold_pre_vault + 8 and rs.pending_battle_fever_coins >= 3,
 		"v2_slice2_run_map_modal_prism_vault_and_lock",
 		"cards=%s vault=%s lock=%s banked=%d" % [str(map_cards_ok), str(sel_vault), str(sel_double_blocked), rs.pending_battle_fever_coins])
 
@@ -2653,7 +2653,7 @@ func test_v2_slice2_economy_relics_map_and_prism_jackpot() -> bool:
 	await process_frame
 	check(
 		od_fired[0] and not rs.fever_active and rs.fever_gauge == 0.0
-		and rs.gold >= gold_pre_od + 8 and rs.pending_battle_fever_coins == banked_pre_od + 4,
+		and rs.gold >= gold_pre_od + 8 and rs.pending_battle_fever_coins == banked_pre_od + 2,
 		"v2_slice2_battle_to_pusher_fever_overdrive_link",
 		"fired=%s gold=%d->%d banked=%d->%d" % [str(od_fired[0]), gold_pre_od, rs.gold, banked_pre_od, rs.pending_battle_fever_coins]
 	)
@@ -4401,6 +4401,37 @@ func test_v50_vertical_polish_gates() -> bool:
 		"v54_scurve_scaling_and_capsule_rarity_evolution",
 		"hp=%.2f/%.2f/%.2f/%.2f boss=%.2f epic=%.2f->%.2f" % [hp1, hp10, hp20, hp30, hp30_boss, float(w1_cap["epic"]), float(w25_cap["epic"])]
 	)
+
+	# v5.5: Claw mod smooth progression + Melee range tightening + Pusher auto-coin cap
+	var w_rng: float = float(GameCatalog.UNITS["hero_warrior"]["range"])
+	var d_rng: float = float(GameCatalog.UNITS["hero_duelist"]["range"])
+	var c_rng: float = float(GameCatalog.UNITS["hero_cavalry"]["range"])
+	var s_rng: float = float(GameCatalog.UNITS["hero_spearman"]["range"])
+	var ed_rng: float = float(GameCatalog.ENEMIES["enemy_dust"]["range"])
+	check(
+		w_rng <= 0.85 and d_rng <= 0.85 and c_rng <= 0.92 and s_rng <= 1.25 and ed_rng <= 0.80,
+		"v55_melee_unit_ranges_tightened",
+		"w=%.2f d=%.2f c=%.2f s=%.2f dust=%.2f" % [w_rng, d_rng, c_rng, s_rng, ed_rng]
+	)
+
+	ps.ensure_wave_floor_bed()
+	var coins_pre_cap: int = ps._coins.size()
+	ps._on_drop_requested({"coins": 25, "gems": [], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
+	var auto_added: int = ps._coins.size() - coins_pre_cap
+	check(
+		auto_added <= ps.MAX_WAVE_AUTO_BONUS_COINS and int(PusherItemsBalance.DROP_TABLE["normal_wave_enemy"]["coins"]) == 1,
+		"v55_pusher_auto_bonus_coin_cap_enforced",
+		"added=%d cap=%d" % [auto_added, ps.MAX_WAVE_AUTO_BONUS_COINS]
+	)
+
+	rs.start_new_run(55001, 0, false, 1)
+	rs.claw_mods["power_grip"] = 1
+	var lv1_lows := 0
+	for _r55 in range(80):
+		main.claw_stage._init_drop_solenoid_profile()
+		if main.claw_stage.is_voltage_low():
+			lv1_lows += 1
+	check(lv1_lows >= 3 and lv1_lows <= 28, "v55_power_grip_lv1_retains_gradual_low_voltage", "lows=%d/80" % lv1_lows)
 
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()

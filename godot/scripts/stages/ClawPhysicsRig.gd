@@ -243,7 +243,7 @@ func sync_mods() -> void:
 
 	if is_instance_valid(claw_hub):
 		claw_hub.axis_lock_angular_y = (swivel_lv <= 0)
-	_grip_friction = 0.30 + float(grip_lv) * 0.16
+	_grip_friction = 0.30 + float(grip_lv) * 0.10
 	if _prong_phys_mat != null:
 		_prong_phys_mat.friction = _grip_friction
 		_prong_phys_mat.rough = (_grip_friction >= 0.60)
@@ -487,8 +487,8 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 			continue
 		var rel_p := claw_hub.to_local(b.global_position)
 		var xz_dist := Vector2(rel_p.x, rel_p.z).length()
-		var is_stock_vr2 := vr2_switched and grip_lv == 0 and grip_mult <= 1.1
-		var max_xz := 0.22 if is_stock_vr2 else 0.185
+		var vr2_slip_active := vr2_switched and grip_mult <= 1.1
+		var max_xz := 0.21 if (vr2_slip_active and grip_lv == 0) else 0.185
 		if xz_dist > max_xz or rel_p.y > -0.13 or rel_p.y < -0.60:
 			continue
 		var contacts := 0
@@ -506,32 +506,35 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 		any_carried = true
 		var rel_v := b.linear_velocity - claw_hub.linear_velocity
 		var to_p := pocket_center - b.global_position
-		if is_stock_vr2:
-			b.sleeping = false
-			var is_low_v := _stage.has_method("is_voltage_low") and bool(_stage.call("is_voltage_low"))
+		b.sleeping = false
+
+		# v5.5: Continuous slip attenuation across power_grip Lv0..Lv3 (removes Lv1 cliff jump!)
+		if vr2_slip_active:
+			var slip_scale := 1.00 if grip_lv == 0 else (0.60 if grip_lv == 1 else (0.25 if grip_lv == 2 else 0.05))
 			var has_hook_edge := hook_lv >= 1 and pkey in ["capsule_ring", "capsule_metal_hex"]
+			if has_hook_edge:
+				slip_scale *= (0.55 if hook_lv == 1 else 0.22)
+			var is_low_v := _stage.has_method("is_voltage_low") and bool(_stage.call("is_voltage_low"))
 			var ecc := maxf(xz_dist, float(entry.get("_lift_ecc", xz_dist)))
-			if contacts >= 3 and ecc < 0.055 and not is_low_v:
-				b.apply_central_force(-rel_v * (0.14 * clampf(b.mass, 0.65, 0.85)))
 			var is_tumbler := pkey == "capsule_tumbler"
-			if not has_hook_edge and (b.mass >= 0.86 or ecc >= 0.040 or contacts < 3 or is_low_v or is_tumbler):
-				var slip_pull := maxf(0.0, b.mass - 0.80) * 3.0 + maxf(0.0, ecc - 0.032) * 26.0 + (2.1 if is_low_v else 0.0) + (0.55 if is_tumbler else 0.0) + (1.2 if contacts < 3 else 0.0)
+			if b.mass >= 0.84 or ecc >= 0.038 or contacts < 3 or is_low_v or is_tumbler:
+				var raw_slip := maxf(0.0, b.mass - 0.80) * 3.0 + maxf(0.0, ecc - 0.032) * 26.0 + (2.1 if is_low_v else 0.0) + (0.55 if is_tumbler else 0.0) + (1.2 if contacts < 3 else 0.0)
+				var slip_pull := raw_slip * slip_scale
 				var out_xz := Vector3(rel_p.x, 0.0, rel_p.z)
 				var slip_dir := out_xz.normalized() if out_xz.length_squared() > 0.0001 else Vector3.ZERO
 				b.apply_central_force(Vector3(slip_dir.x * slip_pull * 0.42, -slip_pull, slip_dir.z * slip_pull * 0.42))
-			continue
+
 		var stock_damp := 0.12 if vr2_switched else 1.12
-		var grip_vr2_bonus := float(grip_lv) * (0.68 if vr2_switched else 0.26)
-		var hook_bonus := float(hook_lv) * (1.20 if pkey in ["capsule_ring", "capsule_metal_hex"] else 0.0)
+		var grip_vr2_bonus := float(grip_lv) * (0.28 if vr2_switched else 0.18)
+		var hook_bonus := float(hook_lv) * (0.55 if pkey in ["capsule_ring", "capsule_metal_hex"] else 0.0)
 		var base_damp := (stock_damp + grip_vr2_bonus + hook_bonus) * grip_mult
 		# Cap mass factor at 0.85 so heavy metal_hex truly resists lifting without upgrades
 		var damp_f := -rel_v * (base_damp * clampf(b.mass, 0.65, 0.85))
-		if lifting_or_chute:
-			var center_k := 0.80 if contacts >= 3 else 0.20
+		if lifting_or_chute and (not vr2_slip_active or grip_lv >= 1):
+			var center_k := (0.25 + float(grip_lv) * 0.20) if contacts >= 3 else 0.12
 			damp_f += Vector3(to_p.x, 0.0, to_p.z) * center_k
-		b.sleeping = false
 		b.apply_central_force(damp_f)
-		var cap_ang_k := (5.5 if contacts >= 3 else 3.0)
+		var cap_ang_k := (2.4 + float(grip_lv) * 1.1) if contacts >= 3 else 1.8
 		b.angular_velocity *= exp(-cap_ang_k * delta)
 	return any_carried
 
@@ -542,7 +545,7 @@ func apply_magnet_pull(_delta: float, capsules: Array[Dictionary]) -> void:
 		return
 	var pocket := claw_hub.global_position + Vector3(0.0, -0.34, 0.0)
 	var radius := 0.52 + float(mag_lv) * 0.12
-	var force_mag := 7.5 + float(mag_lv) * 3.8
+	var force_mag := 6.2 + float(mag_lv) * 3.0
 	for entry in capsules:
 		if not bool(entry["magnetic"]) and mag_lv < 3:
 			continue
@@ -557,7 +560,7 @@ func apply_magnet_pull(_delta: float, capsules: Array[Dictionary]) -> void:
 			var pull := d.normalized() * (force_mag * taper)
 			if dist < 0.30:
 				# Electromagnetic upward assist + velocity damping stabilizes magnetic capsules during VR2 lift
-				pull.y += (3.0 + float(mag_lv) * 2.2) * clampf(rb.mass, 0.8, 1.4)
+				pull.y += (2.2 + float(mag_lv) * 1.6) * clampf(rb.mass, 0.8, 1.4)
 				pull -= (rb.linear_velocity - claw_hub.linear_velocity) * (2.2 + float(mag_lv) * 0.8)
 			rb.apply_central_force(pull)
 

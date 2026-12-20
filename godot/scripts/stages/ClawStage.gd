@@ -298,15 +298,18 @@ func _init_drop_solenoid_profile() -> void:
 	# Readable arcade solenoid VR2 PWM voltage profile & worn-linkage 1-prong asymmetry (power_grip Lv2+ stabilizes 100%)
 	var dip_roll := randf()
 	if grip_lv == 0:
-		var dip_p := maxf(0.08, 0.24 - float(swivel_lv) * 0.06)
-		_drop_vr2_jitter = randf_range(0.42, 0.56) if dip_roll < dip_p else randf_range(0.95, 1.18)
+		var dip_p := maxf(0.08, 0.24 - float(swivel_lv) * 0.05)
+		_drop_vr2_jitter = randf_range(0.45, 0.58) if dip_roll < dip_p else randf_range(0.92, 1.12)
 	elif grip_lv == 1:
-		_drop_vr2_jitter = randf_range(0.58, 0.72) if dip_roll < 0.10 else randf_range(0.98, 1.22)
+		var dip_p1 := maxf(0.06, 0.15 - float(swivel_lv) * 0.03)
+		_drop_vr2_jitter = randf_range(0.54, 0.68) if dip_roll < dip_p1 else randf_range(0.95, 1.14)
+	elif grip_lv == 2:
+		_drop_vr2_jitter = randf_range(0.92, 1.08)
 	else:
-		_drop_vr2_jitter = randf_range(1.04, 1.26)
+		_drop_vr2_jitter = randf_range(1.06, 1.22)
 	_current_voltage_is_low = _drop_vr2_jitter < 0.75
 	var weak_idx := randi() % maxi(1, n)
-	var weak_scale := clampf(0.55 + float(grip_lv) * 0.20, 0.55, 1.0)
+	var weak_scale := clampf(0.58 + float(grip_lv) * 0.14, 0.58, 1.0)
 	_current_weak_prong_idx = weak_idx if weak_scale < 0.92 else -1
 	var strong_scale := 1.0 + (1.0 - weak_scale) * 0.22
 	for i in range(n):
@@ -494,8 +497,8 @@ func _step_claw_state(delta: float) -> void:
 	var swivel_lv := RunState.get_mod_level("swivel")
 	var grip_mult := TutorialManager.claw_grip_multiplier()
 	# Calibrated physical solenoid torque in N*m (set_hinge_motor multiplies by dt for exact 60Hz/120Hz parity)
-	var vr1_torque := (14.4 + float(grip_lv) * 2.0 + float(hook_lv) * 1.8 + float(swivel_lv) * 1.2) * grip_mult
-	var vr2_ratio := clampf(0.150 + float(grip_lv) * 0.048 + float(swivel_lv) * 0.030 + float(hook_lv) * 0.026, 0.10, 0.90)
+	var vr1_torque := (14.4 + float(grip_lv) * 1.35 + float(hook_lv) * 1.25 + float(swivel_lv) * 0.90) * grip_mult
+	var vr2_ratio := clampf(0.150 + float(grip_lv) * 0.030 + float(swivel_lv) * 0.022 + float(hook_lv) * 0.020, 0.10, 0.90)
 	if grip_mult > 1.1:
 		vr2_ratio = maxf(vr2_ratio, 0.85)
 	var vr2_torque := vr1_torque * vr2_ratio * _drop_vr2_jitter

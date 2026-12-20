@@ -2257,7 +2257,7 @@ func _process(delta: float) -> void:
 		if float(a["slow_t"]) > 0.0:
 			slow_factor *= float(a.get("slow_mult", 0.55))
 
-		var stop_dist := maxf(float(a["range"]) * BOARD_SCALE, 0.72 * BOARD_SCALE)
+		var stop_dist := maxf(float(a["range"]) * BOARD_SCALE, 0.46 * BOARD_SCALE)
 		# Hero Signature Active Skill trigger at Full Mana (steered by BattleCombatSkills)
 		if bool(a["ally"]) and float(a.get("max_mana", 0.0)) > 0.0 and float(a.get("mana", 0.0)) >= float(a["max_mana"]):
 			var sk_id := String(GameCatalog.UNITS.get(String(a.get("id", "")), {}).get("skill_id", ""))
@@ -3694,7 +3694,7 @@ func _trigger_battle_fever_overdrive() -> void:
 	_spawn_vfx_ring(Vector3(0.0, 0.28, 0.0), Color("#fde047"), 0.40, 2.9, 0.40)
 	var gold_bonus := 8 if RunState.has_relic("jackpot_bell") else 3
 	RunState.add_gold(gold_bonus)
-	RunState.bank_battle_fever_coins(4)
+	RunState.bank_battle_fever_coins(2)
 	if not TutorialManager.is_run_active():
 		RunState.advance_prism_pity(2, "battle_fever")
 	AudioManager.play_sfx("fever_fanfare", 1.08)

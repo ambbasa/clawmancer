@@ -1616,9 +1616,9 @@ func select_next_wave_node(node_type: String) -> bool:
 			EventBus.toast_requested.emit("공방 정비소 선택! 부스 HP 회복 + 랜덤 소품 2개 지급", Color("#34d399"))
 		elif node_type == "prism_vault":
 			add_gold(8)
-			bank_battle_fever_coins(5)
+			bank_battle_fever_coins(3)
 			advance_prism_pity(3, "prism_vault")
-			EventBus.toast_requested.emit("프리즘 금고 선택! +8G · 천장 +3 · 푸셔 보너스 코인 5개!", Color("#e879f9"))
+			EventBus.toast_requested.emit("프리즘 금고 선택! +8G · 천장 +3 · 푸셔 보너스 코인 3개!", Color("#e879f9"))
 		elif node_type == "elite":
 			EventBus.toast_requested.emit("엘리트 전투 도전! 승리 시 [황금 유물함 푸셔 투하] + 8G!", Color("#f43f5e"))
 	EventBus.run_node_selected.emit(node_type)

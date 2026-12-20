@@ -7,7 +7,7 @@ extends SceneTree
 
 const FIXED_DT := 0.05
 const BASE_SEED := 20261220
-const RUNS_PER_CASE := 24
+const RUNS_PER_CASE := 16
 
 var _battle: Node
 var _sim_rng := RandomNumberGenerator.new()

@@ -62,7 +62,7 @@ const IMPRINTS := {
 const UNITS := {
 	"hero_warrior": {
 		"id": "hero_warrior", "name": "철갑 기사", "rarity": "common",
-		"synergies": ["iron", "fire"], "hp": 175, "atk": 8, "range": 1.35, "aps": 0.85,
+		"synergies": ["iron", "fire"], "hp": 175, "atk": 8, "range": 0.78, "aps": 0.85,
 		"max_mana": 60, "target_rule": "nearest", "role_label": "전열 도발 탱커",
 		"skill_id": "taunt_slam", "skill_name": "도발 방패 강타",
 		"skill_desc": "마나 60: 2.2초 도발 + 체력비례 보호막 + 광역 화상 2스택",
@@ -108,7 +108,7 @@ const UNITS := {
 	},
 	"hero_spearman": {
 		"id": "hero_spearman", "name": "창병 파수꾼", "rarity": "common",
-		"synergies": ["iron", "frost"], "hp": 150, "atk": 10, "range": 1.9, "aps": 0.90,
+		"synergies": ["iron", "frost"], "hp": 150, "atk": 10, "range": 1.22, "aps": 0.90,
 		"max_mana": 65, "target_rule": "nearest", "role_label": "중열 취약 브루저",
 		"skill_id": "glacial_thrust", "skill_name": "빙하 관통 찌르기",
 		"skill_desc": "마나 65: 전방 직선 관통 피해 + 3초 취약(+20% 피해) + 2.5초 빙결",
@@ -154,7 +154,7 @@ const UNITS := {
 	},
 	"hero_cavalry": {
 		"id": "hero_cavalry", "name": "돌격 기병", "rarity": "rare",
-		"synergies": ["iron", "volt"], "hp": 146, "atk": 11, "range": 1.45, "aps": 0.92,
+		"synergies": ["iron", "volt"], "hp": 146, "atk": 11, "range": 0.88, "aps": 0.92,
 		"max_mana": 65, "target_rule": "farthest", "role_label": "후열 돌파 기병",
 		"skill_id": "volt_charge", "skill_name": "전격 열 돌진",
 		"skill_desc": "마나 65: 최원거리 적 방향으로 고속 돌진(경로 적 기절 1.1초 + 전격 피해)",
@@ -177,7 +177,7 @@ const UNITS := {
 	},
 	"hero_duelist": {
 		"id": "hero_duelist", "name": "섬광 검사", "rarity": "epic",
-		"synergies": ["fire", "frost"], "hp": 136, "atk": 13, "range": 1.4, "aps": 1.06,
+		"synergies": ["fire", "frost"], "hp": 136, "atk": 13, "range": 0.82, "aps": 1.06,
 		"max_mana": 50, "target_rule": "lowest_hp", "role_label": "고속 처형 암살자",
 		"skill_id": "flash_execute", "skill_name": "섬광 처형",
 		"skill_desc": "마나 50: 순간이동 보호막 + 최저 체력 적 처형(체력 45% 이하 2.15배, 처치 시 마나 45% 회수)",
@@ -209,7 +209,7 @@ const ENEMIES := {
 		"battle_glb": "res://assets/battle_rigged/enemy_screw.glb", "scale": 0.92,
 	},
 	"enemy_dust": {
-		"id": "enemy_dust", "name": "먼지 뭉치", "hp": 140, "atk": 10, "range": 1.25, "aps": 0.95,
+		"id": "enemy_dust", "name": "먼지 뭉치", "hp": 140, "atk": 10, "range": 0.75, "aps": 0.95,
 		"role_label": "측면 암살", "target_rule": "backline_jump", "enemy_role": "flanker",
 		"special": "역할: 전투 시작 시 아군 후열로 도약 기습 (구석 미끼 배치로 대응)",
 		"battle_glb": "res://assets/battle_rigged/enemy_dust.glb", "scale": 0.88,
@@ -221,7 +221,7 @@ const ENEMIES := {
 		"battle_glb": "res://assets/battle_rigged/enemy_mold.glb", "scale": 0.95,
 	},
 	"enemy_vac": {
-		"id": "enemy_vac", "name": "진공 청소병", "hp": 225, "atk": 14, "range": 1.5, "aps": 0.82,
+		"id": "enemy_vac", "name": "진공 청소병", "hp": 225, "atk": 14, "range": 0.90, "aps": 0.82,
 		"role_label": "전열 방벽", "target_rule": "nearest", "enemy_role": "shield_wall",
 		"special": "역할: 전투 시작 보호막 +55 획득 및 전열 도발 (화상 기폭·기병 돌파 유효)",
 		"battle_glb": "res://assets/battle_rigged/enemy_vac.glb", "scale": 1.02,
@@ -233,13 +233,13 @@ const ENEMIES := {
 		"battle_glb": "res://assets/battle_rigged/enemy_collector.glb", "scale": 1.05,
 	},
 	"boss_red_stamp": {
-		"id": "boss_red_stamp", "name": "보스: 붉은 도장", "hp": 450, "atk": 21, "range": 1.65, "aps": 0.80,
+		"id": "boss_red_stamp", "name": "보스: 붉은 도장", "hp": 450, "atk": 21, "range": 1.05, "aps": 0.80,
 		"role_label": "1막 보스", "target_rule": "nearest",
 		"battle_glb": "res://assets/battle_rigged/boss_red_stamp.glb", "scale": 1.38, "is_boss": true,
 		"special": "특수기: 3회 공격마다 2×2 도장 낙하 예고(바닥 룬·포즈·경적) · HP 50% 이하 광폭화",
 	},
 	"boss_shred_roller": {
-		"id": "boss_shred_roller", "name": "보스: 파쇄 롤러", "hp": 620, "atk": 24, "range": 1.75, "aps": 0.86,
+		"id": "boss_shred_roller", "name": "보스: 파쇄 롤러", "hp": 620, "atk": 24, "range": 1.12, "aps": 0.86,
 		"role_label": "2막 보스", "target_rule": "nearest",
 		"battle_glb": "res://assets/battle_rigged/boss_shred_roller.glb", "scale": 1.42, "is_boss": true,
 		"special": "특수기: 3회 공격마다 열(Row) 관통 파쇄 돌진 예고(화살표 레인·포즈·모터 경보) · HP 50% 이하 과부하",
@@ -453,7 +453,7 @@ const RUN_NODE_TYPES := {
 	"prism_vault": {
 		"id": "prism_vault", "name": "프리즘 금고", "tag": "위험·잭팟",
 		"color": Color("#e879f9"),
-		"desc": "즉시 +8G · 프리즘 천장 +3 · 코인 5개 (적 공격력 +12%).",
+		"desc": "즉시 +8G · 프리즘 천장 +3 · 코인 3개 (적 공격력 +12%).",
 	},
 }
 
