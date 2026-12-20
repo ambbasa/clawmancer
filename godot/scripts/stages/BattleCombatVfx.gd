@@ -481,7 +481,8 @@ func clear() -> void:
 		_release_fx_entry(fx)
 	_fx_list.clear()
 	for pr in _projectiles:
-		_release_projectile_rig(String(pr.get("rig_kind", "enemy_orb")), pr.get("rig", {}))
+		if not bool(pr.get("headless", false)):
+			_release_projectile_rig(String(pr.get("rig_kind", "enemy_orb")), pr.get("rig", {}))
 	_projectiles.clear()
 	_delayed_fx.clear()
 
@@ -520,6 +521,33 @@ func update(dt: float) -> void:
 	var pi := _projectiles.size() - 1
 	while pi >= 0:
 		var pr := _projectiles[pi]
+		if bool(pr.get("headless", false)):
+			var th: float = float(pr["t"]) + dt / maxf(0.05, float(pr["dur"]))
+			pr["t"] = th
+			var target_h: Dictionary = pr["target"]
+			var start_h: Vector3 = pr["start_pos"]
+			var end_h: Vector3 = pr["end_pos"]
+			if not target_h.is_empty() and bool(target_h.get("alive", false)):
+				var tnh: Node3D = target_h.get("node") as Node3D
+				if is_instance_valid(tnh):
+					var to_th := tnh.position - start_h
+					to_th.y = 0.0
+					var dir_th := to_th.normalized() if to_th.length_squared() > 0.0001 else Vector3.RIGHT
+					end_h = tnh.position - dir_th * float(pr.get("surface_off", 0.32)) + Vector3(0.0, float(pr["end_y"]), 0.0)
+					pr["end_pos"] = end_h
+			if th >= 1.0:
+				var arrive_h := (end_h - start_h)
+				arrive_h.y = 0.0
+				if arrive_h.length_squared() < 0.001:
+					arrive_h = Vector3.RIGHT
+				else:
+					arrive_h = arrive_h.normalized()
+				var cb_h: Callable = pr["on_arrive"]
+				_projectiles.remove_at(pi)
+				if cb_h.is_valid():
+					cb_h.call(end_h, arrive_h)
+			pi -= 1
+			continue
 		var node: Node3D = pr["node"]
 		if not is_instance_valid(node):
 			_projectiles.remove_at(pi)
@@ -917,10 +945,6 @@ func spawn_melee_cast(attacker_pos: Vector3, target_pos: Vector3, def_id: String
 
 
 func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, def_id: String, elem: String, on_arrive: Callable, branch: String = "", star_level: int = 1) -> void:
-	if _vfx_root == null:
-		if on_arrive.is_valid():
-			on_arrive.call(attacker_pos, Vector3.RIGHT)
-		return
 	var sc := get_schedule(def_id)
 	var style: String = String(sc["style"])
 	var tn: Node3D = target_actor.get("node") as Node3D
@@ -936,6 +960,19 @@ func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, de
 	var dist := start_pos.distance_to(end_pos)
 	var spd := maxf(5.5, float(sc.get("proj_speed", 7.6)))
 	var dur := clampf(dist / spd, 0.12, 0.28)
+	if _vfx_root == null:
+		_projectiles.append({
+			"headless": true,
+			"t": 0.0,
+			"dur": dur,
+			"target": target_actor,
+			"start_pos": start_pos,
+			"end_pos": end_pos,
+			"surface_off": surface_off,
+			"end_y": end_y,
+			"on_arrive": on_arrive,
+		})
+		return
 
 	if style == "mage_orb":
 		_spawn_core_burst(start_pos - dir * 0.10, Color("#1e0738"), Color("#faf5ff"), Color("#a855f7"), 0.24, 0.08, 0.11)

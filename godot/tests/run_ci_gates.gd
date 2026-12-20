@@ -47,6 +47,11 @@ func _initialize() -> void:
 		"test_v25_element_orbs_and_board_drag_merge",
 		"test_v26_claw_concept_art_overhaul",
 		"test_v27_micro_detail_concept_art_parity",
+		"test_v49_poise_parry_and_branch_visuals",
+		"test_v49b_tofu_free_and_run_snapshot",
+		"test_v49c_battle_fun_smash_focus_audio",
+		"test_v49d_autobattler_balance_invariants",
+		"test_v50_vertical_polish_gates",
 	]:
 		var ok: Variant = await call(t)
 		if ok != true:
@@ -1487,7 +1492,7 @@ func test_combat_balance_floaters_and_juice() -> bool:
 	# 1. Iron 2 armor + Heal orb shield reflected on hp_bar ShaderMaterial
 	var bar_sm := (ally["hp_bar"] as MeshInstance3D).material_override as ShaderMaterial
 	var init_sh_ratio: float = float(bar_sm.get_shader_parameter("shield_ratio"))
-	check(int(ally.get("armor", 0)) == 2 and int(ally["shield"]) > 0 and init_sh_ratio > 0.05,
+	check(int(ally.get("armor", 0)) == 16 and int(ally["shield"]) > 0 and init_sh_ratio > 0.05,
 		"iron_armor_and_shield_bar_shader", "armor=%d sh=%d sh_r=%.2f" % [int(ally.get("armor", 0)), int(ally["shield"]), init_sh_ratio])
 
 	# 2. Damage floaters spawn on hit (normal/crit/shield) and trail_ratio catches up smoothly
@@ -1806,16 +1811,16 @@ func test_sprint3_experience_gates() -> bool:
 	rs.run_over_modal_open = false
 
 	rs.start_new_run(1001, 1, false)
-	check(is_equal_approx(rs.get_ascension_enemy_hp_mult(), 1.25) and rs.gold == 34,
+	check(is_equal_approx(rs.get_ascension_enemy_hp_mult(), 1.18) and rs.gold == 34,
 		"p2_asc1_hp_mult_and_first_clear_gold_perk", "hp_m=%.2f gold=%d" % [rs.get_ascension_enemy_hp_mult(), rs.gold])
 	rs.start_new_run(1002, 2, false)
-	check(is_equal_approx(rs.get_turn_time_limit(), 16.0) and is_equal_approx(rs.get_ascension_boss_atk_mult(), 1.48),
+	check(is_equal_approx(rs.get_turn_time_limit(), 16.0) and is_equal_approx(rs.get_ascension_boss_atk_mult(), 1.34),
 		"p2_asc2_timer_minus2_and_boss_atk_mult", "t=%.1f atk=%.2f" % [rs.get_turn_time_limit(), rs.get_ascension_boss_atk_mult()])
 	rs.start_new_run(1003, 4, false)
-	check(rs.max_booth_hp == 2 and rs.booth_hp == 2 and is_equal_approx(rs.get_ascension_enemy_hp_mult(), 2.25),
+	check(rs.max_booth_hp == 2 and rs.booth_hp == 2 and is_equal_approx(rs.get_ascension_enemy_hp_mult(), 2.00),
 		"p2_asc4_booth_hp_2_and_hp_mult", "hp=%d/%d mult=%.2f" % [rs.booth_hp, rs.max_booth_hp, rs.get_ascension_enemy_hp_mult()])
 	rs.start_new_run(1004, 5, false)
-	check(rs.ascension_level == 5 and is_equal_approx(rs.get_ascension_enemy_hp_mult(), 2.55) and rs.get_ascension_boss_special_hits() == 2,
+	check(rs.ascension_level == 5 and is_equal_approx(rs.get_ascension_enemy_hp_mult(), 2.30) and rs.get_ascension_boss_special_hits() == 2,
 		"v21_asc5_full_ladder_and_boss_cadence_2", "asc=%d mult=%.2f cad=%d" % [rs.ascension_level, rs.get_ascension_enemy_hp_mult(), rs.get_ascension_boss_special_hits()])
 
 	rs.start_new_run(0, 0, true)
@@ -3618,6 +3623,631 @@ func test_v27_micro_detail_concept_art_parity() -> bool:
 		"v27_desktop_hud_top_left_clears_marquee",
 		"left_pills_end_x=%.1f < 400.0" % left_max_x)
 
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_v49_poise_parry_and_branch_visuals() -> bool:
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	main.set_phase("BATTLE")
+	await process_frame
+	var bs = main.battle_stage
+	bs.set_process(false)
+
+	# 1. Exact poise threshold, overkill & single stagger break + 1.35x stagger vuln
+	bs._clear_actors()
+	bs._in_battle = true
+	bs._battle_timer = 0.0
+	bs._boss_ctrl.reset_battle()
+	var b1: Dictionary = bs._spawn_actor(false, "boss_red_stamp", 1, Vector3(0.8, 0.0, 0.0))
+	b1["max_hp"] = 5000
+	b1["hp"] = 5000
+	b1["cd"] = 999.0
+	var r1: Dictionary = bs._boss_ctrl.apply_poise_damage(b1, 100.0, "skill", 0.1, bs._spawn_damage_floater, true)
+	var r2: Dictionary = bs._boss_ctrl.apply_poise_damage(b1, 45.0, "skill", 0.1, bs._spawn_damage_floater, true)
+	var r3: Dictionary = bs._boss_ctrl.apply_poise_damage(b1, 50.0, "skill", 0.1, bs._spawn_damage_floater, true)
+	var hp_pre_stg := int(b1["hp"])
+	bs._damage_actor(b1, 100, "normal", Vector3(1.0, 0.0, 0.0), true, {})
+	var stg_dmg := hp_pre_stg - int(b1["hp"])
+	var b1_sm := (b1["hp_bar"] as MeshInstance3D).material_override as ShaderMaterial
+	check(
+		not bool(r1.get("broken", true))
+		and bool(r2.get("broken", false))
+		and not bool(r3.get("broken", true))
+		and bool(b1.get("staggered", false))
+		and is_equal_approx(float(b1.get("poise", -1.0)), 0.0)
+		and int(b1.get("poise_break_count", 0)) == 1
+		and is_equal_approx(float(b1.get("stagger_t", 0.0)), 1.75)
+		and stg_dmg >= 129 and stg_dmg <= 131
+		and b1_sm != null and float(b1_sm.get_shader_parameter("mana_ratio")) <= 0.01,
+		"v49_boss_poise_exact_threshold_and_single_break",
+		"brk=%d poise=%.1f stg_t=%.2f dmg=%d" % [int(b1.get("poise_break_count", 0)), float(b1.get("poise", -1.0)), float(b1.get("stagger_t", 0.0)), stg_dmg]
+	)
+
+	# 2. Armored telegraph poise 0.5x, refill after delay, telegraph interrupt & recovery
+	bs._clear_actors()
+	bs._in_battle = true
+	bs._battle_timer = 0.0
+	bs._boss_ctrl.reset_battle()
+	var ally_d: Dictionary = bs._spawn_actor(true, "hero_warrior", 1, Vector3(-0.7, 0.0, 0.0))
+	ally_d["hp"] = 5000
+	ally_d["max_hp"] = 5000
+	ally_d["cd"] = 999.0
+	var b2: Dictionary = bs._spawn_actor(false, "boss_red_stamp", 1, Vector3(0.7, 0.0, 0.0))
+	b2["max_hp"] = 5000
+	b2["hp"] = 5000
+	b2["cd"] = 999.0
+	bs._boss_ctrl.start_signature_telegraph(b2, bs._actors, 0.0, false)
+	var vis_before: bool = bs._boss_ctrl.is_telegraph_visible()
+	bs._boss_ctrl.apply_poise_damage(b2, 100.0, "skill", 0.05, bs._spawn_damage_floater, true)
+	var armored_poise := float(b2.get("poise", -1.0))
+	var still_up: bool = not bool(b2.get("staggered", false))
+	# Simulate idle past refill delay (cancel telegraph state directly so refill runs cleanly)
+	bs._boss_ctrl.clear_visuals()
+	b2["boss_state"] = "BASIC_CYCLE"
+	for _i in range(80):
+		bs._boss_ctrl.update_boss(0.05, b2, bs._actors, 0.05 * float(_i), bs._damage_actor, true)
+	var refilled_poise := float(b2.get("poise", -1.0))
+	# Re-open telegraph and shatter poise to verify interrupt + recovery
+	bs._boss_ctrl.start_signature_telegraph(b2, bs._actors, 5.0, false)
+	bs._boss_ctrl.apply_poise_damage(b2, 260.0, "skill", 5.05, bs._spawn_damage_floater, true)
+	var interrupted: bool = not bs._boss_ctrl.is_telegraph_visible() and bool(b2.get("staggered", false))
+	for _j in range(40):
+		bs._boss_ctrl.update_boss(0.05, b2, bs._actors, 5.1 + 0.05 * float(_j), bs._damage_actor, true)
+	check(
+		vis_before and is_equal_approx(armored_poise, 95.0) and still_up
+		and refilled_poise > 95.0
+		and interrupted
+		and not bool(b2.get("staggered", true))
+		and is_equal_approx(float(b2.get("poise", 0.0)), float(b2.get("max_poise", 145.0))),
+		"v49_boss_poise_armored_interrupt_and_refill",
+		"vis=%s arm=%.1f ref=%.1f int=%s end_p=%.1f" % [str(vis_before), armored_poise, refilled_poise, str(interrupted), float(b2.get("poise", 0.0))]
+	)
+
+	# 3. Parry / guard window boundaries, frontal arc, and actor-order invariance
+	bs._clear_actors()
+	bs._in_battle = true
+	bs._battle_timer = 1.0
+	var def_a: Dictionary = bs._spawn_actor(true, "hero_warrior", 2, Vector3.ZERO, {"branch": "paladin", "uid": 901})
+	(def_a["node"] as Node3D).rotation.y = PI * 0.5
+	var atk_front: Dictionary = bs._spawn_actor(false, "enemy_screw", 1, Vector3(1.0, 0.0, 0.0))
+	var atk_back: Dictionary = bs._spawn_actor(false, "enemy_dust", 1, Vector3(-1.0, 0.0, 0.0))
+	bs.open_parry_window(def_a, 1.0, 0.65)
+	var o_pre := String(bs.evaluate_guard_parry(def_a, atk_front, "normal", 0.95)["outcome"])
+	var o_start := String(bs.evaluate_guard_parry(def_a, atk_front, "normal", 1.00)["outcome"])
+	var o_end := String(bs.evaluate_guard_parry(def_a, atk_front, "normal", 1.65)["outcome"])
+	var o_post := String(bs.evaluate_guard_parry(def_a, atk_front, "normal", 1.70)["outcome"])
+	var o_back := String(bs.evaluate_guard_parry(def_a, atk_back, "normal", 1.20)["outcome"])
+	# Order invariance: [def, atk] vs [atk, def]
+	var ord_results: Array[Vector2i] = []
+	for rev in [false, true]:
+		bs._clear_actors()
+		bs._battle_timer = 1.20
+		var da: Dictionary
+		var aa: Dictionary
+		if rev:
+			aa = bs._spawn_actor(false, "enemy_screw", 1, Vector3(1.0, 0.0, 0.0))
+			da = bs._spawn_actor(true, "hero_warrior", 2, Vector3.ZERO, {"branch": "paladin", "uid": 902})
+		else:
+			da = bs._spawn_actor(true, "hero_warrior", 2, Vector3.ZERO, {"branch": "paladin", "uid": 903})
+			aa = bs._spawn_actor(false, "enemy_screw", 1, Vector3(1.0, 0.0, 0.0))
+		(da["node"] as Node3D).rotation.y = PI * 0.5
+		da["hp"] = 500; da["max_hp"] = 500; da["armor"] = 0; da["shield"] = 0
+		aa["hp"] = 500; aa["max_hp"] = 500; aa["armor"] = 0; aa["shield"] = 0
+		bs.open_parry_window(da, 1.0, 0.65)
+		bs._damage_actor(da, 100, "normal", Vector3(-1.0, 0.0, 0.0), true, aa)
+		ord_results.append(Vector2i(int(da["hp"]), int(aa["hp"])))
+	check(
+		o_pre == "guard" and o_start == "parry" and o_end == "parry" and o_post == "guard" and o_back == "none"
+		and ord_results[0] == ord_results[1] and ord_results[0].x > 400 and ord_results[0].y < 500,
+		"v49_parry_guard_boundaries_arc_and_order_invariance",
+		"pre=%s s=%s e=%s post=%s back=%s ord=%s/%s" % [o_pre, o_start, o_end, o_post, o_back, str(ord_results[0]), str(ord_results[1])]
+	)
+
+	# 4. All 12 evolved 2-star branches have unique tags, non-default borders, weapon sockets & intact albedo_texture
+	bs._clear_actors()
+	var pairs := [
+		["hero_warrior", "paladin"], ["hero_warrior", "berserker"],
+		["hero_archer", "marksman"], ["hero_archer", "storm_ranger"],
+		["hero_spearman", "sentinel"], ["hero_spearman", "dragoon"],
+		["hero_mage", "pyromancer"], ["hero_mage", "tesla_archmage"],
+		["hero_cavalry", "lancer_knight"], ["hero_cavalry", "clockwork_rider"],
+		["hero_duelist", "assassin"], ["hero_duelist", "blademaster"],
+	]
+	var seen_badges := {}
+	var all_br_ok := true
+	var br_fail := ""
+	var default_gold := Color("#e5be62")
+	for pi in range(pairs.size()):
+		var p: Array = pairs[pi]
+		var act_b: Dictionary = bs._spawn_actor(true, String(p[0]), 2, Vector3(-1.2 + float(pi % 4) * 0.6, 0.0, -0.6 + float(int(pi / 4)) * 0.6), {"branch": String(p[1]), "uid": 1000 + pi})
+		var b_lbl: Label3D = act_b.get("badge") as Label3D
+		var b_txt := b_lbl.text if b_lbl != null else ""
+		var b_vis: Dictionary = bs.get_branch_visual(String(p[1]))
+		var tag := String(b_vis.get("tag", ""))
+		var b_sm := (act_b["hp_bar"] as MeshInstance3D).material_override as ShaderMaterial
+		var b_col: Color = b_sm.get_shader_parameter("border_color") if b_sm != null else default_gold
+		var w_arr: Array = act_b.get("weapons", [])
+		var tex_ok := false
+		for bm in act_b.get("body_meshes", []):
+			var bmi := bm as MeshInstance3D
+			if bmi != null and bmi.mesh != null and bmi.mesh.get_surface_count() > 0:
+				var m0 := bmi.get_active_material(0)
+				if m0 is StandardMaterial3D and (m0 as StandardMaterial3D).albedo_texture != null:
+					tex_ok = true
+					break
+		if b_txt == "" or tag == "" or b_txt.find(tag) == -1 or seen_badges.has(b_txt) or b_col.is_equal_approx(default_gold) or w_arr.is_empty() or not tex_ok:
+			all_br_ok = false
+			br_fail = "%s/%s txt='%s' col=%s w=%d tex=%s" % [String(p[0]), String(p[1]), b_txt, b_col.to_html(false), w_arr.size(), str(tex_ok)]
+			break
+		seen_badges[b_txt] = true
+	check(all_br_ok and seen_badges.size() == 12, "v49_all_12_branches_distinct_visual_identity", "count=%d %s" % [seen_badges.size(), br_fail])
+
+	# 5. Stepped-clock QA across all 6 heroes + 2 bosses (anim_player, finite weapon transforms, VFX expiry)
+	bs._clear_actors()
+	bs._in_battle = true
+	bs._battle_timer = 0.0
+	var hero_ids := ["hero_warrior", "hero_archer", "hero_spearman", "hero_mage", "hero_cavalry", "hero_duelist"]
+	var boss_ids := ["boss_red_stamp", "boss_shred_roller"]
+	var rig_actors: Array[Dictionary] = []
+	for hi in range(hero_ids.size()):
+		var ha: Dictionary = bs._spawn_actor(true, hero_ids[hi], 1, Vector3(-1.2 + float(hi % 2) * 0.45, 0.0, -0.8 + float(int(hi / 2)) * 0.75))
+		ha["hp"] = 5000; ha["max_hp"] = 5000; ha["cd"] = 0.01
+		rig_actors.append(ha)
+	for bi in range(boss_ids.size()):
+		var ba: Dictionary = bs._spawn_actor(false, boss_ids[bi], 1, Vector3(0.95, 0.0, -0.4 + float(bi) * 0.8))
+		ba["hp"] = 8000; ba["max_hp"] = 8000; ba["cd"] = 0.1
+		rig_actors.append(ba)
+	var anim_ok := true
+	for ra in rig_actors:
+		if (ra.get("anim_player") as AnimationPlayer) == null:
+			anim_ok = false
+	for _s in range(16):
+		bs.step_qa_frame(0.05)
+	var sock_ok := true
+	for ra in rig_actors:
+		for wn in ra.get("weapons", []):
+			if wn is Node3D and is_instance_valid(wn):
+				var o := (wn as Node3D).global_transform.origin
+				if not (is_finite(o.x) and is_finite(o.y) and is_finite(o.z)):
+					sock_ok = false
+	for _e in range(52):
+		bs._combat_vfx.update(0.05)
+	var active_left: int = bs._combat_vfx.get_active_vfx_count()
+	check(
+		anim_ok and sock_ok and active_left == 0,
+		"v49_stepped_clock_all_6_heroes_anim_and_sockets",
+		"anim=%s sock=%s fx_left=%d" % [str(anim_ok), str(sock_ok), active_left]
+	)
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func _scan_dir_gd_tofu(dir_path: String, hits: PackedStringArray) -> void:
+	var da := DirAccess.open(dir_path)
+	if da == null:
+		return
+	da.list_dir_begin()
+	var name := da.get_next()
+	while name != "":
+		if not name.begins_with("."):
+			var full := dir_path.path_join(name)
+			if da.current_is_dir():
+				_scan_dir_gd_tofu(full, hits)
+			elif name.ends_with(".gd"):
+				var f := FileAccess.open(full, FileAccess.READ)
+				if f != null:
+					var lines := f.get_as_text().split("\n")
+					f.close()
+					for li in range(lines.size()):
+						var ln := lines[li]
+						var trimmed := ln.strip_edges()
+						if trimmed.begins_with("#"):
+							continue
+						for ci in range(ln.length()):
+							var cp := ln.unicode_at(ci)
+							if cp >= 0x1F000 or cp in [0x2699, 0x2694, 0x26A1, 0x2744]:
+								hits.append("%s:%d(U+%X)" % [full, li + 1, cp])
+								break
+		name = da.get_next()
+	da.list_dir_end()
+
+
+func test_v49b_tofu_free_and_run_snapshot() -> bool:
+	# 1. Zero unsupported emoji tofu glyphs in non-comment lines under res://scripts/
+	var hits: PackedStringArray = []
+	_scan_dir_gd_tofu("res://scripts", hits)
+	check(hits.size() == 0, "v49b_zero_emoji_tofu_in_scripts", ", ".join(hits) if hits.size() > 0 else "clean=0")
+
+	# 2. Atomic mid-run snapshot round-trip + .bak crash recovery + future-version refusal
+	var sm := root.get_node("/root/SaveManager")
+	var rs := root.get_node("/root/RunState")
+	var snap_path := "user://ci_test_run_snapshot.json"
+	sm.clear_run_snapshot(snap_path)
+	rs.start_new_run(777123, 0, false)
+	rs.wave = 3
+	rs.gold = 77
+	rs.claw_mods["power_grip"] = 1
+	rs.pending_orbs["fire"] = 2
+	if not rs.relics.has("ember_core"):
+		rs.relics.append("ember_core")
+	rs.roster.clear()
+	rs.roster.append({
+		"uid": 10, "unit_id": "hero_warrior", "star": 2, "grid_pos": Vector2i(1, 1),
+		"has_free_pos": false, "board_pos": Vector2.ZERO, "xp": 12, "xp_next": 65,
+		"branch": "paladin", "pending_branch_choice": false, "imprints": ["vampiric"],
+		"bonus_hp": 16, "bonus_atk": 2, "bonus_aps": 0.0, "absorb_count": 1, "overfeed_lv": 0,
+	})
+	var ok1: bool = sm.save_run_snapshot("PREP", snap_path)
+	var ok2: bool = sm.save_run_snapshot("PREP", snap_path)
+	var fc := FileAccess.open(snap_path, FileAccess.WRITE)
+	fc.store_string("{corrupt_primary")
+	fc.close()
+	var rec: Dictionary = sm.load_run_snapshot(snap_path)
+	rs.start_new_run(111111, 0, false)
+	var imp_ok: bool = (not rec.is_empty()) and rs.import_run_snapshot(rec)
+	var pal_ok := false
+	if rs.roster.size() == 1:
+		var u0: Dictionary = rs.roster[0]
+		pal_ok = String(u0.get("branch", "")) == "paladin" and (u0.get("imprints", []) as Array).has("vampiric") and int(u0.get("star", 1)) == 2
+	var ff := FileAccess.open(snap_path, FileAccess.WRITE)
+	ff.store_string("{\"version\": 999, \"wave\": 2, \"roster\": []}")
+	ff.close()
+	if FileAccess.file_exists(snap_path + ".bak"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(snap_path + ".bak"))
+	var future_refused: bool = (sm.load_run_snapshot(snap_path) as Dictionary).is_empty()
+	sm.clear_run_snapshot(snap_path)
+	check(
+		ok1 and ok2 and imp_ok and rs.wave == 3 and rs.gold == 77
+		and int(rs.claw_mods.get("power_grip", 0)) == 1
+		and int(rs.pending_orbs.get("fire", 0)) == 2
+		and rs.relics.has("ember_core") and pal_ok and future_refused,
+		"v49b_run_snapshot_atomic_roundtrip_and_bak_recovery",
+		"w=%d g=%d pal=%s fut_ref=%s" % [rs.wave, rs.gold, str(pal_ok), str(future_refused)]
+	)
+
+	# 3. Economy faucet/sink counters & Ascension A0..A5 descriptions
+	rs.start_new_run(55501)
+	rs.add_gold(25)
+	rs.add_gold(-10)
+	var seen_desc := {}
+	for lv in range(6):
+		var d: String = rs.get_ascension_desc(lv)
+		if d != "":
+			seen_desc[d] = true
+	check(
+		int(rs.run_gold_earned) == 25 and int(rs.run_gold_spent) == 10 and seen_desc.size() == 6,
+		"v49b_economy_faucet_sink_and_ascension_desc",
+		"earn=%d spend=%d descs=%d" % [int(rs.run_gold_earned), int(rs.run_gold_spent), seen_desc.size()]
+	)
+	return true
+
+
+func test_v49c_battle_fun_smash_focus_audio() -> bool:
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	var main := packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	var eb := root.get_node("EventBus")
+	var am := root.get_node("AudioManager")
+	var rs := root.get_node("RunState")
+	var fb := root.get_node("FeedbackBus")
+	var boss_hud_snaps: Array[Dictionary] = []
+	var boss_hud_cb := func(info: Dictionary):
+		boss_hud_snaps.append(info.duplicate(false))
+	eb.battle_boss_hud_updated.connect(boss_hud_cb)
+
+	rs.start_new_run(77101)
+	rs.wave = 3
+	main.set_phase("BATTLE")
+	await process_frame
+	var bs = main.battle_stage
+	bs.set_process(false)
+	bs._in_qa_step = true
+
+	# 1. Normal SMASH + Counter-SMASH break during active boss TELEGRAPH
+	bs._clear_actors()
+	bs._in_battle = true
+	bs._battle_timer = 0.0
+	bs._boss_ctrl.reset_battle()
+	bs._smash_charge = 1.0
+	var hero_s: Dictionary = bs._spawn_actor(true, "hero_warrior", 1, Vector3(-0.8, 0.0, 0.0))
+	hero_s["hp"] = 5000; hero_s["max_hp"] = 5000; hero_s["mana"] = 0.0; hero_s["cd"] = 999.0
+	var boss_s: Dictionary = bs._spawn_actor(false, "boss_red_stamp", 1, Vector3(0.8, 0.0, 0.0))
+	boss_s["hp"] = 5000; boss_s["max_hp"] = 5000; boss_s["cd"] = 999.0
+	var poise_init: float = float(boss_s.get("poise", 145.0))
+	var res_norm: Dictionary = bs.trigger_battle_smash(true)
+	var poise_after_norm: float = float(boss_s.get("poise", 145.0))
+	var mana_after_norm: float = float(hero_s.get("mana", 0.0))
+
+	boss_s["poise"] = 50.0
+	bs._boss_ctrl.start_signature_telegraph(boss_s, bs._actors, 0.5, false)
+	bs._smash_charge = 1.0
+	var res_ctr: Dictionary = bs.trigger_battle_smash(true)
+	var poise_drop_ctr: float = 50.0 - float(boss_s.get("poise", 50.0))
+	fb.force_reset_hit_stop()
+	check(
+		bool(res_norm.get("ok", false)) and not bool(res_norm.get("counter", true))
+		and poise_after_norm < poise_init and mana_after_norm >= 12.0
+		and bool(res_ctr.get("ok", false)) and bool(res_ctr.get("counter", false))
+		and poise_drop_ctr >= 49.9 and bool(boss_s.get("staggered", false))
+		and is_equal_approx(Engine.time_scale, 1.0),
+		"v49c_smash_normal_and_counter_break",
+		"p0=%.1f p1=%.1f drop_ctr=%.1f stg=%s ts=%.2f" % [poise_init, poise_after_norm, poise_drop_ctr, str(boss_s.get("staggered", false)), Engine.time_scale]
+	)
+
+	# 2. Focus-Target priority over nearest enemy & kill mana bonus
+	bs._clear_actors()
+	bs._in_battle = true
+	bs._battle_timer = 0.0
+	var hero_f: Dictionary = bs._spawn_actor(true, "hero_archer", 1, Vector3(-1.2, 0.0, 0.0))
+	hero_f["hp"] = 5000; hero_f["max_hp"] = 5000; hero_f["mana"] = 0.0; hero_f["cd"] = 999.0
+	var e_front: Dictionary = bs._spawn_actor(false, "enemy_screw", 1, Vector3(-0.3, 0.0, 0.0))
+	e_front["hp"] = 500; e_front["max_hp"] = 500; e_front["cd"] = 999.0
+	var e_back: Dictionary = bs._spawn_actor(false, "enemy_mold", 1, Vector3(1.2, 0.0, 0.4))
+	e_back["hp"] = 40; e_back["max_hp"] = 40; e_back["cd"] = 999.0
+	var back_uid: int = int(e_back.get("uid", -1))
+	var set_ok: bool = bs.set_focus_target_uid(back_uid)
+	var picked_tgt: Dictionary = bs._skills.pick_target(hero_f, bs._actors, int(bs.get_focus_target_uid()))
+	var mana_before_kill: float = float(hero_f.get("mana", 0.0))
+	bs._damage_actor(e_back, 999, "crit", Vector3.RIGHT, true, hero_f)
+	var mana_after_kill: float = float(hero_f.get("mana", 0.0))
+	check(
+		set_ok and back_uid >= 0 and int(picked_tgt.get("uid", -2)) == back_uid
+		and int(bs.get_focus_target_uid()) == -1 and mana_after_kill >= mana_before_kill + 6.0,
+		"v49c_focus_target_priority_and_kill_bonus",
+		"uid=%d picked=%d focus_after=%d dm=%.1f" % [back_uid, int(picked_tgt.get("uid", -2)), int(bs.get_focus_target_uid()), mana_after_kill - mana_before_kill]
+	)
+
+	# 3. Kill-combo streak momentum & CameraRig zoom punch decay to 0.0
+	bs._clear_actors()
+	bs._in_battle = true
+	bs._kill_streak = 0
+	bs._kill_streak_t = 0.0
+	var hero_c: Dictionary = bs._spawn_actor(true, "hero_warrior", 1, Vector3(-1.0, 0.0, 0.0))
+	hero_c["hp"] = 5000; hero_c["max_hp"] = 5000; hero_c["cd"] = 999.0
+	for ki in range(3):
+		var ek: Dictionary = bs._spawn_actor(false, "enemy_dust", 1, Vector3(0.4 + float(ki) * 0.35, 0.0, 0.0))
+		ek["hp"] = 20; ek["max_hp"] = 20; ek["cd"] = 999.0
+		bs._damage_actor(ek, 999, "normal", Vector3.RIGHT, true, hero_c)
+	var streak_val: int = int(bs.get_kill_streak())
+	var sm := root.get_node("SaveManager")
+	var cam_rig = main.camera_rig
+	var prev_shake: Variant = sm.meta.get("screen_shake_scale", 1.0)
+	sm.meta["screen_shake_scale"] = 1.0
+	cam_rig.add_zoom_punch(-4.0, 0.20)
+	var punch_peak: float = float(cam_rig.get_fov_punch())
+	for _pi in range(6):
+		cam_rig._process(0.1)
+	var punch_end: float = float(cam_rig.get_fov_punch())
+	sm.meta["screen_shake_scale"] = prev_shake
+	check(
+		streak_val >= 3 and punch_peak < -1.0 and absf(punch_end) < 0.01,
+		"v49c_kill_combo_and_zoom_punch_return",
+		"streak=%d peak=%.2f end=%.3f" % [streak_val, punch_peak, punch_end]
+	)
+
+	# 4. AudioManager ducking decay + combat SFX kinds
+	am.duck_bgm(-6.0, 0.05, 0.10)
+	var duck_start: float = float(am.get_bgm_duck_db())
+	for _ai in range(8):
+		am._process(0.05)
+	var duck_end: float = float(am.get_bgm_duck_db())
+	for sfx_k in ["parry_clang", "poise_break", "boss_phase2_roar", "smash_impact", "smash_counter", "combo_kill", "ui_click"]:
+		am.play_combat_sfx(sfx_k, 4)
+	am._bgm_duck_db = 0.0
+	am._bgm_duck_hold_t = 0.0
+	am._apply_bgm_volumes()
+	check(
+		duck_start <= -5.5 and absf(duck_end) < 0.05 and am.get_bgm_crossfade_progress() >= 0.0,
+		"v49c_audio_crossfade_ducking_and_combat_sfx",
+		"duck_start=%.2f duck_end=%.3f" % [duck_start, duck_end]
+	)
+
+	# 5. Boss HUD telemetry visible during boss battle & hidden on battle finish
+	var saw_vis := false
+	var saw_fields := false
+	for snap in boss_hud_snaps:
+		if bool(snap.get("visible", false)):
+			saw_vis = true
+			if snap.has("hp") and snap.has("max_hp") and snap.has("poise") and snap.has("max_poise"):
+				saw_fields = true
+	bs._clear_actors()
+	bs._in_battle = true
+	var boss_h: Dictionary = bs._spawn_actor(false, "boss_red_stamp", 1, Vector3(0.8, 0.0, 0.0))
+	boss_h["hp"] = 500; boss_h["max_hp"] = 500
+	bs._emit_boss_hud_state(true)
+	boss_h["alive"] = false
+	boss_h["hp"] = 0
+	bs._emit_boss_hud_state(true)
+	var last_snap: Dictionary = boss_hud_snaps[boss_hud_snaps.size() - 1] if not boss_hud_snaps.is_empty() else {}
+	eb.battle_boss_hud_updated.disconnect(boss_hud_cb)
+	check(
+		saw_vis and saw_fields and not bool(last_snap.get("visible", true)),
+		"v49c_boss_hud_banner_updates",
+		"snaps=%d vis=%s fields=%s last_vis=%s" % [boss_hud_snaps.size(), str(saw_vis), str(saw_fields), str(last_snap.get("visible", true))]
+	)
+
+	bs._in_qa_step = false
+	fb.force_reset_hit_stop()
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_v49d_autobattler_balance_invariants() -> bool:
+	var rs := root.get_node("RunState")
+	var main_scene: PackedScene = load("res://scenes/Main.tscn")
+	var main = main_scene.instantiate()
+	root.add_child(main)
+	await process_frame
+	rs.start_new_run(88401)
+	rs.wave = 2
+	main.set_phase("BATTLE")
+	await process_frame
+	var bs = main.battle_stage
+	bs.set_process(false)
+	bs._in_qa_step = true
+
+	# 1. Hyperbolic armor mitigation: 100 / (100 + armor)
+	bs._clear_actors()
+	bs._in_battle = true
+	var t_arm100: Dictionary = bs._spawn_actor(true, "hero_warrior", 1, Vector3(-0.8, 0.0, 0.0))
+	t_arm100["max_hp"] = 500; t_arm100["hp"] = 500; t_arm100["shield"] = 0; t_arm100["armor"] = 100; t_arm100["parry_window_end_t"] = -10.0; t_arm100["parry_next_ready_t"] = 9999.0
+	var t_arm16: Dictionary = bs._spawn_actor(true, "hero_archer", 1, Vector3(-0.8, 0.0, 0.6))
+	t_arm16["max_hp"] = 500; t_arm16["hp"] = 500; t_arm16["shield"] = 0; t_arm16["armor"] = 16; t_arm16["parry_window_end_t"] = -10.0; t_arm16["parry_next_ready_t"] = 9999.0
+	bs._damage_actor(t_arm100, 100, "normal", Vector3.LEFT, true)
+	bs._damage_actor(t_arm16, 100, "normal", Vector3.LEFT, true)
+	var taken100: int = 500 - int(t_arm100["hp"])
+	var taken16: int = 500 - int(t_arm16["hp"])
+	check(taken100 == 50 and taken16 == 86, "v49d_hyperbolic_armor_mitigation", "a100=%d a16=%d" % [taken100, taken16])
+
+	# 2. Damage-scaled incoming tank mana (clamped [3.0, 14.0])
+	var t_mana_lo: Dictionary = bs._spawn_actor(true, "hero_spearman", 1, Vector3(-0.5, 0.0, -0.5))
+	t_mana_lo["max_hp"] = 1000; t_mana_lo["hp"] = 1000; t_mana_lo["shield"] = 0; t_mana_lo["armor"] = 0; t_mana_lo["mana"] = 0.0; t_mana_lo["mana_lock_t"] = 0.0
+	var t_mana_hi: Dictionary = bs._spawn_actor(true, "hero_spearman", 1, Vector3(-0.5, 0.0, 0.5))
+	t_mana_hi["max_hp"] = 1000; t_mana_hi["hp"] = 1000; t_mana_hi["shield"] = 0; t_mana_hi["armor"] = 0; t_mana_hi["mana"] = 0.0; t_mana_hi["mana_lock_t"] = 0.0
+	var t_mana_cap: Dictionary = bs._spawn_actor(true, "hero_spearman", 1, Vector3(-0.5, 0.0, 0.9))
+	t_mana_cap["max_hp"] = 100; t_mana_cap["hp"] = 100; t_mana_cap["shield"] = 0; t_mana_cap["armor"] = 0; t_mana_cap["mana"] = 0.0; t_mana_cap["mana_lock_t"] = 0.0
+	bs._damage_actor(t_mana_lo, 5, "normal", Vector3.LEFT, true)
+	bs._damage_actor(t_mana_hi, 200, "normal", Vector3.LEFT, true)
+	bs._damage_actor(t_mana_cap, 90, "normal", Vector3.LEFT, true)
+	var m_lo: float = float(t_mana_lo["mana"])
+	var m_hi: float = float(t_mana_hi["mana"])
+	var m_cap: float = float(t_mana_cap["mana"])
+	check(m_lo >= 3.0 and m_hi > m_lo + 4.0 and m_cap <= 14.01 and m_cap >= 13.9, "v49d_damage_scaled_tank_mana", "lo=%.2f hi=%.2f cap=%.2f" % [m_lo, m_hi, m_cap])
+
+	# 3. Reuse starting mana parity (22% of max_mana)
+	t_mana_lo["mana"] = 0.0
+	t_mana_lo["bench_preview"] = false
+	var exp_start_mana: float = roundf(float(t_mana_lo.get("max_mana", 0.0)) * 0.22)
+	bs._strip_bench_previews_and_reuse_board()
+	check(is_equal_approx(float(t_mana_lo.get("mana", -1.0)), exp_start_mana) and exp_start_mana > 0.0, "v49d_reuse_starting_mana_parity", "mana=%.1f exp=%.1f" % [float(t_mana_lo.get("mana", -1.0)), exp_start_mana])
+
+	# 4. Iron 2 does NOT set had_bulwark_shield; Iron 4 DOES
+	var op_a: Dictionary = bs._spawn_actor(true, "hero_warrior", 1, Vector3(-0.6, 0.0, 0.0))
+	var op_b: Dictionary = bs._spawn_actor(true, "hero_warrior", 1, Vector3(-0.6, 0.0, 0.5))
+	var arr_a: Array[Dictionary] = [op_a]
+	var arr_b: Array[Dictionary] = [op_b]
+	bs._skills.apply_battle_openers(arr_a, {"iron": 2}, {}, bs.BOARD_SCALE, bs.local_to_grid, bs._spawn_clockwork_drone, bs._spawn_vfx_ring)
+	bs._skills.apply_battle_openers(arr_b, {"iron": 4}, {}, bs.BOARD_SCALE, bs.local_to_grid, bs._spawn_clockwork_drone, bs._spawn_vfx_ring)
+	check(not bool(op_a.get("had_bulwark_shield", true)) and bool(op_b.get("had_bulwark_shield", false)), "v49d_iron_tier4_only_bulwark_shield", "i2=%s i4=%s" % [str(op_a.get("had_bulwark_shield")), str(op_b.get("had_bulwark_shield"))])
+
+	# 5. Zero melee basic-hit knockback self-sabotage on fire melee swing
+	var me_att: Dictionary = bs._spawn_actor(true, "hero_warrior", 1, Vector3(-0.4, 0.0, 0.0))
+	var me_def: Dictionary = bs._spawn_actor(false, "enemy_screw", 1, Vector3(0.4, 0.0, 0.0))
+	me_def["max_hp"] = 500; me_def["hp"] = 500
+	var def_pos_before: Vector3 = (me_def["node"] as Node3D).position
+	bs._resolve_attack_impact(me_att, me_def, {"fire": 2}, Vector3.RIGHT, false)
+	var def_pos_after: Vector3 = (me_def["node"] as Node3D).position
+	check(def_pos_before.distance_to(def_pos_after) < 0.001, "v49d_zero_melee_knockback_self_sabotage", "dx=%.4f" % def_pos_before.distance_to(def_pos_after))
+
+	bs._in_qa_step = false
+	main.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_v50_vertical_polish_gates() -> bool:
+	var rs := root.get_node("RunState")
+	var sm := root.get_node("SaveManager")
+	var prev_tut: Variant = sm.meta.get("tutorial_done", false)
+	sm.meta["tutorial_done"] = true
+	var main_scene: PackedScene = load("res://scenes/Main.tscn")
+	var main = main_scene.instantiate()
+	root.add_child(main)
+	await process_frame
+	rs.start_new_run(99501)
+	rs.wave = 2
+	rs.roster.clear()
+	rs.add_unit("hero_warrior", Vector2i(2, 1))
+	rs.add_unit("hero_spearman", Vector2i(2, 2))
+	rs.add_unit("hero_mage", Vector2i(1, 1))
+	rs.add_unit("hero_duelist", Vector2i(1, 3))
+	# Promote warrior to 2* and spearman to 3*
+	rs.roster[0]["star"] = 2
+	rs.roster[1]["star"] = 3
+	main.set_phase("PREP")
+	await process_frame
+	await process_frame
+
+	# 1. Workshop golden-hour dust motes MultiMesh (28 motes)
+	var ws = main.workshop_stage
+	check(
+		ws._dust_mm != null and ws._dust_mm.multimesh != null and ws._dust_mm.multimesh.instance_count == 28,
+		"v50_workshop_dust_motes_multimesh",
+		"count=%d" % (ws._dust_mm.multimesh.instance_count if (ws._dust_mm != null and ws._dust_mm.multimesh != null) else -1)
+	)
+
+	# 2. Star-tiered plinth rings (2*, 3*, Boss get rings; 1* does not)
+	var bs = main.battle_stage
+	var rmm: MultiMesh = bs._plinth_ring_mm.multimesh if (bs._plinth_ring_mm != null and bs._plinth_ring_mm.multimesh != null) else null
+	var active_rings := 0
+	if rmm != null:
+		for ri in range(rmm.instance_count):
+			if rmm.get_instance_transform(ri).origin.y > -10.0:
+				active_rings += 1
+	check(rmm != null and active_rings >= 2, "v50_star_tiered_plinth_rings", "active=%d" % active_rings)
+
+	# 3. Prep tactical preview tethers & markers visible in PREP, hidden in BATTLE
+	var beams_prep: int = int(bs._prep_preview.get_active_beam_count())
+	var marks_prep: int = int(bs._prep_preview.get_active_marker_count())
+	var prep_vis: bool = bool(bs._prep_preview.is_preview_visible())
+	main.set_phase("BATTLE")
+	await process_frame
+	var battle_vis: bool = bool(bs._prep_preview.is_preview_visible())
+	check(
+		prep_vis and beams_prep >= 2 and marks_prep >= 1 and not battle_vis,
+		"v50_prep_tactical_preview_tethers_and_hide",
+		"prep_vis=%s beams=%d marks=%d battle_vis=%s" % [str(prep_vis), beams_prep, marks_prep, str(battle_vis)]
+	)
+
+	# 4. TFT-style dual-coded Synergy Rail (PREP/BATTLE visible, CLAW hidden)
+	main.set_phase("PREP")
+	await process_frame
+	var hud = main.hud
+	var rail_prep_vis: bool = bool(hud._synergy_rail.visible)
+	var iron_tier: int = int(hud._synergy_rail.get_active_tier("iron"))
+	var pill_cnt: int = int(hud._synergy_rail.get_pill_count())
+	main.set_phase("CLAW")
+	await process_frame
+	var rail_claw_vis: bool = bool(hud._synergy_rail.visible)
+	check(
+		rail_prep_vis and pill_cnt == 6 and iron_tier >= 1 and not rail_claw_vis,
+		"v50_tft_synergy_rail_tiers",
+		"prep=%s pills=%d iron_tier=%d claw=%s" % [str(rail_prep_vis), pill_cnt, iron_tier, str(rail_claw_vis)]
+	)
+
+	# 5. Live 3D Title Hub orbit activation & dismiss
+	hud.open_title_hub()
+	await process_frame
+	var hub_open: bool = bool(hud._title_hub.visible) and bool(main.camera_rig.is_title_orbit_active())
+	hud.close_title_hub()
+	await process_frame
+	await process_frame
+	var hub_closed: bool = (not bool(main.camera_rig.is_title_orbit_active())) and bool(hud._top_margin_box.visible)
+	check(hub_open and hub_closed, "v50_title_hub_orbit_and_dismiss", "open=%s closed=%s" % [str(hub_open), str(hub_closed)])
+
+	# 6. Export presets exclude legacy pc_v2 across all 3 platforms
+	var cfg_txt := FileAccess.get_file_as_string("res://export_presets.cfg")
+	var pc_v2_hits := cfg_txt.count("assets/pc_v2/*")
+	check(pc_v2_hits >= 3, "v50_export_presets_exclude_pc_v2", "hits=%d" % pc_v2_hits)
+
+	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()
 	await process_frame
 	await process_frame

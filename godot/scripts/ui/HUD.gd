@@ -43,8 +43,15 @@ var _btn_set_flash: Button
 var _btn_set_bgm: Button
 var _btn_set_sfx: Button
 var _btn_set_asc: Button
+var _lbl_set_asc_desc: Label
+var _btn_set_resume: Button
 var _btn_set_daily: Button
+var _btn_set_title: Button
 var _btn_set_help: Button
+var _synergy_rail: HudSynergyRail
+var _title_hub: TitleHubOverlay
+var _top_margin_box: MarginContainer
+var _gameplay_chrome_nodes: Array[CanvasItem] = []
 var _top_vbox: VBoxContainer
 var _top_row1: HBoxContainer
 var _top_row2: HBoxContainer
@@ -78,6 +85,13 @@ var _btn_forge_emb: Button
 var _unit_inspect_card: UnitInspectCard
 var _dps_panel: PanelContainer
 var _lbl_dps: Label
+var _boss_banner: PanelContainer
+var _lbl_boss_name: Label
+var _bar_boss_hp: ProgressBar
+var _bar_boss_poise: ProgressBar
+var _lbl_boss_alert: Label
+var _combo_badge: PanelContainer
+var _lbl_combo: Label
 var _tutorial_banner_clearance_y: float = 0.0
 
 var _current_phase: String = "CLAW"
@@ -87,6 +101,9 @@ var _claw_voltage_low: bool = false
 var _claw_voltage_ratio: float = 1.0
 var _battle_orbs_ready: int = 0
 var _battle_orbs_auto_left: float = 0.0
+var _smash_charge: float = 0.0
+var _smash_ready: bool = false
+var _smash_counter_window: bool = false
 var _cam_mode: int = 0
 var _speed_mult: float = 1.0
 var _held_dirs := {"L": false, "R": false, "U": false, "D": false}
@@ -185,6 +202,16 @@ func _apply_obsidian_brass_theme() -> void:
 	)
 	add_child(_unit_inspect_card)
 	_build_dps_panel()
+	_build_boss_banner()
+	_build_combo_badge()
+	_synergy_rail = HudSynergyRail.new()
+	_synergy_rail.name = "HudSynergyRail"
+	add_child(_synergy_rail)
+	_title_hub = TitleHubOverlay.new()
+	_title_hub.name = "TitleHubOverlay"
+	_title_hub.play_requested.connect(_on_title_play_requested)
+	add_child(_title_hub)
+	_gameplay_chrome_nodes = [_top_margin_box, _side_panel, _bottom_margin, _synergy_rail]
 
 	EventBus.gold_changed.connect(func(_g): _refresh_labels())
 	EventBus.hp_changed.connect(func(_h, _m): _refresh_labels())
@@ -237,13 +264,19 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.pusher_fever_changed.connect(func(_a, _g): _refresh_labels())
 	EventBus.run_over.connect(_on_run_over_summary)
 	EventBus.battle_orbs_state_changed.connect(_on_battle_orbs_state_changed)
+	EventBus.battle_smash_state_changed.connect(_on_battle_smash_state_changed)
+	EventBus.battle_boss_hud_updated.connect(_on_battle_boss_hud_updated)
+	EventBus.battle_combo_changed.connect(_on_battle_combo_changed)
 	EventBus.settings_changed.connect(_refresh_settings_labels)
 	_refresh_labels()
 	_on_phase_changed("CLAW", "")
+	if DisplayServer.get_name() != "headless" and OS.get_environment("CLAW_QA_PHASE") == "" and not TutorialManager.wants_tutorial_run():
+		open_title_hub()
 
 
 func _build_top_bar() -> void:
 	var margin := MarginContainer.new()
+	_top_margin_box = margin
 	margin.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	margin.add_theme_constant_override("margin_left", 16)
 	margin.add_theme_constant_override("margin_right", 16)
@@ -849,6 +882,13 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	if new_phase != "BATTLE":
 		_battle_orbs_ready = 0
 		_battle_orbs_auto_left = 0.0
+		_smash_charge = 0.0
+		_smash_ready = false
+		_smash_counter_window = false
+		if _boss_banner != null:
+			_boss_banner.visible = false
+		if _combo_badge != null:
+			_combo_badge.visible = false
 	if _unit_inspect_card != null and new_phase != "PREP":
 		_unit_inspect_card.visible = false
 	if _dps_panel != null:
@@ -1064,7 +1104,7 @@ func _on_action_pressed() -> void:
 				TutorialManager.on_battle_started()
 				EventBus.phase_requested.emit("BATTLE")
 		"BATTLE":
-			if _battle_orbs_ready > 0:
+			if _battle_orbs_ready > 0 or _smash_ready:
 				EventBus.battle_orbs_trigger_requested.emit()
 
 
@@ -1093,11 +1133,19 @@ func _refresh_labels() -> void:
 		if _battle_orbs_ready > 0:
 			_btn_action.text = "★ 보석 해방! +40%%·차단 (%d개)\n(%d초 후 자동)" % [_battle_orbs_ready, maxi(1, int(ceilf(_battle_orbs_auto_left)))]
 			_btn_action.disabled = false
-			_btn_action.modulate.a = 1.0
+			_btn_action.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		elif _smash_ready:
+			if _smash_counter_window:
+				_btn_action.text = "★ 카운터 강타!\nSMASH! (SPACE)"
+				_btn_action.modulate = Color(1.0, 0.92, 0.45, 1.0)
+			else:
+				_btn_action.text = "★ SMASH! 강타\n(SPACE)"
+				_btn_action.modulate = Color(1.0, 1.0, 1.0, 1.0)
+			_btn_action.disabled = false
 		else:
-			_btn_action.text = "전투 중..."
+			_btn_action.text = "SMASH 충전 %d%%" % int(roundf(_smash_charge * 100.0))
 			_btn_action.disabled = true
-			_btn_action.modulate.a = 0.72
+			_btn_action.modulate = Color(1.0, 1.0, 1.0, 0.76)
 
 	var syn := RunState.compute_active_synergies()
 	var orbs := RunState.pending_orbs
@@ -1147,6 +1195,8 @@ func _refresh_labels() -> void:
 		_syn_help_btn.text = "시너지·유물 (%d) ?" % RunState.relics.size()
 		if _syn_help_popup != null and _syn_help_popup.visible:
 			_refresh_syn_and_relic_popup()
+	if _synergy_rail != null:
+		_synergy_rail.refresh(syn, RunState.relics, _current_phase, _last_portrait)
 
 	match _current_phase:
 		"CLAW":
@@ -1338,9 +1388,9 @@ func _update_responsive_controls() -> void:
 		_settings_popup.offset_bottom = _settings_popup.offset_top
 		_settings_popup.offset_left = -int(roundf(460.0 * k)) if is_p else -256
 	if _side_panel != null and _lbl_synergy != null:
-		var base_side_top := int(roundf(120.0 * k)) if is_p else 58
+		var base_side_top := int(roundf(120.0 * k)) if is_p else (62 if _current_phase == "PUSHER" else 58)
 		var final_side_top := maxi(base_side_top, int(roundf(_tutorial_banner_clearance_y)))
-		_side_panel.offset_left = -int(roundf(470.0 * k)) if is_p else -258
+		_side_panel.offset_left = -int(roundf(470.0 * k)) if is_p else -240
 		_side_panel.offset_top = final_side_top
 		_side_panel.offset_bottom = final_side_top
 		_lbl_synergy.add_theme_font_size_override("font_size", int(roundf(21.0 * k)) if is_p else 13)
@@ -1413,6 +1463,21 @@ func _update_responsive_controls() -> void:
 	if _btn_action != null:
 		_btn_action.custom_minimum_size = Vector2(256.0 * k, 152.0 * k) if is_p else Vector2(126, 56)
 		_btn_action.add_theme_font_size_override("font_size", int(roundf(34.0 * k)) if is_p else 18)
+	if _dps_panel != null:
+		var dps_top := int(roundf(120.0 * k)) if is_p else 56
+		_dps_panel.offset_top = dps_top
+		_dps_panel.offset_bottom = dps_top
+	if _boss_banner != null:
+		var bw := 290 if is_p else 356
+		var btop := int(roundf(120.0 * k)) if is_p else 58
+		_boss_banner.offset_left = -bw * 0.5
+		_boss_banner.offset_right = bw * 0.5
+		_boss_banner.offset_top = btop
+		_boss_banner.offset_bottom = btop
+	if _combo_badge != null:
+		var ctop := int(roundf(250.0 * k)) if is_p else 132
+		_combo_badge.offset_top = ctop
+		_combo_badge.offset_bottom = ctop
 	if _toast_panel != null:
 		_toast_panel.offset_top = int(roundf(456.0 * k)) if is_p else 58
 		_toast_panel.offset_left = -int(roundf(540.0 * k)) if is_p else -260
@@ -1440,6 +1505,159 @@ func _on_battle_orbs_state_changed(orb_count: int, triggered: bool, auto_left: f
 	_battle_orbs_ready = 0 if triggered else orb_count
 	_battle_orbs_auto_left = 0.0 if triggered else auto_left
 	_refresh_labels()
+
+
+func _on_battle_smash_state_changed(charge_ratio: float, ready: bool, counter_window: bool, _uses: int) -> void:
+	_smash_charge = clampf(charge_ratio, 0.0, 1.0)
+	_smash_ready = ready
+	_smash_counter_window = counter_window
+	_refresh_labels()
+
+
+func _build_boss_banner() -> void:
+	_boss_banner = PanelContainer.new()
+	_boss_banner.name = "BossHudBanner"
+	_boss_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_boss_banner.offset_left = -178
+	_boss_banner.offset_right = 178
+	_boss_banner.offset_top = 58
+	_boss_banner.offset_bottom = 58
+	_boss_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_boss_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_banner.visible = false
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.14, 0.06, 0.07, 0.92)
+	sb.border_color = Color("#e05a36")
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 7
+	_boss_banner.add_theme_stylebox_override("panel", sb)
+	add_child(_boss_banner)
+
+	var vb := VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 3)
+	_boss_banner.add_child(vb)
+
+	_lbl_boss_name = Label.new()
+	_lbl_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_boss_name.add_theme_font_size_override("font_size", 13)
+	_lbl_boss_name.add_theme_color_override("font_color", Color("#ffe8c2"))
+	_lbl_boss_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_lbl_boss_name)
+
+	_bar_boss_hp = ProgressBar.new()
+	_bar_boss_hp.custom_minimum_size = Vector2(0, 14)
+	_bar_boss_hp.show_percentage = false
+	_bar_boss_hp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hp_bg := StyleBoxFlat.new()
+	hp_bg.bg_color = Color("#2c1215")
+	hp_bg.set_corner_radius_all(4)
+	var hp_fg := StyleBoxFlat.new()
+	hp_fg.bg_color = Color("#dc2626")
+	hp_fg.set_corner_radius_all(4)
+	_bar_boss_hp.add_theme_stylebox_override("background", hp_bg)
+	_bar_boss_hp.add_theme_stylebox_override("fill", hp_fg)
+	vb.add_child(_bar_boss_hp)
+
+	_bar_boss_poise = ProgressBar.new()
+	_bar_boss_poise.custom_minimum_size = Vector2(0, 7)
+	_bar_boss_poise.show_percentage = false
+	_bar_boss_poise.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var p_bg := StyleBoxFlat.new()
+	p_bg.bg_color = Color("#23190c")
+	p_bg.set_corner_radius_all(3)
+	var p_fg := StyleBoxFlat.new()
+	p_fg.bg_color = Color("#f59e0b")
+	p_fg.set_corner_radius_all(3)
+	_bar_boss_poise.add_theme_stylebox_override("background", p_bg)
+	_bar_boss_poise.add_theme_stylebox_override("fill", p_fg)
+	vb.add_child(_bar_boss_poise)
+
+	_lbl_boss_alert = Label.new()
+	_lbl_boss_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_boss_alert.add_theme_font_size_override("font_size", 11)
+	_lbl_boss_alert.add_theme_color_override("font_color", Color("#fbbf24"))
+	_lbl_boss_alert.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lbl_boss_alert.visible = false
+	vb.add_child(_lbl_boss_alert)
+
+
+func _on_battle_boss_hud_updated(info: Dictionary) -> void:
+	if _boss_banner == null:
+		return
+	if _current_phase != "BATTLE" or not bool(info.get("visible", false)):
+		_boss_banner.visible = false
+		return
+	var ph := int(info.get("phase", 1))
+	var hp := int(info.get("hp", 0))
+	var mhp := maxi(1, int(info.get("max_hp", 1)))
+	var poise := float(info.get("poise", 0.0))
+	var mpoise := maxf(1.0, float(info.get("max_poise", 100.0)))
+	var stg := bool(info.get("staggered", false))
+	var tele := bool(info.get("telegraphing", false))
+	_lbl_boss_name.text = "BOSS P%d · %s  %d/%d" % [ph, String(info.get("name", "보스")), hp, mhp]
+	_bar_boss_hp.max_value = float(mhp)
+	_bar_boss_hp.value = float(hp)
+	_bar_boss_poise.max_value = mpoise
+	_bar_boss_poise.value = 0.0 if stg else clampf(poise, 0.0, mpoise)
+	if stg:
+		_lbl_boss_alert.text = "★ BREAK! %.1f초 경직 · 피해 +30%%" % float(info.get("stagger_t", 0.0))
+		_lbl_boss_alert.add_theme_color_override("font_color", Color("#fef08a"))
+		_lbl_boss_alert.visible = true
+	elif tele:
+		var lbl_w := String(info.get("telegraph_label", "[경고] 강타 예고!"))
+		var sfx_hint := " -> SMASH 저지!" if bool(info.get("smash_ready", false)) else ""
+		_lbl_boss_alert.text = lbl_w + sfx_hint
+		_lbl_boss_alert.add_theme_color_override("font_color", Color("#fde047") if bool(info.get("smash_ready", false)) else Color("#fb7185"))
+		_lbl_boss_alert.visible = true
+	else:
+		_lbl_boss_alert.visible = false
+	_boss_banner.visible = true
+
+
+func _build_combo_badge() -> void:
+	_combo_badge = PanelContainer.new()
+	_combo_badge.name = "BattleComboBadge"
+	_combo_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_combo_badge.offset_left = -220
+	_combo_badge.offset_right = -16
+	_combo_badge.offset_top = 132
+	_combo_badge.offset_bottom = 132
+	_combo_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_combo_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_combo_badge.visible = false
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.24, 0.10, 0.06, 0.90)
+	sb.border_color = Color("#f59e0b")
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	_combo_badge.add_theme_stylebox_override("panel", sb)
+	add_child(_combo_badge)
+
+	_lbl_combo = Label.new()
+	_lbl_combo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_combo.add_theme_font_size_override("font_size", 14)
+	_lbl_combo.add_theme_color_override("font_color", Color("#fde047"))
+	_lbl_combo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_combo_badge.add_child(_lbl_combo)
+
+
+func _on_battle_combo_changed(streak: int, tier_label: String) -> void:
+	if _combo_badge == null or _lbl_combo == null:
+		return
+	if _current_phase != "BATTLE" or streak < 2:
+		_combo_badge.visible = false
+		return
+	_lbl_combo.text = tier_label if tier_label != "" else ("%d연쇄!" % streak)
+	_combo_badge.visible = true
 
 
 func _build_settings_popup() -> void:
@@ -1515,6 +1733,25 @@ func _build_settings_popup() -> void:
 	)
 	vb.add_child(_btn_set_asc)
 
+	_lbl_set_asc_desc = Label.new()
+	_lbl_set_asc_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_set_asc_desc.custom_minimum_size = Vector2(220, 0)
+	_lbl_set_asc_desc.add_theme_font_size_override("font_size", 11)
+	_lbl_set_asc_desc.add_theme_color_override("font_color", Color("#fde68a"))
+	vb.add_child(_lbl_set_asc_desc)
+
+	_btn_set_resume = Button.new()
+	_btn_set_resume.custom_minimum_size = Vector2(220, 32)
+	_btn_set_resume.visible = false
+	_btn_set_resume.pressed.connect(func():
+		var snap := SaveManager.load_run_snapshot()
+		if not snap.is_empty() and RunState.import_run_snapshot(snap):
+			_settings_popup.visible = false
+			EventBus.phase_requested.emit(String(snap.get("phase", "CLAW")))
+			EventBus.toast_requested.emit("이전 런을 이어서 진행합니다!", Color("#34d399"))
+	)
+	vb.add_child(_btn_set_resume)
+
 	_btn_set_daily = Button.new()
 	_btn_set_daily.custom_minimum_size = Vector2(220, 32)
 	_btn_set_daily.pressed.connect(func():
@@ -1532,7 +1769,55 @@ func _build_settings_popup() -> void:
 		TutorialManager.replay_help()
 	)
 	vb.add_child(_btn_set_help)
+
+	_btn_set_title = Button.new()
+	_btn_set_title.text = "타이틀 화면"
+	_btn_set_title.custom_minimum_size = Vector2(220, 32)
+	_btn_set_title.pressed.connect(func():
+		_settings_popup.visible = false
+		open_title_hub()
+	)
+	vb.add_child(_btn_set_title)
 	_refresh_settings_labels()
+
+
+func open_title_hub() -> void:
+	if _title_hub == null:
+		return
+	for n in _gameplay_chrome_nodes:
+		if n != null and is_instance_valid(n):
+			n.visible = false
+	var cam := get_tree().root.find_child("CameraRig", true, false)
+	if cam != null and cam.has_method("set_title_orbit_active"):
+		cam.set_title_orbit_active(true)
+	_title_hub.open_hub()
+
+
+func close_title_hub() -> void:
+	if _title_hub != null:
+		_title_hub.close_hub()
+	var cam := get_tree().root.find_child("CameraRig", true, false)
+	if cam != null and cam.has_method("set_title_orbit_active"):
+		cam.set_title_orbit_active(false)
+	for n in [_top_margin_box, _side_panel, _bottom_margin]:
+		if n != null and is_instance_valid(n):
+			n.visible = true
+	_refresh_labels()
+
+
+func _on_title_play_requested(mode: String, asc_lv: int) -> void:
+	close_title_hub()
+	if mode == "continue":
+		var snap := SaveManager.load_run_snapshot()
+		if not snap.is_empty() and RunState.import_run_snapshot(snap):
+			EventBus.phase_requested.emit(String(snap.get("phase", "CLAW")))
+			EventBus.toast_requested.emit("이전 런을 이어서 진행합니다!", Color("#34d399"))
+			return
+	if mode == "daily":
+		RunState.queue_next_run_options(asc_lv, true)
+	else:
+		RunState.queue_next_run_options(asc_lv, false)
+	run_restart_requested.emit()
 
 
 func _refresh_settings_labels() -> void:
@@ -1551,6 +1836,13 @@ func _refresh_settings_labels() -> void:
 	var sel_u := clampi(int(SaveManager.meta.get("selected_ascension", 0)), 0, max_u)
 	_btn_set_asc.text = ("승천 난이도: A%d (최대 A%d)" % [sel_u, max_u]) if max_u > 0 else "승천: 첫 클리어 시 해금"
 	_btn_set_asc.disabled = (max_u <= 0)
+	if _lbl_set_asc_desc != null:
+		_lbl_set_asc_desc.text = RunState.get_ascension_desc(sel_u)
+	if _btn_set_resume != null:
+		var snap := SaveManager.load_run_snapshot()
+		_btn_set_resume.visible = not snap.is_empty()
+		if not snap.is_empty():
+			_btn_set_resume.text = "이전 런 이어하기 (W%d)" % int(snap.get("wave", 1))
 	_btn_set_daily.text = "오늘의 진열장 " + ("✓ (재도전)" if SaveManager.is_daily_cleared_today() else "시작 ▶")
 
 
@@ -1587,7 +1879,7 @@ func _on_battle_dps_updated(rows: Array) -> void:
 	if _current_phase != "BATTLE" or TutorialManager.is_run_active():
 		_dps_panel.visible = false
 		return
-	var lines: PackedStringArray = ["⚔ 실시간 딜미터기"]
+	var lines: PackedStringArray = ["★ 실시간 딜미터기"]
 	var limit := mini(4, rows.size())
 	for i in range(limit):
 		var r: Dictionary = rows[i]

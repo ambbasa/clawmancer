@@ -11,26 +11,26 @@ const SYNERGIES := {
 	"iron": {
 		"name": "철벽 반격", "color": Color("#6488a8"),
 		"desc": "체력·방어 + 가시 반사 + 보호막 파괴 충격파 (2/4)",
-		"tier2": "HP +24%, 방어 +2, 피격 시 5 반사",
-		"tier4": "HP +48%, 방어 +4, 피격 시 10 반사 + 보호막 파괴 기절",
+		"tier2": "HP +18%, 방어 +16, 체력비례 반사",
+		"tier4": "HP +30%, 방어 +30, 반사 강화 + 보호막 파괴 기절",
 	},
 	"fire": {
 		"name": "기폭", "color": Color("#e05a36"),
 		"desc": "화상 중첩 → 5스택 광역 기폭 · 보호막 생성 (2/4)",
-		"tier2": "공격 +18%, 화상 +1스택 (기폭 시 보호막 +12)",
-		"tier4": "공격 +34%, 화상 +2스택 (기폭 시 보호막 +20)",
+		"tier2": "공격 +18%, 화상 +1스택 (기폭 시 체력비례 보호막)",
+		"tier4": "공격 +34%, 화상 +2스택 (기폭 시 체력비례 보호막 강화)",
 	},
 	"frost": {
 		"name": "파쇄", "color": Color("#4db8d8"),
-		"desc": "빙결 감속·취약 → 임계 체력 이하 즉사 파쇄 (2/4)",
-		"tier2": "적 감속 35%, 빙결 대상 체력 15% 이하 파쇄 처형",
-		"tier4": "적 감속 50%, 빙결 대상 체력 24% 이하 광역 파쇄",
+		"desc": "빙결 감속·공격력 약화 → 임계 체력 이하 즉사 파쇄 (2/4)",
+		"tier2": "적 감속 35%·공격 -15%, 체력 15% 파쇄",
+		"tier4": "개전 빙결·감속 50%·공격 -22%, 24% 광역 파쇄",
 	},
 	"volt": {
 		"name": "과부하", "color": Color("#f0c438"),
 		"desc": "공속·연쇄 번개(0.25s 경직) + 인접 마나 전파 (2/4)",
-		"tier2": "공속 +16%, 연쇄 번개(0.25초 경직), 스킬 시 마나 +6",
-		"tier4": "공속 +34%, 다중 번개(0.25초 경직), 스킬 시 마나 +9 + 피버",
+		"tier2": "공속 +16%, 공격비례 연쇄 번개(0.25초 경직), 스킬 시 마나 +6",
+		"tier4": "공속 +34%, 공격비례 다중 번개(0.35초 경직), 스킬 시 마나 +9 + 피버",
 	},
 	"clockwork": {
 		"name": "태엽 군단", "color": Color("#a88b5a"),
@@ -62,10 +62,10 @@ const IMPRINTS := {
 const UNITS := {
 	"hero_warrior": {
 		"id": "hero_warrior", "name": "철갑 기사", "rarity": "common",
-		"synergies": ["iron", "fire"], "hp": 155, "atk": 8, "range": 1.35, "aps": 0.85,
-		"max_mana": 65, "target_rule": "nearest", "role_label": "전열 도발 탱커",
+		"synergies": ["iron", "fire"], "hp": 175, "atk": 8, "range": 1.35, "aps": 0.85,
+		"max_mana": 60, "target_rule": "nearest", "role_label": "전열 도발 탱커",
 		"skill_id": "taunt_slam", "skill_name": "도발 방패 강타",
-		"skill_desc": "마나 65: 2.2초 도발 + 보호막 36 + 광역 화상 2스택",
+		"skill_desc": "마나 60: 2.2초 도발 + 체력비례 보호막 + 광역 화상 2스택",
 		"aura_id": "back_guard", "aura_desc": "후방 1칸 아군 피해 25% 대신 흡수",
 		"branches": {
 			"paladin": {
@@ -85,7 +85,7 @@ const UNITS := {
 	},
 	"hero_archer": {
 		"id": "hero_archer", "name": "별빛 궁수", "rarity": "common",
-		"synergies": ["frost", "volt"], "hp": 92, "atk": 9, "range": 4.2, "aps": 1.00,
+		"synergies": ["frost", "volt"], "hp": 96, "atk": 10, "range": 4.2, "aps": 1.00,
 		"max_mana": 60, "target_rule": "lowest_hp", "role_label": "후열 저격 원딜",
 		"skill_id": "frost_volley", "skill_name": "관통 서리 3연사",
 		"skill_desc": "마나 60: 최저 체력 적에게 서리 화살 3연사(빙결 시 치명타 + 마나 12 회수)",
@@ -93,8 +93,8 @@ const UNITS := {
 		"branches": {
 			"marksman": {
 				"id": "marksman", "name": "명사수", "bonus_trait": "frost",
-				"desc": "[파쇄 +1] 서리 3연사 치명타 피해 +35%, 파쇄 처형 임계 +6%",
-				"hp_mult": 1.0, "atk_mult": 1.20, "aps_mult": 1.05,
+				"desc": "[파쇄 +1] 서리 3연사 치명타 피해 +20%, 파쇄 처형 임계 +6%",
+				"hp_mult": 1.0, "atk_mult": 1.14, "aps_mult": 1.05,
 			},
 			"storm_ranger": {
 				"id": "storm_ranger", "name": "폭풍 사수", "bonus_trait": "volt",
@@ -108,7 +108,7 @@ const UNITS := {
 	},
 	"hero_spearman": {
 		"id": "hero_spearman", "name": "창병 파수꾼", "rarity": "common",
-		"synergies": ["iron", "frost"], "hp": 165, "atk": 10, "range": 1.9, "aps": 0.92,
+		"synergies": ["iron", "frost"], "hp": 150, "atk": 10, "range": 1.9, "aps": 0.90,
 		"max_mana": 65, "target_rule": "nearest", "role_label": "중열 취약 브루저",
 		"skill_id": "glacial_thrust", "skill_name": "빙하 관통 찌르기",
 		"skill_desc": "마나 65: 전방 직선 관통 피해 + 3초 취약(+20% 피해) + 2.5초 빙결",
@@ -116,7 +116,7 @@ const UNITS := {
 		"branches": {
 			"sentinel": {
 				"id": "sentinel", "name": "강철 파수꾼", "bonus_trait": "iron",
-				"desc": "[철벽 +1] HP +20%, 방어 +3, 찌르기 시 본인 보호막 +30",
+				"desc": "[철벽 +1] HP +20%, 방어 +20, 찌르기 시 체력비례 보호막",
 				"hp_mult": 1.20, "atk_mult": 1.08, "aps_mult": 1.02,
 			},
 			"dragoon": {
@@ -131,10 +131,10 @@ const UNITS := {
 	},
 	"hero_mage": {
 		"id": "hero_mage", "name": "화염 마도사", "rarity": "rare",
-		"synergies": ["fire", "volt"], "hp": 88, "atk": 12, "range": 3.8, "aps": 0.78,
-		"max_mana": 70, "target_rule": "cluster", "role_label": "후열 광역 누커",
+		"synergies": ["fire", "volt"], "hp": 94, "atk": 13, "range": 3.8, "aps": 0.82,
+		"max_mana": 60, "target_rule": "cluster", "role_label": "후열 광역 누커",
 		"skill_id": "meteor_ignition", "skill_name": "화염 운석 기폭",
-		"skill_desc": "마나 70: 밀집 지점에 운석 낙하(광역 피해 + 화상 3스택 즉시 부여)",
+		"skill_desc": "마나 60: 밀집 지점에 운석 낙하(광역 피해 + 화상 3스택 즉시 부여)",
 		"aura_id": "mana_spark", "aura_desc": "인접 아군 스킬 발동 시 자신 마나 +6",
 		"branches": {
 			"pyromancer": {
@@ -154,7 +154,7 @@ const UNITS := {
 	},
 	"hero_cavalry": {
 		"id": "hero_cavalry", "name": "돌격 기병", "rarity": "rare",
-		"synergies": ["iron", "volt"], "hp": 150, "atk": 11, "range": 1.45, "aps": 0.92,
+		"synergies": ["iron", "volt"], "hp": 146, "atk": 11, "range": 1.45, "aps": 0.92,
 		"max_mana": 65, "target_rule": "farthest", "role_label": "후열 돌파 기병",
 		"skill_id": "volt_charge", "skill_name": "전격 열 돌진",
 		"skill_desc": "마나 65: 최원거리 적 방향으로 고속 돌진(경로 적 기절 1.1초 + 전격 피해)",
@@ -162,8 +162,8 @@ const UNITS := {
 		"branches": {
 			"lancer_knight": {
 				"id": "lancer_knight", "name": "광전 기병", "bonus_trait": "volt",
-				"desc": "[과부하 +1] 돌진 피해 +35%, 공속 +16%, 기절 1.6초",
-				"hp_mult": 1.10, "atk_mult": 1.18, "aps_mult": 1.16,
+				"desc": "[과부하 +1] 돌진 피해 +48%, 공속 +16%, 기절 1.6초",
+				"hp_mult": 1.10, "atk_mult": 1.26, "aps_mult": 1.16,
 			},
 			"clockwork_rider": {
 				"id": "clockwork_rider", "name": "태엽 기수", "bonus_trait": "clockwork",
@@ -177,10 +177,10 @@ const UNITS := {
 	},
 	"hero_duelist": {
 		"id": "hero_duelist", "name": "섬광 검사", "rarity": "epic",
-		"synergies": ["fire", "frost"], "hp": 118, "atk": 12, "range": 1.4, "aps": 1.04,
-		"max_mana": 55, "target_rule": "lowest_hp", "role_label": "고속 처형 암살자",
+		"synergies": ["fire", "frost"], "hp": 136, "atk": 13, "range": 1.4, "aps": 1.06,
+		"max_mana": 50, "target_rule": "lowest_hp", "role_label": "고속 처형 암살자",
 		"skill_id": "flash_execute", "skill_name": "섬광 처형",
-		"skill_desc": "마나 55: 최저 체력 적에게 순간이동 처형(처치 시 마나 45% 회수)",
+		"skill_desc": "마나 50: 순간이동 보호막 + 최저 체력 적 처형(체력 45% 이하 2.15배, 처치 시 마나 45% 회수)",
 		"aura_id": "lone_blade", "aura_desc": "인접 아군 0명(고립 배치) 시 치명타 +30%",
 		"branches": {
 			"assassin": {
@@ -233,13 +233,13 @@ const ENEMIES := {
 		"battle_glb": "res://assets/battle_rigged/enemy_collector.glb", "scale": 1.05,
 	},
 	"boss_red_stamp": {
-		"id": "boss_red_stamp", "name": "보스: 붉은 도장", "hp": 400, "atk": 19, "range": 1.65, "aps": 0.80,
+		"id": "boss_red_stamp", "name": "보스: 붉은 도장", "hp": 450, "atk": 21, "range": 1.65, "aps": 0.80,
 		"role_label": "1막 보스", "target_rule": "nearest",
 		"battle_glb": "res://assets/battle_rigged/boss_red_stamp.glb", "scale": 1.38, "is_boss": true,
 		"special": "특수기: 3회 공격마다 2×2 도장 낙하 예고(바닥 룬·포즈·경적) · HP 50% 이하 광폭화",
 	},
 	"boss_shred_roller": {
-		"id": "boss_shred_roller", "name": "보스: 파쇄 롤러", "hp": 560, "atk": 21, "range": 1.75, "aps": 0.86,
+		"id": "boss_shred_roller", "name": "보스: 파쇄 롤러", "hp": 620, "atk": 24, "range": 1.75, "aps": 0.86,
 		"role_label": "2막 보스", "target_rule": "nearest",
 		"battle_glb": "res://assets/battle_rigged/boss_shred_roller.glb", "scale": 1.42, "is_boss": true,
 		"special": "특수기: 3회 공격마다 열(Row) 관통 파쇄 돌진 예고(화살표 레인·포즈·모터 경보) · HP 50% 이하 과부하",

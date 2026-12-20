@@ -6,7 +6,7 @@ extends Node3D
 ## and self-destructs after compiling custom shaders, StandardMaterial3D variants,
 ## skinned material_overlay flashes, Label3D combat glyphs, and culled stage assets.
 
-const WARMUP_GLYPHS := "0123456789+-!%★☆🪙⚡BOSS치명타보호막수리도발방패강타과부하화염빙결번개드론자폭🛡💥×."
+const WARMUP_GLYPHS := "0123456789+-!%★☆◆[]·BOSS치명타보호막수리도발방패강타과부하화염빙결번개드론자폭패링기폭파쇄×."
 const PRELOAD_WAVE_GLBS := [
 	"res://assets/battle_rigged/enemy_mold.glb",
 	"res://assets/battle_rigged/enemy_screw.glb",

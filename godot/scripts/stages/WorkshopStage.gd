@@ -5,12 +5,67 @@ extends StageBase
 ## 2-wall L-corner cutaway (Z=-4.80 & X=+4.80), ZERO bunting flags, corner brass pendant lamp.
 
 var _edison_lights: Array[OmniLight3D] = []
+var _dust_mm: MultiMeshInstance3D = null
+var _dust_seeds: Array[Vector4] = []
+var _dust_t: float = 0.0
+const DUST_MOTE_COUNT := 28
 
 
 func _ready() -> void:
 	_build_workshop()
+	_build_dust_motes()
 	EventBus.profile_changed.connect(apply_profile)
 	apply_profile(ProfileManager.profile)
+
+
+func _build_dust_motes() -> void:
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.036, 0.036)
+	var dmat := StandardMaterial3D.new()
+	dmat.albedo_color = Color(1.0, 0.90, 0.66, 0.36)
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	dmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	dmat.no_depth_test = false
+	dmat.vertex_color_use_as_albedo = true
+	qm.material = dmat
+	_dust_mm = MultiMeshInstance3D.new()
+	_dust_mm.name = "GoldenHourDustMotesMM"
+	_dust_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_dust_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = qm
+	mm.instance_count = DUST_MOTE_COUNT
+	_dust_seeds.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261220
+	for i in range(DUST_MOTE_COUNT):
+		var p := Vector3(rng.randf_range(-3.4, 3.6), rng.randf_range(0.45, 3.15), rng.randf_range(-3.4, 3.2))
+		var ph := rng.randf_range(0.0, TAU)
+		_dust_seeds.append(Vector4(p.x, p.y, p.z, ph))
+		var sc := rng.randf_range(0.65, 1.45)
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * sc), p))
+		mm.set_instance_color(i, Color(1.0, 0.92, 0.68, rng.randf_range(0.28, 0.62)))
+	_dust_mm.multimesh = mm
+	add_child(_dust_mm)
+
+
+func _process(delta: float) -> void:
+	if _dust_mm == null or not _dust_mm.visible or _dust_mm.multimesh == null:
+		return
+	_dust_t += delta
+	var mm := _dust_mm.multimesh
+	for i in range(_dust_seeds.size()):
+		var s := _dust_seeds[i]
+		var ph := s.w
+		var px := s.x + sin(_dust_t * 0.38 + ph) * 0.14
+		var py := s.y + sin(_dust_t * 0.27 + ph * 1.7) * 0.18
+		var pz := s.z + cos(_dust_t * 0.31 + ph * 0.9) * 0.14
+		var pulse := 0.72 + 0.36 * (0.5 + 0.5 * sin(_dust_t * 1.4 + ph * 2.1))
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * pulse), Vector3(px, py, pz)))
 
 
 func _build_workshop() -> void:
@@ -78,6 +133,8 @@ func apply_profile(profile: RenderProfile) -> void:
 		return
 	visible = profile.show_workshop_backdrop
 	process_mode = Node.PROCESS_MODE_INHERIT if profile.show_workshop_backdrop else Node.PROCESS_MODE_DISABLED
+	if _dust_mm != null and is_instance_valid(_dust_mm):
+		_dust_mm.visible = profile.show_workshop_backdrop
 	for l in _edison_lights:
 		if is_instance_valid(l):
 			l.visible = profile.enable_postfx

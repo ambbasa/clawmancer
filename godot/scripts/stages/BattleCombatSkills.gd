@@ -154,11 +154,11 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 
 		var br := String(a.get("branch", ""))
 		if br == "paladin":
-			a["thorns"] = int(a.get("thorns", 0)) + 6
+			a["thorns"] = int(a.get("thorns", 0)) + maxi(6, int(roundf(float(a["max_hp"]) * 0.04)))
 		elif br == "berserker":
 			a["lifesteal"] = float(a.get("lifesteal", 0.0)) + 0.15
 		elif br == "sentinel":
-			a["armor"] = int(a.get("armor", 0)) + 3
+			a["armor"] = int(a.get("armor", 0)) + 20
 		elif br == "clockwork_rider":
 			drone_budget += 1
 		elif br == "assassin" and not enemies.is_empty():
@@ -175,17 +175,21 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 		# Iron Bulwark synergy opening shield + thorns
 		var iron_lv := int(syn.get("iron", 0))
 		if iron_lv >= 2:
-			a["thorns"] = int(a.get("thorns", 0)) + (10 if iron_lv >= 4 else 5)
-			a["shield"] = int(a.get("shield", 0)) + (30 if iron_lv >= 4 else 16)
-			a["had_bulwark_shield"] = true
+			a["thorns"] = int(a.get("thorns", 0)) + (maxi(8, int(roundf(float(a["max_hp"]) * 0.038))) if iron_lv >= 4 else maxi(4, int(roundf(float(a["max_hp"]) * 0.025))))
+			a["shield"] = int(a.get("shield", 0)) + (maxi(26, int(roundf(float(a["max_hp"]) * 0.15))) if iron_lv >= 4 else maxi(16, int(roundf(float(a["max_hp"]) * 0.10))))
+			a["had_bulwark_shield"] = (iron_lv >= 4)
 
 	# Spawn Clockwork Drones (hard-capped at MAX_CLOCKWORK_DRONES for 60fps & readability)
 	var drones_to_spawn := mini(MAX_CLOCKWORK_DRONES, drone_budget)
 	for di in range(drones_to_spawn):
 		spawn_drone_fn.call(di, cw_lv)
 
-	# 2. Enemy opening roles (Shield Wall + Dust Flank Jump)
+	# 2. Enemy opening roles (Frost 4 opening chill + Shield Wall + Dust Flank Jump)
+	var frost_opener_lv := int(syn.get("frost", 0))
 	for e in enemies:
+		if frost_opener_lv >= 4:
+			e["slow_t"] = maxf(float(e.get("slow_t", 0.0)), 2.5)
+			e["slow_mult"] = minf(float(e.get("slow_mult", 0.65)), 0.55)
 		var eid := String(e.get("id", ""))
 		var edef: Dictionary = GameCatalog.ENEMIES.get(eid, {})
 		var erole := String(edef.get("enemy_role", ""))
@@ -205,8 +209,8 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 						vfx_ring_fn.call(dest_e + Vector3(0.0, 0.08, 0.0), Color("#f43f5e"), 0.22, 0.92, 0.48)
 
 
-## Target-Priority AI: Respects Taunt first, then unit's declared target_rule.
-func pick_target(actor: Dictionary, actors: Array[Dictionary]) -> Dictionary:
+## Target-Priority AI: Respects Taunt first, then player Focus Target (for allies), then unit's declared target_rule.
+func pick_target(actor: Dictionary, actors: Array[Dictionary], focus_uid: int = -1) -> Dictionary:
 	var foes: Array[Dictionary] = []
 	var taunters: Array[Dictionary] = []
 	for other in actors:
@@ -221,6 +225,10 @@ func pick_target(actor: Dictionary, actors: Array[Dictionary]) -> Dictionary:
 		return {}
 	if not taunters.is_empty():
 		return _find_nearest(actor, taunters)
+	if bool(actor.get("ally", false)) and focus_uid >= 0:
+		for f in foes:
+			if int(f.get("uid", -1)) == focus_uid:
+				return f
 
 	var rule := String(actor.get("target_rule", "nearest"))
 	match rule:
@@ -367,7 +375,7 @@ func execute_hero_skill(
 	match skill_id:
 		"taunt_slam":
 			a["taunt_t"] = 2.2
-			var sh_amt := 58 if br == "paladin" else 36
+			var sh_amt := (34 + int(roundf(float(a["max_hp"]) * 0.18))) if br == "paladin" else (22 + int(roundf(float(a["max_hp"]) * 0.12)))
 			a["shield"] = int(a.get("shield", 0)) + sh_amt
 			sync_hp_fn.call(a)
 			if not skill_vfx_fn.is_valid():
@@ -385,7 +393,7 @@ func execute_hero_skill(
 						damage_fn.call(f, sdmg, "fire", (fp - my_pos).normalized(), a)
 						apply_burn_stacks(f, burn_add, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
 		"frost_volley":
-			var crit_mult := 1.65 if br == "marksman" else 1.35
+			var crit_mult := 1.50 if br == "marksman" else 1.35
 			var per_shot := int(roundf(float(atk) * 0.72))
 			for _i in range(3):
 				if not bool(target["alive"]):
@@ -400,14 +408,14 @@ func execute_hero_skill(
 				ring_fn.call(tgt_pos + Vector3(0.0, 0.24, 0.0), Color("#60d8ff"), 0.3, 1.9, 0.30)
 			a["mana"] = minf(max_m * 0.5, 12.0)
 			if br == "storm_ranger":
-				_trigger_chain_arcs(target, a, actors, 2, int(roundf(float(atk) * 0.75)), board_scale, damage_fn, arc_fn)
+				_trigger_chain_arcs(target, a, actors, 2, int(roundf(float(atk) * 0.95)), board_scale, damage_fn, arc_fn)
 		"glacial_thrust":
 			var thrust_r := 2.45 * board_scale if br == "dragoon" else 1.95 * board_scale
 			var fwd := (tgt_pos - my_pos)
 			fwd.y = 0.0
 			var dir := fwd.normalized() if fwd.length_squared() > 0.001 else Vector3.RIGHT
 			if br == "sentinel":
-				a["shield"] = int(a.get("shield", 0)) + 30
+				a["shield"] = int(a.get("shield", 0)) + 18 + int(roundf(float(a["max_hp"]) * 0.10))
 				sync_hp_fn.call(a)
 			if not skill_vfx_fn.is_valid():
 				ring_fn.call(tgt_pos + Vector3(0.0, 0.24, 0.0), Color("#4db8d8"), 0.35, 2.3, 0.32)
@@ -439,7 +447,7 @@ func execute_hero_skill(
 				_trigger_chain_arcs(target, a, actors, 2, int(roundf(float(atk) * 0.85)), board_scale, damage_fn, arc_fn)
 		"volt_charge":
 			var stun_d := 1.6 if br == "lancer_knight" else 1.1
-			var charge_mult := 1.85 if br == "lancer_knight" else 1.45
+			var charge_mult := 2.15 if br == "lancer_knight" else 1.45
 			var an: Node3D = a["node"]
 			var dest := Vector3(clampf(tgt_pos.x - 0.55, -2.4, 2.4), 0.0, tgt_pos.z)
 			an.position = dest
@@ -456,9 +464,13 @@ func execute_hero_skill(
 		"flash_execute":
 			var an2: Node3D = a["node"]
 			an2.position = Vector3(clampf(tgt_pos.x - 0.58, -2.4, 2.4), 0.0, tgt_pos.z)
+			a["shield"] = int(a.get("shield", 0)) + int(roundf(float(a["max_hp"]) * 0.18))
+			sync_hp_fn.call(a)
 			if not skill_vfx_fn.is_valid():
 				ring_fn.call(tgt_pos + Vector3(0.0, 0.26, 0.0), Color("#f43f5e"), 0.3, 2.1, 0.28)
-			var exec_dmg := int(roundf(float(atk) * 1.75))
+			var tgt_hp_r := float(target["hp"]) / maxf(1.0, float(target["max_hp"]))
+			var exec_mult := (2.15 if tgt_hp_r <= 0.45 else 1.75) + (0.15 if br == "blademaster" else 0.0)
+			var exec_dmg := int(roundf(float(atk) * exec_mult))
 			damage_fn.call(target, exec_dmg, "crit", (tgt_pos - my_pos).normalized(), a)
 			if br == "blademaster":
 				apply_burn_stacks(target, 3, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
@@ -468,7 +480,7 @@ func execute_hero_skill(
 				# Refund 45% mana on kill (balanced chain-execute)
 				a["mana"] = max_m * 0.45
 				a["mana_lock_t"] = 0.55
-				floater_fn.call(an2.position + Vector3(0.0, 1.55, 0.0), "⚡ 처형 초기화!", "volt")
+				floater_fn.call(an2.position + Vector3(0.0, 1.55, 0.0), "★ 처형 초기화!", "volt")
 
 	# Volt Overload synergy + Mage Mana Spark aura on ally skill cast
 	var volt_lv := int(syn.get("volt", 0))
@@ -552,19 +564,20 @@ func apply_burn_stacks(
 		var src_atk := maxf(8.0, float(source.get("atk", 12)))
 		var blast := 0
 		if bool(target.get("is_boss", false)):
-			var raw_b := src_atk * (2.2 if fire_lv >= 4 else 1.6) + float(target["max_hp"]) * (0.035 if fire_lv >= 4 else 0.025)
-			var cap_b := float(90 if fire_lv >= 4 else 68)
+			var raw_b := src_atk * (2.5 if fire_lv >= 4 else 1.8) + float(target["max_hp"]) * (0.048 if fire_lv >= 4 else 0.035)
+			var cap_b := float(155 if fire_lv >= 4 else 115)
 			blast = clampi(int(roundf(raw_b)), 24, int(cap_b))
 		else:
 			blast = maxi(20, int(roundf(src_atk * (2.2 if fire_lv >= 4 else 1.6) + float(target["max_hp"]) * (0.16 if fire_lv >= 4 else 0.10))))
 		if not source.is_empty() and bool(source.get("ally", false)) and bool(source.get("alive", false)):
-			source["shield"] = int(source.get("shield", 0)) + (20 if fire_lv >= 4 else 12)
+			var src_mhp := float(source.get("max_hp", 150))
+			source["shield"] = int(source.get("shield", 0)) + (maxi(26, int(roundf(src_mhp * 0.17))) if fire_lv >= 4 else maxi(16, int(roundf(src_mhp * 0.11))))
 		var tp: Vector3 = (target["node"] as Node3D).position
 		if skill_vfx_fn.is_valid():
 			skill_vfx_fn.call("fire_detonate", "", tp, tp, board_scale)
 		else:
 			ring_fn.call(tp + Vector3(0.0, 0.30, 0.0), Color("#ff4500"), 0.45, 2.8, 0.36)
-		floater_fn.call(tp + Vector3(0.0, 1.30, 0.0), "💥 기폭 %d!" % blast, "fire")
+		floater_fn.call(tp + Vector3(0.0, 1.30, 0.0), "★ 기폭 %d!" % blast, "fire")
 		damage_fn.call(target, blast, "fire", Vector3.UP, source)
 		for other in actors:
 			if not other["ally"] and bool(other["alive"]) and other != target:
@@ -611,17 +624,21 @@ func check_frost_shatter(
 		if bool(target.get("boss_shattered", false)):
 			return false
 		target["boss_shattered"] = true
-		var chunk := clampi(int(roundf(float(target["max_hp"]) * 0.07)), 32, 95)
-		floater_fn.call(tp + Vector3(0.0, 1.40, 0.0), "❄ 파쇄 %d!" % chunk, "crit")
+		var chunk := clampi(int(roundf(float(target["max_hp"]) * 0.12)), 48, 220)
+		floater_fn.call(tp + Vector3(0.0, 1.40, 0.0), "◆ 파쇄 %d!" % chunk, "crit")
 		damage_fn.call(target, chunk, "crit", Vector3.UP, source)
+		gain_mana(source, 10.0)
 		return true
-	floater_fn.call(tp + Vector3(0.0, 1.35, 0.0), "❄ 파쇄 처형!", "crit")
+	floater_fn.call(tp + Vector3(0.0, 1.35, 0.0), "◆ 파쇄 처형!", "crit")
 	damage_fn.call(target, int(target["hp"]) + 999, "crit", Vector3.UP, source)
+	gain_mana(source, 10.0)
+	var sh_splash := maxi(16 if frost_lv >= 4 else 10, int(roundf(float(target["max_hp"]) * (0.16 if frost_lv >= 4 else 0.10))))
 	for other in actors:
 		if not other["ally"] and bool(other["alive"]) and other != target:
 			var op: Vector3 = (other["node"] as Node3D).position
 			if op.distance_to(tp) <= 1.65 * board_scale:
-				damage_fn.call(other, 14 if frost_lv >= 4 else 9, "normal", (op - tp).normalized(), source)
+				var eff_sh := mini(sh_splash, 90) if bool(other.get("is_boss", false)) else sh_splash
+				damage_fn.call(other, eff_sh, "normal", (op - tp).normalized(), source)
 				other["slow_t"] = maxf(float(other.get("slow_t", 0.0)), 2.0)
 	return true
 
@@ -647,7 +664,7 @@ func on_enemy_killed(killer: Dictionary, syn: Dictionary, floater_fn: Callable) 
 		RunState.add_gold(gold_gain)
 		RunState.add_fever_charge(0.04)
 		var kp: Vector3 = (killer["node"] as Node3D).position
-		floater_fn.call(kp + Vector3(0.0, 1.42, 0.0), "🪙 +%dG 잭팟!" % gold_gain, "volt")
+		floater_fn.call(kp + Vector3(0.0, 1.42, 0.0), "+%dG 잭팟!" % gold_gain, "volt")
 
 
 ## Enemy Role Tick (Medic heal every 3.5s).

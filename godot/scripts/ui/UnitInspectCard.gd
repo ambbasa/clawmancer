@@ -196,7 +196,7 @@ func show_info(info: Dictionary) -> void:
 		if ft != "":
 			var ft_name := "과부하 타일(공속+22%/마나+15)" if ft == "overclock" else ("방벽 타일(실드+100)" if ft == "bulwark" else "기름 타일(화상 증폭·광역 인화)")
 			lines.append("지형: %s" % ft_name)
-		lines.append("💡 대기석 영웅을 아군 위로 드래그(보드는 Shift+드래그) → 흡수 강화 (30XP→★★ 진화)")
+		lines.append("[팁] 대기석 영웅을 아군 위로 드래그(보드는 Shift+드래그) → 흡수 강화 (30XP→★★ 진화)")
 		_lbl_detail.add_theme_color_override("font_color", Color("#bbf7d0") if _has_any_active(syns) else Color("#cbd5e1"))
 
 		var uid := int(info.get("roster_uid", -1))

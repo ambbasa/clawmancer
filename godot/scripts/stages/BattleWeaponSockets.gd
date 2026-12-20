@@ -131,7 +131,7 @@ static func _style_weapon_node(node: Node, _strip_shadows: bool, tint: Color = C
 		_style_weapon_node(c, _strip_shadows, tint, allow_cc)
 
 
-static func attach_weapons(model: Node3D, def_id: String, initially_visible: bool, strip_shadows: bool, allow_clearcoat: bool = false) -> Array[Node3D]:
+static func attach_weapons(model: Node3D, def_id: String, initially_visible: bool, strip_shadows: bool, allow_clearcoat: bool = false, weapon_tint: Color = Color.WHITE) -> Array[Node3D]:
 	var attached: Array[Node3D] = []
 	if model == null or not UNIT_LOADOUTS.has(def_id):
 		return attached
@@ -170,8 +170,7 @@ static func attach_weapons(model: Node3D, def_id: String, initially_visible: boo
 		if inst == null:
 			ba.queue_free()
 			continue
-		var w_tint := Color.WHITE
-		_style_weapon_node(inst, strip_shadows, w_tint, allow_clearcoat)
+		_style_weapon_node(inst, strip_shadows, weapon_tint, allow_clearcoat)
 		inst.scale = Vector3.ONE * float(scfg.get("scale", slot["default_scale"]))
 		inst.position = scfg.get("pos", Vector3.ZERO) as Vector3
 		var rot_deg: Vector3 = scfg.get("rot", Vector3.ZERO) as Vector3

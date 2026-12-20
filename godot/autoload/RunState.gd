@@ -80,6 +80,8 @@ var paid_deploy_slots_bought: int = 0
 var last_interest_gold: int = 0
 var vampire_fang_stacks: int = 0
 var forge_emblems: Array[String] = []
+var run_gold_earned: int = 0
+var run_gold_spent: int = 0
 
 
 func queue_next_run_options(asc_lv: int = -1, daily: bool = false) -> void:
@@ -141,6 +143,8 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	last_interest_gold = 0
 	vampire_fang_stacks = 0
 	forge_emblems.clear()
+	run_gold_earned = 0
+	run_gold_spent = 0
 	generate_next_wave_nodes(1)
 	grabs_left = get_grabs_per_round()
 	reset_pusher_drops_for_wave(1)
@@ -171,27 +175,37 @@ func get_turn_time_limit() -> float:
 
 
 func get_ascension_enemy_hp_mult() -> float:
-	const TABLE := [1.0, 1.25, 1.55, 1.90, 2.25, 2.55]
+	const TABLE := [1.0, 1.18, 1.40, 1.68, 2.00, 2.30]
 	return float(TABLE[clampi(ascension_level, 0, TABLE.size() - 1)])
 
 
 func get_ascension_enemy_atk_mult() -> float:
-	const TABLE := [1.0, 1.18, 1.40, 1.68, 1.92, 2.12]
+	const TABLE := [1.0, 1.12, 1.26, 1.45, 1.68, 1.90]
 	return float(TABLE[clampi(ascension_level, 0, TABLE.size() - 1)])
 
 
 func get_ascension_boss_atk_mult() -> float:
-	const TABLE := [1.0, 1.22, 1.48, 1.80, 2.08, 2.30]
+	const TABLE := [1.0, 1.16, 1.34, 1.56, 1.80, 2.04]
 	return float(TABLE[clampi(ascension_level, 0, TABLE.size() - 1)])
 
 
 func get_ascension_enemy_aps_mult() -> float:
-	const TABLE := [1.0, 1.04, 1.08, 1.15, 1.22, 1.28]
+	const TABLE := [1.0, 1.03, 1.07, 1.12, 1.17, 1.22]
 	return float(TABLE[clampi(ascension_level, 0, TABLE.size() - 1)])
 
 
 func get_ascension_boss_special_hits() -> int:
 	return 2 if ascension_level >= 5 else 3
+
+
+static func get_ascension_desc(lv: int) -> String:
+	match clampi(lv, 0, GameCatalog.MAX_ASCENSION):
+		0: return "A0 표준: 기본 밸런스 · 부스 HP 3"
+		1: return "A1 강화: 적 HP +18% · 공격 +12% · 보스 +16%"
+		2: return "A2 압박: 제한시간 -2초 · 적 HP +40% · 공격 +26%"
+		3: return "A3 맹공: 적 HP +68% · 공격 +45% · 공속 +12%"
+		4: return "A4 배수진: 부스 HP 2 · 적 HP +100% · 공속 +17%"
+		_: return "A5 극한: 보스 특수기 2타 주기 · 적 HP +130% · 공속 +22%"
 
 
 func get_wave_subseed(purpose: String, w: int = -1) -> int:
@@ -258,7 +272,8 @@ func buy_mod(mod_id: String) -> bool:
 	var cost: int = int(def["cost"]) + cur_lv * 10
 	if gold < cost:
 		return false
-	gold -= cost
+	gold = maxi(0, gold - cost)
+	run_gold_spent += cost
 	claw_mods[mod_id] = cur_lv + 1
 	if mod_id == "precision_laser":
 		grabs_left += 1
@@ -268,8 +283,210 @@ func buy_mod(mod_id: String) -> bool:
 
 
 func add_gold(amount: int) -> void:
+	if amount > 0:
+		run_gold_earned += amount
+	elif amount < 0:
+		run_gold_spent += -amount
 	gold = maxi(0, gold + amount)
 	EventBus.gold_changed.emit(gold)
+
+
+func export_run_snapshot(current_phase: String = "CLAW") -> Dictionary:
+	var ser_roster: Array = []
+	for u in roster:
+		var gp: Vector2i = u.get("grid_pos", Vector2i(-1, -1))
+		var bp: Vector2 = u.get("board_pos", Vector2.ZERO)
+		var imps_copy: Array = []
+		for imp_v in u.get("imprints", []):
+			imps_copy.append(String(imp_v))
+		ser_roster.append({
+			"uid": int(u.get("uid", 0)),
+			"unit_id": String(u.get("unit_id", "")),
+			"star": int(u.get("star", 1)),
+			"grid_pos": [gp.x, gp.y],
+			"has_free_pos": bool(u.get("has_free_pos", false)),
+			"board_pos": [bp.x, bp.y],
+			"xp": int(u.get("xp", 0)),
+			"xp_next": int(u.get("xp_next", XP_TO_STAR2)),
+			"branch": String(u.get("branch", "")),
+			"pending_branch_choice": bool(u.get("pending_branch_choice", false)),
+			"imprints": imps_copy,
+			"bonus_hp": int(u.get("bonus_hp", 0)),
+			"bonus_atk": int(u.get("bonus_atk", 0)),
+			"bonus_aps": float(u.get("bonus_aps", 0.0)),
+			"absorb_count": int(u.get("absorb_count", 0)),
+			"overfeed_lv": int(u.get("overfeed_lv", 0)),
+		})
+	var ser_nodes: Array = []
+	for n in next_wave_node_options:
+		ser_nodes.append({
+			"id": String(n.get("id", "normal")),
+			"name": String(n.get("name", "")),
+			"tag": String(n.get("tag", "")),
+			"desc": String(n.get("desc", "")),
+		})
+	var ser_relics: Array = []
+	for r in relics:
+		ser_relics.append(String(r))
+	var ser_emblems: Array = []
+	for e in forge_emblems:
+		ser_emblems.append(String(e))
+	return {
+		"phase": current_phase,
+		"seed_value": seed_value,
+		"ascension_level": ascension_level,
+		"is_daily_run": is_daily_run,
+		"wave": wave,
+		"max_waves": max_waves,
+		"gold": gold,
+		"run_gold_earned": run_gold_earned,
+		"run_gold_spent": run_gold_spent,
+		"booth_hp": booth_hp,
+		"max_booth_hp": max_booth_hp,
+		"grabs_left": grabs_left,
+		"max_deploy_slots": max_deploy_slots,
+		"next_uid": _next_uid,
+		"claw_mods": claw_mods.duplicate(true),
+		"roster": ser_roster,
+		"pending_orbs": pending_orbs.duplicate(true),
+		"summon_fragments": summon_fragments,
+		"golden_stone_charges": golden_stone_charges,
+		"obtained_golden_stone": obtained_golden_stone,
+		"claw_parts_pending": claw_parts_pending,
+		"pending_junk_buffs": pending_junk_buffs.duplicate(true),
+		"junk_inventory": junk_inventory.duplicate(true),
+		"total_junk_collected": total_junk_collected,
+		"fever_gauge": fever_gauge,
+		"fever_active": fever_active,
+		"pusher_manual_drops_left": pusher_manual_drops_left,
+		"pusher_manual_drops_max": pusher_manual_drops_max,
+		"relics": ser_relics,
+		"prism_pity": prism_pity,
+		"prism_jackpot_count": prism_jackpot_count,
+		"current_node_type": current_node_type,
+		"node_locked_this_wave": node_locked_this_wave,
+		"next_wave_node_options": ser_nodes,
+		"paid_deploy_slots_bought": paid_deploy_slots_bought,
+		"vampire_fang_stacks": vampire_fang_stacks,
+		"forge_emblems": ser_emblems,
+	}
+
+
+func import_run_snapshot(snap: Dictionary) -> bool:
+	if not snap.has("wave") or not snap.has("roster") or typeof(snap.get("roster")) != TYPE_ARRAY:
+		return false
+	seed_value = int(snap.get("seed_value", 0))
+	rng.seed = seed_value
+	ascension_level = clampi(int(snap.get("ascension_level", 0)), 0, GameCatalog.MAX_ASCENSION)
+	is_daily_run = bool(snap.get("is_daily_run", false))
+	wave = maxi(1, int(snap.get("wave", 1)))
+	max_waves = maxi(1, int(snap.get("max_waves", 5)))
+	gold = maxi(0, int(snap.get("gold", 30)))
+	run_gold_earned = maxi(0, int(snap.get("run_gold_earned", 0)))
+	run_gold_spent = maxi(0, int(snap.get("run_gold_spent", 0)))
+	max_booth_hp = maxi(1, int(snap.get("max_booth_hp", 3)))
+	booth_hp = clampi(int(snap.get("booth_hp", max_booth_hp)), 1, max_booth_hp)
+	grabs_left = maxi(0, int(snap.get("grabs_left", 3)))
+	max_deploy_slots = clampi(int(snap.get("max_deploy_slots", 4)), 1, 8)
+	_next_uid = maxi(1, int(snap.get("next_uid", 1)))
+
+	claw_mods = {
+		"power_grip": 0, "l_hook": 0, "precision_laser": 0,
+		"magnet_coil": 0, "chaos_shockwave": 0, "swivel": 0,
+	}
+	var src_mods: Dictionary = snap.get("claw_mods", {}) if typeof(snap.get("claw_mods")) == TYPE_DICTIONARY else {}
+	for mk in claw_mods.keys():
+		claw_mods[mk] = maxi(0, int(src_mods.get(mk, 0)))
+
+	roster.clear()
+	for ru in snap.get("roster", []):
+		if typeof(ru) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = ru
+		var gp_raw: Variant = d.get("grid_pos", [-1, -1])
+		var gp := Vector2i(int(gp_raw[0]), int(gp_raw[1])) if (gp_raw is Array and (gp_raw as Array).size() >= 2) else Vector2i(-1, -1)
+		var bp_raw: Variant = d.get("board_pos", [0.0, 0.0])
+		var bp := Vector2(float(bp_raw[0]), float(bp_raw[1])) if (bp_raw is Array and (bp_raw as Array).size() >= 2) else Vector2.ZERO
+		var imps: Array[String] = []
+		for iv in d.get("imprints", []):
+			imps.append(String(iv))
+		var uid_val := int(d.get("uid", _next_uid))
+		_next_uid = maxi(_next_uid, uid_val + 1)
+		roster.append({
+			"uid": uid_val,
+			"unit_id": String(d.get("unit_id", "")),
+			"star": clampi(int(d.get("star", 1)), 1, 3),
+			"grid_pos": gp,
+			"has_free_pos": bool(d.get("has_free_pos", false)),
+			"board_pos": bp,
+			"xp": maxi(0, int(d.get("xp", 0))),
+			"xp_next": maxi(1, int(d.get("xp_next", XP_TO_STAR2))),
+			"branch": String(d.get("branch", "")),
+			"pending_branch_choice": bool(d.get("pending_branch_choice", false)),
+			"imprints": imps,
+			"bonus_hp": int(d.get("bonus_hp", 0)),
+			"bonus_atk": int(d.get("bonus_atk", 0)),
+			"bonus_aps": float(d.get("bonus_aps", 0.0)),
+			"absorb_count": maxi(0, int(d.get("absorb_count", 0))),
+			"overfeed_lv": maxi(0, int(d.get("overfeed_lv", 0))),
+		})
+
+	pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
+	var src_orbs: Dictionary = snap.get("pending_orbs", {}) if typeof(snap.get("pending_orbs")) == TYPE_DICTIONARY else {}
+	for ok in pending_orbs.keys():
+		pending_orbs[ok] = maxi(0, int(src_orbs.get(ok, 0)))
+
+	summon_fragments = maxi(0, int(snap.get("summon_fragments", 0)))
+	golden_stone_charges = maxi(0, int(snap.get("golden_stone_charges", 0)))
+	obtained_golden_stone = bool(snap.get("obtained_golden_stone", false))
+	claw_parts_pending = maxi(0, int(snap.get("claw_parts_pending", 0)))
+
+	pending_junk_buffs = {"hp": 0, "shield": 0, "aps": 0}
+	var src_jb: Dictionary = snap.get("pending_junk_buffs", {}) if typeof(snap.get("pending_junk_buffs")) == TYPE_DICTIONARY else {}
+	for jk in pending_junk_buffs.keys():
+		pending_junk_buffs[jk] = maxi(0, int(src_jb.get(jk, 0)))
+
+	junk_inventory = {"rock": 0, "can": 0, "rubberduck": 0}
+	var src_ji: Dictionary = snap.get("junk_inventory", {}) if typeof(snap.get("junk_inventory")) == TYPE_DICTIONARY else {}
+	for jik in junk_inventory.keys():
+		junk_inventory[jik] = maxi(0, int(src_ji.get(jik, 0)))
+
+	total_junk_collected = maxi(0, int(snap.get("total_junk_collected", 0)))
+	fever_gauge = clampf(float(snap.get("fever_gauge", 0.0)), 0.0, 1.0)
+	fever_active = bool(snap.get("fever_active", false))
+	pusher_manual_drops_max = maxi(1, int(snap.get("pusher_manual_drops_max", 5)))
+	pusher_manual_drops_left = clampi(int(snap.get("pusher_manual_drops_left", pusher_manual_drops_max)), 0, 15)
+
+	relics.clear()
+	for rv in snap.get("relics", []):
+		var rid := String(rv)
+		if rid != "":
+			relics.append(rid)
+	prism_pity = maxi(0, int(snap.get("prism_pity", 0)))
+	prism_jackpot_count = maxi(0, int(snap.get("prism_jackpot_count", 0)))
+	current_node_type = String(snap.get("current_node_type", "normal"))
+	node_locked_this_wave = bool(snap.get("node_locked_this_wave", false))
+	next_wave_node_options.clear()
+	for nv in snap.get("next_wave_node_options", []):
+		if typeof(nv) == TYPE_DICTIONARY:
+			next_wave_node_options.append((nv as Dictionary).duplicate(true))
+	paid_deploy_slots_bought = maxi(0, int(snap.get("paid_deploy_slots_bought", 0)))
+	vampire_fang_stacks = maxi(0, int(snap.get("vampire_fang_stacks", 0)))
+	forge_emblems.clear()
+	for ev in snap.get("forge_emblems", []):
+		forge_emblems.append(String(ev))
+
+	run_over_modal_open = false
+	blocking_modal_open = false
+	EventBus.gold_changed.emit(gold)
+	EventBus.hp_changed.emit(booth_hp, max_booth_hp)
+	EventBus.wave_changed.emit(wave)
+	EventBus.mods_changed.emit()
+	EventBus.roster_changed.emit()
+	EventBus.pending_orbs_changed.emit()
+	EventBus.pusher_items_changed.emit()
+	EventBus.pusher_drops_changed.emit(pusher_manual_drops_left, pusher_manual_drops_max)
+	return true
 
 
 func add_fever_charge(amount: float) -> void:

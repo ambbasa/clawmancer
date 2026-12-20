@@ -22,6 +22,8 @@ const MIN_UNIT_SPACING := 0.48
 var _tiles_mm: MultiMeshInstance3D
 var _shadow_mm: MultiMeshInstance3D
 var _plinth_mm: MultiMeshInstance3D
+var _plinth_ring_mm: MultiMeshInstance3D
+var _prep_preview: BattlePrepPreview = BattlePrepPreview.new()
 var _idle_anim_t: float = 0.0
 var _units_root: Node3D
 var _vfx_root: Node3D
@@ -37,6 +39,71 @@ var _drops_root: Node3D
 var _in_battle: bool = false
 var _battle_timer: float = 0.0
 var _hitstop_timer: float = 0.0
+const BRANCH_VISUALS := {
+	"paladin": {"tag": "성기사", "color": Color("#facc15"), "weapon_tint": Color("#fff3bf")},
+	"berserker": {"tag": "광전사", "color": Color("#ef4444"), "weapon_tint": Color("#ff9b85")},
+	"marksman": {"tag": "명사수", "color": Color("#38bdf8"), "weapon_tint": Color("#bae6fd")},
+	"storm_ranger": {"tag": "폭풍사수", "color": Color("#fde047"), "weapon_tint": Color("#fef08a")},
+	"sentinel": {"tag": "파수꾼", "color": Color("#94a3b8"), "weapon_tint": Color("#e2e8f0")},
+	"dragoon": {"tag": "용기사", "color": Color("#22d3ee"), "weapon_tint": Color("#a5f3fc")},
+	"pyromancer": {"tag": "화염술사", "color": Color("#f97316"), "weapon_tint": Color("#fdba74")},
+	"tesla_archmage": {"tag": "테슬라", "color": Color("#a855f7"), "weapon_tint": Color("#e9d5ff")},
+	"lancer_knight": {"tag": "광전기병", "color": Color("#eab308"), "weapon_tint": Color("#fef08a")},
+	"clockwork_rider": {"tag": "태엽기수", "color": Color("#d97706"), "weapon_tint": Color("#fcd34d")},
+	"assassin": {"tag": "암살자", "color": Color("#f59e0b"), "weapon_tint": Color("#fde68a")},
+	"blademaster": {"tag": "검성", "color": Color("#fb7185"), "weapon_tint": Color("#fecdd3")},
+}
+
+const GUARD_PARRY_CONTRACTS := {
+	"hero_warrior": {
+		"guard_arc_deg": 120.0,
+		"parry_window_s": 0.45,
+		"parry_cd_s": 3.8,
+		"guard_chip_mult": 0.90,
+		"parry_chip_mult": 0.30,
+		"riposte_dmg_mult": 0.80,
+		"riposte_poise_dmg": 12.0,
+		"chip_kill": true,
+	},
+	"paladin": {
+		"guard_arc_deg": 140.0,
+		"parry_window_s": 0.65,
+		"parry_cd_s": 3.0,
+		"guard_chip_mult": 0.78,
+		"parry_chip_mult": 0.25,
+		"riposte_dmg_mult": 1.05,
+		"riposte_poise_dmg": 16.0,
+		"chip_kill": true,
+	},
+	"sentinel": {
+		"guard_arc_deg": 130.0,
+		"parry_window_s": 0.55,
+		"parry_cd_s": 3.2,
+		"guard_chip_mult": 0.82,
+		"parry_chip_mult": 0.28,
+		"riposte_dmg_mult": 0.95,
+		"riposte_poise_dmg": 14.0,
+		"chip_kill": true,
+	},
+}
+
+var _parry_log: Array[Dictionary] = []
+var _next_actor_uid: int = 1
+var _smash_charge: float = 0.0
+var _smash_uses: int = 0
+var _smash_last_emit_pct: int = -1
+var _smash_last_counter_flag: bool = false
+var _smash_log: Array[Dictionary] = []
+var _focus_target_uid: int = -1
+var _focus_target_t: float = 0.0
+var _focus_ring: MeshInstance3D = null
+var _kill_streak: int = 0
+var _kill_streak_t: float = 0.0
+var _combo_haste_t: float = 0.0
+var _boss_hud_accum_t: float = 0.0
+var _boss_hud_was_visible: bool = false
+const FOCUS_TARGET_DURATION_S := 8.0
+const KILL_COMBO_WINDOW_S := 2.8
 var _hitstop_cd: float = 0.0
 var _proc_vfx_cd: Dictionary = {}
 var _battle_damage_dealt: int = 0
@@ -84,8 +151,8 @@ const ABSORB_DROP_RADIUS := 0.62
 var _drag_plane := Plane(Vector3.UP, 0.0)
 var _drag_torso_plane := Plane(Vector3.UP, 0.34)
 const BENCH_DROP_MAX_X := -2.35
-const WAVE_ENEMY_HP_SCALE := [1.85, 2.65, 3.45, 4.95, 5.10]
-const WAVE_ENEMY_ATK_SCALE := [1.45, 1.75, 2.05, 2.50, 2.85]
+const WAVE_ENEMY_HP_SCALE := [2.15, 3.55, 5.45, 10.60, 7.60]
+const WAVE_ENEMY_ATK_SCALE := [1.68, 2.25, 2.72, 3.45, 4.15]
 const OVERTIME_START_S := 28.0
 var _overtime_active: bool = false
 var _floater_slot: int = 0
@@ -111,6 +178,7 @@ func _ready() -> void:
 	add_child(_vfx_root)
 	_combat_vfx.bind_root(_vfx_root)
 	_boss_ctrl.bind(_vfx_root, _combat_vfx, TILE_SIZE, TILE_SIZE_Z, COLS, ROWS, BOARD_SCALE)
+	_prep_preview.attach(self)
 	_hit_flash_mat = StandardMaterial3D.new()
 	_hit_flash_mat.albedo_color = Color(1.0, 0.82, 0.48, 0.34)
 	_hit_flash_mat.emission_enabled = false
@@ -134,7 +202,8 @@ func _ready() -> void:
 	_apply_battle_light_budget(ProfileManager.profile)
 	EventBus.profile_changed.connect(_apply_battle_light_budget)
 	EventBus.battle_start_requested.connect(start_battle)
-	EventBus.battle_orbs_trigger_requested.connect(func(): trigger_battle_orbs_now(true))
+	EventBus.battle_orbs_trigger_requested.connect(_on_battle_action_requested)
+	_ensure_inspect_rings()
 	EventBus.unit_absorb_mode_requested.connect(start_absorb_mode)
 	EventBus.unit_evolved.connect(func(e_uid: int, e_br: String):
 		if not _in_battle:
@@ -170,6 +239,7 @@ func set_stage_active(active: bool, cull_when_inactive: bool = false) -> void:
 		_absorb_target_uid = -1
 		if _absorb_hover_lbl != null and is_instance_valid(_absorb_hover_lbl):
 			_absorb_hover_lbl.visible = false
+		_prep_preview.hide_all()
 	_sync_prep_zone_guide()
 	if _env_tiles_mm != null and is_instance_valid(_env_tiles_mm):
 		_env_tiles_mm.visible = active and _floor_tiles.size() > 0
@@ -352,6 +422,31 @@ func _build_unit_plinths() -> void:
 	_plinth_mm.multimesh = pmm
 	add_child(_plinth_mm)
 
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.255
+	ring_mesh.outer_radius = 0.295
+	ring_mesh.rings = 16
+	ring_mesh.ring_segments = 6
+	var rmat := StandardMaterial3D.new()
+	rmat.vertex_color_use_as_albedo = true
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mesh.surface_set_material(0, rmat)
+	_plinth_ring_mm = MultiMeshInstance3D.new()
+	_plinth_ring_mm.name = "UnitPlinthRingsMM"
+	_plinth_ring_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_plinth_ring_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var rmm := MultiMesh.new()
+	rmm.transform_format = MultiMesh.TRANSFORM_3D
+	rmm.use_colors = true
+	rmm.mesh = ring_mesh
+	rmm.instance_count = 24
+	for ri in range(24):
+		rmm.set_instance_transform(ri, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0)))
+		rmm.set_instance_color(ri, Color("#ffe270"))
+	_plinth_ring_mm.multimesh = rmm
+	add_child(_plinth_ring_mm)
+
 
 func _make_contact_shadow_texture() -> ImageTexture:
 	var sz := 64
@@ -393,7 +488,9 @@ func _sync_unit_shadows() -> void:
 	if _plinth_mm != null and _plinth_mm.multimesh != null:
 		var pmm := _plinth_mm.multimesh
 		var pcap := pmm.instance_count
+		var rmm := _plinth_ring_mm.multimesh if (_plinth_ring_mm != null and _plinth_ring_mm.multimesh != null) else null
 		var pslot := 0
+		var rslot := 0
 		for a in _actors:
 			if pslot >= pcap:
 				break
@@ -402,15 +499,33 @@ func _sync_unit_shadows() -> void:
 			var n: Node3D = a.get("node")
 			if not is_instance_valid(n):
 				continue
-			var ps := clampf(float(a.get("shadow_scale", 0.78)) * 0.96, 0.68, 1.38)
-			pmm.set_instance_transform(pslot, Transform3D(Basis.from_scale(Vector3(ps, 1.0, ps)), Vector3(n.position.x, n.position.y + 0.004, n.position.z)))
 			var is_ally_u := bool(a.get("ally", true))
 			var is_boss_u := bool(a.get("is_boss", false))
-			var pcol := Color("#5c4a36") if is_ally_u else (Color("#732f2b") if is_boss_u else Color("#383238"))
+			var star_u := int(a.get("star", 1))
+			var tier_scale := 1.08 if is_boss_u else ((1.12 if star_u >= 3 else (1.05 if star_u == 2 else 1.0)) if is_ally_u else 1.0)
+			var ps := clampf(float(a.get("shadow_scale", 0.78)) * 0.96 * tier_scale, 0.68, 1.48)
+			pmm.set_instance_transform(pslot, Transform3D(Basis.from_scale(Vector3(ps, 1.0, ps)), Vector3(n.position.x, n.position.y + 0.004, n.position.z)))
+			var pcol := Color("#383238")
+			if is_boss_u:
+				pcol = Color("#8a2626")
+			elif is_ally_u:
+				pcol = Color("#e8b949") if star_u >= 3 else (Color("#b5883e") if star_u == 2 else Color("#5c4a36"))
 			pmm.set_instance_color(pslot, pcol)
 			pslot += 1
+			if rmm != null and rslot < rmm.instance_count and (is_boss_u or (is_ally_u and star_u >= 2)):
+				var pulse := 1.0 + (sin(_idle_anim_t * 4.2 + float(a.get("idle_phase", 0.0))) * 0.06 if (is_ally_u and star_u >= 3) else 0.0)
+				var rsc := ps * 1.12 * pulse
+				rmm.set_instance_transform(rslot, Transform3D(Basis.from_scale(Vector3(rsc, 0.55, rsc)), Vector3(n.position.x, n.position.y + 0.018, n.position.z)))
+				var br_id_r := String(a.get("branch", ""))
+				var rcol := Color("#f59e0b") if is_boss_u else (Color(get_branch_visual(br_id_r).get("color", Color("#ffe270"))) if br_id_r != "" else Color("#ffe270"))
+				rcol.a = 0.92 if (star_u >= 3 or is_boss_u) else 0.78
+				rmm.set_instance_color(rslot, rcol)
+				rslot += 1
 		for j in range(pslot, pcap):
 			pmm.set_instance_transform(j, hidden)
+		if rmm != null:
+			for k in range(rslot, rmm.instance_count):
+				rmm.set_instance_transform(k, hidden)
 
 
 
@@ -454,9 +569,87 @@ func _clear_actors() -> void:
 		if is_instance_valid(root_node):
 			root_node.queue_free()
 	_actors.clear()
+	_parry_log.clear()
 	_sync_unit_shadows()
 	_clear_field_drops()
 	_clear_transient_vfx()
+
+
+func get_parry_log() -> Array[Dictionary]:
+	return _parry_log
+
+
+static func get_branch_visual(branch_id: String) -> Dictionary:
+	return BRANCH_VISUALS.get(branch_id, {})
+
+
+static func get_guard_parry_contract(actor: Dictionary) -> Dictionary:
+	if not bool(actor.get("ally", false)):
+		return {}
+	var br_id := String(actor.get("branch", ""))
+	if br_id != "" and GUARD_PARRY_CONTRACTS.has(br_id):
+		return GUARD_PARRY_CONTRACTS[br_id]
+	var def_id := String(actor.get("id", ""))
+	if GUARD_PARRY_CONTRACTS.has(def_id):
+		return GUARD_PARRY_CONTRACTS[def_id]
+	return {}
+
+
+static func open_parry_window(actor: Dictionary, battle_t: float, duration_override: float = -1.0) -> void:
+	var cfg := get_guard_parry_contract(actor)
+	if cfg.is_empty():
+		return
+	var dur := duration_override if duration_override > 0.0 else float(cfg["parry_window_s"])
+	actor["parry_window_start_t"] = battle_t
+	actor["parry_window_end_t"] = battle_t + dur
+	actor["parry_consumed"] = false
+	actor["parry_next_ready_t"] = battle_t + float(cfg["parry_cd_s"])
+
+
+static func evaluate_guard_parry(defender: Dictionary, attacker: Dictionary, dmg_kind: String, battle_t: float) -> Dictionary:
+	var none := {"outcome": "none", "dmg_mult": 1.0, "riposte": false, "in_arc": false, "window_active": false, "riposte_dmg_mult": 0.0}
+	if dmg_kind in ["thorns", "guard_redirect", "burn", "parry_riposte"]:
+		return none
+	var cfg := get_guard_parry_contract(defender)
+	if cfg.is_empty() or attacker.is_empty():
+		return none
+	var dn: Node3D = defender.get("node") as Node3D
+	var an: Node3D = attacker.get("node") as Node3D
+	if not is_instance_valid(dn) or not is_instance_valid(an):
+		return none
+	var to_atk := an.position - dn.position
+	to_atk.y = 0.0
+	if to_atk.length_squared() < 0.0001:
+		return none
+	var ry := dn.rotation.y
+	var fwd := Vector3(sin(ry), 0.0, cos(ry))
+	var cos_half := cos(deg_to_rad(float(cfg["guard_arc_deg"]) * 0.5))
+	var in_arc := fwd.dot(to_atk.normalized()) >= cos_half
+	var window_active := (
+		not bool(defender.get("parry_consumed", false))
+		and defender.has("parry_window_start_t")
+		and battle_t >= float(defender.get("parry_window_start_t", -10.0))
+		and battle_t <= float(defender.get("parry_window_end_t", -10.0))
+	)
+	if in_arc and window_active:
+		return {
+			"outcome": "parry",
+			"dmg_mult": 0.50 if dmg_kind == "boss_sw" else float(cfg["parry_chip_mult"]),
+			"riposte": true,
+			"in_arc": true,
+			"window_active": true,
+			"riposte_dmg_mult": float(cfg["riposte_dmg_mult"]),
+		}
+	if in_arc:
+		return {
+			"outcome": "guard",
+			"dmg_mult": float(cfg["guard_chip_mult"]),
+			"riposte": false,
+			"in_arc": true,
+			"window_active": window_active,
+			"riposte_dmg_mult": 0.0,
+		}
+	return none
 
 
 func _ensure_drop_assets() -> void:
@@ -593,8 +786,10 @@ func _clear_transient_vfx() -> void:
 			if ch is Node3D:
 				(ch as Node3D).visible = false
 			continue
-		if ch != _select_ring and ch != _range_ring and not _boss_ctrl.owns_node(ch):
+		if ch != _select_ring and ch != _range_ring and ch != _focus_ring and not _boss_ctrl.owns_node(ch):
 			ch.queue_free()
+	if is_instance_valid(_focus_ring):
+		_focus_ring.visible = false
 	_active_floaters = 0
 
 
@@ -649,8 +844,13 @@ func _make_prep_zone_texture() -> ImageTexture:
 
 
 func _sync_prep_zone_guide() -> void:
+	var show_prep := _prep_phase and stage_active and not _in_battle
 	if _prep_zone_guide != null and is_instance_valid(_prep_zone_guide):
-		_prep_zone_guide.visible = _prep_phase and stage_active and not _in_battle
+		_prep_zone_guide.visible = show_prep
+	if show_prep:
+		_prep_preview.update_preview(_actors, _selected_uid, BOARD_SCALE)
+	else:
+		_prep_preview.hide_all()
 
 
 func _build_env_floor_tiles() -> void:
@@ -787,6 +987,11 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	holder.add_child(visual_pivot)
 
 	# Always use full 3D battle_glb so mobile web_phone allies render with full 3D geometry & textures
+	var br_id := String(roster_entry.get("branch", "")) if is_ally else ""
+	var br_vis := get_branch_visual(br_id)
+	var br_col: Color = br_vis.get("color", Color("#e5be62"))
+	var br_tag := String(br_vis.get("tag", ""))
+	var w_tint: Color = br_vis.get("weapon_tint", Color.WHITE)
 	var glb_path: String = String(def["battle_glb"])
 	var model := _instantiate_model(glb_path)
 	var base_scale := float(def.get("scale", 0.85)) * 0.72 * (1.0 + float(star - 1) * 0.16)
@@ -796,8 +1001,10 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		model.scale = Vector3.ONE * base_scale
 		model.position.y = 0.044
 		visual_pivot.add_child(model)
+		if br_id != "":
+			_apply_branch_vinyl_accent(model, br_id, br_col)
 		var allow_cc := ProfileManager.profile != null and ProfileManager.profile.enable_clearcoat
-		attached_weapons = BattleWeaponSockets.attach_weapons(model, def_id, stage_active, true, allow_cc)
+		attached_weapons = BattleWeaponSockets.attach_weapons(model, def_id, stage_active, true, allow_cc, w_tint)
 		anim_player = BattleWeaponSockets.init_rig_anim(model, stage_active)
 	else:
 		var fb := MeshInstance3D.new()
@@ -827,7 +1034,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		hsm.set_shader_parameter("shield_ratio", 0.0)
 		hsm.set_shader_parameter("mana_ratio", 0.0)
 		hsm.set_shader_parameter("fill_color", Color("#36a860") if is_ally else (Color("#d93640") if is_boss_unit else Color("#bf3e3e")))
-		hsm.set_shader_parameter("border_color", Color("#e5be62") if (is_boss_unit or star >= 2) else Color("#b88e42"))
+		hsm.set_shader_parameter("border_color", br_col if br_id != "" else (Color("#e5be62") if (is_boss_unit or star >= 2) else Color("#b88e42")))
 		hp_bar.material_override = hsm
 	else:
 		var hm := StandardMaterial3D.new()
@@ -848,31 +1055,35 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		if is_boss_unit:
 			badge.text = "BOSS"
 		elif star >= 3:
-			badge.text = "★★★+%d" % of_lv if of_lv > 0 else "★★★"
+			var s3_base := "★★★ %s" % br_tag if br_tag != "" else "★★★"
+			badge.text = "%s+%d" % [s3_base, of_lv] if of_lv > 0 else s3_base
 		elif star == 2:
-			badge.text = "★★+%d" % abs_cnt if abs_cnt > 0 else "★★"
+			var s2_base := "★★ %s" % br_tag if br_tag != "" else "★★"
+			badge.text = "%s+%d" % [s2_base, abs_cnt] if abs_cnt > 0 else s2_base
 		else:
 			badge.text = "★+%d" % maxi(1, abs_cnt)
 		badge.font_size = 28 if is_boss_unit else (24 if star >= 2 else 21)
 		badge.pixel_size = 0.0055
 		badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		badge.modulate = Color("#ff5c5c") if is_boss_unit else (Color("#ffe270") if star >= 2 else Color("#f0abfc"))
+		badge.modulate = Color("#ff5c5c") if is_boss_unit else (br_col if br_id != "" else (Color("#ffe270") if star >= 2 else Color("#f0abfc")))
 		badge.outline_modulate = Color("#18100c")
 		badge.outline_size = 8
 		badge.position = hp_bar.position + Vector3(0.0, 0.14, 0.0)
 		badge.visible = stage_active
 		holder.add_child(badge)
 
-	var star_mult := 1.0 if star <= 1 else (1.45 if star == 2 else 2.00)
+	var star_mult := 1.0 if star <= 1 else (1.50 if star == 2 else 2.45)
 	var overfeed_mult := (1.0 + 0.10 * float(roster_entry.get("overfeed_lv", 0))) if is_ally else 1.0
-	var br_id := String(roster_entry.get("branch", "")) if is_ally else ""
 	var br_def: Dictionary = (def.get("branches", {}) as Dictionary).get(br_id, {}) if br_id != "" else {}
 	var max_hp := int(roundf((float(def["hp"]) * star_mult + float(roster_entry.get("bonus_hp", 0))) * float(br_def.get("hp_mult", 1.0)) * overfeed_mult))
 	var atk := int(roundf((float(def["atk"]) * star_mult + float(roster_entry.get("bonus_atk", 0))) * float(br_def.get("atk_mult", 1.0)) * overfeed_mult))
 	var aps_val := (float(def["aps"]) + float(roster_entry.get("bonus_aps", 0.0))) * float(br_def.get("aps_mult", 1.0))
 	var imps_copy: Array = (roster_entry.get("imprints", []) as Array).duplicate() if is_ally else []
 	var dps_key := "%s_%d" % [def_id, int(roster_entry.get("uid", _actors.size()))]
+	var actor_uid := _next_actor_uid
+	_next_actor_uid += 1
 	var actor := {
+		"uid": actor_uid,
 		"ally": is_ally,
 		"id": def_id,
 		"star": star,
@@ -915,7 +1126,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		"atk": atk,
 		"range": float(def["range"]),
 		"aps": aps_val,
-		"cd": randf_range(0.05, 0.25),
+		"cd": RunState.rng.randf_range(0.05, 0.25),
 		"slow_t": 0.0,
 		"gem_slow_t": 0.0,
 		"lunge_t": 0.0,
@@ -926,8 +1137,15 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		"telegraph_t": 0.0,
 		"idle_phase": randf_range(0.0, TAU),
 		"shadow_scale": clampf(base_scale * (1.28 if is_boss_unit else 1.08), 0.62, 1.45),
+		"parry_next_ready_t": 0.6,
+		"parry_window_start_t": -10.0,
+		"parry_window_end_t": -10.0,
+		"parry_consumed": true,
 		"alive": true,
 	}
+	if is_boss_unit:
+		_boss_ctrl.init_boss_poise(actor)
+		_sync_hp_bar(actor)
 	_actors.append(actor)
 	return actor
 
@@ -1100,6 +1318,29 @@ func _apply_vinyl_sheen(node: Node) -> void:
 		_apply_vinyl_sheen(c)
 
 
+func _apply_branch_vinyl_accent(node: Node, br_id: String, br_col: Color) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			for s in range(mi.mesh.get_surface_count()):
+				var mat := mi.get_active_material(s)
+				if mat is StandardMaterial3D:
+					var key := "%d_br_%s" % [mat.get_instance_id(), br_id]
+					if not _vinyl_mat_cache.has(key):
+						var dup := mat.duplicate() as StandardMaterial3D
+						dup.emission_enabled = true
+						dup.emission = Color(
+							lerpf(0.08, br_col.r, 0.55),
+							lerpf(0.07, br_col.g, 0.55),
+							lerpf(0.06, br_col.b, 0.55)
+						)
+						dup.emission_energy_multiplier = 0.26
+						_vinyl_mat_cache[key] = dup
+					mi.set_surface_override_material(s, _vinyl_mat_cache[key])
+	for c in node.get_children():
+		_apply_branch_vinyl_accent(c, br_id, br_col)
+
+
 func _strip_shadows(node: Node) -> void:
 	if node is MeshInstance3D:
 		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1254,7 +1495,7 @@ func _strip_bench_previews_and_reuse_board() -> void:
 		else:
 			a["hp"] = a["max_hp"]
 			a["shield"] = 0
-			a["mana"] = 0.0
+			a["mana"] = roundf(float(a.get("max_mana", 0.0)) * 0.22)
 			a["mana_lock_t"] = 0.0
 			a["trail_ratio"] = 1.0
 			a["trail_hold_t"] = 0.0
@@ -1271,7 +1512,7 @@ func _strip_bench_previews_and_reuse_board() -> void:
 			a["atk_count"] = 0
 			a["phase2_triggered"] = false
 			a["telegraph_t"] = 0.0
-			a["cd"] = randf_range(0.05, 0.25)
+			a["cd"] = RunState.rng.randf_range(0.05, 0.25)
 			_set_actor_hit_flash(a, false)
 	_clear_field_drops()
 	_clear_transient_vfx()
@@ -1282,6 +1523,7 @@ func start_battle() -> void:
 	_selected_uid = -1
 	_absorb_target_uid = -1
 	_prep_phase = false
+	_prep_preview.hide_all()
 	_in_battle = true
 	_skills.reset_battle()
 	if _can_reuse_prep_actors():
@@ -1294,7 +1536,19 @@ func start_battle() -> void:
 	_hitstop_timer = 0.0
 	_hitstop_cd = 0.0
 	_proc_vfx_cd.clear()
+	_parry_log.clear()
 	_boss_ctrl.reset_battle()
+	_smash_charge = 0.55
+	_smash_uses = 0
+	_smash_last_emit_pct = -1
+	_smash_last_counter_flag = false
+	_smash_log.clear()
+	clear_focus_target()
+	_kill_streak = 0
+	_kill_streak_t = 0.0
+	_combo_haste_t = 0.0
+	_boss_hud_accum_t = 0.0
+	_boss_hud_was_visible = false
 	_battle_damage_dealt = 0
 	_drop_wave_gems = 0
 	_drop_wave_fragments = 0
@@ -1312,9 +1566,9 @@ func start_battle() -> void:
 	for a in _actors:
 		if a["ally"]:
 			if iron_lv >= 2:
-				a["max_hp"] = int(roundf(float(a["max_hp"]) * (1.24 if iron_lv < 4 else 1.48)))
+				a["max_hp"] = int(roundf(float(a["max_hp"]) * (1.18 if iron_lv < 4 else 1.30)))
 				a["hp"] = a["max_hp"]
-				a["armor"] = 2 if iron_lv < 4 else 4
+				a["armor"] = 16 if iron_lv < 4 else 30
 			if volt_lv >= 2:
 				a["aps"] = float(a["aps"]) * (1.16 if volt_lv < 4 else 1.34)
 			if jp_lv >= 1:
@@ -1378,6 +1632,197 @@ func start_battle() -> void:
 	AudioManager.play_bgm("bgm_boss" if RunState.wave in [3, 5] else "bgm_workshop")
 	EventBus.pending_orbs_changed.emit()
 	EventBus.battle_orbs_state_changed.emit(_battle_orbs_total, _battle_orbs_triggered, _battle_orbs_auto_timer)
+	_emit_smash_state(true)
+	EventBus.battle_combo_changed.emit(0, "")
+	_emit_boss_hud_state(true)
+
+
+func get_smash_charge() -> float:
+	return _smash_charge
+
+
+func is_smash_ready() -> bool:
+	return _in_battle and _smash_charge >= 1.0
+
+
+func get_smash_log() -> Array[Dictionary]:
+	return _smash_log
+
+
+func get_kill_streak() -> int:
+	return _kill_streak
+
+
+func get_focus_target_uid() -> int:
+	return _focus_target_uid
+
+
+func has_active_boss_telegraph() -> bool:
+	for a in _actors:
+		if not bool(a.get("ally", true)) and bool(a.get("alive", false)) and bool(a.get("is_boss", false)):
+			if String(a.get("boss_state", "")) == "TELEGRAPH":
+				return true
+	return false
+
+
+func set_focus_target_uid(uid: int) -> bool:
+	if not _in_battle:
+		return false
+	for a in _actors:
+		if not bool(a.get("ally", true)) and bool(a.get("alive", false)) and not bool(a.get("bench_preview", false)):
+			if int(a.get("uid", -1)) == uid:
+				_focus_target_uid = uid
+				_focus_target_t = FOCUS_TARGET_DURATION_S
+				if is_instance_valid(_focus_ring):
+					var n: Node3D = a["node"] as Node3D
+					if is_instance_valid(n):
+						_focus_ring.position = Vector3(n.position.x, 0.06, n.position.z)
+					_focus_ring.visible = true
+				return true
+	return false
+
+
+func clear_focus_target() -> void:
+	_focus_target_uid = -1
+	_focus_target_t = 0.0
+	if is_instance_valid(_focus_ring):
+		_focus_ring.visible = false
+
+
+func _on_battle_action_requested() -> void:
+	if _battle_orbs_total > 0 and not _battle_orbs_triggered:
+		trigger_battle_orbs_now(true)
+		return
+	if _in_battle and _smash_charge >= 1.0:
+		trigger_battle_smash(true)
+
+
+func _emit_smash_state(force: bool = false) -> void:
+	var pct := int(floor(_smash_charge * 20.0))
+	var ctr := has_active_boss_telegraph()
+	if not force and pct == _smash_last_emit_pct and ctr == _smash_last_counter_flag:
+		return
+	_smash_last_emit_pct = pct
+	_smash_last_counter_flag = ctr
+	EventBus.battle_smash_state_changed.emit(_smash_charge, _smash_charge >= 1.0, ctr, _smash_uses)
+
+
+func _emit_boss_hud_state(force: bool = false) -> void:
+	var boss: Dictionary = {}
+	for a in _actors:
+		if not bool(a.get("ally", true)) and bool(a.get("alive", false)) and bool(a.get("is_boss", false)):
+			boss = a
+			break
+	if boss.is_empty():
+		if _boss_hud_was_visible or force:
+			_boss_hud_was_visible = false
+			EventBus.battle_boss_hud_updated.emit({"visible": false})
+		return
+	_boss_hud_was_visible = true
+	var boss_id := String(boss.get("id", "boss_red_stamp"))
+	var bdef: Dictionary = GameCatalog.ENEMIES.get(boss_id, {})
+	var contract: Dictionary = BattleBossController.get_boss_contract(boss_id)
+	var is_tele := String(boss.get("boss_state", "")) == "TELEGRAPH"
+	EventBus.battle_boss_hud_updated.emit({
+		"visible": true,
+		"id": boss_id,
+		"name": String(bdef.get("name", boss_id)),
+		"hp": int(boss.get("hp", 0)),
+		"max_hp": maxi(1, int(boss.get("max_hp", 1))),
+		"poise": float(boss.get("poise", 100.0)),
+		"max_poise": maxf(1.0, float(boss.get("max_poise", 100.0))),
+		"phase": int(boss.get("boss_phase", 1)),
+		"staggered": bool(boss.get("staggered", false)),
+		"stagger_t": float(boss.get("stagger_t", 0.0)),
+		"telegraphing": is_tele,
+		"telegraph_label": String(contract.get("warn_label", "")) if is_tele else "",
+		"smash_ready": _smash_charge >= 1.0,
+	})
+
+
+func trigger_battle_smash(manual: bool = true) -> Dictionary:
+	if not _in_battle:
+		return {"ok": false, "reason": "not_in_battle"}
+	if manual and _smash_charge < 1.0:
+		return {"ok": false, "reason": "not_ready"}
+	var counter := has_active_boss_telegraph()
+	_smash_charge = 0.0
+	_smash_uses += 1
+
+	var ally_atk_sum := 0.0
+	var ally_cnt := 0
+	for a0 in _actors:
+		if bool(a0.get("ally", false)) and bool(a0.get("alive", false)) and not bool(a0.get("bench_preview", false)):
+			ally_atk_sum += float(a0.get("atk", 12))
+			ally_cnt += 1
+	var avg_atk := maxf(12.0, ally_atk_sum / float(maxi(1, ally_cnt)))
+	var base_dmg := maxi(14, int(roundf(avg_atk * (1.55 if counter else 1.15))))
+	var hits := 0
+	var any_broken := false
+
+	for a in _actors:
+		if not bool(a.get("alive", false)) or bool(a.get("bench_preview", false)):
+			continue
+		if bool(a["ally"]):
+			_skills.gain_mana(a, 20.0 if counter else 12.0)
+			if counter:
+				a["shield"] = int(a.get("shield", 0)) + 20
+			_sync_hp_bar(a)
+		else:
+			var n: Node3D = a["node"] as Node3D
+			var push_dir := Vector3.RIGHT
+			if is_instance_valid(n):
+				var v := Vector3(n.position.x, 0.0, n.position.z)
+				push_dir = v.normalized() if v.length_squared() > 0.001 else Vector3.RIGHT
+			var is_b := bool(a.get("is_boss", false))
+			var eff_dmg := mini(base_dmg, int(roundf(float(a["max_hp"]) * (0.12 if counter else 0.08)))) if is_b else base_dmg
+			var was_stg := bool(a.get("staggered", false))
+			_damage_actor(a, eff_dmg, "crit" if counter else "volt", push_dir, false)
+			hits += 1
+			if is_b and bool(a.get("alive", false)) and int(a["hp"]) > 0:
+				var extra_poise := 102.0 if counter else 16.0
+				_boss_ctrl.apply_poise_damage(a, extra_poise, "smash_counter" if counter else "smash", _battle_timer, _spawn_damage_floater, _in_qa_step)
+				if not was_stg and bool(a.get("staggered", false)):
+					any_broken = true
+				_sync_hp_bar(a)
+			elif not is_b and bool(a.get("alive", false)):
+				a["stun_t"] = maxf(float(a.get("stun_t", 0.0)), 0.85 if counter else 0.50)
+				if is_instance_valid(n):
+					n.position.x = clampf(n.position.x + push_dir.x * 0.22, -1.88, 1.88)
+					n.position.z = clampf(n.position.z + push_dir.z * 0.22, -1.26, 1.26)
+
+	RunState.add_fever_charge(0.12 if counter else 0.07)
+	var ring_a := Color("#fde047") if counter else Color("#f59e0b")
+	var ring_b := Color("#ef4444") if counter else Color("#ff6b35")
+	_spawn_vfx_ring(Vector3(0.0, 0.22, 0.0), ring_a, 0.42, 3.0 if counter else 2.45, 0.34)
+	_spawn_vfx_ring(Vector3(0.0, 0.28, 0.0), ring_b, 0.25, 2.35 if counter else 1.85, 0.28)
+	AudioManager.play_combat_sfx("smash_counter" if counter else "smash_impact")
+	FeedbackBus.trigger("large" if counter else "medium", Vector3.ZERO, {
+		"trauma_scale": 0.90 if counter else 0.62,
+		"hit_stop": 0.065 if counter else 0.042,
+		"slow_scale": 0.14 if counter else 0.22,
+		"skip_hit_stop": _in_qa_step,
+	})
+	if DisplayServer.get_name() != "headless":
+		EventBus.camera_zoom_punch_requested.emit(-4.8 if counter else -3.0, 0.28 if counter else 0.22)
+	var msg := "★ 카운터 강타! 브레이크 급가속!" if counter else "★ 테이블 강타! (SMASH)"
+	_spawn_damage_floater(Vector3(0.0, 1.48, 0.0), msg, "crit" if counter else "volt")
+	EventBus.toast_requested.emit(msg, Color("#fde047") if counter else Color("#f59e0b"))
+
+	var rec := {
+		"ok": true,
+		"counter": counter,
+		"uses": _smash_uses,
+		"t": _battle_timer,
+		"hits": hits,
+		"boss_broken": any_broken,
+	}
+	if _smash_log.size() < 32:
+		_smash_log.append(rec)
+	EventBus.battle_smash_triggered.emit(rec.duplicate(false))
+	_emit_smash_state(true)
+	_emit_boss_hud_state(true)
+	return rec
 
 
 func trigger_battle_orbs_now(manual: bool = true) -> bool:
@@ -1421,7 +1866,7 @@ func trigger_battle_orbs_now(manual: bool = true) -> bool:
 					a["boss_recover_t"] = 0.25
 					_boss_ctrl.clear_visuals()
 					broke_boss = true
-					_spawn_damage_floater((a["node"] as Node3D).position + Vector3(0.0, 1.35, 0.0), "⚡ BREAK! 2초 그로기 · 피해 +30%!", "enrage")
+					_spawn_damage_floater((a["node"] as Node3D).position + Vector3(0.0, 1.35, 0.0), "★ BREAK! 2초 그로기 · 피해 +30%!", "enrage")
 				else:
 					a["stun_t"] = maxf(float(a.get("stun_t", 0.0)), 0.55)
 		_sync_hp_bar(a)
@@ -1493,6 +1938,8 @@ func _process(delta: float) -> void:
 	if not _in_battle:
 		if _combat_vfx.get_active_vfx_count() > 0:
 			_combat_vfx.update(delta)
+		if _prep_phase and _drag_uid >= 0:
+			_prep_preview.update_preview(_actors, _selected_uid, BOARD_SCALE)
 		# Lively tabletop idle breathing & battle-ready micro-stance during PREP
 		for a in _actors:
 			if not bool(a.get("alive", true)):
@@ -1513,6 +1960,30 @@ func _process(delta: float) -> void:
 	var dt := delta * _speed_mult * (1.0 if _in_qa_step else BASE_COMBAT_TEMPO)
 	_battle_timer += dt
 	_combat_vfx.update(dt)
+	_smash_charge = minf(1.0, _smash_charge + dt * 0.045)
+	if _combo_haste_t > 0.0:
+		_combo_haste_t = maxf(0.0, _combo_haste_t - dt)
+	if _kill_streak_t > 0.0:
+		_kill_streak_t = maxf(0.0, _kill_streak_t - dt)
+		if _kill_streak_t <= 0.0 and _kill_streak > 0:
+			_kill_streak = 0
+			EventBus.battle_combo_changed.emit(0, "")
+	if _focus_target_uid >= 0:
+		_focus_target_t = maxf(0.0, _focus_target_t - dt)
+		var f_found := false
+		for fa in _actors:
+			if not bool(fa.get("ally", true)) and bool(fa.get("alive", false)) and int(fa.get("uid", -1)) == _focus_target_uid:
+				f_found = true
+				if is_instance_valid(_focus_ring):
+					var fn_f: Node3D = fa["node"] as Node3D
+					if is_instance_valid(fn_f):
+						_focus_ring.position = Vector3(fn_f.position.x, 0.06, fn_f.position.z)
+					var pulse := 1.0 + sin(_idle_anim_t * 7.0) * 0.08
+					_focus_ring.scale = Vector3(pulse, 1.0, pulse)
+					_focus_ring.visible = true
+				break
+		if not f_found or _focus_target_t <= 0.0:
+			clear_focus_target()
 	if _battle_orbs_total > 0 and not _battle_orbs_triggered:
 		_battle_orbs_auto_timer = maxf(0.0, _battle_orbs_auto_timer - dt)
 		var cur_sec := int(ceilf(_battle_orbs_auto_timer))
@@ -1531,9 +2002,9 @@ func _process(delta: float) -> void:
 				oa["aps"] = float(oa["aps"]) * 1.80
 				oa["_ot_prev_shield"] = int(oa.get("shield", 0))
 		_spawn_skill_vfx("overclock_overtime", "", Vector3.ZERO, Vector3.ZERO, BOARD_SCALE)
-		_spawn_damage_floater(Vector3(0.0, 1.55, 0.0), "⚡ 태엽 과부하! 공속·공격 +80%", "enrage")
+		_spawn_damage_floater(Vector3(0.0, 1.55, 0.0), "★ 태엽 과부하! 공속·공격 +80%", "enrage")
 		AudioManager.play_sfx("fever_fanfare", 1.18)
-		EventBus.toast_requested.emit("⚡ 태엽 과부하(오버타임)! 공격·공속 +80% · 보호막/흡혈 반감!", Color("#ff5e57"))
+		EventBus.toast_requested.emit("★ 태엽 과부하(오버타임)! 공격·공속 +80% · 보호막/흡혈 반감!", Color("#ff5e57"))
 
 	var allies_alive := 0
 	var enemies_alive := 0
@@ -1656,11 +2127,17 @@ func _process(delta: float) -> void:
 			a["stun_t"] = maxf(0.0, float(a["stun_t"]) - dt)
 			continue
 
-		# Sprint C: Boss-design & 3-channel Attack-Tell controller (idempotent Phase 2 + distinct Stamp/Shred patterns)
+		# Auto-open rhythmic parry stance for frontline shield heroes
+		if bool(a.get("ally", false)) and _battle_timer >= float(a.get("parry_next_ready_t", 9999.0)) and not get_guard_parry_contract(a).is_empty():
+			open_parry_window(a, _battle_timer)
+
+		# Sprint C: Boss-design & 3-channel Attack-Tell controller (idempotent Phase 2 + Poise Break + Stamp/Shred patterns)
 		if not a["ally"] and bool(a.get("is_boss", false)):
 			_boss_ctrl.check_phase2_transition(a, _actors, _battle_timer, _spawn_damage_floater)
 			_boss_ctrl.maybe_start_cycle_special(a, _actors, _battle_timer)
-			if _boss_ctrl.update_boss(dt, a, _actors, _battle_timer, _damage_actor, _in_qa_step):
+			var boss_busy := _boss_ctrl.update_boss(dt, a, _actors, _battle_timer, _damage_actor, _in_qa_step)
+			_sync_hp_bar(a)
+			if boss_busy:
 				continue
 
 		# Advance pending contact-frame attack windup (damage lands strictly on weapon contact or missile arrival)
@@ -1694,7 +2171,7 @@ func _process(delta: float) -> void:
 				_execute_attack_contact(a, ptgt, syn, String(pend.get("elem", "")), bool(pend.get("is_ranged", false)))
 			continue
 
-		var target := _skills.pick_target(a, _actors)
+		var target := _skills.pick_target(a, _actors, _focus_target_uid)
 		if target.is_empty():
 			continue
 
@@ -1717,6 +2194,9 @@ func _process(delta: float) -> void:
 			if dist <= stop_dist * 1.25 or global_cast:
 				my_node.rotation.y = atan2(diff.x, diff.z)
 				if _skills.execute_hero_skill(a, target, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_lightning_arc, _spawn_damage_floater, _sync_hp_bar, _spawn_clockwork_drone, _spawn_skill_vfx):
+					if sk_id == "taunt_slam":
+						open_parry_window(a, _battle_timer)
+					_smash_charge = minf(1.0, _smash_charge + 0.05)
 					a["lunge_t"] = 0.65
 					a["cd"] = 0.35
 					BattleWeaponSockets.play_rig_anim(a, "skill", true, clampf(_speed_mult * 1.15, 0.9, 2.5))
@@ -1732,7 +2212,8 @@ func _process(delta: float) -> void:
 		else:
 			my_node.rotation.y = atan2(diff.x, diff.z)
 			BattleWeaponSockets.play_rig_anim(a, "idle", false, _speed_mult)
-			a["cd"] = float(a["cd"]) - dt * float(a["aps"]) * slow_factor
+			var haste_mult := 1.12 if (bool(a["ally"]) and _combo_haste_t > 0.0) else 1.0
+			a["cd"] = float(a["cd"]) - dt * float(a["aps"]) * slow_factor * haste_mult
 			if float(a["cd"]) <= 0.0:
 				a["cd"] = 1.0
 				var def_id := String(a.get("id", ""))
@@ -1757,6 +2238,11 @@ func _process(delta: float) -> void:
 	_skills.step_dps_emit(dt, _actors, false)
 	_try_auto_pickup_field_drops()
 	_sync_unit_shadows()
+	_emit_smash_state(false)
+	_boss_hud_accum_t += dt
+	if _boss_hud_accum_t >= 0.08:
+		_boss_hud_accum_t = 0.0
+		_emit_boss_hud_state(false)
 
 	var timed_out := _battle_timer >= 42.0 and not TutorialManager.tutorial_wave_rules()
 	if enemies_alive == 0 or allies_alive == 0 or timed_out:
@@ -1764,7 +2250,16 @@ func _process(delta: float) -> void:
 		_in_battle = false
 		_battle_orbs_total = 0
 		_battle_orbs_triggered = true
+		_smash_charge = 0.0
+		_kill_streak = 0
+		_kill_streak_t = 0.0
+		_combo_haste_t = 0.0
+		clear_focus_target()
 		EventBus.battle_orbs_state_changed.emit(0, true, 0.0)
+		EventBus.battle_smash_state_changed.emit(0.0, false, false, _smash_uses)
+		EventBus.battle_combo_changed.emit(0, "")
+		_boss_hud_was_visible = false
+		EventBus.battle_boss_hud_updated.emit({"visible": false})
 		if _boss_wave_bonus_pending and enemies_alive == 0:
 			_boss_wave_bonus_pending = false
 			_spawn_boss_wave_bonus_drop(Vector3(0.0, 0.18, 0.0))
@@ -1873,7 +2368,7 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 					var crit_gold := (2 if jp_lv >= 2 else (1 if jp_lv >= 1 else 0)) + (1 if is_assassin else 0)
 					RunState.add_gold(crit_gold)
 					RunState.add_fever_charge(0.06 if jp_lv >= 2 else 0.04)
-					_spawn_damage_floater(tgt_node.position + Vector3(0.0, 1.42, 0.0), "🪙+%dG" % crit_gold, "crit")
+					_spawn_damage_floater(tgt_node.position + Vector3(0.0, 1.42, 0.0), "+%dG" % crit_gold, "crit")
 	if a["ally"] and fire_lv >= 2:
 		dmg += int(roundf(float(a["atk"]) * (0.34 if fire_lv >= 4 else 0.18))) + (3 if fire_lv >= 4 else 2)
 	var tgt_tile := String(_floor_tiles.get(local_to_grid(tgt_node.position), ""))
@@ -1884,6 +2379,8 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 		var cryo_bonus := 1.5 if RunState.has_relic("cryo_prism") else 0.0
 		target["slow_t"] = maxf(float(target["slow_t"]), (3.0 if frost_lv >= 4 else 2.0) + cryo_bonus)
 		target["slow_mult"] = 0.50 if frost_lv >= 4 else 0.65
+	if not bool(a["ally"]) and frost_lv >= 2 and float(a.get("slow_t", 0.0)) > 0.0:
+		dmg = maxi(2, int(roundf(float(dmg) * (0.78 if frost_lv >= 4 else 0.85))))
 	var is_heavy: bool = rolled_crit or (dmg >= 16) or (bool(a["ally"]) and int(a["star"]) >= 2 and dmg >= 13)
 	var dmg_kind: String = "crit" if (bool(a["ally"]) and is_heavy) else ("fire" if (bool(a["ally"]) and fire_lv >= 2) else "normal")
 	_damage_actor(target, dmg, dmg_kind, hit_dir, from_projectile, a)
@@ -1924,26 +2421,30 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 				var op_m := (other["node"] as Node3D).position
 				if op_m.distance_to(tp_m) <= 1.25 * BOARD_SCALE:
 					_damage_actor(other, maxi(4, int(roundf(float(dmg) * 0.45))), "ally", (op_m - tp_m).normalized(), true, a)
+	if from_projectile and rolled_crit and bool(a["ally"]) and not bool(target.get("is_boss", false)) and bool(target.get("alive", false)) and hit_dir.length_squared() > 0.001 and is_instance_valid(tgt_node):
+		tgt_node.position.x = clampf(tgt_node.position.x + hit_dir.x * 0.10, -1.88, 1.88)
+		tgt_node.position.z = clampf(tgt_node.position.z + hit_dir.z * 0.10, -1.26, 1.26)
 	if a["ally"] and fire_lv >= 4:
 		var tp := tgt_node.position
 		if _can_emit_proc_vfx("fire4_ring", 0.18):
 			_spawn_vfx_ring(tp + Vector3(0.0, 0.26, 0.0), Color("#ff6b35"), 0.22, 1.15, 0.22)
+		var fire4_splash := maxi(8, int(roundf(float(a["atk"]) * 0.28)))
 		for other in _actors:
 			if not other["ally"] and bool(other["alive"]) and other != target:
 				var op := (other["node"] as Node3D).position
 				if op.distance_to(tp) <= 1.25 * BOARD_SCALE:
-					_damage_actor(other, 8, "fire", (op - tp).normalized(), false, a)
+					_damage_actor(other, fire4_splash, "fire", (op - tp).normalized(), false, a)
 	if a["ally"] and volt_lv >= 2 and int(a["atk_count"]) % 3 == 0:
 		var tp_v := tgt_node.position
-		var max_chains := 2 if volt_lv >= 4 else 1
-		var chain_dmg := 12 if volt_lv >= 4 else 7
+		var max_chains := 3 if volt_lv >= 4 else 1
+		var chain_dmg := maxi(18, int(roundf(float(a["atk"]) * 0.90))) if volt_lv >= 4 else maxi(10, int(roundf(float(a["atk"]) * 0.55)))
 		var chained := 0
 		for other in _actors:
 			if not other["ally"] and bool(other["alive"]) and other != target:
 				var op_v := (other["node"] as Node3D).position
 				if op_v.distance_to(tp_v) <= 2.15 * BOARD_SCALE:
 					_spawn_lightning_arc(tp_v + Vector3(0.0, 0.50, 0.0), op_v + Vector3(0.0, 0.50, 0.0))
-					other["stun_t"] = maxf(float(other.get("stun_t", 0.0)), 0.25)
+					other["stun_t"] = maxf(float(other.get("stun_t", 0.0)), 0.35 if volt_lv >= 4 else 0.25)
 					_damage_actor(other, chain_dmg, "volt", (op_v - tp_v).normalized(), false, a)
 					chained += 1
 					if chained >= max_chains:
@@ -1992,10 +2493,17 @@ func _spawn_skill_vfx(kind: String, branch: String, from_pos: Vector3, to_pos: V
 	if kind in ["taunt_slam", "frost_volley", "glacial_thrust", "meteor_ignition", "volt_charge", "flash_execute"]:
 		_combat_vfx.spawn_hero_skill_vfx(kind, branch, from_pos, to_pos, b_scale)
 		var is_heavy_ult := kind in ["taunt_slam", "meteor_ignition", "volt_charge", "flash_execute"]
+		var do_ult_stop := is_heavy_ult and _hitstop_cd <= 0.0 and not _in_qa_step
+		if do_ult_stop:
+			_hitstop_cd = 0.55
 		FeedbackBus.trigger("medium", to_pos, {
-			"trauma_scale": 0.25 if is_heavy_ult else 0.0,
-			"skip_hit_stop": true,
+			"trauma_scale": 0.52 if is_heavy_ult else 0.14,
+			"hit_stop": 0.038 if do_ult_stop else 0.0,
+			"slow_scale": 0.25,
+			"skip_hit_stop": not do_ult_stop,
 		})
+		if is_heavy_ult and DisplayServer.get_name() != "headless":
+			EventBus.camera_zoom_punch_requested.emit(-2.2, 0.20)
 	else:
 		_combat_vfx.spawn_synergy_proc_vfx(kind, to_pos, b_scale)
 		if kind in ["fire_detonate", "frost_shatter", "overclock_overtime"]:
@@ -2102,12 +2610,19 @@ func _sync_hp_bar(actor: Dictionary) -> void:
 	var sh_r := clampf(float(actor.get("shield", 0)) / max_hp, 0.0, 1.0)
 	if bar.material_override is ShaderMaterial:
 		var sm := bar.material_override as ShaderMaterial
-		var max_m := float(actor.get("max_mana", 0.0))
-		var mana_r := clampf(float(actor.get("mana", 0.0)) / max_m, 0.0, 1.0) if (bool(actor.get("ally", false)) and max_m > 0.0) else 0.0
+		if bool(actor.get("is_boss", false)):
+			var max_p := maxf(1.0, float(actor.get("max_poise", 100.0)))
+			var p_r := clampf(float(actor.get("poise", max_p)) / max_p, 0.0, 1.0)
+			var is_stg := bool(actor.get("staggered", false))
+			sm.set_shader_parameter("mana_ratio", 0.002 if is_stg else maxf(0.002, p_r))
+			sm.set_shader_parameter("mana_color", Color("#fef08a") if is_stg else Color("#f59e0b"))
+		else:
+			var max_m := float(actor.get("max_mana", 0.0))
+			var mana_r := clampf(float(actor.get("mana", 0.0)) / max_m, 0.0, 1.0) if (bool(actor.get("ally", false)) and max_m > 0.0) else 0.0
+			sm.set_shader_parameter("mana_ratio", mana_r)
 		sm.set_shader_parameter("fill_ratio", hp_r)
 		sm.set_shader_parameter("trail_ratio", tr)
 		sm.set_shader_parameter("shield_ratio", sh_r)
-		sm.set_shader_parameter("mana_ratio", mana_r)
 	else:
 		bar.scale.x = maxf(0.02, hp_r)
 
@@ -2153,14 +2668,20 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 		return
 	var cryo_amp := 1.15 if ((not bool(target["ally"])) and RunState.has_relic("cryo_prism") and (float(target.get("slow_t", 0.0)) > 0.0 or float(target.get("gem_slow_t", 0.0)) > 0.0)) else 1.0
 	var eff_amount := int(roundf(float(amount) * float(target.get("vuln_mult", 1.0)) * cryo_amp * (1.0 - float(target.get("aura_dr", 0.0)))))
+	var gp := {"outcome": "none", "dmg_mult": 1.0, "riposte": false, "in_arc": false, "window_active": false, "riposte_dmg_mult": 0.0}
 	if bool(target["ally"]) and dmg_kind != "guard_redirect":
 		var guard: Variant = target.get("guarded_by", null)
 		if guard is Dictionary and bool((guard as Dictionary).get("alive", false)) and guard != target:
 			var redir := maxi(1, int(roundf(float(eff_amount) * 0.25)))
 			eff_amount = maxi(1, eff_amount - redir)
 			_damage_actor(guard as Dictionary, redir, "guard_redirect", Vector3.ZERO, true, attacker)
+		gp = evaluate_guard_parry(target, attacker, dmg_kind, _battle_timer)
+		if float(gp["dmg_mult"]) < 0.999:
+			eff_amount = maxi(1, int(roundf(float(eff_amount) * float(gp["dmg_mult"]))))
+	elif not bool(target["ally"]) and bool(target.get("staggered", false)):
+		eff_amount = int(roundf(float(eff_amount) * float(target.get("stagger_vuln_mult", 1.35))))
 	var armor := int(target.get("armor", 0))
-	var rem := maxi(2, eff_amount - armor) if armor > 0 else eff_amount
+	var rem := maxi(2, int(roundf(float(eff_amount) * (100.0 / (100.0 + float(armor)))))) if armor > 0 else eff_amount
 	var prev_shield := int(target["shield"])
 	var absorbed := 0
 	if prev_shield > 0:
@@ -2173,7 +2694,8 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 		_battle_damage_dealt += total_dealt
 		_skills.record_damage(attacker, total_dealt)
 	elif total_dealt > 0:
-		_skills.gain_mana(target, 4.0)
+		var dmg_ratio := float(total_dealt) / maxf(1.0, float(target.get("max_hp", 100)))
+		_skills.gain_mana(target, clampf(3.0 + dmg_ratio * 28.0, 3.0, 14.0))
 	target["hit_t"] = 1.0
 	target["hit_flash_t"] = 0.085
 	_set_actor_hit_flash(target, true)
@@ -2189,13 +2711,47 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 			_combat_vfx.spawn_target_hit_sparks(tn.position + Vector3(0.0, 0.44, 0.0), hit_dir, dmg_kind, bool(target["ally"]))
 		var floater_pos := tn.position + Vector3(0.0, float(target.get("hp_bar_y", 1.15)) + 0.18, 0.0)
 		if absorbed > 0 and rem <= 0:
-			_spawn_damage_floater(floater_pos, "🛡%d" % absorbed, "shield")
+			_spawn_damage_floater(floater_pos, "[%d]" % absorbed, "shield")
 		else:
 			var fk: String = "ally" if bool(target["ally"]) and dmg_kind != "boss_sw" else dmg_kind
-			var txt: String = "%d!" % rem if fk == "crit" else ("⚡%d" % rem if fk == "volt" else ("-%d" % rem if bool(target["ally"]) else "%d" % rem))
+			var txt: String = "%d!" % rem if fk == "crit" else ("*%d" % rem if fk == "volt" else ("-%d" % rem if bool(target["ally"]) else "%d" % rem))
 			_spawn_damage_floater(floater_pos, txt, fk)
 			if absorbed > 0:
-				_spawn_damage_floater(floater_pos + Vector3(0.0, 0.18, 0.0), "🛡%d" % absorbed, "shield")
+				_spawn_damage_floater(floater_pos + Vector3(0.0, 0.18, 0.0), "[%d]" % absorbed, "shield")
+
+	# Frontline Guard / Parry Riposte reaction
+	if String(gp["outcome"]) == "parry":
+		target["parry_consumed"] = true
+		var p_rec := {
+			"t": _battle_timer,
+			"defender_id": String(target.get("id", "")),
+			"attacker_id": String(attacker.get("id", "")),
+			"kind": dmg_kind,
+			"outcome": "parry",
+		}
+		if _parry_log.size() < 96:
+			_parry_log.append(p_rec)
+		_skills.gain_mana(target, 6.0)
+		_smash_charge = minf(1.0, _smash_charge + 0.09)
+		EventBus.hero_parry_triggered.emit(p_rec.duplicate(false))
+		AudioManager.play_combat_sfx("parry_clang")
+		if DisplayServer.get_name() != "headless":
+			EventBus.camera_zoom_punch_requested.emit(-1.8, 0.16)
+		if is_instance_valid(tn):
+			_combat_vfx.spawn_target_hit_sparks(tn.position + Vector3(0.0, 0.44, 0.0), -hit_dir, "crit", false)
+			_spawn_damage_floater(tn.position + Vector3(0.0, float(target.get("hp_bar_y", 1.15)) + 0.34, 0.0), "[패링!]", "crit")
+		if not attacker.is_empty() and bool(attacker.get("alive", false)) and dmg_kind != "parry_riposte":
+			var riposte_dmg := maxi(4, int(roundf(float(target["atk"]) * float(gp["riposte_dmg_mult"]))))
+			if not bool(attacker.get("is_boss", false)):
+				attacker["stun_t"] = maxf(float(attacker.get("stun_t", 0.0)), 0.35)
+			_damage_actor(attacker, riposte_dmg, "parry_riposte", -hit_dir, true, target)
+
+	# Boss Poise accumulation & Break check (living boss only; zero duplicate same-tick breaks)
+	if not bool(target["ally"]) and bool(target.get("is_boss", false)) and int(target["hp"]) > 0:
+		var p_dmg := BattleBossController.get_poise_damage_for_kind(dmg_kind)
+		if p_dmg > 0.0:
+			_boss_ctrl.apply_poise_damage(target, p_dmg, dmg_kind, _battle_timer, _spawn_damage_floater, _in_qa_step)
+			_sync_hp_bar(target)
 
 	# Iron Bulwark Shield-Break shockwave + Thorns reflection
 	if prev_shield > 0 and int(target["shield"]) <= 0 and bool(target.get("had_bulwark_shield", false)) and is_instance_valid(tn):
@@ -2206,7 +2762,8 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 				var fp: Vector3 = (f["node"] as Node3D).position
 				if fp.distance_to(tn.position) <= 1.55 * BOARD_SCALE:
 					f["stun_t"] = maxf(float(f.get("stun_t", 0.0)), 0.85)
-					_damage_actor(f, 12, "crit", (fp - tn.position).normalized(), true, target)
+					var sb_dmg := maxi(14, int(roundf(float(target.get("max_hp", 160)) * 0.10)))
+					_damage_actor(f, sb_dmg, "crit", (fp - tn.position).normalized(), true, target)
 	var thorns := int(target.get("thorns", 0))
 	if thorns > 0 and not attacker.is_empty() and bool(attacker.get("alive", false)) and dmg_kind != "thorns" and dmg_kind != "guard_redirect":
 		_damage_actor(attacker, thorns, "thorns", -hit_dir, true, target)
@@ -2218,16 +2775,54 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 			if not bool(target["ally"]) and _in_battle:
 				_spawn_field_drop(tn.position, bool(target.get("is_boss", false)))
 				_skills.on_enemy_killed(attacker, kill_syn, _spawn_damage_floater)
+				_smash_charge = minf(1.0, _smash_charge + 0.07)
+				if _focus_target_uid >= 0 and int(target.get("uid", -1)) == _focus_target_uid:
+					clear_focus_target()
+					for aa_f in _actors:
+						if bool(aa_f.get("ally", false)) and bool(aa_f.get("alive", false)):
+							_skills.gain_mana(aa_f, 6.0)
+							_sync_hp_bar(aa_f)
+					_spawn_damage_floater(tn.position + Vector3(0.0, 1.48, 0.0), "[표적 처치! 마나+6]", "volt")
+				_kill_streak += 1
+				_kill_streak_t = KILL_COMBO_WINDOW_S
+				if _kill_streak >= 2:
+					AudioManager.play_combat_sfx("combo_kill", _kill_streak)
+					var c_mana := 8.0 if _kill_streak >= 4 else (6.0 if _kill_streak >= 3 else 4.0)
+					var c_lbl := "★ %d연쇄 폭주!" % _kill_streak if _kill_streak >= 4 else ("★ %d연쇄 콤보! 공속↑" % _kill_streak if _kill_streak >= 3 else "%d연쇄!" % _kill_streak)
+					for aa_c in _actors:
+						if bool(aa_c.get("ally", false)) and bool(aa_c.get("alive", false)):
+							_skills.gain_mana(aa_c, c_mana)
+							_sync_hp_bar(aa_c)
+					if _kill_streak >= 3:
+						_combo_haste_t = 2.5
+						RunState.add_fever_charge(0.07 if _kill_streak >= 4 else 0.04)
+					if _kill_streak >= 4 and DisplayServer.get_name() != "headless":
+						EventBus.camera_zoom_punch_requested.emit(-2.4, 0.20)
+					_spawn_damage_floater(tn.position + Vector3(0.0, 1.32, 0.0), c_lbl, "crit" if _kill_streak >= 3 else "volt")
+					EventBus.battle_combo_changed.emit(_kill_streak, c_lbl)
+				var foes_left := 0
+				var allies_left := 0
+				for chk in _actors:
+					if bool(chk.get("alive", false)) and not bool(chk.get("bench_preview", false)):
+						if bool(chk["ally"]):
+							allies_left += 1
+						else:
+							foes_left += 1
+				if foes_left == 0 and allies_left > 0 and not _in_qa_step:
+					FeedbackBus.trigger("large", tn.position, {"hit_stop": 0.11, "slow_scale": 0.16, "trauma_scale": 0.85, "skip_hit_stop": false})
+					if DisplayServer.get_name() != "headless":
+						EventBus.camera_zoom_punch_requested.emit(-4.6, 0.34)
 			elif bool(target.get("is_drone", false)) and _in_battle:
 				var cw_cur := maxi(int(target.get("cw_lv", 0)), int(kill_syn.get("clockwork", 0)))
 				if cw_cur >= 2:
 					_spawn_vfx_ring(tn.position + Vector3(0.0, 0.24, 0.0), Color("#f97316"), 0.35, 2.55, 0.34)
-					_spawn_damage_floater(tn.position + Vector3(0.0, 1.12, 0.0), "💥 드론 자폭!", "fire")
+					_spawn_damage_floater(tn.position + Vector3(0.0, 1.12, 0.0), "★ 드론 자폭!", "fire")
 					for foe in _actors:
 						if not bool(foe["ally"]) and bool(foe["alive"]):
 							var fp_d := (foe["node"] as Node3D).position
 							if fp_d.distance_to(tn.position) <= 1.65 * BOARD_SCALE:
-								_skill_damage_proxy(foe, 24, "fire", (fp_d - tn.position).normalized(), target)
+								var drone_blast := maxi(24, int(roundf(float(target.get("max_hp", 60)) * 0.42)))
+								_skill_damage_proxy(foe, drone_blast, "fire", (fp_d - tn.position).normalized(), target)
 			_play_death_pop(target)
 
 
@@ -2297,6 +2892,25 @@ func _ensure_inspect_rings() -> void:
 		_absorb_hover_lbl.outline_size = 10
 		_absorb_hover_lbl.visible = false
 		_vfx_root.add_child(_absorb_hover_lbl)
+	if _focus_ring == null or not is_instance_valid(_focus_ring):
+		_focus_ring = MeshInstance3D.new()
+		_focus_ring.name = "BattleFocusRing"
+		var ftm := TorusMesh.new()
+		ftm.inner_radius = 0.28
+		ftm.outer_radius = 0.38
+		ftm.rings = 18
+		ftm.ring_segments = 6
+		_focus_ring.mesh = ftm
+		var fmat := StandardMaterial3D.new()
+		fmat.albedo_color = Color("#ff4d4f")
+		fmat.emission_enabled = true
+		fmat.emission = Color("#ff9f1c")
+		fmat.emission_energy_multiplier = 2.4
+		fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_focus_ring.material_override = fmat
+		_focus_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_focus_ring.visible = false
+		_vfx_root.add_child(_focus_ring)
 
 
 func _build_inspect_info(actor: Dictionary) -> Dictionary:
@@ -2439,7 +3053,10 @@ func _update_select_ring() -> void:
 		_select_ring.visible = false
 		if _range_ring != null:
 			_range_ring.visible = false
+		_prep_preview.hide_all()
 		return
+	if stage_active and not _in_battle:
+		_prep_preview.update_preview(_actors, _selected_uid, BOARD_SCALE)
 	var target_actor: Dictionary = {}
 	if _selected_uid >= 0:
 		for a in _actors:
@@ -2573,6 +3190,24 @@ func prep_place_unit_free(roster_uid: int, local_xz: Vector2) -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _in_battle and stage_active and not RunState.run_over_modal_open:
+		var is_press := (event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (event as InputEventMouseButton).pressed) or (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed)
+		if is_press:
+			var cam_b := get_viewport().get_camera_3d()
+			if cam_b != null:
+				var pos_b: Vector2 = (event as InputEventMouseButton).position if event is InputEventMouseButton else (event as InputEventScreenTouch).position
+				var picked_b := _pick_any_actor_ray(cam_b.project_ray_origin(pos_b), cam_b.project_ray_normal(pos_b))
+				if not picked_b.is_empty() and not bool(picked_b.get("ally", true)) and bool(picked_b.get("alive", false)):
+					var p_uid := int(picked_b.get("uid", -1))
+					if _focus_target_uid == p_uid:
+						clear_focus_target()
+					elif set_focus_target_uid(p_uid):
+						AudioManager.play_combat_sfx("ui_click")
+						var pn: Node3D = picked_b.get("node") as Node3D
+						if is_instance_valid(pn):
+							_spawn_damage_floater(pn.position + Vector3(0.0, float(picked_b.get("hp_bar_y", 1.15)) + 0.30, 0.0), "[집중 표적]", "enrage")
+					get_viewport().set_input_as_handled()
+		return
 	if not _prep_phase or _in_battle or not stage_active or RunState.run_over_modal_open:
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:

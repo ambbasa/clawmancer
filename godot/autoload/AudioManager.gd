@@ -3,6 +3,15 @@ extends Node
 ## Lightweight real-asset audio player (OGG BGM + 16-voice pooled WAV SFX + layered impact stacks).
 
 var _bgm_player: AudioStreamPlayer
+var _bgm_players: Array[AudioStreamPlayer] = []
+var _bgm_active_idx: int = 0
+var _bgm_current_key: String = ""
+var _bgm_xfade_t: float = 1.0
+var _bgm_xfade_dur: float = 0.60
+var _bgm_duck_db: float = 0.0
+var _bgm_duck_target_db: float = 0.0
+var _bgm_duck_hold_t: float = 0.0
+var _bgm_duck_release_s: float = 0.45
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_idx: int = 0
 var _streams: Dictionary = {}
@@ -27,9 +36,13 @@ const DEFAULT_THROTTLE_MS := {
 
 
 func _ready() -> void:
-	_bgm_player = AudioStreamPlayer.new()
-	_bgm_player.volume_db = -12.0
-	add_child(_bgm_player)
+	for _bi in range(2):
+		var bp := AudioStreamPlayer.new()
+		bp.volume_db = -12.0 if _bi == 0 else -80.0
+		add_child(bp)
+		_bgm_players.append(bp)
+	_bgm_active_idx = 0
+	_bgm_player = _bgm_players[0]
 
 	for _i in range(16):
 		var p := AudioStreamPlayer.new()
@@ -106,22 +119,68 @@ func is_audio_unlocked() -> bool:
 	return _audio_unlocked
 
 
-func play_bgm(key: String = "bgm_workshop") -> void:
+func play_bgm(key: String = "bgm_workshop", fade_s: float = 0.60) -> void:
 	_pending_bgm_key = key
+	_bgm_current_key = key
 	if DisplayServer.get_name() == "headless" or not _audio_unlocked:
 		return
 	var stream: AudioStream = _streams.get(key, null)
-	if stream == null or (_bgm_player.stream == stream and _bgm_player.playing):
+	if stream == null or _bgm_players.size() < 2:
 		return
-	_bgm_player.stream = stream
-	_bgm_player.play()
+	var cur_p: AudioStreamPlayer = _bgm_players[_bgm_active_idx]
+	if cur_p.stream == stream and cur_p.playing:
+		return
+	var had_prev := cur_p.playing and cur_p.stream != null
+	_bgm_active_idx = 1 - _bgm_active_idx
+	var next_p: AudioStreamPlayer = _bgm_players[_bgm_active_idx]
+	_bgm_player = next_p
+	next_p.stream = stream
+	if fade_s <= 0.01 or not had_prev:
+		_bgm_xfade_dur = 0.05
+		_bgm_xfade_t = 1.0
+		cur_p.stop()
+	else:
+		_bgm_xfade_dur = maxf(0.05, fade_s)
+		_bgm_xfade_t = 0.0
+	_apply_bgm_volumes()
+	next_p.play()
+
+
+func duck_bgm(drop_db: float = -5.5, hold_s: float = 0.22, release_s: float = 0.55) -> void:
+	_bgm_duck_target_db = clampf(drop_db, -14.0, 0.0)
+	_bgm_duck_db = minf(_bgm_duck_db, _bgm_duck_target_db)
+	_bgm_duck_hold_t = maxf(_bgm_duck_hold_t, hold_s)
+	_bgm_duck_release_s = maxf(0.10, release_s)
+	_apply_bgm_volumes()
+
+
+func get_bgm_duck_db() -> float:
+	return _bgm_duck_db
+
+
+func get_bgm_crossfade_progress() -> float:
+	return _bgm_xfade_t
+
+
+func _apply_bgm_volumes() -> void:
+	if _bgm_players.size() < 2:
+		return
+	var base_db := -80.0 if bgm_volume_scale <= 0.001 else (-12.0 + linear_to_db(bgm_volume_scale) + _bgm_duck_db)
+	var active_p: AudioStreamPlayer = _bgm_players[_bgm_active_idx]
+	var prev_p: AudioStreamPlayer = _bgm_players[1 - _bgm_active_idx]
+	if bgm_volume_scale <= 0.001:
+		active_p.volume_db = -80.0
+		prev_p.volume_db = -80.0
+		return
+	var t := clampf(_bgm_xfade_t, 0.0, 1.0)
+	active_p.volume_db = lerpf(-36.0, base_db, sqrt(t)) if t < 1.0 else base_db
+	prev_p.volume_db = lerpf(base_db, -42.0, t * t) if t < 1.0 else -80.0
 
 
 func apply_volume_settings() -> void:
 	bgm_volume_scale = clampf(float(SaveManager.meta.get("bgm_volume_scale", 1.0)), 0.0, 1.0)
 	sfx_volume_scale = clampf(float(SaveManager.meta.get("sfx_volume_scale", 1.0)), 0.0, 1.0)
-	if _bgm_player != null:
-		_bgm_player.volume_db = -80.0 if bgm_volume_scale <= 0.001 else (-12.0 + linear_to_db(bgm_volume_scale))
+	_apply_bgm_volumes()
 
 
 func play_sfx(key: String, pitch: float = 1.0, volume_offset_db: float = 0.0, min_interval_ms: int = -1) -> void:
@@ -185,7 +244,25 @@ func play_sfx_layered(layers: Array, throttle_tag: String = "", min_interval_ms:
 			})
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
+	var bgm_dirty := false
+	if _bgm_xfade_t < 1.0:
+		_bgm_xfade_t = minf(1.0, _bgm_xfade_t + real_dt / maxf(0.05, _bgm_xfade_dur))
+		bgm_dirty = true
+		if _bgm_xfade_t >= 1.0 and _bgm_players.size() >= 2:
+			_bgm_players[1 - _bgm_active_idx].stop()
+	if _bgm_duck_hold_t > 0.0:
+		_bgm_duck_hold_t = maxf(0.0, _bgm_duck_hold_t - real_dt)
+		bgm_dirty = true
+	elif _bgm_duck_db < -0.01:
+		var release_rate := maxf(4.0, absf(_bgm_duck_target_db) / maxf(0.10, _bgm_duck_release_s))
+		_bgm_duck_db = move_toward(_bgm_duck_db, 0.0, release_rate * real_dt)
+		if _bgm_duck_db >= -0.01:
+			_bgm_duck_db = 0.0
+		bgm_dirty = true
+	if bgm_dirty:
+		_apply_bgm_volumes()
 	if _delayed_sfx.is_empty():
 		return
 	var now_ms := Time.get_ticks_msec()
@@ -197,6 +274,56 @@ func _process(_delta: float) -> void:
 			if not muted and sfx_volume_scale > 0.001 and _audio_unlocked:
 				_dispatch_sfx(item["stream"] as AudioStream, float(item["pitch"]), float(item["vol_db"]))
 		i -= 1
+
+
+func play_combat_sfx(kind: String, streak: int = 1) -> void:
+	match kind:
+		"parry_clang":
+			play_sfx_layered([
+				{"key": "capsule_metal", "pitch": 1.38, "jitter": 0.03, "vol_db": 1.4},
+				{"key": "pusher_peg_ping", "pitch": 1.48, "jitter": 0.03, "vol_db": -3.5, "delay": 0.018},
+				{"key": "crit", "pitch": 1.18, "jitter": 0.04, "vol_db": -5.5, "delay": 0.03},
+			], "combat_parry", 90)
+		"poise_break":
+			duck_bgm(-6.0, 0.28, 0.65)
+			play_sfx_layered([
+				{"key": "skill_frost_shatter", "pitch": 0.72, "jitter": 0.02, "vol_db": 2.0},
+				{"key": "skill_slam_impact", "pitch": 0.86, "jitter": 0.02, "vol_db": 1.5, "delay": 0.02},
+				{"key": "ceiling_thud", "pitch": 0.68, "jitter": 0.02, "vol_db": -2.5, "delay": 0.04},
+			], "combat_poise_break", 180)
+		"boss_phase2_roar":
+			duck_bgm(-6.5, 0.32, 0.70)
+			play_sfx_layered([
+				{"key": "tilt_alarm", "pitch": 1.12, "jitter": 0.02, "vol_db": 1.5},
+				{"key": "skill_slam_impact", "pitch": 0.74, "jitter": 0.02, "vol_db": 1.8, "delay": 0.03},
+				{"key": "ceiling_thud", "pitch": 0.62, "jitter": 0.02, "vol_db": -2.0, "delay": 0.06},
+			], "combat_boss_p2", 250)
+		"smash_impact":
+			duck_bgm(-4.0, 0.16, 0.40)
+			play_sfx_layered([
+				{"key": "skill_slam_impact", "pitch": 0.90, "jitter": 0.03, "vol_db": 2.0},
+				{"key": "ceiling_thud", "pitch": 0.78, "jitter": 0.02, "vol_db": -2.0},
+				{"key": "skill_volt_zap", "pitch": 1.08, "jitter": 0.04, "vol_db": -4.5, "delay": 0.025},
+			], "combat_smash", 120)
+		"smash_counter":
+			duck_bgm(-6.0, 0.28, 0.60)
+			play_sfx_layered([
+				{"key": "skill_slam_impact", "pitch": 0.82, "jitter": 0.02, "vol_db": 2.5},
+				{"key": "skill_frost_shatter", "pitch": 0.96, "jitter": 0.02, "vol_db": 1.2, "delay": 0.02},
+				{"key": "fever_fanfare", "pitch": 1.16, "jitter": 0.0, "vol_db": -2.5, "delay": 0.045},
+			], "combat_smash_counter", 120)
+		"combo_kill":
+			var st := clampi(streak, 1, 6)
+			var layers: Array = [
+				{"key": "merge_chime", "pitch": 1.0 + float(st) * 0.08, "jitter": 0.02, "vol_db": -1.5},
+			]
+			if st >= 3:
+				layers.append({"key": "pusher_peg_ping", "pitch": 1.25 + float(st) * 0.05, "jitter": 0.02, "vol_db": -5.0, "delay": 0.025})
+			play_sfx_layered(layers, "combat_combo", 75)
+		"ui_click":
+			play_sfx("joystick_click", 1.15, -5.0, 45)
+		_:
+			play_sfx("crit", randf_range(0.95, 1.10))
 
 
 func play_skill_sfx(skill_kind: String) -> void:

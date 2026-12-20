@@ -28,9 +28,17 @@ const BOSS_CONTRACTS := {
 		"warn_pitch": 0.72,
 		"impact_sfx": "crit",
 		"impact_pitch": 0.74,
-		"states": ["IDLE_APPROACH", "BASIC_CYCLE", "TELEGRAPH", "ACTIVATE", "RECOVER", "PHASE2_TRANSITION", "PHASE2_ENRAGED"],
+		"states": ["IDLE_APPROACH", "BASIC_CYCLE", "TELEGRAPH", "ACTIVATE", "RECOVER", "STAGGERED", "PHASE2_TRANSITION", "PHASE2_ENRAGED"],
 		"channels": ["spatial_mark", "pose", "text_icon", "audio"],
 		"risk_readability_policy": "spatial_mark + elevated_stamp_pose + warning_tag + low_horn; color-independent hatch & progress sweep",
+		"max_poise": 145.0,
+		"break_duration_s": 1.75,
+		"break_vuln_mult": 1.30,
+		"poise_refill_delay_s": 3.5,
+		"poise_refill_rate": 14.0,
+		"poise_break_immunity_s": 4.0,
+		"armored_poise_mult": 0.50,
+		"poise_presentation": "visible-bar",
 	},
 	"boss_shred_roller": {
 		"boss_encounter_id": "boss_shred_roller_v1",
@@ -52,10 +60,32 @@ const BOSS_CONTRACTS := {
 		"warn_pitch": 0.68,
 		"impact_sfx": "crit",
 		"impact_pitch": 0.84,
-		"states": ["IDLE_APPROACH", "BASIC_CYCLE", "TELEGRAPH", "ACTIVATE", "RECOVER", "PHASE2_TRANSITION", "PHASE2_ENRAGED"],
+		"states": ["IDLE_APPROACH", "BASIC_CYCLE", "TELEGRAPH", "ACTIVATE", "RECOVER", "STAGGERED", "PHASE2_TRANSITION", "PHASE2_ENRAGED"],
 		"channels": ["spatial_mark", "pose", "text_icon", "audio"],
 		"risk_readability_policy": "chevron_row_lane + rev_coil_pose + warning_tag + motor_rev_beep; color-independent directional chevrons",
+		"max_poise": 190.0,
+		"break_duration_s": 1.75,
+		"break_vuln_mult": 1.30,
+		"poise_refill_delay_s": 3.5,
+		"poise_refill_rate": 18.0,
+		"poise_break_immunity_s": 4.0,
+		"armored_poise_mult": 0.50,
+		"poise_presentation": "visible-bar",
 	},
+}
+
+const POISE_DAMAGE_BY_KIND := {
+	"normal": 3.0,
+	"ally": 3.0,
+	"crit": 10.0,
+	"fire": 12.0,
+	"frost": 12.0,
+	"volt": 12.0,
+	"skill": 18.0,
+	"parry_riposte": 12.0,
+	"thorns": 0.0,
+	"guard_redirect": 0.0,
+	"boss_sw": 0.0,
 }
 
 var _vfx_root: Node3D = null
@@ -73,8 +103,10 @@ var _pooled_label: Label3D = null
 
 var _active_state: Dictionary = {}  # Active boss telegraph/recover record
 var _tell_log: Array[Dictionary] = []
+var _poise_log: Array[Dictionary] = []
 var _seq_counter: int = 0
 var _phase2_transitions_seen: Dictionary = {}
+var _poise_breaks_seen: Dictionary = {}
 
 
 
@@ -87,6 +119,10 @@ static func _autoload(node_name: String) -> Node:
 
 static func get_boss_contract(boss_id: String) -> Dictionary:
 	return BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"]).duplicate(true)
+
+
+static func get_poise_damage_for_kind(dmg_kind: String) -> float:
+	return float(POISE_DAMAGE_BY_KIND.get(dmg_kind, 4.0))
 
 
 func bind(vfx_root: Node3D, combat_vfx: BattleCombatVfx, tile_size_x: float, tile_size_z: float, cols: int, rows: int, board_scale: float) -> void:
@@ -104,7 +140,9 @@ func bind(vfx_root: Node3D, combat_vfx: BattleCombatVfx, tile_size_x: float, til
 func reset_battle() -> void:
 	_active_state = {}
 	_tell_log.clear()
+	_poise_log.clear()
 	_phase2_transitions_seen.clear()
+	_poise_breaks_seen.clear()
 	_hide_pooled_telegraph()
 
 
@@ -115,6 +153,104 @@ func clear_visuals() -> void:
 
 func get_tell_log() -> Array[Dictionary]:
 	return _tell_log
+
+
+func get_poise_log() -> Array[Dictionary]:
+	return _poise_log
+
+
+func init_boss_poise(boss: Dictionary) -> void:
+	var boss_id := String(boss.get("id", "boss_red_stamp"))
+	var contract: Dictionary = BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"])
+	var max_p := float(contract.get("max_poise", 100.0))
+	boss["max_poise"] = max_p
+	boss["poise"] = max_p
+	boss["staggered"] = false
+	boss["stagger_t"] = 0.0
+	boss["stagger_vuln_mult"] = float(contract.get("break_vuln_mult", 1.35))
+	boss["poise_idle_t"] = 0.0
+	boss["poise_resist_t"] = 0.0
+	boss["poise_break_count"] = 0
+	boss["last_poise_break_id"] = ""
+
+
+func apply_poise_damage(boss: Dictionary, base_poise_dmg: float, dmg_kind: String, battle_t: float, floater_cb: Callable = Callable(), skip_hit_stop: bool = false) -> Dictionary:
+	if bool(boss.get("ally", true)) or not bool(boss.get("is_boss", false)) or not bool(boss.get("alive", false)) or base_poise_dmg <= 0.0:
+		return {}
+	if not boss.has("max_poise"):
+		init_boss_poise(boss)
+	var boss_id := String(boss.get("id", "boss_red_stamp"))
+	var contract: Dictionary = BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"])
+	var max_p := float(boss["max_poise"])
+	if bool(boss.get("staggered", false)):
+		var noop := {
+			"t": battle_t, "boss_id": boss_id, "kind": dmg_kind,
+			"before": float(boss.get("poise", 0.0)), "eff_dmg": 0.0,
+			"after": float(boss.get("poise", 0.0)), "armored": false,
+			"broken": false, "break_id": "", "reason": "already_staggered",
+		}
+		if _poise_log.size() < 96:
+			_poise_log.append(noop)
+		return noop
+
+	var armored := String(boss.get("boss_state", "")) == "TELEGRAPH"
+	var mult := float(contract.get("armored_poise_mult", 0.50)) if armored else 1.0
+	if float(boss.get("poise_resist_t", 0.0)) > 0.0:
+		mult *= 0.50
+	var eff_dmg := base_poise_dmg * mult
+	var before := float(boss.get("poise", max_p))
+	var after := maxf(0.0, before - eff_dmg)
+	boss["poise"] = after
+	boss["poise_idle_t"] = 0.0
+
+	var entry := {
+		"t": battle_t, "boss_id": boss_id, "kind": dmg_kind,
+		"before": before, "eff_dmg": eff_dmg, "after": after,
+		"armored": armored, "broken": false, "break_id": "",
+	}
+	if before > 0.0 and after <= 0.0:
+		var break_cnt := int(boss.get("poise_break_count", 0)) + 1
+		var break_id := "%s:brk:%d:%d" % [String(contract["boss_encounter_id"]), int(boss.get("uid", 0)), break_cnt]
+		if not _poise_breaks_seen.has(break_id):
+			_poise_breaks_seen[break_id] = true
+			boss["poise_break_count"] = break_cnt
+			boss["last_poise_break_id"] = break_id
+			boss["staggered"] = true
+			boss["stagger_t"] = float(contract.get("break_duration_s", 2.0))
+			boss["boss_state"] = "STAGGERED"
+			boss["telegraph_t"] = 0.0
+			boss["pending_atk"] = {}
+			boss["windup_t"] = 0.0
+			entry["broken"] = true
+			entry["break_id"] = break_id
+			if not _active_state.is_empty() and _active_state.get("boss_ref") == boss:
+				_active_state = {}
+				_hide_pooled_telegraph()
+			BattleWeaponSockets.play_rig_anim(boss, "hit", true, 0.75)
+			var bnode: Node3D = boss.get("node") as Node3D
+			var bpos: Vector3 = bnode.position if is_instance_valid(bnode) else Vector3.ZERO
+			if _combat_vfx != null:
+				_combat_vfx.spawn_ring_burst(bpos + Vector3(0.0, 0.25, 0.0), Color("#f59e0b"), 0.45, 2.35, 0.36)
+			if floater_cb.is_valid():
+				floater_cb.call(bpos + Vector3(0.0, float(boss.get("hp_bar_y", 1.25)) + 0.34, 0.0), "★ BREAK! (+30%)", "crit")
+			var eb := _autoload("EventBus")
+			if eb != null:
+				eb.toast_requested.emit("★ 보스 브레이크! 1.75초 경직 · 피해 +30%!", Color("#f59e0b"))
+				eb.boss_poise_broken.emit(entry.duplicate(false))
+				if DisplayServer.get_name() != "headless":
+					eb.camera_zoom_punch_requested.emit(-4.2, 0.28)
+			var am_brk := _autoload("AudioManager")
+			if am_brk != null and am_brk.has_method("play_combat_sfx"):
+				am_brk.play_combat_sfx("poise_break")
+			var fb := _autoload("FeedbackBus")
+			if fb != null:
+				fb.trigger("large", bpos, {
+					"hit_stop": 0.06, "slow_scale": 0.20, "trauma_scale": 0.72,
+					"skip_hit_stop": skip_hit_stop,
+				})
+	if _poise_log.size() < 96:
+		_poise_log.append(entry)
+	return entry
 
 
 func get_active_telegraph() -> Dictionary:
@@ -149,11 +285,11 @@ func get_active_reduce_flashing_uniform() -> float:
 
 func is_boss_locked(boss: Dictionary) -> bool:
 	var st := String(boss.get("boss_state", "BASIC_CYCLE"))
-	return st == "TELEGRAPH" or st == "RECOVER"
+	return st == "TELEGRAPH" or st == "RECOVER" or st == "STAGGERED" or bool(boss.get("staggered", false))
 
 
 func check_phase2_transition(boss: Dictionary, actors: Array[Dictionary], battle_t: float, floater_cb: Callable) -> bool:
-	if bool(boss.get("ally", true)) or not bool(boss.get("is_boss", false)) or not bool(boss.get("alive", false)):
+	if bool(boss.get("ally", true)) or not bool(boss.get("is_boss", false)) or not bool(boss.get("alive", false)) or bool(boss.get("staggered", false)):
 		return false
 	var boss_id := String(boss.get("id", "boss_red_stamp"))
 	var contract: Dictionary = BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"])
@@ -175,15 +311,17 @@ func check_phase2_transition(boss: Dictionary, actors: Array[Dictionary], battle
 	if floater_cb.is_valid():
 		floater_cb.call(bpos + Vector3(0.0, float(boss.get("hp_bar_y", 1.25)) + 0.34, 0.0), "광폭화!", "enrage")
 	var am := _autoload("AudioManager")
+	var eb := _autoload("EventBus")
+	if am != null and am.has_method("play_combat_sfx"):
+		am.play_combat_sfx("boss_phase2_roar")
+	elif am != null:
+		am.play_sfx("tilt_alarm", 1.18)
 	if DisplayServer.get_name() != "headless":
 		var fb_p2 := _autoload("FeedbackBus")
 		if fb_p2 != null:
-			fb_p2.trigger("large", bpos, {"hit_stop": 0.16, "slow_scale": 0.22, "trauma_scale": 1.0, "sfx": "tilt_alarm", "pitch": 1.18})
-		elif am != null:
-			am.play_sfx("tilt_alarm", 1.18)
-	elif am != null:
-		am.play_sfx("tilt_alarm", 1.18)
-	var eb := _autoload("EventBus")
+			fb_p2.trigger("large", bpos, {"hit_stop": 0.16, "slow_scale": 0.22, "trauma_scale": 1.0})
+		if eb != null:
+			eb.camera_zoom_punch_requested.emit(-4.5, 0.32)
 	if eb != null:
 		eb.toast_requested.emit(String(contract["enrage_toast"]), Color("#ef4444"))
 
@@ -294,7 +432,31 @@ func update_boss(dt: float, boss: Dictionary, actors: Array[Dictionary], battle_
 			_hide_pooled_telegraph()
 		return false
 
+	var boss_id := String(boss.get("id", "boss_red_stamp"))
+	var contract: Dictionary = BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"])
+	if float(boss.get("poise_resist_t", 0.0)) > 0.0:
+		boss["poise_resist_t"] = maxf(0.0, float(boss["poise_resist_t"]) - dt)
+
 	var st := String(boss.get("boss_state", "BASIC_CYCLE"))
+	if bool(boss.get("staggered", false)) or st == "STAGGERED":
+		var rem_s := maxf(0.0, float(boss.get("stagger_t", 0.0)) - dt)
+		boss["stagger_t"] = rem_s
+		_apply_stagger_pose(boss, rem_s)
+		if rem_s <= 0.0:
+			boss["staggered"] = false
+			boss["poise"] = float(boss.get("max_poise", contract.get("max_poise", 100.0)))
+			boss["poise_resist_t"] = float(contract.get("poise_break_immunity_s", 4.0))
+			boss["poise_idle_t"] = 0.0
+			boss["boss_state"] = "PHASE2_ENRAGED" if bool(boss.get("phase2_triggered", false)) else "BASIC_CYCLE"
+			_reset_boss_pose(boss)
+		return true
+
+	if boss.has("max_poise") and float(boss.get("poise", boss["max_poise"])) < float(boss["max_poise"]):
+		var idle_t := float(boss.get("poise_idle_t", 0.0)) + dt
+		boss["poise_idle_t"] = idle_t
+		if idle_t >= float(contract.get("poise_refill_delay_s", 3.5)):
+			boss["poise"] = minf(float(boss["max_poise"]), float(boss["poise"]) + float(contract.get("poise_refill_rate", 12.0)) * dt)
+
 	if st == "RECOVER":
 		var rem_r := maxf(0.0, float(boss.get("boss_recover_t", 0.0)) - dt)
 		boss["boss_recover_t"] = rem_r
@@ -418,6 +580,8 @@ func _activate_signature(boss: Dictionary, actors: Array[Dictionary], battle_t: 
 	_active_state = {}
 	var eb := _autoload("EventBus")
 	if eb != null:
+		if DisplayServer.get_name() != "headless":
+			eb.camera_zoom_punch_requested.emit(-3.0, 0.22)
 		eb.boss_tell_activated.emit(snap)
 
 
@@ -586,6 +750,16 @@ func _apply_recover_pose(boss: Dictionary, rem_r: float) -> void:
 	vp.scale = Vector3.ONE.lerp(Vector3(1.12, 0.86, 1.12), t)
 	vp.position = Vector3.ZERO.lerp(Vector3(0.0, -0.02, 0.06), t)
 	vp.rotation = Vector3(t * 0.12, 0.0, 0.0)
+
+
+func _apply_stagger_pose(boss: Dictionary, rem_s: float) -> void:
+	var vp: Node3D = boss.get("visual_pivot") as Node3D
+	if not is_instance_valid(vp):
+		return
+	var shudder := sin(rem_s * 28.0) * 0.022
+	vp.scale = Vector3(1.06, 0.90, 1.06)
+	vp.position = Vector3(shudder, -0.04, 0.0)
+	vp.rotation = Vector3(0.26, 0.0, shudder * 1.4)
 
 
 func _reset_boss_pose(boss: Dictionary) -> void:

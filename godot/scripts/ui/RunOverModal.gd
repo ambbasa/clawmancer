@@ -2,7 +2,7 @@ class_name RunOverModal
 extends Control
 
 ## End-of-Run Victory / Game Over Summary Modal (Desktop + Mobile Portrait responsive).
-## Shows Run Seed, Ascension (0..3) challenge option, Daily Seed challenge, and 3 Guild Achievements.
+## Shows Run Seed, Ascension (0..5) challenge option, Daily Seed challenge, and 3 Guild Achievements.
 
 signal restart_confirmed()
 
@@ -188,8 +188,10 @@ func open_summary(summary: Dictionary) -> void:
 	_lbl_stats.text = (
 		"도달 웨이브: WAVE %d / %d  (최고: WAVE %d)  ·  승천 A%d
 " % [wave, max_waves, best_wave, asc_lv]
-		+ "최종 영웅: %d명 (최고 ★%d)  ·  골드: %dG  ·  도전 %d회
-" % [roster_n, max_star, gold, total_runs]
+		+ "최종 영웅: %d명 (최고 ★%d)  ·  도전 %d회
+" % [roster_n, max_star, total_runs]
+		+ "골드 흐름: 수입 +%dG · 소비 -%dG  ·  잔액 %dG
+" % [RunState.run_gold_earned, RunState.run_gold_spent, gold]
 		+ "%s  ·  일일 최고 %d점
 " % [seed_txt, int(SaveManager.meta.get("daily_best_score", 0))]
 		+ "길드 업적: " + "  ".join(ach_parts)

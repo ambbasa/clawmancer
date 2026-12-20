@@ -1,10 +1,12 @@
 extends Node
 
-## Atomic JSON save/load with schema versioning, corruption fallback, meta progression (Ascension 0..3, Daily Seed, 3 Guild Achievements), and accessibility settings.
+## Atomic JSON save/load with schema versioning, .bak crash recovery, mid-run snapshot resume, meta progression (Ascension 0..5, Daily Seed, 3 Guild Achievements), and accessibility settings.
 
-const SAVE_VERSION := 3
+const SAVE_VERSION := 4
 const SAVE_PATH := "user://clawmancer_v2_save.json"
 const TMP_PATH := "user://clawmancer_v2_save.tmp"
+const RUN_SNAPSHOT_VERSION := 1
+const RUN_SNAPSHOT_PATH := "user://clawmancer_run_snapshot.json"
 
 var meta: Dictionary = {
 	"version": SAVE_VERSION,
@@ -37,42 +39,103 @@ var meta: Dictionary = {
 
 func _ready() -> void:
 	load_meta()
+	EventBus.phase_changed.connect(_on_phase_changed)
+	EventBus.run_over.connect(_on_run_over)
 
 
-func load_meta(path: String = SAVE_PATH) -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return meta
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return meta
-	var raw := f.get_as_text()
-	f.close()
-	var jp := JSON.new()
-	if jp.parse(raw) != OK or typeof(jp.data) != TYPE_DICTIONARY:
-		return meta
-	meta = _migrate(jp.data as Dictionary)
-	return meta
-
-
-func save_meta(path: String = SAVE_PATH) -> bool:
-	meta["version"] = SAVE_VERSION
+func _save_json_atomic(path: String, data: Dictionary) -> bool:
 	var tmp := path + ".tmp" if path != SAVE_PATH else TMP_PATH
+	var bak := path + ".bak"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(meta, "\t"))
+	f.store_string(JSON.stringify(data, "\t"))
 	f.flush()
 	f.close()
 	var abs_tmp := ProjectSettings.globalize_path(tmp)
 	var abs_dst := ProjectSettings.globalize_path(path)
+	var abs_bak := ProjectSettings.globalize_path(bak)
+	if FileAccess.file_exists(path):
+		DirAccess.rename_absolute(abs_dst, abs_bak)
 	var err := DirAccess.rename_absolute(abs_tmp, abs_dst)
 	if err != OK:
 		var f2 := FileAccess.open(path, FileAccess.WRITE)
 		if f2 == null:
 			return false
-		f2.store_string(JSON.stringify(meta, "\t"))
+		f2.store_string(JSON.stringify(data, "\t"))
 		f2.close()
 	return true
+
+
+func _load_json_with_backup(path: String) -> Dictionary:
+	for p in [path, path + ".bak"]:
+		if not FileAccess.file_exists(p):
+			continue
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null:
+			continue
+		var raw := f.get_as_text()
+		f.close()
+		var jp := JSON.new()
+		if jp.parse(raw) == OK and typeof(jp.data) == TYPE_DICTIONARY:
+			return jp.data as Dictionary
+	return {}
+
+
+func load_meta(path: String = SAVE_PATH) -> Dictionary:
+	var parsed := _load_json_with_backup(path)
+	if parsed.is_empty():
+		return meta
+	if int(parsed.get("version", 1)) > SAVE_VERSION:
+		return meta
+	meta = _migrate(parsed)
+	return meta
+
+
+func save_meta(path: String = SAVE_PATH) -> bool:
+	meta["version"] = SAVE_VERSION
+	return _save_json_atomic(path, meta)
+
+
+func save_run_snapshot(phase: String, path: String = RUN_SNAPSHOT_PATH) -> bool:
+	var snap: Dictionary = RunState.export_run_snapshot(phase)
+	snap["version"] = RUN_SNAPSHOT_VERSION
+	return _save_json_atomic(path, snap)
+
+
+func load_run_snapshot(path: String = RUN_SNAPSHOT_PATH) -> Dictionary:
+	var parsed := _load_json_with_backup(path)
+	if parsed.is_empty():
+		return {}
+	var ver := int(parsed.get("version", 0))
+	if ver < 1 or ver > RUN_SNAPSHOT_VERSION:
+		return {}
+	if not parsed.has("wave") or not parsed.has("roster"):
+		return {}
+	return parsed
+
+
+func has_run_snapshot(path: String = RUN_SNAPSHOT_PATH) -> bool:
+	return not load_run_snapshot(path).is_empty()
+
+
+func clear_run_snapshot(path: String = RUN_SNAPSHOT_PATH) -> void:
+	for p in [path, path + ".bak", path + ".tmp"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+
+func _on_phase_changed(new_phase: String, _prev: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if new_phase in ["CLAW", "PUSHER", "PREP"] and not RunState.run_over_modal_open and RunState.booth_hp > 0:
+		save_run_snapshot(new_phase)
+
+
+func _on_run_over(_victory: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	clear_run_snapshot()
 
 
 func _migrate(data: Dictionary) -> Dictionary:

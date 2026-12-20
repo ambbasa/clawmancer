@@ -11,10 +11,14 @@ var _base_pos: Vector3 = Vector3(-1.95, 1.08, 1.75)
 var _base_look: Vector3 = Vector3(-1.95, 0.96, -3.55)
 var _trauma: float = 0.0
 var _shake_t: float = 0.0
+var _fov_punch: float = 0.0
+var _fov_punch_decay_rate: float = 18.0
 var _claw_view_mode: int = 0   # 0=Front, 1=Side Aim (90 deg), 2=360 Orbit
 var _orbit_yaw: float = 0.62
 var _orbit_dist: float = 8.4
 var _orbit_dragging: bool = false
+var _title_orbit_active: bool = false
+var _title_orbit_t: float = 0.0
 var _free_yaw: float = 0.0
 var _free_pitch: float = 0.0
 var _free_zoom: float = 1.0
@@ -46,7 +50,7 @@ const STAGE_ORBIT := {
 const PRESETS := {
 	"CLAW": {"pos": Vector3(-1.95, 1.08, 1.75), "look": Vector3(-1.95, 0.96, -3.55)},
 	"CLAW_SIDE": {"pos": Vector3(1.45, 1.20, -3.55), "look": Vector3(-1.95, 0.72, -3.55)},
-	"PUSHER": {"pos": Vector3(0.05, 1.16, 1.35), "look": Vector3(3.75, 0.44, 1.35)},
+	"PUSHER": {"pos": Vector3(-0.22, 1.24, 1.35), "look": Vector3(3.75, 0.56, 1.35)},
 	"PUSHER_SIDE": {"pos": Vector3(-0.35, 1.62, 4.25), "look": Vector3(3.75, 0.36, 1.35)},
 	"PREP": {"pos": Vector3(-5.65, 4.20, 6.40), "look": Vector3(-1.50, -0.15, 2.05)},
 	"PREP_SIDE": {"pos": Vector3(-1.50, 4.45, 7.45), "look": Vector3(-1.50, -0.15, 2.05)},
@@ -69,6 +73,7 @@ func _ready() -> void:
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.claw_side_view_toggled.connect(_on_side_view_toggled)
 	EventBus.camera_shake_requested.connect(add_trauma)
+	EventBus.camera_zoom_punch_requested.connect(add_zoom_punch)
 	EventBus.profile_changed.connect(_apply_profile)
 	_apply_profile(ProfileManager.profile)
 	snap_to_phase("CLAW")
@@ -90,6 +95,18 @@ func _apply_profile(profile: RenderProfile) -> void:
 
 func get_claw_view_mode() -> int:
 	return _claw_view_mode
+
+
+func set_title_orbit_active(active: bool) -> void:
+	_title_orbit_active = active
+	if active:
+		_title_orbit_t = 0.0
+	else:
+		_transition_to_current(0.65)
+
+
+func is_title_orbit_active() -> bool:
+	return _title_orbit_active
 
 
 func reset_free_orbit() -> void:
@@ -130,6 +147,7 @@ func snap_to_phase(phase_name: String) -> void:
 	_base_look = target["look"]
 	_parallax_cur = Vector2.ZERO
 	_parallax_target = Vector2.ZERO
+	_fov_punch = 0.0
 	camera.position = _base_pos
 	camera.look_at(_base_look, Vector3.UP)
 
@@ -137,6 +155,7 @@ func snap_to_phase(phase_name: String) -> void:
 func _on_phase_changed(new_phase: String, _prev_phase: String) -> void:
 	_current_phase = new_phase
 	_parallax_target = Vector2.ZERO
+	_fov_punch = 0.0
 	reset_free_orbit()
 	_transition_to_current(PHASE_DURATION)
 
@@ -286,6 +305,21 @@ func clear_trauma() -> void:
 	_trauma = 0.0
 
 
+func add_zoom_punch(fov_delta: float, duration: float = 0.25) -> void:
+	var shake_scale := SaveManager.get_screen_shake_scale()
+	if shake_scale <= 0.001:
+		_fov_punch = 0.0
+		return
+	var scaled := clampf(fov_delta * shake_scale, -7.0, 4.0)
+	if absf(scaled) >= absf(_fov_punch):
+		_fov_punch = scaled
+	_fov_punch_decay_rate = maxf(6.0, absf(_fov_punch) / maxf(0.10, duration))
+
+
+func get_fov_punch() -> float:
+	return _fov_punch
+
+
 func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 	var root_vp := get_tree().root if get_tree() != null else null
@@ -301,6 +335,22 @@ func _process(delta: float) -> void:
 			camera.fov = clampf(54.0 + (1.0 - aspect) * 14.0, 54.0, 62.0) if is_portrait_arcade else clampf(50.0 + (1.0 - aspect) * 20.0, 50.0, 60.0)
 		else:
 			camera.fov = 52.0 if ((_current_phase in ["CLAW", "PUSHER"]) and _claw_view_mode == 0) else 50.0
+		if absf(_fov_punch) > 0.001:
+			_fov_punch = move_toward(_fov_punch, 0.0, _fov_punch_decay_rate * real_dt)
+			if absf(_fov_punch) <= 0.001:
+				_fov_punch = 0.0
+			camera.fov = clampf(camera.fov + _fov_punch, 36.0, 68.0)
+	if _title_orbit_active:
+		_title_orbit_t += real_dt
+		var t_yaw := -0.55 + sin(_title_orbit_t * 0.14) * 0.40
+		var t_ctr := Vector3(0.15, 0.85, -0.35)
+		var t_pos := Vector3(t_ctr.x + sin(t_yaw) * 7.6, 3.35, t_ctr.z + cos(t_yaw) * 7.6)
+		_base_pos = _base_pos.lerp(t_pos, clampf(2.2 * real_dt, 0.0, 1.0))
+		_base_look = _base_look.lerp(t_ctr, clampf(2.2 * real_dt, 0.0, 1.0))
+		camera.position = _base_pos
+		if camera.position.distance_squared_to(_base_look) > 0.001:
+			camera.look_at(_base_look, Vector3.UP)
+		return
 	if _claw_view_mode == 2:
 		var q := Input.is_key_pressed(KEY_Q)
 		var e := Input.is_key_pressed(KEY_E)
