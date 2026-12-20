@@ -63,8 +63,8 @@ const PUSHER_ITEMS := {
 }
 
 const DROP_TABLE := {
-	"normal_wave_enemy": {"coins": 1, "gem_chance": 0.3, "fragment_chance": 0.18},
-	"boss_wave_enemy": {"coins": 1, "gem_count": 1, "fragment_chance": 0.35},
+	"normal_wave_enemy": {"coins": 1, "gem_chance": 0.16, "fragment_chance": 0.10},
+	"boss_wave_enemy": {"coins": 1, "gem_count": 1, "fragment_chance": 0.20},
 	"boss_wave_bonus": {"claw_part": 1, "mini_figure_chance": 0.35},
 	"tutorial_overrides": {
 		"1": {"coins_only": true, "coins_per_enemy": 1},

@@ -4414,14 +4414,22 @@ func test_v50_vertical_polish_gates() -> bool:
 		"w=%.2f d=%.2f c=%.2f s=%.2f dust=%.2f" % [w_rng, d_rng, c_rng, s_rng, ed_rng]
 	)
 
+	ps._wave_auto_budget_wave = -999
 	ps.ensure_wave_floor_bed()
 	var coins_pre_cap: int = ps._coins.size()
-	ps._on_drop_requested({"coins": 25, "gems": [], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
+	var orbs_pre_cap: int = ps._orbs.size()
+	var misc_pre_cap: int = ps._misc_items.size()
+	ps._on_drop_requested({"coins": 25, "gems": ["fire", "frost", "volt", "heal"], "fragments": 5, "claw_parts": 0, "mini_figures": 3})
+	ps.ensure_wave_floor_bed()
+	ps._on_drop_requested({"coins": 10, "gems": ["fire", "volt"], "fragments": 3, "claw_parts": 0, "mini_figures": 0})
 	var auto_added: int = ps._coins.size() - coins_pre_cap
+	var orbs_added: int = ps._orbs.size() - orbs_pre_cap
+	var misc_added: int = ps._misc_items.size() - misc_pre_cap
 	check(
-		auto_added <= ps.MAX_WAVE_AUTO_BONUS_COINS and int(PusherItemsBalance.DROP_TABLE["normal_wave_enemy"]["coins"]) == 1,
+		auto_added <= ps.MAX_WAVE_AUTO_BONUS_COINS and orbs_added <= ps.MAX_WAVE_AUTO_ORBS
+		and misc_added <= ps.MAX_WAVE_AUTO_MISC and int(PusherItemsBalance.DROP_TABLE["normal_wave_enemy"]["coins"]) == 1,
 		"v55_pusher_auto_bonus_coin_cap_enforced",
-		"added=%d cap=%d" % [auto_added, ps.MAX_WAVE_AUTO_BONUS_COINS]
+		"coins=%d/%d orbs=%d/%d misc=%d/%d" % [auto_added, ps.MAX_WAVE_AUTO_BONUS_COINS, orbs_added, ps.MAX_WAVE_AUTO_ORBS, misc_added, ps.MAX_WAVE_AUTO_MISC]
 	)
 
 	rs.start_new_run(55001, 0, false, 1)

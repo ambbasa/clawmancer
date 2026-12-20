@@ -74,8 +74,13 @@ var _gate_x: float = 0.0
 var _gate_phase: float = 0.0
 var _gate_mode: int = 0
 var _gate_mode_t: float = 0.0
-const MAX_WAVE_AUTO_BONUS_COINS: int = 10
+const MAX_WAVE_AUTO_BONUS_COINS: int = 5
+const MAX_WAVE_AUTO_ORBS: int = 2
+const MAX_WAVE_AUTO_MISC: int = 2
 var _wave_auto_coins_spawned: int = 0
+var _wave_auto_orbs_spawned: int = 0
+var _wave_auto_misc_spawned: int = 0
+var _wave_auto_budget_wave: int = -1
 var _edge_glint: MeshInstance3D = null
 var _edge_glint_mat: StandardMaterial3D = null
 var _edge_glint_t: float = 0.0
@@ -483,34 +488,26 @@ void fragment() {
 
 
 func _spawn_initial_bed() -> void:
-	var target_n := ProfileManager.profile.max_pusher_coins if ProfileManager.profile != null else 38
-	var lower_base_n := mini(target_n, 28)
+	var lower_base_n := 20
 	for i in range(lower_base_n):
-		var col := i % 7
-		var row := i / 7
-		var stagger := 0.08 if (row % 2 == 1) else 0.0
-		var x := -0.88 + float(col) * 0.28 + stagger + randf_range(-0.02, 0.02)
-		var z := 0.16 + float(row) * 0.23 + randf_range(-0.02, 0.02)
-		_spawn_coin(Vector3(clampf(x, -0.96, 0.96), 0.022, clampf(z, 0.16, 0.90)))
-	# Rich second stacked coin layer across center of the expanded lower deck (concept-art density!)
-	for k in range(10):
-		var sx := -0.82 + float(k % 5) * 0.38 + (0.14 if k >= 5 else 0.0) + randf_range(-0.02, 0.02)
-		var sz := 0.32 + float(k / 5) * 0.32 + randf_range(-0.03, 0.03)
-		_spawn_coin(Vector3(clampf(sx, -0.92, 0.92), 0.056, clampf(sz, 0.26, 0.84)))
-	var upper_n := maxi(10, target_n - lower_base_n)
+		var col := i % 5
+		var row := i / 5
+		var stagger := 0.10 if (row % 2 == 1) else 0.0
+		var x := -0.82 + float(col) * 0.38 + stagger + randf_range(-0.02, 0.02)
+		var z := 0.16 + float(row) * 0.22 + randf_range(-0.02, 0.02)
+		_spawn_coin(Vector3(clampf(x, -0.92, 0.92), 0.022, clampf(z, 0.16, 0.84)))
+	var upper_n := 8
 	for j in range(upper_n):
-		var ucol := j % 6
-		var urow := j / 6
-		var ux := -0.78 + float(ucol) * 0.31 + randf_range(-0.02, 0.02)
-		var uz := -0.58 + float(urow) * 0.15 + randf_range(-0.015, 0.015)
-		_spawn_coin(Vector3(clampf(ux, -0.92, 0.92), 0.268, clampf(uz, -0.60, -0.28)))
-	# Concept-art elemental showcase: Fire/Frost/Volt/Heal glowing across upper pusher ridge + 1 Frost orb & Relic Capsule on lower coin deck
-	_spawn_orb("fire",  Vector3(-0.68, 0.36, -0.34))
-	_spawn_orb("frost", Vector3(-0.22, 0.36, -0.32))
-	_spawn_orb("volt",  Vector3( 0.24, 0.36, -0.34))
-	_spawn_orb("heal",  Vector3( 0.68, 0.36, -0.32))
-	_spawn_orb("frost", Vector3( 0.58, 0.12,  0.70))
-	_spawn_misc_item("relic_random", Vector3(-0.48, 0.15, 0.54))
+		var ucol := j % 4
+		var urow := j / 4
+		var ux := -0.68 + float(ucol) * 0.44 + randf_range(-0.02, 0.02)
+		var uz := -0.56 + float(urow) * 0.16 + randf_range(-0.015, 0.015)
+		_spawn_coin(Vector3(clampf(ux, -0.88, 0.88), 0.268, clampf(uz, -0.60, -0.30)))
+	# Clean elemental showcase (3 orbs + 1 relic capsule, no clutter avalanche)
+	_spawn_orb("fire",  Vector3(-0.56, 0.36, -0.36))
+	_spawn_orb("frost", Vector3( 0.00, 0.36, -0.34))
+	_spawn_orb("volt",  Vector3( 0.56, 0.36, -0.36))
+	_spawn_misc_item("relic_random", Vector3(-0.42, 0.15, 0.50))
 
 
 func _spawn_coin(pos: Vector3, vertical_drop: bool = false, is_manual_drop: bool = false) -> void:
@@ -685,22 +682,48 @@ func _spawn_orb(orb_type: String, pos: Vector3) -> void:
 	_orbs.append({"rb": rb, "orb_type": orb_type, "color": def["color"]})
 
 
+func _sync_wave_auto_budget() -> void:
+	if _wave_auto_budget_wave != RunState.wave:
+		_wave_auto_budget_wave = RunState.wave
+		_wave_auto_coins_spawned = 0
+		_wave_auto_orbs_spawned = 0
+		_wave_auto_misc_spawned = 0
+
+
 func _on_drop_requested(bundle: Dictionary) -> void:
+	_sync_wave_auto_budget()
 	var raw_coin_n := int(bundle.get("coins", 0))
-	var room := maxi(0, MAX_WAVE_AUTO_BONUS_COINS - _wave_auto_coins_spawned)
-	var coin_n := mini(raw_coin_n, room)
-	_wave_auto_coins_spawned += coin_n
-	var gems: Array = bundle.get("gems", [])
+	var coin_room := maxi(0, MAX_WAVE_AUTO_BONUS_COINS - _wave_auto_coins_spawned)
+	var coin_n := mini(raw_coin_n, coin_room)
 	for i in range(coin_n):
-		_spawn_coin(Vector3(randf_range(-0.76, 0.76), 1.64 + float(i % 4) * 0.07, NOZZLE_Z), true, false)
-	for ot in gems:
-		_spawn_orb(String(ot), Vector3(randf_range(-0.68, 0.68), 0.72, randf_range(-0.34, -0.24)))
-	for _f in range(int(bundle.get("fragments", 0))):
-		_spawn_misc_item("fragment", Vector3(randf_range(-0.68, 0.68), 0.76, randf_range(-0.34, -0.24)))
-	for _p in range(int(bundle.get("claw_parts", 0))):
-		_spawn_misc_item("claw_part", Vector3(randf_range(-0.68, 0.68), 0.80, randf_range(-0.34, -0.24)))
-	for _m in range(int(bundle.get("mini_figures", 0))):
-		_spawn_misc_item("mini_figure", Vector3(randf_range(-0.68, 0.68), 0.84, randf_range(-0.34, -0.24)))
+		var slot_idx := _wave_auto_coins_spawned + i
+		var cx := lerpf(-0.64, 0.64, float(slot_idx % 5) / 4.0) + randf_range(-0.06, 0.06)
+		_spawn_coin(Vector3(cx, 1.56 + float(i) * 0.24, NOZZLE_Z), true, false)
+	_wave_auto_coins_spawned += coin_n
+
+	var gems: Array = bundle.get("gems", [])
+	var orb_room := maxi(0, MAX_WAVE_AUTO_ORBS - _wave_auto_orbs_spawned)
+	var orb_n := mini(gems.size(), orb_room)
+	for gi in range(orb_n):
+		var ox := (-0.42 if (_wave_auto_orbs_spawned + gi) % 2 == 0 else 0.42) + randf_range(-0.10, 0.10)
+		_spawn_orb(String(gems[gi]), Vector3(ox, 0.66 + float(gi) * 0.26, -0.38))
+	_wave_auto_orbs_spawned += orb_n
+
+	var raw_frags := int(bundle.get("fragments", 0))
+	var frag_n := mini(raw_frags, maxi(0, MAX_WAVE_AUTO_MISC - _wave_auto_misc_spawned))
+	for fi in range(frag_n):
+		_spawn_misc_item("fragment", Vector3(randf_range(-0.52, 0.52), 0.72 + float(fi) * 0.24, -0.36))
+	_wave_auto_misc_spawned += frag_n
+
+	# Boss claw_part is always guaranteed (never dropped by cap)
+	for pi in range(int(bundle.get("claw_parts", 0))):
+		_spawn_misc_item("claw_part", Vector3(randf_range(-0.46, 0.46), 0.76 + float(pi) * 0.22, -0.34))
+
+	var raw_minis := int(bundle.get("mini_figures", 0))
+	var mini_n := mini(raw_minis, maxi(0, MAX_WAVE_AUTO_MISC - _wave_auto_misc_spawned))
+	for mi in range(mini_n):
+		_spawn_misc_item("mini_figure", Vector3(randf_range(-0.52, 0.52), 0.80 + float(mi) * 0.24, -0.34))
+	_wave_auto_misc_spawned += mini_n
 
 
 func _on_fever_changed(active: bool, _gauge: float) -> void:
@@ -709,7 +732,7 @@ func _on_fever_changed(active: bool, _gauge: float) -> void:
 	_fever_wave_used = true
 	_fever_timer = 8.0
 	RunState.grant_bonus_pusher_drops(2)
-	_on_drop_requested({"coins": 3, "gems": ["fire", "volt"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
+	_on_drop_requested({"coins": 2, "gems": ["fire"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 	AudioManager.play_sfx("fever_fanfare", 1.0)
 	EventBus.toast_requested.emit("★ 골든 피버 발동! 코인 폭포 + 추가 투하 2회!", Color("#ffe040"))
 
@@ -805,7 +828,7 @@ func get_pachinko_gate_x() -> float:
 func ensure_wave_floor_bed() -> void:
 	_fever_wave_used = false
 	_cascade_triad_triggered_wave = false
-	_wave_auto_coins_spawned = 0
+	_sync_wave_auto_budget()
 	# Flush bonus coins banked from Battle Fever Overdrive or Prism Vault
 	var banked := RunState.consume_pending_battle_fever_coins()
 	if banked > 0:
@@ -816,7 +839,7 @@ func ensure_wave_floor_bed() -> void:
 	var triad_fever := float(claw_triad.get("fever", 0.0))
 	if triad_tokens > 0 or triad_fever > 0.0:
 		if triad_tokens > 0:
-			_on_drop_requested({"coins": mini(6, triad_tokens * 2), "gems": ["volt"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
+			_on_drop_requested({"coins": mini(3, triad_tokens), "gems": [], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 		if triad_fever > 0.0:
 			RunState.add_fever(triad_fever / 100.0)
 		EventBus.toast_requested.emit("★ Triad 연쇄! 클로 황금 토큰 %d개 · 피버 +%d%% 투입!" % [triad_tokens, int(roundf(triad_fever))], Color("#fde047"))
