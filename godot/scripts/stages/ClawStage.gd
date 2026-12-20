@@ -395,7 +395,7 @@ func _evaluate_tech_and_triad_capture() -> void:
 	if is_tech and not _turn_tech_awarded:
 		_turn_tech_awarded = true
 		RunState.add_gold(5)
-		AudioManager.play_sfx("jackpot", 1.18)
+		AudioManager.play_combat_sfx("tech_grab")
 		var tag := "★ DOUBLE GRAB! +5G" if is_double else "★ TECH GRAB! +5G"
 		EventBus.toast_requested.emit("%s · 푸셔 황금 토큰 + 피버 +25%% 예약!" % tag, Color("#34d399"))
 	if (is_double or is_tech) and not _turn_triad_awarded:
@@ -603,7 +603,7 @@ func _step_claw_state(delta: float) -> void:
 			if not _vr2_switched and cable_len < vr2_switch_len:
 				_vr2_switched = true
 				if _current_voltage_is_low:
-					AudioManager.play_sfx("countdown_beep", 0.58, -5.0)
+					AudioManager.play_sfx("pulley_strain", 0.96, -2.0)
 			physics_rig.set_hinge_motor(2.8, vr2_torque if _vr2_switched else vr1_torque, delta, _drop_prong_scales if _vr2_switched else [])
 			physics_rig.apply_magnet_pull(delta, spawner.get_capsules())
 			if cable_len <= MIN_CABLE_LEN + 0.08 and not _ceiling_thud_played:

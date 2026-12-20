@@ -481,8 +481,8 @@ func _build_side_panel() -> void:
 	_btn_forge_amp.custom_minimum_size = Vector2(0, 22)
 	_btn_forge_amp.add_theme_font_size_override("font_size", 10)
 	_btn_forge_amp.pressed.connect(func():
-		if _current_phase == "PREP":
-			RunState.buy_forge_amp()
+		if _current_phase == "PREP" and RunState.buy_forge_amp():
+			AudioManager.play_combat_sfx("anvil_strike")
 	)
 	_forge_row.add_child(_btn_forge_amp)
 
@@ -493,8 +493,8 @@ func _build_side_panel() -> void:
 	_btn_forge_imp.custom_minimum_size = Vector2(0, 22)
 	_btn_forge_imp.add_theme_font_size_override("font_size", 10)
 	_btn_forge_imp.pressed.connect(func():
-		if _current_phase == "PREP":
-			RunState.buy_forge_imprint()
+		if _current_phase == "PREP" and RunState.buy_forge_imprint():
+			AudioManager.play_combat_sfx("anvil_strike")
 	)
 	_forge_row.add_child(_btn_forge_imp)
 
@@ -505,8 +505,8 @@ func _build_side_panel() -> void:
 	_btn_forge_emb.custom_minimum_size = Vector2(0, 22)
 	_btn_forge_emb.add_theme_font_size_override("font_size", 10)
 	_btn_forge_emb.pressed.connect(func():
-		if _current_phase == "PREP":
-			RunState.buy_forge_emblem()
+		if _current_phase == "PREP" and RunState.buy_forge_emblem():
+			AudioManager.play_combat_sfx("anvil_strike")
 	)
 	_forge_row.add_child(_btn_forge_emb)
 
@@ -522,8 +522,8 @@ func _build_side_panel() -> void:
 	_btn_anvil_relic.custom_minimum_size = Vector2(0, 22)
 	_btn_anvil_relic.add_theme_font_size_override("font_size", 10)
 	_btn_anvil_relic.pressed.connect(func():
-		if _current_phase == "PREP":
-			RunState.buy_anvil_relic()
+		if _current_phase == "PREP" and RunState.buy_anvil_relic():
+			AudioManager.play_combat_sfx("anvil_strike")
 	)
 	_anvil_row.add_child(_btn_anvil_relic)
 
@@ -534,8 +534,8 @@ func _build_side_panel() -> void:
 	_btn_anvil_graft.custom_minimum_size = Vector2(0, 22)
 	_btn_anvil_graft.add_theme_font_size_override("font_size", 10)
 	_btn_anvil_graft.pressed.connect(func():
-		if _current_phase == "PREP":
-			RunState.buy_anvil_graft()
+		if _current_phase == "PREP" and RunState.buy_anvil_graft():
+			AudioManager.play_combat_sfx("anvil_strike")
 	)
 	_anvil_row.add_child(_btn_anvil_graft)
 
@@ -546,8 +546,8 @@ func _build_side_panel() -> void:
 	_btn_anvil_crown.custom_minimum_size = Vector2(0, 22)
 	_btn_anvil_crown.add_theme_font_size_override("font_size", 10)
 	_btn_anvil_crown.pressed.connect(func():
-		if _current_phase == "PREP":
-			RunState.buy_anvil_crown()
+		if _current_phase == "PREP" and RunState.buy_anvil_crown():
+			AudioManager.play_combat_sfx("anvil_strike")
 	)
 	_anvil_row.add_child(_btn_anvil_crown)
 

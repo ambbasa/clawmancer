@@ -199,6 +199,6 @@ func refresh() -> void:
 
 func _on_buy_pressed(mod_id: String) -> void:
 	if RunState.buy_mod(mod_id):
-		AudioManager.play_sfx("jackpot", 1.1)
+		AudioManager.play_combat_sfx("anvil_strike")
 		EventBus.toast_requested.emit("%s 업그레이드 완료!" % String(GameCatalog.CLAW_MODS[mod_id]["name"]), Color("#f5d482"))
 		refresh()

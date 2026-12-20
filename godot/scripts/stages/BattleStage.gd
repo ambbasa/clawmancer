@@ -2521,7 +2521,7 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 					chained += 1
 					if chained >= max_chains:
 						break
-	AudioManager.play_sfx("crit" if is_heavy else "hit", randf_range(0.92, 1.12))
+	AudioManager.play_sfx_at_world_x("crit" if is_heavy else "hit", tgt_node.position.x if is_instance_valid(tgt_node) else 0.0, 2.8, randf_range(0.92, 1.12))
 
 
 func step_qa_frame(dt: float) -> void:
@@ -3261,6 +3261,8 @@ func prep_place_unit_free(roster_uid: int, local_xz: Vector2) -> bool:
 				final_xz.x = clampf(final_xz.x, ALLY_MIN_X, -TILE_SIZE * 2.0 - 0.06)
 		target_grid = local_to_grid(Vector3(final_xz.x, 0.0, final_xz.y))
 	var ok := RunState.move_unit_free(roster_uid, final_xz, target_grid, swap_uid)
+	if ok:
+		AudioManager.play_sfx_at_world_x("wood_clack", final_xz.x, 2.8, randf_range(0.94, 1.08), -2.0)
 	if not ok:
 		EventBus.toast_requested.emit("최대 배치 인원(%d명)입니다! 기존 영웅 위에 놓아 교체하세요." % RunState.max_deploy_slots, Color("#fbbf24"))
 		return false

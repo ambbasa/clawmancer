@@ -26,6 +26,11 @@ var _pending_bgm_key: String = ""
 const DEFAULT_THROTTLE_MS := {
 	"coin_clink": 38,
 	"pusher_peg_ping": 52,
+	"cascade_chime": 45,
+	"wood_clack": 45,
+	"pulley_strain": 120,
+	"ui_brass_hover": 35,
+	"ui_brass_close": 60,
 	"hit": 32,
 	"crit": 45,
 	"skill_fire_boom": 85,
@@ -33,6 +38,10 @@ const DEFAULT_THROTTLE_MS := {
 	"skill_frost_shatter": 80,
 	"skill_slam_impact": 85,
 }
+
+const PAN_BUS_NAMES := ["SFX_L2", "SFX_L1", "SFX_C", "SFX_R1", "SFX_R2"]
+const PAN_BUS_VALUES := [-0.55, -0.28, 0.0, 0.28, 0.55]
+const PENTATONIC_CASCADE_PITCH := [1.0, 1.122, 1.260, 1.498, 1.682]
 
 
 func _ready() -> void:
@@ -50,8 +59,10 @@ func _ready() -> void:
 		add_child(p)
 		_sfx_pool.append(p)
 
+	_setup_pan_buses()
 	_preload_stream("bgm_workshop", "res://assets/audio/bgm_workshop.ogg")
 	_preload_stream("bgm_boss", "res://assets/audio/bgm_boss.ogg")
+	_preload_stream("bgm_pusher_fever", "res://assets/audio/bgm_pusher_fever.ogg")
 	_preload_stream("clamp", "res://assets/audio/sfx_clamp.wav")
 	_preload_stream("hit", "res://assets/audio/sfx_paper_hit.wav")
 	_preload_stream("crit", "res://assets/audio/sfx_crit_slash.wav")
@@ -75,6 +86,14 @@ func _ready() -> void:
 	_preload_stream("skill_slam_impact", "res://assets/audio/sfx_skill_slam_impact.wav")
 	_preload_stream("evolve_ascend", "res://assets/audio/sfx_evolve_ascend.wav")
 	_preload_stream("pusher_peg_ping", "res://assets/audio/sfx_pusher_peg_ping.wav")
+	# v5.6 Pillar 6: 7 mastered mechanical & tactile Foley SFX
+	_preload_stream("wood_clack", "res://assets/audio/sfx_wood_clack.wav")
+	_preload_stream("cascade_chime", "res://assets/audio/sfx_cascade_chime.wav")
+	_preload_stream("pulley_strain", "res://assets/audio/sfx_pulley_strain.wav")
+	_preload_stream("ui_brass_hover", "res://assets/audio/sfx_ui_brass_hover.wav")
+	_preload_stream("ui_brass_close", "res://assets/audio/sfx_ui_brass_close.wav")
+	_preload_stream("tech_grab_bell", "res://assets/audio/sfx_tech_grab_bell.wav")
+	_preload_stream("anvil_strike", "res://assets/audio/sfx_anvil_strike.wav")
 
 	_audio_unlocked = not OS.has_feature("web")
 	muted = bool(SaveManager.meta.get("muted", false))
@@ -162,6 +181,37 @@ func get_bgm_crossfade_progress() -> float:
 	return _bgm_xfade_t
 
 
+func get_bgm_current_key() -> String:
+	return _bgm_current_key
+
+
+func _setup_pan_buses() -> void:
+	for i in range(PAN_BUS_NAMES.size()):
+		var bname: String = PAN_BUS_NAMES[i]
+		var idx := AudioServer.get_bus_index(bname)
+		if idx < 0:
+			idx = AudioServer.bus_count
+			AudioServer.add_bus(idx)
+			AudioServer.set_bus_name(idx, bname)
+			AudioServer.set_bus_send(idx, "Master")
+			var pan_fx := AudioEffectPanner.new()
+			pan_fx.pan = float(PAN_BUS_VALUES[i])
+			AudioServer.add_bus_effect(idx, pan_fx)
+
+
+func get_pan_bus_for_norm(pan: float) -> String:
+	var clamped := clampf(pan, -0.55, 0.55)
+	var best_idx := 2
+	var best_dist := 999.0
+	for i in range(PAN_BUS_VALUES.size()):
+		var d := absf(clamped - float(PAN_BUS_VALUES[i]))
+		if d < best_dist:
+			best_dist = d
+			best_idx = i
+	var bname: String = PAN_BUS_NAMES[best_idx]
+	return bname if AudioServer.get_bus_index(bname) >= 0 else "Master"
+
+
 func _apply_bgm_volumes() -> void:
 	if _bgm_players.size() < 2:
 		return
@@ -184,6 +234,10 @@ func apply_volume_settings() -> void:
 
 
 func play_sfx(key: String, pitch: float = 1.0, volume_offset_db: float = 0.0, min_interval_ms: int = -1) -> void:
+	play_sfx_panned(key, 0.0, pitch, volume_offset_db, min_interval_ms)
+
+
+func play_sfx_panned(key: String, pan: float = 0.0, pitch: float = 1.0, volume_offset_db: float = 0.0, min_interval_ms: int = -1) -> void:
 	if muted or sfx_volume_scale <= 0.001 or not _audio_unlocked or DisplayServer.get_name() == "headless":
 		return
 	var stream: AudioStream = _streams.get(key, null)
@@ -196,14 +250,20 @@ func play_sfx(key: String, pitch: float = 1.0, volume_offset_db: float = 0.0, mi
 		if now_ms - prev_ms < throttle:
 			return
 		_last_play_ms[key] = now_ms
-	_dispatch_sfx(stream, pitch, volume_offset_db)
+	_dispatch_sfx(stream, pitch, volume_offset_db, pan)
 
 
-func _dispatch_sfx(stream: AudioStream, pitch: float, volume_offset_db: float) -> void:
+func play_sfx_at_world_x(key: String, world_x: float, half_span: float = 1.2, pitch: float = 1.0, volume_offset_db: float = 0.0, min_interval_ms: int = -1) -> void:
+	var pan := clampf(world_x / maxf(0.1, half_span), -1.0, 1.0) * 0.55
+	play_sfx_panned(key, pan, pitch, volume_offset_db, min_interval_ms)
+
+
+func _dispatch_sfx(stream: AudioStream, pitch: float, volume_offset_db: float, pan: float = 0.0) -> void:
 	if _sfx_pool.is_empty():
 		return
 	var p: AudioStreamPlayer = _sfx_pool[_sfx_idx]
 	_sfx_idx = (_sfx_idx + 1) % _sfx_pool.size()
+	p.bus = get_pan_bus_for_norm(pan)
 	p.stream = stream
 	p.pitch_scale = clampf(pitch, 0.45, 2.2)
 	p.volume_db = -6.0 + volume_offset_db + linear_to_db(sfx_volume_scale)
@@ -232,15 +292,17 @@ func play_sfx_layered(layers: Array, throttle_tag: String = "", min_interval_ms:
 		var jitter := float(layer.get("jitter", 0.04))
 		var pitch := base_p + (randf_range(-jitter, jitter) if jitter > 0.0 else 0.0)
 		var vol_db := float(layer.get("vol_db", 0.0))
+		var pan := float(layer.get("pan", 0.0))
 		var delay := float(layer.get("delay", 0.0))
 		if delay <= 0.001 or not is_inside_tree():
-			_dispatch_sfx(stream, pitch, vol_db)
+			_dispatch_sfx(stream, pitch, vol_db, pan)
 		else:
 			_delayed_sfx.append({
 				"due_ms": Time.get_ticks_msec() + int(roundf(delay * 1000.0)),
 				"stream": stream,
 				"pitch": pitch,
 				"vol_db": vol_db,
+				"pan": pan,
 			})
 
 
@@ -272,7 +334,7 @@ func _process(delta: float) -> void:
 		if now_ms >= int(item["due_ms"]):
 			_delayed_sfx.remove_at(i)
 			if not muted and sfx_volume_scale > 0.001 and _audio_unlocked:
-				_dispatch_sfx(item["stream"] as AudioStream, float(item["pitch"]), float(item["vol_db"]))
+				_dispatch_sfx(item["stream"] as AudioStream, float(item["pitch"]), float(item["vol_db"]), float(item.get("pan", 0.0)))
 		i -= 1
 
 
@@ -322,6 +384,22 @@ func play_combat_sfx(kind: String, streak: int = 1) -> void:
 			play_sfx_layered(layers, "combat_combo", 75)
 		"ui_click":
 			play_sfx("joystick_click", 1.15, -5.0, 45)
+		"ui_hover":
+			play_sfx("ui_brass_hover", randf_range(0.96, 1.06), -6.5, 35)
+		"ui_close":
+			play_sfx("ui_brass_close", 1.0, -4.0, 60)
+		"wood_clack":
+			play_sfx("wood_clack", randf_range(0.94, 1.08), -2.0, 45)
+		"tech_grab":
+			play_sfx_layered([
+				{"key": "tech_grab_bell", "pitch": 1.0, "jitter": 0.02, "vol_db": 1.2},
+				{"key": "coin_clink", "pitch": 1.25, "jitter": 0.03, "vol_db": -4.0, "delay": 0.05},
+			], "claw_tech_grab", 120)
+		"anvil_strike":
+			play_sfx_layered([
+				{"key": "anvil_strike", "pitch": 1.0, "jitter": 0.03, "vol_db": 1.4},
+				{"key": "merge_chime", "pitch": 1.18, "jitter": 0.02, "vol_db": -4.5, "delay": 0.055},
+			], "golden_anvil", 120)
 		_:
 			play_sfx("crit", randf_range(0.95, 1.10))
 
@@ -382,15 +460,19 @@ func play_skill_sfx(skill_kind: String) -> void:
 			play_sfx("crit", randf_range(0.95, 1.12))
 
 
-func play_pusher_coin_combo(streak: int) -> void:
-	# Harmonic escalating coin cascade pitch ladder + subtle metallic shimmer on 3+ streaks
+func play_pusher_coin_combo(streak: int, world_x: float = 0.0) -> void:
+	# Pentatonic escalating coin cascade pitch ladder + spatial X stereo panning
 	var step := clampi(streak - 1, 0, 9)
 	var pitch := 1.04 + float(step) * 0.045
+	var pan := clampf(world_x / 0.95, -1.0, 1.0) * 0.55
+	var penta_pitch: float = float(PENTATONIC_CASCADE_PITCH[step % PENTATONIC_CASCADE_PITCH.size()]) * (1.25 if step >= 5 else 1.0)
 	var layers: Array = [
-		{"key": "coin_clink", "pitch": pitch, "jitter": 0.025, "vol_db": 0.0},
+		{"key": "coin_clink", "pitch": pitch, "jitter": 0.025, "vol_db": -0.5, "pan": pan},
 	]
-	if streak >= 3:
-		layers.append({"key": "pusher_peg_ping", "pitch": pitch * 1.18, "jitter": 0.03, "vol_db": -7.5, "delay": 0.022})
+	if streak >= 2:
+		layers.append({"key": "cascade_chime", "pitch": penta_pitch, "jitter": 0.015, "vol_db": -3.2, "delay": 0.018, "pan": pan})
+	if streak >= 4:
+		layers.append({"key": "pusher_peg_ping", "pitch": pitch * 1.18, "jitter": 0.03, "vol_db": -7.5, "delay": 0.032, "pan": pan})
 	play_sfx_layered(layers, "pusher_coin_score", 40)
 
 

@@ -4441,6 +4441,25 @@ func test_v50_vertical_polish_gates() -> bool:
 			lv1_lows += 1
 	check(lv1_lows >= 3 and lv1_lows <= 28, "v55_power_grip_lv1_retains_gradual_low_voltage", "lows=%d/80" % lv1_lows)
 
+	var am: Node = root.get_node("/root/AudioManager")
+	var has_3bgm: bool = am.has_sfx("bgm_workshop") and am.has_sfx("bgm_boss") and am.has_sfx("bgm_pusher_fever")
+	var has_7foley: bool = (
+		am.has_sfx("wood_clack") and am.has_sfx("cascade_chime") and am.has_sfx("pulley_strain")
+		and am.has_sfx("ui_brass_hover") and am.has_sfx("ui_brass_close")
+		and am.has_sfx("tech_grab_bell") and am.has_sfx("anvil_strike")
+	)
+	var pan_l: String = am.get_pan_bus_for_norm(-0.55)
+	var pan_c: String = am.get_pan_bus_for_norm(0.0)
+	var pan_r: String = am.get_pan_bus_for_norm(0.55)
+	am.play_bgm("bgm_pusher_fever", 0.45)
+	var fever_bgm_key: String = am.get_bgm_current_key()
+	am.play_bgm("bgm_workshop", 0.45)
+	check(
+		has_3bgm and has_7foley and pan_l == "SFX_L2" and pan_c == "SFX_C" and pan_r == "SFX_R2" and fever_bgm_key == "bgm_pusher_fever",
+		"v56_pillar6_adaptive_3track_audio_and_spatial_pan",
+		"3bgm=%s 7foley=%s pan=%s/%s/%s fever=%s" % [has_3bgm, has_7foley, pan_l, pan_c, pan_r, fever_bgm_key]
+	)
+
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()
 	await process_frame

@@ -117,6 +117,8 @@ func set_stage_active(active: bool, cull_when_inactive: bool = false) -> void:
 	super.set_stage_active(active, cull_when_inactive)
 	if not active:
 		_modal_paused = false
+		if AudioManager.get_bgm_current_key() == "bgm_pusher_fever":
+			AudioManager.play_bgm("bgm_workshop", 0.60)
 	elif RunState.blocking_modal_open or _modal_paused:
 		set_modal_paused(true)
 	if _drop_nozzle != null:
@@ -562,7 +564,7 @@ func _spawn_coin(pos: Vector3, vertical_drop: bool = false, is_manual_drop: bool
 		rb.max_contacts_reported = 2
 		rb.body_entered.connect(func(body: Node):
 			if is_instance_valid(rb) and rb.get_meta("peg_lane", false) and body != null and body.name == "PusherPegs":
-				AudioManager.play_sfx("pusher_peg_ping", randf_range(0.94, 1.24), -7.5)
+				AudioManager.play_sfx_at_world_x("pusher_peg_ping", pos.x, 0.90, randf_range(0.94, 1.24), -7.5)
 		)
 		var kick_sign := -1.0 if randf() < 0.5 else 1.0
 		var local_v := Vector3(kick_sign * randf_range(0.14, 0.36), -0.85, 0.0)
@@ -734,6 +736,7 @@ func _on_fever_changed(active: bool, _gauge: float) -> void:
 	RunState.grant_bonus_pusher_drops(2)
 	_on_drop_requested({"coins": 2, "gems": ["fire"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 	AudioManager.play_sfx("fever_fanfare", 1.0)
+	AudioManager.play_bgm("bgm_pusher_fever", 0.45)
 	EventBus.toast_requested.emit("★ 골든 피버 발동! 코인 폭포 + 추가 투하 2회!", Color("#ffe040"))
 
 
@@ -905,6 +908,8 @@ func _physics_process(delta: float) -> void:
 			RunState.fever_active = false
 			RunState.fever_gauge = 0.0
 			EventBus.pusher_fever_changed.emit(false, 0.0)
+			if AudioManager.get_bgm_current_key() == "bgm_pusher_fever":
+				AudioManager.play_bgm("bgm_workshop", 0.60)
 
 	_phase_t += delta * speed
 	var z := lerpf(SHELF_MIN_Z, SHELF_MAX_Z, (sin(_phase_t) + 1.0) * 0.5)
@@ -973,7 +978,7 @@ func _physics_process(delta: float) -> void:
 			if rb.get_meta("manual_drop", false) and not rb.get_meta("gate_hit", false) and rb.position.y <= 0.65 and rb.position.y >= 0.45 and absf(rb.position.x - _gate_x) <= 0.21:
 				rb.set_meta("gate_hit", true)
 				_spawn_drop_spark(Vector3(_gate_x, 0.56, NOZZLE_Z), Color("#fde047"))
-				AudioManager.play_sfx("coin_clink", 1.38)
+				AudioManager.play_sfx_at_world_x("coin_clink", _gate_x, 0.90, 1.38)
 				if _gate_mode == 0:
 					_spawn_coin(Vector3(clampf(_gate_x + randf_range(-0.12, 0.12), -0.74, 0.74), 0.34, -0.36), false)
 					EventBus.toast_requested.emit("★ 파친코 x2 게이트! 보너스 코인 1개 추가 투하!", Color("#fde047"))
@@ -1003,7 +1008,7 @@ func _physics_process(delta: float) -> void:
 			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.18, 1.22), Color("#ffd859"))
 			_coin_combo_count = mini(_coin_combo_count + 1, 10)
 			_coin_combo_timer = 0.78
-			AudioManager.play_pusher_coin_combo(_coin_combo_count)
+			AudioManager.play_pusher_coin_combo(_coin_combo_count, rb.position.x)
 			if _coin_combo_count >= 5 and not _cascade_triad_triggered_wave:
 				_cascade_triad_triggered_wave = true
 				RunState.bank_pusher_cascade_triad()
