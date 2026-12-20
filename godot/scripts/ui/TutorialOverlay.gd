@@ -60,7 +60,7 @@ func _ready() -> void:
 	ps.content_margin_right = 14
 	ps.content_margin_top = 10
 	ps.content_margin_bottom = 10
-	_panel.add_theme_stylebox_override("panel", ps)
+	UiThemeKit.apply_modal_frame(_panel, 16.0, 14.0)
 	_panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(_panel)
 

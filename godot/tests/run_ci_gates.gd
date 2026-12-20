@@ -349,14 +349,12 @@ func test_checkpoint_c_audio_bench_and_balance() -> bool:
 	rs.add_unit("hero_spearman")
 	check(rs.get_bench_units().size() == 6, "bench_filled_to_6_slots", "bench=%d" % rs.get_bench_units().size())
 
-	# Priority 1: Adding 3rd hero_cavalry while bench is 6/6 MUST auto-merge (not refund)
+	# v5.7: No silent 3-copy auto-merge; bench 6/6 overflow cleanly refunds gold
+	var gold_before_cav: int = rs.gold
 	var merged_on_full: bool = rs.add_unit("hero_cavalry")
-	check(merged_on_full and not rs.last_unit_refunded and rs.get_bench_units().size() == 5,
-		"bench_full_prioritizes_auto_merge", "merged=%s bench=%d" % [str(merged_on_full), rs.get_bench_units().size()])
+	check(not merged_on_full and rs.last_unit_refunded and rs.gold > gold_before_cav and rs.get_bench_units().size() == 6,
+		"bench_full_refunds_without_auto_merge", "merged=%s refund=%d bench=%d" % [str(merged_on_full), rs.last_refund_gold, rs.get_bench_units().size()])
 
-	# Refill 6th slot with non-mergeable unit, then test Priority 2: gold refund on overflow
-	rs.add_unit("hero_mage")
-	check(rs.get_bench_units().size() == 6, "bench_refilled_to_6")
 	var gold_before: int = rs.gold
 	var merged_overflow: bool = rs.add_unit("hero_warrior")
 	check(not merged_overflow and rs.last_unit_refunded and rs.last_refund_gold == 6 and rs.gold == gold_before + 6 and rs.get_bench_units().size() == 6,
@@ -466,12 +464,14 @@ func test_checkpoint_d_skills_qa() -> bool:
 	return true
 
 func test_roster_merge_and_synergies() -> bool:
-	root.get_node("/root/RunState").start_new_run(777)
-	root.get_node("/root/RunState").add_unit("hero_warrior")
-	var merged: bool = root.get_node("/root/RunState").add_unit("hero_warrior")
-	check(merged, "auto_merge_3_to_2star")
-	root.get_node("/root/RunState").add_unit("hero_spearman")
-	var syn: Dictionary = root.get_node("/root/RunState").compute_active_synergies()
+	var rs_m := root.get_node("/root/RunState")
+	rs_m.start_new_run(777)
+	rs_m.add_unit("hero_warrior")
+	var merged: bool = rs_m.add_unit("hero_warrior")
+	var no_premature_2star := (not merged) and int(rs_m.roster[0]["star"]) == 1
+	check(no_premature_2star, "no_auto_merge_on_3_copies_requires_plus10_enhance", "merged=%s star=%d" % [str(merged), int(rs_m.roster[0]["star"])])
+	rs_m.add_unit("hero_spearman")
+	var syn: Dictionary = rs_m.compute_active_synergies()
 	check(int(syn["iron"]) == 2, "iron_synergy_2_active", "iron=%d" % syn["iron"])
 	return true
 
@@ -4458,6 +4458,34 @@ func test_v50_vertical_polish_gates() -> bool:
 		has_3bgm and has_7foley and pan_l == "SFX_L2" and pan_c == "SFX_C" and pan_r == "SFX_R2" and fever_bgm_key == "bgm_pusher_fever",
 		"v56_pillar6_adaptive_3track_audio_and_spatial_pan",
 		"3bgm=%s 7foley=%s pan=%s/%s/%s fever=%s" % [has_3bgm, has_7foley, pan_l, pan_c, pan_r, fever_bgm_key]
+	)
+
+	var ui_ok: bool = (
+		UiThemeKit.load_tex("hud_modal_frame.png") != null
+		and UiThemeKit.load_tex("hud_panel_atelier.png") != null
+		and UiThemeKit.load_tex("hud_pill_brass.png") != null
+		and UiThemeKit.load_tex("hud_card_option.png") != null
+		and UiThemeKit.load_tex("hud_btn_dark.png") != null
+		and UiThemeKit.load_tex("icon_gold_coin.png") != null
+		and UiThemeKit.load_tex("icon_booth_heart.png") != null
+		and UiThemeKit.load_tex("icon_wave_flag.png") != null
+		and UiThemeKit.load_tex("icon_star_gold.png") != null
+	)
+	rs.start_new_run(57001, 0, false, 1)
+	main.set_phase("CLAW")
+	rs.add_unit("hero_warrior")
+	rs.add_unit("hero_warrior")
+	var no_premature_ev: bool = main.hud._pending_evolutions.is_empty() and int(rs.roster[0]["star"]) == 1
+	main.hud._evolution_modal.open_for_unit(int(rs.roster[0]["uid"]), "hero_warrior")
+	await process_frame
+	await process_frame
+	var evo_h: float = main.hud._evolution_modal.size.y
+	var evo_compact: bool = evo_h > 100.0 and evo_h <= 340.0
+	main.hud._evolution_modal.visible = false
+	check(
+		ui_ok and no_premature_ev and evo_compact,
+		"v57_ui_overhaul_assets_theme_and_no_automerge",
+		"ui=%s no_pre_ev=%s evo_h=%.1f" % [str(ui_ok), str(no_premature_ev), evo_h]
 	)
 
 	sm.meta["tutorial_done"] = prev_tut

@@ -66,7 +66,7 @@ func _build_ui() -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(440, 0)
-	card.add_theme_stylebox_override("panel", _make_card_style(Color(0.11, 0.07, 0.05, 0.90), Color("#d9a94e"), 3, 18))
+	UiThemeKit.apply_modal_frame(card, 24.0, 20.0)
 	center.add_child(card)
 
 	var v := VBoxContainer.new()

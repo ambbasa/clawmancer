@@ -42,7 +42,7 @@ func _ready() -> void:
 	sb.set_border_width_all(4)
 	sb.set_corner_radius_all(18)
 	sb.set_content_margin_all(24)
-	_panel.add_theme_stylebox_override("panel", sb)
+	UiThemeKit.apply_modal_frame(_panel, 22.0, 18.0)
 	add_child(_panel)
 
 	var vbox := VBoxContainer.new()

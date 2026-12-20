@@ -51,7 +51,7 @@ func _ready() -> void:
 	sb.content_margin_right = 6
 	sb.content_margin_top = 6
 	sb.content_margin_bottom = 6
-	add_theme_stylebox_override("panel", sb)
+	UiThemeKit.apply_atelier_panel(self, 10.0, 8.0)
 
 	var root_v := VBoxContainer.new()
 	root_v.add_theme_constant_override("separation", 4)
@@ -101,7 +101,7 @@ func _ready() -> void:
 	tsb.content_margin_right = 8
 	tsb.content_margin_top = 6
 	tsb.content_margin_bottom = 6
-	_tooltip_panel.add_theme_stylebox_override("panel", tsb)
+	UiThemeKit.apply_modal_frame(_tooltip_panel, 12.0, 10.0)
 	root_v.add_child(_tooltip_panel)
 
 	_tooltip_lbl = Label.new()

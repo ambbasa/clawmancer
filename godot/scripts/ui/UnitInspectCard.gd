@@ -43,7 +43,7 @@ func _ready() -> void:
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(10)
 	sb.set_content_margin_all(10)
-	add_theme_stylebox_override("panel", sb)
+	UiThemeKit.apply_modal_frame(self, 14.0, 12.0)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 5)

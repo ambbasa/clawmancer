@@ -721,15 +721,9 @@ func add_unit(unit_id: String, preferred_pos: Vector2i = Vector2i(-1, -1)) -> bo
 		"overfeed_lv": 0,
 	})
 
-	# Priority 1: Always attempt auto-merge first (even when bench is at 6/6)
-	var merged := _try_auto_merge(unit_id)
-	if merged:
-		AudioManager.play_sfx("merge_chime", 1.05)
-		EventBus.unit_acquired.emit(unit_id, true)
-		EventBus.roster_changed.emit()
-		return true
-
-	# Priority 2: If bench exceeded 6 slots and could not merge, refund gold
+	# v5.7: Promotion to 2★ (+10강) / 3★ (+20강) happens via drag-enhance / forge / crown,
+	# NOT silent 3-copy auto-merge during CLAW (prevents premature evolution popup before battle).
+	# If bench exceeded 6 slots, refund gold cleanly.
 	if bench_full and get_bench_units().size() > MAX_BENCH_SLOTS:
 		for i in range(roster.size() - 1, -1, -1):
 			if int(roster[i]["uid"]) == new_uid:

@@ -304,12 +304,12 @@ func _build_top_bar() -> void:
 	_top_row2.visible = false
 	_top_vbox.add_child(_top_row2)
 
-	_lbl_gold = _make_pill(_top_row1, "30G", Color("#754200"))
-	_lbl_hp = _make_pill(_top_row1, "부스 HP 3/3", Color("#9e1c18"))
-	_lbl_wave = _make_pill(_top_row1, "WAVE 1/10", Color("#261508"))
-	_lbl_grabs = _make_pill(_top_row1, "뽑기 3회", Color("#114f6e"))
-	_lbl_timer = _make_pill(_top_row1, "제한 18.0초", Color("#6b3800"))
-	_timer_pill = _lbl_timer.get_parent() as PanelContainer
+	_lbl_gold = _make_pill(_top_row1, "30G", Color("#fde047"), "icon_gold_coin.png")
+	_lbl_hp = _make_pill(_top_row1, "부스 HP 3/3", Color("#fda4af"), "icon_booth_heart.png")
+	_lbl_wave = _make_pill(_top_row1, "WAVE 1/10", Color("#fff4d8"), "icon_wave_flag.png")
+	_lbl_grabs = _make_pill(_top_row1, "뽑기 3회", Color("#7dd3fc"))
+	_lbl_timer = _make_pill(_top_row1, "제한 18.0초", Color("#fdba74"))
+	_timer_pill = _pill_panel(_lbl_timer)
 
 	_top_spacer1 = Control.new()
 	_top_spacer1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -321,8 +321,8 @@ func _build_top_bar() -> void:
 	_top_spacer2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_row2.add_child(_top_spacer2)
 
-	_lbl_perf = _make_pill(_top_row1, "60 FPS | --", Color("#245c30"))
-	(_lbl_perf.get_parent() as Control).visible = (OS.get_environment("CLAW_SHOW_PERF") == "1")
+	_lbl_perf = _make_pill(_top_row1, "60 FPS | --", Color("#86efac"))
+	_pill_panel(_lbl_perf).visible = (OS.get_environment("CLAW_SHOW_PERF") == "1")
 
 	_btn_mod_shop = Button.new()
 	_btn_mod_shop.text = "기계 개조"
@@ -366,16 +366,7 @@ func _build_side_panel() -> void:
 	panel.offset_top = 58
 	panel.offset_bottom = 58
 	panel.mouse_filter = Control.MOUSE_FILTER_PASS
-	var side_sb := StyleBoxFlat.new()
-	side_sb.bg_color = Color(0.16, 0.08, 0.07, 0.88)
-	side_sb.border_color = Color("#c89844")
-	side_sb.set_border_width_all(2)
-	side_sb.set_corner_radius_all(8)
-	side_sb.content_margin_left = 10
-	side_sb.content_margin_right = 10
-	side_sb.content_margin_top = 8
-	side_sb.content_margin_bottom = 8
-	panel.add_theme_stylebox_override("panel", side_sb)
+	UiThemeKit.apply_atelier_panel(panel, 12.0, 10.0)
 	add_child(panel)
 
 	var side_v := VBoxContainer.new()
@@ -409,8 +400,8 @@ func _build_side_panel() -> void:
 
 	_syn_help_btn = Button.new()
 	_syn_help_btn.text = "시너지·유물 (0) ?"
-	_syn_help_btn.custom_minimum_size = Vector2(0, 24)
-	_syn_help_btn.add_theme_font_size_override("font_size", 11)
+	_syn_help_btn.custom_minimum_size = Vector2(0, 26)
+	UiThemeKit.style_button_dark(_syn_help_btn, 11, 8.0, 4.0)
 	_syn_help_btn.visible = false
 	_syn_help_btn.pressed.connect(func():
 		if _syn_help_popup != null:
@@ -478,8 +469,8 @@ func _build_side_panel() -> void:
 	_btn_forge_amp.text = "특훈 18G"
 	_btn_forge_amp.tooltip_text = "황금 대장간: 주력 영웅 XP+22 · ATK+4 · HP+20 (3★ 진화 가속)"
 	_btn_forge_amp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_forge_amp.custom_minimum_size = Vector2(0, 22)
-	_btn_forge_amp.add_theme_font_size_override("font_size", 10)
+	_btn_forge_amp.custom_minimum_size = Vector2(0, 28)
+	UiThemeKit.style_button_dark(_btn_forge_amp, 10, 6.0, 4.0)
 	_btn_forge_amp.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_forge_amp():
 			AudioManager.play_combat_sfx("anvil_strike")
@@ -490,8 +481,8 @@ func _build_side_panel() -> void:
 	_btn_forge_imp.text = "각인 14G"
 	_btn_forge_imp.tooltip_text = "황금 대장간: 주력 영웅에게 미보유 전투 각인 1종 즉시 부여"
 	_btn_forge_imp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_forge_imp.custom_minimum_size = Vector2(0, 22)
-	_btn_forge_imp.add_theme_font_size_override("font_size", 10)
+	_btn_forge_imp.custom_minimum_size = Vector2(0, 28)
+	UiThemeKit.style_button_dark(_btn_forge_imp, 10, 6.0, 4.0)
 	_btn_forge_imp.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_forge_imprint():
 			AudioManager.play_combat_sfx("anvil_strike")
@@ -502,8 +493,8 @@ func _build_side_panel() -> void:
 	_btn_forge_emb.text = "엠블럼 26G"
 	_btn_forge_emb.tooltip_text = "황금 대장간(런당 1회): 핵심 시너지 +1 영구 토큰 획득"
 	_btn_forge_emb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_forge_emb.custom_minimum_size = Vector2(0, 22)
-	_btn_forge_emb.add_theme_font_size_override("font_size", 10)
+	_btn_forge_emb.custom_minimum_size = Vector2(0, 28)
+	UiThemeKit.style_button_dark(_btn_forge_emb, 10, 6.0, 4.0)
 	_btn_forge_emb.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_forge_emblem():
 			AudioManager.play_combat_sfx("anvil_strike")
@@ -519,8 +510,8 @@ func _build_side_panel() -> void:
 	_btn_anvil_relic.text = "모루 유물 25G"
 	_btn_anvil_relic.tooltip_text = "황금 모루: 유물 3지선다 단조 (전 유물 보유 시 아군 전원 ATK+5 · HP+25)"
 	_btn_anvil_relic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_anvil_relic.custom_minimum_size = Vector2(0, 22)
-	_btn_anvil_relic.add_theme_font_size_override("font_size", 10)
+	_btn_anvil_relic.custom_minimum_size = Vector2(0, 28)
+	UiThemeKit.style_button_dark(_btn_anvil_relic, 10, 6.0, 4.0)
 	_btn_anvil_relic.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_anvil_relic():
 			AudioManager.play_combat_sfx("anvil_strike")
@@ -531,8 +522,8 @@ func _build_side_panel() -> void:
 	_btn_anvil_graft.text = "각인 이식 35G"
 	_btn_anvil_graft.tooltip_text = "황금 모루: 주력 영웅 각인 이식 + 영구 ATK+6 · HP+30"
 	_btn_anvil_graft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_anvil_graft.custom_minimum_size = Vector2(0, 22)
-	_btn_anvil_graft.add_theme_font_size_override("font_size", 10)
+	_btn_anvil_graft.custom_minimum_size = Vector2(0, 28)
+	UiThemeKit.style_button_dark(_btn_anvil_graft, 10, 6.0, 4.0)
 	_btn_anvil_graft.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_anvil_graft():
 			AudioManager.play_combat_sfx("anvil_strike")
@@ -543,8 +534,8 @@ func _build_side_panel() -> void:
 	_btn_anvil_crown.text = "크라운 60G"
 	_btn_anvil_crown.tooltip_text = "황금 모루(런당 1회): 주력 영웅 즉시 +1★ 승급 (3★은 초월 ATK+12 · HP+65)"
 	_btn_anvil_crown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_anvil_crown.custom_minimum_size = Vector2(0, 22)
-	_btn_anvil_crown.add_theme_font_size_override("font_size", 10)
+	_btn_anvil_crown.custom_minimum_size = Vector2(0, 28)
+	UiThemeKit.style_button_dark(_btn_anvil_crown, 10, 6.0, 4.0)
 	_btn_anvil_crown.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_anvil_crown():
 			AudioManager.play_combat_sfx("anvil_strike")
@@ -566,7 +557,7 @@ func _build_side_panel() -> void:
 	psb.set_border_width_all(2)
 	psb.set_corner_radius_all(10)
 	psb.set_content_margin_all(10)
-	_syn_help_popup.add_theme_stylebox_override("panel", psb)
+	UiThemeKit.apply_modal_frame(_syn_help_popup, 14.0, 12.0)
 	_lbl_syn_help = Label.new()
 	_lbl_syn_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_syn_help.custom_minimum_size = Vector2(288, 0)
@@ -883,17 +874,39 @@ func _build_toast() -> void:
 	_toast_panel.add_child(_lbl_toast)
 
 
-func _make_pill(parent: Control, txt: String, col: Color) -> Label:
+func _pill_panel(lbl: Label) -> PanelContainer:
+	if lbl == null:
+		return null
+	var p := lbl.get_parent()
+	while p != null:
+		if p is PanelContainer:
+			return p as PanelContainer
+		p = p.get_parent()
+	return null
+
+
+func _make_pill(parent: Control, txt: String, col: Color, icon_file: String = "") -> Label:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_theme_stylebox_override("panel", _make_tex_box("res://assets/ui/hud_pill_cream.png", 24.0, 22.0, 8.0))
+	UiThemeKit.apply_status_pill(pc, 7.0, 4.0)
 	parent.add_child(pc)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 3)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(hb)
+
+	if icon_file != "":
+		hb.add_child(UiThemeKit.make_icon(icon_file, 14))
 
 	var l := Label.new()
 	l.text = txt
-	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_font_size_override("font_size", 13)
 	l.add_theme_color_override("font_color", col)
-	pc.add_child(l)
+	l.add_theme_color_override("font_outline_color", Color("#140b06"))
+	l.add_theme_constant_override("outline_size", 2)
+	hb.add_child(l)
 	return l
 
 
@@ -910,8 +923,9 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	_claw_busy = false
 	_claw_descending = false
 	_dpad_box.visible = (new_phase == "CLAW")
-	if _lbl_grabs != null and _lbl_grabs.get_parent() is Control:
-		(_lbl_grabs.get_parent() as Control).visible = (new_phase == "CLAW")
+	var gp := _pill_panel(_lbl_grabs)
+	if gp != null:
+		gp.visible = (new_phase == "CLAW")
 	if _timer_pill != null:
 		_timer_pill.visible = (new_phase == "CLAW") and not TutorialManager.hide_claw_timer()
 	if _btn_shake != null:
@@ -1296,8 +1310,7 @@ func _refresh_labels() -> void:
 					affix_line = "\n엘리트 접사: %s" % String(RunState.ELITE_AFFIXES[aid]["name"])
 			_lbl_synergy.text = (
 				"배치 %d/%d · 대기석 %d/%d\n" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
-				+ "%s · %s · %s\n%s · %s · %s" % [s_iron, s_fire, s_frost, s_volt, s_cw, s_jp]
-				+ ("\n유물 %d · 프리즘 %d/%d · 피버 %d%%" % [RunState.relics.size(), RunState.prism_pity, RunState.get_prism_pity_max(), int(roundf(RunState.fever_gauge * 100.0))])
+				+ ("유물 %d · 프리즘 %d/%d · 피버 %d%%" % [RunState.relics.size(), RunState.prism_pity, RunState.get_prism_pity_max(), int(roundf(RunState.fever_gauge * 100.0))])
 				+ affix_line
 				+ orb_line
 				+ junk_line
@@ -1405,8 +1418,8 @@ func _update_responsive_controls() -> void:
 	var k := clampf(sz.x / 1280.0, 0.56, 1.0)
 
 	if _top_row1 != null and _top_row2 != null:
-		var perf_pill := _lbl_perf.get_parent() as Control
-		var grabs_pill := _lbl_grabs.get_parent() as Control
+		var perf_pill := _pill_panel(_lbl_perf)
+		var grabs_pill := _pill_panel(_lbl_grabs)
 		if is_p:
 			_top_row2.visible = true
 			_top_spacer1.visible = false
@@ -1594,7 +1607,7 @@ func _build_boss_banner() -> void:
 	sb.content_margin_right = 12
 	sb.content_margin_top = 6
 	sb.content_margin_bottom = 7
-	_boss_banner.add_theme_stylebox_override("panel", sb)
+	UiThemeKit.apply_atelier_panel(_boss_banner, 14.0, 8.0)
 	add_child(_boss_banner)
 
 	var vb := VBoxContainer.new()
@@ -1736,7 +1749,7 @@ func _build_settings_popup() -> void:
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(12)
 	sb.set_content_margin_all(12)
-	_settings_popup.add_theme_stylebox_override("panel", sb)
+	UiThemeKit.apply_modal_frame(_settings_popup, 16.0, 14.0)
 	add_child(_settings_popup)
 
 	var vb := VBoxContainer.new()
@@ -1943,7 +1956,7 @@ func _build_dps_panel() -> void:
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(8)
 	sb.set_content_margin_all(8)
-	_dps_panel.add_theme_stylebox_override("panel", sb)
+	UiThemeKit.apply_atelier_panel(_dps_panel, 10.0, 8.0)
 	add_child(_dps_panel)
 
 	_lbl_dps = Label.new()
