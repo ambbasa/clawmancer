@@ -965,6 +965,8 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 		_dps_panel.visible = (new_phase == "BATTLE") and not TutorialManager.is_run_active()
 		if new_phase != "BATTLE" and _lbl_dps != null:
 			_lbl_dps.text = "실시간 DPS\n전투 대기 중..."
+	if _btn_action != null:
+		_btn_action.visible = (new_phase != "BATTLE") or GameCatalog.feature_enabled("smash_orbs")
 	match new_phase:
 		"CLAW":
 			_btn_action.text = "DROP!"
@@ -1039,6 +1041,13 @@ func _open_modal_entry(entry: Dictionary) -> bool:
 
 
 func _enqueue_or_open_modal(entry: Dictionary) -> void:
+	var mk := String(entry.get("kind", ""))
+	if mk == "evolution" and not GameCatalog.feature_enabled("evolution_branch"):
+		return
+	if mk == "relic" and not GameCatalog.feature_enabled("relics"):
+		return
+	if mk == "claw_part" and not GameCatalog.feature_enabled("mod_shop"):
+		return
 	var kind := String(entry.get("kind", ""))
 	if kind == "claw_part":
 		if _claw_part_modal != null and _claw_part_modal.visible:
@@ -1122,7 +1131,8 @@ func sync_tutorial_locks() -> void:
 		_btn_side.disabled = not side_ok
 		_btn_side.modulate.a = 1.0 if side_ok else 0.42
 	if _btn_mod_shop != null:
-		var shop_ok := (not tut) or TutorialManager.allows_hud_action("mod_shop")
+		_btn_mod_shop.visible = GameCatalog.feature_enabled("mod_shop")
+		var shop_ok := GameCatalog.feature_enabled("mod_shop") and ((not tut) or TutorialManager.allows_hud_action("mod_shop"))
 		_btn_mod_shop.disabled = not shop_ok
 		_btn_mod_shop.modulate.a = 1.0 if shop_ok else 0.42
 	if _btn_next_wave != null:
@@ -1153,6 +1163,16 @@ func sync_tutorial_locks() -> void:
 
 
 func _on_action_pressed() -> void:
+	if GameCatalog.CORE_ONLY_MODE:
+		match _current_phase:
+			"CLAW":
+				_lbl_synergy.text = "뽑기 %d회 · 배치 %d/%d" % [RunState.grabs_left, RunState.get_deployed_units().size(), RunState.max_deploy_slots]
+			"PUSHER":
+				_lbl_synergy.text = "코인 %d/%d" % [RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max]
+			_:
+				_lbl_synergy.text = "배치 %d/%d · 대기석 %d/%d" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
+		return
+
 	match _current_phase:
 		"CLAW":
 			if not TutorialManager.allows_hud_action("action"):
@@ -1200,7 +1220,9 @@ func _refresh_labels() -> void:
 		_btn_action.disabled = not can_drop
 		_btn_action.modulate.a = 1.0 if can_drop else 0.50
 	elif _current_phase == "BATTLE" and _btn_action != null:
-		if _battle_orbs_ready > 0:
+		if not GameCatalog.feature_enabled("smash_orbs"):
+			_btn_action.visible = false
+		elif _battle_orbs_ready > 0:
 			_btn_action.text = "★ 보석 해방! +40%%·차단 (%d개)\n(%d초 후 자동)" % [_battle_orbs_ready, maxi(1, int(ceilf(_battle_orbs_auto_left)))]
 			_btn_action.disabled = false
 			_btn_action.modulate = Color(1.0, 1.0, 1.0, 1.0)
@@ -1229,7 +1251,7 @@ func _refresh_labels() -> void:
 	var orb_line := ("\n보석: " + " ".join(orb_parts)) if orb_parts.size() > 0 else ""
 
 	if _fever_bar != null:
-		_fever_bar.visible = (_current_phase in ["PUSHER", "BATTLE"])
+		_fever_bar.visible = GameCatalog.feature_enabled("smash_orbs") and (_current_phase in ["PUSHER", "BATTLE"])
 		_fever_bar.value = clampf(RunState.fever_gauge * 100.0, 0.0, 100.0)
 	var show_s2 := (not TutorialManager.is_run_active()) and (_current_phase in ["CLAW", "PREP"])
 	if _slice2_row != null:
@@ -1248,10 +1270,10 @@ func _refresh_labels() -> void:
 			_btn_slot_up.visible = (_current_phase == "PREP")
 			_btn_slot_up.text = ("슬롯+1 (%dG)" % sl_cost) if sl_cost >= 0 else "슬롯 MAX"
 			_btn_slot_up.disabled = sl_cost < 0 or RunState.gold < sl_cost
-			_btn_run_map.visible = true
+			_btn_run_map.visible = GameCatalog.feature_enabled("run_map")
 			var nd_name := String(GameCatalog.RUN_NODE_TYPES.get(RunState.current_node_type, {}).get("name", "표준"))
 			_btn_run_map.text = "%d막·%s" % [RunState.get_current_act(), nd_name.substr(0, 3)]
-	var can_forge := (not TutorialManager.is_run_active()) and (_current_phase == "PREP")
+	var can_forge := GameCatalog.feature_enabled("forge_anvil") and (not TutorialManager.is_run_active()) and (_current_phase == "PREP")
 	if not can_forge:
 		_forge_expanded = false
 	if _btn_forge_toggle != null:
@@ -1276,12 +1298,15 @@ func _refresh_labels() -> void:
 			_btn_anvil_crown.text = "크라운 완료" if crown_used else ("크라운 %dG" % RunState.ANVIL_CROWN_COST)
 			_btn_anvil_crown.disabled = crown_used or RunState.gold < RunState.ANVIL_CROWN_COST or RunState.roster.is_empty()
 	if _syn_help_btn != null:
-		_syn_help_btn.visible = (_current_phase in ["PREP", "BATTLE"]) and not TutorialManager.is_run_active()
+		_syn_help_btn.visible = GameCatalog.feature_enabled("synergies") and (_current_phase in ["PREP", "BATTLE"]) and not TutorialManager.is_run_active()
 		_syn_help_btn.text = "시너지·유물 (%d) ?" % RunState.relics.size()
 		if _syn_help_popup != null and _syn_help_popup.visible:
 			_refresh_syn_and_relic_popup()
 	if _synergy_rail != null:
-		_synergy_rail.refresh(syn, RunState.relics, _current_phase, _last_portrait)
+		if not GameCatalog.feature_enabled("synergies"):
+			_synergy_rail.visible = false
+		else:
+			_synergy_rail.refresh(syn, RunState.relics, _current_phase, _last_portrait)
 
 	match _current_phase:
 		"CLAW":

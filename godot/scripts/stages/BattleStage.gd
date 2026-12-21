@@ -1147,8 +1147,8 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		"hp_bar_y": hp_bar.position.y,
 		"max_hp": max_hp,
 		"hp": max_hp,
-		"max_mana": float(def.get("max_mana", 0)) if is_ally else 0.0,
-		"mana": roundf(float(def.get("max_mana", 0)) * 0.22) if is_ally else 0.0,
+		"max_mana": float(def.get("max_mana", 0)) if (is_ally and GameCatalog.feature_enabled("skills")) else 0.0,
+		"mana": roundf(float(def.get("max_mana", 0)) * 0.22) if (is_ally and GameCatalog.feature_enabled("skills")) else 0.0,
 		"mana_lock_t": 0.0,
 		"target_rule": String(def.get("target_rule", "nearest")),
 		"branch": br_id,
@@ -1197,6 +1197,8 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 
 
 func _spawn_clockwork_drone(idx: int, cw_lv: int) -> Dictionary:
+	if not GameCatalog.feature_enabled("drones"):
+		return {}
 	var holder := Node3D.new()
 	var lane := posmod(idx, 4)
 	holder.position = Vector3(-0.92 - float((idx / 4) % 2) * 0.44, 0.0, -0.82 + float(lane) * 0.55)
@@ -1586,7 +1588,7 @@ func start_battle() -> void:
 	_boss_ctrl.reset_battle()
 	EventBus.boss_phase2_lighting_changed.emit(false)
 	_elite_regen_accum = 0.0
-	_elite_affix_active = RunState.roll_elite_affix_for_wave(RunState.wave) if (RunState.current_node_type == "elite" and not TutorialManager.tutorial_wave_rules()) else ""
+	_elite_affix_active = RunState.roll_elite_affix_for_wave(RunState.wave) if (GameCatalog.feature_enabled("elite_affixes") and RunState.current_node_type == "elite" and not TutorialManager.tutorial_wave_rules()) else ""
 	_smash_charge = 0.55
 	var triad_b := RunState.consume_battle_triad_bonus()
 	_battle_super_orbs_active = bool(triad_b.get("super_orbs", false))
@@ -1697,7 +1699,8 @@ func start_battle() -> void:
 				a["atk"] = maxi(3, int(float(a["atk"]) * 0.28))
 
 	# Apply GDD v2.0 Slice 1 openers: Adjacency Auras, Floor Tiles, Imprints, Branch bonuses, Clockwork Drones & Enemy Roles
-	_skills.apply_battle_openers(_actors, syn, _floor_tiles, BOARD_SCALE, local_to_grid, _spawn_clockwork_drone, _spawn_vfx_ring)
+	if GameCatalog.feature_enabled("synergies") or GameCatalog.feature_enabled("drones") or GameCatalog.feature_enabled("imprints"):
+		_skills.apply_battle_openers(_actors, syn, _floor_tiles, BOARD_SCALE, local_to_grid, _spawn_clockwork_drone, _spawn_vfx_ring)
 	# Apply GDD v2.0 Slice 2 Relics combat openers
 	_apply_relic_battle_openers(syn)
 	for a in _actors:
@@ -2275,7 +2278,7 @@ func _process(delta: float) -> void:
 
 		var stop_dist := maxf(float(a["range"]) * BOARD_SCALE, 0.46 * BOARD_SCALE)
 		# Hero Signature Active Skill trigger at Full Mana (steered by BattleCombatSkills)
-		if bool(a["ally"]) and float(a.get("max_mana", 0.0)) > 0.0 and float(a.get("mana", 0.0)) >= float(a["max_mana"]):
+		if GameCatalog.feature_enabled("skills") and bool(a["ally"]) and float(a.get("max_mana", 0.0)) > 0.0 and float(a.get("mana", 0.0)) >= float(a["max_mana"]):
 			var sk_id := String(GameCatalog.UNITS.get(String(a.get("id", "")), {}).get("skill_id", ""))
 			var global_cast := sk_id in ["volt_charge", "flash_execute", "meteor_ignition", "frost_volley"]
 			if dist <= stop_dist * 1.25 or global_cast:
@@ -3753,6 +3756,10 @@ func _ensure_tactical_roots() -> void:
 
 
 func _sync_board_tiles(force: bool = false) -> void:
+	if not GameCatalog.feature_enabled("board_tiles"):
+		_active_board_tiles.clear()
+		_rebuild_board_tile_visuals()
+		return
 	var w := RunState.wave
 	var act := RunState.current_act
 	if not force and _board_tiles_wave == w and _board_tiles_act == act and not _active_board_tiles.is_empty():
@@ -3881,6 +3888,12 @@ func _apply_board_tile_buffs() -> void:
 
 
 func _refresh_prep_telegraphs() -> void:
+	if not GameCatalog.feature_enabled("prep_telegraphs"):
+		_prep_telegraphs.clear()
+		if _telegraph_root != null:
+			for ch in _telegraph_root.get_children():
+				ch.queue_free()
+		return
 	_ensure_tactical_roots()
 	for ch in _telegraph_root.get_children():
 		ch.queue_free()

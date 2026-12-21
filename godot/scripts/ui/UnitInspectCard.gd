@@ -190,7 +190,22 @@ func show_info(info: Dictionary) -> void:
 	]
 
 	var lines: PackedStringArray = []
-	if is_ally:
+	if is_ally and GameCatalog.CORE_ONLY_MODE:
+		lines.append("일반 공격 전용 기본 모드 (드래그로 배치 · 합체 강화)")
+		_lbl_detail.add_theme_color_override("font_color", Color("#f5ead4"))
+		var uid := int(info.get("roster_uid", -1))
+		_actions_row.visible = (uid >= 0)
+		if uid >= 0:
+			var rcnt := int(info.get("roster_count", 1))
+			_btn_absorb.visible = true
+			_btn_absorb.disabled = (rcnt < 2)
+			_btn_feed_junk.visible = false
+			_btn_evolve.visible = false
+			var sell_v := RunState.get_unit_sell_value(uid)
+			_btn_sell.text = "매각 (+%dG)" % sell_v
+			_btn_sell.disabled = (not bench and RunState.get_deployed_units().size() <= 1)
+	elif is_ally:
+		_btn_feed_junk.visible = true
 		var sk_name := String(info.get("skill_name", ""))
 		var sk_desc := String(info.get("skill_desc", ""))
 		if sk_name != "":

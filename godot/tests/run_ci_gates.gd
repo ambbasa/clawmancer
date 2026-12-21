@@ -9,6 +9,8 @@ var failed: int = 0
 
 func _initialize() -> void:
 	await process_frame
+	var _default_core_mode: bool = GameCatalog.CORE_ONLY_MODE
+	GameCatalog.CORE_ONLY_MODE = false
 	for t in [
 		"test_no_web_feature_leaks",
 		"test_main_line_budget",
@@ -4630,6 +4632,50 @@ func test_v50_vertical_polish_gates() -> bool:
 		v61_ok = mod_warm and mod_fs_ok and insp_ok and fl_ok
 		v61_detail = "mod_warm=%s mod_fs=%s insp=%s fl=%s" % [str(mod_warm), str(mod_fs_ok), str(insp_ok), str(fl_ok)]
 	check(v61_ok, "v61_modal_inspect_and_floater_readability", v61_detail)
+
+	# v7.0 Pure Core Mode Baseline Gate (Claw -> Pusher -> Prep -> Basic-Attack Battle ONLY)
+	GameCatalog.CORE_ONLY_MODE = true
+	var v70_ok := false
+	var v70_detail := "null"
+	if hud_v60 != null:
+		hud_v60._on_phase_changed("PREP", "CLAW")
+		await process_frame
+		var hud_clean: bool = (
+			not hud_v60._btn_mod_shop.visible
+			and not hud_v60._synergy_rail.visible
+			and not hud_v60._btn_forge_toggle.visible
+			and not hud_v60._forge_row.visible
+			and not hud_v60._anvil_row.visible
+			and not hud_v60._syn_help_btn.visible
+			and not hud_v60._btn_run_map.visible
+			and hud_v60._btn_action.visible
+		)
+		hud_v60._on_phase_changed("BATTLE", "PREP")
+		await process_frame
+		var bat_btn_hidden: bool = not hud_v60._btn_action.visible
+		rs.start_new_run(7070)
+		rs.wave = 1
+		bs._in_battle = false
+		bs._prep_phase = true
+		bs._refresh_prep_preview()
+		bs.start_battle()
+		var drones_n := 0
+		var max_mana_sum := 0.0
+		for a in bs._actors:
+			if bool(a.get("is_drone", false)):
+				drones_n += 1
+			max_mana_sum += float(a.get("max_mana", 0.0))
+		var core_battle_clean: bool = (
+			drones_n == 0
+			and max_mana_sum == 0.0
+			and bs._elite_affix_active == ""
+			and bs.get_active_board_tiles().is_empty()
+			and bs.get_prep_telegraphs().is_empty()
+		)
+		v70_ok = hud_clean and bat_btn_hidden and core_battle_clean
+		v70_detail = "hud=%s bat_btn=%s drones=%d mana=%.1f tiles=%d" % [str(hud_clean), str(bat_btn_hidden), drones_n, max_mana_sum, bs.get_active_board_tiles().size()]
+	GameCatalog.CORE_ONLY_MODE = false
+	check(v70_ok, "v70_pure_core_mode_baseline", v70_detail)
 
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()

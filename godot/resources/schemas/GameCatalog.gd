@@ -1,6 +1,31 @@
 class_name GameCatalog
 extends RefCounted
 
+## v7.0 Pure Core Mode — Clean 4-step baseline (Claw -> Pusher -> Prep -> Basic-Attack Battle).
+## Toggle individual flags in CORE_FEATURES to true one-by-one as each mechanic earns its place.
+static var CORE_ONLY_MODE: bool = true
+static var CORE_FEATURES: Dictionary = {
+	"skills": false,
+	"synergies": false,
+	"drones": false,
+	"elite_affixes": false,
+	"imprints": false,
+	"board_tiles": false,
+	"prep_telegraphs": false,
+	"forge_anvil": false,
+	"mod_shop": false,
+	"relics": false,
+	"evolution_branch": false,
+	"run_map": false,
+	"smash_orbs": false,
+}
+
+
+static func feature_enabled(key: String) -> bool:
+	if not CORE_ONLY_MODE:
+		return true
+	return bool(CORE_FEATURES.get(key, false))
+
 ## Static game catalog (GDD v2.0 Unified — Slice 1):
 ## - 6 Engine Synergies (iron/fire/frost/volt/clockwork/jackpot, rule-changing 2/4 tiers)
 ## - 6 Reworked Heroes with Mana, Signature Active Skills, Target Priority, Adjacency Auras & 2-Star Branching Evolutions
