@@ -46,6 +46,31 @@ const SYNERGIES := {
 	},
 }
 
+const BOARD_TILES := {
+	"clockwork_haste": {
+		"id": "clockwork_haste",
+		"name": "태엽 가속 타일",
+		"short": "가속",
+		"desc": "시작 마나 +10 · 공속 +22% · 마나 충전 +25%",
+		"color": Color("#38bdf8"),
+		"aps_mult": 1.22,
+		"mana_gain_mult": 1.25,
+		"start_mana": 10.0,
+		"prefer_col": 0,
+	},
+	"brass_aegis": {
+		"id": "brass_aegis",
+		"name": "황동 방벽 타일",
+		"short": "방벽",
+		"desc": "최대 HP 20% 보호막 · 첫 강타/스킬 피해 -40% · 개전 도발 2.5초",
+		"color": Color("#f5d482"),
+		"shield_pct": 0.20,
+		"first_hit_dr": 0.40,
+		"taunt_s": 2.5,
+		"prefer_col": 2,
+	},
+}
+
 const IMPRINTS := {
 	"vampiric": {"id": "vampiric", "name": "흡혈 각인", "desc": "가한 피해의 14% 체력 회복"},
 	"chain_crit": {"id": "chain_crit", "name": "전격 치명", "desc": "치명타 확률 +15%, 치명타 시 번개 +10"},

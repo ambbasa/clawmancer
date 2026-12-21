@@ -4501,6 +4501,51 @@ func test_v50_vertical_polish_gates() -> bool:
 		"lod=%s to=%.1f esc=%s" % [str(lod_ok), bs.BATTLE_TIMEOUT_S, str(mod_esc_ok)]
 	)
 
+	# 44. v5.9 Atelier Tactical Board Tiles & Live Prep Enemy Telegraphs
+	rs.start_new_run(59001, 0, false, 1)
+	rs.add_unit("hero_archer")
+	rs.wave = 1
+	main.set_phase("BATTLE")
+	bs._in_battle = false
+	bs._prep_phase = true
+	bs._refresh_prep_preview()
+	await process_frame
+	var w1_tiles: Array = bs.get_active_board_tiles()
+	rs.wave = 3
+	bs._sync_board_tiles(true)
+	var w3_tiles: Array = bs.get_active_board_tiles()
+	var tiles_spread_ok: bool = (
+		w1_tiles.size() == 1
+		and w3_tiles.size() == 2
+		and (w3_tiles[0]["grid_pos"] as Vector2i).y != (w3_tiles[1]["grid_pos"] as Vector2i).y
+	)
+	var aegis_gp: Vector2i = w3_tiles[0]["grid_pos"] if String(w3_tiles[0]["tile_id"]) == "brass_aegis" else w3_tiles[1]["grid_pos"]
+	var haste_gp: Vector2i = w3_tiles[1]["grid_pos"] if String(w3_tiles[1]["tile_id"]) == "clockwork_haste" else w3_tiles[0]["grid_pos"]
+	var u_tank_uid := int(rs.roster[0]["uid"])
+	var u_dps_uid := int(rs.roster[1]["uid"]) if rs.roster.size() > 1 else u_tank_uid
+	bs.prep_place_unit(u_tank_uid, aegis_gp)
+	if u_dps_uid != u_tank_uid:
+		bs.prep_place_unit(u_dps_uid, haste_gp)
+	await process_frame
+	var pre_tels: Array = bs.get_prep_telegraphs()
+	var tel_ok: bool = pre_tels.size() >= 1 and pre_tels.size() <= 3 and int(pre_tels[0].get("target_uid", -1)) == u_tank_uid
+	bs.start_battle()
+	var aegis_applied := false
+	var haste_applied := false
+	for a in bs._actors:
+		if bool(a.get("ally", false)):
+			if String(a.get("board_tile_id", "")) == "brass_aegis" and int(a.get("shield", 0)) > 0 and bool(a.get("tile_aegis_first_hit", false)) and float(a.get("taunt_t", 0.0)) >= 2.4:
+				aegis_applied = true
+			if String(a.get("board_tile_id", "")) == "clockwork_haste" and float(a.get("mana_gain_mult", 1.0)) >= 1.24 and float(a.get("mana", 0.0)) >= 10.0:
+				haste_applied = true
+	bs._step_telegraph_fadeout(0.30)
+	var tel_cleared: bool = bs.get_prep_telegraphs().is_empty()
+	check(
+		tiles_spread_ok and tel_ok and aegis_applied and haste_applied and tel_cleared,
+		"v59_board_tiles_and_prep_telegraph",
+		"spread=%s tel=%s(%d) aegis=%s haste=%s clr=%s" % [str(tiles_spread_ok), str(tel_ok), pre_tels.size(), str(aegis_applied), str(haste_applied), str(tel_cleared)]
+	)
+
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()
 	await process_frame

@@ -287,7 +287,8 @@ func gain_mana(actor: Dictionary, amount: float) -> void:
 	var max_m := float(actor.get("max_mana", 0.0))
 	if max_m <= 0.0 or float(actor.get("mana_lock_t", 0.0)) > 0.0:
 		return
-	actor["mana"] = minf(max_m, float(actor.get("mana", 0.0)) + amount)
+	var mult := float(actor.get("mana_gain_mult", 1.0))
+	actor["mana"] = minf(max_m, float(actor.get("mana", 0.0)) + amount * mult)
 
 
 func record_damage(attacker: Dictionary, dmg: int) -> void:

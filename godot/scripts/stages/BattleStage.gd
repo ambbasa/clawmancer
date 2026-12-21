@@ -150,6 +150,13 @@ var _select_ring: MeshInstance3D
 var _range_ring: MeshInstance3D
 var _absorb_hover_lbl: Label3D
 var _prep_zone_guide: MeshInstance3D
+var _active_board_tiles: Array[Dictionary] = []
+var _board_tiles_wave: int = -1
+var _board_tiles_act: int = -1
+var _board_tiles_root: Node3D = null
+var _telegraph_root: Node3D = null
+var _prep_telegraphs: Array[Dictionary] = []
+var _telegraph_fade_t: float = 0.0
 const ABSORB_DROP_RADIUS := 0.62
 var _drag_plane := Plane(Vector3.UP, 0.0)
 var _drag_torso_plane := Plane(Vector3.UP, 0.34)
@@ -1007,6 +1014,8 @@ func _refresh_prep_preview(include_bench: bool = true) -> void:
 		var col := 3 + (i % 3)
 		var row := i % ROWS
 		_spawn_actor(false, eid, 1, grid_to_local(Vector2i(col, row)))
+	_sync_board_tiles()
+	_refresh_prep_telegraphs()
 	_sync_unit_shadows()
 
 
@@ -1619,6 +1628,11 @@ func start_battle() -> void:
 				a["aps"] = float(a["aps"]) * (1.16 if volt_lv < 4 else 1.34)
 			if jp_lv >= 1:
 				a["crit_chance"] = float(a.get("crit_chance", 0.12)) + (0.22 if jp_lv >= 2 else 0.12)
+
+	# Apply v5.9 Atelier Tactical Board Tile buffs & fade out prep telegraphs
+	_sync_board_tiles()
+	_apply_board_tile_buffs()
+	_begin_telegraph_fadeout()
 
 	# Apply Real Junk Prop Passive Buffs (rock=HP, can=shield, rubberduck=APS)
 	var jbuff := RunState.consume_pending_junk_buffs()
@@ -2309,6 +2323,7 @@ func _process(delta: float) -> void:
 	_skills.step_enemy_roles(dt, _actors, _spawn_vfx_ring, _spawn_damage_floater, _sync_hp_bar, _spawn_skill_vfx)
 	_skills.step_dps_emit(dt, _actors, false)
 	_try_auto_pickup_field_drops()
+	_step_telegraph_fadeout(dt)
 	_sync_unit_shadows()
 	_emit_smash_state(false)
 	_boss_hud_accum_t += dt
@@ -2751,6 +2766,13 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 		gp = evaluate_guard_parry(target, attacker, dmg_kind, _battle_timer)
 		if float(gp["dmg_mult"]) < 0.999:
 			eff_amount = maxi(1, int(roundf(float(eff_amount) * float(gp["dmg_mult"]))))
+		if bool(target.get("tile_aegis_first_hit", false)) and (dmg_kind in ["crit", "fire", "frost", "volt", "boss_sw"] or eff_amount >= maxi(8, int(roundf(float(target.get("max_hp", 100)) * 0.14)))):
+			target["tile_aegis_first_hit"] = false
+			var dr := float(GameCatalog.BOARD_TILES["brass_aegis"].get("first_hit_dr", 0.50))
+			eff_amount = maxi(1, int(roundf(float(eff_amount) * (1.0 - dr))))
+			var an_dr: Node3D = target.get("node", null)
+			if is_instance_valid(an_dr):
+				_spawn_damage_floater(an_dr.position + Vector3(0.0, 1.38, 0.0), "방벽 -40%!", "shield")
 	elif not bool(target["ally"]) and bool(target.get("staggered", false)):
 		eff_amount = int(roundf(float(eff_amount) * float(target.get("stagger_vuln_mult", 1.35))))
 	var armor := int(target.get("armor", 0))
@@ -3179,7 +3201,7 @@ func _update_select_ring() -> void:
 
 
 func prep_place_unit(roster_uid: int, grid: Vector2i) -> bool:
-	if _in_battle or not _prep_phase:
+	if _in_battle:
 		return false
 	if grid == Vector2i(-1, -1):
 		if TutorialManager.is_run_active():
@@ -3703,3 +3725,301 @@ func _trigger_battle_fever_overdrive() -> void:
 	AudioManager.play_sfx("fever_fanfare", 1.08)
 	EventBus.battle_fever_overdrive_triggered.emit(gold_bonus, total_dmg)
 	EventBus.toast_requested.emit("★ 전투 피버 폭격! +%dG · 아군 마나+10 · 푸셔 코인 4개 적립!" % gold_bonus, Color("#fde047"))
+
+
+# ==============================================================================
+# v5.9: Atelier Tactical Board Tiles & Live Prep Enemy Telegraphs
+# ==============================================================================
+
+func get_active_board_tiles() -> Array[Dictionary]:
+	_sync_board_tiles()
+	return _active_board_tiles.duplicate(true)
+
+
+func get_prep_telegraphs() -> Array[Dictionary]:
+	return _prep_telegraphs.duplicate(true)
+
+
+func _ensure_tactical_roots() -> void:
+	if not is_instance_valid(_board_tiles_root):
+		_board_tiles_root = Node3D.new()
+		_board_tiles_root.name = "AtelierBoardTiles"
+		add_child(_board_tiles_root)
+	if not is_instance_valid(_telegraph_root):
+		_telegraph_root = Node3D.new()
+		_telegraph_root.name = "PrepEnemyTelegraphs"
+		add_child(_telegraph_root)
+
+
+func _sync_board_tiles(force: bool = false) -> void:
+	var w := RunState.wave
+	var act := RunState.current_act
+	if not force and _board_tiles_wave == w and _board_tiles_act == act and not _active_board_tiles.is_empty():
+		_refresh_board_tile_occupancy()
+		return
+	_board_tiles_wave = w
+	_board_tiles_act = act
+	_active_board_tiles.clear()
+	var sub_rng := RandomNumberGenerator.new()
+	sub_rng.seed = RunState.get_wave_subseed("board_tiles", w)
+	if TutorialManager.tutorial_wave_rules():
+		_active_board_tiles.append({"grid_pos": Vector2i(2, 1), "tile_id": "brass_aegis"})
+	elif w <= 2:
+		var tid := "brass_aegis" if (sub_rng.randi() % 2 == 0) else "clockwork_haste"
+		var col := 2 if tid == "brass_aegis" else 0
+		var row := sub_rng.randi_range(0, ROWS - 1)
+		_active_board_tiles.append({"grid_pos": Vector2i(col, row), "tile_id": tid})
+	else:
+		var r1 := sub_rng.randi_range(0, ROWS - 1)
+		var r2 := (r1 + sub_rng.randi_range(1, ROWS - 1)) % ROWS
+		var twist := sub_rng.randf() < 0.25
+		var col_aegis := 1 if twist else 2
+		var col_haste := 1 if (not twist and sub_rng.randf() < 0.20) else 0
+		if col_aegis == col_haste:
+			col_haste = 0
+		_active_board_tiles.append({"grid_pos": Vector2i(col_aegis, r1), "tile_id": "brass_aegis"})
+		_active_board_tiles.append({"grid_pos": Vector2i(col_haste, r2), "tile_id": "clockwork_haste"})
+	_rebuild_board_tile_visuals()
+
+
+func _rebuild_board_tile_visuals() -> void:
+	_ensure_tactical_roots()
+	for ch in _board_tiles_root.get_children():
+		ch.queue_free()
+	for entry in _active_board_tiles:
+		var gp: Vector2i = entry["grid_pos"]
+		var tid: String = String(entry["tile_id"])
+		var def: Dictionary = GameCatalog.BOARD_TILES.get(tid, {})
+		var col: Color = def.get("color", Color("#f5d482"))
+		var holder := Node3D.new()
+		holder.position = grid_to_local(gp) + Vector3(0.0, 0.015, 0.0)
+		holder.set_meta("grid_pos", gp)
+		holder.set_meta("tile_id", tid)
+		var qm := QuadMesh.new()
+		qm.size = Vector2(TILE_SIZE * 0.84, TILE_SIZE_Z * 0.84)
+		var mi := MeshInstance3D.new()
+		mi.mesh = qm
+		mi.rotation.x = -PI * 0.5
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.albedo_color = Color(col.r, col.g, col.b, 0.30)
+		mi.material_override = mat
+		holder.add_child(mi)
+		var lbl := Label3D.new()
+		lbl.text = String(def.get("short", tid))
+		lbl.font_size = 24
+		lbl.pixel_size = 0.0055
+		lbl.modulate = Color(col.r, col.g, col.b, 0.92)
+		lbl.outline_modulate = Color(0.08, 0.05, 0.03, 0.95)
+		lbl.outline_size = 6
+		lbl.position = Vector3(0.0, 0.03, TILE_SIZE_Z * 0.30)
+		lbl.rotation.x = -PI * 0.5
+		holder.add_child(lbl)
+		_board_tiles_root.add_child(holder)
+	_refresh_board_tile_occupancy()
+
+
+func _refresh_board_tile_occupancy() -> void:
+	if not is_instance_valid(_board_tiles_root):
+		return
+	for ch in _board_tiles_root.get_children():
+		var gp: Vector2i = ch.get_meta("grid_pos", Vector2i(-1, -1))
+		var occupied := false
+		var tpos := grid_to_local(gp)
+		for a in _actors:
+			if bool(a.get("ally", false)) and not bool(a.get("bench_preview", false)) and bool(a.get("alive", true)):
+				var an: Node3D = a.get("node", null)
+				if is_instance_valid(an):
+					var d := Vector2(an.position.x - tpos.x, an.position.z - tpos.z).length()
+					if d <= TILE_SIZE * 0.54 or local_to_grid(an.position) == gp:
+						occupied = true
+						break
+		var s := 1.08 if occupied else 1.0
+		ch.scale = Vector3(s, 1.0, s)
+
+
+func _find_board_tile_for_pos(pos: Vector3) -> String:
+	var gp := local_to_grid(pos)
+	for entry in _active_board_tiles:
+		var tgp: Vector2i = entry["grid_pos"]
+		if gp == tgp:
+			return String(entry["tile_id"])
+		var tpos := grid_to_local(tgp)
+		if Vector2(pos.x - tpos.x, pos.z - tpos.z).length() <= TILE_SIZE * 0.52:
+			return String(entry["tile_id"])
+	return ""
+
+
+func _apply_board_tile_buffs() -> void:
+	for a in _actors:
+		if not bool(a.get("ally", false)) or not bool(a.get("alive", false)):
+			continue
+		var an: Node3D = a.get("node", null)
+		if not is_instance_valid(an):
+			continue
+		var tid := _find_board_tile_for_pos(an.position)
+		if tid == "":
+			continue
+		a["board_tile_id"] = tid
+		var def: Dictionary = GameCatalog.BOARD_TILES.get(tid, {})
+		if tid == "clockwork_haste":
+			a["aps"] = float(a["aps"]) * float(def.get("aps_mult", 1.30))
+			a["mana_gain_mult"] = float(a.get("mana_gain_mult", 1.0)) * float(def.get("mana_gain_mult", 1.35))
+			_skills.gain_mana(a, float(def.get("start_mana", 15.0)))
+			_spawn_damage_floater(an.position + Vector3(0.0, 1.45, 0.0), "태엽 가속!", "volt")
+		elif tid == "brass_aegis":
+			var sh := maxi(10, int(roundf(float(a["max_hp"]) * float(def.get("shield_pct", 0.28)))))
+			a["shield"] = int(a.get("shield", 0)) + sh
+			a["tile_aegis_first_hit"] = true
+			a["taunt_t"] = maxf(float(a.get("taunt_t", 0.0)), float(def.get("taunt_s", 3.0)))
+			_sync_hp_bar(a)
+			_spawn_damage_floater(an.position + Vector3(0.0, 1.45, 0.0), "황동 방벽 +%d!" % sh, "shield")
+
+
+func _refresh_prep_telegraphs() -> void:
+	_ensure_tactical_roots()
+	for ch in _telegraph_root.get_children():
+		ch.queue_free()
+	_prep_telegraphs.clear()
+	_telegraph_fade_t = 0.0
+	if _in_battle or not _prep_phase:
+		_telegraph_root.visible = false
+		return
+	_telegraph_root.visible = true
+	var allies: Array[Dictionary] = []
+	var enemies: Array[Dictionary] = []
+	for a in _actors:
+		if bool(a.get("bench_preview", false)):
+			continue
+		if bool(a.get("ally", false)):
+			allies.append(a)
+		else:
+			enemies.append(a)
+	if allies.is_empty() or enemies.is_empty():
+		return
+	# Score enemy threats (Boss > Ranged/Sniper/Medic > Charger/Flanker; skip basic melee enemy_dust)
+	var scored: Array[Dictionary] = []
+	for e in enemies:
+		var eid := String(e.get("id", ""))
+		var is_boss := bool(e.get("is_boss", false))
+		var rng_val := float(e.get("range", 1.0))
+		var prio := 0
+		var kind := "lane"
+		var col := Color("#ef4444")
+		if is_boss:
+			prio = 100
+			kind = "boss_aoe"
+			col = Color("#f59e0b")
+		elif rng_val >= 2.0 or eid in ["enemy_mold", "enemy_collector"]:
+			prio = 70
+			kind = "sniper"
+			col = Color("#fb923c")
+		elif eid in ["enemy_vac", "enemy_screw"]:
+			prio = 50
+			kind = "charger"
+			col = Color("#ef4444")
+		if prio > 0:
+			scored.append({"enemy": e, "prio": prio, "kind": kind, "color": col})
+	scored.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x["prio"]) > int(y["prio"]))
+	var count := mini(3, scored.size())
+	for idx in range(count):
+		var item: Dictionary = scored[idx]
+		var e: Dictionary = item["enemy"]
+		var en: Node3D = e.get("node", null)
+		if not is_instance_valid(en):
+			continue
+		var tgt := _predict_enemy_opening_target(e, allies, String(item["kind"]))
+		if tgt.is_empty():
+			continue
+		var tn: Node3D = tgt.get("node", null)
+		if not is_instance_valid(tn):
+			continue
+		var from_p := Vector3(en.position.x, 0.045, en.position.z)
+		var to_p := Vector3(tn.position.x, 0.045, tn.position.z)
+		_spawn_telegraph_arrow(from_p, to_p, item["color"])
+		_prep_telegraphs.append({
+			"enemy_id": String(e.get("id", "")),
+			"kind": String(item["kind"]),
+			"target_uid": int(tgt.get("roster_uid", -1)),
+			"from": from_p,
+			"to": to_p,
+		})
+
+
+func _predict_enemy_opening_target(enemy: Dictionary, allies: Array[Dictionary], kind: String) -> Dictionary:
+	var en: Node3D = enemy.get("node", null)
+	if not is_instance_valid(en) or allies.is_empty():
+		return {}
+	# If any ally sits on brass_aegis tile, opening 3s taunt pulls enemy targeting to them!
+	for a in allies:
+		var an: Node3D = a.get("node", null)
+		if is_instance_valid(an) and _find_board_tile_for_pos(an.position) == "brass_aegis":
+			return a
+	var best: Dictionary = allies[0]
+	var best_score := 1e9
+	for a in allies:
+		var an: Node3D = a.get("node", null)
+		if not is_instance_valid(an):
+			continue
+		var score: float
+		if kind == "sniper":
+			score = float(a.get("max_hp", 100)) + an.position.x * 20.0
+		else:
+			score = en.position.distance_to(an.position) + absf(en.position.z - an.position.z) * 0.35
+		if score < best_score:
+			best_score = score
+			best = a
+	return best
+
+
+func _spawn_telegraph_arrow(from_p: Vector3, to_p: Vector3, col: Color) -> void:
+	var diff := to_p - from_p
+	var dist := Vector2(diff.x, diff.z).length()
+	if dist < 0.15:
+		return
+	var mid := (from_p + to_p) * 0.5
+	var yaw := atan2(diff.x, diff.z)
+	var line_q := QuadMesh.new()
+	line_q.size = Vector2(0.065, maxf(0.15, dist - 0.36))
+	var line_mi := MeshInstance3D.new()
+	line_mi.mesh = line_q
+	line_mi.position = mid
+	line_mi.rotation = Vector3(-PI * 0.5, yaw, 0.0)
+	line_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.62)
+	line_mi.material_override = mat
+	_telegraph_root.add_child(line_mi)
+	# Target ring under targeted ally
+	var ring_q := QuadMesh.new()
+	ring_q.size = Vector2(0.42, 0.42)
+	var ring_mi := MeshInstance3D.new()
+	ring_mi.mesh = ring_q
+	ring_mi.position = to_p + Vector3(0.0, 0.005, 0.0)
+	ring_mi.rotation.x = -PI * 0.5
+	ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rmat := mat.duplicate() as StandardMaterial3D
+	rmat.albedo_color = Color(col.r, col.g, col.b, 0.38)
+	ring_mi.material_override = rmat
+	_telegraph_root.add_child(ring_mi)
+
+
+func _begin_telegraph_fadeout() -> void:
+	_telegraph_fade_t = 0.25
+
+
+func _step_telegraph_fadeout(dt: float) -> void:
+	if _telegraph_fade_t <= 0.0 or not is_instance_valid(_telegraph_root):
+		return
+	_telegraph_fade_t = maxf(0.0, _telegraph_fade_t - dt)
+	if _telegraph_fade_t <= 0.0:
+		_telegraph_root.visible = false
+		for ch in _telegraph_root.get_children():
+			ch.queue_free()
+		_prep_telegraphs.clear()

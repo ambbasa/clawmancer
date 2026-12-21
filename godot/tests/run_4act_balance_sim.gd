@@ -171,23 +171,74 @@ func _simulate_between_waves(rs: Node, arch: String, cur_w: int, rng: RandomNumb
 				rs.grant_relic(rid)
 				break
 
-	# 6. Optimize front/back formation
-	var front_slots := [Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1)]
-	var back_slots := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0)]
-	var fi := 0
-	var bi := 0
-	for u in rs.get_deployed_units():
+	# 6. Optimize front/back formation on real 3x4 ally half (x=0..2, y=0..3) + v5.9 tactical board tiles
+	var front_slots := [Vector2i(2, 1), Vector2i(2, 2), Vector2i(2, 0), Vector2i(2, 3), Vector2i(1, 1), Vector2i(1, 2)]
+	var back_slots := [Vector2i(0, 1), Vector2i(0, 2), Vector2i(0, 0), Vector2i(0, 3), Vector2i(1, 0), Vector2i(1, 3)]
+	var used_slots := {}
+	var tile_aegis := Vector2i(-1, -1)
+	var tile_haste := Vector2i(-1, -1)
+	if arch != "casual":
+		for t in _battle.get_active_board_tiles():
+			if String(t.get("tile_id", "")) == "brass_aegis":
+				tile_aegis = t["grid_pos"]
+			elif String(t.get("tile_id", "")) == "clockwork_haste":
+				tile_haste = t["grid_pos"]
+	var dep_units: Array = rs.get_deployed_units()
+	var placed_uids := {}
+	# Average/Skilled bots place best tank on brass_aegis and best DPS on clockwork_haste
+	if tile_aegis.x >= 0:
+		var best_tank: Dictionary = {}
+		var best_t_score := -1.0
+		for u in dep_units:
+			var udef: Dictionary = GameCatalog.UNITS.get(String(u["unit_id"]), {})
+			if float(udef.get("range", 1.2)) < 2.2:
+				var sc := float(int(u.get("star", 1)) * 100 + int(u.get("enhance_level", 0)) * 8 + int(udef.get("hp", 100)))
+				if sc > best_t_score:
+					best_t_score = sc
+					best_tank = u
+		if not best_tank.is_empty():
+			best_tank["grid_pos"] = tile_aegis
+			best_tank.erase("board_xz")
+			used_slots[tile_aegis] = true
+			placed_uids[int(best_tank["uid"])] = true
+	if tile_haste.x >= 0:
+		var best_dps: Dictionary = {}
+		var best_d_score := -1.0
+		for u in dep_units:
+			if placed_uids.has(int(u["uid"])):
+				continue
+			var udef: Dictionary = GameCatalog.UNITS.get(String(u["unit_id"]), {})
+			var sc := float(int(u.get("star", 1)) * 100 + int(u.get("enhance_level", 0)) * 10 + (40 if float(udef.get("range", 1.2)) >= 2.2 else 0))
+			if sc > best_d_score:
+				best_d_score = sc
+				best_dps = u
+		if not best_dps.is_empty():
+			best_dps["grid_pos"] = tile_haste
+			best_dps.erase("board_xz")
+			used_slots[tile_haste] = true
+			placed_uids[int(best_dps["uid"])] = true
+	for u in dep_units:
+		if placed_uids.has(int(u["uid"])):
+			continue
 		var udef: Dictionary = GameCatalog.UNITS.get(String(u["unit_id"]), {})
 		var rng_val := float(udef.get("range", 1.2))
-		if rng_val < 2.2 and fi < front_slots.size():
-			u["grid_pos"] = front_slots[fi]
-			fi += 1
-		elif bi < back_slots.size():
-			u["grid_pos"] = back_slots[bi]
-			bi += 1
-		elif fi < front_slots.size():
-			u["grid_pos"] = front_slots[fi]
-			fi += 1
+		var pref: Array = front_slots if rng_val < 2.2 else back_slots
+		var alt: Array = back_slots if rng_val < 2.2 else front_slots
+		var assigned := false
+		for s in pref:
+			if not used_slots.has(s):
+				u["grid_pos"] = s
+				u.erase("board_xz")
+				used_slots[s] = true
+				assigned = true
+				break
+		if not assigned:
+			for s in alt:
+				if not used_slots.has(s):
+					u["grid_pos"] = s
+					u.erase("board_xz")
+					used_slots[s] = true
+					break
 
 
 func _run_single_battle(rs: Node, w: int, bseed: int, use_smash: bool) -> Dictionary:
