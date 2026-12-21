@@ -4672,8 +4672,24 @@ func test_v50_vertical_polish_gates() -> bool:
 			and bs.get_active_board_tiles().is_empty()
 			and bs.get_prep_telegraphs().is_empty()
 		)
-		v70_ok = hud_clean and bat_btn_hidden and core_battle_clean
-		v70_detail = "hud=%s bat_btn=%s drones=%d mana=%.1f tiles=%d" % [str(hud_clean), str(bat_btn_hidden), drones_n, max_mana_sum, bs.get_active_board_tiles().size()]
+		var action_fired := {"drop": false, "prep": false}
+		var cb_drop := func(): action_fired["drop"] = true
+		var cb_phase := func(p: String):
+			if p == "PREP":
+				action_fired["prep"] = true
+		hud_v60.drop_pressed.connect(cb_drop)
+		var eb_v70 := root.get_node("/root/EventBus")
+		eb_v70.phase_requested.connect(cb_phase)
+		hud_v60._on_phase_changed("CLAW", "PREP")
+		rs.grabs_left = 1
+		hud_v60._on_action_pressed()
+		rs.grabs_left = 0
+		hud_v60._on_action_pressed()
+		hud_v60.drop_pressed.disconnect(cb_drop)
+		eb_v70.phase_requested.disconnect(cb_phase)
+		var action_ok: bool = bool(action_fired["drop"]) and bool(action_fired["prep"])
+		v70_ok = hud_clean and bat_btn_hidden and core_battle_clean and action_ok
+		v70_detail = "hud=%s bat_btn=%s act=%s drones=%d mana=%.1f tiles=%d" % [str(hud_clean), str(bat_btn_hidden), str(action_ok), drones_n, max_mana_sum, bs.get_active_board_tiles().size()]
 	GameCatalog.CORE_ONLY_MODE = false
 	check(v70_ok, "v70_pure_core_mode_baseline", v70_detail)
 

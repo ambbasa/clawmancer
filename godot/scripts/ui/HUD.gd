@@ -1170,16 +1170,6 @@ func sync_tutorial_locks() -> void:
 
 
 func _on_action_pressed() -> void:
-	if GameCatalog.CORE_ONLY_MODE:
-		match _current_phase:
-			"CLAW":
-				_lbl_synergy.text = "뽑기 %d회 · 배치 %d/%d" % [RunState.grabs_left, RunState.get_deployed_units().size(), RunState.max_deploy_slots]
-			"PUSHER":
-				_lbl_synergy.text = "코인 %d/%d" % [RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max]
-			_:
-				_lbl_synergy.text = "배치 %d/%d · 대기석 %d/%d" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
-		return
-
 	match _current_phase:
 		"CLAW":
 			if not TutorialManager.allows_hud_action("action"):
@@ -1315,6 +1305,16 @@ func _refresh_labels() -> void:
 			_synergy_rail.visible = false
 		else:
 			_synergy_rail.refresh(syn, RunState.relics, _current_phase, _last_portrait)
+
+	if GameCatalog.CORE_ONLY_MODE:
+		match _current_phase:
+			"CLAW":
+				_lbl_synergy.text = "뽑기 %d회 · 배치 %d/%d" % [RunState.grabs_left, RunState.get_deployed_units().size(), RunState.max_deploy_slots]
+			"PUSHER":
+				_lbl_synergy.text = "코인 %d/%d" % [RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max]
+			_:
+				_lbl_synergy.text = "배치 %d/%d · 대기석 %d/%d" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
+		return
 
 	match _current_phase:
 		"CLAW":
