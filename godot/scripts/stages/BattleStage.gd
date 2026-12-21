@@ -107,6 +107,8 @@ const KILL_COMBO_WINDOW_S := 2.8
 var _hitstop_cd: float = 0.0
 var _proc_vfx_cd: Dictionary = {}
 var _battle_damage_dealt: int = 0
+var _ally_damage_taken: Dictionary = {}
+var _last_battle_summary: Dictionary = {}
 const BASE_COMBAT_TEMPO := 1.00
 var _active_floaters: int = 0
 var _floater_pool_sm: Array[Label3D] = []
@@ -1608,6 +1610,7 @@ func start_battle() -> void:
 	_boss_hud_accum_t = 0.0
 	_boss_hud_was_visible = false
 	_battle_damage_dealt = 0
+	_ally_damage_taken.clear()
 	_drop_wave_gems = 0
 	_drop_wave_fragments = 0
 	_boss_wave_bonus_pending = PusherItemsBalance.is_drop_boss_wave(RunState.wave) and RunState.wave < RunState.max_waves
@@ -2361,6 +2364,7 @@ func _process(delta: float) -> void:
 			EventBus.battle_defeat_reason.emit(reason)
 			TutorialManager.notify_defeat(reason)
 		EventBus.boss_phase2_lighting_changed.emit(false)
+		_record_battle_summary(victory)
 		EventBus.battle_finished.emit(victory, _battle_damage_dealt)
 		RunState.resolve_wave(victory)
 		AudioManager.play_bgm("bgm_workshop")
@@ -2788,6 +2792,9 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 		target["shield"] = prev_shield - absorbed
 		rem -= absorbed
 	target["hp"] = maxi(0, int(target["hp"]) - rem)
+	if bool(target.get("ally", false)) and rem > 0:
+		var tkey := String(target.get("dps_key", String(target.get("id", ""))))
+		_ally_damage_taken[tkey] = int(_ally_damage_taken.get(tkey, 0)) + rem
 	var total_dealt := rem + absorbed
 	if not bool(target["ally"]):
 		_battle_damage_dealt += total_dealt
@@ -3573,7 +3580,14 @@ func get_drag_absorb_preview(drag_uid: int, local_xz: Vector2, force_board_absor
 		"same_kind": same_kind,
 		"will_evolve_2": will_evolve_2,
 		"will_star_3": will_star_3,
-		"label": "%s HP+%d ATK+%d%s" % [prefix, gain_hp, gain_atk, suffix],
+		"label": "%s HP %d→%d · ATK %d→%d%s" % [
+			prefix,
+			int(GameCatalog.UNITS.get(String(keeper_entry.get("unit_id", "")), {}).get("hp", 100)) + int(keeper_entry.get("bonus_hp", 0)),
+			int(GameCatalog.UNITS.get(String(keeper_entry.get("unit_id", "")), {}).get("hp", 100)) + int(keeper_entry.get("bonus_hp", 0)) + gain_hp,
+			int(GameCatalog.UNITS.get(String(keeper_entry.get("unit_id", "")), {}).get("atk", 10)) + int(keeper_entry.get("bonus_atk", 0)),
+			int(GameCatalog.UNITS.get(String(keeper_entry.get("unit_id", "")), {}).get("atk", 10)) + int(keeper_entry.get("bonus_atk", 0)) + gain_atk,
+			suffix,
+		],
 	}
 
 
@@ -4037,3 +4051,38 @@ func _step_telegraph_fadeout(dt: float) -> void:
 		for ch in _telegraph_root.get_children():
 			ch.queue_free()
 		_prep_telegraphs.clear()
+
+
+func _record_battle_summary(victory: bool) -> void:
+	var name_map := {}
+	for a in _actors:
+		if bool(a.get("ally", false)):
+			var key := String(a.get("dps_key", String(a.get("id", ""))))
+			if not name_map.has(key):
+				name_map[key] = String(GameCatalog.UNITS.get(String(a.get("id", "")), {}).get("name", String(a.get("label", key))))
+	var best_d_name := "-"
+	var best_d_val := 0
+	for k in _skills.dps_totals.keys():
+		var v := int(_skills.dps_totals[k])
+		if v > best_d_val:
+			best_d_val = v
+			best_d_name = String(name_map.get(String(k), String(k)))
+	var best_t_name := "-"
+	var best_t_val := 0
+	for k in _ally_damage_taken.keys():
+		var v := int(_ally_damage_taken[k])
+		if v > best_t_val:
+			best_t_val = v
+			best_t_name = String(name_map.get(String(k), String(k)))
+	_last_battle_summary = {
+		"victory": victory,
+		"duration": _battle_timer,
+		"mvp_dealer_name": best_d_name,
+		"mvp_dealer_dmg": best_d_val,
+		"mvp_tank_name": best_t_name,
+		"mvp_tank_dmg": best_t_val,
+	}
+
+
+func get_last_battle_summary() -> Dictionary:
+	return _last_battle_summary.duplicate(true)

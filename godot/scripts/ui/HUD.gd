@@ -25,6 +25,11 @@ var _lbl_synergy: Label
 var _toast_panel: PanelContainer
 var _lbl_toast: Label
 var _toast_timer: float = 0.0
+var _wave_track_panel: PanelContainer
+var _wave_track_dots: Array[Label] = []
+var _summary_panel: PanelContainer
+var _lbl_summary: Label
+var _summary_timer: float = 0.0
 var _toast_tween: Tween
 
 var _phase_btns: Dictionary = {}
@@ -150,6 +155,8 @@ func _apply_obsidian_brass_theme() -> void:
 	_build_side_panel()
 	_build_bottom_bar()
 	_build_toast()
+	_build_wave_track()
+	_build_battle_summary()
 
 	_mod_modal = ModShopModal.new()
 	add_child(_mod_modal)
@@ -203,7 +210,7 @@ func _apply_obsidian_brass_theme() -> void:
 	_title_hub.name = "TitleHubOverlay"
 	_title_hub.play_requested.connect(_on_title_play_requested)
 	add_child(_title_hub)
-	_gameplay_chrome_nodes = [_top_margin_box, _side_panel, _bottom_margin, _synergy_rail]
+	_gameplay_chrome_nodes = [_top_margin_box, _side_panel, _bottom_margin, _synergy_rail, _wave_track_panel]
 
 	EventBus.gold_changed.connect(func(_g): _refresh_labels())
 	EventBus.hp_changed.connect(func(_h, _m): _refresh_labels())
@@ -1207,6 +1214,7 @@ func _refresh_labels() -> void:
 	var int_g := RunState.get_gold_interest()
 	_lbl_gold.text = ("%dG (+%d이자)" % [RunState.gold, int_g]) if (int_g > 0 and not TutorialManager.is_run_active()) else ("%dG" % RunState.gold)
 	_lbl_wave.text = "WAVE %d/%d · %d막%s" % [RunState.wave, RunState.max_waves, RunState.get_current_act(), w_tag]
+	_refresh_wave_track()
 	_lbl_grabs.text = "뽑기 %d회" % RunState.grabs_left
 	if _current_phase == "CLAW" and _btn_action != null:
 		if _claw_busy:
@@ -1633,6 +1641,10 @@ func _process(delta: float) -> void:
 		_toast_timer = maxf(0.0, _toast_timer - delta)
 		if _toast_timer <= 0.0:
 			_toast_panel.visible = false
+	if _summary_timer > 0.0:
+		_summary_timer = maxf(0.0, _summary_timer - delta)
+		if _summary_timer <= 0.0 and _summary_panel != null:
+			_summary_panel.visible = false
 	_perf_accum += delta
 	if _perf_accum >= 0.4:
 		_perf_accum = 0.0
@@ -2050,3 +2062,94 @@ func _on_battle_dps_updated(rows: Array) -> void:
 		lines.append("교전 시작...")
 	_lbl_dps.text = "\n".join(lines)
 	_dps_panel.visible = true
+
+
+func _build_wave_track() -> void:
+	_wave_track_panel = PanelContainer.new()
+	_wave_track_panel.name = "WaveMilestoneTrack"
+	_wave_track_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_wave_track_panel.offset_top = 60
+	_wave_track_panel.offset_left = -210
+	_wave_track_panel.offset_right = 210
+	_wave_track_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_wave_track_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_track_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color("#18100be0"), Color("#b8893c"), 1, 10, 10.0, 4.0, 2))
+	add_child(_wave_track_panel)
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 5)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_track_panel.add_child(hb)
+	_wave_track_dots.clear()
+	for w in range(1, 11):
+		var l := Label.new()
+		l.text = "W5심판" if w == 5 else ("W10보스" if w == 10 else ("W%d" % w))
+		l.add_theme_font_size_override("font_size", 11 if (w == 5 or w == 10) else 10)
+		l.add_theme_color_override("font_outline_color", Color("#120a06"))
+		l.add_theme_constant_override("outline_size", 1)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(l)
+		_wave_track_dots.append(l)
+	_refresh_wave_track()
+
+
+func _refresh_wave_track() -> void:
+	if _wave_track_dots.is_empty():
+		return
+	var cur_w := mini(10, RunState.wave)
+	for i in range(_wave_track_dots.size()):
+		var w := i + 1
+		var lbl := _wave_track_dots[i]
+		var special := (w == 5 or w == 10)
+		if w < cur_w:
+			lbl.add_theme_color_override("font_color", Color("#4ade80"))
+		elif w == cur_w:
+			lbl.add_theme_color_override("font_color", Color("#fde047"))
+			lbl.text = ("▶W5심판" if w == 5 else ("▶W10보스" if w == 10 else ("▶W%d" % w)))
+			continue
+		else:
+			lbl.add_theme_color_override("font_color", Color("#fda4af") if special else Color("#a89984"))
+		lbl.text = "W5심판" if w == 5 else ("W10보스" if w == 10 else ("W%d" % w))
+
+
+func _build_battle_summary() -> void:
+	_summary_panel = PanelContainer.new()
+	_summary_panel.name = "BattleSummaryCard"
+	_summary_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_summary_panel.offset_top = 102
+	_summary_panel.offset_left = -180
+	_summary_panel.offset_right = 180
+	_summary_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_summary_panel.visible = false
+	_summary_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_summary_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color("#18100bf2"), Color("#e5be62"), 2, 10, 14.0, 10.0, 4))
+	_summary_panel.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed:
+			_summary_panel.visible = false
+			_summary_timer = 0.0
+	)
+	add_child(_summary_panel)
+	_lbl_summary = Label.new()
+	_lbl_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_summary.add_theme_font_size_override("font_size", 13)
+	_lbl_summary.add_theme_color_override("font_color", Color("#fff6e0"))
+	_lbl_summary.add_theme_color_override("font_outline_color", Color("#120a06"))
+	_lbl_summary.add_theme_constant_override("outline_size", 2)
+	_summary_panel.add_child(_lbl_summary)
+
+
+func show_battle_summary(summary: Dictionary) -> void:
+	if _summary_panel == null or _lbl_summary == null or summary.is_empty():
+		return
+	var vic := bool(summary.get("victory", false))
+	var dur := float(summary.get("duration", 0.0))
+	var hdr := "★ 승리! (%.1f초)" % dur if vic else "✕ 패배... (%.1f초)" % dur
+	_lbl_summary.text = "%s\nMVP 딜러: %s (%d)\nMVP 탱커: %s (피격 %d)" % [
+		hdr,
+		String(summary.get("mvp_dealer_name", "-")),
+		int(summary.get("mvp_dealer_dmg", 0)),
+		String(summary.get("mvp_tank_name", "-")),
+		int(summary.get("mvp_tank_dmg", 0)),
+	]
+	_summary_panel.visible = true
+	_summary_timer = 5.0

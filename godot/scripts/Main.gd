@@ -179,6 +179,8 @@ func set_phase(next_phase: String) -> void:
 func _on_battle_finished(victory: bool, _dmg: int) -> void:
 	if RunState.is_run_ending_result(victory):
 		return
+	if hud != null and battle_stage != null:
+		hud.show_battle_summary(battle_stage.get_last_battle_summary())
 	EventBus.toast_requested.emit("웨이브 승리! 푸셔에서 전리품을 밀어 보세요" if victory else "웨이브 패배... 부스 HP -1", Color("#8fe4ff") if victory else Color("#ff7a7a"))
 	set_phase("PUSHER")
 

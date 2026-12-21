@@ -4677,6 +4677,22 @@ func test_v50_vertical_polish_gates() -> bool:
 	GameCatalog.CORE_ONLY_MODE = false
 	check(v70_ok, "v70_pure_core_mode_baseline", v70_detail)
 
+	# v7.1 Step 1 Gate: W1-W10 Milestone Track, Drag Absorb Before->After Preview & 3-Line Battle Summary
+	var v71_ok := false
+	var v71_detail := "null"
+	if hud_v60 != null:
+		var track_ok: bool = hud_v60._wave_track_dots.size() == 10 and hud_v60._wave_track_dots[4].text.find("W5심판") >= 0 and hud_v60._wave_track_dots[9].text.find("W10보스") >= 0
+		hud_v60.show_battle_summary({"victory": true, "duration": 6.4, "mvp_dealer_name": "철갑 기사", "mvp_dealer_dmg": 120, "mvp_tank_name": "철갑 기사", "mvp_tank_dmg": 85})
+		var sum_ok: bool = hud_v60._summary_panel.visible and hud_v60._lbl_summary.text.find("MVP 딜러") >= 0 and hud_v60._lbl_summary.text.find("MVP 탱커") >= 0 and hud_v60._lbl_summary.text.find("6.4초") >= 0
+		hud_v60._summary_panel.visible = false
+		bs._record_battle_summary(true)
+		var bs_sum: Dictionary = bs.get_last_battle_summary()
+		var bs_sum_ok: bool = bs_sum.has("mvp_dealer_name") and bs_sum.has("mvp_tank_name") and bs_sum.has("duration")
+		var absorb_prev_ok: bool = bs.get_drag_absorb_preview(-999, Vector2.ZERO).is_empty()
+		v71_ok = track_ok and sum_ok and bs_sum_ok and absorb_prev_ok
+		v71_detail = "track=%s sum=%s bs_sum=%s" % [str(track_ok), str(sum_ok), str(bs_sum_ok)]
+	check(v71_ok, "v71_step1_milestone_preview_and_summary", v71_detail)
+
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()
 	await process_frame
