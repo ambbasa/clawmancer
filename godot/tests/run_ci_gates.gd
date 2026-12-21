@@ -4755,7 +4755,27 @@ func test_v50_vertical_polish_gates() -> bool:
 		for a in bs._actors:
 			if bool(a.get("ally", false)) and String(a.get("branch", "")) == "berserker":
 				ber_ls = float(a.get("lifesteal", 0.0))
-		var branch_stat_ok: bool = pal_shield >= 45 and ber_ls >= 0.14
+		# Verify v7.3 지휘관 (clockwork_rider) team_shield grants +18 to all allies
+		rs.add_unit("hero_cavalry")
+		var u1: Dictionary = rs.roster[1]
+		u1["star"] = 2
+		u1["branch"] = "clockwork_rider"
+		u1["bench"] = false
+		u1["grid_pos"] = Vector2i(1, 0)
+		bs._in_battle = false
+		bs._prep_phase = true
+		bs._refresh_prep_preview(false)
+		bs.start_battle()
+		var cmd_team_sh := 0
+		for a in bs._actors:
+			if bool(a.get("ally", false)) and String(a.get("branch", "")) == "berserker":
+				cmd_team_sh = int(a.get("shield", 0))
+		var star3_names_ok: bool = (
+			String(GameCatalog.CORE_BRANCH_EFFECTS["storm_ranger"].get("star3_name", "")) == "유성궁"
+			and String(GameCatalog.CORE_BRANCH_EFFECTS["clockwork_rider"].get("star3_name", "")) == "성군"
+			and String(GameCatalog.CORE_BRANCH_EFFECTS["paladin"].get("star3_name", "")) == "불멸의 방패"
+		)
+		var branch_stat_ok: bool = pal_shield >= 50 and ber_ls >= 0.17 and cmd_team_sh >= 18 and star3_names_ok
 		var curve_ok: bool = bs.get_wave_enemy_hp_scale(5) > bs.get_wave_enemy_hp_scale(4) * 1.8 and bs.get_wave_enemy_hp_scale(10) < 8.0
 		v72_ok = feat_ok and ban_ok and branch_stat_ok and curve_ok
 		v72_detail = "feat=%s ban=%s pal_sh=%d ber_ls=%.2f curve=%s" % [str(feat_ok), str(ban_ok), pal_shield, ber_ls, str(curve_ok)]

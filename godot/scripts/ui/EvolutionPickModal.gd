@@ -96,6 +96,8 @@ func open_for_unit(uid: int, unit_id: String) -> void:
 		var bname: String = String(b.get("name", bid))
 		var core_b: Dictionary = GameCatalog.CORE_BRANCH_EFFECTS.get(bid, {}) if GameCatalog.CORE_ONLY_MODE else {}
 		var bdesc: String = String(core_b.get("desc", b.get("desc", "")))
+		if GameCatalog.CORE_ONLY_MODE and core_b.has("star3_name"):
+			bname = "%s -> ★3 %s" % [String(core_b.get("star2_name", bname)), String(core_b["star3_name"])]
 
 		var btn := Button.new()
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL

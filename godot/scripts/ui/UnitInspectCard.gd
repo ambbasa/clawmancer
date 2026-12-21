@@ -193,7 +193,11 @@ func show_info(info: Dictionary) -> void:
 	if is_ally and GameCatalog.CORE_ONLY_MODE:
 		var br_k := String(info.get("branch", ""))
 		if br_k != "" and GameCatalog.CORE_BRANCH_EFFECTS.has(br_k):
-			lines.append("★ 전직 효과: %s" % String(GameCatalog.CORE_BRANCH_EFFECTS[br_k]["desc"]))
+			var cb: Dictionary = GameCatalog.CORE_BRANCH_EFFECTS[br_k]
+			var s3n := String(cb.get("star3_name", ""))
+			if s3n != "":
+				lines.append("★ %s -> ★3 %s" % [String(cb.get("star2_name", br_k)), s3n])
+			lines.append("★ 전직 효과: %s" % String(cb["desc"]))
 		lines.append("드래그로 배치 · 합체 강화 (+10강 시 ★2 전직)")
 		_lbl_detail.add_theme_color_override("font_color", Color("#f5ead4"))
 		var uid := int(info.get("roster_uid", -1))

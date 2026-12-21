@@ -23,18 +23,18 @@ static var CORE_FEATURES: Dictionary = {
 
 
 const CORE_BRANCH_EFFECTS: Dictionary = {
-	"paladin": {"hp_mult": 1.18, "shield": 45, "desc": "최대 HP +18% · 시작 보호막 +45"},
-	"berserker": {"atk_mult": 1.28, "lifesteal": 0.15, "desc": "공격력 +28% · 흡혈 +15%"},
-	"marksman": {"atk_mult": 1.22, "crit_chance": 0.20, "desc": "공격력 +22% · 치명타 확률 +20%"},
-	"storm_ranger": {"aps_mult": 1.28, "desc": "공격 속도 +28%"},
-	"sentinel": {"hp_mult": 1.22, "armor": 25, "desc": "최대 HP +22% · 방어력 +25"},
-	"dragoon": {"atk_mult": 1.28, "desc": "공격력 +28%"},
-	"pyromancer": {"atk_mult": 1.30, "desc": "공격력 +30%"},
-	"tesla_archmage": {"aps_mult": 1.26, "crit_chance": 0.12, "desc": "공격 속도 +26% · 치명타 +12%"},
-	"lancer_knight": {"atk_mult": 1.20, "aps_mult": 1.18, "desc": "공격력 +20% · 공격 속도 +18%"},
-	"clockwork_rider": {"hp_mult": 1.20, "shield": 40, "desc": "최대 HP +20% · 시작 보호막 +40"},
-	"assassin": {"atk_mult": 1.15, "crit_chance": 0.28, "desc": "치명타 확률 +28% · 공격력 +15%"},
-	"blademaster": {"atk_mult": 1.18, "lifesteal": 0.15, "desc": "공격력 +18% · 흡혈 +15%"},
+	"paladin": {"star2_name": "수호기사", "star3_name": "불멸의 방패", "hp_mult": 1.20, "shield": 50, "desc": "최대 HP +20% · 개인 시작 보호막 +50"},
+	"berserker": {"star2_name": "광전사", "star3_name": "혈전사", "atk_mult": 1.28, "lifesteal": 0.18, "desc": "공격력 +28% · 흡혈 +18%"},
+	"marksman": {"star2_name": "명사수", "star3_name": "신궁", "atk_mult": 1.24, "crit_chance": 0.22, "desc": "공격력 +24% · 치명타 +22%"},
+	"storm_ranger": {"star2_name": "속사수", "star3_name": "유성궁", "aps_mult": 1.32, "desc": "공격 속도 +32%"},
+	"sentinel": {"star2_name": "방진병", "star3_name": "강철 성벽", "hp_mult": 1.22, "armor": 25, "desc": "최대 HP +22% · 방어력 +25"},
+	"dragoon": {"star2_name": "장창병", "star3_name": "관통창성", "atk_mult": 1.28, "desc": "공격력 +28%"},
+	"pyromancer": {"star2_name": "대마도사", "star3_name": "현자", "atk_mult": 1.32, "desc": "공격력 +32%"},
+	"tesla_archmage": {"star2_name": "비전 마도사", "star3_name": "아크메이지", "aps_mult": 1.26, "crit_chance": 0.15, "desc": "공격 속도 +26% · 치명타 +15%"},
+	"lancer_knight": {"star2_name": "심판자", "star3_name": "처형자", "atk_mult": 1.22, "aps_mult": 1.18, "desc": "공격력 +22% · 공격 속도 +18%"},
+	"clockwork_rider": {"star2_name": "지휘관", "star3_name": "성군", "team_shield": 18, "desc": "전투 시작 시 아군 전체 보호막 +18"},
+	"assassin": {"star2_name": "암살자", "star3_name": "그림자 군주", "atk_mult": 1.15, "crit_chance": 0.30, "desc": "공격력 +15% · 치명타 +30%"},
+	"blademaster": {"star2_name": "검성", "star3_name": "무쌍 검성", "aps_mult": 1.22, "lifesteal": 0.12, "desc": "공격 속도 +22% · 흡혈 +12%"},
 }
 
 
@@ -136,7 +136,7 @@ const UNITS := {
 		"aura_id": "back_guard", "aura_desc": "후방 1칸 아군 피해 25% 대신 흡수",
 		"branches": {
 			"paladin": {
-				"id": "paladin", "name": "성기사", "bonus_trait": "iron",
+				"id": "paladin", "name": "수호기사", "bonus_trait": "iron",
 				"desc": "[철벽 +1] 방패 강타 보호막 +22, 반사 +6, 최대체력 +18%",
 				"hp_mult": 1.18, "atk_mult": 1.0, "aps_mult": 1.0,
 			},
@@ -164,7 +164,7 @@ const UNITS := {
 				"hp_mult": 1.0, "atk_mult": 1.14, "aps_mult": 1.05,
 			},
 			"storm_ranger": {
-				"id": "storm_ranger", "name": "폭풍 사수", "bonus_trait": "volt",
+				"id": "storm_ranger", "name": "속사수", "bonus_trait": "volt",
 				"desc": "[과부하 +1] 공속 +18%, 스킬 시 연쇄 번개 2회 추가",
 				"hp_mult": 1.0, "atk_mult": 1.08, "aps_mult": 1.18,
 			},
@@ -174,7 +174,7 @@ const UNITS := {
 		"color": Color("#46a870"),
 	},
 	"hero_spearman": {
-		"id": "hero_spearman", "name": "창병 파수꾼", "rarity": "common",
+		"id": "hero_spearman", "name": "창병", "rarity": "common",
 		"synergies": ["iron", "frost"], "hp": 150, "atk": 10, "range": 1.22, "aps": 0.90,
 		"max_mana": 65, "target_rule": "nearest", "role_label": "중열 취약 브루저",
 		"skill_id": "glacial_thrust", "skill_name": "빙하 관통 찌르기",
@@ -182,12 +182,12 @@ const UNITS := {
 		"aura_id": "flank_armor", "aura_desc": "좌우 인접 아군 받는 피해 -14% 공유",
 		"branches": {
 			"sentinel": {
-				"id": "sentinel", "name": "강철 파수꾼", "bonus_trait": "iron",
+				"id": "sentinel", "name": "방진병", "bonus_trait": "iron",
 				"desc": "[철벽 +1] HP +20%, 방어 +20, 찌르기 시 체력비례 보호막",
 				"hp_mult": 1.20, "atk_mult": 1.08, "aps_mult": 1.02,
 			},
 			"dragoon": {
-				"id": "dragoon", "name": "빙하 용기사", "bonus_trait": "frost",
+				"id": "dragoon", "name": "장창병", "bonus_trait": "frost",
 				"desc": "[파쇄 +1] 공격력 +26%, 관통 범위 확대 및 파쇄 폭발 강화",
 				"hp_mult": 1.08, "atk_mult": 1.26, "aps_mult": 1.10,
 			},
@@ -205,12 +205,12 @@ const UNITS := {
 		"aura_id": "mana_spark", "aura_desc": "인접 아군 스킬 발동 시 자신 마나 +6",
 		"branches": {
 			"pyromancer": {
-				"id": "pyromancer", "name": "기폭 화염술사", "bonus_trait": "fire",
+				"id": "pyromancer", "name": "대마도사", "bonus_trait": "fire",
 				"desc": "[기폭 +1] 운석 화상 5스택 즉시 기폭, 공격력 +22%",
 				"hp_mult": 1.0, "atk_mult": 1.22, "aps_mult": 1.0,
 			},
 			"tesla_archmage": {
-				"id": "tesla_archmage", "name": "테슬라 마도사", "bonus_trait": "volt",
+				"id": "tesla_archmage", "name": "비전 마도사", "bonus_trait": "volt",
 				"desc": "[과부하 +1] 운석 적중 시 인접 아군 마나 +22 및 번개 사슬",
 				"hp_mult": 1.05, "atk_mult": 1.10, "aps_mult": 1.14,
 			},
@@ -220,7 +220,7 @@ const UNITS := {
 		"color": Color("#9c52c9"),
 	},
 	"hero_cavalry": {
-		"id": "hero_cavalry", "name": "돌격 기병", "rarity": "rare",
+		"id": "hero_cavalry", "name": "성전사", "rarity": "rare",
 		"synergies": ["iron", "volt"], "hp": 146, "atk": 11, "range": 0.88, "aps": 0.92,
 		"max_mana": 65, "target_rule": "farthest", "role_label": "후열 돌파 기병",
 		"skill_id": "volt_charge", "skill_name": "전격 열 돌진",
@@ -228,12 +228,12 @@ const UNITS := {
 		"aura_id": "vanguard_haste", "aura_desc": "인접 아군 공격 속도 +14%",
 		"branches": {
 			"lancer_knight": {
-				"id": "lancer_knight", "name": "광전 기병", "bonus_trait": "volt",
+				"id": "lancer_knight", "name": "심판자", "bonus_trait": "volt",
 				"desc": "[과부하 +1] 돌진 피해 +48%, 공속 +16%, 기절 1.6초",
 				"hp_mult": 1.10, "atk_mult": 1.26, "aps_mult": 1.16,
 			},
 			"clockwork_rider": {
-				"id": "clockwork_rider", "name": "태엽 기수", "bonus_trait": "clockwork",
+				"id": "clockwork_rider", "name": "지휘관", "bonus_trait": "clockwork",
 				"desc": "[태엽 군단 +1] 전투 시작·돌진 시 미니 태엽 드론 소환",
 				"hp_mult": 1.14, "atk_mult": 1.08, "aps_mult": 1.08,
 			},
@@ -251,12 +251,12 @@ const UNITS := {
 		"aura_id": "lone_blade", "aura_desc": "인접 아군 0명(고립 배치) 시 치명타 +30%",
 		"branches": {
 			"assassin": {
-				"id": "assassin", "name": "코인 암살자", "bonus_trait": "jackpot",
+				"id": "assassin", "name": "암살자", "bonus_trait": "jackpot",
 				"desc": "[잭팟 +1] 개전 후열 도약 + 치명/처치 시 +1G(쿨1.5초) & 피버 +8%",
 				"hp_mult": 1.02, "atk_mult": 1.14, "aps_mult": 1.08,
 			},
 			"blademaster": {
-				"id": "blademaster", "name": "화빙 검성", "bonus_trait": "fire",
+				"id": "blademaster", "name": "검성", "bonus_trait": "fire",
 				"bonus_traits": ["fire", "frost"],
 				"desc": "[기폭+1 · 파쇄+1] 섬광 처형 시 화상 3스택 + 빙결 부여, 공격력 +8%",
 				"hp_mult": 1.04, "atk_mult": 1.08, "aps_mult": 1.06,

@@ -1618,6 +1618,18 @@ func start_battle() -> void:
 	_elite_regen_accum = 0.0
 	_elite_affix_active = RunState.roll_elite_affix_for_wave(RunState.wave) if (GameCatalog.feature_enabled("elite_affixes") and RunState.current_node_type == "elite" and not TutorialManager.tutorial_wave_rules()) else ""
 	_smash_charge = 0.55
+	# v7.3: Core branch team_shield (지휘관 -> 성군 grants shield to ALL alive allies)
+	if GameCatalog.CORE_ONLY_MODE and GameCatalog.feature_enabled("evolution_branch"):
+		var team_sh_total := 0
+		for a in _actors:
+			if bool(a.get("ally", false)) and bool(a.get("alive", true)):
+				var br_s := String(a.get("branch", ""))
+				if br_s != "":
+					team_sh_total += int(GameCatalog.CORE_BRANCH_EFFECTS.get(br_s, {}).get("team_shield", 0))
+		if team_sh_total > 0:
+			for a in _actors:
+				if bool(a.get("ally", false)) and bool(a.get("alive", true)):
+					a["shield"] = int(a.get("shield", 0)) + team_sh_total
 	var triad_b := RunState.consume_battle_triad_bonus()
 	_battle_super_orbs_active = bool(triad_b.get("super_orbs", false))
 	var pre_smash := float(triad_b.get("smash_precharge", 0.0))
