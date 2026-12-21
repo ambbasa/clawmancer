@@ -55,30 +55,39 @@ func _ready() -> void:
 
 	_lbl_header = Label.new()
 	_lbl_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_lbl_header.add_theme_font_size_override("font_size", 15)
+	_lbl_header.add_theme_font_size_override("font_size", 16)
 	_lbl_header.add_theme_color_override("font_color", Color("#fde68a"))
+	_lbl_header.add_theme_color_override("font_outline_color", Color("#120a06"))
+	_lbl_header.add_theme_constant_override("outline_size", 2)
 	head.add_child(_lbl_header)
 
 	_lbl_role = Label.new()
-	_lbl_role.add_theme_font_size_override("font_size", 12)
+	_lbl_role.add_theme_font_size_override("font_size", 13)
 	_lbl_role.add_theme_color_override("font_color", Color("#93c5fd"))
+	_lbl_role.add_theme_color_override("font_outline_color", Color("#120a06"))
+	_lbl_role.add_theme_constant_override("outline_size", 2)
 	head.add_child(_lbl_role)
 
 	_btn_close = Button.new()
 	_btn_close.text = "✕"
-	_btn_close.custom_minimum_size = Vector2(28, 26)
+	_btn_close.custom_minimum_size = Vector2(30, 28)
+	UiThemeKit.style_button_quiet(_btn_close, 13, 6.0, 4.0)
 	_btn_close.pressed.connect(clear_card)
 	head.add_child(_btn_close)
 
 	_lbl_stats = Label.new()
-	_lbl_stats.add_theme_font_size_override("font_size", 13)
-	_lbl_stats.add_theme_color_override("font_color", Color("#f5efe2"))
+	_lbl_stats.add_theme_font_size_override("font_size", 14)
+	_lbl_stats.add_theme_color_override("font_color", Color("#fff6e0"))
+	_lbl_stats.add_theme_color_override("font_outline_color", Color("#120a06"))
+	_lbl_stats.add_theme_constant_override("outline_size", 2)
 	vbox.add_child(_lbl_stats)
 
 	_lbl_detail = Label.new()
 	_lbl_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lbl_detail.add_theme_font_size_override("font_size", 12)
-	_lbl_detail.add_theme_color_override("font_color", Color("#cbd5e1"))
+	_lbl_detail.add_theme_font_size_override("font_size", 13)
+	_lbl_detail.add_theme_color_override("font_color", Color("#f5ead4"))
+	_lbl_detail.add_theme_color_override("font_outline_color", Color("#120a06"))
+	_lbl_detail.add_theme_constant_override("outline_size", 1)
 	vbox.add_child(_lbl_detail)
 
 	_actions_row = HBoxContainer.new()
@@ -90,6 +99,7 @@ func _ready() -> void:
 	_btn_absorb.text = "흡수 먹이기"
 	_btn_absorb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_absorb.custom_minimum_size = Vector2(0, 30)
+	UiThemeKit.style_button_dark(_btn_absorb, 13, 8.0, 5.0)
 	_btn_absorb.pressed.connect(func():
 		var uid := int(_last_info.get("roster_uid", -1))
 		if uid >= 0:
@@ -101,6 +111,7 @@ func _ready() -> void:
 	_btn_feed_junk.text = "잡동사니 먹이기"
 	_btn_feed_junk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_feed_junk.custom_minimum_size = Vector2(0, 30)
+	UiThemeKit.style_button_dark(_btn_feed_junk, 13, 8.0, 5.0)
 	_btn_feed_junk.pressed.connect(func():
 		var uid := int(_last_info.get("roster_uid", -1))
 		if uid >= 0:
@@ -110,7 +121,8 @@ func _ready() -> void:
 
 	_btn_evolve = Button.new()
 	_btn_evolve.text = "★2 전직!"
-	_btn_evolve.custom_minimum_size = Vector2(92, 30)
+	_btn_evolve.custom_minimum_size = Vector2(96, 30)
+	UiThemeKit.style_button_cta(_btn_evolve, 13, 8.0, 5.0)
 	_btn_evolve.visible = false
 	_btn_evolve.pressed.connect(func():
 		var uid := int(_last_info.get("roster_uid", -1))
@@ -121,7 +133,8 @@ func _ready() -> void:
 
 	_btn_sell = Button.new()
 	_btn_sell.text = "매각 (+4G)"
-	_btn_sell.custom_minimum_size = Vector2(88, 30)
+	_btn_sell.custom_minimum_size = Vector2(92, 30)
+	UiThemeKit.style_button_dark(_btn_sell, 13, 8.0, 5.0)
 	_btn_sell.pressed.connect(func():
 		var uid := int(_last_info.get("roster_uid", -1))
 		if uid >= 0:
@@ -201,10 +214,11 @@ func show_info(info: Dictionary) -> void:
 			lines.append("시너지: " + " · ".join(syn_parts))
 		var ft := String(info.get("floor_tile", ""))
 		if ft != "":
-			var ft_name := "과부하 타일(공속+22%/마나+15)" if ft == "overclock" else ("방벽 타일(실드+100)" if ft == "bulwark" else "기름 타일(화상 증폭·광역 인화)")
+			var ft_def: Dictionary = GameCatalog.BOARD_TILES.get(ft, {})
+			var ft_name := "%s (%s)" % [String(ft_def["name"]), String(ft_def["desc"])] if not ft_def.is_empty() else ("과부하 타일(공속+22%/마나+15)" if ft == "overclock" else ("방벽 타일(실드+100)" if ft == "bulwark" else "기름 타일(화상 증폭·광역 인화)"))
 			lines.append("지형: %s" % ft_name)
 		lines.append("[팁] 대기석 영웅을 아군 위로 드래그(보드는 Shift+드래그) → 흡수 강화 (+10강→★★, +20강→★★★)")
-		_lbl_detail.add_theme_color_override("font_color", Color("#bbf7d0") if _has_any_active(syns) else Color("#cbd5e1"))
+		_lbl_detail.add_theme_color_override("font_color", Color("#bbf7d0") if _has_any_active(syns) else Color("#f5ead4"))
 
 		var uid := int(info.get("roster_uid", -1))
 		_actions_row.visible = (uid >= 0)
@@ -284,12 +298,12 @@ func _update_layout() -> void:
 		offset_right = 476.0
 		offset_bottom = -114.0
 		offset_top = -312.0
-		_lbl_header.add_theme_font_size_override("font_size", 15)
-		_lbl_role.add_theme_font_size_override("font_size", 12)
-		_lbl_stats.add_theme_font_size_override("font_size", 13)
-		_lbl_detail.add_theme_font_size_override("font_size", 12)
-		_btn_close.custom_minimum_size = Vector2(28, 26)
+		_lbl_header.add_theme_font_size_override("font_size", 16)
+		_lbl_role.add_theme_font_size_override("font_size", 13)
+		_lbl_stats.add_theme_font_size_override("font_size", 14)
+		_lbl_detail.add_theme_font_size_override("font_size", 13)
+		_btn_close.custom_minimum_size = Vector2(30, 28)
 		_btn_close.add_theme_font_size_override("font_size", 13)
 		for ab in [_btn_absorb, _btn_feed_junk, _btn_evolve, _btn_sell]:
 			ab.custom_minimum_size = Vector2(0, 30)
-			ab.add_theme_font_size_override("font_size", 12)
+			ab.add_theme_font_size_override("font_size", 13)

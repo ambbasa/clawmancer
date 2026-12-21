@@ -4595,6 +4595,42 @@ func test_v50_vertical_polish_gates() -> bool:
 		v60_detail = "th=%s col=%s exp=%s min_fs=%d lay=%s" % [str(th_ok), str(drawer_collapsed_ok), str(drawer_expanded_ok), min_vis_btn_fs, str(layout_ok)]
 	check(v60_ok, "v60_ui_readability_theme_and_layout", v60_detail)
 
+	# v6.1 ModShopModal, UnitInspectCard & BattleStage Floater Readability Gate
+	var v61_ok := false
+	var v61_detail := "null"
+	if hud_v60 != null:
+		var mod_m = hud_v60._mod_modal
+		var insp = hud_v60._unit_inspect_card
+		var mod_warm := false
+		var mod_fs_ok := false
+		if mod_m != null and mod_m._cards_grid != null and mod_m._cards_grid.get_child_count() > 0:
+			var c0: PanelContainer = mod_m._cards_grid.get_child(0) as PanelContainer
+			var sb0: StyleBoxFlat = c0.get_theme_stylebox("panel") as StyleBoxFlat
+			mod_warm = sb0 != null and sb0.bg_color.r > sb0.bg_color.b
+			mod_fs_ok = mod_m._desc_labels.size() > 0 and mod_m._desc_labels[0].get_theme_font_size("font_size") >= 13 and mod_m._desc_labels[0].get_theme_constant("outline_size") >= 1
+		var insp_ok := false
+		if insp != null:
+			insp.show_info({"ally": true, "name": "철갑 기사", "star": 1, "role": "탱커", "hp": 175, "atk": 8, "aps": 0.85, "range": 1.35, "floor_tile": "brass_aegis"})
+			insp_ok = (
+				insp._lbl_header.get_theme_font_size("font_size") >= 16
+				and insp._lbl_detail.get_theme_font_size("font_size") >= 13
+				and insp._lbl_detail.get_theme_constant("outline_size") >= 1
+				and insp._lbl_detail.text.find(String(GameCatalog.BOARD_TILES["brass_aegis"]["name"])) >= 0
+			)
+			insp.clear_card()
+		bs._init_floater_pool()
+		var fl_ok: bool = (
+			bs._floater_pool_sm.size() > 0
+			and bs._floater_pool_lg.size() > 0
+			and bs._floater_pool_sm[0].font_size >= 28
+			and bs._floater_pool_lg[0].font_size >= 44
+			and bs._floater_pool_sm[0].pixel_size >= 0.0065
+			and bs._floater_pool_sm[0].render_priority >= 10
+		)
+		v61_ok = mod_warm and mod_fs_ok and insp_ok and fl_ok
+		v61_detail = "mod_warm=%s mod_fs=%s insp=%s fl=%s" % [str(mod_warm), str(mod_fs_ok), str(insp_ok), str(fl_ok)]
+	check(v61_ok, "v61_modal_inspect_and_floater_readability", v61_detail)
+
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()
 	await process_frame

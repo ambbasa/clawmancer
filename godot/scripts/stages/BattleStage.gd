@@ -755,10 +755,11 @@ func _make_floater_label(tier: String, fsize: int, osize: int) -> Label3D:
 	var lbl := Label3D.new()
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = true
-	lbl.pixel_size = 0.0058
+	lbl.render_priority = 12
+	lbl.pixel_size = 0.0066
 	lbl.font_size = fsize
 	lbl.outline_size = osize
-	lbl.outline_modulate = Color("#140c08")
+	lbl.outline_modulate = Color("#0d0705")
 	lbl.visible = false
 	lbl.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	lbl.set_meta("pooled_floater", true)
@@ -771,10 +772,10 @@ func _make_floater_label(tier: String, fsize: int, osize: int) -> Label3D:
 func _init_floater_pool() -> void:
 	if _floater_pool_sm.is_empty():
 		for _i in range(16):
-			_floater_pool_sm.append(_make_floater_label("sm", 24, 7))
+			_floater_pool_sm.append(_make_floater_label("sm", 28, 9))
 	if _floater_pool_lg.is_empty():
 		for _i in range(12):
-			_floater_pool_lg.append(_make_floater_label("lg", 38, 10))
+			_floater_pool_lg.append(_make_floater_label("lg", 44, 13))
 
 
 func _exit_tree() -> void:
@@ -2612,12 +2613,12 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 		_init_floater_pool()
 	var pool: Array[Label3D] = _floater_pool_lg if use_lg else _floater_pool_sm
 	if pool.is_empty():
-		pool.append(_make_floater_label("lg", 38, 10) if use_lg else _make_floater_label("sm", 24, 7))
+		pool.append(_make_floater_label("lg", 44, 13) if use_lg else _make_floater_label("sm", 28, 9))
 	_active_floaters += 1
 	var lbl: Label3D = pool.pop_back()
 	lbl.text = text_str
-	lbl.outline_modulate = Color("#140c08")
-	var col := Color(1.0, 0.96, 0.88, 0.84)
+	lbl.outline_modulate = Color("#0d0705")
+	var col := Color(1.0, 0.98, 0.94, 0.95)
 	var rise := 0.54
 	var dur := 0.40
 	var peak_s := 1.08
@@ -2625,10 +2626,10 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 	var y_boost := 0.0
 	match kind:
 		"crit":
-			col = Color("#ffd859")
-			rise = 0.84
-			dur = 0.70
-			peak_s = 1.40
+			col = Color("#ffe45e")
+			rise = 0.88
+			dur = 0.74
+			peak_s = 1.48
 			end_s = 0.96
 			y_boost = 0.18
 		"fire":
@@ -2646,11 +2647,11 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 			end_s = 0.80
 			y_boost = 0.10
 		"shield":
-			col = Color(0.37, 0.92, 0.83, 0.84)
+			col = Color(0.37, 0.95, 0.90, 0.96)
 			rise = 0.50
 			dur = 0.46
 		"ally", "boss_sw":
-			col = Color("#ff6b7a") if kind == "boss_sw" else Color(1.0, 0.42, 0.48, 0.86)
+			col = Color("#ff6b7a") if kind == "boss_sw" else Color(1.0, 0.46, 0.52, 0.96)
 			rise = 0.56
 			dur = 0.50
 			peak_s = 1.32 if kind == "boss_sw" else 1.08

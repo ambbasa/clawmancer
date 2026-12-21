@@ -48,12 +48,15 @@ func _ready() -> void:
 	_title_lbl.text = "기계 개조 공방 — 핵심 커스텀 파츠 (6종)"
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_lbl.add_theme_font_size_override("font_size", 20)
-	_title_lbl.add_theme_color_override("font_color", Color("#f7d88b"))
+	_title_lbl.add_theme_color_override("font_color", Color("#fde047"))
+	_title_lbl.add_theme_color_override("font_outline_color", Color("#120a06"))
+	_title_lbl.add_theme_constant_override("outline_size", 2)
 	header.add_child(_title_lbl)
 
 	_close_btn = Button.new()
 	_close_btn.text = "닫기"
 	_close_btn.custom_minimum_size = Vector2(76, 34)
+	UiThemeKit.style_button_quiet(_close_btn, 14, 10.0, 6.0)
 	_close_btn.pressed.connect(close_modal)
 	header.add_child(_close_btn)
 
@@ -81,12 +84,7 @@ func _ready() -> void:
 		var def: Dictionary = GameCatalog.CLAW_MODS[mod_id]
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var csb := StyleBoxFlat.new()
-		csb.bg_color = Color("#203054e8")
-		csb.border_color = Color("#8f6c2e")
-		csb.set_border_width_all(2)
-		csb.set_corner_radius_all(8)
-		csb.set_content_margin_all(10)
+		var csb := UiThemeKit.flat_box(Color("#22160ff2"), Color("#b8893c"), 2, 10, 12.0, 10.0, 3)
 		card.add_theme_stylebox_override("panel", csb)
 		_cards_grid.add_child(card)
 
@@ -102,21 +100,26 @@ func _ready() -> void:
 		var lbl_name := Label.new()
 		lbl_name.name = "Name_" + String(mod_id)
 		lbl_name.text = String(def["name"])
-		lbl_name.add_theme_font_size_override("font_size", 14)
+		lbl_name.add_theme_font_size_override("font_size", 15)
 		lbl_name.add_theme_color_override("font_color", def["color"])
+		lbl_name.add_theme_color_override("font_outline_color", Color("#120a06"))
+		lbl_name.add_theme_constant_override("outline_size", 2)
 		info.add_child(lbl_name)
 		_name_labels.append(lbl_name)
 
 		var lbl_desc := Label.new()
 		lbl_desc.text = String(def["desc"])
 		lbl_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl_desc.add_theme_font_size_override("font_size", 11)
-		lbl_desc.add_theme_color_override("font_color", Color("#e8e0cf"))
+		lbl_desc.add_theme_font_size_override("font_size", 13)
+		lbl_desc.add_theme_color_override("font_color", Color("#f7ecd5"))
+		lbl_desc.add_theme_color_override("font_outline_color", Color("#120a06"))
+		lbl_desc.add_theme_constant_override("outline_size", 1)
 		info.add_child(lbl_desc)
 		_desc_labels.append(lbl_desc)
 
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(96, 48)
+		UiThemeKit.style_button_dark(btn, 13, 10.0, 6.0)
 		btn.pressed.connect(_on_buy_pressed.bind(String(mod_id)))
 		row.add_child(btn)
 		_buy_buttons[String(mod_id)] = btn
@@ -159,9 +162,9 @@ func _update_responsive_size() -> void:
 		_close_btn.custom_minimum_size = Vector2(138.0 * k, 64.0 * k) if is_portrait else Vector2(76, 34)
 		_close_btn.add_theme_font_size_override("font_size", int(roundf(26.0 * k)) if is_portrait else 14)
 	for lbl in _name_labels:
-		lbl.add_theme_font_size_override("font_size", int(roundf(27.0 * k)) if is_portrait else 14)
+		lbl.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_portrait else 15)
 	for lbl in _desc_labels:
-		lbl.add_theme_font_size_override("font_size", int(roundf(21.0 * k)) if is_portrait else 11)
+		lbl.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_portrait else 13)
 	for btn in _buy_buttons.values():
 		var b: Button = btn
 		b.custom_minimum_size = Vector2(204.0 * k, 82.0 * k) if is_portrait else Vector2(96, 48)
