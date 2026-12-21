@@ -4546,6 +4546,55 @@ func test_v50_vertical_polish_gates() -> bool:
 		"spread=%s tel=%s(%d) aegis=%s haste=%s clr=%s" % [str(tiles_spread_ok), str(tel_ok), pre_tels.size(), str(aegis_applied), str(haste_applied), str(tel_cleared)]
 	)
 
+	# v6.0 UX/UI Readability, Theme Unity, Collapsible Forge Drawer & Multi-Resolution Layout Gate
+	var hud_v60 = main.hud
+	var v60_ok := false
+	var v60_detail := "hud_null"
+	if hud_v60 != null:
+		hud_v60._on_phase_changed("PREP", "CLAW")
+		hud_v60._update_responsive_controls()
+		await process_frame
+		var th_ok: bool = (
+			hud_v60.theme != null
+			and hud_v60.theme.default_font_size >= 14
+			and hud_v60.theme.get_constant("outline_size", "Button") >= 2
+			and hud_v60.theme.get_stylebox("focus", "Button") != hud_v60.theme.get_stylebox("hover", "Button")
+		)
+		var drawer_collapsed_ok: bool = (
+			hud_v60._btn_forge_toggle != null
+			and hud_v60._btn_forge_toggle.visible
+			and not hud_v60._forge_row.visible
+			and not hud_v60._anvil_row.visible
+		)
+		hud_v60._btn_forge_toggle.pressed.emit()
+		await process_frame
+		var drawer_expanded_ok: bool = hud_v60._forge_row.visible and hud_v60._anvil_row.visible
+		var min_vis_btn_fs := 999
+		var stack: Array = [hud_v60]
+		while not stack.is_empty():
+			var cur = stack.pop_back()
+			if cur is Button and cur.is_visible_in_tree():
+				var fs: int = cur.get_theme_font_size("font_size")
+				if fs < min_vis_btn_fs:
+					min_vis_btn_fs = fs
+			for ch in cur.get_children():
+				stack.append(ch)
+		var font_floor_ok: bool = min_vis_btn_fs >= 12
+		var layout_ok := true
+		for res in [Vector2i(1280, 720), Vector2i(1600, 720), Vector2i(720, 1280)]:
+			get_root().size = res
+			hud_v60._update_responsive_controls()
+			await process_frame
+			var top_r: Rect2 = hud_v60._top_margin_box.get_global_rect()
+			var side_r: Rect2 = hud_v60._side_panel.get_global_rect()
+			if top_r.size.x <= 0.0 or top_r.position.x < -1.0 or side_r.size.x <= 0.0 or side_r.end.x > hud_v60.get_viewport_rect().size.x + 4.0:
+				layout_ok = false
+		get_root().size = Vector2i(1280, 720)
+		hud_v60._btn_forge_toggle.pressed.emit()
+		v60_ok = th_ok and drawer_collapsed_ok and drawer_expanded_ok and font_floor_ok and layout_ok
+		v60_detail = "th=%s col=%s exp=%s min_fs=%d lay=%s" % [str(th_ok), str(drawer_collapsed_ok), str(drawer_expanded_ok), min_vis_btn_fs, str(layout_ok)]
+	check(v60_ok, "v60_ui_readability_theme_and_layout", v60_detail)
+
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()
 	await process_frame

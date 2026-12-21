@@ -34,6 +34,8 @@ func _ready() -> void:
 	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_lbl.add_theme_font_size_override("font_size", 18)
 	_title_lbl.add_theme_color_override("font_color", Color("#fde047"))
+	_title_lbl.add_theme_color_override("font_outline_color", Color("#120a06"))
+	_title_lbl.add_theme_constant_override("outline_size", 2)
 	hdr.add_child(_title_lbl)
 
 	hdr.add_child(UiThemeKit.make_icon("icon_star_gold.png", 22))
@@ -42,8 +44,10 @@ func _ready() -> void:
 	_sub_lbl.text = "+10강 돌파! 전직 분기를 선택하면 고유 스킬이 진화하고 보너스 시너지가 해금됩니다."
 	_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_sub_lbl.add_theme_font_size_override("font_size", 12)
-	_sub_lbl.add_theme_color_override("font_color", Color("#f3e6cc"))
+	_sub_lbl.add_theme_font_size_override("font_size", 13)
+	_sub_lbl.add_theme_color_override("font_color", Color("#fff4d8"))
+	_sub_lbl.add_theme_color_override("font_outline_color", Color("#120a06"))
+	_sub_lbl.add_theme_constant_override("outline_size", 1)
 	vbox.add_child(_sub_lbl)
 
 	_cards_grid = GridContainer.new()
@@ -80,8 +84,8 @@ func open_for_unit(uid: int, unit_id: String) -> void:
 	custom_minimum_size = Vector2(modal_w, 0.0)
 
 	var title_fs := 19 if is_portrait else 18
-	var sub_fs := 12
-	var btn_fs := 14 if is_portrait else 13
+	var sub_fs := 13
+	var btn_fs := 15 if is_portrait else 14
 	_title_lbl.add_theme_font_size_override("font_size", title_fs)
 	_sub_lbl.add_theme_font_size_override("font_size", sub_fs)
 	_sub_lbl.custom_minimum_size = Vector2(modal_w - 44.0, 0.0)
@@ -119,6 +123,8 @@ func open_for_unit(uid: int, unit_id: String) -> void:
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tl.add_theme_font_size_override("font_size", btn_fs + 2)
 		tl.add_theme_color_override("font_color", Color("#fde047"))
+		tl.add_theme_color_override("font_outline_color", Color("#120a06"))
+		tl.add_theme_constant_override("outline_size", 2)
 		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(tl)
 
@@ -126,8 +132,10 @@ func open_for_unit(uid: int, unit_id: String) -> void:
 		dl.text = bdesc
 		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.add_theme_font_size_override("font_size", btn_fs - 1)
+		dl.add_theme_font_size_override("font_size", maxi(13, btn_fs - 1))
 		dl.add_theme_color_override("font_color", Color("#fff6e0"))
+		dl.add_theme_color_override("font_outline_color", Color("#120a06"))
+		dl.add_theme_constant_override("outline_size", 1)
 		dl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(dl)
 

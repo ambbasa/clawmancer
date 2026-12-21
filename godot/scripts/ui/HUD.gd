@@ -78,6 +78,8 @@ var _btn_reroll: Button
 var _btn_extra_grab: Button
 var _btn_slot_up: Button
 var _btn_run_map: Button
+var _btn_forge_toggle: Button
+var _forge_expanded: bool = false
 var _forge_row: HBoxContainer
 var _btn_forge_amp: Button
 var _btn_forge_imp: Button
@@ -144,21 +146,7 @@ func _make_tex_box(path: String, m_h: float, m_v: float, pad: float = 8.0) -> St
 
 
 func _apply_obsidian_brass_theme() -> void:
-	var th := Theme.new()
-	var btn_norm := _make_tex_box("res://assets/ui/hud_btn_cream.png", 26.0, 26.0, 8.0)
-	var btn_hov := _make_tex_box("res://assets/ui/hud_btn_cream_hover.png", 26.0, 26.0, 8.0)
-	var btn_prs := _make_tex_box("res://assets/ui/hud_btn_cream_pressed.png", 26.0, 26.0, 8.0)
-	th.set_stylebox("normal", "Button", btn_norm)
-	th.set_stylebox("hover", "Button", btn_hov)
-	th.set_stylebox("pressed", "Button", btn_prs)
-	th.set_stylebox("focus", "Button", btn_hov)
-	th.set_color("font_color", "Button", Color("#3b2412"))
-	th.set_color("font_hover_color", "Button", Color("#261508"))
-	th.set_color("font_focus_color", "Button", Color("#261508"))
-	th.set_color("font_hover_pressed_color", "Button", Color("#5c3618"))
-	th.set_color("font_pressed_color", "Button", Color("#5c3618"))
-	th.set_color("font_disabled_color", "Button", Color("#7a6550"))
-	theme = th
+	theme = UiThemeKit.build_master_theme()
 	_build_side_panel()
 	_build_bottom_bar()
 	_build_toast()
@@ -327,6 +315,7 @@ func _build_top_bar() -> void:
 	_btn_mod_shop = Button.new()
 	_btn_mod_shop.text = "기계 개조"
 	_btn_mod_shop.custom_minimum_size = Vector2(96, 36)
+	UiThemeKit.style_button_dark(_btn_mod_shop, 14, 10.0, 6.0)
 	_btn_mod_shop.pressed.connect(func():
 		if TutorialManager.allows_hud_action("mod_shop"):
 			_mod_modal.open_modal()
@@ -336,6 +325,7 @@ func _build_top_bar() -> void:
 	_btn_mute = Button.new()
 	_btn_mute.text = "소리켬" if AudioManager.muted else "음소거"
 	_btn_mute.custom_minimum_size = Vector2(72, 36)
+	UiThemeKit.style_button_quiet(_btn_mute, 13, 10.0, 6.0)
 	_btn_mute.pressed.connect(func():
 		var m := AudioManager.toggle_mute()
 		_btn_mute.text = "소리켬" if m else "음소거"
@@ -345,6 +335,7 @@ func _build_top_bar() -> void:
 	_btn_settings = Button.new()
 	_btn_settings.text = "설정"
 	_btn_settings.custom_minimum_size = Vector2(62, 36)
+	UiThemeKit.style_button_quiet(_btn_settings, 13, 10.0, 6.0)
 	_btn_settings.pressed.connect(func():
 		if _settings_popup != null:
 			_settings_popup.visible = not _settings_popup.visible
@@ -460,6 +451,18 @@ func _build_side_panel() -> void:
 	)
 	_slice2_row.add_child(_btn_run_map)
 
+	_btn_forge_toggle = Button.new()
+	_btn_forge_toggle.text = "대장간 · 모루 ▾"
+	_btn_forge_toggle.custom_minimum_size = Vector2(0, 30)
+	_btn_forge_toggle.visible = false
+	UiThemeKit.style_button_quiet(_btn_forge_toggle, 13, 8.0, 4.0)
+	_btn_forge_toggle.pressed.connect(func():
+		_forge_expanded = not _forge_expanded
+		AudioManager.play_combat_sfx("ui_click")
+		_refresh_labels()
+	)
+	side_v.add_child(_btn_forge_toggle)
+
 	_forge_row = HBoxContainer.new()
 	_forge_row.add_theme_constant_override("separation", 4)
 	_forge_row.visible = false
@@ -470,7 +473,7 @@ func _build_side_panel() -> void:
 	_btn_forge_amp.tooltip_text = "황금 대장간: 주력 영웅 XP+22 · ATK+4 · HP+20 (3★ 진화 가속)"
 	_btn_forge_amp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_forge_amp.custom_minimum_size = Vector2(0, 28)
-	UiThemeKit.style_button_dark(_btn_forge_amp, 10, 6.0, 4.0)
+	UiThemeKit.style_button_dark(_btn_forge_amp, 12, 6.0, 5.0)
 	_btn_forge_amp.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_forge_amp():
 			AudioManager.play_combat_sfx("anvil_strike")
@@ -482,7 +485,7 @@ func _build_side_panel() -> void:
 	_btn_forge_imp.tooltip_text = "황금 대장간: 주력 영웅에게 미보유 전투 각인 1종 즉시 부여"
 	_btn_forge_imp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_forge_imp.custom_minimum_size = Vector2(0, 28)
-	UiThemeKit.style_button_dark(_btn_forge_imp, 10, 6.0, 4.0)
+	UiThemeKit.style_button_dark(_btn_forge_imp, 12, 6.0, 5.0)
 	_btn_forge_imp.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_forge_imprint():
 			AudioManager.play_combat_sfx("anvil_strike")
@@ -494,7 +497,7 @@ func _build_side_panel() -> void:
 	_btn_forge_emb.tooltip_text = "황금 대장간(런당 1회): 핵심 시너지 +1 영구 토큰 획득"
 	_btn_forge_emb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_forge_emb.custom_minimum_size = Vector2(0, 28)
-	UiThemeKit.style_button_dark(_btn_forge_emb, 10, 6.0, 4.0)
+	UiThemeKit.style_button_dark(_btn_forge_emb, 12, 6.0, 5.0)
 	_btn_forge_emb.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_forge_emblem():
 			AudioManager.play_combat_sfx("anvil_strike")
@@ -511,7 +514,7 @@ func _build_side_panel() -> void:
 	_btn_anvil_relic.tooltip_text = "황금 모루: 유물 3지선다 단조 (전 유물 보유 시 아군 전원 ATK+5 · HP+25)"
 	_btn_anvil_relic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_anvil_relic.custom_minimum_size = Vector2(0, 28)
-	UiThemeKit.style_button_dark(_btn_anvil_relic, 10, 6.0, 4.0)
+	UiThemeKit.style_button_dark(_btn_anvil_relic, 12, 6.0, 5.0)
 	_btn_anvil_relic.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_anvil_relic():
 			AudioManager.play_combat_sfx("anvil_strike")
@@ -523,7 +526,7 @@ func _build_side_panel() -> void:
 	_btn_anvil_graft.tooltip_text = "황금 모루: 주력 영웅 각인 이식 + 영구 ATK+6 · HP+30"
 	_btn_anvil_graft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_anvil_graft.custom_minimum_size = Vector2(0, 28)
-	UiThemeKit.style_button_dark(_btn_anvil_graft, 10, 6.0, 4.0)
+	UiThemeKit.style_button_dark(_btn_anvil_graft, 12, 6.0, 5.0)
 	_btn_anvil_graft.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_anvil_graft():
 			AudioManager.play_combat_sfx("anvil_strike")
@@ -535,7 +538,7 @@ func _build_side_panel() -> void:
 	_btn_anvil_crown.tooltip_text = "황금 모루(런당 1회): 주력 영웅 즉시 +1★ 승급 (3★은 초월 ATK+12 · HP+65)"
 	_btn_anvil_crown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_anvil_crown.custom_minimum_size = Vector2(0, 28)
-	UiThemeKit.style_button_dark(_btn_anvil_crown, 10, 6.0, 4.0)
+	UiThemeKit.style_button_dark(_btn_anvil_crown, 12, 6.0, 5.0)
 	_btn_anvil_crown.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_anvil_crown():
 			AudioManager.play_combat_sfx("anvil_strike")
@@ -661,6 +664,7 @@ func _build_bottom_bar() -> void:
 	_btn_shake = Button.new()
 	_btn_shake.text = "흔들기 (R)"
 	_btn_shake.custom_minimum_size = Vector2(96, 48)
+	UiThemeKit.style_button_quiet(_btn_shake, 14, 10.0, 6.0)
 	_btn_shake.pressed.connect(func():
 		if TutorialManager.allows_hud_action("shake"):
 			EventBus.claw_shake_requested.emit()
@@ -670,6 +674,7 @@ func _build_bottom_bar() -> void:
 	_btn_side = Button.new()
 	_btn_side.text = "시점: 정면"
 	_btn_side.custom_minimum_size = Vector2(104, 48)
+	UiThemeKit.style_button_quiet(_btn_side, 14, 10.0, 6.0)
 	_btn_side.pressed.connect(func():
 		if TutorialManager.allows_hud_action("side"):
 			side_view_toggled.emit(_cam_mode == 0)
@@ -679,6 +684,7 @@ func _build_bottom_bar() -> void:
 	_btn_speed = Button.new()
 	_btn_speed.text = "1x 배속"
 	_btn_speed.custom_minimum_size = Vector2(82, 48)
+	UiThemeKit.style_button_quiet(_btn_speed, 14, 10.0, 6.0)
 	_btn_speed.pressed.connect(func():
 		_speed_mult = 2.0 if _speed_mult < 1.5 else (3.0 if _speed_mult < 2.5 else 1.0)
 		_btn_speed.text = "%dx 배속" % int(_speed_mult)
@@ -708,6 +714,9 @@ func _build_bottom_bar() -> void:
 	act_norm.set_border_width_all(3)
 	act_norm.set_corner_radius_all(12)
 	act_norm.set_content_margin_all(8)
+	act_norm.shadow_size = 5
+	act_norm.shadow_color = Color(0.0, 0.0, 0.0, 0.5)
+	act_norm.shadow_offset = Vector2(0, 3)
 	var act_hov := act_norm.duplicate() as StyleBoxFlat
 	act_hov.bg_color = Color("#d92626")
 	var act_prs := act_norm.duplicate() as StyleBoxFlat
@@ -728,6 +737,8 @@ func _build_bottom_bar() -> void:
 	_btn_action.add_theme_color_override("font_focus_color", Color("#ffffff"))
 	_btn_action.add_theme_color_override("font_disabled_color", Color("#d8cbb8"))
 	_btn_action.add_theme_font_size_override("font_size", 18)
+	_btn_action.add_theme_color_override("font_outline_color", Color("#1a0905"))
+	_btn_action.add_theme_constant_override("outline_size", 2)
 	_btn_action.pressed.connect(_on_action_pressed)
 	row.add_child(_btn_action)
 
@@ -902,7 +913,7 @@ func _make_pill(parent: Control, txt: String, col: Color, icon_file: String = ""
 
 	var l := Label.new()
 	l.text = txt
-	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_font_size_override("font_size", 14)
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", Color("#140b06"))
 	l.add_theme_constant_override("outline_size", 2)
@@ -1240,8 +1251,14 @@ func _refresh_labels() -> void:
 			_btn_run_map.visible = true
 			var nd_name := String(GameCatalog.RUN_NODE_TYPES.get(RunState.current_node_type, {}).get("name", "표준"))
 			_btn_run_map.text = "%d막·%s" % [RunState.get_current_act(), nd_name.substr(0, 3)]
+	var can_forge := (not TutorialManager.is_run_active()) and (_current_phase == "PREP")
+	if not can_forge:
+		_forge_expanded = false
+	if _btn_forge_toggle != null:
+		_btn_forge_toggle.visible = can_forge
+		_btn_forge_toggle.text = "대장간 · 모루 ▴" if _forge_expanded else "대장간 · 모루 ▾"
 	if _forge_row != null:
-		var show_forge := (not TutorialManager.is_run_active()) and (_current_phase == "PREP")
+		var show_forge := can_forge and _forge_expanded
 		_forge_row.visible = show_forge
 		if show_forge:
 			_btn_forge_amp.disabled = RunState.gold < GameCatalog.FORGE_AMP_COST or RunState.roster.is_empty()
@@ -1250,7 +1267,7 @@ func _refresh_labels() -> void:
 			_btn_forge_emb.text = "엠블럼 완료" if emb_used else ("엠블럼 %dG" % GameCatalog.FORGE_EMBLEM_COST)
 			_btn_forge_emb.disabled = emb_used or RunState.gold < GameCatalog.FORGE_EMBLEM_COST
 	if _anvil_row != null:
-		var show_anvil := _current_phase == "PREP" and not TutorialManager.is_run_active()
+		var show_anvil := can_forge and _forge_expanded
 		_anvil_row.visible = show_anvil
 		if show_anvil:
 			_btn_anvil_relic.disabled = RunState.gold < RunState.ANVIL_RELIC_COST
@@ -1443,6 +1460,29 @@ func _update_responsive_controls() -> void:
 			_reparent_keep_order(_timer_pill, _top_row2)
 			_reparent_keep_order(_top_spacer2, _top_row2)
 
+	var safe := DisplayServer.get_display_safe_area()
+	var win_sz := Vector2(DisplayServer.window_get_size())
+	var vp_sz := get_viewport_rect().size
+	var safe_top := 12
+	var safe_bottom := 12
+	var safe_left := 16
+	var safe_right := 16
+	if safe.size.x > 0 and safe.size.y > 0 and win_sz.x > 0.0 and win_sz.y > 0.0:
+		var sy := vp_sz.y / win_sz.y
+		var sx := vp_sz.x / win_sz.x
+		safe_top = maxi(12, int(roundf(float(safe.position.y) * sy)) + 6)
+		safe_bottom = maxi(12, int(roundf((win_sz.y - float(safe.end.y)) * sy)) + 8)
+		safe_left = maxi(14, int(roundf(float(safe.position.x) * sx)) + 8)
+		safe_right = maxi(14, int(roundf((win_sz.x - float(safe.end.x)) * sx)) + 8)
+	if _top_margin_box != null:
+		_top_margin_box.add_theme_constant_override("margin_top", safe_top)
+		_top_margin_box.add_theme_constant_override("margin_left", safe_left)
+		_top_margin_box.add_theme_constant_override("margin_right", safe_right)
+	if _bottom_margin != null:
+		_bottom_margin.add_theme_constant_override("margin_bottom", safe_bottom)
+		_bottom_margin.add_theme_constant_override("margin_left", safe_left)
+		_bottom_margin.add_theme_constant_override("margin_right", safe_right)
+
 	var pill_fs := int(roundf(22.0 * k)) if is_p else 13
 	for lbl in [_lbl_gold, _lbl_hp, _lbl_wave, _lbl_grabs, _lbl_timer, _lbl_perf]:
 		if lbl != null:
@@ -1466,41 +1506,43 @@ func _update_responsive_controls() -> void:
 		_side_panel.offset_left = -int(roundf(470.0 * k)) if is_p else -240
 		_side_panel.offset_top = final_side_top
 		_side_panel.offset_bottom = final_side_top
-		_lbl_synergy.add_theme_font_size_override("font_size", int(roundf(21.0 * k)) if is_p else 13)
-		if _syn_help_btn != null:
-			_syn_help_btn.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 11)
-			_syn_help_btn.custom_minimum_size = Vector2(0, 44.0 * k) if is_p else Vector2(0, 24)
+		_lbl_synergy.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 14)
+		_lbl_synergy.add_theme_color_override("font_outline_color", Color("#120a06"))
+		_lbl_synergy.add_theme_constant_override("outline_size", 2)
 		if _syn_help_popup != null:
-			_syn_help_popup.offset_left = -int(roundf(540.0 * k)) if is_p else -320
-			_syn_help_popup.offset_top = final_side_top + (int(roundf(220.0 * k)) if is_p else 132)
+			_syn_help_popup.offset_left = -int(roundf(540.0 * k)) if is_p else -328
+			_syn_help_popup.offset_top = final_side_top + (int(roundf(220.0 * k)) if is_p else 144)
 			_syn_help_popup.offset_bottom = _syn_help_popup.offset_top
 			if _lbl_syn_help != null:
-				_lbl_syn_help.custom_minimum_size = Vector2(500.0 * k, 0) if is_p else Vector2(288, 0)
-				_lbl_syn_help.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 12)
-		var chip_pad_h := int(roundf(8.0 * k)) if is_p else 5
-		var chip_pad_v := int(roundf(6.0 * k)) if is_p else 3
-		var chip_sb := StyleBoxFlat.new()
-		chip_sb.bg_color = Color("#f7ecd5")
-		chip_sb.border_color = Color("#b48334")
-		chip_sb.set_border_width_all(1)
-		chip_sb.set_corner_radius_all(6)
-		chip_sb.content_margin_left = chip_pad_h; chip_sb.content_margin_right = chip_pad_h
-		chip_sb.content_margin_top = chip_pad_v; chip_sb.content_margin_bottom = chip_pad_v
-		var chip_hov := chip_sb.duplicate()
-		chip_hov.bg_color = Color("#fff5df")
-		chip_hov.border_color = Color("#d49e3d")
-		var chip_dis := chip_sb.duplicate()
-		chip_dis.bg_color = Color("#e7dac0c8")
-		chip_dis.border_color = Color("#9f865c")
-		for s2b in [_syn_help_btn, _btn_reroll, _btn_extra_grab, _btn_slot_up, _btn_run_map, _btn_forge_amp, _btn_forge_imp, _btn_forge_emb, _btn_anvil_relic, _btn_anvil_graft, _btn_anvil_crown]:
+				_lbl_syn_help.custom_minimum_size = Vector2(500.0 * k, 0) if is_p else Vector2(296, 0)
+				_lbl_syn_help.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 13)
+				_lbl_syn_help.add_theme_color_override("font_outline_color", Color("#120a06"))
+				_lbl_syn_help.add_theme_constant_override("outline_size", 1)
+		var chip_pad_h := float(int(roundf(10.0 * k)) if is_p else 7)
+		var chip_pad_v := float(int(roundf(7.0 * k)) if is_p else 5)
+		var chip_sb := UiThemeKit.flat_box(Color("#241710f0"), Color("#b8893c"), 1, 7, chip_pad_h, chip_pad_v, 2)
+		var chip_hov := UiThemeKit.flat_box(Color("#362318f8"), Color("#e5be62"), 1, 7, chip_pad_h, chip_pad_v, 2)
+		var chip_prs := UiThemeKit.flat_box(Color("#19100bf5"), Color("#fde047"), 1, 7, chip_pad_h, chip_pad_v, 1)
+		var chip_foc := UiThemeKit.focus_ring_box(chip_pad_h, chip_pad_v, 7)
+		var chip_dis := UiThemeKit.flat_box(Color("#1a120dc0"), Color("#5c4a38"), 1, 7, chip_pad_h, chip_pad_v, 0)
+		var chip_fs := int(roundf(21.0 * k)) if is_p else 12
+		var chip_h := 40.0 * k if is_p else 30.0
+		for s2b in [_syn_help_btn, _btn_reroll, _btn_extra_grab, _btn_slot_up, _btn_run_map, _btn_forge_toggle, _btn_forge_amp, _btn_forge_imp, _btn_forge_emb, _btn_anvil_relic, _btn_anvil_graft, _btn_anvil_crown]:
 			if s2b != null:
 				s2b.add_theme_stylebox_override("normal", chip_sb)
 				s2b.add_theme_stylebox_override("hover", chip_hov)
-				s2b.add_theme_stylebox_override("pressed", chip_hov)
-				s2b.add_theme_stylebox_override("focus", chip_hov)
+				s2b.add_theme_stylebox_override("pressed", chip_prs)
+				s2b.add_theme_stylebox_override("focus", chip_foc)
 				s2b.add_theme_stylebox_override("disabled", chip_dis)
-				s2b.add_theme_font_size_override("font_size", int(roundf(20.0 * k)) if is_p else 11)
-				s2b.custom_minimum_size = Vector2(0, 34.0 * k) if is_p else Vector2(0, 24)
+				s2b.add_theme_color_override("font_color", Color("#fff6e0"))
+				s2b.add_theme_color_override("font_hover_color", Color("#ffffff"))
+				s2b.add_theme_color_override("font_pressed_color", Color("#fde047"))
+				s2b.add_theme_color_override("font_focus_color", Color("#ffffff"))
+				s2b.add_theme_color_override("font_disabled_color", Color("#8c7a66"))
+				s2b.add_theme_color_override("font_outline_color", Color("#120a06"))
+				s2b.add_theme_constant_override("outline_size", 2)
+				s2b.add_theme_font_size_override("font_size", chip_fs)
+				s2b.custom_minimum_size = Vector2(0, chip_h)
 	if _bottom_margin != null:
 		_bottom_margin.offset_top = -int(roundf(206.0 * k)) if is_p else -104
 	if _util_box != null:

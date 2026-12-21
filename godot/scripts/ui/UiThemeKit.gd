@@ -62,23 +62,93 @@ static func apply_atelier_panel(panel: PanelContainer, pad_x: float = 12.0, pad_
 	panel.add_theme_stylebox_override("panel", tex_box("hud_panel_atelier.png", 28.0, 28.0, pad_x, pad_y))
 
 
+static func flat_box(
+	bg: Color,
+	border: Color,
+	border_w: int = 2,
+	radius: int = 8,
+	pad_x: float = 10.0,
+	pad_y: float = 6.0,
+	shadow_sz: int = 0
+) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	if shadow_sz > 0:
+		sb.shadow_size = shadow_sz
+		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+		sb.shadow_offset = Vector2(0, 2)
+	return sb
+
+
+static func focus_ring_box(pad_x: float = 10.0, pad_y: float = 6.0, radius: int = 8) -> StyleBoxFlat:
+	return flat_box(Color("#3b2718f2"), Color("#fde047"), 2, radius, pad_x, pad_y, 3)
+
+
+static func build_master_theme() -> Theme:
+	var th := Theme.new()
+	th.default_font_size = 14
+	th.set_stylebox("normal", "Button", tex_box("hud_btn_dark.png", 22.0, 22.0, 10.0, 6.0))
+	th.set_stylebox("hover", "Button", tex_box("hud_btn_dark_hover.png", 22.0, 22.0, 10.0, 6.0))
+	th.set_stylebox("pressed", "Button", tex_box("hud_btn_dark_pressed.png", 22.0, 22.0, 10.0, 6.0))
+	th.set_stylebox("focus", "Button", focus_ring_box(10.0, 6.0, 8))
+	th.set_stylebox("disabled", "Button", tex_box("hud_btn_dark_pressed.png", 22.0, 22.0, 10.0, 6.0, Color(0.68, 0.65, 0.62, 0.72)))
+	th.set_color("font_color", "Button", Color("#fff6e0"))
+	th.set_color("font_hover_color", "Button", Color("#ffffff"))
+	th.set_color("font_focus_color", "Button", Color("#ffffff"))
+	th.set_color("font_hover_pressed_color", "Button", Color("#fde047"))
+	th.set_color("font_pressed_color", "Button", Color("#fde047"))
+	th.set_color("font_disabled_color", "Button", Color("#8c7a66"))
+	th.set_color("font_outline_color", "Button", Color("#120a06"))
+	th.set_constant("outline_size", "Button", 2)
+	th.set_color("font_color", "Label", Color("#fff6e0"))
+	th.set_color("font_outline_color", "Label", Color("#120a06"))
+	th.set_constant("outline_size", "Label", 2)
+	return th
+
+
 static func apply_status_pill(panel: PanelContainer, pad_x: float = 10.0, pad_y: float = 5.0) -> void:
-	panel.add_theme_stylebox_override("panel", tex_box("hud_pill_brass.png", 24.0, 22.0, pad_x, pad_y))
+	panel.add_theme_stylebox_override("panel", flat_box(Color("#18100be8"), Color("#d4a24c"), 2, 12, pad_x, pad_y, 4))
 
 
-static func style_button_dark(btn: Button, font_size: int = 12, pad_x: float = 10.0, pad_y: float = 6.0, tint: Color = Color.WHITE) -> void:
+static func style_button_dark(btn: Button, font_size: int = 13, pad_x: float = 10.0, pad_y: float = 6.0, tint: Color = Color.WHITE) -> void:
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", font_size)
-	btn.add_theme_color_override("font_color", Color("#fff4d8"))
+	btn.add_theme_color_override("font_color", Color("#fff6e0"))
 	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
 	btn.add_theme_color_override("font_pressed_color", Color("#fde047"))
 	btn.add_theme_color_override("font_focus_color", Color("#ffffff"))
-	btn.add_theme_color_override("font_disabled_color", Color("#8a7760"))
+	btn.add_theme_color_override("font_disabled_color", Color("#8c7a66"))
+	btn.add_theme_color_override("font_outline_color", Color("#120a06"))
+	btn.add_theme_constant_override("outline_size", 2)
 	btn.add_theme_stylebox_override("normal", tex_box("hud_btn_dark.png", 22.0, 22.0, pad_x, pad_y, tint))
 	btn.add_theme_stylebox_override("hover", tex_box("hud_btn_dark_hover.png", 22.0, 22.0, pad_x, pad_y, tint))
 	btn.add_theme_stylebox_override("pressed", tex_box("hud_btn_dark_pressed.png", 22.0, 22.0, pad_x, pad_y, tint))
-	btn.add_theme_stylebox_override("focus", tex_box("hud_btn_dark_hover.png", 22.0, 22.0, pad_x, pad_y, tint))
-	btn.add_theme_stylebox_override("disabled", tex_box("hud_btn_dark_pressed.png", 22.0, 22.0, pad_x, pad_y, Color(0.7, 0.7, 0.7, 0.78)))
+	btn.add_theme_stylebox_override("focus", focus_ring_box(pad_x, pad_y, 8))
+	btn.add_theme_stylebox_override("disabled", tex_box("hud_btn_dark_pressed.png", 22.0, 22.0, pad_x, pad_y, Color(0.68, 0.65, 0.62, 0.72)))
+
+
+static func style_button_quiet(btn: Button, font_size: int = 13, pad_x: float = 10.0, pad_y: float = 6.0) -> void:
+	btn.focus_mode = Control.FOCUS_ALL
+	btn.add_theme_font_size_override("font_size", font_size)
+	btn.add_theme_color_override("font_color", Color("#f2e4c8"))
+	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
+	btn.add_theme_color_override("font_pressed_color", Color("#fde047"))
+	btn.add_theme_color_override("font_focus_color", Color("#ffffff"))
+	btn.add_theme_color_override("font_disabled_color", Color("#7f6f5c"))
+	btn.add_theme_color_override("font_outline_color", Color("#120a06"))
+	btn.add_theme_constant_override("outline_size", 2)
+	btn.add_theme_stylebox_override("normal", flat_box(Color("#1d130ee0"), Color("#8f6c36"), 1, 8, pad_x, pad_y, 2))
+	btn.add_theme_stylebox_override("hover", flat_box(Color("#2d1e15ee"), Color("#d4a24c"), 1, 8, pad_x, pad_y, 2))
+	btn.add_theme_stylebox_override("pressed", flat_box(Color("#140d09f2"), Color("#fde047"), 1, 8, pad_x, pad_y, 1))
+	btn.add_theme_stylebox_override("focus", focus_ring_box(pad_x, pad_y, 8))
+	btn.add_theme_stylebox_override("disabled", flat_box(Color("#160f0bb0"), Color("#564636"), 1, 8, pad_x, pad_y, 0))
 
 
 static func style_button_brass(btn: Button, font_size: int = 13, pad_x: float = 12.0, pad_y: float = 6.0) -> void:
@@ -103,10 +173,12 @@ static func style_button_cta(btn: Button, font_size: int = 17, pad_x: float = 16
 	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
 	btn.add_theme_color_override("font_pressed_color", Color("#fde047"))
 	btn.add_theme_color_override("font_focus_color", Color("#ffffff"))
+	btn.add_theme_color_override("font_outline_color", Color("#1a0905"))
+	btn.add_theme_constant_override("outline_size", 2)
 	btn.add_theme_stylebox_override("normal", tex_box("hud_btn_drop.png", 34.0, 34.0, pad_x, pad_y))
 	btn.add_theme_stylebox_override("hover", tex_box("hud_btn_drop_hover.png", 34.0, 34.0, pad_x, pad_y))
 	btn.add_theme_stylebox_override("pressed", tex_box("hud_btn_drop_pressed.png", 34.0, 34.0, pad_x, pad_y))
-	btn.add_theme_stylebox_override("focus", tex_box("hud_btn_drop_hover.png", 34.0, 34.0, pad_x, pad_y))
+	btn.add_theme_stylebox_override("focus", focus_ring_box(pad_x, pad_y, 10))
 
 
 static func style_choice_card(btn: Button, font_size: int = 13, pad_x: float = 14.0, pad_y: float = 12.0, tint: Color = Color.WHITE) -> void:
@@ -119,7 +191,7 @@ static func style_choice_card(btn: Button, font_size: int = 13, pad_x: float = 1
 	btn.add_theme_stylebox_override("normal", tex_box("hud_card_option.png", 26.0, 26.0, pad_x, pad_y, tint))
 	btn.add_theme_stylebox_override("hover", tex_box("hud_card_option_hover.png", 26.0, 26.0, pad_x, pad_y, tint))
 	btn.add_theme_stylebox_override("pressed", tex_box("hud_card_option_pressed.png", 26.0, 26.0, pad_x, pad_y, tint))
-	btn.add_theme_stylebox_override("focus", tex_box("hud_card_option_hover.png", 26.0, 26.0, pad_x, pad_y, tint))
+	btn.add_theme_stylebox_override("focus", focus_ring_box(pad_x, pad_y, 10))
 
 
 static func make_icon(filename: String, sz: int = 18) -> TextureRect:

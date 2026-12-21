@@ -64,8 +64,10 @@ func _ready() -> void:
 	for sk in SYN_ORDER:
 		var btn := Button.new()
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.custom_minimum_size = Vector2(126, 26)
-		btn.add_theme_font_size_override("font_size", 12)
+		btn.custom_minimum_size = Vector2(138, 30)
+		btn.add_theme_font_size_override("font_size", 13)
+		btn.add_theme_color_override("font_outline_color", Color("#120a06"))
+		btn.add_theme_constant_override("outline_size", 2)
 		var cap_sk: String = sk
 		btn.pressed.connect(func():
 			AudioManager.play_combat_sfx("ui_click")
@@ -105,10 +107,12 @@ func _ready() -> void:
 	root_v.add_child(_tooltip_panel)
 
 	_tooltip_lbl = Label.new()
-	_tooltip_lbl.custom_minimum_size = Vector2(180, 0)
+	_tooltip_lbl.custom_minimum_size = Vector2(204, 0)
 	_tooltip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tooltip_lbl.add_theme_font_size_override("font_size", 11)
-	_tooltip_lbl.add_theme_color_override("font_color", Color("#f7ebd0"))
+	_tooltip_lbl.add_theme_font_size_override("font_size", 13)
+	_tooltip_lbl.add_theme_color_override("font_color", Color("#fff6e0"))
+	_tooltip_lbl.add_theme_color_override("font_outline_color", Color("#120a06"))
+	_tooltip_lbl.add_theme_constant_override("outline_size", 1)
 	_tooltip_panel.add_child(_tooltip_lbl)
 
 
@@ -157,19 +161,22 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 		var label := String(SYN_SHORT.get(sk, sk))
 		btn.text = "%s %s %d/%d" % [glyph, label, cnt, th_hi if cnt >= th_lo else th_lo]
 		if tier == 2:
-			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#594214"), Color("#f5c542"), 2))
-			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#70541b"), Color("#fef08a"), 2))
+			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#594214f2"), Color("#f5c542"), 2))
+			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#70541bf8"), Color("#fef08a"), 2))
 			btn.add_theme_color_override("font_color", Color("#fef08a"))
+			btn.modulate.a = 1.0
 		elif tier == 1:
-			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#3b2814"), accent.lerp(Color("#d99b38"), 0.5), 2))
-			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#4f361b"), accent, 2))
-			btn.add_theme_color_override("font_color", Color("#fff2cc"))
+			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#3a2613f0"), accent.lerp(Color("#e5b554"), 0.5), 2))
+			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#4f361bf8"), accent, 2))
+			btn.add_theme_color_override("font_color", Color("#fff6e0"))
+			btn.modulate.a = 1.0
 		else:
-			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#1f1814d0"), Color("#5c4a38"), 1))
-			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#2e231c"), Color("#8c7256"), 1))
-			btn.add_theme_color_override("font_color", Color("#9f8e7a"))
-		btn.custom_minimum_size = Vector2(126, 26 if not is_portrait else 34)
-		btn.add_theme_font_size_override("font_size", 12 if not is_portrait else 14)
+			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#18110ce0"), Color("#63503d"), 1))
+			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#2b1f17f0"), Color("#9e7d52"), 1))
+			btn.add_theme_color_override("font_color", Color("#cfc0ac"))
+			btn.modulate.a = 0.62
+		btn.custom_minimum_size = Vector2(138, 30 if not is_portrait else 38)
+		btn.add_theme_font_size_override("font_size", 13 if not is_portrait else 15)
 
 	for ch in _relic_row.get_children():
 		ch.queue_free()
@@ -183,8 +190,10 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 		var rname := String(rdef.get("name", rid))
 		chip.text = rname.left(2)
 		chip.tooltip_text = "%s: %s" % [rname, String(rdef.get("desc", ""))]
-		chip.add_theme_font_size_override("font_size", 11)
-		chip.add_theme_color_override("font_color", Color("#fff4dc"))
+		chip.add_theme_font_size_override("font_size", 12)
+		chip.add_theme_color_override("font_color", Color("#fff6e0"))
+		chip.add_theme_color_override("font_outline_color", Color("#120a06"))
+		chip.add_theme_constant_override("outline_size", 1)
 		var csb := StyleBoxFlat.new()
 		var rcol: Color = rdef.get("color", Color("#d99b38"))
 		csb.bg_color = rcol.darkened(0.55)
