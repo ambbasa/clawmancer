@@ -4709,6 +4709,59 @@ func test_v50_vertical_polish_gates() -> bool:
 		v71_detail = "track=%s sum=%s bs_sum=%s" % [str(track_ok), str(sum_ok), str(bs_sum_ok)]
 	check(v71_ok, "v71_step1_milestone_preview_and_summary", v71_detail)
 
+	# v7.2 Step 2 Gate: W5 Judgement Banner, ★2 Core Evolution Branch Effects & Tuned Core Curve
+	GameCatalog.CORE_ONLY_MODE = true
+	var v72_ok := false
+	var v72_detail := "null"
+	if hud_v60 != null:
+		var feat_ok: bool = GameCatalog.feature_enabled("evolution_branch") and GameCatalog.CORE_BRANCH_EFFECTS.size() == 12
+		rs.wave = 5
+		hud_v60._on_phase_changed("PREP", "PUSHER")
+		await process_frame
+		var w5_ban: bool = hud_v60._judgement_banner.visible and hud_v60._lbl_judgement.text.find("심판") >= 0
+		rs.wave = 10
+		hud_v60._refresh_labels()
+		var w10_ban: bool = hud_v60._judgement_banner.visible and hud_v60._lbl_judgement.text.find("보스") >= 0
+		rs.wave = 1
+		hud_v60._refresh_labels()
+		var w1_hide: bool = not hud_v60._judgement_banner.visible
+		rs.wave = 5
+		hud_v60._on_phase_changed("BATTLE", "PREP")
+		var bat_hide: bool = not hud_v60._judgement_banner.visible
+		var ban_ok: bool = w5_ban and w10_ban and w1_hide and bat_hide
+		# Verify ★2 paladin & berserker real Core branch stats in BattleStage
+		rs.start_new_run(7272)
+		rs.wave = 5
+		rs.add_unit("hero_warrior")
+		var u0: Dictionary = rs.roster[0]
+		u0["star"] = 2
+		u0["branch"] = "paladin"
+		u0["bench"] = false
+		u0["grid_pos"] = Vector2i(2, 1)
+		bs._in_battle = false
+		bs._prep_phase = true
+		bs._refresh_prep_preview(false)
+		bs.start_battle()
+		var pal_shield := 0
+		for a in bs._actors:
+			if bool(a.get("ally", false)) and String(a.get("branch", "")) == "paladin":
+				pal_shield = int(a.get("shield", 0))
+		u0["branch"] = "berserker"
+		bs._in_battle = false
+		bs._prep_phase = true
+		bs._refresh_prep_preview(false)
+		bs.start_battle()
+		var ber_ls := 0.0
+		for a in bs._actors:
+			if bool(a.get("ally", false)) and String(a.get("branch", "")) == "berserker":
+				ber_ls = float(a.get("lifesteal", 0.0))
+		var branch_stat_ok: bool = pal_shield >= 45 and ber_ls >= 0.14
+		var curve_ok: bool = bs.get_wave_enemy_hp_scale(5) > bs.get_wave_enemy_hp_scale(4) * 1.8 and bs.get_wave_enemy_hp_scale(10) < 8.0
+		v72_ok = feat_ok and ban_ok and branch_stat_ok and curve_ok
+		v72_detail = "feat=%s ban=%s pal_sh=%d ber_ls=%.2f curve=%s" % [str(feat_ok), str(ban_ok), pal_shield, ber_ls, str(curve_ok)]
+	GameCatalog.CORE_ONLY_MODE = false
+	check(v72_ok, "v72_step2_judgement_and_core_evolution", v72_detail)
+
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()
 	await process_frame

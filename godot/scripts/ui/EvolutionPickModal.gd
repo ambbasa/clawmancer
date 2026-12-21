@@ -41,7 +41,7 @@ func _ready() -> void:
 	hdr.add_child(UiThemeKit.make_icon("icon_star_gold.png", 22))
 
 	_sub_lbl = Label.new()
-	_sub_lbl.text = "+10강 돌파! 전직 분기를 선택하면 고유 스킬이 진화하고 보너스 시너지가 해금됩니다."
+	_sub_lbl.text = "+10강 돌파! 두 가지 전직 중 하나를 선택하세요." if GameCatalog.CORE_ONLY_MODE else "+10강 돌파! 전직 분기를 선택하면 고유 스킬이 진화하고 보너스 시너지가 해금됩니다."
 	_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_sub_lbl.add_theme_font_size_override("font_size", 13)
@@ -94,7 +94,8 @@ func open_for_unit(uid: int, unit_id: String) -> void:
 		var bid: String = String(bid_v)
 		var b: Dictionary = branches[bid]
 		var bname: String = String(b.get("name", bid))
-		var bdesc: String = String(b.get("desc", ""))
+		var core_b: Dictionary = GameCatalog.CORE_BRANCH_EFFECTS.get(bid, {}) if GameCatalog.CORE_ONLY_MODE else {}
+		var bdesc: String = String(core_b.get("desc", b.get("desc", "")))
 
 		var btn := Button.new()
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL

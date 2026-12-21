@@ -30,6 +30,8 @@ var _wave_track_dots: Array[Label] = []
 var _summary_panel: PanelContainer
 var _lbl_summary: Label
 var _summary_timer: float = 0.0
+var _judgement_banner: PanelContainer
+var _lbl_judgement: Label
 var _toast_tween: Tween
 
 var _phase_btns: Dictionary = {}
@@ -157,6 +159,7 @@ func _apply_obsidian_brass_theme() -> void:
 	_build_toast()
 	_build_wave_track()
 	_build_battle_summary()
+	_build_judgement_banner()
 
 	_mod_modal = ModShopModal.new()
 	add_child(_mod_modal)
@@ -1205,6 +1208,7 @@ func _refresh_labels() -> void:
 	_lbl_gold.text = ("%dG (+%d이자)" % [RunState.gold, int_g]) if (int_g > 0 and not TutorialManager.is_run_active()) else ("%dG" % RunState.gold)
 	_lbl_wave.text = "WAVE %d/%d · %d막%s" % [RunState.wave, RunState.max_waves, RunState.get_current_act(), w_tag]
 	_refresh_wave_track()
+	_refresh_judgement_banner()
 	_lbl_grabs.text = "뽑기 %d회" % RunState.grabs_left
 	if _current_phase == "CLAW" and _btn_action != null:
 		if _claw_busy:
@@ -2153,3 +2157,37 @@ func show_battle_summary(summary: Dictionary) -> void:
 	]
 	_summary_panel.visible = true
 	_summary_timer = 5.0
+
+
+func _build_judgement_banner() -> void:
+	_judgement_banner = PanelContainer.new()
+	_judgement_banner.name = "JudgementWaveBanner"
+	_judgement_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_judgement_banner.offset_top = 96
+	_judgement_banner.offset_left = -240
+	_judgement_banner.offset_right = 240
+	_judgement_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_judgement_banner.visible = false
+	_judgement_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_judgement_banner.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color("#4a1212ee"), Color("#f5c542"), 2, 10, 14.0, 7.0, 4))
+	add_child(_judgement_banner)
+	_lbl_judgement = Label.new()
+	_lbl_judgement.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_judgement.add_theme_font_size_override("font_size", 14)
+	_lbl_judgement.add_theme_color_override("font_color", Color("#fef08a"))
+	_lbl_judgement.add_theme_color_override("font_outline_color", Color("#180806"))
+	_lbl_judgement.add_theme_constant_override("outline_size", 2)
+	_judgement_banner.add_child(_lbl_judgement)
+
+
+func _refresh_judgement_banner() -> void:
+	if _judgement_banner == null or _lbl_judgement == null:
+		return
+	if _current_phase == "PREP" and RunState.wave == 5:
+		_lbl_judgement.text = "★ W5 심판 웨이브! 전열을 갖추고 주력 영웅을 +10강(★2 전직)으로 키우세요"
+		_judgement_banner.visible = true
+	elif _current_phase == "PREP" and RunState.wave == 10:
+		_lbl_judgement.text = "★ W10 최종 보스전! 전직 영웅과 진형을 점검하고 결전을 시작하세요"
+		_judgement_banner.visible = true
+	else:
+		_judgement_banner.visible = false

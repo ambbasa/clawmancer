@@ -170,14 +170,25 @@ const WAVE_ENEMY_ATK_SCALE := [1.68, 2.25, 2.72, 3.45, 4.15]
 static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = false) -> float:
 	var cw := maxi(1, w)
 	var base: float
-	if cw <= 5:
-		base = 1.70 + float(cw - 1) * 1.00
-	elif cw <= 10:
-		base = 5.70 + float(cw - 5) * 1.75
-	elif cw <= 20:
-		base = 14.45 + float(cw - 10) * 3.85
+	if GameCatalog.CORE_ONLY_MODE:
+		# v7.2 Pure Core curve (basic attacks + ★2 evolution): W5 Judgement spike, W10 Boss climax
+		if cw <= 4:
+			base = 1.35 + float(cw - 1) * 0.45
+		elif cw == 5:
+			base = 6.40
+		elif cw <= 9:
+			base = 4.25 + float(cw - 6) * 0.65
+		else:
+			base = 5.45 + float(cw - 10) * 1.15
 	else:
-		base = 52.95 + float(cw - 20) * 5.60
+		if cw <= 5:
+			base = 1.70 + float(cw - 1) * 1.00
+		elif cw <= 10:
+			base = 5.70 + float(cw - 5) * 1.75
+		elif cw <= 20:
+			base = 14.45 + float(cw - 10) * 3.85
+		else:
+			base = 52.95 + float(cw - 20) * 5.60
 	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
 	var act_m: float = float(cfg.get("hp_mult", 1.0))
 	var boss_norm: float = 0.76 if is_boss else 1.0
@@ -187,14 +198,25 @@ static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = fal
 static func get_wave_enemy_atk_scale(w: int, act_id: int = 1) -> float:
 	var cw := maxi(1, w)
 	var base: float
-	if cw <= 5:
-		base = 1.65 + float(cw - 1) * 0.50
-	elif cw <= 10:
-		base = 3.65 + float(cw - 5) * 0.84
-	elif cw <= 20:
-		base = 7.85 + float(cw - 10) * 1.66
+	if GameCatalog.CORE_ONLY_MODE:
+		# v7.2 Pure Core ATK curve aligned to ★2 evolution & W5 Judgement spike
+		if cw <= 4:
+			base = 1.25 + float(cw - 1) * 0.28
+		elif cw == 5:
+			base = 4.15
+		elif cw <= 9:
+			base = 3.05 + float(cw - 6) * 0.35
+		else:
+			base = 3.65 + float(cw - 10) * 0.60
 	else:
-		base = 24.45 + float(cw - 20) * 2.55
+		if cw <= 5:
+			base = 1.65 + float(cw - 1) * 0.50
+		elif cw <= 10:
+			base = 3.65 + float(cw - 5) * 0.84
+		elif cw <= 20:
+			base = 7.85 + float(cw - 10) * 1.66
+		else:
+			base = 24.45 + float(cw - 20) * 2.55
 	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
 	return base * float(cfg.get("atk_mult", 1.0))
 const OVERTIME_START_S := 28.0
@@ -1123,9 +1145,13 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var star_mult := 1.0 if star <= 1 else (1.50 if star == 2 else 2.45)
 	var overfeed_mult := (1.0 + 0.10 * float(roster_entry.get("overfeed_lv", 0))) if is_ally else 1.0
 	var br_def: Dictionary = (def.get("branches", {}) as Dictionary).get(br_id, {}) if br_id != "" else {}
-	var max_hp := int(roundf((float(def["hp"]) * star_mult + float(roster_entry.get("bonus_hp", 0))) * float(br_def.get("hp_mult", 1.0)) * overfeed_mult))
-	var atk := int(roundf((float(def["atk"]) * star_mult + float(roster_entry.get("bonus_atk", 0))) * float(br_def.get("atk_mult", 1.0)) * overfeed_mult))
-	var aps_val := (float(def["aps"]) + float(roster_entry.get("bonus_aps", 0.0))) * float(br_def.get("aps_mult", 1.0))
+	var core_br: Dictionary = GameCatalog.CORE_BRANCH_EFFECTS.get(br_id, {}) if (GameCatalog.CORE_ONLY_MODE and GameCatalog.feature_enabled("evolution_branch") and br_id != "") else {}
+	var br_hp_m := float(core_br.get("hp_mult", br_def.get("hp_mult", 1.0)))
+	var br_atk_m := float(core_br.get("atk_mult", br_def.get("atk_mult", 1.0)))
+	var br_aps_m := float(core_br.get("aps_mult", br_def.get("aps_mult", 1.0)))
+	var max_hp := int(roundf((float(def["hp"]) * star_mult + float(roster_entry.get("bonus_hp", 0))) * br_hp_m * overfeed_mult))
+	var atk := int(roundf((float(def["atk"]) * star_mult + float(roster_entry.get("bonus_atk", 0))) * br_atk_m * overfeed_mult))
+	var aps_val := (float(def["aps"]) + float(roster_entry.get("bonus_aps", 0.0))) * br_aps_m
 	var imps_copy: Array = (roster_entry.get("imprints", []) as Array).duplicate() if is_ally else []
 	var dps_key := "%s_%d" % [def_id, int(roster_entry.get("uid", _actors.size()))]
 	var actor_uid := _next_actor_uid
@@ -1160,16 +1186,16 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		"stun_t": 0.0,
 		"burn_stacks": 0,
 		"thorns": 0,
-		"crit_chance": 0.12,
-		"lifesteal": 0.0,
+		"crit_chance": 0.12 + float(core_br.get("crit_chance", 0.0)),
+		"lifesteal": float(core_br.get("lifesteal", 0.0)),
 		"vuln_mult": 1.0,
 		"had_bulwark_shield": false,
 		"floor_tile": "",
 		"is_drone": false,
 		"trail_ratio": 1.0,
 		"trail_hold_t": 0.0,
-		"shield": 0,
-		"armor": 0,
+		"shield": int(core_br.get("shield", 0)),
+		"armor": int(core_br.get("armor", 0)),
 		"atk_count": 0,
 		"atk": atk,
 		"range": float(def["range"]),
@@ -1544,7 +1570,7 @@ func _strip_bench_previews_and_reuse_board() -> void:
 			_actors.remove_at(i)
 		else:
 			a["hp"] = a["max_hp"]
-			a["shield"] = 0
+			a["shield"] = int(GameCatalog.CORE_BRANCH_EFFECTS.get(String(a.get("branch", "")), {}).get("shield", 0)) if (GameCatalog.CORE_ONLY_MODE and GameCatalog.feature_enabled("evolution_branch") and bool(a.get("ally", false))) else 0
 			a["mana"] = roundf(float(a.get("max_mana", 0.0)) * 0.22)
 			a["mana_lock_t"] = 0.0
 			a["trail_ratio"] = 1.0

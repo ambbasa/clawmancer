@@ -15,9 +15,26 @@ static var CORE_FEATURES: Dictionary = {
 	"forge_anvil": false,
 	"mod_shop": false,
 	"relics": false,
-	"evolution_branch": false,
+	"evolution_branch": true,
 	"run_map": false,
 	"smash_orbs": false,
+}
+
+
+
+const CORE_BRANCH_EFFECTS: Dictionary = {
+	"paladin": {"hp_mult": 1.18, "shield": 45, "desc": "최대 HP +18% · 시작 보호막 +45"},
+	"berserker": {"atk_mult": 1.28, "lifesteal": 0.15, "desc": "공격력 +28% · 흡혈 +15%"},
+	"marksman": {"atk_mult": 1.22, "crit_chance": 0.20, "desc": "공격력 +22% · 치명타 확률 +20%"},
+	"storm_ranger": {"aps_mult": 1.28, "desc": "공격 속도 +28%"},
+	"sentinel": {"hp_mult": 1.22, "armor": 25, "desc": "최대 HP +22% · 방어력 +25"},
+	"dragoon": {"atk_mult": 1.28, "desc": "공격력 +28%"},
+	"pyromancer": {"atk_mult": 1.30, "desc": "공격력 +30%"},
+	"tesla_archmage": {"aps_mult": 1.26, "crit_chance": 0.12, "desc": "공격 속도 +26% · 치명타 +12%"},
+	"lancer_knight": {"atk_mult": 1.20, "aps_mult": 1.18, "desc": "공격력 +20% · 공격 속도 +18%"},
+	"clockwork_rider": {"hp_mult": 1.20, "shield": 40, "desc": "최대 HP +20% · 시작 보호막 +40"},
+	"assassin": {"atk_mult": 1.15, "crit_chance": 0.28, "desc": "치명타 확률 +28% · 공격력 +15%"},
+	"blademaster": {"atk_mult": 1.18, "lifesteal": 0.15, "desc": "공격력 +18% · 흡혈 +15%"},
 }
 
 

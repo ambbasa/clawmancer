@@ -798,7 +798,7 @@ func absorb_unit(target_uid: int, sacrifice_uid: int) -> Dictionary:
 		return {"ok": false}
 	var sac_star := int(sac.get("star", 1))
 	var same_kind := String(target["unit_id"]) == String(sac["unit_id"])
-	var gain_xp := 5 if sac_star >= 2 else (2 if same_kind else 1)
+	var gain_xp := 5 if sac_star >= 2 else ((3 if same_kind else 2) if GameCatalog.CORE_ONLY_MODE else (2 if same_kind else 1))
 	if wave >= 21:
 		gain_xp = int(roundf(float(gain_xp) * 1.5))
 	if has_relic("glutton_spoon"):
