@@ -2607,7 +2607,7 @@ func test_v2_slice2_economy_relics_map_and_prism_jackpot() -> bool:
 	main.hud._relic_modal.visible = false
 
 	# 7. 3-Act Branching Run Map + Anti-Exploit Lock + Node Bonuses
-	check(rs.get_current_act(1) == 1 and rs.get_current_act(3) == 2 and rs.get_current_act(5) == 3,
+	check(rs.get_current_act(1) == 1 and rs.get_current_act(10) == 1 and rs.get_current_act(11) == 2 and rs.get_current_act(21) == 3 and rs.get_current_act(31) == 4,
 		"v2_slice2_3act_wave_mapping")
 	main.hud._map_modal.open_modal()
 	await process_frame
@@ -4486,6 +4486,19 @@ func test_v50_vertical_polish_gates() -> bool:
 		ui_ok and no_premature_ev and evo_compact,
 		"v57_ui_overhaul_assets_theme_and_no_automerge",
 		"ui=%s no_pre_ev=%s evo_h=%.1f" % [str(ui_ok), str(no_premature_ev), evo_h]
+	)
+
+	# 43. v5.8 Tooltip-Code Sync, ModShop ESC, 48s Timeout & Capsule LOD Hero Textures
+	var lod_ok: bool = true
+	for hid in ["hero_archer", "hero_cavalry", "hero_duelist", "hero_mage", "hero_spearman", "hero_warrior"]:
+		if load("res://assets/capsule_lod/%s.glb" % hid) == null or not ResourceLoader.exists("res://assets/capsule_lod/%s_Image_0.webp" % hid):
+			lod_ok = false
+	var timeout_ok: bool = is_equal_approx(bs.BATTLE_TIMEOUT_S, 48.0)
+	var mod_esc_ok: bool = main.hud._mod_modal.has_method("_unhandled_input")
+	check(
+		lod_ok and timeout_ok and mod_esc_ok,
+		"v58_tooltip_sync_escape_and_lod_textures",
+		"lod=%s to=%.1f esc=%s" % [str(lod_ok), bs.BATTLE_TIMEOUT_S, str(mod_esc_ok)]
 	)
 
 	sm.meta["tutorial_done"] = prev_tut

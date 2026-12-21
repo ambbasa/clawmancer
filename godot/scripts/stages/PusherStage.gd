@@ -496,8 +496,8 @@ func _spawn_initial_bed() -> void:
 		var row := i / 5
 		var stagger := 0.10 if (row % 2 == 1) else 0.0
 		var x := -0.82 + float(col) * 0.38 + stagger + randf_range(-0.02, 0.02)
-		var z := 0.16 + float(row) * 0.22 + randf_range(-0.02, 0.02)
-		_spawn_coin(Vector3(clampf(x, -0.92, 0.92), 0.022, clampf(z, 0.16, 0.84)))
+		var z := 0.26 + float(row) * 0.245 + randf_range(-0.015, 0.015)
+		_spawn_coin(Vector3(clampf(x, -0.92, 0.92), 0.022, clampf(z, 0.24, 1.00)))
 	var upper_n := 8
 	for j in range(upper_n):
 		var ucol := j % 4

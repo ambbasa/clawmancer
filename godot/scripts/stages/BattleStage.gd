@@ -162,13 +162,13 @@ static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = fal
 	var cw := maxi(1, w)
 	var base: float
 	if cw <= 5:
-		base = 2.15 + float(cw - 1) * 1.35
+		base = 1.70 + float(cw - 1) * 1.00
 	elif cw <= 10:
-		base = 7.55 + float(cw - 5) * 2.25
+		base = 5.70 + float(cw - 5) * 1.75
 	elif cw <= 20:
-		base = 18.80 + float(cw - 10) * 4.50
+		base = 14.45 + float(cw - 10) * 3.85
 	else:
-		base = 63.80 + float(cw - 20) * 7.60
+		base = 52.95 + float(cw - 20) * 5.60
 	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
 	var act_m: float = float(cfg.get("hp_mult", 1.0))
 	var boss_norm: float = 0.76 if is_boss else 1.0
@@ -179,16 +179,17 @@ static func get_wave_enemy_atk_scale(w: int, act_id: int = 1) -> float:
 	var cw := maxi(1, w)
 	var base: float
 	if cw <= 5:
-		base = 1.75 + float(cw - 1) * 0.55
+		base = 1.65 + float(cw - 1) * 0.50
 	elif cw <= 10:
-		base = 3.95 + float(cw - 5) * 0.88
+		base = 3.65 + float(cw - 5) * 0.84
 	elif cw <= 20:
-		base = 8.35 + float(cw - 10) * 1.85
+		base = 7.85 + float(cw - 10) * 1.66
 	else:
-		base = 26.85 + float(cw - 20) * 3.10
+		base = 24.45 + float(cw - 20) * 2.55
 	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
 	return base * float(cfg.get("atk_mult", 1.0))
 const OVERTIME_START_S := 28.0
+const BATTLE_TIMEOUT_S := 48.0
 var _overtime_active: bool = false
 var _floater_slot: int = 0
 const FLOATER_LANES := [
@@ -2315,7 +2316,7 @@ func _process(delta: float) -> void:
 		_boss_hud_accum_t = 0.0
 		_emit_boss_hud_state(false)
 
-	var timed_out := _battle_timer >= 42.0 and not TutorialManager.tutorial_wave_rules()
+	var timed_out := _battle_timer >= BATTLE_TIMEOUT_S and not TutorialManager.tutorial_wave_rules()
 	if enemies_alive == 0 or allies_alive == 0 or timed_out:
 		_skills.step_dps_emit(1.0, _actors, true)
 		_in_battle = false
@@ -2428,7 +2429,7 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 			dmg = int(roundf(float(dmg) * 1.22))
 		if RunState.rng.randf() < float(a.get("crit_chance", 0.12)):
 			rolled_crit = true
-			var crit_mult := minf(1.75, 1.35 + (0.28 if jp_lv >= 2 else (0.15 if jp_lv >= 1 else 0.0)) + (0.15 if RunState.has_relic("jackpot_bell") else 0.0))
+			var crit_mult := minf(2.05, 1.35 + (0.45 if jp_lv >= 2 else (0.20 if jp_lv >= 1 else 0.0)) + (0.25 if RunState.has_relic("jackpot_bell") else 0.0))
 			dmg = int(roundf(float(dmg) * crit_mult))
 			if RunState.has_relic("tesla_coil"):
 				_skills.gain_mana(a, 6.0)

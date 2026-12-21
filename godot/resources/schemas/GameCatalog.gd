@@ -466,11 +466,13 @@ static func get_relic_ids() -> Array[String]:
 
 
 static func get_act_for_wave(w: int) -> int:
-	if w <= 2:
+	if w <= 10:
 		return 1
-	if w <= 4:
+	if w <= 20:
 		return 2
-	return 3
+	if w <= 30:
+		return 3
+	return 4
 
 
 static func get_hero_ids() -> Array[String]:

@@ -125,7 +125,7 @@ func _on_battle_finished_snapshot(victory: bool, _dmg: int) -> void:
 				enemy_hp += int(a["hp"])
 	_last_battle_snapshot = {
 		"victory": victory,
-		"timed_out": _battle._battle_timer >= 42.0,
+		"timed_out": _battle._battle_timer >= _battle.BATTLE_TIMEOUT_S,
 		"duration": _battle._battle_timer,
 		"ally_hp": ally_hp,
 		"enemy_hp": enemy_hp,

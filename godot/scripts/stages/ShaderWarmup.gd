@@ -67,7 +67,7 @@ func _ready() -> void:
 		veil.color = Color("#1c130d")
 		veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		veil.visible = false
+		veil.visible = true
 		ui_layer.add_child(veil)
 		_veil = veil
 

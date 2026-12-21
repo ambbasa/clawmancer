@@ -74,7 +74,7 @@ func _initialize() -> void:
 func _on_battle_finished(victory: bool, _dmg: int) -> void:
 	_last_snap = {
 		"victory": victory,
-		"timed_out": _battle._battle_timer >= 42.0,
+		"timed_out": _battle._battle_timer >= _battle.BATTLE_TIMEOUT_S,
 		"duration": _battle._battle_timer,
 	}
 
@@ -168,7 +168,7 @@ func _simulate_between_waves(rs: Node, arch: String, cur_w: int, rng: RandomNumb
 		var all_r := GameCatalog.get_relic_ids()
 		for rid in all_r:
 			if not rs.has_relic(rid):
-				rs.add_relic(rid)
+				rs.grant_relic(rid)
 				break
 
 	# 6. Optimize front/back formation

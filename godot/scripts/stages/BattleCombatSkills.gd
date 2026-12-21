@@ -443,7 +443,7 @@ func execute_hero_skill(
 						damage_fn.call(f, mdmg, "fire", (fp - tgt_pos).normalized(), a)
 						apply_burn_stacks(f, stacks, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
 			if br == "tesla_archmage":
-				_radiate_overload_mana(a, actors, 9.0, board_scale, arc_fn)
+				_radiate_overload_mana(a, actors, 22.0, board_scale, arc_fn)
 				_trigger_chain_arcs(target, a, actors, 2, int(roundf(float(atk) * 0.85)), board_scale, damage_fn, arc_fn)
 		"volt_charge":
 			var stun_d := 1.6 if br == "lancer_knight" else 1.1
@@ -652,17 +652,22 @@ func on_enemy_killed(killer: Dictionary, syn: Dictionary, floater_fn: Callable) 
 	var has_imp: bool = (killer.get("imprints", []) as Array).has("jackpot_coin")
 	var is_ass := String(killer.get("branch", "")) == "assassin"
 	var gold_gain := 0
+	var fever_bonus := 0.0
 	if jp_lv >= 2:
 		gold_gain += 4
+		fever_bonus += 0.20
 	elif jp_lv >= 1:
 		gold_gain += 2
+		fever_bonus += 0.10
 	if has_imp:
-		gold_gain += 2
+		gold_gain += 3
+		fever_bonus += 0.12
 	if is_ass:
 		gold_gain += 1
+		fever_bonus += 0.08
 	if gold_gain > 0:
 		RunState.add_gold(gold_gain)
-		RunState.add_fever_charge(0.04)
+		RunState.add_fever_charge(fever_bonus)
 		var kp: Vector3 = (killer["node"] as Node3D).position
 		floater_fn.call(kp + Vector3(0.0, 1.42, 0.0), "+%dG 잭팟!" % gold_gain, "volt")
 

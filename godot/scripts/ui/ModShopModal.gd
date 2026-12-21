@@ -177,6 +177,12 @@ func open_modal() -> void:
 		first_btn.grab_focus()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("ui_cancel"):
+		close_modal()
+		get_viewport().set_input_as_handled()
+
+
 func close_modal() -> void:
 	visible = false
 	closed.emit()
