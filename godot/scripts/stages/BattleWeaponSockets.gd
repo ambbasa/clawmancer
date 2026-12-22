@@ -24,6 +24,59 @@ const UNIT_LOADOUTS: Dictionary = {
 	"boss_shred_roller": {"weapon": "weapon_boss_shred_hammer", "offhand": ""},
 }
 
+# Bespoke ★2 / ★3 branch loadouts (34 clean-UV weapon_t2_* / weapon_t3_* GLBs).
+const BRANCH_LOADOUTS: Dictionary = {
+	"paladin": {
+		2: {"weapon": "weapon_t2_paladin_sword", "offhand": "weapon_t2_paladin_shield"},
+		3: {"weapon": "weapon_t3_immortal_sword", "offhand": "weapon_t3_immortal_shield"},
+	},
+	"berserker": {
+		2: {"weapon": "weapon_t2_berserker_axe", "offhand": ""},
+		3: {"weapon": "weapon_t3_blood_axe", "offhand": ""},
+	},
+	"dragoon": {
+		2: {"weapon": "weapon_t2_dragoon_spear", "offhand": ""},
+		3: {"weapon": "weapon_t3_piercing_spear", "offhand": ""},
+	},
+	"sentinel": {
+		2: {"weapon": "weapon_t2_sentinel_spear", "offhand": "weapon_t2_sentinel_shield"},
+		3: {"weapon": "weapon_t3_bulwark_spear", "offhand": "weapon_t3_bulwark_shield"},
+	},
+	"lancer_knight": {
+		2: {"weapon": "weapon_t2_lancer_mace", "offhand": ""},
+		3: {"weapon": "weapon_t3_executioner_mace", "offhand": ""},
+	},
+	"clockwork_rider": {
+		2: {"weapon": "weapon_t2_commander_mace", "offhand": "weapon_t2_commander_shield"},
+		3: {"weapon": "weapon_t3_monarch_scepter", "offhand": "weapon_t3_monarch_shield"},
+	},
+	"assassin": {
+		2: {"weapon": "weapon_t2_assassin_dagger", "offhand": ""},
+		3: {"weapon": "weapon_t3_shadow_dirk", "offhand": ""},
+	},
+	"blademaster": {
+		2: {"weapon": "weapon_t2_blademaster_rapier", "offhand": ""},
+		3: {"weapon": "weapon_t3_peerless_rapier", "offhand": ""},
+	},
+	"marksman": {
+		2: {"weapon": "weapon_t2_marksman_bow", "offhand": "weapon_t2_marksman_quiver"},
+		3: {"weapon": "weapon_t3_divine_bow", "offhand": "weapon_t3_divine_quiver"},
+	},
+	"storm_ranger": {
+		2: {"weapon": "weapon_t2_storm_bow", "offhand": "weapon_t2_storm_quiver"},
+		3: {"weapon": "weapon_t3_meteor_bow", "offhand": "weapon_t3_meteor_quiver"},
+	},
+	"pyromancer": {
+		2: {"weapon": "weapon_t2_pyromancer_staff", "offhand": ""},
+		3: {"weapon": "weapon_t3_sage_staff", "offhand": ""},
+	},
+	"tesla_archmage": {
+		2: {"weapon": "weapon_t2_arcane_staff", "offhand": ""},
+		3: {"weapon": "weapon_t3_archmage_staff", "offhand": ""},
+	},
+}
+
+
 # Calibrated socket transforms for 1.0m grip-origin / center-origin battle_weapons/*.glb on 5-head rigs.
 const SOCKET_CFG: Dictionary = {
 	"hero_warrior": {
@@ -80,6 +133,32 @@ static func has_loadout(def_id: String) -> bool:
 	return UNIT_LOADOUTS.has(def_id)
 
 
+static func resolve_hero_glb(_def_id: String, star: int, branch: String, fallback_path: String) -> String:
+	if star >= 2 and branch != "":
+		var tier := clampi(star, 2, 3)
+		var cand := "res://assets/battle_rigged/hero_%s_%dstar.glb" % [branch, tier]
+		if ResourceLoader.exists(cand):
+			return cand
+	return fallback_path
+
+
+static func resolve_loadout(def_id: String, star: int = 1, branch: String = "") -> Dictionary:
+	var base: Dictionary = UNIT_LOADOUTS.get(def_id, {})
+	if star >= 2 and branch != "" and BRANCH_LOADOUTS.has(branch):
+		var tier := clampi(star, 2, 3)
+		var tier_map: Dictionary = BRANCH_LOADOUTS[branch]
+		if tier_map.has(tier):
+			var br_lo: Dictionary = tier_map[tier]
+			var w_name := String(br_lo.get("weapon", ""))
+			var o_name := String(br_lo.get("offhand", ""))
+			var resolved := {
+				"weapon": w_name if (w_name != "" and ResourceLoader.exists(WEAPON_DIR + w_name + ".glb")) else String(base.get("weapon", "")),
+				"offhand": o_name if (o_name != "" and ResourceLoader.exists(WEAPON_DIR + o_name + ".glb")) else ("" if br_lo.has("offhand") and o_name == "" else String(base.get("offhand", ""))),
+			}
+			return resolved
+	return base
+
+
 static func get_expected_slots(def_id: String) -> Array[String]:
 	var slots: Array[String] = []
 	if not UNIT_LOADOUTS.has(def_id):
@@ -131,7 +210,7 @@ static func _style_weapon_node(node: Node, _strip_shadows: bool, tint: Color = C
 		_style_weapon_node(c, _strip_shadows, tint, allow_cc)
 
 
-static func attach_weapons(model: Node3D, def_id: String, initially_visible: bool, strip_shadows: bool, allow_clearcoat: bool = false, weapon_tint: Color = Color.WHITE) -> Array[Node3D]:
+static func attach_weapons(model: Node3D, def_id: String, initially_visible: bool, strip_shadows: bool, allow_clearcoat: bool = false, weapon_tint: Color = Color.WHITE, star: int = 1, branch: String = "") -> Array[Node3D]:
 	var attached: Array[Node3D] = []
 	if model == null or not UNIT_LOADOUTS.has(def_id):
 		return attached
@@ -139,7 +218,7 @@ static func attach_weapons(model: Node3D, def_id: String, initially_visible: boo
 	if skels.is_empty():
 		return attached
 	var skel := skels[0] as Skeleton3D
-	var loadout: Dictionary = UNIT_LOADOUTS[def_id]
+	var loadout: Dictionary = resolve_loadout(def_id, star, branch)
 	var unit_socks: Dictionary = SOCKET_CFG.get(def_id, {})
 
 	var slot_defs := [

@@ -1062,7 +1062,9 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var br_col: Color = br_vis.get("color", Color("#e5be62"))
 	var br_tag := String(br_vis.get("tag", ""))
 	var w_tint: Color = br_vis.get("weapon_tint", Color.WHITE)
-	var glb_path: String = String(def["battle_glb"])
+	var base_glb_path: String = String(def["battle_glb"])
+	var glb_path: String = BattleWeaponSockets.resolve_hero_glb(def_id, star, br_id, base_glb_path) if is_ally else base_glb_path
+	var uses_bespoke_rig := glb_path != base_glb_path
 	var model := _instantiate_model(glb_path)
 	var base_scale := float(def.get("scale", 0.85)) * 0.72 * (1.0 + float(star - 1) * 0.16)
 	var attached_weapons: Array[Node3D] = []
@@ -1071,10 +1073,11 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		model.scale = Vector3.ONE * base_scale
 		model.position.y = 0.044
 		visual_pivot.add_child(model)
-		if br_id != "":
+		if br_id != "" and not uses_bespoke_rig:
 			_apply_branch_vinyl_accent(model, br_id, br_col)
 		var allow_cc := ProfileManager.profile != null and ProfileManager.profile.enable_clearcoat
-		attached_weapons = BattleWeaponSockets.attach_weapons(model, def_id, stage_active, true, allow_cc, w_tint)
+		var final_w_tint := Color.WHITE if uses_bespoke_rig else w_tint
+		attached_weapons = BattleWeaponSockets.attach_weapons(model, def_id, stage_active, true, allow_cc, final_w_tint, star, br_id)
 		anim_player = BattleWeaponSockets.init_rig_anim(model, stage_active)
 	else:
 		var fb := MeshInstance3D.new()
