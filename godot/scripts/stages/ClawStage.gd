@@ -33,6 +33,7 @@ var _drop_prong_scales: Array[float] = []
 var _turn_solenoid_ready: bool = false
 var _current_weak_prong_idx: int = -1
 var _current_voltage_is_low: bool = false
+var _clamp_timing_grade: String = ""
 
 var trolley_pos := Vector3(0.04, CEILING_Y, -0.06)
 var trolley_vel := Vector3.ZERO
@@ -225,6 +226,7 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 	RunState.grabs_left -= 1
 	_turn_timer_active = false
 	_captured_this_turn = false
+	_clamp_timing_grade = ""
 	_descend_elapsed = 0.0
 	_slack_timer = 0.0
 	_vr2_switched = false
@@ -321,19 +323,68 @@ func _init_drop_solenoid_profile() -> void:
 	EventBus.claw_voltage_updated.emit(_current_voltage_is_low, _current_weak_prong_idx, _drop_vr2_jitter)
 
 
+func get_clamp_timing_state() -> Dictionary:
+	if physics_rig == null or physics_rig.claw_hub == null or spawner == null:
+		return {"valid": false, "dy": 99.0, "in_perfect": false, "in_good": false, "progress": -1.0}
+	var hub_p := physics_rig.claw_hub.position
+	var best_rb: RigidBody3D = null
+	var best_d := 0.26
+	for entry in spawner.get_capsules():
+		var rb: RigidBody3D = entry.get("rb")
+		if not is_instance_valid(rb):
+			continue
+		var d := Vector2(rb.position.x - hub_p.x, rb.position.z - hub_p.z).length()
+		if d < best_d:
+			best_d = d
+			best_rb = rb
+	if best_rb == null:
+		return {"valid": false, "dy": 99.0, "in_perfect": false, "in_good": false, "progress": -1.0}
+	var sweet_y := best_rb.position.y + 0.34
+	var dy := hub_p.y - sweet_y
+	var grip_lv := RunState.get_mod_level("power_grip")
+	var perfect_half := 0.14 + float(grip_lv) * 0.025
+	var good_half := 0.24 + float(grip_lv) * 0.030
+	var prog := clampf(1.0 - maxf(0.0, dy) / 1.45, 0.0, 1.0)
+	return {
+		"valid": true,
+		"dy": dy,
+		"in_perfect": absf(dy) <= perfect_half,
+		"in_good": absf(dy) <= good_half,
+		"progress": prog,
+	}
+
+
 func _enter_close_state(manual_brake: bool) -> void:
 	var dist := physics_rig.claw_hub.position.distance_to(trolley_pos)
 	cable_len = clampf(dist + 0.02, MIN_CABLE_LEN, MAX_CABLE_LEN)
 	physics_rig.set_descend_slip_mode(false)
 	physics_rig.set_free_open_limit(true)
 	physics_rig.apply_chaos_shockwave(spawner.get_capsules())
+	_clamp_timing_grade = ""
+	var pitch := 1.12
+	var trauma_sc := 1.0
+	if manual_brake:
+		var ts := get_clamp_timing_state()
+		if bool(ts.get("in_perfect", false)):
+			_clamp_timing_grade = "perfect"
+			pitch = 1.36
+			trauma_sc = 1.75
+			EventBus.toast_requested.emit("★ PERFECT CLAMP! (그립·유지력 강화)", Color("#fde047"))
+		elif bool(ts.get("in_good", false)):
+			_clamp_timing_grade = "good"
+			pitch = 1.22
+			trauma_sc = 1.35
+			EventBus.toast_requested.emit("★ GOOD CLAMP!", Color("#38bdf8"))
+		else:
+			_clamp_timing_grade = "early"
+			pitch = 0.96
+			trauma_sc = 0.90
+			EventBus.toast_requested.emit("정밀 멈춤 (타이밍 빠름)", Color("#cbd5e1"))
 	state = ClawState.CLOSE
 	state_timer = 0.0
 	EventBus.claw_clamp_started.emit()
 	visuals.trigger_clamp_fx(physics_rig.claw_hub.position)
-	FeedbackBus.trigger("small", physics_rig.claw_hub.position, {"sfx": "clamp", "pitch": 1.22 if manual_brake else 1.12, "trauma_scale": 1.45 if manual_brake else 1.0})
-	if manual_brake:
-		EventBus.toast_requested.emit("★ 정밀 멈춤 클램프!", Color("#38bdf8"))
+	FeedbackBus.trigger("small", physics_rig.claw_hub.position, {"sfx": "clamp", "pitch": pitch, "trauma_scale": trauma_sc})
 
 
 func set_virtual_move(vec: Vector2) -> void:
@@ -424,7 +475,14 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_com_locked = _compute_com_lock()
-	visuals.sync_gantry_and_aim(delta, state, trolley_pos, physics_rig.claw_hub, _carrying_prize, turn_time_left, _turn_timer_active, _com_locked)
+	var t_prog := -1.0
+	var t_perf := false
+	if state == ClawState.DESCEND and not TutorialManager.force_claw_success():
+		var ts_vis := get_clamp_timing_state()
+		if bool(ts_vis.get("valid", false)):
+			t_prog = float(ts_vis.get("progress", -1.0))
+			t_perf = bool(ts_vis.get("in_perfect", false))
+	visuals.sync_gantry_and_aim(delta, state, trolley_pos, physics_rig.claw_hub, _carrying_prize, turn_time_left, _turn_timer_active, _com_locked, t_prog, t_perf)
 	spawner.sync_multimeshes(delta)
 
 
@@ -498,7 +556,10 @@ func _step_claw_state(delta: float) -> void:
 	var grip_mult := TutorialManager.claw_grip_multiplier()
 	# Calibrated physical solenoid torque in N*m (set_hinge_motor multiplies by dt for exact 60Hz/120Hz parity)
 	var vr1_torque := (14.4 + float(grip_lv) * 1.35 + float(hook_lv) * 1.25 + float(swivel_lv) * 0.90) * grip_mult
-	var vr2_ratio := clampf(0.150 + float(grip_lv) * 0.030 + float(swivel_lv) * 0.022 + float(hook_lv) * 0.020, 0.10, 0.90)
+	var vr2_ratio := clampf(0.165 + float(grip_lv) * 0.030 + float(swivel_lv) * 0.022 + float(hook_lv) * 0.020, 0.10, 0.92)
+	if _clamp_timing_grade == "perfect":
+		vr1_torque *= 1.18
+		vr2_ratio = minf(0.92, vr2_ratio + 0.065)
 	if grip_mult > 1.1:
 		vr2_ratio = maxf(vr2_ratio, 0.85)
 	var vr2_torque := vr1_torque * vr2_ratio * _drop_vr2_jitter
@@ -537,7 +598,7 @@ func _step_claw_state(delta: float) -> void:
 			trolley_vel = Vector3.ZERO
 			_descend_elapsed += delta
 			var eff_max_cable := MAX_CABLE_LEN + float(swivel_lv) * 0.06
-			cable_len = minf(eff_max_cable, cable_len + 1.92 * delta)
+			cable_len = minf(eff_max_cable, cable_len + 2.28 * delta)
 			# Real arcade solenoid-OFF descent: soft open spring lets prongs yield past neighboring capsules
 			physics_rig.set_hinge_motor(-1.5, 1.8, delta)
 			physics_rig.apply_magnet_pull(delta, spawner.get_capsules())
@@ -656,9 +717,9 @@ func _step_claw_state(delta: float) -> void:
 					trolley_pos.z += tstep.y
 				else:
 					# Smooth 0.35G gantry ramp & deceleration prevents TO_CHUTE swing drop and wall backswing
-					var desired_spd := clampf(dist_chute * 3.8, 0.28, 1.38)
+					var desired_spd := clampf(dist_chute * 3.6, 0.28, 1.32)
 					var target_v := Vector3(diff.x / dist_chute * desired_spd, 0.0, diff.y / dist_chute * desired_spd)
-					trolley_vel = trolley_vel.lerp(target_v, 1.0 - exp(-3.6 * delta))
+					trolley_vel = trolley_vel.lerp(target_v, 1.0 - exp(-3.3 * delta))
 					var step_v := Vector2(trolley_vel.x, trolley_vel.z) * delta
 					if step_v.length() > dist_chute:
 						trolley_pos.x = CHUTE_POS.x

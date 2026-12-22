@@ -506,7 +506,7 @@ func update_console_controls(delta: float, move: Vector2, state: int) -> void:
 			_console_btn_mat.emission_energy_multiplier = 1.15 if state == 1 else (0.70 if state == 0 else 0.32)
 
 
-func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hub: RigidBody3D, carrying_prize: bool, turn_time_left: float, turn_timer_active: bool, com_locked: bool = false) -> void:
+func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hub: RigidBody3D, carrying_prize: bool, turn_time_left: float, turn_timer_active: bool, com_locked: bool = false, timing_progress: float = -1.0, timing_perfect: bool = false) -> void:
 	_gantry_bar.position = Vector3(0.0, 2.68 + 0.08, trolley_pos.z)
 	_trolley_box.position = trolley_pos + Vector3(0.0, 0.04, 0.0)
 	if _power_cord_mesh != null:
@@ -575,7 +575,21 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 		if _com_lock_ring != null and _com_lock_mat != null:
 			_com_lock_ring.position = Vector3(claw_hub.position.x, surface_y + 0.014, claw_hub.position.z)
 			_com_lock_ring.visible = aiming
-			if com_locked:
+			if state == 1 and timing_progress >= 0.0:
+				if timing_perfect:
+					_com_lock_pulse_t += delta * 18.0
+					var ps_t := 1.06 + 0.08 * sin(_com_lock_pulse_t)
+					_com_lock_ring.scale = Vector3(ps_t, 1.0, ps_t)
+					_com_lock_mat.albedo_color = Color(1.0, 0.90, 0.25, 0.96)
+					_com_lock_mat.emission = Color("#fde047")
+					_com_lock_mat.emission_energy_multiplier = 3.4
+				else:
+					var ring_s := lerpf(1.80, 1.02, clampf(timing_progress, 0.0, 1.0))
+					_com_lock_ring.scale = Vector3(ring_s, 1.0, ring_s)
+					_com_lock_mat.albedo_color = Color(0.49, 0.83, 0.99, 0.72)
+					_com_lock_mat.emission = Color("#38bdf8")
+					_com_lock_mat.emission_energy_multiplier = 1.8
+			elif com_locked:
 				_com_lock_pulse_t += delta * 8.5
 				var ps := 1.0 + 0.08 * sin(_com_lock_pulse_t)
 				_com_lock_ring.scale = Vector3(ps, 1.0, ps)
