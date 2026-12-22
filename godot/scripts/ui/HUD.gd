@@ -98,6 +98,10 @@ var _btn_anvil_crown: Button
 var _unit_inspect_card: UnitInspectCard
 var _dps_panel: PanelContainer
 var _lbl_dps: Label
+var _team_mana_panel: PanelContainer
+var _team_mana_row: HBoxContainer
+var _team_mana_slots: Dictionary = {}
+var _skill_flash_until: Dictionary = {}
 var _boss_banner: PanelContainer
 var _lbl_boss_name: Label
 var _bar_boss_hp: ProgressBar
@@ -204,6 +208,7 @@ func _apply_obsidian_brass_theme() -> void:
 	)
 	add_child(_unit_inspect_card)
 	_build_dps_panel()
+	_build_team_mana_bar()
 	_build_boss_banner()
 	_build_combo_badge()
 	_synergy_rail = HudSynergyRail.new()
@@ -263,6 +268,8 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.deploy_slots_changed.connect(func(_m: int): _refresh_labels())
 	EventBus.run_node_selected.connect(func(_nt: String): _refresh_labels())
 	EventBus.battle_dps_updated.connect(_on_battle_dps_updated)
+	EventBus.battle_mana_updated.connect(_on_battle_mana_updated)
+	EventBus.skill_cast.connect(_on_skill_cast_hud)
 	EventBus.pusher_fever_changed.connect(func(_a, _g): _refresh_labels())
 	EventBus.run_over.connect(_on_run_over_summary)
 	EventBus.battle_orbs_state_changed.connect(_on_battle_orbs_state_changed)
@@ -975,6 +982,10 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 		_dps_panel.visible = (new_phase == "BATTLE") and not TutorialManager.is_run_active()
 		if new_phase != "BATTLE" and _lbl_dps != null:
 			_lbl_dps.text = "실시간 DPS\n전투 대기 중..."
+	if _team_mana_panel != null:
+		if new_phase != "BATTLE" or not GameCatalog.feature_enabled("skills"):
+			_team_mana_panel.visible = false
+			_clear_team_mana_slots()
 	if _btn_action != null:
 		_btn_action.visible = (new_phase != "BATTLE") or GameCatalog.feature_enabled("smash_orbs")
 	match new_phase:
@@ -2048,6 +2059,173 @@ func _build_dps_panel() -> void:
 	_lbl_dps.add_theme_color_override("font_color", Color("#f8fafc"))
 	_lbl_dps.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dps_panel.add_child(_lbl_dps)
+
+
+
+
+func _build_team_mana_bar() -> void:
+	_team_mana_panel = PanelContainer.new()
+	_team_mana_panel.name = "BattleTeamManaBar"
+	_team_mana_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_team_mana_panel.offset_left = -280
+	_team_mana_panel.offset_right = 280
+	_team_mana_panel.offset_top = -132
+	_team_mana_panel.offset_bottom = -64
+	_team_mana_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_team_mana_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_team_mana_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_team_mana_panel.visible = false
+	_team_mana_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color("#120b08d9"), Color("#b8893c"), 1, 10, 8.0, 6.0, 2))
+	add_child(_team_mana_panel)
+
+	_team_mana_row = HBoxContainer.new()
+	_team_mana_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_team_mana_row.add_theme_constant_override("separation", 6)
+	_team_mana_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_team_mana_panel.add_child(_team_mana_row)
+
+
+func _clear_team_mana_slots() -> void:
+	_team_mana_slots.clear()
+	_skill_flash_until.clear()
+	if _team_mana_row != null:
+		for c in _team_mana_row.get_children():
+			c.queue_free()
+
+
+func _make_mana_slot(uid: int) -> Dictionary:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(98, 52)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var normal_sb := UiThemeKit.flat_box(Color("#1e1410ee"), Color("#6d5535"), 1, 7, 6.0, 4.0, 1)
+	var flash_sb := UiThemeKit.flat_box(Color("#2b1e0ef5"), Color("#fde047"), 2, 7, 6.0, 4.0, 1)
+	card.add_theme_stylebox_override("panel", normal_sb)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(vb)
+
+	var lbl_name := Label.new()
+	lbl_name.add_theme_font_size_override("font_size", 10)
+	lbl_name.add_theme_color_override("font_color", Color("#fef3c7"))
+	lbl_name.clip_text = true
+	lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(lbl_name)
+
+	var hp_bar := ProgressBar.new()
+	hp_bar.min_value = 0.0
+	hp_bar.max_value = 1.0
+	hp_bar.value = 1.0
+	hp_bar.show_percentage = false
+	hp_bar.custom_minimum_size = Vector2(0, 6)
+	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hp_bg := StyleBoxFlat.new()
+	hp_bg.bg_color = Color("#271616")
+	hp_bg.set_corner_radius_all(3)
+	var hp_fill := StyleBoxFlat.new()
+	hp_fill.bg_color = Color("#22c55e")
+	hp_fill.set_corner_radius_all(3)
+	hp_bar.add_theme_stylebox_override("background", hp_bg)
+	hp_bar.add_theme_stylebox_override("fill", hp_fill)
+	vb.add_child(hp_bar)
+
+	var mana_bar := ProgressBar.new()
+	mana_bar.min_value = 0.0
+	mana_bar.max_value = 1.0
+	mana_bar.value = 0.0
+	mana_bar.show_percentage = false
+	mana_bar.custom_minimum_size = Vector2(0, 8)
+	mana_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mn_bg := StyleBoxFlat.new()
+	mn_bg.bg_color = Color("#101b29")
+	mn_bg.set_corner_radius_all(3)
+	var mn_fill := StyleBoxFlat.new()
+	mn_fill.bg_color = Color("#38bdf8")
+	mn_fill.set_corner_radius_all(3)
+	mana_bar.add_theme_stylebox_override("background", mn_bg)
+	mana_bar.add_theme_stylebox_override("fill", mn_fill)
+	vb.add_child(mana_bar)
+
+	var lbl_skill := Label.new()
+	lbl_skill.add_theme_font_size_override("font_size", 9)
+	lbl_skill.add_theme_color_override("font_color", Color("#93c5fd"))
+	lbl_skill.clip_text = true
+	lbl_skill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(lbl_skill)
+
+	_team_mana_row.add_child(card)
+	var slot := {
+		"uid": uid,
+		"id": "",
+		"card": card,
+		"normal_sb": normal_sb,
+		"flash_sb": flash_sb,
+		"lbl_name": lbl_name,
+		"hp_bar": hp_bar,
+		"mana_bar": mana_bar,
+		"mana_fill": mn_fill,
+		"lbl_skill": lbl_skill,
+	}
+	_team_mana_slots[uid] = slot
+	return slot
+
+
+func _on_skill_cast_hud(actor_id: String, _skill_name: String, _world_pos: Vector3) -> void:
+	var now_ms := Time.get_ticks_msec()
+	for uid in _team_mana_slots.keys():
+		var slot: Dictionary = _team_mana_slots[uid]
+		if String(slot.get("id", "")) == actor_id:
+			_skill_flash_until[uid] = now_ms + 900
+
+
+func _on_battle_mana_updated(rows: Array) -> void:
+	if _team_mana_panel == null or _team_mana_row == null:
+		return
+	if _current_phase != "BATTLE" or not GameCatalog.feature_enabled("skills") or rows.is_empty():
+		_team_mana_panel.visible = false
+		return
+	var seen := {}
+	var now_ms := Time.get_ticks_msec()
+	for r in rows:
+		var row: Dictionary = r
+		var uid := int(row.get("uid", -1))
+		if uid < 0:
+			continue
+		seen[uid] = true
+		var slot: Dictionary = _team_mana_slots[uid] if _team_mana_slots.has(uid) else _make_mana_slot(uid)
+		slot["id"] = String(row.get("id", ""))
+		var alive := bool(row.get("alive", false))
+		var star := int(row.get("star", 1))
+		var hp_r := clampf(float(row.get("hp", 0)) / maxf(1.0, float(row.get("max_hp", 1))), 0.0, 1.0)
+		var max_m := maxf(1.0, float(row.get("max_mana", 0.0)))
+		var mana_r := clampf(float(row.get("mana", 0.0)) / max_m, 0.0, 1.0) if alive else 0.0
+		var flashing := int(_skill_flash_until.get(uid, 0)) > now_ms
+		var card := slot["card"] as PanelContainer
+		card.modulate = Color(1, 1, 1, 1.0) if alive else Color(0.55, 0.55, 0.55, 0.65)
+		card.add_theme_stylebox_override("panel", slot["flash_sb"] if flashing else slot["normal_sb"])
+		(slot["lbl_name"] as Label).text = "%s%s" % ["★".repeat(clampi(star, 1, 3)), String(row.get("name", ""))]
+		(slot["hp_bar"] as ProgressBar).value = hp_r if alive else 0.0
+		(slot["mana_bar"] as ProgressBar).value = mana_r
+		var mn_fill := slot["mana_fill"] as StyleBoxFlat
+		mn_fill.bg_color = Color("#fde047") if (flashing or mana_r >= 0.99) else Color("#38bdf8")
+		var sk_lbl := slot["lbl_skill"] as Label
+		var sk_name := String(row.get("skill_name", "스킬"))
+		if flashing:
+			sk_lbl.text = "⚡ %s!" % sk_name
+			sk_lbl.add_theme_color_override("font_color", Color("#fde047"))
+		elif not alive:
+			sk_lbl.text = "전투불능"
+			sk_lbl.add_theme_color_override("font_color", Color("#fca5a5"))
+		else:
+			sk_lbl.text = "%s %d%%" % [sk_name, int(roundf(mana_r * 100.0))]
+			sk_lbl.add_theme_color_override("font_color", Color("#93c5fd"))
+	for uid in _team_mana_slots.keys().duplicate():
+		if not seen.has(uid):
+			(_team_mana_slots[uid]["card"] as Node).queue_free()
+			_team_mana_slots.erase(uid)
+			_skill_flash_until.erase(uid)
+	_team_mana_panel.visible = true
 
 
 func _on_battle_dps_updated(rows: Array) -> void:

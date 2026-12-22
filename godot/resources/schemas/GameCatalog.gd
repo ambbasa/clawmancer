@@ -5,7 +5,7 @@ extends RefCounted
 ## Toggle individual flags in CORE_FEATURES to true one-by-one as each mechanic earns its place.
 static var CORE_ONLY_MODE: bool = true
 static var CORE_FEATURES: Dictionary = {
-	"skills": false,
+	"skills": true,
 	"synergies": false,
 	"drones": false,
 	"elite_affixes": false,

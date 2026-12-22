@@ -15,6 +15,7 @@ const ADJ_DIST := 1.48
 var dps_totals: Dictionary = {}
 var dps_casts: Dictionary = {}
 var _dps_accum_t: float = 0.0
+var _mana_accum_t: float = 0.0
 var _mana_radiate_tick_lock: bool = false
 
 
@@ -22,6 +23,7 @@ func reset_battle() -> void:
 	dps_totals.clear()
 	dps_casts.clear()
 	_dps_accum_t = 0.0
+	_mana_accum_t = 0.0
 	_mana_radiate_tick_lock = false
 
 
@@ -298,7 +300,45 @@ func record_damage(attacker: Dictionary, dmg: int) -> void:
 	dps_totals[key] = int(dps_totals.get(key, 0)) + dmg
 
 
+func step_mana_emit(dt: float, actors: Array[Dictionary], force: bool = false) -> void:
+	if not GameCatalog.feature_enabled("skills"):
+		return
+	_mana_accum_t += dt
+	if not force and _mana_accum_t < 0.12:
+		return
+	_mana_accum_t = 0.0
+	var mana_rows: Array[Dictionary] = []
+	for a in actors:
+		if not bool(a.get("ally", false)) or bool(a.get("bench_preview", false)) or bool(a.get("is_drone", false)):
+			continue
+		var aid := String(a.get("id", ""))
+		var def: Dictionary = GameCatalog.UNITS.get(aid, {})
+		var base_n := String(def.get("name", String(a.get("label", aid))))
+		var br := String(a.get("branch", ""))
+		if br != "":
+			var bdef: Dictionary = def.get("branches", {}).get(br, {})
+			base_n = String(bdef.get("name", base_n))
+		mana_rows.append({
+			"uid": int(a.get("uid", -1)),
+			"id": aid,
+			"name": base_n,
+			"skill_name": String(def.get("skill_name", "스킬")),
+			"star": int(a.get("star", 1)),
+			"hp": maxi(0, int(a.get("hp", 0))),
+			"max_hp": maxi(1, int(a.get("max_hp", 1))),
+			"mana": maxf(0.0, float(a.get("mana", 0.0))),
+			"max_mana": maxf(0.0, float(a.get("max_mana", 0.0))),
+			"alive": bool(a.get("alive", false)),
+			"color": def.get("color", Color("#38bdf8")),
+		})
+	mana_rows.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+		return int(x["uid"]) < int(y["uid"])
+	)
+	EventBus.battle_mana_updated.emit(mana_rows)
+
+
 func step_dps_emit(dt: float, actors: Array[Dictionary], force: bool = false) -> void:
+	step_mana_emit(dt, actors, force)
 	_dps_accum_t += dt
 	if not force and _dps_accum_t < 0.25:
 		return
