@@ -517,8 +517,11 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 			var is_low_v := _stage.has_method("is_voltage_low") and bool(_stage.call("is_voltage_low"))
 			var ecc := maxf(xz_dist, float(entry.get("_lift_ecc", xz_dist)))
 			var is_tumbler := pkey == "capsule_tumbler"
+			if ecc <= 0.045 and contacts >= 3 and not is_low_v:
+				b.apply_central_force(to_p * (b.mass * 9.5))
 			if b.mass >= 0.84 or ecc >= 0.060 or contacts < 3 or is_low_v or is_tumbler:
-				var raw_slip := maxf(0.0, b.mass - 0.80) * 3.0 + maxf(0.0, ecc - 0.052) * 16.0 + (2.1 if is_low_v else 0.0) + (0.55 if is_tumbler else 0.0) + (1.2 if contacts < 3 else 0.0)
+				var center_damp := 0.40 if ecc <= 0.045 else 1.0
+				var raw_slip := (maxf(0.0, b.mass - 0.80) * 3.0 + maxf(0.0, ecc - 0.052) * 28.0 + (2.1 if is_low_v else 0.0) + (0.55 if is_tumbler else 0.0) + (1.2 if contacts < 3 else 0.0)) * center_damp
 				var slip_pull := raw_slip * slip_scale
 				var out_xz := Vector3(rel_p.x, 0.0, rel_p.z)
 				var slip_dir := out_xz.normalized() if out_xz.length_squared() > 0.0001 else Vector3.ZERO

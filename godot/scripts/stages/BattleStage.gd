@@ -173,13 +173,13 @@ static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = fal
 	if GameCatalog.CORE_ONLY_MODE:
 		# v7.2 Pure Core curve (basic attacks + ★2 evolution): W5 Judgement spike, W10 Boss climax
 		if cw <= 4:
-			base = 1.35 + float(cw - 1) * 0.45
+			base = 1.70 + float(cw - 1) * 0.65
 		elif cw == 5:
-			base = 6.40
+			base = 4.80
 		elif cw <= 9:
-			base = 4.25 + float(cw - 6) * 0.65
+			base = 4.95 + float(cw - 6) * 0.50
 		else:
-			base = 5.45 + float(cw - 10) * 1.15
+			base = 7.00 + float(cw - 10) * 1.15
 	else:
 		if cw <= 5:
 			base = 1.70 + float(cw - 1) * 1.00
@@ -201,13 +201,13 @@ static func get_wave_enemy_atk_scale(w: int, act_id: int = 1) -> float:
 	if GameCatalog.CORE_ONLY_MODE:
 		# v7.2 Pure Core ATK curve aligned to ★2 evolution & W5 Judgement spike
 		if cw <= 4:
-			base = 1.25 + float(cw - 1) * 0.28
+			base = 1.45 + float(cw - 1) * 0.35
 		elif cw == 5:
-			base = 4.15
+			base = 3.30
 		elif cw <= 9:
-			base = 3.05 + float(cw - 6) * 0.35
+			base = 3.45 + float(cw - 6) * 0.25
 		else:
-			base = 3.65 + float(cw - 10) * 0.60
+			base = 4.50 + float(cw - 10) * 0.60
 	else:
 		if cw <= 5:
 			base = 1.65 + float(cw - 1) * 0.50

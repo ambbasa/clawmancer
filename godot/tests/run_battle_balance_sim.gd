@@ -421,7 +421,7 @@ func _run_archetype_suite(arch: String) -> void:
 func _run_full_campaign_suite(arch: String) -> void:
 	var rs := root.get_node("/root/RunState")
 	var clears := 0
-	var wave_deaths := [0, 0, 0, 0, 0, 0]
+	var wave_deaths := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 	var hp_left_on_clear: Array[float] = []
 	var sum_earn := 0.0
 	var sum_spend := 0.0
@@ -434,7 +434,7 @@ func _run_full_campaign_suite(arch: String) -> void:
 		rs.start_new_run(rseed)
 		var cleared := false
 		var safety := 0
-		while safety < 15:
+		while safety < 20:
 			safety += 1
 			var cur_w: int = rs.wave
 			_simulate_claw_round(rs, arch, cur_w, _sim_rng)
@@ -609,7 +609,7 @@ func _run_ascension_curve_audit() -> void:
 	for asc in range(GameCatalog.MAX_ASCENSION + 1):
 		await process_frame
 		var clears := 0
-		var wave_deaths := [0, 0, 0, 0, 0, 0]
+		var wave_deaths := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 		var hp_left_on_clear: Array[float] = []
 		for i in range(ASC_RUNS):
 			if i % 20 == 0:
@@ -619,7 +619,7 @@ func _run_ascension_curve_audit() -> void:
 			rs.start_new_run(rseed, asc, false)
 			var cleared := false
 			var safety := 0
-			while safety < 15:
+			while safety < 20:
 				safety += 1
 				var cur_w: int = rs.wave
 				_simulate_claw_round(rs, "skilled", cur_w, _sim_rng)
