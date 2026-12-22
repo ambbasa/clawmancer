@@ -26,6 +26,8 @@ Usage examples:
 from __future__ import annotations
 
 import argparse
+import gc
+import glob
 import json
 import os
 import shutil
@@ -71,16 +73,28 @@ WEAPON_MANIFEST: list[dict[str, Any]] = [
 ]
 
 
+def ensure_hy3dgen_path() -> None:
+    for cand in [
+        REPO_ROOT / "tools" / "gpu_3d_pipeline" / "Hunyuan3D-2",
+        REPO_ROOT / "Hunyuan3D-2",
+    ]:
+        if (cand / "hy3dgen" / "__init__.py").exists():
+            if str(cand) not in sys.path:
+                sys.path.insert(0, str(cand))
+            return
+
+
 def detect_blender(explicit: str | None) -> str | None:
     if explicit and os.path.isfile(explicit):
         return explicit
     found = shutil.which("blender")
     if found:
         return found
+    win_found = sorted(glob.glob(r"C:\Program Files\Blender Foundation\Blender *\blender.exe"), reverse=True)
     for c in [
+        *win_found,
         os.path.expanduser("~/.local/blender-4.2/blender"),
         "/Applications/Blender.app/Contents/MacOS/Blender",
-        r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe",
     ]:
         if os.path.isfile(c):
             return c
@@ -177,12 +191,86 @@ def prepare_cutouts(entry: dict[str, Any], out_dir: Path, bg_tol: int) -> dict[s
     return result
 
 
+def run_hunyuan_batch_v2(jobs: list[dict[str, Any]], low_vram: bool, skip_existing: bool, max_faces: int = 12000) -> None:
+    """2-pass low-VRAM batch inference using Hunyuan3D-2.0 (loads shape & paint pipelines once)."""
+    ensure_hy3dgen_path()
+    import torch
+    import trimesh
+    from PIL import Image
+    from hy3dgen.shapegen import (
+        DegenerateFaceRemover,
+        FaceReducer,
+        FloaterRemover,
+        Hunyuan3DDiTFlowMatchingPipeline,
+    )
+    from hy3dgen.texgen import Hunyuan3DPaintPipeline
+
+    todo_shape = [
+        j for j in jobs
+        if not (skip_existing and (j["untex_glb"].exists() or j["raw_glb"].exists() or j["final_glb"].exists()))
+    ]
+    todo_paint = [
+        j for j in jobs
+        if not (skip_existing and (j["raw_glb"].exists() or j["final_glb"].exists()))
+    ]
+
+    if todo_shape:
+        print(f"[PASS 1/2] Loading Hunyuan3D-2.0 Shape pipeline for {len(todo_shape)} slot(s)...", flush=True)
+        pipe_s = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(
+            "tencent/Hunyuan3D-2",
+            variant=None,
+            use_safetensors=True,
+        )
+        floater_rm = FloaterRemover()
+        degen_rm = DegenerateFaceRemover()
+        face_red = FaceReducer()
+        num_chunks = 8000 if low_vram else 20000
+        for idx, j in enumerate(todo_shape, 1):
+            print(f"[SHAPE {idx}/{len(todo_shape)}] {j['glb_name']} ...", flush=True)
+            image = Image.open(j["png_path"]).convert("RGBA")
+            mesh = pipe_s(
+                image=image,
+                num_inference_steps=25,
+                octree_resolution=256,
+                num_chunks=num_chunks,
+                generator=torch.manual_seed(42),
+                output_type="trimesh",
+            )[0]
+            mesh = floater_rm(mesh)
+            mesh = degen_rm(mesh)
+            mesh = face_red(mesh, max_facenum=max_faces)
+            mesh.export(str(j["untex_glb"]))
+            print(f"[SHAPE OK] {j['untex_glb'].name} ({len(mesh.faces):,} faces)", flush=True)
+        if low_vram:
+            del pipe_s
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+    if todo_paint:
+        print(f"[PASS 2/2] Loading Hunyuan3D-2.0 Paint pipeline for {len(todo_paint)} slot(s)...", flush=True)
+        pipe_t = Hunyuan3DPaintPipeline.from_pretrained("tencent/Hunyuan3D-2")
+        for idx, j in enumerate(todo_paint, 1):
+            if not j["untex_glb"].exists():
+                raise FileNotFoundError(f"Missing untextured mesh: {j['untex_glb']}")
+            print(f"[PAINT {idx}/{len(todo_paint)}] {j['glb_name']} ...", flush=True)
+            mesh = trimesh.load(str(j["untex_glb"]), force="mesh")
+            image = Image.open(j["png_path"]).convert("RGBA")
+            textured = pipe_t(mesh, image=image)
+            textured.export(str(j["raw_glb"]))
+            print(f"[PAINT OK] {j['raw_glb'].name} ({j['raw_glb'].stat().st_size:,} B)", flush=True)
+        if low_vram:
+            del pipe_t
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+
 def run_hunyuan_local(cutout_png: Path, out_glb: Path, version: str, low_vram: bool) -> None:
     """Invoke local Hunyuan3D-2.1 (24GB+ PBR) or 2.0 (8-12GB low-VRAM)."""
-    runner = Path.home() / ".local" / "share" / "hunyuan3d"
-    # Defer to user's installed hy3dgen python package
+    ensure_hy3dgen_path()
     code = f"""
-import torch
+import gc, torch, trimesh
 from PIL import Image
 image = Image.open({str(cutout_png)!r}).convert('RGBA')
 if {version!r} == '2.1':
@@ -192,30 +280,36 @@ if {version!r} == '2.1':
     mesh = pipe_s(image=image, num_inference_steps=30, octree_resolution=256)[0]
     if {low_vram!r}:
         del pipe_s
+        gc.collect()
         torch.cuda.empty_cache()
     pipe_t = Hunyuan3DPaintPipeline.from_pretrained('tencent/Hunyuan3D-2.1')
     mesh = pipe_t(mesh, image=image)
     mesh.export({str(out_glb)!r})
 else:
-    from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
+    from hy3dgen.shapegen import DegenerateFaceRemover, FaceReducer, FloaterRemover, Hunyuan3DDiTFlowMatchingPipeline
     from hy3dgen.texgen import Hunyuan3DPaintPipeline
     pipe_s = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained('tencent/Hunyuan3D-2')
-    mesh = pipe_s(image=image, num_inference_steps=25, octree_resolution=256)[0]
+    mesh = pipe_s(image=image, num_inference_steps=25, octree_resolution=256, num_chunks=8000 if {low_vram!r} else 20000, generator=torch.manual_seed(42), output_type='trimesh')[0]
+    mesh = FloaterRemover()(mesh)
+    mesh = DegenerateFaceRemover()(mesh)
+    mesh = FaceReducer()(mesh, max_facenum=12000)
     if {low_vram!r}:
         del pipe_s
+        gc.collect()
         torch.cuda.empty_cache()
     pipe_t = Hunyuan3DPaintPipeline.from_pretrained('tencent/Hunyuan3D-2')
     mesh = pipe_t(mesh, image=image)
     mesh.export({str(out_glb)!r})
 """
-    print(f"[GPU {version}] {cutout_png.name} -> {out_glb.name} (low_vram={low_vram})")
+    print(f"[GPU {version}] {cutout_png.name} -> {out_glb.name} (low_vram={low_vram})", flush=True)
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
-def normalize_glb_blender(src_glb: Path, dst_glb: Path, blender_bin: str, origin_mode: str = "grip", target_tris: int = 3200, tex_size: int = 512) -> None:
-    """Normalize weapon GLB to 1.0m longest axis, origin at grip (20% height) or center, WebP/JPEG compact."""
-    origin_frac = 0.20 if origin_mode == "grip" else 0.50
+def normalize_glb_blender(src_glb: Path, dst_glb: Path, blender_bin: str, origin_mode: str = "grip", target_tris: int = 1400, tex_size: int = 512) -> None:
+    """Normalize weapon GLB to 1.0m longest axis with High-to-Low clean Smart UV + Cycles EMIT albedo bake."""
+    origin_frac = 0.18 if origin_mode == "grip" else 0.50
     script = f"""
+import math
 import bpy
 from mathutils import Vector
 
@@ -226,38 +320,19 @@ meshes = [o for o in bpy.data.objects if o.type == 'MESH']
 if not meshes:
     raise RuntimeError('No meshes found in GLB')
 
-# Join into single mesh for clean normalization
+# Join into single high-poly mesh
 bpy.ops.object.select_all(action='DESELECT')
 for m in meshes:
     m.select_set(True)
 bpy.context.view_layer.objects.active = meshes[0]
 if len(meshes) > 1:
     bpy.ops.object.join()
-obj = bpy.context.view_layer.objects.active
+hi_obj = bpy.context.view_layer.objects.active
+hi_obj.name = 'Weapon_High'
 
-# Weld & decimate cleanly
-n_tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
-if n_tris > {target_tris}:
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.mesh.remove_doubles(threshold=0.0005)
-    bpy.ops.object.mode_set(mode='OBJECT')
-    mod = obj.modifiers.new(name='Dec', type='DECIMATE')
-    mod.decimate_type = 'COLLAPSE'
-    mod.ratio = float({target_tris}) / float(n_tris)
-    mod.use_collapse_triangulate = True
-    bpy.ops.object.modifier_move_to_index(modifier=mod.name, index=0)
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-
-# Downscale oversized textures
-for img in bpy.data.images:
-    if img.size[0] > {tex_size} or img.size[1] > {tex_size}:
-        img.scale({tex_size}, {tex_size})
-        img.pack()
-
-# Measure world bbox and normalize longest axis to 1.0m
+# Apply transforms and normalize to 1.0m longest axis BEFORE baking
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-corners = [Vector(c) for c in obj.bound_box]
+corners = [Vector(c) for c in hi_obj.bound_box]
 xs = [c.x for c in corners]
 ys = [c.y for c in corners]
 zs = [c.z for c in corners]
@@ -266,15 +341,131 @@ longest = max(size.x, size.y, size.z, 1e-5)
 scale_f = 1.0 / longest
 pivot = Vector(((min(xs)+max(xs))*0.5, (min(ys)+max(ys))*0.5, min(zs) + size.z * {origin_frac}))
 
-for v in obj.data.vertices:
+for v in hi_obj.data.vertices:
     v.co = (v.co - pivot) * scale_f
-obj.data.update()
+hi_obj.data.update()
+
+# Rewire every high-poly material to Emission from its albedo texture (1:1 sRGB transfer)
+for mat in list(hi_obj.data.materials):
+    if not mat or not mat.use_nodes:
+        continue
+    nt = mat.node_tree
+    tex_node = None
+    out_node = None
+    for n in nt.nodes:
+        if n.type == 'OUTPUT_MATERIAL' and n.is_active_output:
+            out_node = n
+        elif n.type == 'BSDF_PRINCIPLED':
+            bc = n.inputs.get('Base Color')
+            if bc and bc.is_linked and bc.links[0].from_node.type == 'TEX_IMAGE':
+                tex_node = bc.links[0].from_node
+    if tex_node is None:
+        for n in nt.nodes:
+            if n.type == 'TEX_IMAGE' and n.image is not None:
+                tex_node = n
+                break
+    if out_node is None:
+        for n in nt.nodes:
+            if n.type == 'OUTPUT_MATERIAL':
+                out_node = n
+                break
+    if tex_node is not None and out_node is not None:
+        emit = nt.nodes.new('ShaderNodeEmission')
+        nt.links.new(tex_node.outputs['Color'], emit.inputs['Color'])
+        nt.links.new(emit.outputs['Emission'], out_node.inputs['Surface'])
+
+# Duplicate to low-poly mesh, decimate, smooth shade, and generate clean Smart UVs
+lo_obj = hi_obj.copy()
+lo_obj.data = hi_obj.data.copy()
+lo_obj.name = 'Weapon_Low'
+bpy.context.collection.objects.link(lo_obj)
+
+bpy.ops.object.select_all(action='DESELECT')
+lo_obj.select_set(True)
+bpy.context.view_layer.objects.active = lo_obj
+
+n_tris = sum(len(p.vertices) - 2 for p in lo_obj.data.polygons)
+if n_tris > {target_tris}:
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.remove_doubles(threshold=0.0004)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    mod = lo_obj.modifiers.new(name='Dec', type='DECIMATE')
+    mod.decimate_type = 'COLLAPSE'
+    mod.ratio = float({target_tris}) / float(max(1, n_tris))
+    mod.use_collapse_triangulate = True
+    bpy.ops.object.modifier_move_to_index(modifier=mod.name, index=0)
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+lo_obj.data.polygons.foreach_set('use_smooth', [True] * len(lo_obj.data.polygons))
+lo_obj.data.update()
+
+# Fresh clean Smart UV Project (zero seam tearing across decimated islands)
+while len(lo_obj.data.uv_layers) > 0:
+    lo_obj.data.uv_layers.remove(lo_obj.data.uv_layers[0])
+lo_obj.data.uv_layers.new(name='UVMap')
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.uv.smart_project(
+    angle_limit=math.radians(66.0),
+    island_margin=0.025,
+    correct_aspect=True,
+    scale_to_bounds=True,
+)
+bpy.ops.object.mode_set(mode='OBJECT')
+
+# Fresh baked material & 512px sRGB image target
+mat_baked = bpy.data.materials.new(name='Mat_Baked')
+mat_baked.use_nodes = True
+nt_b = mat_baked.node_tree
+bsdf = next(n for n in nt_b.nodes if n.type == 'BSDF_PRINCIPLED')
+bsdf.inputs['Roughness'].default_value = 0.35
+bsdf.inputs['Metallic'].default_value = 0.15
+
+baked_img = bpy.data.images.new('BakedAlbedo', width={tex_size}, height={tex_size}, alpha=False)
+baked_img.colorspace_settings.name = 'sRGB'
+tex_target = nt_b.nodes.new('ShaderNodeTexImage')
+tex_target.image = baked_img
+nt_b.links.new(tex_target.outputs['Color'], bsdf.inputs['Base Color'])
+
+lo_obj.data.materials.clear()
+lo_obj.data.materials.append(mat_baked)
+
+for n in nt_b.nodes:
+    n.select = False
+tex_target.select = True
+nt_b.nodes.active = tex_target
+
+# Cycles CPU High-to-Low EMIT bake
+scene = bpy.context.scene
+scene.render.engine = 'CYCLES'
+scene.cycles.device = 'CPU'
+scene.cycles.samples = 4
+scene.cycles.use_denoising = False
+scene.render.bake.use_selected_to_active = True
+scene.render.bake.cage_extrusion = 0.015
+scene.render.bake.max_ray_distance = 0.045
+scene.render.bake.margin = 8
+scene.render.bake.margin_type = 'EXTEND'
+
+bpy.ops.object.select_all(action='DESELECT')
+hi_obj.select_set(True)
+lo_obj.select_set(True)
+bpy.context.view_layer.objects.active = lo_obj
+bpy.ops.object.bake(type='EMIT')
+
+baked_img.pack()
+bpy.data.objects.remove(hi_obj, do_unlink=True)
+bpy.ops.object.select_all(action='DESELECT')
+lo_obj.select_set(True)
+bpy.context.view_layer.objects.active = lo_obj
 
 bpy.ops.export_scene.gltf(
     filepath={str(dst_glb)!r},
+    use_selection=True,
     export_format='GLB',
     export_image_format='WEBP',
-    export_webp_fallback=False,
+    export_image_quality=84,
     export_tangents=False,
     export_vertex_color='NONE',
     export_draco_mesh_compression_enable=False,
@@ -306,6 +497,7 @@ def main() -> None:
     parser.add_argument("--install-godot", action="store_true", help="Copy final normalized GLBs into godot/assets/battle_weapons/")
     parser.add_argument("--blender", type=str, default=None, help="Explicit path to Blender binary")
     parser.add_argument("--dry-run", action="store_true", help="Only split & generate 1024x1024 RGBA cutouts and manifest.json")
+    parser.add_argument("--renormalize", action="store_true", help="Skip GPU passes and re-bake final GLBs from existing raw_glb/")
     parser.add_argument("--skip-existing", action="store_true", help="Skip slots whose final GLB already exists")
     args = parser.parse_args()
 
@@ -350,8 +542,15 @@ def main() -> None:
         return
 
     summary = []
+    jobs: list[dict[str, Any]] = []
     for entry in selected:
-        cutouts = prepare_cutouts(entry, args.out, bg_tol=args.bg_tol)
+        if args.renormalize:
+            cut_dir = args.out / "cutouts"
+            cutouts: dict[str, Path] = {"weapon": cut_dir / f"{entry['weapon_glb']}.png"}
+            if entry["paired"]:
+                cutouts["offhand"] = cut_dir / f"{entry['offhand_glb']}.png"
+        else:
+            cutouts = prepare_cutouts(entry, args.out, bg_tol=args.bg_tol)
         rec = {
             "id": entry["id"],
             "name_ko": entry["name_ko"],
@@ -360,25 +559,47 @@ def main() -> None:
             "cutouts": {k: str(v.relative_to(REPO_ROOT)) for k, v in cutouts.items()},
             "glbs": {},
         }
+        summary.append(rec)
+        print(f"[OK] {entry['id']} ({entry['name_ko']}) -> {list(cutouts.keys())}", flush=True)
         if not args.dry_run:
             for slot_key, png_path in cutouts.items():
                 glb_name = entry[f"{slot_key}_glb"]
-                raw_glb = raw_dir / f"{glb_name}.glb"
-                final_glb = final_dir / f"{glb_name}.glb"
-                if args.skip_existing and final_glb.exists():
-                    print(f"[SKIP] {final_glb.name} already exists")
-                else:
-                    run_hunyuan_local(png_path, raw_glb, version=args.version, low_vram=args.low_vram)
-                    if args.normalize_blender:
-                        origin_mode = entry.get(f"{slot_key}_origin", "center")
-                        normalize_glb_blender(raw_glb, final_glb, blender_bin, origin_mode=origin_mode)
+                jobs.append({
+                    "rec": rec,
+                    "entry": entry,
+                    "slot_key": slot_key,
+                    "glb_name": glb_name,
+                    "png_path": png_path,
+                    "untex_glb": raw_dir / f"{glb_name}_untextured.glb",
+                    "raw_glb": raw_dir / f"{glb_name}.glb",
+                    "final_glb": final_dir / f"{glb_name}.glb",
+                    "origin_mode": entry.get(f"{slot_key}_origin", "center"),
+                })
+
+    if not args.dry_run and jobs:
+        if not args.renormalize:
+            if args.version == "2.0":
+                run_hunyuan_batch_v2(jobs, low_vram=args.low_vram, skip_existing=args.skip_existing)
+            else:
+                for j in jobs:
+                    if args.skip_existing and (j["raw_glb"].exists() or j["final_glb"].exists()):
+                        print(f"[SKIP GPU] {j['glb_name']}", flush=True)
                     else:
-                        shutil.copy2(raw_glb, final_glb)
-                if args.install_godot:
-                    shutil.copy2(final_glb, GODOT_WEAPON_DIR / final_glb.name)
-                rec["glbs"][slot_key] = str(final_glb.relative_to(REPO_ROOT))
-        summary.append(rec)
-        print(f"[OK] {entry['id']} ({entry['name_ko']}) -> {list(cutouts.keys())}")
+                        run_hunyuan_local(j["png_path"], j["raw_glb"], version=args.version, low_vram=args.low_vram)
+
+        print(f"[PASS 3] Normalizing & installing {len(jobs)} slot(s)...", flush=True)
+        for j in jobs:
+            if not args.renormalize and args.skip_existing and j["final_glb"].exists():
+                print(f"[SKIP NORM] {j['final_glb'].name} already exists", flush=True)
+            elif args.normalize_blender:
+                normalize_glb_blender(j["raw_glb"], j["final_glb"], blender_bin, origin_mode=j["origin_mode"])
+                print(f"[NORM OK] {j['final_glb'].name} ({j['final_glb'].stat().st_size:,} B)", flush=True)
+            else:
+                shutil.copy2(j["raw_glb"], j["final_glb"])
+            if args.install_godot:
+                GODOT_WEAPON_DIR.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(j["final_glb"], GODOT_WEAPON_DIR / j["final_glb"].name)
+            j["rec"]["glbs"][j["slot_key"]] = str(j["final_glb"].relative_to(REPO_ROOT))
 
     manifest_path = args.out / "manifest.json"
     manifest_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -6213,7 +6213,11 @@
           <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">1. 영웅 / 전직 프리셋</h2>
           <button id="btn-autoload-preset" type="button" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700">기본 GLB 로드</button>
         </div>
-        <select id="preset-select" class="w-full bg-slate-800 border border-slate-700 text-xs text-slate-100 rounded-lg px-2.5 py-2 focus:outline-none focus:border-amber-500"></select>
+        <div class="flex items-center gap-1">
+          <button id="btn-prev-preset" type="button" title="이전 프리셋" class="px-2 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">◀</button>
+          <select id="preset-select" class="flex-1 min-w-0 bg-slate-800 border border-slate-700 text-xs text-slate-100 rounded-lg px-2.5 py-2 focus:outline-none focus:border-amber-500"></select>
+          <button id="btn-next-preset" type="button" title="다음 프리셋" class="px-2 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">▶</button>
+        </div>
 
         <!-- Slot Tabs -->
         <div class="grid grid-cols-2 gap-1.5 pt-1">
@@ -6282,6 +6286,7 @@
           <h2 class="text-xs font-semibold uppercase tracking-wider text-amber-300">BattleWeaponSockets.gd</h2>
           <div class="flex items-center gap-1">
             <button id="btn-save-json" type="button" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">JSON 저장</button>
+            <button id="btn-copy-all-gd" type="button" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-700/60">전체 복사</button>
             <button id="btn-copy-gd" type="button" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">GDScript 복사</button>
           </div>
         </div>
@@ -6331,38 +6336,38 @@
 
       const PRESETS = [
         // 1★ Base
-        { id: 'hero_warrior', label: '★1 철갑 기사 (hero_warrior)', base: 'hero_warrior' },
-        { id: 'hero_spearman', label: '★1 창병 (hero_spearman)', base: 'hero_spearman' },
-        { id: 'hero_cavalry', label: '★1 성전사 (hero_cavalry)', base: 'hero_cavalry' },
-        { id: 'hero_duelist', label: '★1 섬광 검사 (hero_duelist)', base: 'hero_duelist' },
-        { id: 'hero_archer', label: '★1 별빛 궁수 (hero_archer)', base: 'hero_archer' },
-        { id: 'hero_mage', label: '★1 화염 마도사 (hero_mage)', base: 'hero_mage' },
+        { id: 'hero_warrior', label: '★1 철갑 기사 (hero_warrior)', base: 'hero_warrior', rig: 'hero_warrior', weaponFile: 'weapon_sword.glb', offhandFile: 'weapon_shield.glb' },
+        { id: 'hero_spearman', label: '★1 창병 (hero_spearman)', base: 'hero_spearman', rig: 'hero_spearman', weaponFile: 'weapon_spear.glb', offhandFile: '' },
+        { id: 'hero_cavalry', label: '★1 성전사 (hero_cavalry)', base: 'hero_cavalry', rig: 'hero_cavalry', weaponFile: 'weapon_mace.glb', offhandFile: 'weapon_cavalry_shield.glb' },
+        { id: 'hero_duelist', label: '★1 섬광 검사 (hero_duelist)', base: 'hero_duelist', rig: 'hero_duelist', weaponFile: 'weapon_rapier.glb', offhandFile: '' },
+        { id: 'hero_archer', label: '★1 별빛 궁수 (hero_archer)', base: 'hero_archer', rig: 'hero_archer', weaponFile: 'weapon_bow.glb', offhandFile: 'weapon_quiver.glb' },
+        { id: 'hero_mage', label: '★1 화염 마도사 (hero_mage)', base: 'hero_mage', rig: 'hero_mage', weaponFile: 'weapon_staff.glb', offhandFile: '' },
         // 2★ Branches
-        { id: 'paladin', label: '★2 수호기사 (검+방패)', base: 'hero_warrior' },
-        { id: 'berserker', label: '★2 광전사 (양손 도끼)', base: 'hero_warrior' },
-        { id: 'dragoon', label: '★2 장창병 (용지느러미 장창)', base: 'hero_spearman' },
-        { id: 'sentinel', label: '★2 방진병 (창+대방패)', base: 'hero_spearman' },
-        { id: 'lancer_knight', label: '★2 심판자 (날개 철퇴)', base: 'hero_cavalry' },
-        { id: 'clockwork_rider', label: '★2 지휘관 (태양 철퇴+방패)', base: 'hero_cavalry' },
-        { id: 'assassin', label: '★2 암살자 (그림자 단검)', base: 'hero_duelist' },
-        { id: 'blademaster', label: '★2 검성 (금장 레이피어)', base: 'hero_duelist' },
-        { id: 'marksman', label: '★2 명사수 (저격 활+화살통)', base: 'hero_archer' },
-        { id: 'storm_ranger', label: '★2 속사수 (경량 단궁+화살통)', base: 'hero_archer' },
-        { id: 'pyromancer', label: '★2 대마도사 (태양 보석 지팡이)', base: 'hero_mage' },
-        { id: 'tesla_archmage', label: '★2 비전 마도사 (초승달 수정 지팡이)', base: 'hero_mage' },
+        { id: 'paladin', label: '★2 수호기사 (검+방패)', base: 'hero_warrior', rig: 'hero_paladin_2star', weaponFile: 'weapon_t2_paladin_sword.glb', offhandFile: 'weapon_t2_paladin_shield.glb' },
+        { id: 'berserker', label: '★2 광전사 (양손 도끼)', base: 'hero_warrior', rig: 'hero_berserker_2star', weaponFile: 'weapon_t2_berserker_axe.glb', offhandFile: '' },
+        { id: 'dragoon', label: '★2 장창병 (용지느러미 장창)', base: 'hero_spearman', rig: 'hero_dragoon_2star', weaponFile: 'weapon_t2_dragoon_spear.glb', offhandFile: '' },
+        { id: 'sentinel', label: '★2 방진병 (창+대방패)', base: 'hero_spearman', rig: 'hero_sentinel_2star', weaponFile: 'weapon_t2_sentinel_spear.glb', offhandFile: 'weapon_t2_sentinel_shield.glb' },
+        { id: 'lancer_knight', label: '★2 심판자 (날개 철퇴)', base: 'hero_cavalry', rig: 'hero_lancer_knight_2star', weaponFile: 'weapon_t2_lancer_mace.glb', offhandFile: '' },
+        { id: 'clockwork_rider', label: '★2 지휘관 (태양 철퇴+방패)', base: 'hero_cavalry', rig: 'hero_clockwork_rider_2star', weaponFile: 'weapon_t2_commander_mace.glb', offhandFile: 'weapon_t2_commander_shield.glb' },
+        { id: 'assassin', label: '★2 암살자 (그림자 단검)', base: 'hero_duelist', rig: 'hero_assassin_2star', weaponFile: 'weapon_t2_assassin_dagger.glb', offhandFile: '' },
+        { id: 'blademaster', label: '★2 검성 (금장 레이피어)', base: 'hero_duelist', rig: 'hero_blademaster_2star', weaponFile: 'weapon_t2_blademaster_rapier.glb', offhandFile: '' },
+        { id: 'marksman', label: '★2 명사수 (저격 활+화살통)', base: 'hero_archer', rig: 'hero_marksman_2star', weaponFile: 'weapon_t2_marksman_bow.glb', offhandFile: 'weapon_t2_marksman_quiver.glb' },
+        { id: 'storm_ranger', label: '★2 속사수 (경량 단궁+화살통)', base: 'hero_archer', rig: 'hero_storm_ranger_2star', weaponFile: 'weapon_t2_storm_bow.glb', offhandFile: 'weapon_t2_storm_quiver.glb' },
+        { id: 'pyromancer', label: '★2 대마도사 (태양 보석 지팡이)', base: 'hero_mage', rig: 'hero_pyromancer_2star', weaponFile: 'weapon_t2_pyromancer_staff.glb', offhandFile: '' },
+        { id: 'tesla_archmage', label: '★2 비전 마도사 (초승달 수정 지팡이)', base: 'hero_mage', rig: 'hero_tesla_archmage_2star', weaponFile: 'weapon_t2_arcane_staff.glb', offhandFile: '' },
         // 3★ Final
-        { id: 'immortal_shield', label: '★3 불멸의 방패 (성검+대방패)', base: 'hero_warrior' },
-        { id: 'blood_warrior', label: '★3 혈전사 (용암 대도끼)', base: 'hero_warrior' },
-        { id: 'piercing_lancer', label: '★3 관통창성 (황금 용날개 신창)', base: 'hero_spearman' },
-        { id: 'iron_bulwark', label: '★3 강철 성벽 (요새 창+대방패)', base: 'hero_spearman' },
-        { id: 'executioner', label: '★3 처형자 (후광 심판 철퇴)', base: 'hero_cavalry' },
-        { id: 'holy_monarch', label: '★3 성군 (제왕 태양 홀+방패)', base: 'hero_cavalry' },
-        { id: 'shadow_lord', label: '★3 그림자 군주 (흑요석 단검)', base: 'hero_duelist' },
-        { id: 'peerless_blademaster', label: '★3 무쌍 검성 (황금 바스켓 레이피어)', base: 'hero_duelist' },
-        { id: 'divine_archer', label: '★3 신궁 (천상 별문양 장궁+화살통)', base: 'hero_archer' },
-        { id: 'meteor_bow', label: '★3 유성궁 (에메랄드 날개 유성궁+화살통)', base: 'hero_archer' },
-        { id: 'grand_sage', label: '★3 현자 (태양 광륜 대현자 지팡이)', base: 'hero_mage' },
-        { id: 'archmage', label: '★3 아크메이지 (이중 초승달 지팡이)', base: 'hero_mage' },
+        { id: 'immortal_shield', label: '★3 불멸의 방패 (성검+대방패)', base: 'hero_warrior', rig: 'hero_paladin_3star', weaponFile: 'weapon_t3_immortal_sword.glb', offhandFile: 'weapon_t3_immortal_shield.glb' },
+        { id: 'blood_warrior', label: '★3 혈전사 (용암 대도끼)', base: 'hero_warrior', rig: 'hero_berserker_3star', weaponFile: 'weapon_t3_blood_axe.glb', offhandFile: '' },
+        { id: 'piercing_lancer', label: '★3 관통창성 (황금 용날개 신창)', base: 'hero_spearman', rig: 'hero_dragoon_3star', weaponFile: 'weapon_t3_piercing_spear.glb', offhandFile: '' },
+        { id: 'iron_bulwark', label: '★3 강철 성벽 (요새 창+대방패)', base: 'hero_spearman', rig: 'hero_sentinel_3star', weaponFile: 'weapon_t3_bulwark_spear.glb', offhandFile: 'weapon_t3_bulwark_shield.glb' },
+        { id: 'executioner', label: '★3 처형자 (후광 심판 철퇴)', base: 'hero_cavalry', rig: 'hero_lancer_knight_3star', weaponFile: 'weapon_t3_executioner_mace.glb', offhandFile: '' },
+        { id: 'holy_monarch', label: '★3 성군 (제왕 태양 홀+방패)', base: 'hero_cavalry', rig: 'hero_clockwork_rider_3star', weaponFile: 'weapon_t3_monarch_scepter.glb', offhandFile: 'weapon_t3_monarch_shield.glb' },
+        { id: 'shadow_lord', label: '★3 그림자 군주 (흑요석 단검)', base: 'hero_duelist', rig: 'hero_assassin_3star', weaponFile: 'weapon_t3_shadow_dirk.glb', offhandFile: '' },
+        { id: 'peerless_blademaster', label: '★3 무쌍 검성 (황금 바스켓 레이피어)', base: 'hero_duelist', rig: 'hero_blademaster_3star', weaponFile: 'weapon_t3_peerless_rapier.glb', offhandFile: '' },
+        { id: 'divine_archer', label: '★3 신궁 (천상 별문양 장궁+화살통)', base: 'hero_archer', rig: 'hero_marksman_3star', weaponFile: 'weapon_t3_divine_bow.glb', offhandFile: 'weapon_t3_divine_quiver.glb' },
+        { id: 'meteor_bow', label: '★3 유성궁 (에메랄드 날개 유성궁+화살통)', base: 'hero_archer', rig: 'hero_storm_ranger_3star', weaponFile: 'weapon_t3_meteor_bow.glb', offhandFile: 'weapon_t3_meteor_quiver.glb' },
+        { id: 'grand_sage', label: '★3 현자 (태양 광륜 대현자 지팡이)', base: 'hero_mage', rig: 'hero_pyromancer_3star', weaponFile: 'weapon_t3_sage_staff.glb', offhandFile: '' },
+        { id: 'archmage', label: '★3 아크메이지 (이중 초승달 지팡이)', base: 'hero_mage', rig: 'hero_tesla_archmage_3star', weaponFile: 'weapon_t3_archmage_staff.glb', offhandFile: '' },
       ];
 
       function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -6373,7 +6378,11 @@
       function getPresetCfg(presetId) {
         const p = PRESETS.find((x) => x.id === presetId) || PRESETS[0];
         if (!savedAll[presetId]) savedAll[presetId] = clone(BASE_SOCKETS[p.base]);
-        return savedAll[presetId];
+        const cfg = savedAll[presetId];
+        if (!cfg.offhand) cfg.offhand = clone(BASE_SOCKETS[p.base].offhand);
+        if (typeof p.weaponFile === 'string') cfg.weapon.file = p.weaponFile;
+        if (typeof p.offhandFile === 'string') cfg.offhand.file = p.offhandFile;
+        return cfg;
       }
       function persistAll() {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(savedAll)); } catch (_) {}
@@ -6492,15 +6501,27 @@
       function getSlotGroup(slot) { return slotGroups[slot]; }
       function getSlotCfg(slot) { return getPresetCfg(currentPresetId)[slot]; }
 
+      function toGodotBoneName(name) {
+        return String(name || '').replace(/^(weapon_grip|hand|forearm|upper_arm|thigh|shin|foot)([LR])$/, '$1.$2');
+      }
+
+      function resolveBoneKey(name) {
+        if (boneMap.has(name)) return name;
+        const g = toGodotBoneName(name);
+        if (boneMap.has(g)) return g;
+        return '';
+      }
+
       function attachSlotToBone(slot) {
         const cfg = getSlotCfg(slot);
         const grp = getSlotGroup(slot);
-        const target = boneMap.get(cfg.bone) || charRoot || scene;
+        const key = resolveBoneKey(cfg.bone);
+        const target = (key && boneMap.get(key)) || charRoot || scene;
         target.add(grp);
         applyCfgToGroup(slot);
         if (slot === activeSlot) {
           transformCtrl.attach(grp);
-          boneSelect.value = boneMap.has(cfg.bone) ? cfg.bone : (boneSelect.options[0]?.value || '');
+          boneSelect.value = key || (boneSelect.options[0]?.value || '');
         }
       }
 
@@ -6549,17 +6570,21 @@
         return `Vector3(${v[0].toFixed(dec)}, ${v[1].toFixed(dec)}, ${v[2].toFixed(dec)})`;
       }
 
-      function updateGDScriptReadout() {
-        const p = getPresetCfg(currentPresetId);
-        const lines = [`\t\"${currentPresetId}": {`];
+      function formatPresetGDScript(presetId) {
+        const p = getPresetCfg(presetId);
+        const lines = [`\t"${presetId}": {`];
         const w = p.weapon;
-        lines.push(`\t\t\"weapon": {"bone": "${w.bone}", "pos": ${fmtVec(w.pos, 3)}, "rot": ${fmtVec(w.rot, 1)}, "scale": ${w.scale.toFixed(2)}},`);
+        lines.push(`\t\t"weapon": {"bone": "${w.bone}", "pos": ${fmtVec(w.pos, 3)}, "rot": ${fmtVec(w.rot, 1)}, "scale": ${w.scale.toFixed(2)}},`);
         const o = p.offhand;
-        if (o && (o.file || slotGroups.offhand.children.length > 1)) {
-          lines.push(`\t\t\"offhand": {"bone": "${o.bone}", "pos": ${fmtVec(o.pos, 3)}, "rot": ${fmtVec(o.rot, 1)}, "scale": ${o.scale.toFixed(2)}},`);
+        if (o && (o.file || (presetId === currentPresetId && slotGroups.offhand.children.length > 1))) {
+          lines.push(`\t\t"offhand": {"bone": "${o.bone}", "pos": ${fmtVec(o.pos, 3)}, "rot": ${fmtVec(o.rot, 1)}, "scale": ${o.scale.toFixed(2)}},`);
         }
         lines.push(`\t},`);
-        coordsOutput.textContent = lines.join('\n');
+        return lines.join('\n');
+      }
+
+      function updateGDScriptReadout() {
+        coordsOutput.textContent = formatPresetGDScript(currentPresetId);
       }
 
       function setSlotMesh(slot, obj, label) {
@@ -6586,7 +6611,8 @@
         boneSelect.innerHTML = '';
         root.traverse((obj) => {
           if (obj.isBone || /weapon_grip|hand|chest|spine|pelvis|head|forearm/i.test(obj.name)) {
-            if (obj.name && !boneMap.has(obj.name)) boneMap.set(obj.name, obj);
+            const gName = toGodotBoneName(obj.name);
+            if (gName && !boneMap.has(gName)) boneMap.set(gName, obj);
           }
         });
         if (boneMap.size === 0) boneMap.set('Root', root);
@@ -6663,26 +6689,61 @@
         loader.load(url, onOk, undefined, onErr);
       }
 
+      let presetLoadSeq = 0;
+
       function autoLoadPreset(presetId) {
+        const seq = ++presetLoadSeq;
         currentPresetId = presetId;
+        presetSelect.value = presetId;
         const p = PRESETS.find((x) => x.id === presetId) || PRESETS[0];
         const cfg = getPresetCfg(presetId);
-        statusBadge.textContent = `${p.base} 로딩 중...`;
-        loadUrlGlb(`${BASE_RIG_URL}${p.base}.glb`, (gltf) => {
-          onCharacterLoaded(gltf, `${p.base}.glb`);
+        const rigName = p.rig || p.base;
+        statusBadge.textContent = `${rigName} 로딩 중...`;
+
+        const loadSlots = () => {
+          if (seq !== presetLoadSeq) return;
           if (cfg.weapon.file) {
-            loadUrlGlb(`${BASE_WPN_URL}${cfg.weapon.file}`, (wg) => setSlotMesh('weapon', wg.scene, cfg.weapon.file), () => {});
+            const wf = cfg.weapon.file;
+            loadUrlGlb(
+              `${BASE_WPN_URL}${wf}`,
+              (wg) => { if (seq === presetLoadSeq) setSlotMesh('weapon', wg.scene, wf); },
+              () => { if (seq === presetLoadSeq) setSlotMesh('weapon', null, `미생성: ${wf}`); }
+            );
           } else {
             setSlotMesh('weapon', null, '없음');
           }
           if (cfg.offhand && cfg.offhand.file) {
-            loadUrlGlb(`${BASE_WPN_URL}${cfg.offhand.file}`, (og) => setSlotMesh('offhand', og.scene, cfg.offhand.file), () => {});
+            const of = cfg.offhand.file;
+            loadUrlGlb(
+              `${BASE_WPN_URL}${of}`,
+              (og) => { if (seq === presetLoadSeq) setSlotMesh('offhand', og.scene, of); },
+              () => { if (seq === presetLoadSeq) setSlotMesh('offhand', null, `미생성: ${of}`); }
+            );
           } else {
             setSlotMesh('offhand', null, '없음');
           }
+        };
+
+        loadUrlGlb(`${BASE_RIG_URL}${rigName}.glb`, (gltf) => {
+          if (seq !== presetLoadSeq) return;
+          onCharacterLoaded(gltf, `${rigName}.glb`);
+          loadSlots();
         }, () => {
-          statusBadge.textContent = 'GLB 드래그 대기 (HTTP 서버 필요)';
-          syncUIFromCfg();
+          if (seq !== presetLoadSeq) return;
+          if (rigName !== p.base) {
+            loadUrlGlb(`${BASE_RIG_URL}${p.base}.glb`, (gltf) => {
+              if (seq !== presetLoadSeq) return;
+              onCharacterLoaded(gltf, `${p.base}.glb`);
+              loadSlots();
+            }, () => {
+              if (seq !== presetLoadSeq) return;
+              statusBadge.textContent = 'GLB 드래그 대기 (HTTP 서버 필요)';
+              syncUIFromCfg();
+            });
+          } else {
+            statusBadge.textContent = 'GLB 드래그 대기 (HTTP 서버 필요)';
+            syncUIFromCfg();
+          }
         });
       }
 
@@ -6712,7 +6773,8 @@
           ? 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950 transition'
           : 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
         const cfg = getSlotCfg(slot);
-        boneSelect.value = boneMap.has(cfg.bone) ? cfg.bone : (boneSelect.options[0]?.value || '');
+        const key = resolveBoneKey(cfg.bone);
+        boneSelect.value = key || (boneSelect.options[0]?.value || '');
         transformCtrl.attach(getSlotGroup(slot));
         syncUIFromCfg();
       }
@@ -6720,6 +6782,16 @@
       document.getElementById('tab-offhand').addEventListener('click', () => switchSlot('offhand'));
 
       presetSelect.addEventListener('change', () => autoLoadPreset(presetSelect.value));
+      document.getElementById('btn-prev-preset').addEventListener('click', () => {
+        const idx = PRESETS.findIndex((x) => x.id === currentPresetId);
+        const nextIdx = (idx - 1 + PRESETS.length) % PRESETS.length;
+        autoLoadPreset(PRESETS[nextIdx].id);
+      });
+      document.getElementById('btn-next-preset').addEventListener('click', () => {
+        const idx = PRESETS.findIndex((x) => x.id === currentPresetId);
+        const nextIdx = (idx + 1) % PRESETS.length;
+        autoLoadPreset(PRESETS[nextIdx].id);
+      });
       document.getElementById('btn-autoload-preset').addEventListener('click', () => autoLoadPreset(presetSelect.value));
       boneSelect.addEventListener('change', () => {
         getSlotCfg(activeSlot).bone = boneSelect.value;
@@ -6848,8 +6920,7 @@
         animTimeLabel.textContent = `${t.toFixed(2)}s`;
       });
 
-      document.getElementById('btn-copy-gd').addEventListener('click', async () => {
-        const text = coordsOutput.textContent;
+      async function copyTextSafe(text, msg) {
         try { await navigator.clipboard.writeText(text); } catch (_) {
           const ta = document.createElement('textarea');
           ta.value = text;
@@ -6858,7 +6929,16 @@
           document.execCommand('copy');
           document.body.removeChild(ta);
         }
-        showToast('GDScript 좌표가 복사되었습니다!');
+        showToast(msg);
+      }
+
+      document.getElementById('btn-copy-gd').addEventListener('click', () => {
+        copyTextSafe(coordsOutput.textContent, 'GDScript 좌표가 복사되었습니다!');
+      });
+
+      document.getElementById('btn-copy-all-gd').addEventListener('click', () => {
+        const allText = PRESETS.map((p) => formatPresetGDScript(p.id)).join('\n');
+        copyTextSafe(allText, `전체 ${PRESETS.length}종 GDScript 복사 완료!`);
       });
 
       document.getElementById('btn-save-json').addEventListener('click', () => {
