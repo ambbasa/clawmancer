@@ -6,7 +6,7 @@ extends RefCounted
 static var CORE_ONLY_MODE: bool = true
 static var CORE_FEATURES: Dictionary = {
 	"skills": true,
-	"synergies": false,
+	"synergies": true,
 	"drones": false,
 	"elite_affixes": false,
 	"imprints": false,

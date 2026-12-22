@@ -146,7 +146,7 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 			_tooltip_panel.visible = false
 		return
 
-	offset_top = 132.0 if is_portrait else 104.0
+	offset_top = (196.0 if phase == "BATTLE" else 132.0) if is_portrait else (168.0 if phase == "BATTLE" else 104.0)
 	for sk in SYN_ORDER:
 		var cnt := int(syn.get(sk, 0))
 		var is_12: bool = (String(sk) == "clockwork" or String(sk) == "jackpot")
