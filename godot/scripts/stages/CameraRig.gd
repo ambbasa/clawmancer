@@ -30,7 +30,6 @@ var _parallax_target := Vector2.ZERO
 var _parallax_cur := Vector2.ZERO
 var _mouse_moved: bool = false
 
-const CLAW_CENTER := Vector3(-1.95, 0.96, -3.55)
 const SNAP_DURATION := 0.18
 const PHASE_DURATION := 0.35
 const MAX_PARALLAX_YAW_DEG := 8.5

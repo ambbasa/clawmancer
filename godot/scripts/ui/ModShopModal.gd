@@ -30,12 +30,6 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(780, 450)
 	visible = false
 
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#182542f5")
-	sb.border_color = Color("#d8a444")
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(14)
-	sb.set_content_margin_all(14)
 	UiThemeKit.apply_modal_frame(self, 18.0, 16.0)
 
 	var root_v := VBoxContainer.new()

@@ -881,39 +881,6 @@ func get_first_pending_evolution_uid() -> int:
 	return -1
 
 
-func _try_auto_merge(unit_id: String) -> bool:
-	var did_merge := false
-	for star_lv in [1, 2]:
-		var matches: Array[Dictionary] = []
-		for u in roster:
-			if u["unit_id"] == unit_id and int(u["star"]) == star_lv:
-				matches.append(u)
-		if matches.size() >= 3:
-			var keeper: Dictionary = matches[0]
-			for u in matches:
-				if u["grid_pos"] != Vector2i(-1, -1):
-					keeper = u
-					break
-			keeper["star"] = star_lv + 1
-			keeper["xp_next"] = XP_TO_STAR3 if int(keeper["star"]) == 2 else XP_PER_OVERFEED
-			if int(keeper["star"]) == 2:
-				_queue_branch_evolution_if_needed(keeper)
-			if int(keeper["star"]) >= 3:
-				SaveManager.unlock_achievement("ach_three_star")
-			var removed := 0
-			for i in range(roster.size() - 1, -1, -1):
-				if roster[i]["uid"] != keeper["uid"] and roster[i]["unit_id"] == unit_id and int(roster[i]["star"]) == star_lv:
-					_inherit_imprints(keeper, roster[i])
-					keeper["bonus_hp"] = int(keeper.get("bonus_hp", 0)) + int(roster[i].get("bonus_hp", 0))
-					keeper["bonus_atk"] = int(keeper.get("bonus_atk", 0)) + int(roster[i].get("bonus_atk", 0))
-					roster.remove_at(i)
-					removed += 1
-					if removed >= 2:
-						break
-			did_merge = true
-	return did_merge
-
-
 func _find_open_grid_slot() -> Vector2i:
 	var used := {}
 	for u in roster:

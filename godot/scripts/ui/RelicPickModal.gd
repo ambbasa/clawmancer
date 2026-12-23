@@ -24,12 +24,6 @@ func _ready() -> void:
 	visible = false
 	z_index = 45
 
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#16110cf7")
-	sb.border_color = Color("#e879f9")
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(16)
-	sb.set_content_margin_all(16)
 	UiThemeKit.apply_modal_frame(self, 18.0, 16.0)
 
 	var vbox := VBoxContainer.new()

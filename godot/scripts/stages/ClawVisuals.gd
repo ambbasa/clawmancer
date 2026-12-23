@@ -14,7 +14,6 @@ var _aim_ray_query: PhysicsRayQueryParameters3D = null
 var _last_ray_pos: Vector3 = Vector3(999.0, 999.0, 999.0)
 var _last_ray_surface_y: float = 0.14
 var _ray_tick: int = 0
-var _rail_ticks_mm: MultiMeshInstance3D
 var _interior_light: OmniLight3D
 var _console_led_mesh: MeshInstance3D
 var _console_led_mat: ShaderMaterial
@@ -27,7 +26,6 @@ var _laser_beam: MeshInstance3D
 var _reticle_ring: MeshInstance3D
 var _com_lock_ring: MeshInstance3D
 var _com_lock_mat: StandardMaterial3D
-var _com_lock_pulse_t: float = 0.0
 var _drop_shadow_disc: MeshInstance3D
 var _drop_shadow_mat: ShaderMaterial
 var _clamp_ring: MeshInstance3D
@@ -36,9 +34,6 @@ var _console_stick: Node3D
 var _console_btn: MeshInstance3D
 var _console_btn_mat: StandardMaterial3D
 var _console_btn_shader: ShaderMaterial
-var _chute_led_mat: StandardMaterial3D
-var _corner_led_mat: StandardMaterial3D
-var _ir_beam_mat: StandardMaterial3D
 var _chute_flash_t: float = 0.0
 var _glass_pane: MeshInstance3D
 var _voltage_led_mesh: MeshInstance3D
@@ -568,39 +563,10 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 		_laser_beam.scale = Vector3(1.0, beam_h, 1.0)
 		_laser_beam.visible = aiming and has_laser
 
-		_reticle_ring.position = Vector3(claw_hub.position.x, surface_y + 0.01, claw_hub.position.z)
-		_reticle_ring.rotation.y += delta * 2.1
+		# Ground donut rings stay permanently hidden (arcade spatial aiming; laser beam only)
 		_reticle_ring.visible = false
-
-		if _com_lock_ring != null and _com_lock_mat != null:
-			_com_lock_ring.position = Vector3(claw_hub.position.x, surface_y + 0.014, claw_hub.position.z)
+		if _com_lock_ring != null:
 			_com_lock_ring.visible = false
-			if state == 1 and timing_progress >= 0.0:
-				if timing_perfect:
-					_com_lock_pulse_t += delta * 18.0
-					var ps_t := 1.06 + 0.08 * sin(_com_lock_pulse_t)
-					_com_lock_ring.scale = Vector3(ps_t, 1.0, ps_t)
-					_com_lock_mat.albedo_color = Color(1.0, 0.90, 0.25, 0.96)
-					_com_lock_mat.emission = Color("#fde047")
-					_com_lock_mat.emission_energy_multiplier = 3.4
-				else:
-					var ring_s := lerpf(1.80, 1.02, clampf(timing_progress, 0.0, 1.0))
-					_com_lock_ring.scale = Vector3(ring_s, 1.0, ring_s)
-					_com_lock_mat.albedo_color = Color(0.49, 0.83, 0.99, 0.72)
-					_com_lock_mat.emission = Color("#38bdf8")
-					_com_lock_mat.emission_energy_multiplier = 1.8
-			elif com_locked:
-				_com_lock_pulse_t += delta * 8.5
-				var ps := 1.0 + 0.08 * sin(_com_lock_pulse_t)
-				_com_lock_ring.scale = Vector3(ps, 1.0, ps)
-				_com_lock_mat.albedo_color = Color(0.20, 0.88, 0.58, 0.88)
-				_com_lock_mat.emission = Color("#34d399")
-				_com_lock_mat.emission_energy_multiplier = 2.4
-			else:
-				_com_lock_ring.scale = Vector3.ONE
-				_com_lock_mat.albedo_color = Color(0.96, 0.65, 0.14, 0.34)
-				_com_lock_mat.emission = Color("#f59e0b")
-				_com_lock_mat.emission_energy_multiplier = 1.05
 
 	if _clamp_ring_t > 0.0:
 		_clamp_ring_t = maxf(0.0, _clamp_ring_t - delta)
@@ -837,79 +803,6 @@ func _build_unit_power_cord_tube() -> ArrayMesh:
 			st.set_normal(n0); st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
 			st.set_normal(n1); st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
 			st.set_normal(n1); st.set_uv(Vector2(u1, v0)); st.add_vertex(p01)
-	return st.commit()
-
-
-func _build_coiled_power_cord_tube(cord_a: Vector3, cord_b: Vector3) -> ArrayMesh:
-	# Smooth continuous catenary tube (26 rings x 8 sides = 416 tris) with UV for helical coil shader
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n_rings := 22
-	var n_sides := 7
-	var rad := 0.025
-	var sag := clampf(0.72 - cord_a.distance_to(cord_b) * 0.14, 0.26, 0.64)
-
-	var pts: Array[Vector3] = []
-	var tangs: Array[Vector3] = []
-	for i in range(n_rings + 1):
-		var t := float(i) / float(n_rings)
-		var p := cord_a.lerp(cord_b, t) - Vector3(0.0, 4.0 * sag * t * (1.0 - t), 0.0)
-		pts.append(p)
-	for i in range(n_rings + 1):
-		var prev_p := pts[maxi(0, i - 1)]
-		var next_p := pts[mini(n_rings, i + 1)]
-		var tg := (next_p - prev_p).normalized()
-		if tg.length_squared() < 0.0001:
-			tg = Vector3.RIGHT
-		tangs.append(tg)
-
-	# Parallel transport frame along catenary for zero twist/pinch
-	var ref_u := Vector3.FORWARD if absf(tangs[0].y) > 0.9 else Vector3.UP
-	var norm_u := tangs[0].cross(ref_u).normalized()
-	var norm_v := tangs[0].cross(norm_u).normalized()
-	var rings_v: Array = []
-	var rings_n: Array = []
-	for i in range(n_rings + 1):
-		if i > 0:
-			var t0 := tangs[i - 1]
-			var t1 := tangs[i]
-			var rot_ax := t0.cross(t1)
-			if rot_ax.length_squared() > 1e-8:
-				var ang := t0.angle_to(t1)
-				var q := Quaternion(rot_ax.normalized(), ang)
-				norm_u = (q * norm_u).normalized()
-				norm_v = t1.cross(norm_u).normalized()
-		var rv: Array[Vector3] = []
-		var rn: Array[Vector3] = []
-		for j in range(n_sides + 1):
-			var ang := (float(j) / float(n_sides)) * TAU
-			var dir := norm_u * cos(ang) + norm_v * sin(ang)
-			rn.append(dir)
-			rv.append(pts[i] + dir * rad)
-		rings_v.append(rv)
-		rings_n.append(rn)
-
-	for i in range(n_rings):
-		var v0 := float(i) / float(n_rings)
-		var v1 := float(i + 1) / float(n_rings)
-		for j in range(n_sides):
-			var u0 := float(j) / float(n_sides)
-			var u1 := float(j + 1) / float(n_sides)
-			var p00: Vector3 = rings_v[i][j]
-			var p01: Vector3 = rings_v[i][j + 1]
-			var p10: Vector3 = rings_v[i + 1][j]
-			var p11: Vector3 = rings_v[i + 1][j + 1]
-			var n00: Vector3 = rings_n[i][j]
-			var n01: Vector3 = rings_n[i][j + 1]
-			var n10: Vector3 = rings_n[i + 1][j]
-			var n11: Vector3 = rings_n[i + 1][j + 1]
-			st.set_normal(n00); st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
-			st.set_normal(n10); st.set_uv(Vector2(u0, v1)); st.add_vertex(p10)
-			st.set_normal(n11); st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
-			st.set_normal(n00); st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
-			st.set_normal(n11); st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
-			st.set_normal(n01); st.set_uv(Vector2(u1, v0)); st.add_vertex(p01)
-	st.generate_tangents()
 	return st.commit()
 
 

@@ -51,15 +51,6 @@ func _ready() -> void:
 	_panel.offset_right = 285
 	_panel.offset_top = 100
 	_panel.custom_minimum_size = Vector2(570, 0)
-	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color("#f6ebd4f5")
-	ps.border_color = Color("#b8893c")
-	ps.set_border_width_all(3)
-	ps.set_corner_radius_all(14)
-	ps.content_margin_left = 18
-	ps.content_margin_right = 14
-	ps.content_margin_top = 10
-	ps.content_margin_bottom = 10
 	UiThemeKit.apply_modal_frame(_panel, 16.0, 14.0)
 	_panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(_panel)

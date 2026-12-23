@@ -172,8 +172,6 @@ const ABSORB_DROP_RADIUS := 0.62
 var _drag_plane := Plane(Vector3.UP, 0.0)
 var _drag_torso_plane := Plane(Vector3.UP, 0.34)
 const BENCH_DROP_MAX_X := -2.35
-const WAVE_ENEMY_HP_SCALE := [2.15, 3.55, 5.45, 10.60, 7.60]
-const WAVE_ENEMY_ATK_SCALE := [1.68, 2.25, 2.72, 3.45, 4.15]
 
 
 static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = false) -> float:
@@ -1354,20 +1352,6 @@ func _spawn_clockwork_drone(idx: int, cw_lv: int) -> Dictionary:
 	}
 	_actors.append(drone)
 	return drone
-
-
-func _apply_rim_shader(node: Node, rim_col: Color, energy: float) -> void:
-	if not ResourceLoader.exists("res://scripts/shaders/hero_rim_glow.gdshader"):
-		return
-	var sh := load("res://scripts/shaders/hero_rim_glow.gdshader") as Shader
-	if sh == null:
-		return
-	var sm := ShaderMaterial.new()
-	sm.shader = sh
-	sm.set_shader_parameter("rim_color", rim_col)
-	sm.set_shader_parameter("rim_energy", energy)
-	for ch in node.find_children("*", "MeshInstance3D", true, false):
-		(ch as MeshInstance3D).material_override = sm
 
 
 func _instantiate_model(path: String) -> Node3D:
@@ -2760,10 +2744,6 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 		"base_a": col.a,
 		"outline_a": 1.0,
 	})
-
-
-func _on_floater_exited() -> void:
-	_active_floaters = maxi(0, _active_floaters - 1)
 
 
 func _sync_hp_bar(actor: Dictionary) -> void:

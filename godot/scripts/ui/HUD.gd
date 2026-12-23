@@ -137,25 +137,6 @@ func _ready() -> void:
 	_update_responsive_controls()
 
 
-func _make_tex_box(path: String, m_h: float, m_v: float, pad: float = 8.0) -> StyleBox:
-	var tex: Texture2D = load(path) as Texture2D
-	if tex != null:
-		var st := StyleBoxTexture.new()
-		st.texture = tex
-		st.texture_margin_left = m_h; st.texture_margin_right = m_h
-		st.texture_margin_top = m_v; st.texture_margin_bottom = m_v
-		st.content_margin_left = pad; st.content_margin_right = pad
-		st.content_margin_top = pad * 0.75; st.content_margin_bottom = pad * 0.75
-		return st
-	var fb := StyleBoxFlat.new()
-	fb.bg_color = Color("#f6ebd4f2")
-	fb.border_color = Color("#b8893c")
-	fb.set_border_width_all(3)
-	fb.set_corner_radius_all(12)
-	fb.set_content_margin_all(pad)
-	return fb
-
-
 func _apply_obsidian_brass_theme() -> void:
 	theme = UiThemeKit.build_master_theme()
 	_build_side_panel()
@@ -571,12 +552,6 @@ func _build_side_panel() -> void:
 	_syn_help_popup.offset_top = 186
 	_syn_help_popup.offset_bottom = 186
 	_syn_help_popup.visible = false
-	var psb := StyleBoxFlat.new()
-	psb.bg_color = Color("#1b130ef2")
-	psb.border_color = Color("#d8a444")
-	psb.set_border_width_all(2)
-	psb.set_corner_radius_all(10)
-	psb.set_content_margin_all(10)
 	UiThemeKit.apply_modal_frame(_syn_help_popup, 14.0, 12.0)
 	_lbl_syn_help = Label.new()
 	_lbl_syn_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1700,15 +1675,6 @@ func _build_boss_banner() -> void:
 	_boss_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_boss_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_banner.visible = false
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.14, 0.06, 0.07, 0.92)
-	sb.border_color = Color("#e05a36")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 12
-	sb.content_margin_right = 12
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 7
 	UiThemeKit.apply_atelier_panel(_boss_banner, 14.0, 8.0)
 	add_child(_boss_banner)
 
@@ -1845,12 +1811,6 @@ func _build_settings_popup() -> void:
 	_settings_popup.offset_top = 54
 	_settings_popup.offset_bottom = 54
 	_settings_popup.visible = false
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#0c1426f7")
-	sb.border_color = Color("#e8b95a")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(12)
-	sb.set_content_margin_all(12)
 	UiThemeKit.apply_modal_frame(_settings_popup, 16.0, 14.0)
 	add_child(_settings_popup)
 
@@ -2052,12 +2012,6 @@ func _build_dps_panel() -> void:
 	_dps_panel.offset_bottom = 56
 	_dps_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dps_panel.visible = false
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.16, 0.08, 0.07, 0.88)
-	sb.border_color = Color("#c89844")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(8)
 	UiThemeKit.apply_atelier_panel(_dps_panel, 10.0, 8.0)
 	add_child(_dps_panel)
 
@@ -2220,7 +2174,7 @@ func _on_battle_mana_updated(rows: Array) -> void:
 		var sk_lbl := slot["lbl_skill"] as Label
 		var sk_name := String(row.get("skill_name", "스킬"))
 		if flashing:
-			sk_lbl.text = "⚡ %s!" % sk_name
+			sk_lbl.text = "★ %s!" % sk_name
 			sk_lbl.add_theme_color_override("font_color", Color("#fde047"))
 		elif not alive:
 			sk_lbl.text = "전투불능"

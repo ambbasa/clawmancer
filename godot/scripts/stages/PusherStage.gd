@@ -1238,24 +1238,6 @@ func _process(delta: float) -> void:
 				sh_idx += 1
 
 
-func _add_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material) -> void:
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = sz
-	cs.shape = bs
-	cs.position = pos
-	parent.add_child(cs)
-
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = sz
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = pos
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
-
-
 func _build_guild_coin_mesh(r_outer: float, h: float, segs: int) -> ArrayMesh:
 	# Embossed 3D Royal Guild Gold Coin: chamfered milled rim + dual-sided recessed medallion with planar UVs & tangents (1 draw call)
 	var st := SurfaceTool.new()
@@ -1313,24 +1295,6 @@ func _build_guild_coin_mesh(r_outer: float, h: float, segs: int) -> ArrayMesh:
 		emit_tri.call(b_center, bi1, bi0, Vector2(0.5, 0.5), uv_of.call(bi1), uv_of.call(bi0))
 	st.generate_normals()
 	st.generate_tangents()
-	return st.commit()
-
-
-func _build_crystal_shard_mesh(r: float, h: float) -> ArrayMesh:
-	# Crisp 6-sided faceted crystal double-pyramid (summon_fragment)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 6
-	var top := Vector3(0.0, h * 0.5, 0.0)
-	var bot := Vector3(0.0, -h * 0.5, 0.0)
-	for i in range(segs):
-		var a0 := (float(i) / float(segs)) * TAU
-		var a1 := (float(i + 1) / float(segs)) * TAU
-		var p0 := Vector3(cos(a0) * r, 0.0, sin(a0) * r)
-		var p1 := Vector3(cos(a1) * r, 0.0, sin(a1) * r)
-		st.add_vertex(top); st.add_vertex(p0); st.add_vertex(p1)
-		st.add_vertex(bot); st.add_vertex(p1); st.add_vertex(p0)
-	st.generate_normals()
 	return st.commit()
 
 

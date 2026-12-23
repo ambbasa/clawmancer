@@ -16,12 +16,6 @@ func _ready() -> void:
 	visible = false
 	z_index = 90
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.10, 0.16, 0.97)
-	sb.border_color = Color("#60a5fa")
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(12)
-	sb.set_content_margin_all(14)
 	UiThemeKit.apply_modal_frame(self, 18.0, 16.0)
 
 	var vbox := VBoxContainer.new()

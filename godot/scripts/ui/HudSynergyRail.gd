@@ -42,15 +42,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	visible = false
 
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.11, 0.07, 0.05, 0.84)
-	sb.border_color = Color("#b8893c")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 6
-	sb.content_margin_right = 6
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
 	UiThemeKit.apply_atelier_panel(self, 10.0, 8.0)
 
 	var root_v := VBoxContainer.new()
@@ -94,15 +85,6 @@ func _ready() -> void:
 
 	_tooltip_panel = PanelContainer.new()
 	_tooltip_panel.visible = false
-	var tsb := StyleBoxFlat.new()
-	tsb.bg_color = Color(0.08, 0.05, 0.03, 0.94)
-	tsb.border_color = Color("#e5be62")
-	tsb.set_border_width_all(1)
-	tsb.set_corner_radius_all(8)
-	tsb.content_margin_left = 8
-	tsb.content_margin_right = 8
-	tsb.content_margin_top = 6
-	tsb.content_margin_bottom = 6
 	UiThemeKit.apply_modal_frame(_tooltip_panel, 12.0, 10.0)
 	root_v.add_child(_tooltip_panel)
 

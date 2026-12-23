@@ -36,12 +36,6 @@ func _ready() -> void:
 	_panel.anchor_bottom = 0.5
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#182542fa")
-	sb.border_color = Color("#e0ad48")
-	sb.set_border_width_all(4)
-	sb.set_corner_radius_all(18)
-	sb.set_content_margin_all(24)
 	UiThemeKit.apply_modal_frame(_panel, 22.0, 18.0)
 	add_child(_panel)
 

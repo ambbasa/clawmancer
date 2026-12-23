@@ -38,12 +38,6 @@ func _ready() -> void:
 	offset_bottom = -114.0
 	visible = false
 
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#1b130ef2")
-	sb.border_color = Color("#d8a444")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(10)
 	UiThemeKit.apply_modal_frame(self, 14.0, 12.0)
 
 	var vbox := VBoxContainer.new()

@@ -15,8 +15,6 @@ const CEILING_Y := BIN_H - 0.14
 const MIN_CABLE_LEN := 0.28
 const MAX_CABLE_LEN := 2.13
 const CHUTE_POS := Vector3(-0.90, CEILING_Y, 0.78)
-const CHUTE_MAX_X := -0.44
-const CHUTE_MIN_Z := 0.34
 
 var state: ClawState = ClawState.IDLE
 var state_timer: float = 0.0
