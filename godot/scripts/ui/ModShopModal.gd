@@ -181,9 +181,15 @@ func open_modal() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("ui_cancel"):
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
 		close_modal()
 		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		if not get_global_rect().has_point((event as InputEventMouseButton).position):
+			close_modal()
+			get_viewport().set_input_as_handled()
 
 
 func close_modal() -> void:

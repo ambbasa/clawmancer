@@ -16,12 +16,13 @@ var _lbl_role: Label
 var _lbl_stats: Label
 var _lbl_detail: Label
 var _btn_close: Button
-var _actions_row: HBoxContainer
+var _actions_row: GridContainer
 var _btn_absorb: Button
 var _btn_feed_junk: Button
 var _btn_evolve: Button
 var _btn_sell: Button
 var _last_info: Dictionary = {}
+var _sell_confirm_uid: int = -1
 
 
 func _ready() -> void:
@@ -90,15 +91,17 @@ func _ready() -> void:
 	_lbl_detail.add_theme_constant_override("outline_size", 1)
 	vbox.add_child(_lbl_detail)
 
-	_actions_row = HBoxContainer.new()
-	_actions_row.add_theme_constant_override("separation", 6)
+	_actions_row = GridContainer.new()
+	_actions_row.columns = 2
+	_actions_row.add_theme_constant_override("h_separation", 8)
+	_actions_row.add_theme_constant_override("v_separation", 6)
 	_actions_row.visible = false
 	vbox.add_child(_actions_row)
 
 	_btn_absorb = Button.new()
 	_btn_absorb.text = "흡수 먹이기"
 	_btn_absorb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_absorb.custom_minimum_size = Vector2(0, 30)
+	_btn_absorb.custom_minimum_size = Vector2(0, 36)
 	UiThemeKit.style_button_dark(_btn_absorb, 13, 8.0, 5.0)
 	_btn_absorb.pressed.connect(func():
 		var uid := int(_last_info.get("roster_uid", -1))
@@ -110,7 +113,7 @@ func _ready() -> void:
 	_btn_feed_junk = Button.new()
 	_btn_feed_junk.text = "잡동사니 먹이기"
 	_btn_feed_junk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_feed_junk.custom_minimum_size = Vector2(0, 30)
+	_btn_feed_junk.custom_minimum_size = Vector2(0, 36)
 	UiThemeKit.style_button_dark(_btn_feed_junk, 13, 8.0, 5.0)
 	_btn_feed_junk.pressed.connect(func():
 		var uid := int(_last_info.get("roster_uid", -1))
@@ -121,7 +124,7 @@ func _ready() -> void:
 
 	_btn_evolve = Button.new()
 	_btn_evolve.text = "★2 전직!"
-	_btn_evolve.custom_minimum_size = Vector2(96, 30)
+	_btn_evolve.custom_minimum_size = Vector2(0, 36)
 	UiThemeKit.style_button_cta(_btn_evolve, 13, 8.0, 5.0)
 	_btn_evolve.visible = false
 	_btn_evolve.pressed.connect(func():
@@ -133,12 +136,20 @@ func _ready() -> void:
 
 	_btn_sell = Button.new()
 	_btn_sell.text = "매각 (+4G)"
-	_btn_sell.custom_minimum_size = Vector2(92, 30)
+	_btn_sell.custom_minimum_size = Vector2(0, 36)
 	UiThemeKit.style_button_dark(_btn_sell, 13, 8.0, 5.0)
+	_btn_sell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_sell.pressed.connect(func():
 		var uid := int(_last_info.get("roster_uid", -1))
-		if uid >= 0:
-			sell_requested.emit(uid)
+		if uid < 0:
+			return
+		if _sell_confirm_uid != uid:
+			_sell_confirm_uid = uid
+			_btn_sell.text = "정말 매각? (+%dG)" % int(_last_info.get("sell_gold", 4))
+			_btn_sell.add_theme_color_override("font_color", Color("#fca5a5"))
+			return
+		_sell_confirm_uid = -1
+		sell_requested.emit(uid)
 	)
 	_actions_row.add_child(_btn_sell)
 
@@ -147,7 +158,14 @@ func _ready() -> void:
 	_update_layout()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("ui_cancel"):
+		clear_card()
+		get_viewport().set_input_as_handled()
+
+
 func show_info(info: Dictionary) -> void:
+	_sell_confirm_uid = -1
 	if info.is_empty():
 		visible = false
 		_last_info = {}
@@ -327,5 +345,5 @@ func _update_layout() -> void:
 		_btn_close.custom_minimum_size = Vector2(30, 28)
 		_btn_close.add_theme_font_size_override("font_size", 13)
 		for ab in [_btn_absorb, _btn_feed_junk, _btn_evolve, _btn_sell]:
-			ab.custom_minimum_size = Vector2(0, 30)
+			ab.custom_minimum_size = Vector2(0, 36)
 			ab.add_theme_font_size_override("font_size", 13)

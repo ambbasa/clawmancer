@@ -263,7 +263,7 @@ func sync_mods() -> void:
 	var wide := RunState.get_mod_level("chaos_shockwave") >= 2
 	for h in hinges:
 		if is_instance_valid(h):
-			var lower_deg := 4.5 if wide else (6.5 if hook_lv >= 1 else 8.0)
+			var lower_deg := 6.2 if wide else (6.8 if hook_lv >= 1 else 8.0)
 			h.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(lower_deg))
 			h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, deg_to_rad(34.0 if wide else 31.5))
 
@@ -279,7 +279,7 @@ func set_weak_prong_indicator(weak_idx: int, weak_scale: float) -> void:
 func set_free_open_limit(free_open: bool) -> void:
 	var wide := RunState.get_mod_level("chaos_shockwave") >= 2
 	var hook_lv := RunState.get_mod_level("l_hook")
-	var lower_deg := 1.0 if free_open else (4.5 if wide else (6.5 if hook_lv >= 1 else 8.0))
+	var lower_deg := 1.0 if free_open else (6.2 if wide else (6.8 if hook_lv >= 1 else 8.0))
 	for h in hinges:
 		if is_instance_valid(h):
 			h.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, deg_to_rad(lower_deg))
@@ -515,7 +515,7 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 		if vr2_slip_active:
 			var act_prof_s: Dictionary = GameCatalog.get_act_claw_profile(RunState.current_act)
 			var act_slip_mult := float(act_prof_s.get("slip_mult", 1.0))
-			var slip_scale := (1.00 if grip_lv == 0 else (0.58 if grip_lv == 1 else (0.28 if grip_lv == 2 else 0.12))) * act_slip_mult
+			var slip_scale := (1.00 if grip_lv == 0 else (0.68 if grip_lv == 1 else (0.44 if grip_lv == 2 else 0.28))) * act_slip_mult
 			var t_grade := String(_stage.call("get_clamp_timing_grade")) if _stage.has_method("get_clamp_timing_grade") else ""
 			if t_grade == "perfect":
 				slip_scale *= 0.45
@@ -533,8 +533,8 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 			if mag_lv_s >= 1 and is_mag_cap:
 				slip_scale *= maxf(0.46, 1.0 - float(mag_lv_s) * 0.18)
 			var is_hard_cap := pkey in ["capsule_metal_hex", "capsule_tumbler"]
-			var metal_floor := 0.44 if (mag_lv_s >= 1 and prongs.size() <= 3) else 0.62
-			var min_slip_floor := (metal_floor if pkey == "capsule_metal_hex" else (0.46 if pkey == "capsule_tumbler" else 0.32)) * act_slip_mult
+			var metal_floor := 0.50 if (mag_lv_s >= 1 and prongs.size() <= 3) else 0.68
+			var min_slip_floor := (metal_floor if pkey == "capsule_metal_hex" else (0.54 if pkey == "capsule_tumbler" else 0.42)) * act_slip_mult
 			slip_scale = maxf(min_slip_floor, slip_scale)
 			var is_low_v := _stage.has_method("is_voltage_low") and bool(_stage.call("is_voltage_low"))
 			var ecc := maxf(xz_dist, float(entry.get("_lift_ecc", xz_dist)))
@@ -554,9 +554,15 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 				var out_xz := Vector3(rel_p.x, 0.0, rel_p.z)
 				var slip_dir := out_xz.normalized() if out_xz.length_squared() > 0.0001 else Vector3.ZERO
 				b.apply_central_force(Vector3(slip_dir.x * slip_pull * 0.42, -slip_pull, slip_dir.z * slip_pull * 0.42))
-				if pkey == "capsule_metal_hex" and prongs.size() >= 4 and lifting_or_chute:
-					# Heavy 1.48kg hex capsule exerts real outward pry-load on 4-prong tips during VR2 lift
-					var pry := ((0.62 if t_grade == "perfect" else 0.59) + ecc * (31.5 if t_grade == "perfect" else 30.0)) * act_slip_mult
+				if prongs.size() >= 4 and lifting_or_chute:
+					# 4-prong outward pry-load scales with capsule type and aim eccentricity so 4-prong still requires aim/timing
+					var pry := 0.0
+					if pkey == "capsule_metal_hex":
+						pry = ((0.68 if t_grade == "perfect" else 0.66) + ecc * (34.0 if t_grade == "perfect" else 33.0)) * act_slip_mult
+					elif pkey == "capsule_tumbler":
+						pry = ((0.40 if t_grade == "perfect" else 0.44) + ecc * 26.0) * act_slip_mult
+					else:
+						pry = ((0.22 if t_grade == "perfect" else 0.28) + ecc * 22.0) * act_slip_mult
 					for pr_i in prongs:
 						if is_instance_valid(pr_i):
 							var rad_v := Vector3(pr_i.global_position.x - claw_hub.global_position.x, 0.0, pr_i.global_position.z - claw_hub.global_position.z)

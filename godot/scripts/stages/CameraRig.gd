@@ -44,18 +44,18 @@ const MAX_FREE_ZOOM := 1.28
 const STAGE_ORBIT := {
 	"CLAW": {"center": Vector3(-1.95, 0.92, -3.55), "dist": 6.4, "height": 1.25, "yaw": 0.62},
 	"PUSHER": {"center": Vector3(3.75, 0.48, 1.35), "dist": 4.4, "height": 1.45, "yaw": -1.35},
-	"PREP": {"center": Vector3(-1.45, -0.10, 2.05), "dist": 7.6, "height": 3.85, "yaw": -0.68},
-	"BATTLE": {"center": Vector3(-1.35, -0.05, 2.05), "dist": 7.8, "height": 3.65, "yaw": -0.68},
+	"PREP": {"center": Vector3(-1.45, -0.10, 2.05), "dist": 8.8, "height": 4.35, "yaw": -0.68},
+	"BATTLE": {"center": Vector3(-1.35, -0.05, 2.05), "dist": 9.6, "height": 4.55, "yaw": -0.68},
 }
 const PRESETS := {
 	"CLAW": {"pos": Vector3(-1.95, 1.08, 1.75), "look": Vector3(-1.95, 0.96, -3.55)},
 	"CLAW_SIDE": {"pos": Vector3(1.45, 1.20, -3.55), "look": Vector3(-1.95, 0.72, -3.55)},
 	"PUSHER": {"pos": Vector3(-0.68, 1.34, 1.35), "look": Vector3(3.75, 0.78, 1.35)},
 	"PUSHER_SIDE": {"pos": Vector3(-0.35, 1.62, 4.25), "look": Vector3(3.75, 0.36, 1.35)},
-	"PREP": {"pos": Vector3(-5.65, 4.20, 6.40), "look": Vector3(-1.50, -0.15, 2.05)},
-	"PREP_SIDE": {"pos": Vector3(-1.50, 4.45, 7.45), "look": Vector3(-1.50, -0.15, 2.05)},
-	"BATTLE": {"pos": Vector3(-5.50, 3.85, 6.30), "look": Vector3(-1.35, -0.10, 2.05)},
-	"BATTLE_SIDE": {"pos": Vector3(-1.35, 4.10, 7.40), "look": Vector3(-1.35, -0.10, 2.05)},
+	"PREP": {"pos": Vector3(-5.85, 4.40, 6.65), "look": Vector3(-1.50, -0.15, 2.05)},
+	"PREP_SIDE": {"pos": Vector3(-1.50, 4.65, 7.75), "look": Vector3(-1.50, -0.15, 2.05)},
+	"BATTLE": {"pos": Vector3(-6.75, 4.95, 7.65), "look": Vector3(-1.35, -0.10, 2.05)},
+	"BATTLE_SIDE": {"pos": Vector3(-1.35, 5.10, 9.05), "look": Vector3(-1.35, -0.10, 2.05)},
 }
 
 
@@ -201,6 +201,19 @@ func _can_free_orbit() -> bool:
 	return _claw_view_mode != 2 and (_current_phase in ["CLAW", "PUSHER"])
 
 
+func _can_zoom_only() -> bool:
+	return _claw_view_mode != 2 and (_current_phase in ["PREP", "BATTLE"])
+
+
+func _is_battle_dragging_unit() -> bool:
+	var p := get_parent()
+	if p != null:
+		var bs := p.get_node_or_null("BattleStage")
+		if bs != null and bs.has_method("is_dragging_unit"):
+			return bool(bs.call("is_dragging_unit"))
+	return false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	# Multi-touch tracking for 1-finger drag orbit + 2-finger pinch zoom (isolated from HUD via _unhandled_input)
 	if event is InputEventScreenTouch:
@@ -219,8 +232,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
 		_touches[sd.index] = sd.position
+		if _is_battle_dragging_unit():
+			_orbit_dragging = false
+			return
 		if _claw_view_mode == 2:
 			_orbit_yaw -= sd.relative.x * 0.0095
+			return
+		if _can_zoom_only() and _touches.size() >= 2:
+			var pts_z := _touches.values()
+			var dist_z: float = (pts_z[0] as Vector2).distance_to(pts_z[1] as Vector2)
+			if _prev_pinch_dist > 8.0 and dist_z > 8.0:
+				_free_zoom = clampf(_free_zoom * (_prev_pinch_dist / dist_z), MIN_FREE_ZOOM, 1.38)
+			_prev_pinch_dist = dist_z
 			return
 		if _can_free_orbit():
 			if _touches.size() >= 2:
@@ -238,6 +261,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Track mouse drag orbit + subtle mouse parallax
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
+		if _is_battle_dragging_unit():
+			_orbit_dragging = false
+			return
 		if _claw_view_mode == 2 and _orbit_dragging:
 			_orbit_yaw -= mm.relative.x * 0.0085
 			return
@@ -271,12 +297,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if _claw_view_mode == 2:
-			if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE or (mb.button_index == MOUSE_BUTTON_LEFT and not _is_battle_dragging_unit()):
 				_orbit_dragging = mb.pressed
 			elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-				_orbit_dist = clampf(_orbit_dist - 0.7, 4.4, 14.0)
+				_orbit_dist = clampf(_orbit_dist - 0.7, 4.4, 15.0)
 			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-				_orbit_dist = clampf(_orbit_dist + 0.7, 4.4, 14.0)
+				_orbit_dist = clampf(_orbit_dist + 0.7, 4.4, 15.0)
+		elif _can_zoom_only():
+			if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+				_free_zoom = clampf(_free_zoom - 0.08, MIN_FREE_ZOOM, 1.38)
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+				_free_zoom = clampf(_free_zoom + 0.08, MIN_FREE_ZOOM, 1.38)
 		elif _can_free_orbit():
 			if mb.button_index == MOUSE_BUTTON_LEFT:
 				_free_dragging = mb.pressed
@@ -380,7 +411,7 @@ func _process(delta: float) -> void:
 	# Apply direct free orbit + pinch zoom (and subtle mouse parallax when not manually orbited)
 	var cam_pos := base_pos_adj
 	var has_free_adjust := absf(_free_yaw) > 0.001 or absf(_free_pitch) > 0.001 or absf(_free_zoom - 1.0) > 0.001
-	if _can_free_orbit() and has_free_adjust:
+	if (_can_free_orbit() or _can_zoom_only()) and has_free_adjust:
 		var rel := (base_pos_adj - look_pt) * _free_zoom
 		rel = rel.rotated(Vector3.UP, _free_yaw)
 		var right_axis := rel.cross(Vector3.UP).normalized()

@@ -426,8 +426,8 @@ func _build_side_panel() -> void:
 	_btn_reroll = Button.new()
 	_btn_reroll.text = "리롤 4G"
 	_btn_reroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_reroll.custom_minimum_size = Vector2(0, 24)
-	_btn_reroll.add_theme_font_size_override("font_size", 11)
+	_btn_reroll.custom_minimum_size = Vector2(0, 34)
+	_btn_reroll.add_theme_font_size_override("font_size", 13)
 	_btn_reroll.pressed.connect(func():
 		if _current_phase == "CLAW" and not _claw_busy:
 			RunState.reroll_claw_capsules()
@@ -437,8 +437,8 @@ func _build_side_panel() -> void:
 	_btn_extra_grab = Button.new()
 	_btn_extra_grab.text = "+1뽑 6G"
 	_btn_extra_grab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_extra_grab.custom_minimum_size = Vector2(0, 24)
-	_btn_extra_grab.add_theme_font_size_override("font_size", 11)
+	_btn_extra_grab.custom_minimum_size = Vector2(0, 34)
+	_btn_extra_grab.add_theme_font_size_override("font_size", 13)
 	_btn_extra_grab.pressed.connect(func():
 		if _current_phase == "CLAW" and not _claw_busy:
 			RunState.buy_extra_claw_grab()
@@ -448,8 +448,8 @@ func _build_side_panel() -> void:
 	_btn_slot_up = Button.new()
 	_btn_slot_up.text = "슬롯+1 (12G)"
 	_btn_slot_up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_slot_up.custom_minimum_size = Vector2(0, 24)
-	_btn_slot_up.add_theme_font_size_override("font_size", 11)
+	_btn_slot_up.custom_minimum_size = Vector2(0, 34)
+	_btn_slot_up.add_theme_font_size_override("font_size", 13)
 	_btn_slot_up.pressed.connect(func():
 		RunState.buy_deploy_slot()
 	)
@@ -458,8 +458,8 @@ func _build_side_panel() -> void:
 	_btn_run_map = Button.new()
 	_btn_run_map.text = "경로 맵"
 	_btn_run_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_run_map.custom_minimum_size = Vector2(0, 24)
-	_btn_run_map.add_theme_font_size_override("font_size", 11)
+	_btn_run_map.custom_minimum_size = Vector2(0, 34)
+	_btn_run_map.add_theme_font_size_override("font_size", 13)
 	_btn_run_map.pressed.connect(func():
 		if _unit_inspect_card != null:
 			_unit_inspect_card.visible = false
@@ -489,7 +489,7 @@ func _build_side_panel() -> void:
 	_btn_forge_amp.text = "특훈 18G"
 	_btn_forge_amp.tooltip_text = "황금 대장간: 주력 영웅 XP+22 · ATK+4 · HP+20 (3★ 진화 가속)"
 	_btn_forge_amp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_forge_amp.custom_minimum_size = Vector2(0, 28)
+	_btn_forge_amp.custom_minimum_size = Vector2(0, 34)
 	UiThemeKit.style_button_dark(_btn_forge_amp, 12, 6.0, 5.0)
 	_btn_forge_amp.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_forge_amp():
@@ -501,7 +501,7 @@ func _build_side_panel() -> void:
 	_btn_forge_imp.text = "각인 14G"
 	_btn_forge_imp.tooltip_text = "황금 대장간: 주력 영웅에게 미보유 전투 각인 1종 즉시 부여"
 	_btn_forge_imp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_forge_imp.custom_minimum_size = Vector2(0, 28)
+	_btn_forge_imp.custom_minimum_size = Vector2(0, 34)
 	UiThemeKit.style_button_dark(_btn_forge_imp, 12, 6.0, 5.0)
 	_btn_forge_imp.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_forge_imprint():
@@ -513,7 +513,7 @@ func _build_side_panel() -> void:
 	_btn_forge_emb.text = "엠블럼 26G"
 	_btn_forge_emb.tooltip_text = "황금 대장간(런당 1회): 핵심 시너지 +1 영구 토큰 획득"
 	_btn_forge_emb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_forge_emb.custom_minimum_size = Vector2(0, 28)
+	_btn_forge_emb.custom_minimum_size = Vector2(0, 34)
 	UiThemeKit.style_button_dark(_btn_forge_emb, 12, 6.0, 5.0)
 	_btn_forge_emb.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_forge_emblem():
@@ -530,7 +530,7 @@ func _build_side_panel() -> void:
 	_btn_anvil_relic.text = "모루 유물 25G"
 	_btn_anvil_relic.tooltip_text = "황금 모루: 유물 3지선다 단조 (전 유물 보유 시 아군 전원 ATK+5 · HP+25)"
 	_btn_anvil_relic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_anvil_relic.custom_minimum_size = Vector2(0, 28)
+	_btn_anvil_relic.custom_minimum_size = Vector2(0, 34)
 	UiThemeKit.style_button_dark(_btn_anvil_relic, 12, 6.0, 5.0)
 	_btn_anvil_relic.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_anvil_relic():
@@ -542,7 +542,7 @@ func _build_side_panel() -> void:
 	_btn_anvil_graft.text = "각인 이식 35G"
 	_btn_anvil_graft.tooltip_text = "황금 모루: 주력 영웅 각인 이식 + 영구 ATK+6 · HP+30"
 	_btn_anvil_graft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_anvil_graft.custom_minimum_size = Vector2(0, 28)
+	_btn_anvil_graft.custom_minimum_size = Vector2(0, 34)
 	UiThemeKit.style_button_dark(_btn_anvil_graft, 12, 6.0, 5.0)
 	_btn_anvil_graft.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_anvil_graft():
@@ -554,7 +554,7 @@ func _build_side_panel() -> void:
 	_btn_anvil_crown.text = "크라운 60G"
 	_btn_anvil_crown.tooltip_text = "황금 모루(런당 1회): 주력 영웅 즉시 +1★ 승급 (3★은 초월 ATK+12 · HP+65)"
 	_btn_anvil_crown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_anvil_crown.custom_minimum_size = Vector2(0, 28)
+	_btn_anvil_crown.custom_minimum_size = Vector2(0, 34)
 	UiThemeKit.style_button_dark(_btn_anvil_crown, 12, 6.0, 5.0)
 	_btn_anvil_crown.pressed.connect(func():
 		if _current_phase == "PREP" and RunState.buy_anvil_crown():
@@ -774,7 +774,7 @@ func _on_view_mode_changed(mode: int) -> void:
 	if _btn_side != null:
 		_btn_side.text = labels[posmod(mode, 3)]
 	if mode == 2:
-		EventBus.toast_requested.emit("360° 외관 모드: 화면 드래그(터치/마우스) 또는 Q/E로 회전!", Color("#fde047"))
+		EventBus.toast_requested.emit("360° 모드: 빈 바닥/우클릭 드래그·Q/E로 회전, 유닛은 그대로 드래그 배치!", Color("#fde047"))
 	elif _toast_panel != null and _toast_panel.visible and _lbl_toast != null and _lbl_toast.text.begins_with("360°"):
 		_toast_panel.visible = false
 		_toast_timer = 0.0

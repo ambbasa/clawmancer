@@ -150,6 +150,10 @@ const MAX_ACTIVE_FLOATERS := 26
 const DROP_PICKUP_RADIUS := 0.72 * BOARD_SCALE
 var _prep_phase: bool = false
 var _drag_uid: int = -1
+
+
+func is_dragging_unit() -> bool:
+	return _drag_uid >= 0
 var _selected_uid: int = -1
 var _inspected_actor: Dictionary = {}
 var _press_screen_pos: Vector2 = Vector2.ZERO
@@ -3403,6 +3407,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.pressed:
 			_press_screen_pos = mb.position
 			_drag_uid = _pick_roster_uid_ray(from, dir)
+			if _drag_uid >= 0:
+				get_viewport().set_input_as_handled()
 		else:
 			var moved: float = mb.position.distance_to(_press_screen_pos)
 			var hit: Variant = _drag_plane.intersects_ray(from, dir)
@@ -3498,8 +3504,11 @@ func _unhandled_input(event: InputEvent) -> void:
 						clear_inspection()
 					else:
 						clear_inspection()
+			if _drag_uid >= 0:
+				get_viewport().set_input_as_handled()
 			_drag_uid = -1
 	elif event is InputEventMouseMotion and _drag_uid >= 0:
+		get_viewport().set_input_as_handled()
 		var cam2 := get_viewport().get_camera_3d()
 		if cam2 == null:
 			return

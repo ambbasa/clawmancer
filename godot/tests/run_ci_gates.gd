@@ -2879,7 +2879,7 @@ func test_v2_audit_p1_p2_and_drag_absorb() -> bool:
 	root.size = Vector2i(1280, 720)
 	await process_frame
 	hud._unit_inspect_card._update_layout()
-	check(int(hud._unit_inspect_card._btn_sell.custom_minimum_size.y) == 30,
+	check(int(hud._unit_inspect_card._btn_sell.custom_minimum_size.y) >= 34,
 		"v2_audit_inspect_card_landscape_sell_btn_height", "h=%.1f" % hud._unit_inspect_card._btn_sell.custom_minimum_size.y)
 
 	# 5. Combat P1 & P2 fixes: ember_core +25% fire skill, backline_hunter boss +22%, chain_crit +18 volt, jackpot+assassin crit gold, oil AoE splash, clockwork T2 drone death explosion, tesla_archmage chain arcs + 20% fever
