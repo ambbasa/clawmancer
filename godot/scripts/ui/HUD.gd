@@ -280,12 +280,12 @@ func _build_top_bar() -> void:
 	margin.add_child(_top_vbox)
 
 	_top_row1 = HBoxContainer.new()
-	_top_row1.add_theme_constant_override("separation", 6)
+	_top_row1.add_theme_constant_override("separation", 8)
 	_top_row1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_vbox.add_child(_top_row1)
 
 	_top_row2 = HBoxContainer.new()
-	_top_row2.add_theme_constant_override("separation", 6)
+	_top_row2.add_theme_constant_override("separation", 8)
 	_top_row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_row2.visible = false
 	_top_vbox.add_child(_top_row2)
@@ -380,7 +380,7 @@ func _build_side_panel() -> void:
 	_fever_bar.show_percentage = false
 	_fever_bar.custom_minimum_size = Vector2(0, 10)
 	_fever_bar.visible = false
-	UiThemeKit.style_progress_bar(_fever_bar, Color("#3a2414"), Color("#f59e0b"), 4)
+	UiThemeKit.style_progress_bar(_fever_bar, UiThemeKit.BG_CARD, Color("#f59e0b"), 999)
 	side_v.add_child(_fever_bar)
 
 	_syn_help_btn = Button.new()
@@ -698,7 +698,7 @@ func _build_bottom_bar() -> void:
 	_btn_action = Button.new()
 	_btn_action.text = "DROP!"
 	_btn_action.custom_minimum_size = Vector2(126, 56)
-	UiThemeKit.style_button_accent(_btn_action, Color("#b91c1c"), Color("#f5c869"), Color("#fff9ea"), 18, 10.0, 8.0, 12, 3)
+	UiThemeKit.style_button_cta(_btn_action, 18, 16.0, 10.0)
 	_btn_action.pressed.connect(_on_action_pressed)
 	row.add_child(_btn_action)
 
@@ -1473,19 +1473,19 @@ func _update_responsive_controls() -> void:
 		_bottom_margin.add_theme_constant_override("margin_left", safe_left)
 		_bottom_margin.add_theme_constant_override("margin_right", safe_right)
 
-	var pill_fs := int(roundf(22.0 * k)) if is_p else 13
+	var pill_fs := int(roundf(25.0 * k)) if is_p else 13
 	for lbl in [_lbl_gold, _lbl_hp, _lbl_wave, _lbl_grabs, _lbl_timer, _lbl_perf]:
 		if lbl != null:
 			lbl.add_theme_font_size_override("font_size", pill_fs)
 	if _btn_mod_shop != null:
-		_btn_mod_shop.custom_minimum_size = Vector2(182.0 * k, 50.0 * k) if is_p else Vector2(96, 36)
-		_btn_mod_shop.add_theme_font_size_override("font_size", int(roundf(23.0 * k)) if is_p else 14)
+		_btn_mod_shop.custom_minimum_size = Vector2(188.0 * k, 56.0 * k) if is_p else Vector2(98, 36)
+		_btn_mod_shop.add_theme_font_size_override("font_size", int(roundf(24.0 * k)) if is_p else 14)
 	if _btn_mute != null:
-		_btn_mute.custom_minimum_size = Vector2(128.0 * k, 50.0 * k) if is_p else Vector2(72, 36)
-		_btn_mute.add_theme_font_size_override("font_size", int(roundf(23.0 * k)) if is_p else 14)
+		_btn_mute.custom_minimum_size = Vector2(132.0 * k, 56.0 * k) if is_p else Vector2(74, 36)
+		_btn_mute.add_theme_font_size_override("font_size", int(roundf(24.0 * k)) if is_p else 14)
 	if _btn_settings != null:
-		_btn_settings.custom_minimum_size = Vector2(110.0 * k, 50.0 * k) if is_p else Vector2(62, 36)
-		_btn_settings.add_theme_font_size_override("font_size", int(roundf(23.0 * k)) if is_p else 14)
+		_btn_settings.custom_minimum_size = Vector2(114.0 * k, 56.0 * k) if is_p else Vector2(64, 36)
+		_btn_settings.add_theme_font_size_override("font_size", int(roundf(24.0 * k)) if is_p else 14)
 	if _settings_popup != null:
 		_settings_popup.offset_top = int(roundf(124.0 * k)) if is_p else 54
 		_settings_popup.offset_bottom = _settings_popup.offset_top
@@ -1755,7 +1755,7 @@ func _build_settings_popup() -> void:
 	_settings_popup.add_child(vb)
 
 	var hdr_panel := PanelContainer.new()
-	hdr_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color("#2d1d12"), Color("#d4a24c"), 1, 7, 8.0, 5.0, 0))
+	hdr_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(UiThemeKit.BG_CARD, UiThemeKit.BORDER_GOLD_SOFT, 1, 10, 10.0, 6.0, 0))
 	vb.add_child(hdr_panel)
 
 	var title := Label.new()
@@ -1986,8 +1986,8 @@ func _make_mana_slot(uid: int) -> Dictionary:
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(114, 58)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var normal_sb := UiThemeKit.flat_box(Color("#1e1410ee"), Color("#6d5535"), 1, 7, 6.0, 4.0, 1)
-	var flash_sb := UiThemeKit.flat_box(Color("#2b1e0ef5"), Color("#fde047"), 2, 7, 6.0, 4.0, 1)
+	var normal_sb := UiThemeKit.flat_box(UiThemeKit.BG_CARD, UiThemeKit.BORDER_GOLD_SOFT, 1, 10, 8.0, 5.0, 2)
+	var flash_sb := UiThemeKit.flat_box(Color("#2a2216f5"), UiThemeKit.BORDER_FOCUS, 2, 10, 8.0, 5.0, 4)
 	card.add_theme_stylebox_override("panel", normal_sb)
 
 	var vb := VBoxContainer.new()
@@ -2130,7 +2130,7 @@ func _build_wave_track() -> void:
 	_wave_track_panel.offset_right = 210
 	_wave_track_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_wave_track_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_wave_track_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color("#18100be0"), Color("#b8893c"), 1, 10, 10.0, 4.0, 2))
+	_wave_track_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(UiThemeKit.BG_PILL, UiThemeKit.BORDER_GOLD_SOFT, 1, 999, 14.0, 5.0, 4))
 	add_child(_wave_track_panel)
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2179,7 +2179,7 @@ func _build_battle_summary() -> void:
 	_summary_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_summary_panel.visible = false
 	_summary_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_summary_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color("#18100bf2"), Color("#e5be62"), 2, 10, 14.0, 10.0, 4))
+	_summary_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(UiThemeKit.BG_MODAL, UiThemeKit.BORDER_GOLD, 1, 16, 16.0, 12.0, 12, 5.0))
 	_summary_panel.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.pressed:
 			_summary_panel.visible = false

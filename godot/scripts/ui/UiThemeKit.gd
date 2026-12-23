@@ -1,11 +1,36 @@
 class_name UiThemeKit
 extends RefCounted
 
-## Centralized Victorian Brass & Mahogany Toymaker Atelier UI Theme Kit (v5.8).
-## Single source of truth for 9-slice textures, Atelier card/badge/bar styles,
-## distinct keyboard/gamepad focus rings, >=12px readable type, safe areas, and spring modal motion.
+## Modern Warm Obsidian Glass & Champagne Gold UI Design System (v6.0).
+## Replaces dated beveled 9-slice frames with crisp anti-aliased vector glass surfaces,
+## subtle champagne hairlines, soft elevation shadows, distinct focus rings, and >=12px type.
 
 const ASSET_BASE := "res://assets/ui/"
+
+# Core Obsidian & Champagne Gold tokens (warm obsidian keeps r > b for subtle luxury warmth)
+const BG_MODAL := Color("#131112f5")
+const BG_PANEL := Color("#161415e6")
+const BG_CARD := Color("#1d1a18f4")
+const BG_CARD_HOVER := Color("#282320fa")
+const BG_PILL := Color("#141213df")
+const BG_BTN_DARK := Color("#201d1ef2")
+const BG_BTN_DARK_HOV := Color("#2c2729fa")
+const BG_BTN_DARK_PRS := Color("#141213fa")
+const BG_BTN_QUIET := Color("#171516d4")
+const BG_BTN_QUIET_HOV := Color("#242022ee")
+const BG_BTN_DISABLED := Color("#181617b8")
+
+const BORDER_GOLD_SOFT := Color("#d9b97852")
+const BORDER_GOLD := Color("#d9b97899")
+const BORDER_GOLD_BRIGHT := Color("#f4d58d")
+const BORDER_FOCUS := Color("#fde047")
+const BORDER_DISABLED := Color("#5a534a55")
+
+const TEXT_PRIMARY := Color("#faf5ec")
+const TEXT_MUTED := Color("#cfc7ba")
+const TEXT_DISABLED := Color("#787168")
+const TEXT_DARK := Color("#16110c")
+const TEXT_OUTLINE := Color("#0a0808cc")
 
 static var _tex_cache: Dictionary = {}
 
@@ -31,16 +56,7 @@ static func tex_box(
 ) -> StyleBox:
 	var t := load_tex(filename)
 	if t == null:
-		var fb := StyleBoxFlat.new()
-		fb.bg_color = Color("#1e130d")
-		fb.border_color = Color("#c8963e")
-		fb.set_border_width_all(2)
-		fb.set_corner_radius_all(10)
-		fb.content_margin_left = pad_x
-		fb.content_margin_right = pad_x
-		fb.content_margin_top = pad_y
-		fb.content_margin_bottom = pad_y
-		return fb
+		return flat_box(BG_MODAL, BORDER_GOLD, 1, 14, pad_x, pad_y, 8)
 	var sb := StyleBoxTexture.new()
 	sb.texture = t
 	sb.texture_margin_left = margin_x
@@ -55,22 +71,15 @@ static func tex_box(
 	return sb
 
 
-static func apply_modal_frame(panel: PanelContainer, pad_x: float = 18.0, pad_y: float = 16.0) -> void:
-	panel.add_theme_stylebox_override("panel", tex_box("hud_modal_frame.png", 34.0, 34.0, pad_x, pad_y))
-
-
-static func apply_atelier_panel(panel: PanelContainer, pad_x: float = 12.0, pad_y: float = 10.0) -> void:
-	panel.add_theme_stylebox_override("panel", tex_box("hud_panel_atelier.png", 28.0, 28.0, pad_x, pad_y))
-
-
 static func flat_box(
 	bg: Color,
 	border: Color,
-	border_w: int = 2,
-	radius: int = 8,
-	pad_x: float = 10.0,
-	pad_y: float = 6.0,
-	shadow_sz: int = 0
+	border_w: int = 1,
+	radius: int = 12,
+	pad_x: float = 12.0,
+	pad_y: float = 8.0,
+	shadow_sz: int = 0,
+	shadow_y: float = 3.0
 ) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
@@ -81,41 +90,51 @@ static func flat_box(
 	sb.content_margin_right = pad_x
 	sb.content_margin_top = pad_y
 	sb.content_margin_bottom = pad_y
+	sb.anti_aliasing = true
+	sb.anti_aliasing_size = 1.0
 	if shadow_sz > 0:
 		sb.shadow_size = shadow_sz
-		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
-		sb.shadow_offset = Vector2(0, 2)
+		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.52)
+		sb.shadow_offset = Vector2(0, shadow_y)
 	return sb
 
 
-static func focus_ring_box(pad_x: float = 10.0, pad_y: float = 6.0, radius: int = 8) -> StyleBoxFlat:
-	return flat_box(Color("#3b2718f2"), Color("#fde047"), 3, radius, pad_x, pad_y, 3)
+static func apply_modal_frame(panel: PanelContainer, pad_x: float = 20.0, pad_y: float = 18.0) -> void:
+	panel.add_theme_stylebox_override("panel", flat_box(BG_MODAL, BORDER_GOLD, 2, 18, pad_x, pad_y, 18, 8.0))
+
+
+static func apply_atelier_panel(panel: PanelContainer, pad_x: float = 14.0, pad_y: float = 10.0) -> void:
+	panel.add_theme_stylebox_override("panel", flat_box(BG_PANEL, BORDER_GOLD_SOFT, 1, 14, pad_x, pad_y, 8, 4.0))
+
+
+static func focus_ring_box(pad_x: float = 12.0, pad_y: float = 8.0, radius: int = 12) -> StyleBoxFlat:
+	return flat_box(Color("#2d251bf5"), BORDER_FOCUS, 2, radius, pad_x, pad_y, 6, 2.0)
 
 
 static func style_card_panel(
 	panel: PanelContainer,
-	border_col: Color = Color("#c8963e"),
-	bg_col: Color = Color("#241b13f5"),
-	border_w: int = 2,
-	radius: int = 12,
-	pad_x: float = 12.0,
-	pad_y: float = 10.0,
-	shadow_sz: int = 2
+	border_col: Color = BORDER_GOLD_SOFT,
+	bg_col: Color = BG_CARD,
+	border_w: int = 1,
+	radius: int = 14,
+	pad_x: float = 14.0,
+	pad_y: float = 12.0,
+	shadow_sz: int = 5
 ) -> void:
-	panel.add_theme_stylebox_override("panel", flat_box(bg_col, border_col, border_w, radius, pad_x, pad_y, shadow_sz))
+	panel.add_theme_stylebox_override("panel", flat_box(bg_col, border_col, border_w, radius, pad_x, pad_y, shadow_sz, 3.0))
 
 
 static func style_toast_panel(panel: PanelContainer) -> void:
-	panel.add_theme_stylebox_override("panel", flat_box(Color("#1e130df2"), Color("#d4a24c"), 2, 10, 18.0, 8.0, 4))
+	panel.add_theme_stylebox_override("panel", flat_box(BG_MODAL, BORDER_GOLD_BRIGHT, 1, 999, 20.0, 9.0, 10, 4.0))
 
 
 static func style_progress_bar(
 	bar: ProgressBar,
 	bg_col: Color,
 	fill_col: Color,
-	radius: int = 4
+	radius: int = 999
 ) -> StyleBoxFlat:
-	var bg := flat_box(bg_col, Color.TRANSPARENT, 0, radius, 0.0, 0.0, 0)
+	var bg := flat_box(bg_col, Color("#ffffff18"), 1, radius, 0.0, 0.0, 0)
 	var fill := flat_box(fill_col, Color.TRANSPARENT, 0, radius, 0.0, 0.0, 0)
 	bar.add_theme_stylebox_override("background", bg)
 	bar.add_theme_stylebox_override("fill", fill)
@@ -125,142 +144,144 @@ static func style_progress_bar(
 static func build_master_theme() -> Theme:
 	var th := Theme.new()
 	th.default_font_size = 14
-	th.set_stylebox("normal", "Button", tex_box("hud_btn_dark.png", 22.0, 22.0, 10.0, 6.0))
-	th.set_stylebox("hover", "Button", tex_box("hud_btn_dark_hover.png", 22.0, 22.0, 10.0, 6.0))
-	th.set_stylebox("pressed", "Button", tex_box("hud_btn_dark_pressed.png", 22.0, 22.0, 10.0, 6.0))
-	th.set_stylebox("focus", "Button", focus_ring_box(10.0, 6.0, 8))
-	th.set_stylebox("disabled", "Button", tex_box("hud_btn_dark_pressed.png", 22.0, 22.0, 10.0, 6.0, Color(0.68, 0.65, 0.62, 0.72)))
-	th.set_color("font_color", "Button", Color("#fff6e0"))
-	th.set_color("font_hover_color", "Button", Color("#ffffff"))
-	th.set_color("font_focus_color", "Button", Color("#ffffff"))
-	th.set_color("font_hover_pressed_color", "Button", Color("#fde047"))
-	th.set_color("font_pressed_color", "Button", Color("#fde047"))
-	th.set_color("font_disabled_color", "Button", Color("#8c7a66"))
-	th.set_color("font_outline_color", "Button", Color("#120a06"))
+	th.set_stylebox("normal", "Button", flat_box(BG_BTN_DARK, BORDER_GOLD_SOFT, 1, 12, 12.0, 7.0, 4, 2.0))
+	th.set_stylebox("hover", "Button", flat_box(BG_BTN_DARK_HOV, BORDER_GOLD_BRIGHT, 1, 12, 12.0, 7.0, 5, 2.0))
+	th.set_stylebox("pressed", "Button", flat_box(BG_BTN_DARK_PRS, BORDER_GOLD_BRIGHT, 1, 12, 12.0, 7.0, 1, 1.0))
+	th.set_stylebox("focus", "Button", focus_ring_box(12.0, 7.0, 12))
+	th.set_stylebox("disabled", "Button", flat_box(BG_BTN_DISABLED, BORDER_DISABLED, 1, 12, 12.0, 7.0, 0))
+	th.set_color("font_color", "Button", TEXT_PRIMARY)
+	th.set_color("font_hover_color", "Button", Color.WHITE)
+	th.set_color("font_focus_color", "Button", Color.WHITE)
+	th.set_color("font_hover_pressed_color", "Button", BORDER_FOCUS)
+	th.set_color("font_pressed_color", "Button", BORDER_FOCUS)
+	th.set_color("font_disabled_color", "Button", TEXT_DISABLED)
+	th.set_color("font_outline_color", "Button", TEXT_OUTLINE)
 	th.set_constant("outline_size", "Button", 2)
-	th.set_color("font_color", "Label", Color("#fff6e0"))
-	th.set_color("font_outline_color", "Label", Color("#120a06"))
-	th.set_constant("outline_size", "Label", 2)
+	th.set_color("font_color", "Label", TEXT_PRIMARY)
+	th.set_color("font_outline_color", "Label", TEXT_OUTLINE)
+	th.set_constant("outline_size", "Label", 1)
 	return th
 
 
-static func apply_status_pill(panel: PanelContainer, pad_x: float = 10.0, pad_y: float = 5.0) -> void:
-	panel.add_theme_stylebox_override("panel", flat_box(Color("#18100be8"), Color("#d4a24c"), 2, 12, pad_x, pad_y, 4))
+static func apply_status_pill(panel: PanelContainer, pad_x: float = 12.0, pad_y: float = 6.0) -> void:
+	panel.add_theme_stylebox_override("panel", flat_box(BG_PILL, BORDER_GOLD_SOFT, 1, 16, pad_x, pad_y, 5, 2.0))
 
 
-static func style_button_dark(btn: Button, font_size: int = 13, pad_x: float = 10.0, pad_y: float = 6.0, tint: Color = Color.WHITE) -> void:
+static func style_button_dark(btn: Button, font_size: int = 13, pad_x: float = 12.0, pad_y: float = 7.0, tint: Color = Color.WHITE) -> void:
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", maxi(12, font_size))
-	btn.add_theme_color_override("font_color", Color("#fff6e0"))
-	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
-	btn.add_theme_color_override("font_pressed_color", Color("#fde047"))
-	btn.add_theme_color_override("font_focus_color", Color("#ffffff"))
-	btn.add_theme_color_override("font_disabled_color", Color("#8c7a66"))
-	btn.add_theme_color_override("font_outline_color", Color("#120a06"))
-	btn.add_theme_constant_override("outline_size", 2)
-	btn.add_theme_stylebox_override("normal", tex_box("hud_btn_dark.png", 22.0, 22.0, pad_x, pad_y, tint))
-	btn.add_theme_stylebox_override("hover", tex_box("hud_btn_dark_hover.png", 22.0, 22.0, pad_x, pad_y, tint))
-	btn.add_theme_stylebox_override("pressed", tex_box("hud_btn_dark_pressed.png", 22.0, 22.0, pad_x, pad_y, tint))
-	btn.add_theme_stylebox_override("focus", focus_ring_box(pad_x, pad_y, 8))
-	btn.add_theme_stylebox_override("disabled", tex_box("hud_btn_dark_pressed.png", 22.0, 22.0, pad_x, pad_y, Color(0.68, 0.65, 0.62, 0.72)))
+	btn.add_theme_color_override("font_color", TEXT_PRIMARY)
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_pressed_color", BORDER_FOCUS)
+	btn.add_theme_color_override("font_focus_color", Color.WHITE)
+	btn.add_theme_color_override("font_disabled_color", TEXT_DISABLED)
+	btn.add_theme_color_override("font_outline_color", TEXT_OUTLINE)
+	btn.add_theme_constant_override("outline_size", 1)
+	var bg_n := BG_BTN_DARK if tint == Color.WHITE else BG_BTN_DARK.lerp(tint.darkened(0.62), 0.45)
+	var bd_n := BORDER_GOLD if tint == Color.WHITE else tint.lightened(0.12)
+	btn.add_theme_stylebox_override("normal", flat_box(bg_n, bd_n, 1, 12, pad_x, pad_y, 4, 2.0))
+	btn.add_theme_stylebox_override("hover", flat_box(bg_n.lightened(0.08), BORDER_GOLD_BRIGHT, 1, 12, pad_x, pad_y, 6, 2.0))
+	btn.add_theme_stylebox_override("pressed", flat_box(BG_BTN_DARK_PRS, BORDER_GOLD_BRIGHT, 1, 12, pad_x, pad_y, 1, 1.0))
+	btn.add_theme_stylebox_override("focus", focus_ring_box(pad_x, pad_y, 12))
+	btn.add_theme_stylebox_override("disabled", flat_box(BG_BTN_DISABLED, BORDER_DISABLED, 1, 12, pad_x, pad_y, 0))
 
 
-static func style_button_quiet(btn: Button, font_size: int = 13, pad_x: float = 10.0, pad_y: float = 6.0) -> void:
+static func style_button_quiet(btn: Button, font_size: int = 13, pad_x: float = 12.0, pad_y: float = 6.0) -> void:
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", maxi(12, font_size))
-	btn.add_theme_color_override("font_color", Color("#f2e4c8"))
-	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
-	btn.add_theme_color_override("font_pressed_color", Color("#fde047"))
-	btn.add_theme_color_override("font_focus_color", Color("#ffffff"))
-	btn.add_theme_color_override("font_disabled_color", Color("#7f6f5c"))
-	btn.add_theme_color_override("font_outline_color", Color("#120a06"))
-	btn.add_theme_constant_override("outline_size", 2)
-	btn.add_theme_stylebox_override("normal", flat_box(Color("#1d130ee0"), Color("#8f6c36"), 1, 8, pad_x, pad_y, 2))
-	btn.add_theme_stylebox_override("hover", flat_box(Color("#2d1e15ee"), Color("#d4a24c"), 1, 8, pad_x, pad_y, 2))
-	btn.add_theme_stylebox_override("pressed", flat_box(Color("#140d09f2"), Color("#fde047"), 1, 8, pad_x, pad_y, 1))
-	btn.add_theme_stylebox_override("focus", focus_ring_box(pad_x, pad_y, 8))
-	btn.add_theme_stylebox_override("disabled", flat_box(Color("#160f0bb0"), Color("#564636"), 1, 8, pad_x, pad_y, 0))
+	btn.add_theme_color_override("font_color", TEXT_MUTED)
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_pressed_color", BORDER_FOCUS)
+	btn.add_theme_color_override("font_focus_color", Color.WHITE)
+	btn.add_theme_color_override("font_disabled_color", TEXT_DISABLED)
+	btn.add_theme_color_override("font_outline_color", TEXT_OUTLINE)
+	btn.add_theme_constant_override("outline_size", 1)
+	btn.add_theme_stylebox_override("normal", flat_box(BG_BTN_QUIET, BORDER_GOLD_SOFT, 1, 12, pad_x, pad_y, 3, 2.0))
+	btn.add_theme_stylebox_override("hover", flat_box(BG_BTN_QUIET_HOV, BORDER_GOLD, 1, 12, pad_x, pad_y, 4, 2.0))
+	btn.add_theme_stylebox_override("pressed", flat_box(BG_BTN_DARK_PRS, BORDER_GOLD_BRIGHT, 1, 12, pad_x, pad_y, 1, 1.0))
+	btn.add_theme_stylebox_override("focus", focus_ring_box(pad_x, pad_y, 12))
+	btn.add_theme_stylebox_override("disabled", flat_box(BG_BTN_DISABLED, BORDER_DISABLED, 1, 12, pad_x, pad_y, 0))
 
 
-static func style_button_brass(btn: Button, font_size: int = 13, pad_x: float = 12.0, pad_y: float = 6.0) -> void:
+static func style_button_brass(btn: Button, font_size: int = 13, pad_x: float = 14.0, pad_y: float = 7.0) -> void:
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", maxi(12, font_size))
-	btn.add_theme_color_override("font_color", Color("#2b1a10"))
-	btn.add_theme_color_override("font_hover_color", Color("#1b0f08"))
-	btn.add_theme_color_override("font_pressed_color", Color("#2b1a10"))
-	btn.add_theme_color_override("font_focus_color", Color("#1b0f08"))
-	btn.add_theme_color_override("font_disabled_color", Color("#7c6852"))
+	btn.add_theme_color_override("font_color", TEXT_DARK)
+	btn.add_theme_color_override("font_hover_color", Color("#0c0805"))
+	btn.add_theme_color_override("font_pressed_color", TEXT_DARK)
+	btn.add_theme_color_override("font_focus_color", Color("#0c0805"))
+	btn.add_theme_color_override("font_disabled_color", TEXT_DISABLED)
 	btn.add_theme_constant_override("outline_size", 0)
-	btn.add_theme_stylebox_override("normal", tex_box("hud_btn_cream.png", 24.0, 24.0, pad_x, pad_y))
-	btn.add_theme_stylebox_override("hover", tex_box("hud_btn_cream_hover.png", 24.0, 24.0, pad_x, pad_y))
-	btn.add_theme_stylebox_override("pressed", tex_box("hud_btn_cream_pressed.png", 24.0, 24.0, pad_x, pad_y))
-	btn.add_theme_stylebox_override("focus", flat_box(Color("#f7e5be"), Color("#fde047"), 3, 8, pad_x, pad_y, 3))
-	btn.add_theme_stylebox_override("disabled", tex_box("hud_btn_cream_pressed.png", 24.0, 24.0, pad_x, pad_y, Color(0.82, 0.80, 0.76, 0.75)))
+	btn.add_theme_stylebox_override("normal", flat_box(Color("#e6bc64"), Color("#fae3a7"), 1, 12, pad_x, pad_y, 5, 2.0))
+	btn.add_theme_stylebox_override("hover", flat_box(Color("#f3cc78"), Color("#fff0c2"), 1, 12, pad_x, pad_y, 7, 3.0))
+	btn.add_theme_stylebox_override("pressed", flat_box(Color("#c99d44"), Color("#e6bc64"), 1, 12, pad_x, pad_y, 1, 1.0))
+	btn.add_theme_stylebox_override("focus", flat_box(Color("#f3cc78"), BORDER_FOCUS, 2, 12, pad_x, pad_y, 6, 2.0))
+	btn.add_theme_stylebox_override("disabled", flat_box(BG_BTN_DISABLED, BORDER_DISABLED, 1, 12, pad_x, pad_y, 0))
 
 
 static func style_button_cta(btn: Button, font_size: int = 17, pad_x: float = 16.0, pad_y: float = 10.0) -> void:
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", maxi(12, font_size))
-	btn.add_theme_color_override("font_color", Color("#fff8e7"))
+	btn.add_theme_color_override("font_color", Color("#ffffff"))
 	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
-	btn.add_theme_color_override("font_pressed_color", Color("#fde047"))
+	btn.add_theme_color_override("font_pressed_color", Color("#fef08a"))
+	btn.add_theme_color_override("font_hover_pressed_color", Color("#fef08a"))
 	btn.add_theme_color_override("font_focus_color", Color("#ffffff"))
-	btn.add_theme_color_override("font_outline_color", Color("#1a0905"))
-	btn.add_theme_constant_override("outline_size", 2)
-	btn.add_theme_stylebox_override("normal", tex_box("hud_btn_drop.png", 34.0, 34.0, pad_x, pad_y))
-	btn.add_theme_stylebox_override("hover", tex_box("hud_btn_drop_hover.png", 34.0, 34.0, pad_x, pad_y))
-	btn.add_theme_stylebox_override("pressed", tex_box("hud_btn_drop_pressed.png", 34.0, 34.0, pad_x, pad_y))
-	btn.add_theme_stylebox_override("focus", focus_ring_box(pad_x, pad_y, 10))
+	btn.add_theme_color_override("font_disabled_color", TEXT_DISABLED)
+	btn.add_theme_color_override("font_outline_color", Color("#2a090c"))
+	btn.add_theme_constant_override("outline_size", 1)
+	btn.add_theme_stylebox_override("normal", flat_box(Color("#c92a38"), Color("#f3cf87"), 2, 16, pad_x, pad_y, 10, 4.0))
+	btn.add_theme_stylebox_override("hover", flat_box(Color("#df3645"), Color("#fce3a6"), 2, 16, pad_x, pad_y, 12, 4.0))
+	btn.add_theme_stylebox_override("pressed", flat_box(Color("#9e1c28"), Color("#e5ba68"), 2, 16, pad_x, pad_y, 2, 1.0))
+	btn.add_theme_stylebox_override("hover_pressed", flat_box(Color("#9e1c28"), Color("#e5ba68"), 2, 16, pad_x, pad_y, 2, 1.0))
+	btn.add_theme_stylebox_override("focus", flat_box(Color("#df3645"), BORDER_FOCUS, 3, 16, pad_x, pad_y, 10, 4.0))
+	btn.add_theme_stylebox_override("disabled", flat_box(BG_BTN_DISABLED, BORDER_DISABLED, 1, 16, pad_x, pad_y, 0))
 
 
 static func style_button_accent(
 	btn: Button,
 	bg: Color,
-	border: Color = Color("#f5c869"),
-	font_col: Color = Color("#fff9ea"),
+	border: Color = BORDER_GOLD_BRIGHT,
+	font_col: Color = Color("#ffffff"),
 	font_size: int = 16,
 	pad_x: float = 16.0,
 	pad_y: float = 10.0,
-	radius: int = 10,
-	border_w: int = 2
+	radius: int = 14,
+	border_w: int = 1
 ) -> void:
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", maxi(12, font_size))
 	btn.add_theme_color_override("font_color", font_col)
-	btn.add_theme_color_override("font_hover_color", font_col.lightened(0.12) if font_col.get_luminance() > 0.4 else font_col)
-	btn.add_theme_color_override("font_pressed_color", Color("#fde047") if font_col.get_luminance() > 0.4 else font_col)
-	btn.add_theme_color_override("font_hover_pressed_color", Color("#fde047") if font_col.get_luminance() > 0.4 else font_col)
+	btn.add_theme_color_override("font_hover_color", font_col.lightened(0.10) if font_col.get_luminance() > 0.4 else font_col)
+	btn.add_theme_color_override("font_pressed_color", BORDER_FOCUS if font_col.get_luminance() > 0.4 else font_col)
+	btn.add_theme_color_override("font_hover_pressed_color", BORDER_FOCUS if font_col.get_luminance() > 0.4 else font_col)
 	btn.add_theme_color_override("font_focus_color", font_col)
-	btn.add_theme_color_override("font_disabled_color", Color("#a89b8a"))
+	btn.add_theme_color_override("font_disabled_color", TEXT_DISABLED)
 	if font_col.get_luminance() > 0.4:
-		btn.add_theme_color_override("font_outline_color", Color("#1a0905"))
-		btn.add_theme_constant_override("outline_size", 2)
+		btn.add_theme_color_override("font_outline_color", TEXT_OUTLINE)
+		btn.add_theme_constant_override("outline_size", 1)
 	else:
 		btn.add_theme_constant_override("outline_size", 0)
-	var norm := flat_box(bg, border, border_w, radius, pad_x, pad_y, 4)
-	var hov := flat_box(bg.lightened(0.10), border.lightened(0.12), border_w, radius, pad_x, pad_y, 4)
-	var prs := flat_box(bg.darkened(0.18), border, border_w, radius, pad_x, pad_y, 1)
-	var foc := flat_box(bg.lightened(0.08), Color("#fde047"), maxi(3, border_w + 1), radius, pad_x, pad_y, 4)
-	var dis := flat_box(Color("#4a3a2f"), Color("#806d54"), border_w, radius, pad_x, pad_y, 0)
-	btn.add_theme_stylebox_override("normal", norm)
-	btn.add_theme_stylebox_override("hover", hov)
-	btn.add_theme_stylebox_override("pressed", prs)
-	btn.add_theme_stylebox_override("hover_pressed", prs)
-	btn.add_theme_stylebox_override("focus", foc)
-	btn.add_theme_stylebox_override("disabled", dis)
+	btn.add_theme_stylebox_override("normal", flat_box(bg, border, border_w, radius, pad_x, pad_y, 6, 3.0))
+	btn.add_theme_stylebox_override("hover", flat_box(bg.lightened(0.09), border.lightened(0.12), border_w, radius, pad_x, pad_y, 8, 3.0))
+	btn.add_theme_stylebox_override("pressed", flat_box(bg.darkened(0.16), border, border_w, radius, pad_x, pad_y, 1, 1.0))
+	btn.add_theme_stylebox_override("hover_pressed", flat_box(bg.darkened(0.16), border, border_w, radius, pad_x, pad_y, 1, 1.0))
+	btn.add_theme_stylebox_override("focus", flat_box(bg.lightened(0.07), BORDER_FOCUS, 2, radius, pad_x, pad_y, 7, 3.0))
+	btn.add_theme_stylebox_override("disabled", flat_box(BG_BTN_DISABLED, BORDER_DISABLED, 1, radius, pad_x, pad_y, 0))
 
 
-static func style_choice_card(btn: Button, font_size: int = 13, pad_x: float = 14.0, pad_y: float = 12.0, tint: Color = Color.WHITE) -> void:
+static func style_choice_card(btn: Button, font_size: int = 13, pad_x: float = 16.0, pad_y: float = 14.0, tint: Color = Color.WHITE) -> void:
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", maxi(12, font_size))
-	btn.add_theme_color_override("font_color", Color("#fff6e0"))
-	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
-	btn.add_theme_color_override("font_pressed_color", Color("#fde047"))
-	btn.add_theme_color_override("font_focus_color", Color("#ffffff"))
-	btn.add_theme_stylebox_override("normal", tex_box("hud_card_option.png", 26.0, 26.0, pad_x, pad_y, tint))
-	btn.add_theme_stylebox_override("hover", tex_box("hud_card_option_hover.png", 26.0, 26.0, pad_x, pad_y, tint))
-	btn.add_theme_stylebox_override("pressed", tex_box("hud_card_option_pressed.png", 26.0, 26.0, pad_x, pad_y, tint))
-	btn.add_theme_stylebox_override("focus", focus_ring_box(pad_x, pad_y, 10))
+	btn.add_theme_color_override("font_color", TEXT_PRIMARY)
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_pressed_color", BORDER_FOCUS)
+	btn.add_theme_color_override("font_focus_color", Color.WHITE)
+	var bd := BORDER_GOLD_SOFT if tint == Color.WHITE else tint
+	btn.add_theme_stylebox_override("normal", flat_box(BG_CARD, bd, 1, 14, pad_x, pad_y, 6, 3.0))
+	btn.add_theme_stylebox_override("hover", flat_box(BG_CARD_HOVER, BORDER_GOLD_BRIGHT, 2, 14, pad_x, pad_y, 8, 3.0))
+	btn.add_theme_stylebox_override("pressed", flat_box(BG_BTN_DARK_PRS, BORDER_GOLD_BRIGHT, 2, 14, pad_x, pad_y, 2, 1.0))
+	btn.add_theme_stylebox_override("focus", focus_ring_box(pad_x, pad_y, 14))
 
 
 static func make_icon(filename: String, sz: int = 18) -> TextureRect:
@@ -298,7 +319,7 @@ static func animate_modal_open(ctrl: Control) -> void:
 		ctrl.scale = Vector2.ONE
 		return
 	ctrl.pivot_offset = ctrl.size * 0.5
-	ctrl.scale = Vector2(0.94, 0.94)
+	ctrl.scale = Vector2(0.95, 0.95)
 	ctrl.modulate.a = 0.0
 	var tw := ctrl.create_tween().set_parallel(true)
 	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

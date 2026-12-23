@@ -134,13 +134,13 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 		var label := String(SYN_SHORT.get(sk, sk))
 		btn.text = "%s %s %d/%d" % [glyph, label, cnt, th_hi if cnt >= th_lo else th_lo]
 		if tier == 2:
-			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#594214f2"), Color("#f5c542"), 2))
+			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#362b14f2"), Color("#f4d58d"), 1))
 			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#70541bf8"), Color("#fef08a"), 2))
 			btn.add_theme_stylebox_override("focus", UiThemeKit.focus_ring_box(7.0, 3.0, 6))
 			btn.add_theme_color_override("font_color", Color("#fef08a"))
 			btn.modulate.a = 1.0
 		elif tier == 1:
-			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#3a2613f0"), accent.lerp(Color("#e5b554"), 0.5), 2))
+			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#262018f0"), accent.lerp(Color("#d9b978"), 0.5), 1))
 			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#4f361bf8"), accent, 2))
 			btn.add_theme_stylebox_override("focus", UiThemeKit.focus_ring_box(7.0, 3.0, 6))
 			btn.add_theme_color_override("font_color", Color("#fff6e0"))

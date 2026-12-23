@@ -58,7 +58,7 @@ func _ready() -> void:
 	vbox.add_child(_lbl_subtitle)
 
 	var stats_box := PanelContainer.new()
-	UiThemeKit.style_card_panel(stats_box, Color("#a87d38"), Color("#1c130ee8"), 2, 12, 14.0, 14.0, 2)
+	UiThemeKit.style_card_panel(stats_box, UiThemeKit.BORDER_GOLD_SOFT, UiThemeKit.BG_CARD, 1, 14, 16.0, 14.0, 5)
 	vbox.add_child(stats_box)
 
 	_lbl_stats = Label.new()

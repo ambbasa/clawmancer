@@ -360,7 +360,7 @@ const CLAW_MODS := {
 	"precision_laser": {
 		"id": "precision_laser", "name": "정밀 레이저·추가 턴",
 		"short": "바닥 레이저·감속 기어 · 라운드 뽑기 +1",
-		"desc": "바닥 레이저 조준선·링 + Shift 미세 감속 기어·흔들림 댐퍼 + 라운드당 뽑기 횟수 +1/Lv.",
+		"desc": "수직 레이저 조준선 + Shift 미세 감속 기어·흔들림 댐퍼 + 라운드당 뽑기 횟수 +1/Lv.",
 		"cost": 44, "max_lv": 3, "color": Color("#4db8d8"),
 	},
 	"magnet_coil": {

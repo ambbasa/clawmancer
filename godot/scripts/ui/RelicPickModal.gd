@@ -183,7 +183,7 @@ func _build_portrait_card(relic_id: String, def: Dictionary, k: float, info_w: f
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col: Color = def.get("color", Color("#fde047"))
-	UiThemeKit.style_card_panel(card, col, Color("#241b13f5"), 2, 12, roundf(16.0 * k), roundf(14.0 * k), 2)
+	UiThemeKit.style_card_panel(card, col, UiThemeKit.BG_CARD, 1, 14, roundf(16.0 * k), roundf(14.0 * k), 5)
 
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", int(roundf(14.0 * k)))
@@ -243,7 +243,7 @@ func _build_landscape_card(relic_id: String, def: Dictionary) -> PanelContainer:
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = Vector2(188, 196)
 	var col: Color = def.get("color", Color("#fde047"))
-	UiThemeKit.style_card_panel(card, col, Color("#241b13f5"), 2, 12, 12.0, 12.0, 2)
+	UiThemeKit.style_card_panel(card, col, UiThemeKit.BG_CARD, 1, 14, 14.0, 12.0, 5)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)

@@ -113,7 +113,7 @@ func open_modal() -> void:
 		UiThemeKit.style_card_panel(
 			card,
 			Color("#fde047") if is_cur else col,
-			Color("#2e2016fa") if is_cur else Color("#201610f5"),
+			UiThemeKit.BG_CARD_HOVER if is_cur else UiThemeKit.BG_CARD,
 			3 if is_cur else 2,
 			10,
 			10.0,

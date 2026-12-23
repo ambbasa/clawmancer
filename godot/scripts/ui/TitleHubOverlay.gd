@@ -167,7 +167,7 @@ func _refresh_act_ui() -> void:
 		ab.disabled = locked
 		ab.text = ("%d막 잠김" % aid) if locked else String(acfg.get("short", "%d막" % aid))
 		var active := (aid == _selected_act)
-		var bg := Color("#b86b24") if active else (Color("#231914") if locked else Color("#3c2a1e"))
+		var bg := Color("#e6bc64") if active else (UiThemeKit.BG_BTN_DISABLED if locked else UiThemeKit.BG_BTN_DARK)
 		var bd := Color("#fde68a") if active else (Color("#554438") if locked else Color("#a87b36"))
 		ab.add_theme_stylebox_override("normal", _make_btn_style(bg, bd))
 		ab.add_theme_stylebox_override("hover", _make_btn_style(bg.lightened(0.08), bd))
@@ -188,7 +188,7 @@ func _refresh_asc_ui() -> void:
 		var locked := i > max_u
 		ab.disabled = locked
 		var active := (i == _selected_asc)
-		var bg := Color("#c89336") if active else (Color("#231914") if locked else Color("#3c2a1e"))
+		var bg := Color("#e6bc64") if active else (UiThemeKit.BG_BTN_DISABLED if locked else UiThemeKit.BG_BTN_DARK)
 		var bd := Color("#fef08a") if active else (Color("#554438") if locked else Color("#a87b36"))
 		ab.add_theme_stylebox_override("normal", _make_btn_style(bg, bd))
 		ab.add_theme_stylebox_override("hover", _make_btn_style(bg.lightened(0.08), bd))
