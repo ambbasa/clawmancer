@@ -49,9 +49,13 @@ func _ready() -> void:
 		var def: Dictionary = GameCatalog.CLAW_MODS[mod_id]
 		var btn := Button.new()
 		btn.text = String(def["name"])
+		btn.icon = UiThemeKit.load_part_icon(String(mod_id))
+		btn.expand_icon = true
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(180, 68)
+		btn.custom_minimum_size = Vector2(180, 74)
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UiThemeKit.style_choice_card(btn, 13, 12.0, 10.0, def.get("color", Color.WHITE))
 		btn.pressed.connect(_on_pick.bind(String(mod_id)))
 		_grid.add_child(btn)
 		_buttons[String(mod_id)] = btn

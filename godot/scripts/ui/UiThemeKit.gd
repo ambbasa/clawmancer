@@ -35,6 +35,10 @@ const TEXT_OUTLINE := Color("#0a0808cc")
 static var _tex_cache: Dictionary = {}
 
 
+static func load_part_icon(mod_id: String) -> Texture2D:
+	return load_tex("parts/part_" + mod_id + ".png")
+
+
 static func load_tex(filename: String) -> Texture2D:
 	if _tex_cache.has(filename):
 		return _tex_cache[filename] as Texture2D

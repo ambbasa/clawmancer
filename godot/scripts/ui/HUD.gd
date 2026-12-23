@@ -311,7 +311,7 @@ func _build_top_bar() -> void:
 	_pill_panel(_lbl_perf).visible = (OS.get_environment("CLAW_SHOW_PERF") == "1")
 
 	_btn_mod_shop = Button.new()
-	_btn_mod_shop.text = "기계 개조"
+	_btn_mod_shop.text = "부품 상점"
 	_btn_mod_shop.custom_minimum_size = Vector2(96, 36)
 	UiThemeKit.style_button_dark(_btn_mod_shop, 14, 10.0, 6.0)
 	_btn_mod_shop.pressed.connect(func():
