@@ -570,11 +570,11 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 
 		_reticle_ring.position = Vector3(claw_hub.position.x, surface_y + 0.01, claw_hub.position.z)
 		_reticle_ring.rotation.y += delta * 2.1
-		_reticle_ring.visible = aiming and has_laser
+		_reticle_ring.visible = false
 
 		if _com_lock_ring != null and _com_lock_mat != null:
 			_com_lock_ring.position = Vector3(claw_hub.position.x, surface_y + 0.014, claw_hub.position.z)
-			_com_lock_ring.visible = aiming
+			_com_lock_ring.visible = false
 			if state == 1 and timing_progress >= 0.0:
 				if timing_perfect:
 					_com_lock_pulse_t += delta * 18.0

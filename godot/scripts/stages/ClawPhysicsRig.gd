@@ -234,7 +234,7 @@ func build_assembly(prong_count: int) -> void:
 
 
 func sync_mods() -> void:
-	var want_prongs := 4 if RunState.get_mod_level("chaos_shockwave") >= 1 else 3
+	var want_prongs := 4 if RunState.get_mod_level("chaos_shockwave") >= 3 else 3
 	if prongs.size() != want_prongs:
 		build_assembly(want_prongs)
 	var grip_lv := RunState.get_mod_level("power_grip")
@@ -546,10 +546,10 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 				var center_pull := maxf(perf_pull, grip_pull)
 				if center_pull > 0.0:
 					b.apply_central_force(to_p * (b.mass * center_pull))
-			var base_vr2_slip := 5.45 if t_grade == "" else (3.55 if t_grade == "good" else 2.05)
+			var base_vr2_slip := 4.45 if t_grade == "" else (3.15 if t_grade == "good" else 1.85)
 			if base_vr2_slip > 0.0 or b.mass >= 0.84 or ecc >= 0.060 or contacts < full_contacts or is_low_v or is_tumbler:
 				var center_damp := 0.68 if ecc <= 0.045 else 1.0
-				var raw_slip := base_vr2_slip + (maxf(0.0, b.mass - 0.80) * 12.5 + maxf(0.0, ecc - 0.052) * 32.0 + (2.1 if is_low_v else 0.0) + (5.40 if is_tumbler else 0.0) + (1.6 if contacts < full_contacts else 0.0)) * center_damp
+				var raw_slip := base_vr2_slip + (maxf(0.0, b.mass - 0.80) * 9.0 + maxf(0.0, ecc - 0.052) * 32.0 + (2.1 if is_low_v else 0.0) + (3.40 if is_tumbler else 0.0) + (1.6 if contacts < full_contacts else 0.0)) * center_damp
 				var slip_pull := raw_slip * slip_scale
 				var out_xz := Vector3(rel_p.x, 0.0, rel_p.z)
 				var slip_dir := out_xz.normalized() if out_xz.length_squared() > 0.0001 else Vector3.ZERO
@@ -558,11 +558,11 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 					# 4-prong outward pry-load scales with capsule type and aim eccentricity so 4-prong still requires aim/timing
 					var pry := 0.0
 					if pkey == "capsule_metal_hex":
-						pry = ((0.68 if t_grade == "perfect" else 0.66) + ecc * (34.0 if t_grade == "perfect" else 33.0)) * act_slip_mult
+						pry = ((0.32 if t_grade == "perfect" else 0.36) + ecc * 18.0) * act_slip_mult
 					elif pkey == "capsule_tumbler":
-						pry = ((0.40 if t_grade == "perfect" else 0.44) + ecc * 26.0) * act_slip_mult
+						pry = ((0.18 if t_grade == "perfect" else 0.22) + ecc * 14.0) * act_slip_mult
 					else:
-						pry = ((0.22 if t_grade == "perfect" else 0.28) + ecc * 22.0) * act_slip_mult
+						pry = ((0.34 if t_grade == "perfect" else 0.40) + ecc * 26.0) * act_slip_mult
 					for pr_i in prongs:
 						if is_instance_valid(pr_i):
 							var rad_v := Vector3(pr_i.global_position.x - claw_hub.global_position.x, 0.0, pr_i.global_position.z - claw_hub.global_position.z)

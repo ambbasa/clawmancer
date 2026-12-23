@@ -232,7 +232,7 @@ func test_claw_hybrid_timer_and_camera() -> bool:
 	rs.add_gold(100)
 	rs.buy_mod("precision_laser")
 	await process_frame
-	check(main.claw_stage.visuals.is_laser_visible() and main.claw_stage.visuals.is_reticle_visible(), "mod_laser_and_reticle_visible")
+	check(main.claw_stage.visuals.is_laser_visible() and not main.claw_stage.visuals.is_reticle_visible(), "mod_laser_visible_donut_hidden")
 
 	# Verify one-touch camera snap Front <-> Side syncs HUD
 	var m1: int = main.camera_rig.toggle_front_side_snap()

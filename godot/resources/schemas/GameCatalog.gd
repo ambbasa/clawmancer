@@ -371,8 +371,8 @@ const CLAW_MODS := {
 	},
 	"chaos_shockwave": {
 		"id": "chaos_shockwave", "name": "와일드 4발·충격파",
-		"short": "4발 크레인 전환 · 주변 매몰 분산 · 코인 +2",
-		"desc": "3발→4발 크레인 전환 + 클램프 시 타겟 외 주변 매몰 캡슐을 배출구로 분산하고 푸셔 코인 +2/Lv.",
+		"short": "매몰 분산 · Lv2 와이드 · Lv3 4발 전환 · 코인 +2",
+		"desc": "클램프 시 타겟 외 주변 매몰 캡슐을 배출구로 분산하고 푸셔 코인 +2/Lv. Lv2 와이드 오픈, 최종 Lv3(MAX)에서 3발→4발 크레인 해금.",
 		"cost": 52, "max_lv": 3, "color": Color("#f0c438"),
 	},
 	"swivel": {
