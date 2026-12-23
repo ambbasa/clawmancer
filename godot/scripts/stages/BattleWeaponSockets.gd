@@ -89,6 +89,7 @@ const SOCKET_CFG: Dictionary = {
 	},
 	"hero_spearman": {
 		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.004, 0.004, 0.002), "rot": Vector3(-6.2, 0.0, 19.3), "scale": 0.86},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.064, 0.020, -0.027), "rot": Vector3(0.0, 90.0, -17.5), "scale": 0.42},
 	},
 	"hero_mage": {
 		"weapon": {"bone": "weapon_grip.L", "pos": Vector3(0.011, -0.001, 0.001), "rot": Vector3(-11.8, -90.7, 9.4), "scale": 0.76},
@@ -124,6 +125,14 @@ const SOCKET_CFG: Dictionary = {
 		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.039, -0.022, 0.005), "rot": Vector3(-0.8, -88.3, -5.9), "scale": 0.80},
 	},
 }
+
+# T2/T3 spears & staves are exported with center-origin Y=[-0.50, +0.50], whereas T1 sockets expect grip-origin Y=[-0.18, +0.82].
+const CENTER_ORIGIN_POLE_WEAPONS: Array[String] = [
+	"weapon_t2_dragoon_spear", "weapon_t3_piercing_spear",
+	"weapon_t2_sentinel_spear", "weapon_t3_bulwark_spear",
+	"weapon_t2_pyromancer_staff", "weapon_t3_sage_staff",
+	"weapon_t2_arcane_staff", "weapon_t3_archmage_staff",
+]
 
 static var _scene_cache: Dictionary = {}
 static var _mat_cache: Dictionary = {}
@@ -255,6 +264,9 @@ static func attach_weapons(model: Node3D, def_id: String, initially_visible: boo
 		var rot_deg: Vector3 = scfg.get("rot", Vector3.ZERO) as Vector3
 		inst.rotation_order = EULER_ORDER_YXZ
 		inst.rotation = Vector3(deg_to_rad(rot_deg.x), deg_to_rad(rot_deg.y), deg_to_rad(rot_deg.z))
+		if asset_name in CENTER_ORIGIN_POLE_WEAPONS:
+			# Shift center-origin polearm/staff along its scaled local +Y axis by +0.32 to match T1 grip origin [-0.18, +0.82]
+			inst.position += inst.basis.y * 0.32
 		ba.add_child(inst)
 		attached.append(ba)
 	return attached
