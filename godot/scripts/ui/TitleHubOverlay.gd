@@ -26,17 +26,8 @@ func _ready() -> void:
 	_build_ui()
 
 
-func _make_btn_style(bg: Color, border: Color) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 10
-	return sb
+func _make_btn_style(bg: Color, border: Color, bw: int = 2) -> StyleBoxFlat:
+	return UiThemeKit.flat_box(bg, border, bw, 10, 14.0, 8.0, 2)
 
 
 func _build_ui() -> void:
@@ -63,7 +54,7 @@ func _build_ui() -> void:
 	var ver := Label.new()
 	ver.text = "v5.4 · 4-ACT STAGE & +10/+20강"
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ver.add_theme_font_size_override("font_size", 11)
+	ver.add_theme_font_size_override("font_size", 12)
 	ver.add_theme_color_override("font_color", Color("#facc15"))
 	v.add_child(ver)
 
@@ -86,32 +77,21 @@ func _build_ui() -> void:
 	_btn_continue = Button.new()
 	_btn_continue.text = "★ 이어하기"
 	_btn_continue.custom_minimum_size = Vector2(0, 48)
-	_btn_continue.add_theme_font_size_override("font_size", 17)
-	_btn_continue.add_theme_stylebox_override("normal", _make_btn_style(Color("#c88a22"), Color("#fde68a")))
-	_btn_continue.add_theme_stylebox_override("hover", _make_btn_style(Color("#dfa030"), Color("#fef08a")))
-	_btn_continue.add_theme_stylebox_override("pressed", _make_btn_style(Color("#a87018"), Color("#f59e0b")))
-	_btn_continue.add_theme_color_override("font_color", Color("#1e1206"))
+	UiThemeKit.style_button_accent(_btn_continue, Color("#c88a22"), Color("#fde68a"), Color("#1e1206"), 17, 18.0, 10.0, 10, 2)
 	_btn_continue.pressed.connect(func(): _emit_play("continue"))
 	v.add_child(_btn_continue)
 
 	_btn_new = Button.new()
 	_btn_new.text = "새 런 시작"
 	_btn_new.custom_minimum_size = Vector2(0, 48)
-	_btn_new.add_theme_font_size_override("font_size", 17)
-	_btn_new.add_theme_stylebox_override("normal", _make_btn_style(Color("#9e2b25"), Color("#f2b866")))
-	_btn_new.add_theme_stylebox_override("hover", _make_btn_style(Color("#b83730"), Color("#ffd87a")))
-	_btn_new.add_theme_stylebox_override("pressed", _make_btn_style(Color("#7f201b"), Color("#d99a3e")))
-	_btn_new.add_theme_color_override("font_color", Color("#fff4dc"))
+	UiThemeKit.style_button_accent(_btn_new, Color("#9e2b25"), Color("#f2b866"), Color("#fff4dc"), 17, 18.0, 10.0, 10, 2)
 	_btn_new.pressed.connect(func(): _emit_play("new"))
 	v.add_child(_btn_new)
 
 	_btn_daily = Button.new()
 	_btn_daily.text = "데일리 챌린지"
 	_btn_daily.custom_minimum_size = Vector2(0, 44)
-	_btn_daily.add_theme_font_size_override("font_size", 14)
-	_btn_daily.add_theme_stylebox_override("normal", _make_btn_style(Color("#1f4d61"), Color("#67c8e0")))
-	_btn_daily.add_theme_stylebox_override("hover", _make_btn_style(Color("#29637c"), Color("#99e3f5")))
-	_btn_daily.add_theme_color_override("font_color", Color("#e6f7fc"))
+	UiThemeKit.style_button_accent(_btn_daily, Color("#1f4d61"), Color("#67c8e0"), Color("#e6f7fc"), 14, 18.0, 8.0, 10, 2)
 	_btn_daily.pressed.connect(func(): _emit_play("daily"))
 	v.add_child(_btn_daily)
 
@@ -191,6 +171,7 @@ func _refresh_act_ui() -> void:
 		var bd := Color("#fde68a") if active else (Color("#554438") if locked else Color("#a87b36"))
 		ab.add_theme_stylebox_override("normal", _make_btn_style(bg, bd))
 		ab.add_theme_stylebox_override("hover", _make_btn_style(bg.lightened(0.08), bd))
+		ab.add_theme_stylebox_override("focus", _make_btn_style(bg.lightened(0.08), Color("#fde047"), 3))
 		ab.add_theme_color_override("font_color", Color("#1e1206") if active else (Color("#7f7062") if locked else Color("#f7ebd0")))
 	if _lbl_act_desc != null:
 		var sel_cfg: Dictionary = GameCatalog.get_act_config(_selected_act)
@@ -211,6 +192,7 @@ func _refresh_asc_ui() -> void:
 		var bd := Color("#fef08a") if active else (Color("#554438") if locked else Color("#a87b36"))
 		ab.add_theme_stylebox_override("normal", _make_btn_style(bg, bd))
 		ab.add_theme_stylebox_override("hover", _make_btn_style(bg.lightened(0.08), bd))
+		ab.add_theme_stylebox_override("focus", _make_btn_style(bg.lightened(0.08), Color("#fde047"), 3))
 		ab.add_theme_color_override("font_color", Color("#1e1206") if active else (Color("#7f7062") if locked else Color("#f7ebd0")))
 	if _lbl_asc_desc != null:
 		_lbl_asc_desc.text = RunState.get_ascension_desc(_selected_asc)

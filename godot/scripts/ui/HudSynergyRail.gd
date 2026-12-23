@@ -107,16 +107,7 @@ func get_active_tier(syn_key: String) -> int:
 
 
 func _make_tier_style(bg: Color, bd: Color, bw: int = 1) -> StyleBoxFlat:
-	var st := StyleBoxFlat.new()
-	st.bg_color = bg
-	st.border_color = bd
-	st.set_border_width_all(bw)
-	st.set_corner_radius_all(6)
-	st.content_margin_left = 7
-	st.content_margin_right = 7
-	st.content_margin_top = 3
-	st.content_margin_bottom = 3
-	return st
+	return UiThemeKit.flat_box(bg, bd, bw, 6, 7.0, 3.0, 0)
 
 
 func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -> void:
@@ -145,16 +136,19 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 		if tier == 2:
 			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#594214f2"), Color("#f5c542"), 2))
 			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#70541bf8"), Color("#fef08a"), 2))
+			btn.add_theme_stylebox_override("focus", UiThemeKit.focus_ring_box(7.0, 3.0, 6))
 			btn.add_theme_color_override("font_color", Color("#fef08a"))
 			btn.modulate.a = 1.0
 		elif tier == 1:
 			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#3a2613f0"), accent.lerp(Color("#e5b554"), 0.5), 2))
 			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#4f361bf8"), accent, 2))
+			btn.add_theme_stylebox_override("focus", UiThemeKit.focus_ring_box(7.0, 3.0, 6))
 			btn.add_theme_color_override("font_color", Color("#fff6e0"))
 			btn.modulate.a = 1.0
 		else:
 			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#18110ce0"), Color("#63503d"), 1))
 			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#2b1f17f0"), Color("#9e7d52"), 1))
+			btn.add_theme_stylebox_override("focus", UiThemeKit.focus_ring_box(7.0, 3.0, 6))
 			btn.add_theme_color_override("font_color", Color("#cfc0ac"))
 			btn.modulate.a = 0.62
 		btn.custom_minimum_size = Vector2(138, 30 if not is_portrait else 38)
@@ -176,15 +170,8 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 		chip.add_theme_color_override("font_color", Color("#fff6e0"))
 		chip.add_theme_color_override("font_outline_color", Color("#120a06"))
 		chip.add_theme_constant_override("outline_size", 1)
-		var csb := StyleBoxFlat.new()
 		var rcol: Color = rdef.get("color", Color("#d99b38"))
-		csb.bg_color = rcol.darkened(0.55)
-		csb.border_color = rcol
-		csb.set_border_width_all(1)
-		csb.set_corner_radius_all(4)
-		csb.content_margin_left = 4; csb.content_margin_right = 4
-		csb.content_margin_top = 2; csb.content_margin_bottom = 2
-		chip.add_theme_stylebox_override("normal", csb)
+		chip.add_theme_stylebox_override("normal", UiThemeKit.flat_box(rcol.darkened(0.55), rcol, 1, 4, 4.0, 2.0, 0))
 		_relic_row.add_child(chip)
 		shown += 1
 		if shown >= 6:

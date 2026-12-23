@@ -98,6 +98,7 @@ func open_modal() -> void:
 	_update_responsive_size()
 	_refresh()
 	visible = true
+	UiThemeKit.animate_modal_open(self)
 	for btn in _buttons.values():
 		var b: Button = btn
 		if not b.disabled:

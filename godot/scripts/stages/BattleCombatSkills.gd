@@ -90,7 +90,17 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 	var drone_budget := 0
 	var cw_lv := int(syn.get("clockwork", 0))
 	if cw_lv >= 1:
-		drone_budget += (2 if cw_lv >= 2 else 1) + mini(2, RunState.total_junk_collected / 2)
+		if GameCatalog.feature_enabled("drones"):
+			drone_budget += (2 if cw_lv >= 2 else 1) + mini(2, RunState.total_junk_collected / 2)
+		else:
+			var cw_aps := 1.24 if cw_lv >= 2 else 1.12
+			var cw_sh := 36 if cw_lv >= 2 else 18
+			var cw_atk_bonus := mini(8, (RunState.total_junk_collected / 2) * 2) if cw_lv >= 2 else 0
+			for al in allies:
+				al["aps"] = float(al.get("aps", 1.0)) * cw_aps
+				al["shield"] = int(al.get("shield", 0)) + cw_sh
+				if cw_atk_bonus > 0:
+					al["atk"] = int(al.get("atk", 8)) + cw_atk_bonus
 
 	for a in allies:
 		var pos_a: Vector3 = (a["node"] as Node3D).position

@@ -339,6 +339,9 @@ func _build_top_bar() -> void:
 			_settings_popup.visible = not _settings_popup.visible
 			if _settings_popup.visible:
 				_refresh_settings_labels()
+				UiThemeKit.animate_modal_open(_settings_popup)
+				if _btn_set_shake != null:
+					_btn_set_shake.grab_focus()
 	)
 	_top_row1.add_child(_btn_settings)
 	_build_settings_popup()
@@ -377,25 +380,20 @@ func _build_side_panel() -> void:
 	_fever_bar.show_percentage = false
 	_fever_bar.custom_minimum_size = Vector2(0, 10)
 	_fever_bar.visible = false
-	var fb_bg := StyleBoxFlat.new()
-	fb_bg.bg_color = Color("#3a2414")
-	fb_bg.set_corner_radius_all(4)
-	var fb_fill := StyleBoxFlat.new()
-	fb_fill.bg_color = Color("#f59e0b")
-	fb_fill.set_corner_radius_all(4)
-	_fever_bar.add_theme_stylebox_override("background", fb_bg)
-	_fever_bar.add_theme_stylebox_override("fill", fb_fill)
+	UiThemeKit.style_progress_bar(_fever_bar, Color("#3a2414"), Color("#f59e0b"), 4)
 	side_v.add_child(_fever_bar)
 
 	_syn_help_btn = Button.new()
 	_syn_help_btn.text = "시너지·유물 (0) ?"
-	_syn_help_btn.custom_minimum_size = Vector2(0, 26)
-	UiThemeKit.style_button_dark(_syn_help_btn, 11, 8.0, 4.0)
+	_syn_help_btn.custom_minimum_size = Vector2(0, 32)
+	UiThemeKit.style_button_dark(_syn_help_btn, 12, 8.0, 4.0)
 	_syn_help_btn.visible = false
 	_syn_help_btn.pressed.connect(func():
 		if _syn_help_popup != null:
 			_refresh_syn_and_relic_popup()
 			_syn_help_popup.visible = not _syn_help_popup.visible
+			if _syn_help_popup.visible:
+				UiThemeKit.animate_modal_open(_syn_help_popup)
 	)
 	side_v.add_child(_syn_help_btn)
 
@@ -572,7 +570,7 @@ func _refresh_syn_and_relic_popup() -> void:
 		"• 화염(2/4): 5중첩 화상 기폭(최대HP 광역폭발)",
 		"• 빙결(2/4): 감속 + 15%/24% 이하 즉시 파쇄 처형",
 		"• 번개(2/4): 공속 + 스킬 시 인접 마나·피버 전도",
-		"• 태엽(1/2): 전투 시작 드론 소환 · 2단계 사망 자폭",
+		"• 태엽(1/2): 전투 시작 아군 전체 공속·보호막 강화",
 		"• 잭팟(1/2): 치명타·피해↑ + 치명타/처치 골드·피버",
 		"",
 		"★ 보유 유물 (%d개)" % RunState.relics.size(),
@@ -700,37 +698,7 @@ func _build_bottom_bar() -> void:
 	_btn_action = Button.new()
 	_btn_action.text = "DROP!"
 	_btn_action.custom_minimum_size = Vector2(126, 56)
-	var act_norm := StyleBoxFlat.new()
-	act_norm.bg_color = Color("#b91c1c")
-	act_norm.border_color = Color("#f5c869")
-	act_norm.set_border_width_all(3)
-	act_norm.set_corner_radius_all(12)
-	act_norm.set_content_margin_all(8)
-	act_norm.shadow_size = 5
-	act_norm.shadow_color = Color(0.0, 0.0, 0.0, 0.5)
-	act_norm.shadow_offset = Vector2(0, 3)
-	var act_hov := act_norm.duplicate() as StyleBoxFlat
-	act_hov.bg_color = Color("#d92626")
-	var act_prs := act_norm.duplicate() as StyleBoxFlat
-	act_prs.bg_color = Color("#8f1515")
-	var act_dis := act_norm.duplicate() as StyleBoxFlat
-	act_dis.bg_color = Color("#5a4638")
-	act_dis.border_color = Color("#9c8462")
-	_btn_action.add_theme_stylebox_override("normal", act_norm)
-	_btn_action.add_theme_stylebox_override("hover", act_hov)
-	_btn_action.add_theme_stylebox_override("pressed", act_prs)
-	_btn_action.add_theme_stylebox_override("hover_pressed", act_prs)
-	_btn_action.add_theme_stylebox_override("focus", act_hov)
-	_btn_action.add_theme_stylebox_override("disabled", act_dis)
-	_btn_action.add_theme_color_override("font_color", Color("#fff9ea"))
-	_btn_action.add_theme_color_override("font_hover_color", Color("#ffffff"))
-	_btn_action.add_theme_color_override("font_pressed_color", Color("#ffe49e"))
-	_btn_action.add_theme_color_override("font_hover_pressed_color", Color("#ffe49e"))
-	_btn_action.add_theme_color_override("font_focus_color", Color("#ffffff"))
-	_btn_action.add_theme_color_override("font_disabled_color", Color("#d8cbb8"))
-	_btn_action.add_theme_font_size_override("font_size", 18)
-	_btn_action.add_theme_color_override("font_outline_color", Color("#1a0905"))
-	_btn_action.add_theme_constant_override("outline_size", 2)
+	UiThemeKit.style_button_accent(_btn_action, Color("#b91c1c"), Color("#f5c869"), Color("#fff9ea"), 18, 10.0, 8.0, 12, 3)
 	_btn_action.pressed.connect(_on_action_pressed)
 	row.add_child(_btn_action)
 
@@ -854,16 +822,7 @@ func _build_toast() -> void:
 	_toast_panel.offset_left = -260
 	_toast_panel.offset_right = 260
 	_toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	var tsb := StyleBoxFlat.new()
-	tsb.bg_color = Color("#141e36ee")
-	tsb.border_color = Color("#d8a444")
-	tsb.set_border_width_all(2)
-	tsb.set_corner_radius_all(10)
-	tsb.content_margin_left = 18
-	tsb.content_margin_right = 18
-	tsb.content_margin_top = 7
-	tsb.content_margin_bottom = 7
-	_toast_panel.add_theme_stylebox_override("panel", tsb)
+	UiThemeKit.style_toast_panel(_toast_panel)
 	_toast_panel.visible = false
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast_panel)
@@ -1694,33 +1653,19 @@ func _build_boss_banner() -> void:
 	_bar_boss_hp.custom_minimum_size = Vector2(0, 14)
 	_bar_boss_hp.show_percentage = false
 	_bar_boss_hp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var hp_bg := StyleBoxFlat.new()
-	hp_bg.bg_color = Color("#2c1215")
-	hp_bg.set_corner_radius_all(4)
-	var hp_fg := StyleBoxFlat.new()
-	hp_fg.bg_color = Color("#dc2626")
-	hp_fg.set_corner_radius_all(4)
-	_bar_boss_hp.add_theme_stylebox_override("background", hp_bg)
-	_bar_boss_hp.add_theme_stylebox_override("fill", hp_fg)
+	UiThemeKit.style_progress_bar(_bar_boss_hp, Color("#2c1215"), Color("#dc2626"), 4)
 	vb.add_child(_bar_boss_hp)
 
 	_bar_boss_poise = ProgressBar.new()
 	_bar_boss_poise.custom_minimum_size = Vector2(0, 7)
 	_bar_boss_poise.show_percentage = false
 	_bar_boss_poise.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var p_bg := StyleBoxFlat.new()
-	p_bg.bg_color = Color("#23190c")
-	p_bg.set_corner_radius_all(3)
-	var p_fg := StyleBoxFlat.new()
-	p_fg.bg_color = Color("#f59e0b")
-	p_fg.set_corner_radius_all(3)
-	_bar_boss_poise.add_theme_stylebox_override("background", p_bg)
-	_bar_boss_poise.add_theme_stylebox_override("fill", p_fg)
+	UiThemeKit.style_progress_bar(_bar_boss_poise, Color("#23190c"), Color("#f59e0b"), 3)
 	vb.add_child(_bar_boss_poise)
 
 	_lbl_boss_alert = Label.new()
 	_lbl_boss_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_lbl_boss_alert.add_theme_font_size_override("font_size", 11)
+	_lbl_boss_alert.add_theme_font_size_override("font_size", 12)
 	_lbl_boss_alert.add_theme_color_override("font_color", Color("#fbbf24"))
 	_lbl_boss_alert.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lbl_boss_alert.visible = false
@@ -1771,16 +1716,7 @@ func _build_combo_badge() -> void:
 	_combo_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_combo_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_combo_badge.visible = false
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.24, 0.10, 0.06, 0.90)
-	sb.border_color = Color("#f59e0b")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	_combo_badge.add_theme_stylebox_override("panel", sb)
+	_combo_badge.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color(0.24, 0.10, 0.06, 0.92), Color("#f59e0b"), 2, 8, 10.0, 4.0, 2))
 	add_child(_combo_badge)
 
 	_lbl_combo = Label.new()
@@ -1819,16 +1755,7 @@ func _build_settings_popup() -> void:
 	_settings_popup.add_child(vb)
 
 	var hdr_panel := PanelContainer.new()
-	var hsb := StyleBoxFlat.new()
-	hsb.bg_color = Color("#1c2b48")
-	hsb.border_color = Color("#ffd859")
-	hsb.border_width_bottom = 2
-	hsb.set_corner_radius_all(7)
-	hsb.content_margin_left = 8
-	hsb.content_margin_right = 8
-	hsb.content_margin_top = 5
-	hsb.content_margin_bottom = 5
-	hdr_panel.add_theme_stylebox_override("panel", hsb)
+	hdr_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color("#2d1d12"), Color("#d4a24c"), 1, 7, 8.0, 5.0, 0))
 	vb.add_child(hdr_panel)
 
 	var title := Label.new()
@@ -1841,7 +1768,7 @@ func _build_settings_popup() -> void:
 	hdr_panel.add_child(title)
 
 	_btn_set_shake = Button.new()
-	_btn_set_shake.custom_minimum_size = Vector2(220, 32)
+	_btn_set_shake.custom_minimum_size = Vector2(220, 36)
 	_btn_set_shake.pressed.connect(func():
 		SaveManager.cycle_screen_shake()
 		_refresh_settings_labels()
@@ -1873,7 +1800,7 @@ func _build_settings_popup() -> void:
 	vb.add_child(_btn_set_sfx)
 
 	_btn_set_asc = Button.new()
-	_btn_set_asc.custom_minimum_size = Vector2(220, 32)
+	_btn_set_asc.custom_minimum_size = Vector2(220, 36)
 	_btn_set_asc.pressed.connect(func():
 		var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
 		if max_u > 0:
@@ -1886,12 +1813,12 @@ func _build_settings_popup() -> void:
 	_lbl_set_asc_desc = Label.new()
 	_lbl_set_asc_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_set_asc_desc.custom_minimum_size = Vector2(220, 0)
-	_lbl_set_asc_desc.add_theme_font_size_override("font_size", 11)
+	_lbl_set_asc_desc.add_theme_font_size_override("font_size", 12)
 	_lbl_set_asc_desc.add_theme_color_override("font_color", Color("#fde68a"))
 	vb.add_child(_lbl_set_asc_desc)
 
 	_btn_set_resume = Button.new()
-	_btn_set_resume.custom_minimum_size = Vector2(220, 32)
+	_btn_set_resume.custom_minimum_size = Vector2(220, 36)
 	_btn_set_resume.visible = false
 	_btn_set_resume.pressed.connect(func():
 		var snap := SaveManager.load_run_snapshot()
@@ -1903,7 +1830,7 @@ func _build_settings_popup() -> void:
 	vb.add_child(_btn_set_resume)
 
 	_btn_set_daily = Button.new()
-	_btn_set_daily.custom_minimum_size = Vector2(220, 32)
+	_btn_set_daily.custom_minimum_size = Vector2(220, 36)
 	_btn_set_daily.pressed.connect(func():
 		_settings_popup.visible = false
 		RunState.queue_next_run_options(int(SaveManager.meta.get("selected_ascension", 0)), true)
@@ -2057,7 +1984,7 @@ func _clear_team_mana_slots() -> void:
 
 func _make_mana_slot(uid: int) -> Dictionary:
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(98, 52)
+	card.custom_minimum_size = Vector2(114, 58)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var normal_sb := UiThemeKit.flat_box(Color("#1e1410ee"), Color("#6d5535"), 1, 7, 6.0, 4.0, 1)
 	var flash_sb := UiThemeKit.flat_box(Color("#2b1e0ef5"), Color("#fde047"), 2, 7, 6.0, 4.0, 1)
@@ -2069,7 +1996,7 @@ func _make_mana_slot(uid: int) -> Dictionary:
 	card.add_child(vb)
 
 	var lbl_name := Label.new()
-	lbl_name.add_theme_font_size_override("font_size", 10)
+	lbl_name.add_theme_font_size_override("font_size", 12)
 	lbl_name.add_theme_color_override("font_color", Color("#fef3c7"))
 	lbl_name.clip_text = true
 	lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2082,14 +2009,7 @@ func _make_mana_slot(uid: int) -> Dictionary:
 	hp_bar.show_percentage = false
 	hp_bar.custom_minimum_size = Vector2(0, 6)
 	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var hp_bg := StyleBoxFlat.new()
-	hp_bg.bg_color = Color("#271616")
-	hp_bg.set_corner_radius_all(3)
-	var hp_fill := StyleBoxFlat.new()
-	hp_fill.bg_color = Color("#22c55e")
-	hp_fill.set_corner_radius_all(3)
-	hp_bar.add_theme_stylebox_override("background", hp_bg)
-	hp_bar.add_theme_stylebox_override("fill", hp_fill)
+	UiThemeKit.style_progress_bar(hp_bar, Color("#271616"), Color("#22c55e"), 3)
 	vb.add_child(hp_bar)
 
 	var mana_bar := ProgressBar.new()
@@ -2099,18 +2019,11 @@ func _make_mana_slot(uid: int) -> Dictionary:
 	mana_bar.show_percentage = false
 	mana_bar.custom_minimum_size = Vector2(0, 8)
 	mana_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mn_bg := StyleBoxFlat.new()
-	mn_bg.bg_color = Color("#101b29")
-	mn_bg.set_corner_radius_all(3)
-	var mn_fill := StyleBoxFlat.new()
-	mn_fill.bg_color = Color("#38bdf8")
-	mn_fill.set_corner_radius_all(3)
-	mana_bar.add_theme_stylebox_override("background", mn_bg)
-	mana_bar.add_theme_stylebox_override("fill", mn_fill)
+	var mn_fill := UiThemeKit.style_progress_bar(mana_bar, Color("#101b29"), Color("#38bdf8"), 3)
 	vb.add_child(mana_bar)
 
 	var lbl_skill := Label.new()
-	lbl_skill.add_theme_font_size_override("font_size", 9)
+	lbl_skill.add_theme_font_size_override("font_size", 12)
 	lbl_skill.add_theme_color_override("font_color", Color("#93c5fd"))
 	lbl_skill.clip_text = true
 	lbl_skill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2228,7 +2141,7 @@ func _build_wave_track() -> void:
 	for w in range(1, 11):
 		var l := Label.new()
 		l.text = "W5심판" if w == 5 else ("W10보스" if w == 10 else ("W%d" % w))
-		l.add_theme_font_size_override("font_size", 11 if (w == 5 or w == 10) else 10)
+		l.add_theme_font_size_override("font_size", 13 if (w == 5 or w == 10) else 12)
 		l.add_theme_color_override("font_outline_color", Color("#120a06"))
 		l.add_theme_constant_override("outline_size", 1)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2331,3 +2244,29 @@ func _refresh_judgement_banner() -> void:
 		_judgement_banner.visible = true
 	else:
 		_judgement_banner.visible = false
+
+func _unhandled_input(event: InputEvent) -> void:
+	var has_settings := _settings_popup != null and _settings_popup.visible
+	var has_syn := _syn_help_popup != null and _syn_help_popup.visible
+	if not has_settings and not has_syn:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		if has_settings:
+			_settings_popup.visible = false
+		if has_syn:
+			_syn_help_popup.visible = false
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var pos := (event as InputEventMouseButton).position
+		var closed_any := false
+		if has_settings and not _settings_popup.get_global_rect().has_point(pos):
+			if _btn_settings == null or not _btn_settings.get_global_rect().has_point(pos):
+				_settings_popup.visible = false
+				closed_any = true
+		if has_syn and not _syn_help_popup.get_global_rect().has_point(pos):
+			if _syn_help_btn == null or not _syn_help_btn.get_global_rect().has_point(pos):
+				_syn_help_popup.visible = false
+				closed_any = true
+		if closed_any:
+			get_viewport().set_input_as_handled()
+

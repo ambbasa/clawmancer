@@ -159,6 +159,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func show_info(info: Dictionary) -> void:
+	var was_visible := visible
 	_sell_confirm_uid = -1
 	if info.is_empty():
 		visible = false
@@ -277,6 +278,19 @@ func show_info(info: Dictionary) -> void:
 		sb.border_color = Color("#38bdf8") if is_ally else Color("#f43f5e")
 	_update_layout()
 	visible = true
+	if not was_visible:
+		UiThemeKit.animate_modal_open(self)
+	if _actions_row.visible:
+		if _btn_evolve.visible and not _btn_evolve.disabled:
+			_btn_evolve.grab_focus()
+		elif not _btn_absorb.disabled:
+			_btn_absorb.grab_focus()
+		elif not _btn_feed_junk.disabled:
+			_btn_feed_junk.grab_focus()
+		else:
+			_btn_close.grab_focus()
+	else:
+		_btn_close.grab_focus()
 
 
 func _has_any_active(syns: Array) -> bool:

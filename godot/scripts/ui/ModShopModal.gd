@@ -169,6 +169,7 @@ func open_modal() -> void:
 	_update_responsive_size()
 	visible = true
 	refresh()
+	UiThemeKit.animate_modal_open(self)
 	if _buy_buttons.size() > 0:
 		var first_btn: Button = _buy_buttons.values()[0]
 		first_btn.grab_focus()

@@ -31,12 +31,7 @@ func _ready() -> void:
 	add_child(_dim)
 
 	_highlight = Panel.new()
-	var hs := StyleBoxFlat.new()
-	hs.bg_color = Color(1, 0.85, 0.2, 0.22)
-	hs.border_color = Color("#ffd859")
-	hs.set_border_width_all(3)
-	hs.set_corner_radius_all(8)
-	_highlight.add_theme_stylebox_override("panel", hs)
+	_highlight.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color(1.0, 0.85, 0.2, 0.22), Color("#ffd859"), 3, 8, 0.0, 0.0, 0))
 	_highlight.visible = false
 	_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_highlight)
@@ -70,7 +65,9 @@ func _ready() -> void:
 	_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl.add_theme_font_size_override("font_size", 19)
-	_lbl.add_theme_color_override("font_color", Color("#3b2412"))
+	_lbl.add_theme_color_override("font_color", Color("#fff6e0"))
+	_lbl.add_theme_color_override("font_outline_color", Color("#120a06"))
+	_lbl.add_theme_constant_override("outline_size", 2)
 	_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(_lbl)
 
@@ -87,7 +84,9 @@ func _ready() -> void:
 	_tap_hint.text = "화면을 클릭하거나 Space / Enter로 계속 ▶"
 	_tap_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tap_hint.add_theme_font_size_override("font_size", 13)
-	_tap_hint.add_theme_color_override("font_color", Color("#8a5a18"))
+	_tap_hint.add_theme_color_override("font_color", Color("#fde68a"))
+	_tap_hint.add_theme_color_override("font_outline_color", Color("#120a06"))
+	_tap_hint.add_theme_constant_override("outline_size", 2)
 	_tap_hint.visible = false
 	_tap_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(_tap_hint)
@@ -108,27 +107,7 @@ func _ready() -> void:
 
 
 func _style_cream_button(btn: Button) -> void:
-	var n := StyleBoxFlat.new()
-	n.bg_color = Color("#ecd9b5")
-	n.border_color = Color("#a87b32")
-	n.set_border_width_all(2)
-	n.set_corner_radius_all(8)
-	n.content_margin_left = 10
-	n.content_margin_right = 10
-	n.content_margin_top = 4
-	n.content_margin_bottom = 4
-	var h := n.duplicate() as StyleBoxFlat
-	h.bg_color = Color("#f7e7c8")
-	var p := n.duplicate() as StyleBoxFlat
-	p.bg_color = Color("#d9be8c")
-	btn.add_theme_stylebox_override("normal", n)
-	btn.add_theme_stylebox_override("hover", h)
-	btn.add_theme_stylebox_override("focus", h)
-	btn.add_theme_stylebox_override("pressed", p)
-	btn.add_theme_color_override("font_color", Color("#3b2412"))
-	btn.add_theme_color_override("font_hover_color", Color("#261508"))
-	btn.add_theme_color_override("font_pressed_color", Color("#5c3618"))
-	btn.add_theme_font_size_override("font_size", 13)
+	UiThemeKit.style_button_brass(btn, 13, 10.0, 4.0)
 
 
 func bind_main(main: Node) -> void:

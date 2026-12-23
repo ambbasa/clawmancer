@@ -58,13 +58,7 @@ func _ready() -> void:
 	vbox.add_child(_lbl_subtitle)
 
 	var stats_box := PanelContainer.new()
-	var ssb := StyleBoxFlat.new()
-	ssb.bg_color = Color("#101a30e8")
-	ssb.border_color = Color("#8f6c2e")
-	ssb.set_border_width_all(2)
-	ssb.set_corner_radius_all(12)
-	ssb.set_content_margin_all(14)
-	stats_box.add_theme_stylebox_override("panel", ssb)
+	UiThemeKit.style_card_panel(stats_box, Color("#a87d38"), Color("#1c130ee8"), 2, 12, 14.0, 14.0, 2)
 	vbox.add_child(stats_box)
 
 	_lbl_stats = Label.new()
@@ -97,28 +91,12 @@ func _ready() -> void:
 	_update_responsive_size()
 
 
-func _make_action_btn(label: String, c_norm: Color, c_hov: Color, c_prs: Color) -> Button:
+func _make_action_btn(label: String, c_norm: Color, _c_hov: Color, _c_prs: Color) -> Button:
 	var btn := Button.new()
 	btn.text = label
 	btn.custom_minimum_size = Vector2(168, 52)
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var bnorm := StyleBoxFlat.new()
-	bnorm.bg_color = c_norm
-	bnorm.border_color = Color("#f5c869")
-	bnorm.set_border_width_all(3)
-	bnorm.set_corner_radius_all(12)
-	bnorm.set_content_margin_all(10)
-	var bhov := bnorm.duplicate() as StyleBoxFlat
-	bhov.bg_color = c_hov
-	var bprs := bnorm.duplicate() as StyleBoxFlat
-	bprs.bg_color = c_prs
-	btn.add_theme_stylebox_override("normal", bnorm)
-	btn.add_theme_stylebox_override("hover", bhov)
-	btn.add_theme_stylebox_override("focus", bhov)
-	btn.add_theme_stylebox_override("pressed", bprs)
-	btn.add_theme_color_override("font_color", Color("#fff9ea"))
-	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
-	btn.add_theme_font_size_override("font_size", 17)
+	UiThemeKit.style_button_accent(btn, c_norm, Color("#f5c869"), Color("#fff9ea"), 17, 12.0, 10.0, 12, 2)
 	return btn
 
 
@@ -201,6 +179,7 @@ func open_summary(summary: Dictionary) -> void:
 
 	RunState.run_over_modal_open = true
 	visible = true
+	UiThemeKit.animate_modal_open(_panel)
 	_btn_restart.grab_focus()
 
 

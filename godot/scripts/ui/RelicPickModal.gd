@@ -14,6 +14,7 @@ var _lbl_sub: Label
 var _is_portrait_mode: bool = false
 var _last_layout_vp: Vector2 = Vector2.ZERO
 var _vp_size_override: Vector2 = Vector2.ZERO
+var _first_equip_btn: Button = null
 
 
 func _ready() -> void:
@@ -103,6 +104,9 @@ func open_choices(choices: Array) -> void:
 		return
 	_rebuild_cards_for_viewport(_get_viewport_size())
 	visible = true
+	UiThemeKit.animate_modal_open(self)
+	if _first_equip_btn != null and is_instance_valid(_first_equip_btn):
+		_first_equip_btn.grab_focus()
 
 
 func refresh_layout_for_size(vp_sz: Vector2) -> void:
@@ -145,6 +149,7 @@ func _rebuild_cards_for_viewport(vp_sz: Vector2) -> void:
 		_cards_row.remove_child(ch)
 		ch.queue_free()
 
+	_first_equip_btn = null
 	var info_w := maxf(160.0, modal_w - 56.0 - (70.0 + 118.0 + 62.0) * k)
 	for cid in _choices:
 		var def: Dictionary = GameCatalog.RELICS[cid]
@@ -162,12 +167,7 @@ func _make_icon_badge(relic_id: String, def: Dictionary, badge_sz: float, glyph_
 	badge.custom_minimum_size = Vector2(badge_sz, badge_sz)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var bsb := StyleBoxFlat.new()
-	bsb.bg_color = Color(col.r * 0.24, col.g * 0.24, col.b * 0.24, 0.96)
-	bsb.border_color = col
-	bsb.set_border_width_all(2)
-	bsb.set_corner_radius_all(int(badge_sz * 0.24))
-	badge.add_theme_stylebox_override("panel", bsb)
+	badge.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color(col.r * 0.24, col.g * 0.24, col.b * 0.24, 0.96), col, 2, int(badge_sz * 0.24), 0.0, 0.0, 1))
 
 	var gl := Label.new()
 	gl.text = _get_relic_glyph(relic_id, String(def.get("category", "")))
@@ -183,16 +183,7 @@ func _build_portrait_card(relic_id: String, def: Dictionary, k: float, info_w: f
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col: Color = def.get("color", Color("#fde047"))
-	var csb := StyleBoxFlat.new()
-	csb.bg_color = Color("#241b13f5")
-	csb.border_color = col
-	csb.set_border_width_all(2)
-	csb.set_corner_radius_all(12)
-	csb.content_margin_left = int(roundf(16.0 * k))
-	csb.content_margin_right = int(roundf(16.0 * k))
-	csb.content_margin_top = int(roundf(14.0 * k))
-	csb.content_margin_bottom = int(roundf(14.0 * k))
-	card.add_theme_stylebox_override("panel", csb)
+	UiThemeKit.style_card_panel(card, col, Color("#241b13f5"), 2, 12, roundf(16.0 * k), roundf(14.0 * k), 2)
 
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", int(roundf(14.0 * k)))
@@ -235,7 +226,9 @@ func _build_portrait_card(relic_id: String, def: Dictionary, k: float, info_w: f
 	btn.text = "장착"
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	btn.custom_minimum_size = Vector2(roundf(116.0 * k), roundf(58.0 * k))
-	btn.add_theme_font_size_override("font_size", int(roundf(24.0 * k)))
+	UiThemeKit.style_button_brass(btn, maxi(14, int(roundf(24.0 * k))), 12.0, 6.0)
+	if _first_equip_btn == null:
+		_first_equip_btn = btn
 	btn.pressed.connect(func():
 		if RunState.choose_relic(relic_id):
 			relic_chosen.emit(relic_id)
@@ -250,13 +243,7 @@ func _build_landscape_card(relic_id: String, def: Dictionary) -> PanelContainer:
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = Vector2(188, 196)
 	var col: Color = def.get("color", Color("#fde047"))
-	var csb := StyleBoxFlat.new()
-	csb.bg_color = Color("#241b13f5")
-	csb.border_color = col
-	csb.set_border_width_all(2)
-	csb.set_corner_radius_all(12)
-	csb.set_content_margin_all(12)
-	card.add_theme_stylebox_override("panel", csb)
+	UiThemeKit.style_card_panel(card, col, Color("#241b13f5"), 2, 12, 12.0, 12.0, 2)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -289,7 +276,10 @@ func _build_landscape_card(relic_id: String, def: Dictionary) -> PanelContainer:
 
 	var btn := Button.new()
 	btn.text = "유물 장착"
-	btn.custom_minimum_size = Vector2(0, 34)
+	btn.custom_minimum_size = Vector2(0, 36)
+	UiThemeKit.style_button_brass(btn, 13, 12.0, 6.0)
+	if _first_equip_btn == null:
+		_first_equip_btn = btn
 	btn.pressed.connect(func():
 		if RunState.choose_relic(relic_id):
 			relic_chosen.emit(relic_id)

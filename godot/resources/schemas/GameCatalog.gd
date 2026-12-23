@@ -7,7 +7,7 @@ static var CORE_ONLY_MODE: bool = true
 static var CORE_FEATURES: Dictionary = {
 	"skills": true,
 	"synergies": true,
-	"drones": true,
+	"drones": false,
 	"elite_affixes": false,
 	"imprints": false,
 	"board_tiles": false,
@@ -76,9 +76,9 @@ const SYNERGIES := {
 	},
 	"clockwork": {
 		"name": "태엽 군단", "color": Color("#a88b5a"),
-		"desc": "전투 시작 시 잡동사니 비례 미니 태엽 드론 소환 (1/2)",
-		"tier2": "태엽 드론 소환 (잡동사니당 강화, 최대 6기)",
-		"tier4": "강화 태엽 드론 + 사망 시 자폭 피해",
+		"desc": "전투 시작 시 아군 전체 공속·보호막 강화 (1/2)",
+		"tier2": "아군 전체 공속 +12% · 전투 시작 보호막 +18",
+		"tier4": "아군 전체 공속 +24% · 전투 시작 보호막 +36 · 잡동사니당 공격 +2",
 	},
 	"jackpot": {
 		"name": "잭팟", "color": Color("#f59e0b"),
@@ -123,7 +123,7 @@ const IMPRINTS := {
 	"burn_edge": {"id": "burn_edge", "name": "인화 칼날", "desc": "기본 공격마다 화상 +1스택 부여"},
 	"frost_touch": {"id": "frost_touch", "name": "서리 손길", "desc": "공격 시 빙결 감속 1.5초 추가"},
 	"jackpot_coin": {"id": "jackpot_coin", "name": "황금 손", "desc": "적 처치 시 골드 +3G 및 피버 +12%"},
-	"clockwork_core": {"id": "clockwork_core", "name": "태엽 핵", "desc": "스킬 시전 시 미니 태엽 드론 +1 소환"},
+	"clockwork_core": {"id": "clockwork_core", "name": "태엽 핵", "desc": "스킬 시전 시 아군 전체 보호막 +14"},
 }
 
 const UNITS := {
@@ -234,7 +234,7 @@ const UNITS := {
 			},
 			"clockwork_rider": {
 				"id": "clockwork_rider", "name": "지휘관", "bonus_trait": "clockwork",
-				"desc": "[태엽 군단 +1] 전투 시작·돌진 시 미니 태엽 드론 소환",
+				"desc": "[태엽 군단 +1] 전투 시작 시 아군 전체 보호막 +18",
 				"hp_mult": 1.14, "atk_mult": 1.08, "aps_mult": 1.08,
 			},
 		},
@@ -451,7 +451,7 @@ const RELICS := {
 	"brass_factory": {
 		"id": "brass_factory", "name": "태엽 공방", "category": "태엽",
 		"color": Color("#fbbf24"),
-		"desc": "강화 태엽 드론 1기 자동 출격 · [태엽 군단 +1] 시너지 부여.",
+		"desc": "전투 시작 시 아군 전체 공속 +10% · 보호막 +20 · [태엽 군단 +1] 시너지 부여.",
 	},
 	"jackpot_bell": {
 		"id": "jackpot_bell", "name": "잭팟 벨", "category": "잭팟",

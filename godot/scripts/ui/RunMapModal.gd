@@ -34,7 +34,8 @@ func _ready() -> void:
 
 	_btn_close = Button.new()
 	_btn_close.text = "닫기 ✕"
-	_btn_close.custom_minimum_size = Vector2(72, 32)
+	_btn_close.custom_minimum_size = Vector2(76, 34)
+	UiThemeKit.style_button_quiet(_btn_close, 13, 10.0, 4.0)
 	_btn_close.pressed.connect(func(): visible = false)
 	top.add_child(_btn_close)
 
@@ -50,6 +51,18 @@ func _ready() -> void:
 	_cards_row.add_theme_constant_override("h_separation", 10)
 	_cards_row.add_theme_constant_override("v_separation", 8)
 	vbox.add_child(_cards_row)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		visible = false
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if not get_global_rect().has_point(event.position):
+			visible = false
+			get_viewport().set_input_as_handled()
 
 
 func _viewport_size() -> Vector2:
@@ -97,19 +110,22 @@ func open_modal() -> void:
 
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var csb := StyleBoxFlat.new()
-		csb.bg_color = Color(0.14, 0.18, 0.28, 0.98) if is_cur else Color(0.10, 0.13, 0.21, 0.96)
-		csb.border_color = Color("#fde047") if is_cur else col
-		csb.set_border_width_all(3 if is_cur else 2)
-		csb.set_corner_radius_all(10)
-		csb.set_content_margin_all(10)
-		card.add_theme_stylebox_override("panel", csb)
+		UiThemeKit.style_card_panel(
+			card,
+			Color("#fde047") if is_cur else col,
+			Color("#2e2016fa") if is_cur else Color("#201610f5"),
+			3 if is_cur else 2,
+			10,
+			10.0,
+			10.0,
+			2
+		)
 
 		var btn := Button.new()
 		btn.text = "선택됨 ✓" if (is_cur and RunState.node_locked_this_wave) else ("선택" if is_portrait else "이 경로로 진행")
 		btn.disabled = RunState.node_locked_this_wave
-		btn.custom_minimum_size = Vector2(92, 44) if is_portrait else Vector2(0, 34)
-		btn.add_theme_font_size_override("font_size", 14 if is_portrait else 13)
+		btn.custom_minimum_size = Vector2(92, 44) if is_portrait else Vector2(0, 36)
+		UiThemeKit.style_button_dark(btn, 14 if is_portrait else 13, 10.0, 5.0)
 		btn.pressed.connect(func():
 			if RunState.select_next_wave_node(nid):
 				visible = false
@@ -151,7 +167,7 @@ func open_modal() -> void:
 			var badge := Label.new()
 			badge.text = "[%s]" % String(nd.get("tag", ""))
 			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			badge.add_theme_font_size_override("font_size", 11)
+			badge.add_theme_font_size_override("font_size", 12)
 			badge.add_theme_color_override("font_color", col)
 			cv.add_child(badge)
 
@@ -179,6 +195,7 @@ func open_modal() -> void:
 	visible = true
 	reset_size()
 	call_deferred("_recenter")
+	UiThemeKit.animate_modal_open(self)
 	if first_btn != null:
 		first_btn.grab_focus()
 	else:
