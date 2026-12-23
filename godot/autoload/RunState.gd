@@ -308,7 +308,7 @@ func buy_mod(mod_id: String) -> bool:
 	var cur_lv: int = get_mod_level(mod_id)
 	if cur_lv >= int(def["max_lv"]):
 		return false
-	var cost: int = int(def["cost"]) + cur_lv * 10
+	var cost: int = GameCatalog.get_mod_upgrade_cost(mod_id, cur_lv)
 	if gold < cost:
 		return false
 	gold = maxi(0, gold - cost)
@@ -578,7 +578,10 @@ func bank_claw_part() -> void:
 		return
 	claw_parts_pending += 1
 	EventBus.pusher_items_changed.emit()
-	EventBus.claw_part_pick_requested.emit()
+	if GameCatalog.feature_enabled("mod_shop"):
+		EventBus.claw_part_pick_requested.emit()
+	else:
+		EventBus.toast_requested.emit("집게 부품 +1 보관됨 (개조 상점 해금 시 사용 가능)", Color("#fbbf24"))
 
 
 func any_mod_below_max() -> bool:

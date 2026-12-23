@@ -343,11 +343,14 @@ func apply_cable_pendulum(delta: float, trolley_pos: Vector3, trolley_vel: Vecto
 			sway_damp = maxf(sway_damp, 21.0)
 		else:
 			sway_damp = maxf(sway_damp, 10.5 if has_damper else 8.8)
-	if carrying_or_clamping and swivel_lv <= 0:
-		sway_damp = maxf(sway_damp, 8.8)
-	if swivel_lv >= 1 and not in_chute_settle:
-		var sw_k := (0.76 if carrying_or_clamping else 0.56) if swivel_lv == 1 else (0.64 if carrying_or_clamping else 0.42)
-		sway_damp = maxf(3.2, sway_damp * sw_k)
+	var act_prof: Dictionary = GameCatalog.get_act_claw_profile(RunState.current_act)
+	var act_sway_mult := float(act_prof.get("sway_mult", 1.0))
+	if carrying_or_clamping:
+		var carry_sw_k := (1.0 + float(swivel_lv) * 0.28) / act_sway_mult
+		sway_damp = maxf(5.2, maxf(sway_damp, 8.8 * carry_sw_k))
+	elif swivel_lv >= 1 and not in_chute_settle and not descending:
+		# Preserve IDLE stability while swivel adds carry damping & ceiling-thud absorption
+		sway_damp = maxf(sway_damp, 15.0)
 	if in_chute_settle:
 		sway_damp = maxf(sway_damp, 15.0)
 	var k_sway := 1.0 - exp(-sway_damp * delta)
@@ -365,11 +368,11 @@ func apply_cable_pendulum(delta: float, trolley_pos: Vector3, trolley_vel: Vecto
 		elif carrying_or_clamping:
 			guide_k = 0.0; guide_cap = 0.0
 		elif descending:
-			guide_k = (65.0 if swivel_lv >= 1 else (240.0 if is_tut else 115.0))
-			guide_cap = (18.0 if swivel_lv >= 1 else (72.0 if is_tut else 32.0))
+			guide_k = 240.0 if is_tut else 115.0
+			guide_cap = 72.0 if is_tut else 32.0
 		elif cable_len < 0.48:
-			guide_k = (44.0 if swivel_lv >= 1 else (125.0 if is_tut else 55.0))
-			guide_cap = (14.0 if swivel_lv >= 1 else (34.0 if is_tut else 18.0))
+			guide_k = 125.0 if is_tut else 55.0
+			guide_cap = 34.0 if is_tut else 18.0
 		if guide_k > 0.0:
 			var pull_mag := minf(lat_d * guide_k, guide_cap) * claw_hub.mass
 			claw_hub.apply_central_force(Vector3(-lat_err.x / lat_d * pull_mag, 0.0, -lat_err.y / lat_d * pull_mag))
@@ -379,9 +382,9 @@ func apply_cable_pendulum(delta: float, trolley_pos: Vector3, trolley_vel: Vecto
 	var up_dir := claw_hub.global_transform.basis.y.normalized()
 	var tilt_axis := up_dir.cross(Vector3.UP)
 	var tilt_angle := acos(clampf(up_dir.dot(Vector3.UP), -1.0, 1.0))
-	var max_tilt := deg_to_rad((9.5 if carrying_or_clamping else 20.0) if (swivel_lv >= 1 and not in_chute_settle) else (8.0 if carrying_or_clamping else (10.5 if descending else 15.0)))
-	var stiff := (84.0 if carrying_or_clamping else 34.0) if (swivel_lv >= 1 and not in_chute_settle) else (98.0 if carrying_or_clamping else (78.0 if descending else 48.0))
-	var ang_damp_k := (13.0 if carrying_or_clamping else 6.5) if (swivel_lv >= 1 and not in_chute_settle) else (15.0 if carrying_or_clamping else (12.0 if descending else 9.0))
+	var max_tilt := deg_to_rad(maxf(5.5, 8.0 - float(swivel_lv) * 1.1) if carrying_or_clamping else ((10.5 if descending else (18.0 if swivel_lv >= 1 else 15.0))))
+	var stiff := (98.0 + float(swivel_lv) * 14.0) if carrying_or_clamping else (78.0 if descending else (38.0 if (swivel_lv >= 1 and not in_chute_settle) else 48.0))
+	var ang_damp_k := (15.0 + float(swivel_lv) * 2.8) if carrying_or_clamping else (12.0 if descending else (7.5 if (swivel_lv >= 1 and not in_chute_settle) else 9.0))
 	if in_chute_settle:
 		ang_damp_k = maxf(ang_damp_k, 18.0)
 	if tilt_axis.length_squared() > 0.000001:
@@ -401,10 +404,10 @@ func apply_cable_pendulum(delta: float, trolley_pos: Vector3, trolley_vel: Vecto
 	claw_hub.angular_velocity.x *= ang_keep
 	claw_hub.angular_velocity.z *= ang_keep
 	if swivel_lv >= 1:
-		if in_chute_settle:
-			claw_hub.angular_velocity.y *= exp(-12.0 * delta)
+		if in_chute_settle or carrying_or_clamping:
+			claw_hub.angular_velocity.y *= exp(-(12.0 if in_chute_settle else 7.5) * delta)
 		else:
-			# Free swivel spin coupled gently to lateral trolley motion
+			# Free swivel spin coupled gently to lateral trolley motion (visual/empty-claw only)
 			claw_hub.angular_velocity.y = clampf(claw_hub.angular_velocity.y * exp(-1.8 * delta) + (trolley_vel.x - trolley_vel.z) * 0.45 * delta, -4.5, 4.5)
 	else:
 		claw_hub.angular_velocity.y = 0.0
@@ -488,7 +491,7 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 		var rel_p := claw_hub.to_local(b.global_position)
 		var xz_dist := Vector2(rel_p.x, rel_p.z).length()
 		var vr2_slip_active := vr2_switched and grip_mult <= 1.1
-		var max_xz := 0.21 if (vr2_slip_active and grip_lv == 0) else 0.185
+		var max_xz := 0.21 + minf(float(grip_lv), 2.0) * 0.008
 		if xz_dist > max_xz or rel_p.y > -0.13 or rel_p.y < -0.60:
 			continue
 		var contacts := 0
@@ -498,7 +501,7 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 		if hub_cols.has(b):
 			contacts += 1
 		var pkey := String(entry.get("phys_key", "capsule_standard"))
-		var min_contacts := 1 if (hook_lv >= 1 and pkey in ["capsule_ring", "capsule_metal_hex"]) else 2
+		var min_contacts := 1 if (hook_lv >= 1 and pkey == "capsule_ring") else 2
 		if contacts < min_contacts:
 			continue
 		if not lifting_or_chute and not entry.has("_lift_ecc"):
@@ -510,27 +513,63 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 
 		# v5.5: Continuous slip attenuation across power_grip Lv0..Lv3 (removes Lv1 cliff jump!)
 		if vr2_slip_active:
-			var slip_scale := 1.00 if grip_lv == 0 else (0.60 if grip_lv == 1 else (0.25 if grip_lv == 2 else 0.05))
-			var has_hook_edge := hook_lv >= 1 and pkey in ["capsule_ring", "capsule_metal_hex"]
-			if has_hook_edge:
+			var act_prof_s: Dictionary = GameCatalog.get_act_claw_profile(RunState.current_act)
+			var act_slip_mult := float(act_prof_s.get("slip_mult", 1.0))
+			var slip_scale := (1.00 if grip_lv == 0 else (0.58 if grip_lv == 1 else (0.28 if grip_lv == 2 else 0.12))) * act_slip_mult
+			var t_grade := String(_stage.call("get_clamp_timing_grade")) if _stage.has_method("get_clamp_timing_grade") else ""
+			if t_grade == "perfect":
+				slip_scale *= 0.45
+			elif t_grade == "good":
+				slip_scale *= 0.78
+			if hook_lv >= 1 and pkey == "capsule_ring":
 				slip_scale *= (0.55 if hook_lv == 1 else 0.22)
+			elif hook_lv >= 1 and pkey == "capsule_metal_hex":
+				slip_scale *= (0.88 if hook_lv == 1 else 0.78)
+			var laser_lv_s := RunState.get_mod_level("precision_laser")
+			if laser_lv_s >= 1:
+				slip_scale *= maxf(0.84, 1.0 - float(laser_lv_s) * 0.05)
+			var mag_lv_s := RunState.get_mod_level("magnet_coil")
+			var is_mag_cap := bool(entry.get("magnetic", false))
+			if mag_lv_s >= 1 and is_mag_cap:
+				slip_scale *= maxf(0.46, 1.0 - float(mag_lv_s) * 0.18)
+			var is_hard_cap := pkey in ["capsule_metal_hex", "capsule_tumbler"]
+			var metal_floor := 0.44 if (mag_lv_s >= 1 and prongs.size() <= 3) else 0.62
+			var min_slip_floor := (metal_floor if pkey == "capsule_metal_hex" else (0.46 if pkey == "capsule_tumbler" else 0.32)) * act_slip_mult
+			slip_scale = maxf(min_slip_floor, slip_scale)
 			var is_low_v := _stage.has_method("is_voltage_low") and bool(_stage.call("is_voltage_low"))
 			var ecc := maxf(xz_dist, float(entry.get("_lift_ecc", xz_dist)))
 			var is_tumbler := pkey == "capsule_tumbler"
-			if ecc <= 0.045 and contacts >= 3 and not is_low_v:
-				b.apply_central_force(to_p * (b.mass * 9.5))
-			if b.mass >= 0.84 or ecc >= 0.060 or contacts < 3 or is_low_v or is_tumbler:
-				var center_damp := 0.40 if ecc <= 0.045 else 1.0
-				var raw_slip := (maxf(0.0, b.mass - 0.80) * 3.0 + maxf(0.0, ecc - 0.052) * 28.0 + (2.1 if is_low_v else 0.0) + (0.55 if is_tumbler else 0.0) + (1.2 if contacts < 3 else 0.0)) * center_damp
+			var full_contacts := maxi(3, prongs.size())
+			if ecc <= 0.045 and contacts >= full_contacts and not is_low_v:
+				var perf_pull := 7.5 if t_grade == "perfect" else 0.0
+				var grip_pull := float(grip_lv) * 2.0
+				var center_pull := maxf(perf_pull, grip_pull)
+				if center_pull > 0.0:
+					b.apply_central_force(to_p * (b.mass * center_pull))
+			var base_vr2_slip := 5.45 if t_grade == "" else (3.55 if t_grade == "good" else 2.05)
+			if base_vr2_slip > 0.0 or b.mass >= 0.84 or ecc >= 0.060 or contacts < full_contacts or is_low_v or is_tumbler:
+				var center_damp := 0.68 if ecc <= 0.045 else 1.0
+				var raw_slip := base_vr2_slip + (maxf(0.0, b.mass - 0.80) * 12.5 + maxf(0.0, ecc - 0.052) * 32.0 + (2.1 if is_low_v else 0.0) + (5.40 if is_tumbler else 0.0) + (1.6 if contacts < full_contacts else 0.0)) * center_damp
 				var slip_pull := raw_slip * slip_scale
 				var out_xz := Vector3(rel_p.x, 0.0, rel_p.z)
 				var slip_dir := out_xz.normalized() if out_xz.length_squared() > 0.0001 else Vector3.ZERO
 				b.apply_central_force(Vector3(slip_dir.x * slip_pull * 0.42, -slip_pull, slip_dir.z * slip_pull * 0.42))
+				if pkey == "capsule_metal_hex" and prongs.size() >= 4 and lifting_or_chute:
+					# Heavy 1.48kg hex capsule exerts real outward pry-load on 4-prong tips during VR2 lift
+					var pry := ((0.62 if t_grade == "perfect" else 0.59) + ecc * (31.5 if t_grade == "perfect" else 30.0)) * act_slip_mult
+					for pr_i in prongs:
+						if is_instance_valid(pr_i):
+							var rad_v := Vector3(pr_i.global_position.x - claw_hub.global_position.x, 0.0, pr_i.global_position.z - claw_hub.global_position.z)
+							if rad_v.length_squared() > 0.0001:
+								pr_i.apply_central_force(rad_v.normalized() * pry)
 
 		var stock_damp := 0.12 if vr2_switched else 1.12
 		var grip_vr2_bonus := float(grip_lv) * (0.28 if vr2_switched else 0.18)
-		var hook_bonus := float(hook_lv) * (0.55 if pkey in ["capsule_ring", "capsule_metal_hex"] else 0.0)
-		var base_damp := (stock_damp + grip_vr2_bonus + hook_bonus) * grip_mult
+		var hook_bonus := float(hook_lv) * (0.55 if pkey == "capsule_ring" else (0.15 if pkey == "capsule_metal_hex" else 0.0))
+		var raw_damp := stock_damp + grip_vr2_bonus + hook_bonus
+		if vr2_switched and grip_mult <= 1.1:
+			raw_damp = minf(raw_damp, 0.78)
+		var base_damp := raw_damp * grip_mult
 		# Cap mass factor at 0.85 so heavy metal_hex truly resists lifting without upgrades
 		var damp_f := -rel_v * (base_damp * clampf(b.mass, 0.65, 0.85))
 		if lifting_or_chute and (not vr2_slip_active or grip_lv >= 1):
@@ -547,10 +586,11 @@ func apply_magnet_pull(_delta: float, capsules: Array[Dictionary]) -> void:
 	if mag_lv <= 0 or claw_hub == null:
 		return
 	var pocket := claw_hub.global_position + Vector3(0.0, -0.34, 0.0)
-	var radius := 0.52 + float(mag_lv) * 0.12
-	var force_mag := 6.2 + float(mag_lv) * 3.0
+	var radius := 0.40 + float(mag_lv) * 0.05
+	var force_mag := 1.85 + float(mag_lv) * 0.85
 	for entry in capsules:
-		if not bool(entry["magnetic"]) and mag_lv < 3:
+		var is_mag := bool(entry["magnetic"])
+		if not is_mag and mag_lv < 3:
 			continue
 		var rb: RigidBody3D = entry["rb"]
 		if not is_instance_valid(rb):
@@ -559,12 +599,13 @@ func apply_magnet_pull(_delta: float, capsules: Array[Dictionary]) -> void:
 		var dist := d.length()
 		if dist > 0.03 and dist < radius:
 			rb.sleeping = false
-			var taper := clampf((dist - 0.04) / maxf(radius - 0.04, 0.1), 0.35, 1.0)
-			var pull := d.normalized() * (force_mag * taper)
-			if dist < 0.30:
-				# Electromagnetic upward assist + velocity damping stabilizes magnetic capsules during VR2 lift
-				pull.y += (2.2 + float(mag_lv) * 1.6) * clampf(rb.mass, 0.8, 1.4)
-				pull -= (rb.linear_velocity - claw_hub.linear_velocity) * (2.2 + float(mag_lv) * 0.8)
+			var non_mag_scale := 1.0 if is_mag else 0.24
+			var taper := clampf((dist - 0.04) / maxf(radius - 0.04, 0.1), 0.30, 1.0)
+			var pull := d.normalized() * (force_mag * taper * non_mag_scale)
+			if dist < 0.26:
+				# Calibrated electromagnetic assist stabilizes magnetic/tumbler capsules without anti-gravity vacuuming
+				pull.y += (0.55 + float(mag_lv) * 0.35) * clampf(rb.mass, 0.8, 1.25) * non_mag_scale
+				pull -= (rb.linear_velocity - claw_hub.linear_velocity) * (1.05 + float(mag_lv) * 0.35) * non_mag_scale
 			rb.apply_central_force(pull)
 
 
@@ -573,14 +614,19 @@ func apply_chaos_shockwave(capsules: Array[Dictionary]) -> void:
 	if chaos_lv <= 0 or claw_hub == null:
 		return
 	var origin := claw_hub.global_position + Vector3(0.0, -0.42, 0.0)
+	var hub_xz := Vector2(claw_hub.global_position.x, claw_hub.global_position.z)
 	var chute_dir := _stage.to_global(Vector3(-0.84, 0.45, 0.72)) - origin
 	for entry in capsules:
 		var rb: RigidBody3D = entry["rb"]
 		if not is_instance_valid(rb):
 			continue
+		# Never blast the target capsule directly inside the claw pocket (XZ < 0.28m)
+		var xz_d := Vector2(rb.global_position.x - hub_xz.x, rb.global_position.z - hub_xz.y).length()
+		if xz_d < 0.28:
+			continue
 		if rb.global_position.distance_to(origin) < 0.88:
 			rb.sleeping = false
-			rb.apply_central_impulse(chute_dir.normalized() * (0.90 + float(chaos_lv) * 0.45))
+			rb.apply_central_impulse(chute_dir.normalized() * (0.75 + float(chaos_lv) * 0.35))
 	EventBus.camera_shake_requested.emit(0.28)
 
 

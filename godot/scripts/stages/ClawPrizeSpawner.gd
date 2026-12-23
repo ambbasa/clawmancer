@@ -230,12 +230,32 @@ func respawn_bin_capsules() -> void:
 	var w_common: float = float(weights.get("common", 0.65))
 	var w_rare: float = float(weights.get("rare", 0.28))
 
-	# Balanced 4-variant mix across 2 tiers:
-	# Bottom tier (heavy metal_hex, tumbler, standard) + Top tier (ring, standard)
-	var variant_order := [
-		"capsule_metal_hex", "capsule_tumbler", "capsule_standard", "capsule_ring",
-		"capsule_standard", "capsule_ring", "capsule_metal_hex", "capsule_tumbler",
+	# Act-scaled 4-variant mix (guaranteed >= 1 of each variant for physics/mod variety)
+	# Heavier/rarer variants are sorted into bottom-tier slots first per act hard_bottom_bias.
+	var act_prof: Dictionary = GameCatalog.get_act_claw_profile(RunState.current_act)
+	var vw: Dictionary = act_prof.get("variant_weights", {"capsule_standard": 0.68, "capsule_ring": 0.14, "capsule_tumbler": 0.10, "capsule_metal_hex": 0.08})
+	var w_std := float(vw.get("capsule_standard", 0.68))
+	var w_rng := float(vw.get("capsule_ring", 0.14))
+	var w_tmb := float(vw.get("capsule_tumbler", 0.10))
+	var planned_variants: Array[String] = [
+		"capsule_metal_hex", "capsule_metal_hex", "capsule_tumbler", "capsule_tumbler",
+		"capsule_ring", "capsule_ring", "capsule_standard", "capsule_standard",
 	]
+	while planned_variants.size() < total:
+		var vr := RunState.rng.randf()
+		if vr < w_std:
+			planned_variants.append("capsule_standard")
+		elif vr < w_std + w_rng:
+			planned_variants.append("capsule_ring")
+		elif vr < w_std + w_rng + w_tmb:
+			planned_variants.append("capsule_tumbler")
+		else:
+			planned_variants.append("capsule_metal_hex")
+	# Sort heavier variants to lower indices (bottom tier) with act hard_bottom_bias
+	var hard_bias := float(act_prof.get("hard_bottom_bias", 0.55))
+	var prio_map := {"capsule_metal_hex": 0, "capsule_tumbler": 1, "capsule_ring": 2, "capsule_standard": 3}
+	if RunState.rng.randf() <= hard_bias:
+		planned_variants.sort_custom(func(a: String, b: String) -> bool: return int(prio_map.get(a, 3)) < int(prio_map.get(b, 3)))
 	# D1 Guild antique jewel crystal lower bowls (deep sapphire, emerald, ruby, burnished amber, royal amethyst, smoked teal)
 	var cap_palette := [
 		Color(0.18, 0.34, 0.56, 0.74), Color(0.18, 0.44, 0.36, 0.74), Color(0.56, 0.18, 0.22, 0.74),
@@ -243,7 +263,7 @@ func respawn_bin_capsules() -> void:
 	]
 
 	for i in range(total):
-		var pkey: String = variant_order[i % variant_order.size()]
+		var pkey: String = planned_variants[i]
 		var pdef: Dictionary = GameCatalog.CAPSULE_PHYSICS[pkey]
 		var hid: String
 		var r_roll: float = RunState.rng.randf()

@@ -213,15 +213,42 @@ func _auto_pick_branches(rs: Node, arch: String, rng: RandomNumberGenerator) -> 
 
 
 func _simulate_claw_round(rs: Node, arch: String, wave_num: int, rng: RandomNumberGenerator) -> void:
+	if GameCatalog.feature_enabled("mod_shop"):
+		var mod_order: Array[String] = ["power_grip", "precision_laser", "swivel", "l_hook", "magnet_coil", "chaos_shockwave"]
+		var buy_cap := 0 if arch == "casual" else (1 if arch == "average" else 2)
+		var reserve_g := 18 if arch == "average" else 10
+		var bought := 0
+		for mid in mod_order:
+			if bought >= buy_cap:
+				break
+			var cur_lv: int = rs.get_mod_level(mid)
+			var mdef: Dictionary = GameCatalog.CLAW_MODS[mid]
+			if cur_lv >= int(mdef["max_lv"]):
+				continue
+			# Average players focus on Lv1 mods in Act 1; skilled pushes further
+			if arch == "average" and cur_lv >= 1:
+				continue
+			var mcost: int = GameCatalog.get_mod_upgrade_cost(mid, cur_lv)
+			if rs.gold >= mcost + reserve_g:
+				if rs.buy_mod(mid):
+					bought += 1
 	var grabs: int = rs.get_grabs_per_round()
-	if arch == "skilled":
-		if wave_num >= 2 and rs.get_mod_level("precision_laser") == 0 and rs.gold >= 16:
-			rs.buy_mod("precision_laser")
-		if wave_num >= 4 and rs.get_mod_level("power_grip") == 0 and rs.gold >= 24:
-			rs.buy_mod("power_grip")
-		grabs = rs.get_grabs_per_round()
-	var cap_prob := 0.45 if arch == "casual" else (0.68 if arch == "average" else 0.86)
+	var total_mod_lv := 0
+	for mk in rs.claw_mods.keys():
+		total_mod_lv += int(rs.claw_mods[mk])
+	var mod_tier := GameCatalog.get_mod_tier_from_total_levels(total_mod_lv)
+	var act_id := GameCatalog.get_act_for_wave(wave_num)
 	for _g in range(grabs):
+		var ctype := GameCatalog.sample_claw_capsule_type(act_id, rng)
+		var r_sk := rng.randf()
+		var skill := "good"
+		if arch == "casual":
+			skill = "auto" if r_sk < 0.65 else ("good" if r_sk < 0.95 else "perfect")
+		elif arch == "average":
+			skill = "auto" if r_sk < 0.15 else ("good" if r_sk < 0.80 else "perfect")
+		else:
+			skill = "good" if r_sk < 0.35 else "perfect"
+		var cap_prob := GameCatalog.get_measured_claw_grab_prob(act_id, mod_tier, skill, ctype)
 		if rng.randf() < cap_prob:
 			var hid := _roll_hero_for_archetype(arch, rng, rs)
 			rs.add_unit(hid)

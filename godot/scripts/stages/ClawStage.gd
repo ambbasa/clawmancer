@@ -275,6 +275,10 @@ func is_voltage_low() -> bool:
 	return _current_voltage_is_low
 
 
+func get_clamp_timing_grade() -> String:
+	return _clamp_timing_grade
+
+
 func get_weak_prong_index() -> int:
 	return _current_weak_prong_idx
 
@@ -299,11 +303,13 @@ func _init_drop_solenoid_profile() -> void:
 	var swivel_lv := RunState.get_mod_level("swivel")
 	# Readable arcade solenoid VR2 PWM voltage profile & worn-linkage 1-prong asymmetry (power_grip Lv2+ stabilizes 100%)
 	var dip_roll := randf()
+	var act_prof: Dictionary = GameCatalog.get_act_claw_profile(RunState.current_act)
+	var act_low_v := float(act_prof.get("low_v_prob", 0.24))
 	if grip_lv == 0:
-		var dip_p := maxf(0.08, 0.24 - float(swivel_lv) * 0.05)
+		var dip_p := clampf(act_low_v - float(swivel_lv) * 0.05, 0.08, 0.55)
 		_drop_vr2_jitter = randf_range(0.45, 0.58) if dip_roll < dip_p else randf_range(0.92, 1.12)
 	elif grip_lv == 1:
-		var dip_p1 := maxf(0.06, 0.15 - float(swivel_lv) * 0.03)
+		var dip_p1 := clampf(act_low_v * 0.62 - float(swivel_lv) * 0.03, 0.06, 0.40)
 		_drop_vr2_jitter = randf_range(0.54, 0.68) if dip_roll < dip_p1 else randf_range(0.95, 1.14)
 	elif grip_lv == 2:
 		_drop_vr2_jitter = randf_range(0.92, 1.08)
@@ -328,6 +334,7 @@ func get_clamp_timing_state() -> Dictionary:
 		return {"valid": false, "dy": 99.0, "in_perfect": false, "in_good": false, "progress": -1.0}
 	var hub_p := physics_rig.claw_hub.position
 	var best_rb: RigidBody3D = null
+	var best_entry: Dictionary = {}
 	var best_d := 0.26
 	for entry in spawner.get_capsules():
 		var rb: RigidBody3D = entry.get("rb")
@@ -337,19 +344,31 @@ func get_clamp_timing_state() -> Dictionary:
 		if d < best_d:
 			best_d = d
 			best_rb = rb
+			best_entry = entry
 	if best_rb == null:
 		return {"valid": false, "dy": 99.0, "in_perfect": false, "in_good": false, "progress": -1.0}
-	var sweet_y := best_rb.position.y + 0.34
+	var uid_str := String(best_entry.get("unit_id", ""))
+	var udef: Dictionary = GameCatalog.UNITS.get(uid_str, {})
+	var rarity := String(udef.get("rarity", "common"))
+	var rarity_perf_scale := 1.00 if rarity == "common" else (0.85 if rarity == "rare" else 0.70)
+	var sweet_y := best_rb.position.y + 0.32
 	var dy := hub_p.y - sweet_y
 	var grip_lv := RunState.get_mod_level("power_grip")
-	var perfect_half := 0.14 + float(grip_lv) * 0.025
-	var good_half := 0.24 + float(grip_lv) * 0.030
+	# Asymmetric PERFECT & GOOD windows: upper bounds stay fixed (never widen into mid-air),
+	# rarity narrows PERFECT only (1.00/0.85/0.70), while GOOD width stays unchanged.
+	var perfect_up := 0.12 * rarity_perf_scale
+	var perfect_down := (0.12 + float(grip_lv) * 0.025) * rarity_perf_scale
+	var good_up := 0.20
+	var good_down := 0.22 + float(grip_lv) * 0.040
 	var prog := clampf(1.0 - maxf(0.0, dy) / 1.45, 0.0, 1.0)
 	return {
 		"valid": true,
 		"dy": dy,
-		"in_perfect": absf(dy) <= perfect_half,
-		"in_good": absf(dy) <= good_half,
+		"in_perfect": dy <= perfect_up and dy >= -perfect_down,
+		"in_good": dy <= good_up and dy >= -good_down,
+		"perfect_half": perfect_up,
+		"good_up": good_up,
+		"good_down": good_down,
 		"progress": prog,
 	}
 
@@ -555,14 +574,29 @@ func _step_claw_state(delta: float) -> void:
 	var swivel_lv := RunState.get_mod_level("swivel")
 	var grip_mult := TutorialManager.claw_grip_multiplier()
 	# Calibrated physical solenoid torque in N*m (set_hinge_motor multiplies by dt for exact 60Hz/120Hz parity)
-	var vr1_torque := (14.4 + float(grip_lv) * 1.35 + float(hook_lv) * 1.25 + float(swivel_lv) * 0.90) * grip_mult
-	var vr2_ratio := clampf(0.165 + float(grip_lv) * 0.030 + float(swivel_lv) * 0.022 + float(hook_lv) * 0.020, 0.10, 0.92)
+	var vr1_torque := (14.4 + float(grip_lv) * 1.05 + float(hook_lv) * 0.90 + float(swivel_lv) * 0.65) * grip_mult
+	var vr2_ratio := clampf(0.165 + float(grip_lv) * 0.020 + float(swivel_lv) * 0.012 + float(hook_lv) * 0.012, 0.10, 0.25)
 	if _clamp_timing_grade == "perfect":
-		vr1_torque *= 1.18
-		vr2_ratio = minf(0.92, vr2_ratio + 0.065)
+		vr1_torque *= 1.15
+		vr2_ratio = minf(0.28, vr2_ratio + 0.055)
+	elif _clamp_timing_grade == "good":
+		vr1_torque *= 1.07
+		vr2_ratio = minf(0.26, vr2_ratio + 0.024)
 	if grip_mult > 1.1:
 		vr2_ratio = maxf(vr2_ratio, 0.85)
+	else:
+		# Physical solenoid ceiling: prevents stacked mods from reaching 100% vise-lock
+		vr1_torque = minf(vr1_torque, 19.2)
+	# Conserve solenoid torque across prong count (4-prong splits motor torque across 4 fingers,
+	# with realistic holding-voltage droop so even Max-mod caps at ~85-90% instead of 100% vise-lock)
+	var prong_n := maxi(3, physics_rig.prongs.size()) if physics_rig != null else 3
+	var prong_tq_share := 3.0 / float(prong_n)
+	if grip_mult <= 1.1:
+		vr1_torque *= prong_tq_share
 	var vr2_torque := vr1_torque * vr2_ratio * _drop_vr2_jitter
+	if grip_mult <= 1.1:
+		var vr2_cap := 1.67 if prong_n >= 4 else 3.55
+		vr2_torque = minf(vr2_torque, vr2_cap)
 	_motor_sfx_cd = maxf(0.0, _motor_sfx_cd - delta)
 	state_timer += delta
 	var prev_trolley := trolley_pos
@@ -660,7 +694,7 @@ func _step_claw_state(delta: float) -> void:
 			var lift_rem := cable_len - MIN_CABLE_LEN
 			var lift_spd := clampf(lift_rem * 6.0, 0.45, 1.48)
 			cable_len = maxf(MIN_CABLE_LEN, cable_len - lift_spd * delta)
-			var vr2_switch_len := 1.35 - float(swivel_lv) * 0.22
+			var vr2_switch_len := 1.35 - float(swivel_lv) * 0.12
 			if not _vr2_switched and cable_len < vr2_switch_len:
 				_vr2_switched = true
 				if _current_voltage_is_low:

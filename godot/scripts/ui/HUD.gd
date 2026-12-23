@@ -946,7 +946,15 @@ func _apply_dev_phase_shortcuts() -> void:
 		b.disabled = not show_dev
 
 
+func check_deferred_claw_part_modal() -> void:
+	if not GameCatalog.feature_enabled("mod_shop"):
+		return
+	if RunState.claw_parts_pending > 0 and RunState.any_mod_below_max():
+		_enqueue_or_open_modal({"kind": "claw_part"})
+
+
 func _on_phase_changed(new_phase: String, _prev: String) -> void:
+	check_deferred_claw_part_modal()
 	_current_phase = new_phase
 	_claw_busy = false
 	_claw_descending = false

@@ -196,7 +196,7 @@ func refresh() -> void:
 		var def: Dictionary = GameCatalog.CLAW_MODS[mod_id]
 		var lv := RunState.get_mod_level(mod_id)
 		var max_lv := int(def["max_lv"])
-		var cost := int(def["cost"]) + lv * 10
+		var cost := GameCatalog.get_mod_upgrade_cost(mod_id, lv)
 		var btn: Button = _buy_buttons[mod_id]
 		if lv >= max_lv:
 			btn.text = "MAX (Lv.%d)" % lv

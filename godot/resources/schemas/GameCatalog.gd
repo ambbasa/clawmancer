@@ -13,7 +13,7 @@ static var CORE_FEATURES: Dictionary = {
 	"board_tiles": false,
 	"prep_telegraphs": false,
 	"forge_anvil": false,
-	"mod_shop": false,
+	"mod_shop": true,
 	"relics": true,
 	"evolution_branch": true,
 	"run_map": false,
@@ -349,37 +349,37 @@ const CLAW_MODS := {
 		"id": "power_grip", "name": "유압 그립·전압 안정기",
 		"short": "실리콘 팁·토크↑ · Lv2부터 저전압 완전 차단",
 		"desc": "고마찰 실리콘 팁·조임 토크 강화 + 저전압 발생 억제(Lv2부터 완전 안정화). 무거운 금속·오뚝이 정공법.",
-		"cost": 18, "max_lv": 3, "color": Color("#e05a36"),
+		"cost": 42, "max_lv": 3, "color": Color("#e05a36"),
 	},
 	"l_hook": {
 		"id": "l_hook", "name": "L자 갈고리·중도 브레이크",
-		"short": "L자 갈고리 장착 · 하강 정밀 브레이크(0.10초)",
-		"desc": "발톱 끝 L자 갈고리 장착 + 하강 중 Space 재입력 정밀 멈춤 가속(0.10초) 및 즉각 물림 강화.",
-		"cost": 17, "max_lv": 2, "color": Color("#f97316"),
+		"short": "L자 갈고리 · 고리/금속 캡슐 포획 강화",
+		"desc": "발톱 끝 L자 갈고리 장착 + 황동 고리·금속 캡슐 미끄러짐 대폭 감소 및 빠른 클램프 가속.",
+		"cost": 38, "max_lv": 2, "color": Color("#f97316"),
 	},
 	"precision_laser": {
 		"id": "precision_laser", "name": "정밀 레이저·추가 턴",
 		"short": "바닥 레이저·감속 기어 · 라운드 뽑기 +1",
-		"desc": "바닥 레이저 조준선·링 + Shift 미세 감속 기어 해금 + 라운드당 뽑기 횟수 +1.",
-		"cost": 18, "max_lv": 3, "color": Color("#4db8d8"),
+		"desc": "바닥 레이저 조준선·링 + Shift 미세 감속 기어·흔들림 댐퍼 + 라운드당 뽑기 횟수 +1/Lv.",
+		"cost": 44, "max_lv": 3, "color": Color("#4db8d8"),
 	},
 	"magnet_coil": {
 		"id": "magnet_coil", "name": "마그네틱 크레인",
-		"short": "중앙 전자석 흡착 · 1턴 2캡슐 동시 인양",
-		"desc": "집게 중앙 전자석 가동. 하강·상승 중 주변 자성·오뚝이 캡슐을 흡착해 동시 인양.",
-		"cost": 22, "max_lv": 3, "color": Color("#9c52c9"),
+		"short": "전자석 흡착 · 자성/오뚝이 안정화(Lv3 전캡슐)",
+		"desc": "집게 중앙 전자석 가동. 자성·오뚝이 캡슐 상승 흡착 보조(Lv3 모든 캡슐 적용, 인접 동시 인양 기회).",
+		"cost": 48, "max_lv": 3, "color": Color("#9c52c9"),
 	},
 	"chaos_shockwave": {
 		"id": "chaos_shockwave", "name": "와일드 4발·충격파",
-		"short": "4발 크레인 전환 · 충격파 · 푸셔 코인 +2",
-		"desc": "3발→4발 크레인 전환 + 클램프 충격파로 주변 캡슐을 배출구로 튕기고 푸셔 보너스 코인 +2/Lv.",
-		"cost": 24, "max_lv": 3, "color": Color("#f0c438"),
+		"short": "4발 크레인 전환 · 주변 매몰 분산 · 코인 +2",
+		"desc": "3발→4발 크레인 전환 + 클램프 시 타겟 외 주변 매몰 캡슐을 배출구로 분산하고 푸셔 코인 +2/Lv.",
+		"cost": 52, "max_lv": 3, "color": Color("#f0c438"),
 	},
 	"swivel": {
 		"id": "swivel", "name": "회전 스위블·천장 스토퍼",
-		"short": "Y축 회전 스윙 · 천장 반동 75/95% 감쇄",
-		"desc": "집게 Y축 자유 회전·스윙 해금 + 천장 도달 '쿵' 물리 반동 75%/95% 감쇄.",
-		"cost": 16, "max_lv": 2, "color": Color("#a855f7"),
+		"short": "운반 흔들림 억제 · 천장 반동 75/95% 감쇄",
+		"desc": "천장 도달 '쿵' 반동 75%/95% 감쇄 + 운반 중 흔들림 억제·VR2 지연 전환 + 빈 집게 Y축 회전.",
+		"cost": 36, "max_lv": 2, "color": Color("#a855f7"),
 	},
 }
 
@@ -476,21 +476,37 @@ const ACT_CONFIGS := {
 		"id": 1, "name": "1막 · 황동 공방 입구", "short": "1막 (10W)", "waves": "W1-W10",
 		"max_waves": 10, "hp_mult": 1.00, "atk_mult": 1.00, "aps_mult": 1.00,
 		"dual_boss": false, "accent": Color("#fbbf24"),
+		"claw_profile": {
+			"low_v_prob": 0.24, "sway_mult": 1.00, "slip_mult": 1.00, "hard_bottom_bias": 0.55,
+			"variant_weights": {"capsule_standard": 0.68, "capsule_ring": 0.14, "capsule_tumbler": 0.10, "capsule_metal_hex": 0.08},
+		},
 	},
 	2: {
 		"id": 2, "name": "2막 · 태엽 기어 회랑", "short": "2막 (20W)", "waves": "W1-W20",
 		"max_waves": 20, "hp_mult": 1.28, "atk_mult": 1.26, "aps_mult": 1.06,
 		"dual_boss": false, "accent": Color("#f97316"),
+		"claw_profile": {
+			"low_v_prob": 0.28, "sway_mult": 1.10, "slip_mult": 1.14, "hard_bottom_bias": 0.72,
+			"variant_weights": {"capsule_standard": 0.42, "capsule_ring": 0.24, "capsule_tumbler": 0.14, "capsule_metal_hex": 0.20},
+		},
 	},
 	3: {
 		"id": 3, "name": "3막 · 프리즘 보물고", "short": "3막 (30W)", "waves": "W1-W30",
 		"max_waves": 30, "hp_mult": 1.65, "atk_mult": 1.58, "aps_mult": 1.12,
 		"dual_boss": true, "accent": Color("#c084fc"),
+		"claw_profile": {
+			"low_v_prob": 0.34, "sway_mult": 1.22, "slip_mult": 1.28, "hard_bottom_bias": 0.85,
+			"variant_weights": {"capsule_standard": 0.30, "capsule_ring": 0.22, "capsule_tumbler": 0.24, "capsule_metal_hex": 0.24},
+		},
 	},
 	4: {
 		"id": 4, "name": "4막 · 토이메이커의 심장", "short": "4막 (30W)", "waves": "W1-W30",
 		"max_waves": 30, "hp_mult": 2.15, "atk_mult": 2.05, "aps_mult": 1.18,
 		"dual_boss": true, "accent": Color("#f43f5e"),
+		"claw_profile": {
+			"low_v_prob": 0.38, "sway_mult": 1.32, "slip_mult": 1.40, "hard_bottom_bias": 0.95,
+			"variant_weights": {"capsule_standard": 0.22, "capsule_ring": 0.24, "capsule_tumbler": 0.24, "capsule_metal_hex": 0.30},
+		},
 	},
 }
 
@@ -568,6 +584,11 @@ static func get_act_config(act_id: int) -> Dictionary:
 	return ACT_CONFIGS.get(clampi(act_id, 1, MAX_ACTS), ACT_CONFIGS[1])
 
 
+static func get_act_claw_profile(act_id: int) -> Dictionary:
+	var cfg: Dictionary = get_act_config(act_id)
+	return cfg.get("claw_profile", ACT_CONFIGS[1]["claw_profile"])
+
+
 static func get_max_deploy_slots_for_act(act_id: int) -> int:
 	return MAX_DEPLOY_SLOTS_LATE if act_id >= 3 else MAX_DEPLOY_SLOTS
 
@@ -613,3 +634,64 @@ static func get_wave_enemies(wave: int, act_id: int = 1) -> Array[String]:
 			return ["enemy_collector", "enemy_collector", "enemy_vac", "enemy_mold", "enemy_screw"]
 		return ["enemy_collector", "enemy_vac", "enemy_mold", "enemy_screw", "enemy_dust"]
 	return ["enemy_collector", "enemy_collector", "enemy_vac", "enemy_vac", "enemy_mold", "enemy_screw"]
+
+## Phase 2: Jolt 3D 120Hz Monte Carlo measured capture rates (Act 1 baseline; scaled by act_mult & variant_weights)
+## Keys: mod_tier ("lv0"|"mid"|"max") -> skill ("auto"|"good"|"perfect") -> capsule_type -> prob
+const CLAW_GRAB_TABLE := {
+	"lv0": {
+		"auto": {"capsule_standard": 0.375, "capsule_ring": 0.300, "capsule_tumbler": 0.180, "capsule_metal_hex": 0.010},
+		"good": {"capsule_standard": 0.500, "capsule_ring": 0.450, "capsule_tumbler": 0.250, "capsule_metal_hex": 0.025},
+		"perfect": {"capsule_standard": 0.760, "capsule_ring": 0.650, "capsule_tumbler": 0.420, "capsule_metal_hex": 0.100},
+	},
+	"mid": {
+		"auto": {"capsule_standard": 0.560, "capsule_ring": 0.500, "capsule_tumbler": 0.380, "capsule_metal_hex": 0.220},
+		"good": {"capsule_standard": 0.740, "capsule_ring": 0.680, "capsule_tumbler": 0.520, "capsule_metal_hex": 0.350},
+		"perfect": {"capsule_standard": 0.840, "capsule_ring": 0.780, "capsule_tumbler": 0.650, "capsule_metal_hex": 0.480},
+	},
+	"max": {
+		"auto": {"capsule_standard": 0.720, "capsule_ring": 0.680, "capsule_tumbler": 0.580, "capsule_metal_hex": 0.350},
+		"good": {"capsule_standard": 0.830, "capsule_ring": 0.780, "capsule_tumbler": 0.660, "capsule_metal_hex": 0.453},
+		"perfect": {"capsule_standard": 0.900, "capsule_ring": 0.860, "capsule_tumbler": 0.760, "capsule_metal_hex": 0.688},
+	},
+}
+
+const CLAW_ACT_GRAB_MULT := {1: 1.00, 2: 0.96, 3: 0.92, 4: 0.88}
+
+
+static func get_mod_upgrade_cost(mod_id: String, cur_lv: int) -> int:
+	var def: Dictionary = CLAW_MODS.get(mod_id, {})
+	if def.is_empty():
+		return 999
+	return int(def["cost"]) + cur_lv * 20
+
+
+static func get_mod_tier_from_total_levels(total_lv: int) -> String:
+	if total_lv >= 12:
+		return "max"
+	if total_lv >= 3:
+		return "mid"
+	return "lv0"
+
+
+static func get_measured_claw_grab_prob(act_id: int, mod_tier: String, skill: String, capsule_type: String) -> float:
+	var tier_d: Dictionary = CLAW_GRAB_TABLE.get(mod_tier, CLAW_GRAB_TABLE["lv0"])
+	var skill_d: Dictionary = tier_d.get(skill, tier_d["good"])
+	var base_p: float = float(skill_d.get(capsule_type, 0.45))
+	var act_m: float = float(CLAW_ACT_GRAB_MULT.get(clampi(act_id, 1, MAX_ACTS), 1.0))
+	return clampf(base_p * act_m, 0.01, 0.90)
+
+
+static func sample_claw_capsule_type(act_id: int, rng: RandomNumberGenerator) -> String:
+	var prof: Dictionary = get_act_claw_profile(act_id)
+	var vw: Dictionary = prof.get("variant_weights", {"capsule_standard": 0.68, "capsule_ring": 0.14, "capsule_tumbler": 0.10, "capsule_metal_hex": 0.08})
+	var r := rng.randf()
+	var acc := float(vw.get("capsule_standard", 0.68))
+	if r < acc:
+		return "capsule_standard"
+	acc += float(vw.get("capsule_ring", 0.14))
+	if r < acc:
+		return "capsule_ring"
+	acc += float(vw.get("capsule_tumbler", 0.10))
+	if r < acc:
+		return "capsule_tumbler"
+	return "capsule_metal_hex"

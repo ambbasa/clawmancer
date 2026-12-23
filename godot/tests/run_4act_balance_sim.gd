@@ -101,10 +101,39 @@ func _pick_claw_hero(wave: int, rng: RandomNumberGenerator) -> String:
 
 
 func _simulate_between_waves(rs: Node, arch: String, cur_w: int, rng: RandomNumberGenerator) -> void:
-	# 1. Claw grabs based on player skill
-	var grab_rate := 0.62 if arch == "casual" else (0.78 if arch == "average" else 0.90)
+	# 0. Mod shop purchases (when mod_shop is enabled)
+	if GameCatalog.feature_enabled("mod_shop") and arch != "casual":
+		var m_order: Array[String] = ["power_grip", "precision_laser", "swivel", "l_hook", "magnet_coil", "chaos_shockwave"]
+		var m_reserve := 18 if arch == "average" else 12
+		for mid in m_order:
+			var cur_lv: int = rs.get_mod_level(mid)
+			var mdef: Dictionary = GameCatalog.CLAW_MODS[mid]
+			if cur_lv >= int(mdef["max_lv"]):
+				continue
+			if arch == "average" and cur_lv >= 2:
+				continue
+			var mcost: int = GameCatalog.get_mod_upgrade_cost(mid, cur_lv)
+			if rs.gold >= mcost + m_reserve:
+				rs.buy_mod(mid)
+				break
+	# 1. Claw grabs using Jolt 3D measured CLAW_GRAB_TABLE
+	var total_mlv := 0
+	for mk in rs.claw_mods.keys():
+		total_mlv += int(rs.claw_mods[mk])
+	var m_tier := GameCatalog.get_mod_tier_from_total_levels(total_mlv)
+	var act_id: int = int(rs.current_act)
 	var grabs: int = rs.get_grabs_per_round()
 	for _g in range(grabs):
+		var ctype := GameCatalog.sample_claw_capsule_type(act_id, rng)
+		var r_sk := rng.randf()
+		var skill := "good"
+		if arch == "casual":
+			skill = "auto" if r_sk < 0.65 else ("good" if r_sk < 0.95 else "perfect")
+		elif arch == "average":
+			skill = "auto" if r_sk < 0.15 else ("good" if r_sk < 0.80 else "perfect")
+		else:
+			skill = "good" if r_sk < 0.35 else "perfect"
+		var grab_rate := GameCatalog.get_measured_claw_grab_prob(act_id, m_tier, skill, ctype)
 		if rng.randf() < grab_rate:
 			var hid := _pick_claw_hero(cur_w, rng)
 			rs.add_unit(hid)
