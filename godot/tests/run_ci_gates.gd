@@ -107,7 +107,7 @@ func test_profiles_and_budgets() -> bool:
 	var p_steam := load("res://resources/profiles/profile_steam.tres") as RenderProfile
 	var p_web := load("res://resources/profiles/profile_web_phone.tres") as RenderProfile
 	check(p_steam != null and p_web != null, "render_profiles_load")
-	check(p_web.msaa_3d == Viewport.MSAA_DISABLED, "web_msaa_disabled", "msaa=%d" % p_web.msaa_3d)
+	check(p_web.msaa_3d == Viewport.MSAA_2X, "web_msaa_2x_enabled", "msaa=%d" % p_web.msaa_3d)
 	check(not p_web.enable_shadows and p_web.show_workshop_backdrop, "web_ultra_light_flags")
 	check(p_steam.enable_postfx and p_steam.enable_shadows and p_steam.show_workshop_backdrop, "steam_full_quality_flags")
 	return true
@@ -172,7 +172,7 @@ func test_phase_freezing_and_rendering() -> bool:
 	root.get_node("/root/ProfileManager").select_by_id("web_phone")
 	main.set_phase("CLAW")
 	await process_frame
-	check(main.sub_vp.msaa_3d == Viewport.MSAA_DISABLED, "web_subvp_msaa_stays_off")
+	check(main.sub_vp.msaa_3d == Viewport.MSAA_2X, "web_subvp_msaa_2x_active")
 	check(main.workshop_stage.visible, "web_workshop_backdrop_light_4draws")
 	check(not main.pusher_stage.visible and not main.battle_stage.visible, "web_inactive_stages_culled")
 	var m_web := {"draws": 0, "tris": 0, "skels": 0}

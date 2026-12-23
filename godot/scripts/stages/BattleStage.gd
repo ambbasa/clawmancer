@@ -37,6 +37,11 @@ var _drop_wave_fragments: int = 0
 var _boss_wave_bonus_pending: bool = false
 var _drops_root: Node3D
 var _in_battle: bool = false
+const BATTLE_END_SETTLE_S: float = 1.3
+var _battle_settle_pending: bool = false
+var _battle_settle_t: float = 0.0
+var _battle_settle_victory: bool = false
+var _battle_settle_timed_out: bool = false
 var _battle_timer: float = 0.0
 var _hitstop_timer: float = 0.0
 const BRANCH_VISUALS := {
@@ -298,6 +303,9 @@ func _ready() -> void:
 
 
 func set_stage_active(active: bool, cull_when_inactive: bool = false) -> void:
+	if not active:
+		_battle_settle_pending = false
+		_battle_settle_t = 0.0
 	super.set_stage_active(active, cull_when_inactive)
 	for a in _actors:
 		BattleWeaponSockets.set_actor_stage_active(a, active)
@@ -1604,6 +1612,8 @@ func start_battle() -> void:
 	_prep_phase = false
 	_prep_preview.hide_all()
 	_in_battle = true
+	_battle_settle_pending = false
+	_battle_settle_t = 0.0
 	_skills.reset_battle()
 	if _can_reuse_prep_actors():
 		_strip_bench_previews_and_reuse_board()
@@ -2059,6 +2069,11 @@ func _process(delta: float) -> void:
 	if not _in_battle:
 		if _combat_vfx.get_active_vfx_count() > 0:
 			_combat_vfx.update(delta)
+		if _battle_settle_pending:
+			_battle_settle_t -= delta
+			if _battle_settle_t <= 0.0:
+				_battle_settle_pending = false
+				_finalize_battle_end(_battle_settle_victory, _battle_settle_timed_out)
 		if _prep_phase and _drag_uid >= 0:
 			_prep_preview.update_preview(_actors, _selected_uid, BOARD_SCALE)
 		# Lively tabletop idle breathing & battle-ready micro-stance during PREP
@@ -2398,17 +2413,27 @@ func _process(delta: float) -> void:
 		if _boss_wave_bonus_pending and enemies_alive == 0:
 			_boss_wave_bonus_pending = false
 			_spawn_boss_wave_bonus_drop(Vector3(0.0, 0.18, 0.0))
-		_collect_all_field_drops_for_pusher()
 		var victory := enemies_alive == 0 and allies_alive > 0
-		if not victory:
-			var reason := "timeout" if timed_out else "wiped"
-			EventBus.battle_defeat_reason.emit(reason)
-			TutorialManager.notify_defeat(reason)
-		EventBus.boss_phase2_lighting_changed.emit(false)
-		_record_battle_summary(victory)
-		EventBus.battle_finished.emit(victory, _battle_damage_dealt)
-		RunState.resolve_wave(victory)
-		AudioManager.play_bgm("bgm_workshop")
+		if DisplayServer.get_name() == "headless":
+			_finalize_battle_end(victory, timed_out)
+		else:
+			_battle_settle_pending = true
+			_battle_settle_t = BATTLE_END_SETTLE_S
+			_battle_settle_victory = victory
+			_battle_settle_timed_out = timed_out
+
+
+func _finalize_battle_end(victory: bool, timed_out: bool) -> void:
+	_collect_all_field_drops_for_pusher()
+	if not victory:
+		var reason := "timeout" if timed_out else "wiped"
+		EventBus.battle_defeat_reason.emit(reason)
+		TutorialManager.notify_defeat(reason)
+	EventBus.boss_phase2_lighting_changed.emit(false)
+	_record_battle_summary(victory)
+	EventBus.battle_finished.emit(victory, _battle_damage_dealt)
+	RunState.resolve_wave(victory)
+	AudioManager.play_bgm("bgm_workshop")
 
 
 func _find_nearest_enemy(actor: Dictionary) -> Dictionary:
