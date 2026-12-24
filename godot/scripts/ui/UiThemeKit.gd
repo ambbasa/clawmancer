@@ -105,6 +105,20 @@ static func flat_box(
 
 
 static func apply_modal_frame(panel: PanelContainer, pad_x: float = 20.0, pad_y: float = 18.0) -> void:
+	var t := load_v2_tex("panel_brass_frame.png")
+	if t != null:
+		var sb := StyleBoxTexture.new()
+		sb.texture = t
+		sb.texture_margin_left = 68.0
+		sb.texture_margin_right = 68.0
+		sb.texture_margin_top = 68.0
+		sb.texture_margin_bottom = 68.0
+		sb.content_margin_left = maxf(pad_x, 34.0)
+		sb.content_margin_right = maxf(pad_x, 34.0)
+		sb.content_margin_top = maxf(pad_y, 30.0)
+		sb.content_margin_bottom = maxf(pad_y, 28.0)
+		panel.add_theme_stylebox_override("panel", sb)
+		return
 	panel.add_theme_stylebox_override("panel", flat_box(BG_MODAL, BORDER_GOLD_BRIGHT, 2, 16, pad_x, pad_y, 22, 8.0))
 
 
@@ -227,6 +241,9 @@ static func style_button_brass(btn: Button, font_size: int = 13, pad_x: float = 
 
 
 static func style_button_cta(btn: Button, font_size: int = 17, pad_x: float = 16.0, pad_y: float = 10.0) -> void:
+	if load_v2_tex("btn_cta_crimson.png") != null:
+		style_button_plated(btn, "btn_cta_crimson.png", Color("#fff6e4"), font_size, pad_x, pad_y, 26.0, 12.0)
+		return
 	attach_button_juice(btn)
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", maxi(12, font_size))
@@ -410,3 +427,64 @@ static func apply_ornate_frame(panel: PanelContainer, pad_x: float = 28.0, pad_y
 	sb.content_margin_top = pad_y
 	sb.content_margin_bottom = pad_y
 	panel.add_theme_stylebox_override("panel", sb)
+
+
+static func apply_boss_bar_frame(panel: PanelContainer) -> void:
+	var t := load_v2_tex("boss_bar_frame.png")
+	if t == null:
+		apply_atelier_panel(panel, 16.0, 10.0)
+		return
+	var sb := StyleBoxTexture.new()
+	sb.texture = t
+	sb.texture_margin_left = 88.0
+	sb.texture_margin_right = 88.0
+	sb.texture_margin_top = 22.0
+	sb.texture_margin_bottom = 22.0
+	sb.content_margin_left = 44.0
+	sb.content_margin_right = 44.0
+	sb.content_margin_top = 14.0
+	sb.content_margin_bottom = 14.0
+	panel.add_theme_stylebox_override("panel", sb)
+
+
+static func style_button_plated(
+	btn: Button,
+	tex_name: String,
+	text_col: Color,
+	font_size: int = 15,
+	pad_x: float = 16.0,
+	pad_y: float = 8.0,
+	margin_x: float = 28.0,
+	margin_y: float = 14.0
+) -> void:
+	attach_button_juice(btn)
+	var t := load_v2_tex(tex_name)
+	if t == null:
+		style_button_dark(btn, font_size, pad_x, pad_y)
+		return
+	var mk := func(mod: Color) -> StyleBoxTexture:
+		var sb := StyleBoxTexture.new()
+		sb.texture = t
+		sb.texture_margin_left = margin_x
+		sb.texture_margin_right = margin_x
+		sb.texture_margin_top = margin_y
+		sb.texture_margin_bottom = margin_y
+		sb.content_margin_left = pad_x
+		sb.content_margin_right = pad_x
+		sb.content_margin_top = pad_y
+		sb.content_margin_bottom = pad_y
+		sb.modulate_color = mod
+		return sb
+	btn.add_theme_stylebox_override("normal", mk.call(Color(1.0, 1.0, 1.0, 1.0)))
+	btn.add_theme_stylebox_override("hover", mk.call(Color(1.14, 1.12, 1.08, 1.0)))
+	btn.add_theme_stylebox_override("pressed", mk.call(Color(0.84, 0.80, 0.76, 1.0)))
+	btn.add_theme_stylebox_override("focus", flat_box(Color(0.0, 0.0, 0.0, 0.0), BORDER_FOCUS, 2, 10, pad_x, pad_y, 0))
+	btn.add_theme_stylebox_override("disabled", mk.call(Color(0.48, 0.46, 0.44, 0.72)))
+	btn.add_theme_font_size_override("font_size", font_size)
+	btn.add_theme_color_override("font_color", text_col)
+	btn.add_theme_color_override("font_hover_color", text_col.lightened(0.08))
+	btn.add_theme_color_override("font_pressed_color", text_col)
+	btn.add_theme_color_override("font_disabled_color", TEXT_DISABLED)
+	var is_light_text := text_col.get_luminance() > 0.45
+	btn.add_theme_color_override("font_outline_color", Color("#120906ee") if is_light_text else Color("#fff4d855"))
+	btn.add_theme_constant_override("outline_size", 2 if is_light_text else 0)

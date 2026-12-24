@@ -87,21 +87,21 @@ func _build_ui() -> void:
 	_btn_continue = Button.new()
 	_btn_continue.text = "★ 이어하기"
 	_btn_continue.custom_minimum_size = Vector2(0, 48)
-	UiThemeKit.style_button_accent(_btn_continue, Color("#c88a22"), Color("#fde68a"), Color("#1e1206"), 17, 18.0, 10.0, 10, 2)
+	UiThemeKit.style_button_plated(_btn_continue, "btn_cta_gold.png", Color("#1a1006"), 17, 20.0, 10.0, 28.0, 14.0)
 	_btn_continue.pressed.connect(func(): _emit_play("continue"))
 	v.add_child(_btn_continue)
 
 	_btn_new = Button.new()
 	_btn_new.text = "새 런 시작"
 	_btn_new.custom_minimum_size = Vector2(0, 48)
-	UiThemeKit.style_button_accent(_btn_new, Color("#9e2b25"), Color("#f2b866"), Color("#fff4dc"), 17, 18.0, 10.0, 10, 2)
+	UiThemeKit.style_button_plated(_btn_new, "btn_cta_crimson.png", Color("#fff4dc"), 17, 20.0, 10.0, 28.0, 14.0)
 	_btn_new.pressed.connect(func(): _emit_play("new"))
 	v.add_child(_btn_new)
 
 	_btn_daily = Button.new()
 	_btn_daily.text = "데일리 챌린지"
 	_btn_daily.custom_minimum_size = Vector2(0, 44)
-	UiThemeKit.style_button_accent(_btn_daily, Color("#1f4d61"), Color("#67c8e0"), Color("#e6f7fc"), 14, 18.0, 8.0, 10, 2)
+	UiThemeKit.style_button_plated(_btn_daily, "btn_cta_sapphire.png", Color("#eef9ff"), 15, 20.0, 9.0, 28.0, 14.0)
 	_btn_daily.pressed.connect(func(): _emit_play("daily"))
 	v.add_child(_btn_daily)
 

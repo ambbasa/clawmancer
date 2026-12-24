@@ -312,8 +312,12 @@ func _build_top_bar() -> void:
 
 	_btn_mod_shop = Button.new()
 	_btn_mod_shop.text = "부품 상점"
-	_btn_mod_shop.custom_minimum_size = Vector2(96, 36)
-	UiThemeKit.style_button_dark(_btn_mod_shop, 14, 10.0, 6.0)
+	_btn_mod_shop.icon = UiThemeKit.load_tex("icon_gear_wrench.png")
+	_btn_mod_shop.expand_icon = true
+	_btn_mod_shop.add_theme_constant_override("icon_max_width", 18)
+	_btn_mod_shop.add_theme_constant_override("h_separation", 6)
+	_btn_mod_shop.custom_minimum_size = Vector2(114, 38)
+	UiThemeKit.style_button_plated(_btn_mod_shop, "btn_dark_brass.png", Color("#fff2d6"), 14, 12.0, 6.0, 22.0, 10.0)
 	_btn_mod_shop.pressed.connect(func():
 		if TutorialManager.allows_hud_action("mod_shop"):
 			_mod_modal.open_modal()
@@ -322,18 +326,27 @@ func _build_top_bar() -> void:
 
 	_btn_mute = Button.new()
 	_btn_mute.text = "소리켬" if AudioManager.muted else "음소거"
-	_btn_mute.custom_minimum_size = Vector2(72, 36)
-	UiThemeKit.style_button_quiet(_btn_mute, 13, 10.0, 6.0)
+	_btn_mute.icon = UiThemeKit.load_v2_tex("icon_sound_off.png" if AudioManager.muted else "icon_sound_on.png")
+	_btn_mute.expand_icon = true
+	_btn_mute.add_theme_constant_override("icon_max_width", 18)
+	_btn_mute.add_theme_constant_override("h_separation", 5)
+	_btn_mute.custom_minimum_size = Vector2(90, 38)
+	UiThemeKit.style_button_plated(_btn_mute, "btn_dark_brass.png", Color("#f5e8cc"), 13, 10.0, 6.0, 22.0, 10.0)
 	_btn_mute.pressed.connect(func():
 		var m := AudioManager.toggle_mute()
 		_btn_mute.text = "소리켬" if m else "음소거"
+		_btn_mute.icon = UiThemeKit.load_v2_tex("icon_sound_off.png" if m else "icon_sound_on.png")
 	)
 	_top_row1.add_child(_btn_mute)
 
 	_btn_settings = Button.new()
 	_btn_settings.text = "설정"
-	_btn_settings.custom_minimum_size = Vector2(62, 36)
-	UiThemeKit.style_button_quiet(_btn_settings, 13, 10.0, 6.0)
+	_btn_settings.icon = UiThemeKit.load_v2_tex("icon_settings_cog.png")
+	_btn_settings.expand_icon = true
+	_btn_settings.add_theme_constant_override("icon_max_width", 18)
+	_btn_settings.add_theme_constant_override("h_separation", 5)
+	_btn_settings.custom_minimum_size = Vector2(80, 38)
+	UiThemeKit.style_button_plated(_btn_settings, "btn_dark_brass.png", Color("#f5e8cc"), 13, 10.0, 6.0, 22.0, 10.0)
 	_btn_settings.pressed.connect(func():
 		if _settings_popup != null:
 			_settings_popup.visible = not _settings_popup.visible
@@ -673,8 +686,12 @@ func _build_bottom_bar() -> void:
 
 	_btn_speed = Button.new()
 	_btn_speed.text = "1x 배속"
-	_btn_speed.custom_minimum_size = Vector2(82, 48)
-	UiThemeKit.style_button_quiet(_btn_speed, 14, 10.0, 6.0)
+	_btn_speed.icon = UiThemeKit.load_v2_tex("icon_speed_x2.png")
+	_btn_speed.expand_icon = true
+	_btn_speed.add_theme_constant_override("icon_max_width", 24)
+	_btn_speed.add_theme_constant_override("h_separation", 6)
+	_btn_speed.custom_minimum_size = Vector2(108, 48)
+	UiThemeKit.style_button_plated(_btn_speed, "btn_cta_gold.png", Color("#1a1006"), 14, 12.0, 6.0, 22.0, 10.0)
 	_btn_speed.pressed.connect(func():
 		_speed_mult = 2.0 if _speed_mult < 1.5 else (3.0 if _speed_mult < 2.5 else 1.0)
 		_btn_speed.text = "%dx 배속" % int(_speed_mult)
@@ -697,7 +714,11 @@ func _build_bottom_bar() -> void:
 
 	_btn_action = Button.new()
 	_btn_action.text = "DROP!"
-	_btn_action.custom_minimum_size = Vector2(126, 56)
+	_btn_action.icon = UiThemeKit.load_v2_tex("icon_claw_drop.png")
+	_btn_action.expand_icon = true
+	_btn_action.add_theme_constant_override("icon_max_width", 26)
+	_btn_action.add_theme_constant_override("h_separation", 8)
+	_btn_action.custom_minimum_size = Vector2(148, 56)
 	UiThemeKit.style_button_cta(_btn_action, 18, 16.0, 10.0)
 	_btn_action.pressed.connect(_on_action_pressed)
 	row.add_child(_btn_action)
@@ -860,7 +881,7 @@ func _make_pill(parent: Control, txt: String, col: Color, icon_file: String = ""
 	pc.add_child(hb)
 
 	if icon_file != "":
-		hb.add_child(UiThemeKit.make_icon(icon_file, 14))
+		hb.add_child(UiThemeKit.make_icon(icon_file, 18))
 
 	var l := Label.new()
 	l.text = txt
@@ -1640,7 +1661,7 @@ func _build_boss_banner() -> void:
 	_boss_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_boss_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_banner.visible = false
-	UiThemeKit.apply_atelier_panel(_boss_banner, 14.0, 8.0)
+	UiThemeKit.apply_boss_bar_frame(_boss_banner)
 	add_child(_boss_banner)
 
 	var vb := VBoxContainer.new()
