@@ -133,8 +133,15 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 		var th_lo := 1 if is_12 else 2
 		var th_hi := 2 if is_12 else 4
 		var tier := 2 if cnt >= th_hi else (1 if cnt >= th_lo else 0)
+		var prev_tier := int(_tiers.get(sk, 0))
 		_tiers[sk] = tier
 		var btn: Button = _pills[sk] as Button
+		if tier > prev_tier and DisplayServer.get_name() != "headless" and not SaveManager.get_reduce_flashing():
+			btn.pivot_offset = btn.size * 0.5
+			var ptw := btn.create_tween()
+			ptw.set_ignore_time_scale(true)
+			ptw.tween_property(btn, "scale", Vector2(1.11, 1.11), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			ptw.tween_property(btn, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		var sdef: Dictionary = GameCatalog.SYNERGIES.get(sk, {})
 		var accent: Color = sdef.get("color", Color("#b8893c"))
 		var glyph := String(SYN_GLYPHS.get(sk, "●"))

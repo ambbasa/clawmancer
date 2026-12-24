@@ -128,6 +128,8 @@ var _speed_mult: float = 1.0
 var _held_dirs := {"L": false, "R": false, "U": false, "D": false}
 var _perf_accum: float = 0.0
 var _boot_elapsed: float = 0.0
+var _last_shown_gold: int = -1
+var _last_shown_hp: int = -1
 
 
 func _ready() -> void:
@@ -1189,6 +1191,12 @@ func _refresh_labels() -> void:
 		return
 	_lbl_gold.text = "%dG" % RunState.gold
 	_lbl_hp.text = "부스 HP %d/%d" % [RunState.booth_hp, RunState.max_booth_hp]
+	if _last_shown_gold >= 0 and RunState.gold != _last_shown_gold:
+		_pulse_hud_pill(_pill_panel(_lbl_gold), 1.11 if RunState.gold > _last_shown_gold else 0.94)
+	_last_shown_gold = RunState.gold
+	if _last_shown_hp >= 0 and RunState.booth_hp < _last_shown_hp:
+		_pulse_hud_pill(_pill_panel(_lbl_hp), 1.14)
+	_last_shown_hp = RunState.booth_hp
 	var w_tag := (" · 일일" if RunState.is_daily_run else "") + ((" · A%d" % RunState.ascension_level) if RunState.ascension_level > 0 else "")
 	var int_g := RunState.get_gold_interest()
 	_lbl_gold.text = ("%dG (+%d이자)" % [RunState.gold, int_g]) if (int_g > 0 and not TutorialManager.is_run_active()) else ("%dG" % RunState.gold)
@@ -2200,6 +2208,7 @@ func _on_skill_cast_hud(actor_id: String, _skill_name: String, _world_pos: Vecto
 		var slot: Dictionary = _team_mana_slots[uid]
 		if String(slot.get("id", "")) == actor_id:
 			_skill_flash_until[uid] = now_ms + 900
+			_pulse_hud_pill(slot.get("card") as Control, 1.08)
 
 
 func _on_battle_mana_updated(rows: Array) -> void:
@@ -2231,6 +2240,10 @@ func _on_battle_mana_updated(rows: Array) -> void:
 		var card := slot["card"] as PanelContainer
 		card.modulate = Color(1, 1, 1, 1.0) if alive else Color(0.55, 0.55, 0.55, 0.65)
 		card.add_theme_stylebox_override("panel", slot["flash_sb"] if flashing else slot["normal_sb"])
+		var pf := slot.get("port_frame") as PanelContainer
+		if pf != null:
+			var ready_glow := alive and (flashing or mana_r >= 0.88)
+			pf.modulate = Color(1.22, 1.14, 0.88, 1.0) if ready_glow else Color.WHITE
 		(slot["lbl_name"] as Label).text = "%s%s" % ["★".repeat(clampi(star, 1, 3)), String(row.get("name", ""))]
 		(slot["hp_bar"] as ProgressBar).value = hp_r if alive else 0.0
 		(slot["mana_bar"] as ProgressBar).value = mana_r
@@ -2422,3 +2435,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		if closed_any:
 			get_viewport().set_input_as_handled()
 
+
+
+func _pulse_hud_pill(ctrl: Control, peak_scale: float = 1.10) -> void:
+	if ctrl == null or not is_instance_valid(ctrl) or DisplayServer.get_name() == "headless":
+		return
+	if SaveManager.get_reduce_flashing():
+		return
+	ctrl.pivot_offset = ctrl.size * 0.5
+	var prev = ctrl.get_meta("_pill_tw") if ctrl.has_meta("_pill_tw") else null
+	if prev is Tween and (prev as Tween).is_valid():
+		(prev as Tween).kill()
+	var tw := ctrl.create_tween()
+	tw.set_ignore_time_scale(true)
+	tw.tween_property(ctrl, "scale", Vector2(peak_scale, peak_scale), 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	ctrl.set_meta("_pill_tw", tw)

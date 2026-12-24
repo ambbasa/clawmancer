@@ -12,6 +12,14 @@ const DUST_MOTE_COUNT := 28
 var _boss_enrage_blend: float = 0.0
 var _boss_enrage_target: float = 0.0
 var _boss_enrage_t: float = 0.0
+var _active_act_id: int = 1
+var _act_base_light_col: Color = Color("#ffcf86")
+const ACT_LIGHT_PALETTES := {
+	1: {"light": Color("#ffcf86"), "dust": Color(1.0, 0.92, 0.68, 0.48), "energy_mult": 1.00},
+	2: {"light": Color("#7de8d0"), "dust": Color(0.68, 0.98, 0.88, 0.46), "energy_mult": 0.96},
+	3: {"light": Color("#ff8a52"), "dust": Color(1.0, 0.66, 0.42, 0.52), "energy_mult": 1.08},
+	4: {"light": Color("#b4c0ff"), "dust": Color(0.86, 0.88, 1.0, 0.52), "energy_mult": 1.02},
+}
 
 
 func _ready() -> void:
@@ -19,7 +27,10 @@ func _ready() -> void:
 	_build_dust_motes()
 	EventBus.profile_changed.connect(apply_profile)
 	EventBus.boss_phase2_lighting_changed.connect(set_boss_phase2_lighting)
+	EventBus.wave_changed.connect(func(_w): apply_act_palette(RunState.current_act))
+	EventBus.phase_changed.connect(func(_n, _p): apply_act_palette(RunState.current_act))
 	apply_profile(ProfileManager.profile)
+	apply_act_palette(RunState.current_act)
 
 
 func _build_dust_motes() -> void:
@@ -69,7 +80,7 @@ func _process(delta: float) -> void:
 	if absf(_boss_enrage_blend - _boss_enrage_target) > 0.001 or _boss_enrage_blend > 0.001:
 		_boss_enrage_blend = move_toward(_boss_enrage_blend, _boss_enrage_target, delta * 2.2)
 		_boss_enrage_t += delta
-		var warm_col := Color("#ffcf86")
+		var warm_col := _act_base_light_col
 		var alert_col := Color("#ff4b36")
 		var pulse := 0.0 if SaveManager.get_reduce_flashing() else (0.10 * sin(_boss_enrage_t * 3.0) * _boss_enrage_blend)
 		var final_col := warm_col.lerp(alert_col, clampf(_boss_enrage_blend + pulse, 0.0, 1.0))
@@ -160,3 +171,25 @@ func apply_profile(profile: RenderProfile) -> void:
 	for l in _edison_lights:
 		if is_instance_valid(l):
 			l.visible = profile.enable_postfx
+
+
+func apply_act_palette(act_id: int) -> void:
+	var clamped := clampi(act_id, 1, 4)
+	if clamped == _active_act_id and _act_base_light_col != Color("#ffcf86"):
+		return
+	_active_act_id = clamped
+	var pal: Dictionary = ACT_LIGHT_PALETTES.get(clamped, ACT_LIGHT_PALETTES[1])
+	_act_base_light_col = pal["light"] as Color
+	var emult := float(pal.get("energy_mult", 1.0))
+	var base_energies := [1.65, 0.90]
+	for i in range(_edison_lights.size()):
+		var l := _edison_lights[i]
+		if is_instance_valid(l):
+			if _boss_enrage_blend <= 0.01:
+				l.light_color = _act_base_light_col
+			l.light_energy = float(base_energies[i] if i < base_energies.size() else 1.0) * emult
+	if _dust_mm != null and is_instance_valid(_dust_mm) and _dust_mm.multimesh != null:
+		var dcol: Color = pal["dust"] as Color
+		var mm := _dust_mm.multimesh
+		for i in range(mm.instance_count):
+			mm.set_instance_color(i, Color(dcol.r, dcol.g, dcol.b, clampf(dcol.a * (0.7 + 0.5 * fmod(float(i) * 0.37, 1.0)), 0.22, 0.68)))

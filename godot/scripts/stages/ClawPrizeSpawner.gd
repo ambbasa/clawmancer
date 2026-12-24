@@ -13,6 +13,7 @@ var _cap_container: Node3D
 var _capsules: Array[Dictionary] = []
 var _lod_cache: Dictionary = {}
 var _fig_mat: Material = null
+var _hero_fig_mats: Dictionary = {}
 var _last_contact_sfx_ms: int = 0
 
 # Shared Capsule MultiMeshes
@@ -194,7 +195,7 @@ func prepare_tutorial_grab(pull: int) -> void:
 	rb.position = Vector3(TUTORIAL_TARGET_XZ.x, 0.12 + cap_r, TUTORIAL_TARGET_XZ.y)
 	_cap_container.add_child(rb)
 	_stage.register_body(rb)
-	var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
+	var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]), "hero_warrior", udef)
 	if lod_node != null:
 		var fig_scale := cap_r * 1.56
 		lod_node.scale = Vector3.ONE * fig_scale
@@ -343,7 +344,7 @@ func respawn_bin_capsules() -> void:
 		_cap_container.add_child(rb)
 		_stage.register_body(rb)
 
-		var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]))
+		var lod_node := _spawn_lod_figurine(String(udef["lod_glb"]), hid, udef)
 		if lod_node != null:
 			var fig_scale := cap_r * 1.56
 			lod_node.scale = Vector3.ONE * fig_scale
@@ -493,7 +494,7 @@ func sync_multimeshes(_delta: float = 0.016) -> void:
 		_tumbler_weight_mm.multimesh.set_instance_transform(i, hide_xf)
 
 
-func _spawn_lod_figurine(path: String) -> Node3D:
+func _spawn_lod_figurine(path: String, hero_id: String = "", udef: Dictionary = {}) -> Node3D:
 	if not _lod_cache.has(path):
 		_lod_cache[path] = load(path) if ResourceLoader.exists(path) else null
 	var ps: PackedScene = _lod_cache[path]
@@ -501,33 +502,61 @@ func _spawn_lod_figurine(path: String) -> Node3D:
 		return null
 	var inst := ps.instantiate() as Node3D
 	if inst != null:
-		_disable_shadows_and_apply_vcol(inst)
+		var mat := _get_figurine_mat_for_hero(hero_id, udef)
+		_disable_shadows_and_apply_vcol(inst, mat)
 	return inst
+
+
+func _get_figurine_mat_for_hero(hero_id: String, udef: Dictionary) -> Material:
+	var key := hero_id if hero_id != "" else "_default"
+	if _hero_fig_mats.has(key):
+		return _hero_fig_mats[key] as Material
+	if ResourceLoader.exists("res://scripts/shaders/capsule_figurine.gdshader"):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://scripts/shaders/capsule_figurine.gdshader")
+		var base_col: Color = udef.get("color", Color("#d8b06a"))
+		var syns: Array = udef.get("synergies", [])
+		if not syns.is_empty() and GameCatalog.SYNERGIES.has(String(syns[0])):
+			var scol: Color = GameCatalog.SYNERGIES[String(syns[0])].get("color", base_col)
+			base_col = base_col.lerp(scol, 0.55)
+		var rarity := String(udef.get("rarity", "common"))
+		var rim_col := Color("#f5d482") if rarity == "common" else (Color("#7dd3fc") if rarity == "rare" else Color("#e879f9"))
+		var rim_str := 0.22 if rarity == "common" else (0.36 if rarity == "rare" else 0.52)
+		sm.set_shader_parameter("hero_tint", Vector3(base_col.r, base_col.g, base_col.b))
+		var acc := base_col.darkened(0.58)
+		sm.set_shader_parameter("hero_accent", Vector3(acc.r, acc.g, acc.b))
+		sm.set_shader_parameter("rim_color", Vector3(rim_col.r, rim_col.g, rim_col.b))
+		sm.set_shader_parameter("rim_strength", rim_str)
+		sm.set_shader_parameter("metallic_val", 0.34 if ("warrior" in hero_id or "spear" in hero_id or "cavalry" in hero_id) else 0.18)
+		_hero_fig_mats[key] = sm
+		return sm
+	return _get_figurine_mat()
 
 
 func _get_figurine_mat() -> Material:
 	if _fig_mat != null:
 		return _fig_mat
-	if ResourceLoader.exists("res://scripts/shaders/capsule_figurine.gdshader"):
-		var sm := ShaderMaterial.new()
-		sm.shader = load("res://scripts/shaders/capsule_figurine.gdshader")
-		_fig_mat = sm
-	else:
-		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true
-		m.roughness = 0.34
-		m.metallic = 0.04
-		_fig_mat = m
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.36
+	m.metallic = 0.14
+	_fig_mat = m
 	return _fig_mat
 
 
-func _disable_shadows_and_apply_vcol(node: Node) -> void:
+func _disable_shadows_and_apply_vcol(node: Node, mat: Material = null) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.material_override = _get_figurine_mat()
+		var has_tex := false
+		if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+			var orig := mi.get_active_material(0)
+			if orig is StandardMaterial3D and (orig as StandardMaterial3D).albedo_texture != null:
+				has_tex = true
+		if not has_tex:
+			mi.material_override = mat if mat != null else _get_figurine_mat()
 	for c in node.get_children():
-		_disable_shadows_and_apply_vcol(c)
+		_disable_shadows_and_apply_vcol(c, mat)
 
 func _on_capsule_contact(_other: Node, rb: RigidBody3D, pkey: String) -> void:
 	if not is_instance_valid(rb):

@@ -2476,6 +2476,17 @@ func _set_actor_hit_flash(actor: Dictionary, active: bool) -> void:
 	if active:
 		var allow_bright := FeedbackBus.request_flash_allowed() if FeedbackBus != null else not SaveManager.get_reduce_flashing()
 		overlay = _hit_flash_mat if allow_bright else _hit_tint_mat
+		var n3 := actor.get("node") as Node3D
+		if n3 != null and is_instance_valid(n3) and DisplayServer.get_name() != "headless" and not SaveManager.get_reduce_flashing():
+			var base_sc: Vector3 = actor.get("_base_hit_scale", n3.scale)
+			actor["_base_hit_scale"] = base_sc
+			var prev_tw = actor.get("_hit_squash_tw", null)
+			if prev_tw is Tween and (prev_tw as Tween).is_valid():
+				(prev_tw as Tween).kill()
+			n3.scale = Vector3(base_sc.x * 1.15, base_sc.y * 0.85, base_sc.z * 1.15)
+			var htw := create_tween()
+			htw.tween_property(n3, "scale", base_sc, 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			actor["_hit_squash_tw"] = htw
 	for m in meshes:
 		if m is GeometryInstance3D and is_instance_valid(m):
 			(m as GeometryInstance3D).material_overlay = overlay
