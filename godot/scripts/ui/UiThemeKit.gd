@@ -352,7 +352,7 @@ static func attach_button_juice(btn: Button, hover_scale: float = 1.035, press_s
 		if sm != null and bool(sm.meta.get("reduce_flashing", false)):
 			return
 		btn.pivot_offset = btn.size * 0.5
-		var prev = btn.get_meta("_juice_tw", null)
+		var prev = btn.get_meta("_juice_tw") if btn.has_meta("_juice_tw") else null
 		if prev is Tween and (prev as Tween).is_valid():
 			(prev as Tween).kill()
 		var tw := btn.create_tween()
@@ -366,3 +366,47 @@ static func attach_button_juice(btn: Button, hover_scale: float = 1.035, press_s
 	btn.focus_exited.connect(func(): anim.call(1.0, 0.12, Tween.TRANS_QUAD))
 	btn.button_down.connect(func(): anim.call(press_scale, 0.06, Tween.TRANS_QUAD))
 	btn.button_up.connect(func(): anim.call(hover_scale if btn.is_hovered() else 1.0, 0.14, Tween.TRANS_BACK))
+
+
+static func load_v2_tex(filename: String) -> Texture2D:
+	return load_tex("v2/" + filename)
+
+
+static func load_synergy_icon(syn_key: String) -> Texture2D:
+	return load_v2_tex("syn_" + syn_key + ".png")
+
+
+static func load_hero_portrait(def_id: String) -> Texture2D:
+	var tex := load_v2_tex("port_" + def_id + ".png")
+	if tex != null:
+		return tex
+	# Fallback mapping for evolved/alias hero ids
+	if "mage" in def_id or "pyro" in def_id or "archmage" in def_id or "tesla" in def_id:
+		return load_v2_tex("port_hero_mage.png")
+	if "archer" in def_id or "marksman" in def_id or "ranger" in def_id:
+		return load_v2_tex("port_hero_archer.png")
+	if "spear" in def_id or "lancer" in def_id or "dragoon" in def_id or "sentinel" in def_id:
+		return load_v2_tex("port_hero_spearman.png")
+	if "cavalry" in def_id or "rider" in def_id or "berserker" in def_id:
+		return load_v2_tex("port_hero_cavalry.png")
+	if "duelist" in def_id or "blade" in def_id or "assassin" in def_id:
+		return load_v2_tex("port_hero_duelist.png")
+	return load_v2_tex("port_hero_warrior.png")
+
+
+static func apply_ornate_frame(panel: PanelContainer, pad_x: float = 28.0, pad_y: float = 24.0) -> void:
+	var t := load_v2_tex("panel_brass_frame.png")
+	if t == null:
+		apply_modal_frame(panel, pad_x, pad_y)
+		return
+	var sb := StyleBoxTexture.new()
+	sb.texture = t
+	sb.texture_margin_left = 72.0
+	sb.texture_margin_right = 72.0
+	sb.texture_margin_top = 72.0
+	sb.texture_margin_bottom = 72.0
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	panel.add_theme_stylebox_override("panel", sb)

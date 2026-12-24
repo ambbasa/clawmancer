@@ -35,7 +35,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	offset_left = 14
 	offset_top = 104
-	offset_right = 172
+	offset_right = 186
 	offset_bottom = 104
 	grow_horizontal = Control.GROW_DIRECTION_END
 	grow_vertical = Control.GROW_DIRECTION_END
@@ -55,7 +55,11 @@ func _ready() -> void:
 	for sk in SYN_ORDER:
 		var btn := Button.new()
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.custom_minimum_size = Vector2(150, 32)
+		btn.icon = UiThemeKit.load_synergy_icon(sk)
+		btn.expand_icon = true
+		btn.add_theme_constant_override("icon_max_width", 24)
+		btn.add_theme_constant_override("h_separation", 7)
+		btn.custom_minimum_size = Vector2(162, 36)
 		btn.add_theme_font_size_override("font_size", 13)
 		btn.add_theme_color_override("font_outline_color", Color("#120a06"))
 		btn.add_theme_constant_override("outline_size", 2)
@@ -132,7 +136,7 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 		var accent: Color = sdef.get("color", Color("#b8893c"))
 		var glyph := String(SYN_GLYPHS.get(sk, "●"))
 		var label := String(SYN_SHORT.get(sk, sk))
-		btn.text = "%s %s %d/%d" % [glyph, label, cnt, th_hi if cnt >= th_lo else th_lo]
+		btn.text = "%s  %d/%d" % [label, cnt, th_hi if cnt >= th_lo else th_lo]
 		if tier == 2:
 			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#362b14f2"), Color("#f4d58d"), 1))
 			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#70541bf8"), Color("#fef08a"), 2))
@@ -151,7 +155,7 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 			btn.add_theme_stylebox_override("focus", UiThemeKit.focus_ring_box(7.0, 3.0, 6))
 			btn.add_theme_color_override("font_color", Color("#cfc0ac"))
 			btn.modulate.a = 0.86
-		btn.custom_minimum_size = Vector2(150, 32 if not is_portrait else 40)
+		btn.custom_minimum_size = Vector2(162, 36 if not is_portrait else 44)
 		btn.add_theme_font_size_override("font_size", 13 if not is_portrait else 15)
 
 	for ch in _relic_row.get_children():

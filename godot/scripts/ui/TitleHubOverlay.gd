@@ -43,8 +43,8 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(440, 0)
-	UiThemeKit.apply_modal_frame(card, 24.0, 20.0)
+	card.custom_minimum_size = Vector2(486, 0)
+	UiThemeKit.apply_ornate_frame(card, 32.0, 28.0)
 	center.add_child(card)
 
 	var v := VBoxContainer.new()
@@ -58,14 +58,24 @@ func _build_ui() -> void:
 	ver.add_theme_color_override("font_color", Color("#facc15"))
 	v.add_child(ver)
 
-	var title := Label.new()
-	title.text = "CLAWMANCER"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 40)
-	title.add_theme_color_override("font_color", Color("#fff2cc"))
-	title.add_theme_color_override("font_outline_color", Color("#3b1e08"))
-	title.add_theme_constant_override("outline_size", 8)
-	v.add_child(title)
+	var logo_tex := UiThemeKit.load_v2_tex("logo_clawmancer.png")
+	if logo_tex != null:
+		var logo_rect := TextureRect.new()
+		logo_rect.texture = logo_tex
+		logo_rect.custom_minimum_size = Vector2(390, 90)
+		logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(logo_rect)
+	else:
+		var title := Label.new()
+		title.text = "CLAWMANCER"
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.add_theme_font_size_override("font_size", 40)
+		title.add_theme_color_override("font_color", Color("#fff2cc"))
+		title.add_theme_color_override("font_outline_color", Color("#3b1e08"))
+		title.add_theme_constant_override("outline_size", 8)
+		v.add_child(title)
 
 	var sub := Label.new()
 	sub.text = "토이메이커 크레인 × 코인 푸셔 × 오토배틀러"

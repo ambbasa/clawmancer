@@ -1990,16 +1990,35 @@ func _clear_team_mana_slots() -> void:
 
 func _make_mana_slot(uid: int) -> Dictionary:
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(164, 66)
+	card.custom_minimum_size = Vector2(204, 68)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var normal_sb := UiThemeKit.flat_box(UiThemeKit.BG_CARD, UiThemeKit.BORDER_GOLD, 2, 10, 10.0, 6.0, 5, 2.0)
+	var normal_sb := UiThemeKit.flat_box(UiThemeKit.BG_CARD, UiThemeKit.BORDER_GOLD, 2, 10, 8.0, 6.0, 6, 2.0)
 	var flash_sb := UiThemeKit.flat_box(Color("#2a2216f5"), UiThemeKit.BORDER_FOCUS, 2, 10, 8.0, 5.0, 4)
 	card.add_theme_stylebox_override("panel", normal_sb)
 
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(hb)
+
+	var port_frame := PanelContainer.new()
+	port_frame.custom_minimum_size = Vector2(50, 50)
+	port_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	port_frame.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color("#120d0c"), Color("#c8a258"), 1, 6, 1.0, 1.0, 0))
+	hb.add_child(port_frame)
+
+	var port_tex := TextureRect.new()
+	port_tex.custom_minimum_size = Vector2(46, 46)
+	port_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	port_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	port_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	port_frame.add_child(port_tex)
+
 	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 2)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(vb)
+	hb.add_child(vb)
 
 	var lbl_name := Label.new()
 	lbl_name.add_theme_font_size_override("font_size", 12)
@@ -2047,6 +2066,7 @@ func _make_mana_slot(uid: int) -> Dictionary:
 		"mana_bar": mana_bar,
 		"mana_fill": mn_fill,
 		"lbl_skill": lbl_skill,
+		"portrait": port_tex,
 	}
 	_team_mana_slots[uid] = slot
 	return slot
@@ -2075,7 +2095,11 @@ func _on_battle_mana_updated(rows: Array) -> void:
 			continue
 		seen[uid] = true
 		var slot: Dictionary = _team_mana_slots[uid] if _team_mana_slots.has(uid) else _make_mana_slot(uid)
-		slot["id"] = String(row.get("id", ""))
+		var hero_id := String(row.get("id", ""))
+		slot["id"] = hero_id
+		var p_rect := slot.get("portrait", null) as TextureRect
+		if p_rect != null and p_rect.texture == null:
+			p_rect.texture = UiThemeKit.load_hero_portrait(hero_id)
 		var alive := bool(row.get("alive", false))
 		var star := int(row.get("star", 1))
 		var hp_r := clampf(float(row.get("hp", 0)) / maxf(1.0, float(row.get("max_hp", 1))), 0.0, 1.0)
