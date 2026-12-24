@@ -173,6 +173,7 @@ static func apply_status_pill(panel: PanelContainer, pad_x: float = 12.0, pad_y:
 
 
 static func style_button_dark(btn: Button, font_size: int = 13, pad_x: float = 12.0, pad_y: float = 7.0, tint: Color = Color.WHITE) -> void:
+	attach_button_juice(btn)
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", maxi(12, font_size))
 	btn.add_theme_color_override("font_color", TEXT_PRIMARY)
@@ -209,6 +210,7 @@ static func style_button_quiet(btn: Button, font_size: int = 13, pad_x: float = 
 
 
 static func style_button_brass(btn: Button, font_size: int = 13, pad_x: float = 14.0, pad_y: float = 7.0) -> void:
+	attach_button_juice(btn)
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", maxi(12, font_size))
 	btn.add_theme_color_override("font_color", TEXT_DARK)
@@ -225,6 +227,7 @@ static func style_button_brass(btn: Button, font_size: int = 13, pad_x: float = 
 
 
 static func style_button_cta(btn: Button, font_size: int = 17, pad_x: float = 16.0, pad_y: float = 10.0) -> void:
+	attach_button_juice(btn)
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", maxi(12, font_size))
 	btn.add_theme_color_override("font_color", Color("#ffffff"))
@@ -254,6 +257,7 @@ static func style_button_accent(
 	radius: int = 14,
 	border_w: int = 1
 ) -> void:
+	attach_button_juice(btn)
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", maxi(12, font_size))
 	btn.add_theme_color_override("font_color", font_col)
@@ -276,6 +280,7 @@ static func style_button_accent(
 
 
 static func style_choice_card(btn: Button, font_size: int = 13, pad_x: float = 16.0, pad_y: float = 14.0, tint: Color = Color.WHITE) -> void:
+	attach_button_juice(btn)
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.add_theme_font_size_override("font_size", maxi(12, font_size))
 	btn.add_theme_color_override("font_color", TEXT_PRIMARY)
@@ -327,5 +332,37 @@ static func animate_modal_open(ctrl: Control) -> void:
 	ctrl.scale = Vector2(0.95, 0.95)
 	ctrl.modulate.a = 0.0
 	var tw := ctrl.create_tween().set_parallel(true)
+	tw.set_ignore_time_scale(true)
 	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(ctrl, "modulate:a", 1.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+static func attach_button_juice(btn: Button, hover_scale: float = 1.035, press_scale: float = 0.96) -> void:
+	if btn == null or not is_instance_valid(btn) or btn.get_meta("_ui_juiced", false):
+		return
+	btn.set_meta("_ui_juiced", true)
+	if DisplayServer.get_name() == "headless":
+		return
+	if "offset_transform_enabled" in btn:
+		btn.set("offset_transform_enabled", true)
+	var anim := func(target_s: float, dur: float, trans: int) -> void:
+		if not is_instance_valid(btn) or btn.disabled:
+			return
+		var sm := btn.get_tree().root.get_node_or_null("/root/SaveManager") if btn.is_inside_tree() else null
+		if sm != null and bool(sm.meta.get("reduce_flashing", false)):
+			return
+		btn.pivot_offset = btn.size * 0.5
+		var prev = btn.get_meta("_juice_tw", null)
+		if prev is Tween and (prev as Tween).is_valid():
+			(prev as Tween).kill()
+		var tw := btn.create_tween()
+		tw.set_ignore_time_scale(true)
+		var prop := "offset_transform_scale" if ("offset_transform_scale" in btn) else "scale"
+		tw.tween_property(btn, prop, Vector2(target_s, target_s), dur).set_trans(trans).set_ease(Tween.EASE_OUT)
+		btn.set_meta("_juice_tw", tw)
+	btn.mouse_entered.connect(func(): anim.call(hover_scale, 0.11, Tween.TRANS_BACK))
+	btn.focus_entered.connect(func(): anim.call(hover_scale, 0.11, Tween.TRANS_BACK))
+	btn.mouse_exited.connect(func(): anim.call(1.0, 0.12, Tween.TRANS_QUAD))
+	btn.focus_exited.connect(func(): anim.call(1.0, 0.12, Tween.TRANS_QUAD))
+	btn.button_down.connect(func(): anim.call(press_scale, 0.06, Tween.TRANS_QUAD))
+	btn.button_up.connect(func(): anim.call(hover_scale if btn.is_hovered() else 1.0, 0.14, Tween.TRANS_BACK))

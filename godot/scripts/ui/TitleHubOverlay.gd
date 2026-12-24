@@ -213,10 +213,8 @@ func open_hub() -> void:
 	_lbl_record.text = "클리어 %d회 · 최고 W%d · 해금 %d막 · 승천 A%d" % [wins, best_w, max_a, max_u]
 	_refresh_act_ui()
 	_refresh_asc_ui()
-	if _btn_continue.visible:
-		_btn_continue.grab_focus()
-	else:
-		_btn_new.grab_focus()
+	var target_btn: Button = _btn_continue if _btn_continue.visible else _btn_new
+	target_btn.grab_focus.call_deferred()
 
 
 func close_hub() -> void:
