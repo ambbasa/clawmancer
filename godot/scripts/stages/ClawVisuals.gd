@@ -670,12 +670,7 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 
 	if _light_pool != null and is_instance_valid(_light_pool):
 		_light_pool.update_lights(delta)
-	_ambient_mote_cd -= delta
-	if _ambient_mote_cd <= 0.0:
-		_ambient_mote_cd = 0.55
-		_ensure_fx_pools()
-		if _particle_pool != null:
-			_particle_pool.burst_embers(Vector3(randf_range(-0.9, 0.9), 0.35, randf_range(-0.6, 0.6)), Color("#fde68a"), 2, 0.45, 1.15)
+	# Ambient golden dust motes are rendered softly by DownlightDustMM radial shader (no hard diamond shards).
 	if _particle_pool != null and is_instance_valid(_particle_pool):
 		_particle_pool.update_particles(delta)
 	if _chute_flash_t > 0.0:

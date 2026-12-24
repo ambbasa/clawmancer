@@ -1,18 +1,26 @@
 class_name TitleHubOverlay
 extends Control
 
-## Live 3D Diorama Title Hub (v5.0).
-## Floats cleanly over the orbiting L-corner workshop showcase with Continue / New Run / Daily / Ascension pills.
+## Live 3D Diorama Title Hub (v6.2).
+## Floats cleanly over the orbiting L-corner workshop showcase with responsive desktop/portrait scaling.
 
 signal play_requested(mode: String, asc_lv: int)
 
 var _selected_asc: int = 0
 var _selected_act: int = 1
+var _card: PanelContainer
+var _root_v: VBoxContainer
+var _lbl_ver: Label
+var _logo_rect: TextureRect
+var _title_fallback: Label
+var _lbl_sub: Label
 var _btn_continue: Button
 var _btn_new: Button
 var _btn_daily: Button
+var _act_row: HBoxContainer
 var _act_btns: Array[Button] = []
 var _lbl_act_desc: Label
+var _asc_row: HBoxContainer
 var _asc_btns: Array[Button] = []
 var _lbl_asc_desc: Label
 var _lbl_record: Label
@@ -24,6 +32,9 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_build_ui()
+	if get_viewport() != null:
+		get_viewport().size_changed.connect(_update_responsive_layout)
+	_update_responsive_layout()
 
 
 func _make_btn_style(bg: Color, border: Color, bw: int = 2) -> StyleBoxFlat:
@@ -33,7 +44,7 @@ func _make_btn_style(bg: Color, border: Color, bw: int = 2) -> StyleBoxFlat:
 func _build_ui() -> void:
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.06, 0.04, 0.03, 0.42)
+	dim.color = Color(0.06, 0.04, 0.03, 0.44)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
 
@@ -42,73 +53,73 @@ func _build_ui() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(486, 0)
-	UiThemeKit.apply_ornate_frame(card, 32.0, 28.0)
-	center.add_child(card)
+	_card = PanelContainer.new()
+	_card.custom_minimum_size = Vector2(486, 0)
+	UiThemeKit.apply_ornate_frame(_card, 32.0, 28.0)
+	center.add_child(_card)
 
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	card.add_child(v)
+	_root_v = VBoxContainer.new()
+	_root_v.add_theme_constant_override("separation", 12)
+	_card.add_child(_root_v)
 
-	var ver := Label.new()
-	ver.text = "v5.4 · 4-ACT STAGE & +10/+20강"
-	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ver.add_theme_font_size_override("font_size", 12)
-	ver.add_theme_color_override("font_color", Color("#facc15"))
-	v.add_child(ver)
+	_lbl_ver = Label.new()
+	_lbl_ver.text = "v5.4 · 4-ACT STAGE & +10/+20강"
+	_lbl_ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_ver.add_theme_font_size_override("font_size", 12)
+	_lbl_ver.add_theme_color_override("font_color", Color("#facc15"))
+	_root_v.add_child(_lbl_ver)
 
 	var logo_tex := UiThemeKit.load_v2_tex("logo_clawmancer.png")
 	if logo_tex != null:
-		var logo_rect := TextureRect.new()
-		logo_rect.texture = logo_tex
-		logo_rect.custom_minimum_size = Vector2(390, 90)
-		logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(logo_rect)
+		_logo_rect = TextureRect.new()
+		_logo_rect.texture = logo_tex
+		_logo_rect.custom_minimum_size = Vector2(390, 90)
+		_logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_root_v.add_child(_logo_rect)
 	else:
-		var title := Label.new()
-		title.text = "CLAWMANCER"
-		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.add_theme_font_size_override("font_size", 40)
-		title.add_theme_color_override("font_color", Color("#fff2cc"))
-		title.add_theme_color_override("font_outline_color", Color("#3b1e08"))
-		title.add_theme_constant_override("outline_size", 8)
-		v.add_child(title)
+		_title_fallback = Label.new()
+		_title_fallback.text = "CLAWMANCER"
+		_title_fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_title_fallback.add_theme_font_size_override("font_size", 40)
+		_title_fallback.add_theme_color_override("font_color", Color("#fff2cc"))
+		_title_fallback.add_theme_color_override("font_outline_color", Color("#3b1e08"))
+		_title_fallback.add_theme_constant_override("outline_size", 8)
+		_root_v.add_child(_title_fallback)
 
-	var sub := Label.new()
-	sub.text = "토이메이커 크레인 × 코인 푸셔 × 오토배틀러"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 13)
-	sub.add_theme_color_override("font_color", Color("#e5cfb0"))
-	v.add_child(sub)
+	_lbl_sub = Label.new()
+	_lbl_sub.text = "토이메이커 크레인 × 코인 푸셔 × 오토배틀러"
+	_lbl_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_sub.add_theme_font_size_override("font_size", 13)
+	_lbl_sub.add_theme_color_override("font_color", Color("#e5cfb0"))
+	_root_v.add_child(_lbl_sub)
 
 	_btn_continue = Button.new()
 	_btn_continue.text = "★ 이어하기"
 	_btn_continue.custom_minimum_size = Vector2(0, 48)
-	UiThemeKit.style_button_plated(_btn_continue, "btn_cta_gold.png", Color("#1a1006"), 17, 20.0, 10.0, 28.0, 14.0)
+	UiThemeKit.style_button_plated(_btn_continue, "btn_cta_gold.png", Color("#1a1006"), 17, 20.0, 10.0, 24.0, 12.0)
 	_btn_continue.pressed.connect(func(): _emit_play("continue"))
-	v.add_child(_btn_continue)
+	_root_v.add_child(_btn_continue)
 
 	_btn_new = Button.new()
 	_btn_new.text = "새 런 시작"
 	_btn_new.custom_minimum_size = Vector2(0, 48)
-	UiThemeKit.style_button_plated(_btn_new, "btn_cta_crimson.png", Color("#fff4dc"), 17, 20.0, 10.0, 28.0, 14.0)
+	UiThemeKit.style_button_plated(_btn_new, "btn_cta_crimson.png", Color("#fff4dc"), 17, 20.0, 10.0, 24.0, 12.0)
 	_btn_new.pressed.connect(func(): _emit_play("new"))
-	v.add_child(_btn_new)
+	_root_v.add_child(_btn_new)
 
 	_btn_daily = Button.new()
 	_btn_daily.text = "데일리 챌린지"
 	_btn_daily.custom_minimum_size = Vector2(0, 44)
-	UiThemeKit.style_button_plated(_btn_daily, "btn_cta_sapphire.png", Color("#eef9ff"), 15, 20.0, 9.0, 28.0, 14.0)
+	UiThemeKit.style_button_plated(_btn_daily, "btn_cta_sapphire.png", Color("#eef9ff"), 15, 20.0, 9.0, 24.0, 12.0)
 	_btn_daily.pressed.connect(func(): _emit_play("daily"))
-	v.add_child(_btn_daily)
+	_root_v.add_child(_btn_daily)
 
-	var act_row := HBoxContainer.new()
-	act_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	act_row.add_theme_constant_override("separation", 6)
-	v.add_child(act_row)
+	_act_row = HBoxContainer.new()
+	_act_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_act_row.add_theme_constant_override("separation", 6)
+	_root_v.add_child(_act_row)
 	_act_btns.clear()
 	for aid in range(1, GameCatalog.MAX_ACTS + 1):
 		var acfg: Dictionary = GameCatalog.get_act_config(aid)
@@ -123,19 +134,19 @@ func _build_ui() -> void:
 			SaveManager.set_selected_act(cap_aid)
 			_refresh_act_ui()
 		)
-		act_row.add_child(act_b)
+		_act_row.add_child(act_b)
 		_act_btns.append(act_b)
 
 	_lbl_act_desc = Label.new()
 	_lbl_act_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_act_desc.add_theme_font_size_override("font_size", 12)
 	_lbl_act_desc.add_theme_color_override("font_color", Color("#f8d794"))
-	v.add_child(_lbl_act_desc)
+	_root_v.add_child(_lbl_act_desc)
 
-	var asc_row := HBoxContainer.new()
-	asc_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	asc_row.add_theme_constant_override("separation", 6)
-	v.add_child(asc_row)
+	_asc_row = HBoxContainer.new()
+	_asc_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_asc_row.add_theme_constant_override("separation", 6)
+	_root_v.add_child(_asc_row)
 	_asc_btns.clear()
 	for lv in range(GameCatalog.MAX_ASCENSION + 1):
 		var ab := Button.new()
@@ -149,7 +160,7 @@ func _build_ui() -> void:
 			SaveManager.meta["selected_ascension"] = cap_lv
 			_refresh_asc_ui()
 		)
-		asc_row.add_child(ab)
+		_asc_row.add_child(ab)
 		_asc_btns.append(ab)
 
 	_lbl_asc_desc = Label.new()
@@ -157,13 +168,79 @@ func _build_ui() -> void:
 	_lbl_asc_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_asc_desc.add_theme_font_size_override("font_size", 12)
 	_lbl_asc_desc.add_theme_color_override("font_color", Color("#fde68a"))
-	v.add_child(_lbl_asc_desc)
+	_root_v.add_child(_lbl_asc_desc)
 
 	_lbl_record = Label.new()
 	_lbl_record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_record.add_theme_font_size_override("font_size", 12)
 	_lbl_record.add_theme_color_override("font_color", Color("#cbb79b"))
-	v.add_child(_lbl_record)
+	_root_v.add_child(_lbl_record)
+
+
+func _update_responsive_layout() -> void:
+	var vp := get_viewport()
+	if vp == null or _card == null:
+		return
+	var sz := vp.get_visible_rect().size
+	if sz.x <= 0.0 or sz.y <= 0.0:
+		return
+	var is_p := sz.y > sz.x
+	var k := clampf(sz.x / 1280.0, 0.56, 1.0)
+	if is_p:
+		var card_w := minf(sz.x * 0.86, 1040.0 * k)
+		_card.custom_minimum_size = Vector2(card_w, 0)
+		UiThemeKit.apply_ornate_frame(_card, 48.0 * k, 42.0 * k)
+		_root_v.add_theme_constant_override("separation", int(roundf(18.0 * k)))
+		_lbl_ver.add_theme_font_size_override("font_size", int(roundf(22.0 * k)))
+		if _logo_rect != null:
+			_logo_rect.custom_minimum_size = Vector2(760.0 * k, 178.0 * k)
+		if _title_fallback != null:
+			_title_fallback.add_theme_font_size_override("font_size", int(roundf(64.0 * k)))
+		_lbl_sub.add_theme_font_size_override("font_size", int(roundf(23.0 * k)))
+		_btn_continue.custom_minimum_size = Vector2(0, 86.0 * k)
+		_btn_continue.add_theme_font_size_override("font_size", int(roundf(32.0 * k)))
+		_btn_new.custom_minimum_size = Vector2(0, 86.0 * k)
+		_btn_new.add_theme_font_size_override("font_size", int(roundf(32.0 * k)))
+		_btn_daily.custom_minimum_size = Vector2(0, 76.0 * k)
+		_btn_daily.add_theme_font_size_override("font_size", int(roundf(28.0 * k)))
+		_act_row.add_theme_constant_override("separation", int(roundf(12.0 * k)))
+		for ab in _act_btns:
+			ab.custom_minimum_size = Vector2(198.0 * k, 68.0 * k)
+			ab.add_theme_font_size_override("font_size", int(roundf(22.0 * k)))
+		_lbl_act_desc.add_theme_font_size_override("font_size", int(roundf(21.0 * k)))
+		_asc_row.add_theme_constant_override("separation", int(roundf(12.0 * k)))
+		for ab in _asc_btns:
+			ab.custom_minimum_size = Vector2(118.0 * k, 68.0 * k)
+			ab.add_theme_font_size_override("font_size", int(roundf(24.0 * k)))
+		_lbl_asc_desc.add_theme_font_size_override("font_size", int(roundf(21.0 * k)))
+		_lbl_record.add_theme_font_size_override("font_size", int(roundf(20.0 * k)))
+	else:
+		_card.custom_minimum_size = Vector2(486, 0)
+		UiThemeKit.apply_ornate_frame(_card, 32.0, 28.0)
+		_root_v.add_theme_constant_override("separation", 12)
+		_lbl_ver.add_theme_font_size_override("font_size", 12)
+		if _logo_rect != null:
+			_logo_rect.custom_minimum_size = Vector2(390, 90)
+		if _title_fallback != null:
+			_title_fallback.add_theme_font_size_override("font_size", 40)
+		_lbl_sub.add_theme_font_size_override("font_size", 13)
+		_btn_continue.custom_minimum_size = Vector2(0, 48)
+		_btn_continue.add_theme_font_size_override("font_size", 17)
+		_btn_new.custom_minimum_size = Vector2(0, 48)
+		_btn_new.add_theme_font_size_override("font_size", 17)
+		_btn_daily.custom_minimum_size = Vector2(0, 44)
+		_btn_daily.add_theme_font_size_override("font_size", 15)
+		_act_row.add_theme_constant_override("separation", 6)
+		for ab in _act_btns:
+			ab.custom_minimum_size = Vector2(92, 42)
+			ab.add_theme_font_size_override("font_size", 12)
+		_lbl_act_desc.add_theme_font_size_override("font_size", 12)
+		_asc_row.add_theme_constant_override("separation", 6)
+		for ab in _asc_btns:
+			ab.custom_minimum_size = Vector2(54, 44)
+			ab.add_theme_font_size_override("font_size", 13)
+		_lbl_asc_desc.add_theme_font_size_override("font_size", 12)
+		_lbl_record.add_theme_font_size_override("font_size", 12)
 
 
 func _refresh_act_ui() -> void:
@@ -182,7 +259,7 @@ func _refresh_act_ui() -> void:
 		ab.add_theme_stylebox_override("normal", _make_btn_style(bg, bd))
 		ab.add_theme_stylebox_override("hover", _make_btn_style(bg.lightened(0.08), bd))
 		ab.add_theme_stylebox_override("focus", _make_btn_style(bg.lightened(0.08), Color("#fde047"), 3))
-		ab.add_theme_color_override("font_color", Color("#1e1206") if active else (Color("#7f7062") if locked else Color("#f7ebd0")))
+		ab.add_theme_color_override("font_color", Color("#1e1206") if active else (Color("#8d7f70") if locked else Color("#f7ebd0")))
 	if _lbl_act_desc != null:
 		var sel_cfg: Dictionary = GameCatalog.get_act_config(_selected_act)
 		_lbl_act_desc.text = "%s (%d웨이브 · 해금 %d/%d막)" % [
@@ -203,7 +280,7 @@ func _refresh_asc_ui() -> void:
 		ab.add_theme_stylebox_override("normal", _make_btn_style(bg, bd))
 		ab.add_theme_stylebox_override("hover", _make_btn_style(bg.lightened(0.08), bd))
 		ab.add_theme_stylebox_override("focus", _make_btn_style(bg.lightened(0.08), Color("#fde047"), 3))
-		ab.add_theme_color_override("font_color", Color("#1e1206") if active else (Color("#7f7062") if locked else Color("#f7ebd0")))
+		ab.add_theme_color_override("font_color", Color("#1e1206") if active else (Color("#8d7f70") if locked else Color("#f7ebd0")))
 	if _lbl_asc_desc != null:
 		_lbl_asc_desc.text = RunState.get_ascension_desc(_selected_asc)
 
@@ -213,6 +290,7 @@ func open_hub() -> void:
 		_fade_tw.kill()
 	modulate.a = 1.0
 	visible = true
+	_update_responsive_layout()
 	var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
 	_selected_asc = clampi(int(SaveManager.meta.get("selected_ascension", 0)), 0, max_u)
 	var max_a := clampi(int(SaveManager.meta.get("max_act_unlocked", 1)), 1, GameCatalog.MAX_ACTS)

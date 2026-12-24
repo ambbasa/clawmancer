@@ -123,7 +123,10 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 			_tooltip_panel.visible = false
 		return
 
-	offset_top = (196.0 if phase == "BATTLE" else 132.0) if is_portrait else (168.0 if phase == "BATTLE" else 104.0)
+	var vp_x := get_viewport_rect().size.x if get_viewport() != null else 1280.0
+	var k := clampf(vp_x / 1280.0, 0.56, 1.0)
+	offset_top = ((256.0 * k) if phase == "BATTLE" else (142.0 * k)) if is_portrait else (168.0 if phase == "BATTLE" else 104.0)
+	offset_right = (284.0 * k) if is_portrait else 186.0
 	for sk in SYN_ORDER:
 		var cnt := int(syn.get(sk, 0))
 		var is_12: bool = (String(sk) == "clockwork" or String(sk) == "jackpot")
@@ -155,8 +158,10 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 			btn.add_theme_stylebox_override("focus", UiThemeKit.focus_ring_box(7.0, 3.0, 6))
 			btn.add_theme_color_override("font_color", Color("#cfc0ac"))
 			btn.modulate.a = 0.86
-		btn.custom_minimum_size = Vector2(162, 36 if not is_portrait else 44)
-		btn.add_theme_font_size_override("font_size", 13 if not is_portrait else 15)
+		btn.custom_minimum_size = Vector2(254.0 * k, 54.0 * k) if is_portrait else Vector2(162, 36)
+		btn.add_theme_constant_override("icon_max_width", int(roundf(34.0 * k)) if is_portrait else 24)
+		btn.add_theme_constant_override("h_separation", int(roundf(10.0 * k)) if is_portrait else 7)
+		btn.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_portrait else 13)
 
 	for ch in _relic_row.get_children():
 		ch.queue_free()

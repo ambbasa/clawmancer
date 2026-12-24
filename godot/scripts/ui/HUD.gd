@@ -54,6 +54,8 @@ var _lbl_set_asc_desc: Label
 var _btn_set_resume: Button
 var _btn_set_daily: Button
 var _btn_set_title: Button
+var _btn_set_close: Button
+var _lbl_set_title: Label
 var _btn_set_help: Button
 var _synergy_rail: HudSynergyRail
 var _title_hub: TitleHubOverlay
@@ -131,14 +133,14 @@ var _boot_elapsed: float = 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_apply_obsidian_brass_theme()
+	theme = UiThemeKit.build_master_theme()
 	_build_top_bar()
+	_apply_obsidian_brass_theme()
 	_last_layout_key = ""
 	_update_responsive_controls()
 
 
 func _apply_obsidian_brass_theme() -> void:
-	theme = UiThemeKit.build_master_theme()
 	_build_side_panel()
 	_build_bottom_bar()
 	_build_toast()
@@ -199,7 +201,7 @@ func _apply_obsidian_brass_theme() -> void:
 	_title_hub.name = "TitleHubOverlay"
 	_title_hub.play_requested.connect(_on_title_play_requested)
 	add_child(_title_hub)
-	_gameplay_chrome_nodes = [_top_margin_box, _side_panel, _bottom_margin, _synergy_rail, _wave_track_panel]
+	_gameplay_chrome_nodes = [_top_margin_box, _side_panel, _bottom_margin, _synergy_rail, _wave_track_panel, _dps_panel, _team_mana_panel, _boss_banner, _combo_badge]
 
 	EventBus.gold_changed.connect(func(_g): _refresh_labels())
 	EventBus.hp_changed.connect(func(_h, _m): _refresh_labels())
@@ -316,8 +318,8 @@ func _build_top_bar() -> void:
 	_btn_mod_shop.expand_icon = true
 	_btn_mod_shop.add_theme_constant_override("icon_max_width", 18)
 	_btn_mod_shop.add_theme_constant_override("h_separation", 6)
-	_btn_mod_shop.custom_minimum_size = Vector2(114, 38)
-	UiThemeKit.style_button_plated(_btn_mod_shop, "btn_dark_brass.png", Color("#fff2d6"), 14, 12.0, 6.0, 22.0, 10.0)
+	_btn_mod_shop.custom_minimum_size = Vector2(122, 38)
+	UiThemeKit.style_button_plated(_btn_mod_shop, "btn_dark_brass.png", Color("#fff2d6"), 14, 16.0, 6.0, 18.0, 8.0)
 	_btn_mod_shop.pressed.connect(func():
 		if TutorialManager.allows_hud_action("mod_shop"):
 			_mod_modal.open_modal()
@@ -330,8 +332,8 @@ func _build_top_bar() -> void:
 	_btn_mute.expand_icon = true
 	_btn_mute.add_theme_constant_override("icon_max_width", 18)
 	_btn_mute.add_theme_constant_override("h_separation", 5)
-	_btn_mute.custom_minimum_size = Vector2(90, 38)
-	UiThemeKit.style_button_plated(_btn_mute, "btn_dark_brass.png", Color("#f5e8cc"), 13, 10.0, 6.0, 22.0, 10.0)
+	_btn_mute.custom_minimum_size = Vector2(96, 38)
+	UiThemeKit.style_button_plated(_btn_mute, "btn_dark_brass.png", Color("#f5e8cc"), 13, 14.0, 6.0, 18.0, 8.0)
 	_btn_mute.pressed.connect(func():
 		var m := AudioManager.toggle_mute()
 		_btn_mute.text = "소리켬" if m else "음소거"
@@ -345,8 +347,8 @@ func _build_top_bar() -> void:
 	_btn_settings.expand_icon = true
 	_btn_settings.add_theme_constant_override("icon_max_width", 18)
 	_btn_settings.add_theme_constant_override("h_separation", 5)
-	_btn_settings.custom_minimum_size = Vector2(80, 38)
-	UiThemeKit.style_button_plated(_btn_settings, "btn_dark_brass.png", Color("#f5e8cc"), 13, 10.0, 6.0, 22.0, 10.0)
+	_btn_settings.custom_minimum_size = Vector2(84, 38)
+	UiThemeKit.style_button_plated(_btn_settings, "btn_dark_brass.png", Color("#f5e8cc"), 13, 14.0, 6.0, 18.0, 8.0)
 	_btn_settings.pressed.connect(func():
 		if _settings_popup != null:
 			_settings_popup.visible = not _settings_popup.visible
@@ -667,7 +669,7 @@ func _build_bottom_bar() -> void:
 	_btn_shake = Button.new()
 	_btn_shake.text = "흔들기 (R)"
 	_btn_shake.custom_minimum_size = Vector2(96, 48)
-	UiThemeKit.style_button_quiet(_btn_shake, 14, 10.0, 6.0)
+	UiThemeKit.style_button_dark(_btn_shake, 14, 12.0, 7.0)
 	_btn_shake.pressed.connect(func():
 		if TutorialManager.allows_hud_action("shake"):
 			EventBus.claw_shake_requested.emit()
@@ -677,7 +679,7 @@ func _build_bottom_bar() -> void:
 	_btn_side = Button.new()
 	_btn_side.text = "시점: 정면"
 	_btn_side.custom_minimum_size = Vector2(104, 48)
-	UiThemeKit.style_button_quiet(_btn_side, 14, 10.0, 6.0)
+	UiThemeKit.style_button_dark(_btn_side, 14, 12.0, 7.0)
 	_btn_side.pressed.connect(func():
 		if TutorialManager.allows_hud_action("side"):
 			side_view_toggled.emit(_cam_mode == 0)
@@ -686,12 +688,13 @@ func _build_bottom_bar() -> void:
 
 	_btn_speed = Button.new()
 	_btn_speed.text = "1x 배속"
+	_btn_speed.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_btn_speed.icon = UiThemeKit.load_v2_tex("icon_speed_x2.png")
 	_btn_speed.expand_icon = true
-	_btn_speed.add_theme_constant_override("icon_max_width", 24)
+	_btn_speed.add_theme_constant_override("icon_max_width", 20)
 	_btn_speed.add_theme_constant_override("h_separation", 6)
-	_btn_speed.custom_minimum_size = Vector2(108, 48)
-	UiThemeKit.style_button_plated(_btn_speed, "btn_cta_gold.png", Color("#1a1006"), 14, 12.0, 6.0, 22.0, 10.0)
+	_btn_speed.custom_minimum_size = Vector2(122, 48)
+	UiThemeKit.style_button_plated(_btn_speed, "btn_cta_gold.png", Color("#1a1006"), 14, 16.0, 8.0, 18.0, 8.0)
 	_btn_speed.pressed.connect(func():
 		_speed_mult = 2.0 if _speed_mult < 1.5 else (3.0 if _speed_mult < 2.5 else 1.0)
 		_btn_speed.text = "%dx 배속" % int(_speed_mult)
@@ -701,8 +704,8 @@ func _build_bottom_bar() -> void:
 
 	_btn_next_wave = Button.new()
 	_btn_next_wave.text = "다음 웨이브"
-	_btn_next_wave.custom_minimum_size = Vector2(112, 56)
-	_btn_next_wave.add_theme_font_size_override("font_size", 16)
+	_btn_next_wave.custom_minimum_size = Vector2(124, 52)
+	UiThemeKit.style_button_plated(_btn_next_wave, "btn_cta_sapphire.png", Color("#eef9ff"), 15, 16.0, 8.0, 18.0, 8.0)
 	_btn_next_wave.visible = false
 	_btn_next_wave.pressed.connect(func():
 		if TutorialManager.allows_hud_action("next_wave"):
@@ -714,12 +717,13 @@ func _build_bottom_bar() -> void:
 
 	_btn_action = Button.new()
 	_btn_action.text = "DROP!"
+	_btn_action.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_btn_action.icon = UiThemeKit.load_v2_tex("icon_claw_drop.png")
 	_btn_action.expand_icon = true
 	_btn_action.add_theme_constant_override("icon_max_width", 26)
 	_btn_action.add_theme_constant_override("h_separation", 8)
 	_btn_action.custom_minimum_size = Vector2(148, 56)
-	UiThemeKit.style_button_cta(_btn_action, 18, 16.0, 10.0)
+	UiThemeKit.style_button_cta(_btn_action, 18, 18.0, 10.0)
 	_btn_action.pressed.connect(_on_action_pressed)
 	row.add_child(_btn_action)
 
@@ -824,6 +828,7 @@ func _add_dir_btn(txt: String, key: String) -> void:
 	var b := Button.new()
 	b.text = txt
 	b.custom_minimum_size = Vector2(44, 42)
+	UiThemeKit.style_button_dpad(b, 16)
 	b.button_down.connect(func(): _set_dir(key, true))
 	b.button_up.connect(func(): _set_dir(key, false))
 	_dpad_box.add_child(b)
@@ -954,17 +959,23 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	match new_phase:
 		"CLAW":
 			_btn_action.text = "DROP!"
+			_btn_action.icon = UiThemeKit.load_v2_tex("icon_claw_drop.png")
 			_btn_action.disabled = false
 		"PUSHER":
 			var pcost := int(PusherItemsBalance.PUSHER_ITEMS["coin"].get("manual_drop_cost", 3))
 			_btn_action.text = "코인 투하 (%dG)\n남은 %d/%d" % [pcost, RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max]
+			_btn_action.icon = null
 			_btn_action.disabled = (RunState.pusher_manual_drops_left <= 0 or RunState.gold < pcost)
 		"PREP":
 			_btn_action.text = "전투 시작!"
+			_btn_action.icon = null
 			_btn_action.disabled = false
 		"BATTLE":
 			_btn_action.text = "전투 중..."
+			_btn_action.icon = null
 			_btn_action.disabled = true
+	_last_layout_key = ""
+	_update_responsive_controls()
 	if new_phase == "PREP":
 		_flush_pending_evolutions()
 	_refresh_labels()
@@ -1505,20 +1516,56 @@ func _update_responsive_controls() -> void:
 		if lbl != null:
 			lbl.add_theme_font_size_override("font_size", pill_fs)
 	if _btn_mod_shop != null:
-		_btn_mod_shop.custom_minimum_size = Vector2(188.0 * k, 56.0 * k) if is_p else Vector2(98, 36)
-		_btn_mod_shop.add_theme_font_size_override("font_size", int(roundf(24.0 * k)) if is_p else 14)
+		_btn_mod_shop.custom_minimum_size = Vector2(216.0 * k, 58.0 * k) if is_p else Vector2(118, 38)
+		_btn_mod_shop.add_theme_font_size_override("font_size", int(roundf(23.0 * k)) if is_p else 14)
+		_btn_mod_shop.add_theme_constant_override("icon_max_width", int(roundf(26.0 * k)) if is_p else 18)
 	if _btn_mute != null:
-		_btn_mute.custom_minimum_size = Vector2(132.0 * k, 56.0 * k) if is_p else Vector2(74, 36)
-		_btn_mute.add_theme_font_size_override("font_size", int(roundf(24.0 * k)) if is_p else 14)
+		_btn_mute.custom_minimum_size = Vector2(154.0 * k, 58.0 * k) if is_p else Vector2(92, 38)
+		_btn_mute.add_theme_font_size_override("font_size", int(roundf(23.0 * k)) if is_p else 13)
+		_btn_mute.add_theme_constant_override("icon_max_width", int(roundf(24.0 * k)) if is_p else 18)
 	if _btn_settings != null:
-		_btn_settings.custom_minimum_size = Vector2(114.0 * k, 56.0 * k) if is_p else Vector2(64, 36)
-		_btn_settings.add_theme_font_size_override("font_size", int(roundf(24.0 * k)) if is_p else 14)
+		_btn_settings.custom_minimum_size = Vector2(134.0 * k, 58.0 * k) if is_p else Vector2(82, 38)
+		_btn_settings.add_theme_font_size_override("font_size", int(roundf(23.0 * k)) if is_p else 13)
+		_btn_settings.add_theme_constant_override("icon_max_width", int(roundf(24.0 * k)) if is_p else 18)
 	if _settings_popup != null:
-		_settings_popup.offset_top = int(roundf(124.0 * k)) if is_p else 54
-		_settings_popup.offset_bottom = _settings_popup.offset_top
-		_settings_popup.offset_left = -int(roundf(460.0 * k)) if is_p else -256
+		var set_btns: Array = [_btn_set_shake, _btn_set_flash, _btn_set_bgm, _btn_set_sfx, _btn_set_asc, _btn_set_resume, _btn_set_daily, _btn_set_help, _btn_set_title, _btn_set_close]
+		if is_p:
+			var sw := minf(sz.x * 0.84, 960.0 * k)
+			_settings_popup.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+			_settings_popup.grow_horizontal = Control.GROW_DIRECTION_BOTH
+			_settings_popup.grow_vertical = Control.GROW_DIRECTION_BOTH
+			_settings_popup.custom_minimum_size = Vector2(sw, 0)
+			_settings_popup.offset_left = -sw * 0.5
+			_settings_popup.offset_right = sw * 0.5
+			if _lbl_set_title != null:
+				_lbl_set_title.add_theme_font_size_override("font_size", int(roundf(28.0 * k)))
+			if _lbl_set_asc_desc != null:
+				_lbl_set_asc_desc.custom_minimum_size = Vector2(sw - 96.0 * k, 0)
+				_lbl_set_asc_desc.add_theme_font_size_override("font_size", int(roundf(21.0 * k)))
+			for sb in set_btns:
+				if sb != null:
+					(sb as Button).custom_minimum_size = Vector2(sw - 96.0 * k, 70.0 * k)
+					(sb as Button).add_theme_font_size_override("font_size", int(roundf(24.0 * k)))
+		else:
+			_settings_popup.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+			_settings_popup.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+			_settings_popup.grow_vertical = Control.GROW_DIRECTION_END
+			_settings_popup.custom_minimum_size = Vector2(256, 0)
+			_settings_popup.offset_left = -256
+			_settings_popup.offset_right = -12
+			_settings_popup.offset_top = 54
+			_settings_popup.offset_bottom = 54
+			if _lbl_set_title != null:
+				_lbl_set_title.add_theme_font_size_override("font_size", 14)
+			if _lbl_set_asc_desc != null:
+				_lbl_set_asc_desc.custom_minimum_size = Vector2(220, 0)
+				_lbl_set_asc_desc.add_theme_font_size_override("font_size", 12)
+			for sb in set_btns:
+				if sb != null:
+					(sb as Button).custom_minimum_size = Vector2(220, 34)
+					(sb as Button).add_theme_font_size_override("font_size", 13)
 	if _side_panel != null and _lbl_synergy != null:
-		var base_side_top := int(roundf(120.0 * k)) if is_p else (62 if _current_phase == "PUSHER" else 58)
+		var base_side_top := (int(roundf(492.0 * k)) if _current_phase == "CLAW" else int(roundf(138.0 * k))) if is_p else (62 if _current_phase == "PUSHER" else 58)
 		var final_side_top := maxi(base_side_top, int(roundf(_tutorial_banner_clearance_y)))
 		_side_panel.offset_left = -int(roundf(470.0 * k)) if is_p else -240
 		_side_panel.offset_top = final_side_top
@@ -1587,18 +1634,27 @@ func _update_responsive_controls() -> void:
 		_btn_side.custom_minimum_size = util_sz
 		_btn_side.add_theme_font_size_override("font_size", util_fs)
 	if _btn_speed != null:
-		_btn_speed.custom_minimum_size = util_sz if is_p else Vector2(82, 48)
-		_btn_speed.add_theme_font_size_override("font_size", util_fs)
+		_btn_speed.custom_minimum_size = Vector2(244.0 * k, 76.0 * k) if is_p else Vector2(122, 48)
+		_btn_speed.add_theme_font_size_override("font_size", int(roundf(24.0 * k)) if is_p else 14)
+		_btn_speed.add_theme_constant_override("icon_max_width", int(roundf(28.0 * k)) if is_p else 20)
 	if _btn_next_wave != null:
-		_btn_next_wave.custom_minimum_size = util_sz if is_p else Vector2(112, 56)
-		_btn_next_wave.add_theme_font_size_override("font_size", util_fs if is_p else 16)
+		_btn_next_wave.custom_minimum_size = Vector2(230.0 * k, 74.0 * k) if is_p else Vector2(124, 52)
+		_btn_next_wave.add_theme_font_size_override("font_size", util_fs if is_p else 15)
 	if _btn_action != null:
-		_btn_action.custom_minimum_size = Vector2(256.0 * k, 152.0 * k) if is_p else Vector2(126, 56)
-		_btn_action.add_theme_font_size_override("font_size", int(roundf(34.0 * k)) if is_p else 18)
+		_btn_action.custom_minimum_size = Vector2(276.0 * k, 156.0 * k) if is_p else Vector2(148, 56)
+		_btn_action.add_theme_font_size_override("font_size", int(roundf(32.0 * k)) if is_p else 18)
+		_btn_action.add_theme_constant_override("icon_max_width", int(roundf(34.0 * k)) if is_p else 26)
 	if _dps_panel != null:
-		var dps_top := int(roundf(120.0 * k)) if is_p else 56
+		var dps_top := int(roundf(138.0 * k)) if is_p else 56
 		_dps_panel.offset_top = dps_top
 		_dps_panel.offset_bottom = dps_top
+		_dps_panel.offset_right = int(roundf(430.0 * k)) if is_p else 252
+		if _lbl_dps != null:
+			_lbl_dps.add_theme_font_size_override("font_size", int(roundf(20.0 * k)) if is_p else 12)
+	if _team_mana_panel != null:
+		_team_mana_panel.offset_bottom = -int(roundf(192.0 * k)) if is_p else -64
+		_team_mana_panel.offset_top = -int(roundf(336.0 * k)) if is_p else -140
+		_rescale_team_mana_slots(is_p, k)
 	if _boss_banner != null:
 		var bw := 290 if is_p else 356
 		var btop := int(roundf(120.0 * k)) if is_p else 58
@@ -1785,14 +1841,14 @@ func _build_settings_popup() -> void:
 	hdr_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(UiThemeKit.BG_CARD, UiThemeKit.BORDER_GOLD_SOFT, 1, 10, 10.0, 6.0, 0))
 	vb.add_child(hdr_panel)
 
-	var title := Label.new()
-	title.text = "설정 · 접근성 · 도전"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 14)
-	title.add_theme_color_override("font_color", Color("#fff6d1"))
-	title.add_theme_color_override("font_outline_color", Color("#090d16"))
-	title.add_theme_constant_override("outline_size", 3)
-	hdr_panel.add_child(title)
+	_lbl_set_title = Label.new()
+	_lbl_set_title.text = "설정 · 접근성 · 도전"
+	_lbl_set_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_set_title.add_theme_font_size_override("font_size", 14)
+	_lbl_set_title.add_theme_color_override("font_color", Color("#fff6d1"))
+	_lbl_set_title.add_theme_color_override("font_outline_color", Color("#090d16"))
+	_lbl_set_title.add_theme_constant_override("outline_size", 3)
+	hdr_panel.add_child(_lbl_set_title)
 
 	_btn_set_shake = Button.new()
 	_btn_set_shake.custom_minimum_size = Vector2(220, 36)
@@ -1882,6 +1938,15 @@ func _build_settings_popup() -> void:
 		open_title_hub()
 	)
 	vb.add_child(_btn_set_title)
+
+	_btn_set_close = Button.new()
+	_btn_set_close.text = "닫기 X"
+	_btn_set_close.custom_minimum_size = Vector2(220, 34)
+	UiThemeKit.style_button_quiet(_btn_set_close, 13, 10.0, 6.0)
+	_btn_set_close.pressed.connect(func():
+		_settings_popup.visible = false
+	)
+	vb.add_child(_btn_set_close)
 	_refresh_settings_labels()
 
 
@@ -2080,6 +2145,7 @@ func _make_mana_slot(uid: int) -> Dictionary:
 		"uid": uid,
 		"id": "",
 		"card": card,
+		"port_frame": port_frame,
 		"normal_sb": normal_sb,
 		"flash_sb": flash_sb,
 		"lbl_name": lbl_name,
@@ -2090,7 +2156,40 @@ func _make_mana_slot(uid: int) -> Dictionary:
 		"portrait": port_tex,
 	}
 	_team_mana_slots[uid] = slot
+	var vp_x := get_viewport_rect().size.x if get_viewport() != null else 1280.0
+	_apply_mana_slot_scale(slot, _last_portrait, clampf(vp_x / 1280.0, 0.56, 1.0))
 	return slot
+
+
+func _apply_mana_slot_scale(slot: Dictionary, is_p: bool, k: float) -> void:
+	var card := slot.get("card") as PanelContainer
+	var pf := slot.get("port_frame") as PanelContainer
+	var pt := slot.get("portrait") as TextureRect
+	var ln := slot.get("lbl_name") as Label
+	var ls := slot.get("lbl_skill") as Label
+	var hb := slot.get("hp_bar") as ProgressBar
+	var mb := slot.get("mana_bar") as ProgressBar
+	if is_p:
+		if card != null: card.custom_minimum_size = Vector2(360.0 * k, 114.0 * k)
+		if pf != null: pf.custom_minimum_size = Vector2(88.0 * k, 88.0 * k)
+		if pt != null: pt.custom_minimum_size = Vector2(82.0 * k, 82.0 * k)
+		if ln != null: ln.add_theme_font_size_override("font_size", int(roundf(22.0 * k)))
+		if ls != null: ls.add_theme_font_size_override("font_size", int(roundf(19.0 * k)))
+		if hb != null: hb.custom_minimum_size = Vector2(0, 11.0 * k)
+		if mb != null: mb.custom_minimum_size = Vector2(0, 14.0 * k)
+	else:
+		if card != null: card.custom_minimum_size = Vector2(204, 68)
+		if pf != null: pf.custom_minimum_size = Vector2(50, 50)
+		if pt != null: pt.custom_minimum_size = Vector2(46, 46)
+		if ln != null: ln.add_theme_font_size_override("font_size", 12)
+		if ls != null: ls.add_theme_font_size_override("font_size", 12)
+		if hb != null: hb.custom_minimum_size = Vector2(0, 6)
+		if mb != null: mb.custom_minimum_size = Vector2(0, 8)
+
+
+func _rescale_team_mana_slots(is_p: bool, k: float) -> void:
+	for slot_v in _team_mana_slots.values():
+		_apply_mana_slot_scale(slot_v as Dictionary, is_p, k)
 
 
 func _on_skill_cast_hud(actor_id: String, _skill_name: String, _world_pos: Vector3) -> void:
@@ -2251,7 +2350,7 @@ func show_battle_summary(summary: Dictionary) -> void:
 		return
 	var vic := bool(summary.get("victory", false))
 	var dur := float(summary.get("duration", 0.0))
-	var hdr := "★ 승리! (%.1f초)" % dur if vic else "✕ 패배... (%.1f초)" % dur
+	var hdr := "★ 승리! (%.1f초)" % dur if vic else "◆ 패배... (%.1f초)" % dur
 	_lbl_summary.text = "%s\nMVP 딜러: %s (%d)\nMVP 탱커: %s (피격 %d)" % [
 		hdr,
 		String(summary.get("mvp_dealer_name", "-")),

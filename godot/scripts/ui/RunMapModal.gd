@@ -33,7 +33,7 @@ func _ready() -> void:
 	top.add_child(_title_lbl)
 
 	_btn_close = Button.new()
-	_btn_close.text = "닫기 ✕"
+	_btn_close.text = "닫기 X"
 	_btn_close.custom_minimum_size = Vector2(76, 34)
 	UiThemeKit.style_button_quiet(_btn_close, 13, 10.0, 4.0)
 	_btn_close.pressed.connect(func(): visible = false)

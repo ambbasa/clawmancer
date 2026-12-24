@@ -73,7 +73,7 @@ func _ready() -> void:
 	gold_pill.add_child(_gold_badge)
 
 	_close_btn = Button.new()
-	_close_btn.text = "닫기 ✕"
+	_close_btn.text = "닫기 X"
 	_close_btn.custom_minimum_size = Vector2(78, 36)
 	UiThemeKit.style_button_quiet(_close_btn, 13, 12.0, 6.0)
 	_close_btn.pressed.connect(close_modal)
@@ -252,8 +252,8 @@ func _update_responsive_size() -> void:
 	var card_count := maxi(1, _buy_buttons.size())
 	var cols := maxi(1, _cards_grid.columns)
 	var rows := int(ceili(float(card_count) / float(cols)))
-	var est_row_h := (420.0 * k) if is_portrait else 234.0
-	var header_h := (136.0 * k) if is_portrait else 92.0
+	var est_row_h := (372.0 * k) if is_portrait else 234.0
+	var header_h := (124.0 * k) if is_portrait else 92.0
 	var gap_y := (16.0 * k) if is_portrait else 12.0
 	var ideal_h := header_h + float(rows) * est_row_h + float(maxi(0, rows - 1)) * gap_y
 	var max_h := (sz.y * 0.80) if is_portrait else minf(585.0, maxf(340.0, sz.y - 84.0))
@@ -334,6 +334,8 @@ func refresh() -> void:
 					UiThemeKit.style_card_panel(card, accent.lerp(Color("#f4d58d"), 0.45), UiThemeKit.BG_CARD, 1, 16, 12.0, 10.0, 6)
 			else:
 				UiThemeKit.style_button_quiet(btn, btn_fs, 10.0, 6.0)
+				btn.add_theme_color_override("font_disabled_color", Color("#e2b49e"))
+				btn.add_theme_stylebox_override("disabled", UiThemeKit.flat_box(Color("#1d1614d8"), Color("#8e6c54aa"), 1, 12, 10.0, 6.0, 0))
 				if card != null:
 					UiThemeKit.style_card_panel(card, UiThemeKit.BORDER_GOLD_SOFT, UiThemeKit.BG_CARD, 1, 16, 12.0, 10.0, 3)
 

@@ -64,7 +64,7 @@ func _ready() -> void:
 	head.add_child(_lbl_role)
 
 	_btn_close = Button.new()
-	_btn_close.text = "✕"
+	_btn_close.text = "X"
 	_btn_close.custom_minimum_size = Vector2(30, 28)
 	UiThemeKit.style_button_quiet(_btn_close, 13, 6.0, 4.0)
 	_btn_close.pressed.connect(clear_card)
