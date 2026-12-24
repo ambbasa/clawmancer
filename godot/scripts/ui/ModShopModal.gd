@@ -252,11 +252,11 @@ func _update_responsive_size() -> void:
 	var card_count := maxi(1, _buy_buttons.size())
 	var cols := maxi(1, _cards_grid.columns)
 	var rows := int(ceili(float(card_count) / float(cols)))
-	var est_row_h := (372.0 * k) if is_portrait else 234.0
-	var header_h := (124.0 * k) if is_portrait else 92.0
+	var est_row_h := (372.0 * k) if is_portrait else 262.0
+	var header_h := (124.0 * k) if is_portrait else 102.0
 	var gap_y := (16.0 * k) if is_portrait else 12.0
 	var ideal_h := header_h + float(rows) * est_row_h + float(maxi(0, rows - 1)) * gap_y
-	var max_h := (sz.y * 0.80) if is_portrait else minf(585.0, maxf(340.0, sz.y - 84.0))
+	var max_h := (sz.y * 0.80) if is_portrait else minf(650.0, maxf(340.0, sz.y - 52.0))
 	var h := clampf(ideal_h, 320.0, max_h)
 	custom_minimum_size = Vector2(w, h)
 	size = Vector2(w, h)

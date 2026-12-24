@@ -353,6 +353,7 @@ func _build_top_bar() -> void:
 		if _settings_popup != null:
 			_settings_popup.visible = not _settings_popup.visible
 			if _settings_popup.visible:
+				move_child(_settings_popup, get_child_count() - 1)
 				_refresh_settings_labels()
 				UiThemeKit.animate_modal_open(_settings_popup)
 				if _btn_set_shake != null:
@@ -1822,6 +1823,7 @@ func _on_battle_combo_changed(streak: int, tier_label: String) -> void:
 
 func _build_settings_popup() -> void:
 	_settings_popup = PanelContainer.new()
+	_settings_popup.z_index = 40
 	_settings_popup.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_settings_popup.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_settings_popup.grow_vertical = Control.GROW_DIRECTION_END
