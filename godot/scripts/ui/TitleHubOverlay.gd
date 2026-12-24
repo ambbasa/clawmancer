@@ -33,7 +33,7 @@ func _make_btn_style(bg: Color, border: Color, bw: int = 2) -> StyleBoxFlat:
 func _build_ui() -> void:
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.08, 0.05, 0.03, 0.28)
+	dim.color = Color(0.06, 0.04, 0.03, 0.42)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
 

@@ -35,7 +35,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	offset_left = 14
 	offset_top = 104
-	offset_right = 158
+	offset_right = 172
 	offset_bottom = 104
 	grow_horizontal = Control.GROW_DIRECTION_END
 	grow_vertical = Control.GROW_DIRECTION_END
@@ -55,7 +55,7 @@ func _ready() -> void:
 	for sk in SYN_ORDER:
 		var btn := Button.new()
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.custom_minimum_size = Vector2(138, 30)
+		btn.custom_minimum_size = Vector2(150, 32)
 		btn.add_theme_font_size_override("font_size", 13)
 		btn.add_theme_color_override("font_outline_color", Color("#120a06"))
 		btn.add_theme_constant_override("outline_size", 2)
@@ -146,12 +146,12 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 			btn.add_theme_color_override("font_color", Color("#fff6e0"))
 			btn.modulate.a = 1.0
 		else:
-			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#18110ce0"), Color("#63503d"), 1))
+			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#1c1512eb"), accent.darkened(0.35), 1))
 			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#2b1f17f0"), Color("#9e7d52"), 1))
 			btn.add_theme_stylebox_override("focus", UiThemeKit.focus_ring_box(7.0, 3.0, 6))
 			btn.add_theme_color_override("font_color", Color("#cfc0ac"))
-			btn.modulate.a = 0.62
-		btn.custom_minimum_size = Vector2(138, 30 if not is_portrait else 38)
+			btn.modulate.a = 0.86
+		btn.custom_minimum_size = Vector2(150, 32 if not is_portrait else 40)
 		btn.add_theme_font_size_override("font_size", 13 if not is_portrait else 15)
 
 	for ch in _relic_row.get_children():

@@ -380,7 +380,7 @@ func _build_side_panel() -> void:
 	_fever_bar.show_percentage = false
 	_fever_bar.custom_minimum_size = Vector2(0, 10)
 	_fever_bar.visible = false
-	UiThemeKit.style_progress_bar(_fever_bar, UiThemeKit.BG_CARD, Color("#f59e0b"), 999)
+	UiThemeKit.style_progress_bar(_fever_bar, Color("#1a1018"), Color("#e879f9"), 999)
 	side_v.add_child(_fever_bar)
 
 	_syn_help_btn = Button.new()
@@ -1956,15 +1956,15 @@ func _build_team_mana_bar() -> void:
 	_team_mana_panel = PanelContainer.new()
 	_team_mana_panel.name = "BattleTeamManaBar"
 	_team_mana_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_team_mana_panel.offset_left = -280
-	_team_mana_panel.offset_right = 280
-	_team_mana_panel.offset_top = -132
+	_team_mana_panel.offset_left = -96
+	_team_mana_panel.offset_right = 96
+	_team_mana_panel.offset_top = -140
 	_team_mana_panel.offset_bottom = -64
 	_team_mana_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_team_mana_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_team_mana_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_team_mana_panel.visible = false
-	_team_mana_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color("#120b08d9"), Color("#b8893c"), 1, 10, 8.0, 6.0, 2))
+	_team_mana_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color("#15100ef2"), Color("#e2b866"), 2, 14, 10.0, 8.0, 12, 4.0))
 	add_child(_team_mana_panel)
 
 	_team_mana_row = HBoxContainer.new()
@@ -1984,9 +1984,9 @@ func _clear_team_mana_slots() -> void:
 
 func _make_mana_slot(uid: int) -> Dictionary:
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(114, 58)
+	card.custom_minimum_size = Vector2(164, 66)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var normal_sb := UiThemeKit.flat_box(UiThemeKit.BG_CARD, UiThemeKit.BORDER_GOLD_SOFT, 1, 10, 8.0, 5.0, 2)
+	var normal_sb := UiThemeKit.flat_box(UiThemeKit.BG_CARD, UiThemeKit.BORDER_GOLD, 2, 10, 10.0, 6.0, 5, 2.0)
 	var flash_sb := UiThemeKit.flat_box(Color("#2a2216f5"), UiThemeKit.BORDER_FOCUS, 2, 10, 8.0, 5.0, 4)
 	card.add_theme_stylebox_override("panel", normal_sb)
 
