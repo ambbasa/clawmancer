@@ -1397,6 +1397,7 @@ func _show_toast(message: String, accent: Color) -> void:
 
 var _last_portrait: bool = false
 var _last_layout_key: String = ""
+var _last_vp_int_size: Vector2i = Vector2i.ZERO
 
 func _reparent_keep_order(node: Control, target: Control) -> void:
 	if node == null or target == null:
@@ -1416,10 +1417,15 @@ func _update_responsive_controls() -> void:
 		sz = Vector2(ws.x, ws.y)
 	if sz.x <= 0.0 or sz.y <= 0.0:
 		return
-	var is_p := sz.y > sz.x
-	var key := "%s_%d" % [str(is_p), int(roundf(sz.x))]
-	if key == _last_layout_key:
+	var ivp := Vector2i(int(roundf(sz.x)), int(roundf(sz.y)))
+	if ivp == _last_vp_int_size and _last_layout_key != "":
 		return
+	var is_p := sz.y > sz.x
+	var key := "%s_%d" % [str(is_p), ivp.x]
+	if key == _last_layout_key:
+		_last_vp_int_size = ivp
+		return
+	_last_vp_int_size = ivp
 	_last_layout_key = key
 	_last_portrait = is_p
 	var k := clampf(sz.x / 1280.0, 0.56, 1.0)

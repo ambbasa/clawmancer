@@ -43,7 +43,7 @@ void fragment() {
 	float eroded = smoothstep(erode - 0.10, erode + 0.22, paint * 0.58 + combined_mask * 0.72);
 
 	// Razor-sharp hot core right at the leading shock crest
-	float hot_ridge = (1.0 - smoothstep(0.0, width * 0.26, abs(dist_to_crest + width * 0.06))) * smoothstep(0.28, 0.72, paint + 0.24);
+	float hot_ridge = (1.0 - smoothstep(0.0, width * 0.22, abs(dist_to_crest + width * 0.04))) * smoothstep(0.24, 0.68, paint + 0.28);
 
 	// 3-tier contrast ramp: dark ink contrast border -> saturated painted band -> hot core ridge
 	vec3 mid_col = mix(u_dark_color.rgb, u_edge_color.rgb * 1.24, clamp(main_band * 1.25, 0.0, 1.0));

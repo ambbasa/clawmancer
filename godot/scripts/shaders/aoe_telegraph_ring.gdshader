@@ -49,15 +49,18 @@ void fragment() {
 		float stripe_wave = sin((p.x + p.y) * 18.0 - t * 3.0 * (1.0 - 0.5 * reduce_flashing));
 		float hatch = smoothstep(0.30, 0.70, stripe_wave) * 0.28;
 
-		// Center crosshair stamp rune
+		// Center crosshair stamp rune + final-18% converging lock-on ring (attack-tell beat snap)
 		float cross_h = (1.0 - smoothstep(0.025, 0.055, abs(p.y))) * (1.0 - smoothstep(0.28, 0.34, abs(p.x)));
 		float cross_v = (1.0 - smoothstep(0.025, 0.055, abs(p.x))) * (1.0 - smoothstep(0.28, 0.34, abs(p.y)));
 		float rune = clamp(max(cross_h, cross_v), 0.0, 1.0);
+		float lock_t = smoothstep(0.80, 1.0, prog);
+		float lock_pos = mix(1.02, 0.89, lock_t);
+		float lock_ring = lock_t * (1.0 - smoothstep(0.022, 0.052, abs(norm_r - lock_pos)));
 
 		float base_a = inside * (0.20 + hatch * 0.45 + fill_mask * 0.38);
-		alpha = clamp(base_a + dark_edge * 0.88 + bright_rim * 0.92 + fill_front * 0.85 + rune * 0.55, 0.0, 0.94);
+		alpha = clamp(base_a + dark_edge * 0.88 + bright_rim * 0.92 + fill_front * 0.85 + rune * 0.55 + lock_ring * 0.90, 0.0, 0.96);
 
-		col = mix(warn_color.rgb, core_color.rgb, clamp(fill_front * 0.95 + rune * 0.55 + lock_boost * 0.35, 0.0, 1.0));
+		col = mix(warn_color.rgb, core_color.rgb, clamp(fill_front * 0.95 + rune * 0.55 + lock_ring * 1.0 + lock_boost * 0.35, 0.0, 1.0));
 		col = mix(col, dark_rim.rgb, clamp(dark_edge * (1.0 - bright_rim) * 0.92, 0.0, 1.0));
 		col = mix(col, core_color.rgb, clamp(bright_rim * (0.55 + 0.45 * prog), 0.0, 1.0));
 		col *= pulse;
@@ -80,8 +83,9 @@ void fragment() {
 		float sweep_fill = 1.0 - smoothstep(prog - 0.04, prog + 0.02, along);
 		float sweep_head = smoothstep(prog - 0.06, prog - 0.01, along) * (1.0 - smoothstep(prog - 0.01, prog + 0.025, along));
 
+		float rail_lock = smoothstep(0.80, 1.0, prog) * rail_core;
 		float base_a = in_lane * (0.20 + sweep_fill * 0.34);
-		alpha = clamp(base_a + rail_dark * 0.88 + rail_core * 0.92 + chev * 0.72 + sweep_head * 0.88, 0.0, 0.94);
+		alpha = clamp(base_a + rail_dark * 0.88 + rail_core * 0.92 + rail_lock * 0.35 + chev * 0.72 + sweep_head * 0.88, 0.0, 0.96);
 
 		col = mix(warn_color.rgb, core_color.rgb, clamp(chev * 0.78 + sweep_head * 0.95 + lock_boost * 0.30, 0.0, 1.0));
 		col = mix(col, dark_rim.rgb, clamp(rail_dark * (1.0 - rail_core) * 0.92, 0.0, 1.0));
