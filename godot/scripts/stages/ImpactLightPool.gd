@@ -70,8 +70,8 @@ func pulse(local_pos: Vector3, col: Color, energy: float = 3.4, radius: float = 
 	light.visible = true
 	slot["age"] = 0.0
 	slot["dur"] = maxf(0.06, duration)
-	slot["peak_energy"] = energy
-	slot["base_range"] = radius
+	slot["peak_energy"] = energy * 1.38
+	slot["base_range"] = radius * 1.22
 	slot["priority"] = priority
 	slot["active"] = true
 

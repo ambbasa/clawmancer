@@ -53,22 +53,24 @@ func _on_feedback_triggered(tier: String, _world_pos: Vector3, info: Dictionary)
 	var req_zoom: float = float(info.get("zoom_punch", -1.0))
 
 	if tier == "large":
-		_chromatic = maxf(_chromatic, (req_chroma if req_chroma >= 0.0 else 0.016) * (0.35 if reduce_flash else 1.0))
-		_speedlines = maxf(_speedlines, (req_speed if req_speed >= 0.0 else 0.56) * (0.30 if reduce_flash else 1.0))
-		_zoom_punch = maxf(_zoom_punch, (req_zoom if req_zoom >= 0.0 else 0.028) * maxf(0.25, shake_scale))
-		_ult_dim = maxf(_ult_dim, maxf(req_ult_dim, 0.34))
+		_chromatic = maxf(_chromatic, (req_chroma if req_chroma >= 0.0 else 0.024) * (0.35 if reduce_flash else 1.0))
+		_speedlines = maxf(_speedlines, (req_speed if req_speed >= 0.0 else 0.78) * (0.30 if reduce_flash else 1.0))
+		_zoom_punch = maxf(_zoom_punch, (req_zoom if req_zoom >= 0.0 else 0.038) * maxf(0.25, shake_scale))
+		_ult_dim = maxf(_ult_dim, maxf(req_ult_dim, 0.46))
 		if flash_allowed:
-			_flash = maxf(_flash, 0.28)
+			_flash = maxf(_flash, 0.34)
 	elif tier == "medium":
-		_chromatic = maxf(_chromatic, (req_chroma if req_chroma >= 0.0 else 0.0075) * (0.35 if reduce_flash else 1.0))
-		_speedlines = maxf(_speedlines, (req_speed if req_speed >= 0.0 else 0.22) * (0.25 if reduce_flash else 1.0))
-		_zoom_punch = maxf(_zoom_punch, (req_zoom if req_zoom >= 0.0 else 0.012) * maxf(0.25, shake_scale))
+		_chromatic = maxf(_chromatic, (req_chroma if req_chroma >= 0.0 else 0.013) * (0.35 if reduce_flash else 1.0))
+		_speedlines = maxf(_speedlines, (req_speed if req_speed >= 0.0 else 0.42) * (0.25 if reduce_flash else 1.0))
+		_zoom_punch = maxf(_zoom_punch, (req_zoom if req_zoom >= 0.0 else 0.019) * maxf(0.25, shake_scale))
 		if req_ult_dim > 0.01:
 			_ult_dim = maxf(_ult_dim, req_ult_dim)
 		if flash_allowed:
-			_flash = maxf(_flash, 0.13)
+			_flash = maxf(_flash, 0.22)
 	else:
-		if req_chroma > 0.0:
+		_chromatic = maxf(_chromatic, (req_chroma if req_chroma > 0.0 else 0.0038) * (0.35 if reduce_flash else 1.0))
+		_zoom_punch = maxf(_zoom_punch, 0.005 * maxf(0.25, shake_scale))
+		if false:
 			_chromatic = maxf(_chromatic, req_chroma * (0.35 if reduce_flash else 1.0))
 		if req_ult_dim > 0.0:
 			_ult_dim = maxf(_ult_dim, req_ult_dim)

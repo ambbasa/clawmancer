@@ -39,6 +39,7 @@ var _light_pool: ImpactLightPool = null
 var _particle_pool: ImpactParticlePool = null
 var _lift_spark_cd: float = 0.0
 var _laser_pulse_t: float = 0.0
+var _ambient_mote_cd: float = 0.0
 var _glass_pane: MeshInstance3D
 var _voltage_led_mesh: MeshInstance3D
 var _voltage_led_mat: StandardMaterial3D
@@ -486,9 +487,9 @@ func trigger_clamp_fx(hub_pos: Vector3) -> void:
 	_ensure_fx_pools()
 	var fx_p := hub_pos + Vector3(0.0, -0.38, 0.0)
 	if _light_pool != null:
-		_light_pool.pulse(fx_p, Color("#ffd86b"), 3.2, 3.0, 0.24, 2)
+		_light_pool.pulse(fx_p, Color("#ffd86b"), 4.6, 3.8, 0.30, 2)
 	if _particle_pool != null:
-		_particle_pool.burst_sparks(fx_p, Vector3.UP, Color("#ffe29a"), 14, 3.4, 0.30)
+		_particle_pool.burst_sparks(fx_p, Vector3.UP, Color("#ffe29a"), 24, 4.4, 0.36)
 
 
 func trigger_capture_fx() -> void:
@@ -497,10 +498,10 @@ func trigger_capture_fx() -> void:
 	_ensure_fx_pools()
 	var chute_p := Vector3(-0.84, 0.35, 0.72)
 	if _light_pool != null:
-		_light_pool.pulse(chute_p, Color("#ffe28a"), 5.4, 4.8, 0.65, 4)
+		_light_pool.pulse(chute_p, Color("#ffe28a"), 7.2, 5.8, 0.78, 4)
 	if _particle_pool != null:
-		_particle_pool.burst_confetti(chute_p, 30, 1.05, 0.95)
-		_particle_pool.burst_ring_sparks(chute_p, Color("#ffd86b"), 16, 3.2, 0.42)
+		_particle_pool.burst_confetti(chute_p, 44, 1.25, 1.05)
+		_particle_pool.burst_ring_sparks(chute_p, Color("#ffd86b"), 24, 4.2, 0.48)
 	if FeedbackBus != null and _stage != null:
 		FeedbackBus.trigger("large", _stage.to_global(chute_p), {"hit_stop": 0.13, "slow_scale": 0.28, "ult_dim": 0.24, "flash_color": Color("#fde047"), "trauma_scale": 0.50, "skip_duck": true})
 
@@ -669,6 +670,12 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 
 	if _light_pool != null and is_instance_valid(_light_pool):
 		_light_pool.update_lights(delta)
+	_ambient_mote_cd -= delta
+	if _ambient_mote_cd <= 0.0:
+		_ambient_mote_cd = 0.55
+		_ensure_fx_pools()
+		if _particle_pool != null:
+			_particle_pool.burst_embers(Vector3(randf_range(-0.9, 0.9), 0.35, randf_range(-0.6, 0.6)), Color("#fde68a"), 2, 0.45, 1.15)
 	if _particle_pool != null and is_instance_valid(_particle_pool):
 		_particle_pool.update_particles(delta)
 	if _chute_flash_t > 0.0:

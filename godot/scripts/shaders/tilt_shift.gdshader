@@ -3,8 +3,8 @@ shader_type canvas_item;
 // Base diorama tilt-shift & warm obsidian framing (backward-compatible defaults)
 uniform float band_size : hint_range(0.0, 0.35) = 0.11;
 uniform float blur_strength : hint_range(0.0, 1.0) = 0.32;
-uniform float vignette_strength : hint_range(0.0, 1.0) = 0.20;
-uniform float warm_lift : hint_range(0.0, 0.15) = 0.035;
+uniform float vignette_strength : hint_range(0.0, 1.0) = 0.28;
+uniform float warm_lift : hint_range(0.0, 0.15) = 0.055;
 
 // Reactive Cinema Post-FX channels driven by WorldView + FeedbackBus (zero extra render passes)
 uniform float chromatic_strength : hint_range(0.0, 0.035) = 0.0;
@@ -43,8 +43,8 @@ void fragment() {
 		vec2 dir = centered * (chromatic_strength * (0.45 + dist * 1.35));
 		float r = texture(TEXTURE, clamp(uv + dir, vec2(0.001), vec2(0.999))).r;
 		float b = texture(TEXTURE, clamp(uv - dir, vec2(0.001), vec2(0.999))).b;
-		c.r = mix(c.r, r, 0.85);
-		c.b = mix(c.b, b, 0.85);
+		c.r = mix(c.r, r, 0.95);
+		c.b = mix(c.b, b, 0.95);
 	}
 
 	// Warm diorama lift
@@ -62,12 +62,12 @@ void fragment() {
 		float s2 = sin(ang * 79.0 - fx_time * 11.0);
 		float streak = smoothstep(0.68, 0.96, s1 * 0.62 + s2 * 0.38);
 		float rim = smoothstep(0.36, 0.78, dist);
-		c.rgb += flash_color.rgb * (streak * rim * speedline_strength * 0.34);
+		c.rgb += flash_color.rgb * (streak * rim * speedline_strength * 0.58);
 	}
 
 	// WCAG-capped 2-frame impact flash tint
 	if (flash_strength > 0.002) {
-		c.rgb = mix(c.rgb, flash_color.rgb * 1.12, clamp(flash_strength, 0.0, 0.48));
+		c.rgb = mix(c.rgb, flash_color.rgb * 1.28, clamp(flash_strength, 0.0, 0.52));
 	}
 
 	COLOR = c;

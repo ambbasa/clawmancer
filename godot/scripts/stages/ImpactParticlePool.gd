@@ -5,7 +5,7 @@ extends Node3D
 ## Renders up to 160 simultaneous glowing directional sparks, rising embers, celebration confetti,
 ## poise-shatter shards, and ground-skimming shock rings in 1 draw call.
 
-const MAX_PARTICLES := 160
+const MAX_PARTICLES := 220
 
 var _mmi: MultiMeshInstance3D
 var _mm: MultiMesh
@@ -123,7 +123,7 @@ func burst_sparks(pos: Vector3, hit_dir: Vector3, col: Color, count: int = 10, s
 		var dir := (base_dir * 0.55 + spread * 0.85).normalized()
 		var spd := speed * randf_range(0.55, 1.35)
 		var c := bright if (i % 3 == 0) else col
-		_spawn_one(pos, dir * spd, c, dur * randf_range(0.75, 1.25), Vector3(0.035, 0.035, randf_range(0.16, 0.30)), 8.5, 3.2, true)
+		_spawn_one(pos, dir * spd, c, dur * randf_range(0.75, 1.25), Vector3(0.075, 0.075, randf_range(0.36, 0.64)), 8.5, 3.2, true)
 
 
 func burst_embers(pos: Vector3, col: Color, count: int = 14, radius: float = 0.55, dur: float = 0.62) -> void:
@@ -133,7 +133,7 @@ func burst_embers(pos: Vector3, col: Color, count: int = 14, radius: float = 0.5
 		var p0 := pos + Vector3(cos(ang) * r, randf_range(0.05, 0.35), sin(ang) * r)
 		var vel := Vector3(cos(ang) * randf_range(0.3, 1.1), randf_range(1.4, 3.2), sin(ang) * randf_range(0.3, 1.1))
 		var c := col.lightened(0.45) if (i % 2 == 0) else col
-		_spawn_one(p0, vel, c, dur * randf_range(0.7, 1.3), Vector3(0.055, 0.055, 0.095), -0.9, 1.3, false, Vector3(4.0, 5.5, 3.0))
+		_spawn_one(p0, vel, c, dur * randf_range(0.7, 1.3), Vector3(0.115, 0.115, 0.19), -0.9, 1.3, false, Vector3(4.0, 5.5, 3.0))
 
 
 func burst_confetti(pos: Vector3, count: int = 24, scale_mult: float = 1.0, dur: float = 0.88) -> void:
@@ -143,7 +143,7 @@ func burst_confetti(pos: Vector3, count: int = 24, scale_mult: float = 1.0, dur:
 		var spd := randf_range(1.4, 3.8) * scale_mult
 		var vel := Vector3(cos(ang) * spd, randf_range(2.6, 5.2) * scale_mult, sin(ang) * spd)
 		var c: Color = palette[i % palette.size()]
-		var sc := randf_range(0.075, 0.13) * scale_mult
+		var sc := randf_range(0.14, 0.24) * scale_mult
 		_spawn_one(pos + Vector3(0, 0.15, 0), vel, c, dur * randf_range(0.75, 1.25), Vector3(sc, sc * 0.25, sc * 1.1), 6.2, 1.9, false, Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9)))
 
 
@@ -152,14 +152,14 @@ func burst_shatter(pos: Vector3, col: Color, count: int = 18, speed: float = 4.6
 		var ang := (TAU / float(maxi(1, count))) * float(i) + randf_range(-0.18, 0.18)
 		var vel := Vector3(cos(ang) * speed * randf_range(0.7, 1.25), randf_range(1.2, 3.4), sin(ang) * speed * randf_range(0.7, 1.25))
 		var c := Color.WHITE if (i % 4 == 0) else col
-		_spawn_one(pos + Vector3(0, 0.25, 0), vel, c, dur * randf_range(0.8, 1.2), Vector3(0.075, 0.045, 0.22), 9.5, 2.2, true)
+		_spawn_one(pos + Vector3(0, 0.25, 0), vel, c, dur * randf_range(0.8, 1.2), Vector3(0.14, 0.09, 0.44), 9.5, 2.2, true)
 
 
 func burst_ring_sparks(pos: Vector3, col: Color, count: int = 14, speed: float = 3.4, dur: float = 0.34) -> void:
 	for i in range(count):
 		var ang := (TAU / float(maxi(1, count))) * float(i) + randf_range(-0.1, 0.1)
 		var vel := Vector3(cos(ang) * speed, randf_range(0.25, 0.75), sin(ang) * speed)
-		_spawn_one(pos + Vector3(0, 0.08, 0), vel, col, dur * randf_range(0.85, 1.15), Vector3(0.045, 0.045, 0.24), 3.0, 3.6, true)
+		_spawn_one(pos + Vector3(0, 0.08, 0), vel, col, dur * randf_range(0.85, 1.15), Vector3(0.095, 0.095, 0.48), 3.0, 3.6, true)
 
 
 func update_particles(dt: float) -> void:
