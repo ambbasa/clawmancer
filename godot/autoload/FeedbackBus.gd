@@ -94,6 +94,8 @@ func trigger(tier: String, world_pos: Vector3 = Vector3.ZERO, opts: Dictionary =
 	var sfx_key: String = String(opts.get("sfx", ""))
 	if sfx_key != "" and AudioManager != null:
 		AudioManager.play_sfx(sfx_key, float(opts.get("pitch", 1.0)), float(opts.get("vol_db", 0.0)))
+	if tier_key == "large" and not bool(opts.get("skip_duck", false)) and AudioManager != null:
+		AudioManager.duck_bgm(-5.2, 0.08, 0.24)
 
 	var info := {
 		"tier": tier_key,
@@ -104,7 +106,13 @@ func trigger(tier: String, world_pos: Vector3 = Vector3.ZERO, opts: Dictionary =
 		"flash_allowed": flash_granted,
 		"reduce_flashing": SaveManager.get_reduce_flashing() if SaveManager != null else false,
 		"shake_scale": SaveManager.get_screen_shake_scale() if SaveManager != null else 1.0,
+		"ult_dim": float(opts.get("ult_dim", 0.0)),
+		"chromatic": float(opts.get("chromatic", -1.0)),
+		"speedlines": float(opts.get("speedlines", -1.0)),
+		"zoom_punch": float(opts.get("zoom_punch", -1.0)),
 	}
+	if opts.has("flash_color"):
+		info["flash_color"] = opts["flash_color"]
 	_last_trigger_info = info
 	if EventBus != null:
 		EventBus.feedback_triggered.emit(tier_key, world_pos, info)

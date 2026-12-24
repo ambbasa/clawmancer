@@ -209,6 +209,16 @@ func _warm_std_variants() -> void:
 	m_pop.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_spawn_quad(m_pop)
 
+	# Additive + VertexColor + Unshaded (ImpactParticlePool MultiMesh)
+	var m_add_vc := StandardMaterial3D.new()
+	m_add_vc.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m_add_vc.vertex_color_use_as_albedo = true
+	m_add_vc.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m_add_vc.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m_add_vc.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m_add_vc.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_spawn_quad(m_add_vc)
+
 
 func _warm_skinned_unit(glb_path: String, overlay: Material) -> void:
 	if not ResourceLoader.exists(glb_path):

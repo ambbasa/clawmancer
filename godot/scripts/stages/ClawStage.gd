@@ -248,6 +248,8 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 	_turn_triad_awarded = false
 	if physics_rig != null:
 		physics_rig.set_descend_slip_mode(true)
+	if visuals != null and physics_rig != null and physics_rig.claw_hub != null:
+		visuals.trigger_descend_fx(physics_rig.claw_hub.position)
 	AudioManager.play_sfx("cable_drop", 1.0)
 	EventBus.claw_drop_started.emit()
 

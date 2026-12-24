@@ -35,6 +35,10 @@ var _console_btn: MeshInstance3D
 var _console_btn_mat: StandardMaterial3D
 var _console_btn_shader: ShaderMaterial
 var _chute_flash_t: float = 0.0
+var _light_pool: ImpactLightPool = null
+var _particle_pool: ImpactParticlePool = null
+var _lift_spark_cd: float = 0.0
+var _laser_pulse_t: float = 0.0
 var _glass_pane: MeshInstance3D
 var _voltage_led_mesh: MeshInstance3D
 var _voltage_led_mat: StandardMaterial3D
@@ -455,15 +459,50 @@ func apply_profile(profile: RenderProfile) -> void:
 		_glass_pane.material_override = m
 
 
+func _ensure_fx_pools() -> void:
+	if _stage == null:
+		return
+	if _light_pool == null or not is_instance_valid(_light_pool):
+		_light_pool = ImpactLightPool.new()
+		_stage.add_child(_light_pool)
+	if _particle_pool == null or not is_instance_valid(_particle_pool):
+		_particle_pool = ImpactParticlePool.new()
+		_stage.add_child(_particle_pool)
+
+
+func trigger_descend_fx(hub_pos: Vector3) -> void:
+	_ensure_fx_pools()
+	var steam_p := hub_pos + Vector3(0.0, 0.10, 0.0)
+	if _light_pool != null:
+		_light_pool.pulse(steam_p, Color("#fef3c7"), 1.9, 2.2, 0.18, 1)
+	if _particle_pool != null:
+		_particle_pool.burst_embers(steam_p, Color("#f5f5f4"), 10, 1.45, 0.34)
+
+
 func trigger_clamp_fx(hub_pos: Vector3) -> void:
 	_clamp_ring_t = 0.38
 	_clamp_ring.position = hub_pos + Vector3(0.0, -0.44, 0.0)
 	_clamp_ring.visible = true
+	_ensure_fx_pools()
+	var fx_p := hub_pos + Vector3(0.0, -0.38, 0.0)
+	if _light_pool != null:
+		_light_pool.pulse(fx_p, Color("#ffd86b"), 3.2, 3.0, 0.24, 2)
+	if _particle_pool != null:
+		_particle_pool.burst_sparks(fx_p, Vector3.UP, Color("#ffe29a"), 14, 3.4, 0.30)
 
 
 func trigger_capture_fx() -> void:
 	_chute_flash_t = 1.6
 	_push_flap_t = 1.1
+	_ensure_fx_pools()
+	var chute_p := Vector3(-0.84, 0.35, 0.72)
+	if _light_pool != null:
+		_light_pool.pulse(chute_p, Color("#ffe28a"), 5.4, 4.8, 0.65, 4)
+	if _particle_pool != null:
+		_particle_pool.burst_confetti(chute_p, 30, 1.05, 0.95)
+		_particle_pool.burst_ring_sparks(chute_p, Color("#ffd86b"), 16, 3.2, 0.42)
+	if FeedbackBus != null and _stage != null:
+		FeedbackBus.trigger("large", _stage.to_global(chute_p), {"hit_stop": 0.13, "slow_scale": 0.28, "ult_dim": 0.24, "flash_color": Color("#fde047"), "trauma_scale": 0.50, "skip_duck": true})
 
 
 func is_laser_visible() -> bool:
@@ -562,6 +601,20 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 		_laser_beam.position = Vector3(claw_hub.position.x, surface_y + beam_h * 0.5, claw_hub.position.z)
 		_laser_beam.scale = Vector3(1.0, beam_h, 1.0)
 		_laser_beam.visible = aiming and has_laser
+		if _laser_beam.visible:
+			_laser_pulse_t += delta
+			var lp := 1.0 + 0.22 * sin(_laser_pulse_t * (14.0 if com_locked else 7.5))
+			_laser_beam.scale = Vector3(lp, beam_h, lp)
+		if carrying_prize and (state == 3 or state == 4):
+			_lift_spark_cd -= delta
+			if _lift_spark_cd <= 0.0:
+				_lift_spark_cd = 0.24
+				_ensure_fx_pools()
+				var wire_p := (a + b) * 0.5
+				if _particle_pool != null:
+					_particle_pool.burst_sparks(wire_p, Vector3.UP, Color("#7dd3fc"), 5, 2.2, 0.22)
+				if _light_pool != null:
+					_light_pool.pulse(wire_p, Color("#38bdf8"), 2.0, 2.2, 0.16, 1)
 
 		# Ground donut rings stay permanently hidden (arcade spatial aiming; laser beam only)
 		_reticle_ring.visible = false
@@ -614,6 +667,10 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 			_voltage_led_mat.emission = Color("#3fa87a")
 			_voltage_led_mat.emission_energy_multiplier = 0.55 + 0.12 * sin(_voltage_blink_t * 2.5)
 
+	if _light_pool != null and is_instance_valid(_light_pool):
+		_light_pool.update_lights(delta)
+	if _particle_pool != null and is_instance_valid(_particle_pool):
+		_particle_pool.update_particles(delta)
 	if _chute_flash_t > 0.0:
 		_chute_flash_t = maxf(0.0, _chute_flash_t - delta)
 		if _interior_light != null:

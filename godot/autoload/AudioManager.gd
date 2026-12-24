@@ -360,6 +360,13 @@ func play_combat_sfx(kind: String, streak: int = 1) -> void:
 				{"key": "skill_slam_impact", "pitch": 0.74, "jitter": 0.02, "vol_db": 1.8, "delay": 0.03},
 				{"key": "ceiling_thud", "pitch": 0.62, "jitter": 0.02, "vol_db": -2.0, "delay": 0.06},
 			], "combat_boss_p2", 250)
+		"finisher_impact":
+			duck_bgm(-5.8, 0.14, 0.34)
+			play_sfx_layered([
+				{"key": "skill_slam_impact", "pitch": 0.76, "jitter": 0.02, "vol_db": 2.4},
+				{"key": "ceiling_thud", "pitch": 0.58, "jitter": 0.02, "vol_db": 0.5, "delay": 0.015},
+				{"key": "crit", "pitch": 1.24, "jitter": 0.02, "vol_db": -1.5, "delay": 0.045},
+			], "combat_finisher", 240)
 		"smash_impact":
 			duck_bgm(-4.0, 0.16, 0.40)
 			play_sfx_layered([

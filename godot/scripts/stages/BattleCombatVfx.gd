@@ -61,6 +61,8 @@ const MAX_ACTIVE_CRATER_DECALS := 6
 const CRATER_MAX_ALPHA := 0.45
 
 var _vfx_root: Node3D = null
+var _light_pool: ImpactLightPool = null
+var _particle_pool: ImpactParticlePool = null
 var _fx_list: Array[Dictionary] = []
 var _projectiles: Array[Dictionary] = []
 var _delayed_fx: Array[Dictionary] = []
@@ -466,6 +468,13 @@ func bind_root(root_node: Node3D) -> void:
 	_vfx_root = root_node
 	_ensure_assets()
 	_prewarm_shaders()
+	if _vfx_root != null:
+		if _light_pool == null or not is_instance_valid(_light_pool):
+			_light_pool = ImpactLightPool.new()
+			_vfx_root.add_child(_light_pool)
+		if _particle_pool == null or not is_instance_valid(_particle_pool):
+			_particle_pool = ImpactParticlePool.new()
+			_vfx_root.add_child(_particle_pool)
 
 
 static func get_schedule(def_id: String) -> Dictionary:
@@ -487,6 +496,10 @@ func clear() -> void:
 			_release_projectile_rig(String(pr.get("rig_kind", "enemy_orb")), pr.get("rig", {}))
 	_projectiles.clear()
 	_delayed_fx.clear()
+	if _light_pool != null and is_instance_valid(_light_pool):
+		_light_pool.clear_all()
+	if _particle_pool != null and is_instance_valid(_particle_pool):
+		_particle_pool.clear_all()
 
 
 func get_active_vfx_count() -> int:
@@ -507,6 +520,10 @@ func _resolve_weapon_pos(weapon_ba: Node3D, owner_node: Node3D, tip_off: Vector3
 func update(dt: float) -> void:
 	if dt <= 0.0:
 		return
+	if _light_pool != null and is_instance_valid(_light_pool):
+		_light_pool.update_lights(dt)
+	if _particle_pool != null and is_instance_valid(_particle_pool):
+		_particle_pool.update_particles(dt)
 	# 1. Delayed accents (Duelist 2nd X blade, Mage pre-launch wand crackle)
 	var di := _delayed_fx.size() - 1
 	while di >= 0:
@@ -652,6 +669,12 @@ func update(dt: float) -> void:
 				var w_s := lerpf(float(fx["w0"]), float(fx["w1"]), 1.0 - pow(1.0 - u, 2.0))
 				var h_s := lerpf(float(fx["h0"]), float(fx["h1"]), u)
 				node.scale = Vector3(w_s, h_s, w_s)
+			"evo_spiral_orb":
+				var e_ctr: Vector3 = fx["center"]
+				var r_cur := lerpf(float(fx["r0"]), 0.04, u * u)
+				var ang_cur := float(fx["ang0"]) + u * TAU * 1.35
+				node.position = e_ctr + Vector3(cos(ang_cur) * r_cur, sin(u * PI) * 0.28, sin(ang_cur) * r_cur)
+				node.scale = Vector3.ONE * (float(fx["base_s"]) * (1.0 - 0.55 * u))
 			"crater":
 				var sm_c: ShaderMaterial = fx["mat"]
 				sm_c.set_shader_parameter("u_cool", clampf(u * 1.25, 0.0, 1.0))
@@ -1137,6 +1160,10 @@ func _spawn_projectile_arrival_vfx(pos: Vector3, dir: Vector3, style: String, da
 
 
 func spawn_jagged_lightning(from_pos: Vector3, to_pos: Vector3, core_col: Color = Color("#ffffff"), glow_col: Color = Color("#a855f7"), dur: float = 0.22, dark_col: Color = Color("#240b4c")) -> void:
+	if _light_pool != null and is_instance_valid(_light_pool):
+		_light_pool.pulse(to_pos, glow_col, 4.4, 4.6, maxf(dur, 0.24), 3)
+	if _particle_pool != null and is_instance_valid(_particle_pool):
+		_particle_pool.burst_sparks(to_pos, Vector3.UP, glow_col, 14, 4.6, 0.32)
 	if _vfx_root == null:
 		return
 	_ensure_assets()
@@ -1221,6 +1248,12 @@ func _spawn_falling_meteor(from_pos: Vector3, to_pos: Vector3, dur: float) -> vo
 
 
 func spawn_hero_skill_vfx(skill_id: String, branch: String, caster_pos: Vector3, target_pos: Vector3, board_scale: float) -> void:
+	var sk_col := Color("#4ce0ff") if (branch in ["tesla_archmage", "frost_sniper", "storm_ranger"]) else (Color("#ff7b3b") if (branch in ["pyromancer", "berserker"]) else Color("#ffd66b"))
+	if _light_pool != null and is_instance_valid(_light_pool):
+		_light_pool.pulse(target_pos, sk_col, 4.8, 5.0 * maxf(0.8, board_scale), 0.34, 3)
+	if _particle_pool != null and is_instance_valid(_particle_pool):
+		_particle_pool.burst_embers(caster_pos, sk_col, 14, 0.60, 0.58)
+		_particle_pool.burst_ring_sparks(target_pos, sk_col, 16, 3.8 * maxf(0.8, board_scale), 0.36)
 	if _vfx_root == null:
 		return
 	_ensure_assets()
@@ -1383,6 +1416,11 @@ func spawn_evolution_vfx(pos: Vector3, branch: String = "", star_level: int = 2)
 		"thunder_knight", "paladin":
 			dark_c = Color("#422006"); edge_c = Color("#facc15"); core_c = Color("#ffffff")
 	var star_boost := 1.25 if star_level >= 3 else 1.0
+	if _light_pool != null and is_instance_valid(_light_pool):
+		_light_pool.pulse(pos, edge_c, 5.4 * star_boost, 5.4 * star_boost, 0.52, 4)
+	if _particle_pool != null and is_instance_valid(_particle_pool):
+		_particle_pool.burst_confetti(pos, 26 if star_level >= 3 else 18, star_boost, 0.92)
+		_particle_pool.burst_ring_sparks(pos, edge_c, 18, 4.0 * star_boost, 0.42)
 	# 1. Royal ground shockwave disc (silhouette-preserving!)
 	spawn_shockwave_disc(pos + Vector3(0.0, 0.08, 0.0), dark_c, edge_c, core_c, 0.42, 3.15 * star_boost, 0.56, 0.22, 0.62, 2.40)
 	# 2. Twin rising golden/branch ascension rings spiraling up around the figurine
@@ -1403,6 +1441,25 @@ func spawn_evolution_vfx(pos: Vector3, branch: String = "", star_level: int = 2)
 	# 3. Starburst crest + rising sparkles
 	_spawn_core_burst(pos + Vector3(0.0, 0.62, 0.0), dark_c, core_c, edge_c, 0.64 * star_boost, 0.12, 0.28)
 	_spawn_directional_sparks(pos + Vector3(0.0, 0.42, 0.0), Vector3.UP, core_c, 14 if star_level >= 3 else 10, 4.4, 0.48, false)
+	# 4. 2.5s cooling golden forge ground decal + 3-orb spiral convergence ritual
+	_spawn_ground_crater(Vector3(pos.x, 0.026, pos.z), 1.95 * star_boost, edge_c, 2.05, dark_c)
+	for oi in range(3):
+		var ang0 := float(oi) * (TAU / 3.0)
+		var orb_slot := _acquire_pooled_mesh("essence", _mesh_sphere)
+		var orb_mi: MeshInstance3D = orb_slot["node"]
+		var orb_mat: StandardMaterial3D = orb_slot["mat"]
+		orb_mat.albedo_color = core_c
+		orb_mat.emission = edge_c
+		orb_mat.emission_energy_multiplier = 3.2
+		orb_mi.position = pos + Vector3(cos(ang0) * 1.15, 0.72, sin(ang0) * 1.15)
+		orb_mi.scale = Vector3.ONE * (0.13 * star_boost)
+		_fx_list.append({
+			"kind": "evo_spiral_orb", "node": orb_mi, "mat": orb_mat, "pool_key": "essence",
+			"center": pos + Vector3(0.0, 0.56, 0.0), "ang0": ang0, "r0": 1.15 * star_boost,
+			"base_s": 0.13 * star_boost, "age": 0.0, "dur": 0.28,
+		})
+	if FeedbackBus != null:
+		FeedbackBus.trigger("large", pos, {"hit_stop": 0.06, "slow_scale": 0.18, "trauma_scale": 0.65, "ult_dim": 0.28 if star_level >= 3 else 0.18, "flash_color": edge_c, "skip_duck": true})
 
 
 func _spawn_thin_shock_ring(pos: Vector3, yaw: float, col: Color, start_s: float, end_s: float, dur: float, vertical_axis: bool) -> void:
@@ -1445,8 +1502,16 @@ func spawn_target_hit_sparks(pos: Vector3, hit_dir: Vector3, dmg_kind: String, i
 	if dmg_kind == "crit" or dmg_kind == "volt":
 		_spawn_core_burst(pos, dark, core, col, 0.20, 0.06, 0.10)
 		_spawn_directional_sparks(pos, dir, col, 2 if lw else 3, 3.1, 0.18, false)
+		if _light_pool != null and is_instance_valid(_light_pool):
+			_light_pool.pulse(pos, col, 3.6, 3.8, 0.22, 2)
+		if _particle_pool != null and is_instance_valid(_particle_pool):
+			_particle_pool.burst_sparks(pos, dir, col, 10 if lw else 16, 4.4, 0.30)
 	else:
 		_spawn_directional_sparks(pos, dir, col, 1 if lw else 2, 2.4, 0.16, false)
+		if _light_pool != null and is_instance_valid(_light_pool):
+			_light_pool.pulse(pos, col, 1.85, 2.4, 0.14, 1)
+		if _particle_pool != null and is_instance_valid(_particle_pool):
+			_particle_pool.burst_sparks(pos, dir, col, 5 if lw else 8, 3.2, 0.22)
 
 
 func _spawn_slash_ribbon(pos: Vector3, yaw: float, tilt: Vector3, mesh: ArrayMesh, dark_c: Color, core_c: Color, edge_c: Color, dur: float, s0: float, s1: float, energy: float, spin_y: float, p0: float = 0.62, base_alpha: float = 1.0) -> void:
@@ -2083,3 +2148,30 @@ static func _build_glow_tex() -> ImageTexture:
 			var v := pow(clampf(1.0 - r, 0.0, 1.0), 2.3)
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, v))
 	return ImageTexture.create_from_image(img)
+
+
+func spawn_finisher_burst(pos: Vector3) -> void:
+	if _vfx_root == null:
+		return
+	_ensure_assets()
+	_spawn_ground_crater(Vector3(pos.x, 0.026, pos.z), 2.45, Color("#ffd86b"), 2.6, Color("#23150d"))
+	_ensure_assets()
+	spawn_shockwave_disc(pos + Vector3(0.0, 0.10, 0.0), Color("#3b1d06"), Color("#ffd86b"), Color("#ffffff"), 0.45, 4.2, 0.52, 0.24, 0.65, 2.65)
+	if _light_pool != null and is_instance_valid(_light_pool):
+		_light_pool.pulse(pos, Color("#ffe29a"), 6.0, 6.2, 0.52, 4)
+	if _particle_pool != null and is_instance_valid(_particle_pool):
+		_particle_pool.burst_shatter(pos, Color("#ffd86b"), 22, 5.2, 0.50)
+		_particle_pool.burst_confetti(pos, 28, 1.15, 0.95)
+
+
+func spawn_poise_break_burst(pos: Vector3) -> void:
+	if _vfx_root == null:
+		return
+	_ensure_assets()
+	_spawn_ground_crater(Vector3(pos.x, 0.026, pos.z), 2.15, Color("#fb923c"), 2.5, Color("#1f120b"))
+	_ensure_assets()
+	spawn_shockwave_disc(pos + Vector3(0.0, 0.12, 0.0), Color("#450a0a"), Color("#ff9d5c"), Color("#ffffff"), 0.35, 3.6, 0.44, 0.22, 0.55, 2.50)
+	if _light_pool != null and is_instance_valid(_light_pool):
+		_light_pool.pulse(pos, Color("#ff9d5c"), 5.2, 5.4, 0.40, 4)
+	if _particle_pool != null and is_instance_valid(_particle_pool):
+		_particle_pool.burst_shatter(pos, Color("#ffb86c"), 20, 4.8, 0.45)

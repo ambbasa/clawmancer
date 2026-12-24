@@ -13,6 +13,11 @@ var _trauma: float = 0.0
 var _shake_t: float = 0.0
 var _fov_punch: float = 0.0
 var _fov_punch_decay_rate: float = 18.0
+var _finisher_t: float = 0.0
+var _finisher_dur: float = 0.0
+var _finisher_target: Vector3 = Vector3.ZERO
+var _finisher_push_ratio: float = 0.18
+var _finisher_dutch_rad: float = 0.0
 var _claw_view_mode: int = 0   # 0=Front, 1=Side Aim (90 deg), 2=360 Orbit
 var _orbit_yaw: float = 0.62
 var _orbit_dist: float = 8.4
@@ -73,6 +78,7 @@ func _ready() -> void:
 	EventBus.claw_side_view_toggled.connect(_on_side_view_toggled)
 	EventBus.camera_shake_requested.connect(add_trauma)
 	EventBus.camera_zoom_punch_requested.connect(add_zoom_punch)
+	EventBus.camera_finisher_push_requested.connect(trigger_finisher_push)
 	EventBus.profile_changed.connect(_apply_profile)
 	_apply_profile(ProfileManager.profile)
 	snap_to_phase("CLAW")
@@ -147,6 +153,8 @@ func snap_to_phase(phase_name: String) -> void:
 	_parallax_cur = Vector2.ZERO
 	_parallax_target = Vector2.ZERO
 	_fov_punch = 0.0
+	_finisher_t = 0.0
+	_finisher_dur = 0.0
 	camera.position = _base_pos
 	camera.look_at(_base_look, Vector3.UP)
 
@@ -155,6 +163,8 @@ func _on_phase_changed(new_phase: String, _prev_phase: String) -> void:
 	_current_phase = new_phase
 	_parallax_target = Vector2.ZERO
 	_fov_punch = 0.0
+	_finisher_t = 0.0
+	_finisher_dur = 0.0
 	reset_free_orbit()
 	_transition_to_current(PHASE_DURATION)
 
@@ -350,6 +360,23 @@ func get_fov_punch() -> float:
 	return _fov_punch
 
 
+func trigger_finisher_push(world_pos: Vector3, hold_sec: float = 0.42, push_ratio: float = 0.18, dutch_deg: float = 3.0) -> void:
+	var shake_scale := SaveManager.get_screen_shake_scale()
+	if shake_scale <= 0.001:
+		_finisher_t = 0.0
+		_finisher_dur = 0.0
+		return
+	_finisher_target = world_pos
+	_finisher_dur = clampf(hold_sec, 0.18, 0.65)
+	_finisher_t = _finisher_dur
+	_finisher_push_ratio = clampf(push_ratio * maxf(0.35, shake_scale), 0.05, 0.24)
+	_finisher_dutch_rad = deg_to_rad(clampf(dutch_deg, -5.0, 5.0) * shake_scale)
+
+
+func is_finisher_push_active() -> bool:
+	return _finisher_t > 0.001 and _finisher_dur > 0.001
+
+
 func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 	var root_vp := get_tree().root if get_tree() != null else null
@@ -438,6 +465,22 @@ func _process(delta: float) -> void:
 			var shake := _trauma * _trauma * 0.16
 			_shake_t += real_dt * 32.0
 			offset = Vector3(shake * sin(_shake_t * 1.7), shake * sin(_shake_t * 2.3), 0.0)
+	var dutch_roll := 0.0
+	if _finisher_t > 0.0 and _finisher_dur > 0.001:
+		_finisher_t = maxf(0.0, _finisher_t - real_dt)
+		var prog := 1.0 - (_finisher_t / _finisher_dur)
+		var env := 0.0
+		if prog < 0.18:
+			env = smoothstep(0.0, 0.18, prog)
+		elif prog < 0.58:
+			env = 1.0
+		else:
+			env = 1.0 - smoothstep(0.58, 1.0, prog)
+		cam_pos = cam_pos.lerp(_finisher_target, _finisher_push_ratio * env)
+		look_pt = look_pt.lerp(_finisher_target, 0.25 * env)
+		dutch_roll = _finisher_dutch_rad * env
 	camera.position = cam_pos + offset
 	if camera.position.distance_squared_to(look_pt) > 0.001:
 		camera.look_at(look_pt, Vector3.UP)
+		if absf(dutch_roll) > 0.0005:
+			camera.rotate_object_local(Vector3.FORWARD, dutch_roll)

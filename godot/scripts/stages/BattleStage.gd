@@ -2409,6 +2409,26 @@ func _process(delta: float) -> void:
 			_battle_settle_t = BATTLE_END_SETTLE_S
 			_battle_settle_victory = victory
 			_battle_settle_timed_out = timed_out
+			if victory and not timed_out:
+				var fin_pos := Vector3.ZERO
+				for a in _actors:
+					if not bool(a["ally"]) and is_instance_valid(a.get("node")):
+						fin_pos = (a["node"] as Node3D).position
+						break
+				if _combat_vfx != null:
+					_combat_vfx.spawn_finisher_burst(fin_pos)
+				EventBus.camera_finisher_push_requested.emit(to_global(fin_pos), 0.42, 0.18, 3.0)
+				AudioManager.play_combat_sfx("finisher_impact")
+				FeedbackBus.trigger("large", fin_pos, {
+					"hit_stop": 0.13,
+					"slow_scale": 0.22,
+					"trauma_scale": 0.85,
+					"ult_dim": 0.42,
+					"flash_color": Color("#ffe29a"),
+					"skip_hit_stop": _in_qa_step,
+				})
+				if DisplayServer.get_name() != "headless":
+					EventBus.camera_zoom_punch_requested.emit(-5.6, 0.42)
 
 
 func _finalize_battle_end(victory: bool, timed_out: bool) -> void:
@@ -2646,14 +2666,18 @@ func _spawn_skill_vfx(kind: String, branch: String, from_pos: Vector3, to_pos: V
 		var do_ult_stop := is_heavy_ult and _hitstop_cd <= 0.0 and not _in_qa_step
 		if do_ult_stop:
 			_hitstop_cd = 0.55
-		FeedbackBus.trigger("medium", to_pos, {
-			"trauma_scale": 0.52 if is_heavy_ult else 0.14,
-			"hit_stop": 0.038 if do_ult_stop else 0.0,
-			"slow_scale": 0.25,
+		var ult_col := Color("#7ce8ff") if kind in ["volt_charge", "frost_volley", "glacial_thrust"] else Color("#ffd86b")
+		FeedbackBus.trigger("large" if is_heavy_ult else "medium", to_pos, {
+			"trauma_scale": 0.62 if is_heavy_ult else 0.16,
+			"hit_stop": 0.048 if do_ult_stop else 0.0,
+			"slow_scale": 0.22,
 			"skip_hit_stop": not do_ult_stop,
+			"ult_dim": 0.34 if is_heavy_ult else 0.0,
+			"flash_color": ult_col,
+			"skip_duck": not is_heavy_ult,
 		})
 		if is_heavy_ult and DisplayServer.get_name() != "headless":
-			EventBus.camera_zoom_punch_requested.emit(-2.2, 0.20)
+			EventBus.camera_zoom_punch_requested.emit(-3.4, 0.26)
 	else:
 		_combat_vfx.spawn_synergy_proc_vfx(kind, to_pos, b_scale)
 		if kind in ["fire_detonate", "frost_shatter", "overclock_overtime"]:
@@ -2688,6 +2712,7 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 	match kind:
 		"crit":
 			col = Color("#ffe45e")
+			lbl.outline_modulate = Color("#92400e")
 			rise = 0.88
 			dur = 0.74
 			peak_s = 1.48

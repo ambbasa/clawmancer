@@ -43,6 +43,8 @@ var _drop_guide_dot: MeshInstance3D
 var _drop_guide_mat: StandardMaterial3D
 var _phase_t: float = 0.0
 var _fever_timer: float = 0.0
+var _impact_lights: ImpactLightPool = null
+var _impact_particles: ImpactParticlePool = null
 var _fever_wave_used: bool = false
 var _modal_paused: bool = false
 var _aim_x: float = 0.0
@@ -736,6 +738,14 @@ func _on_fever_changed(active: bool, _gauge: float) -> void:
 	RunState.grant_bonus_pusher_drops(2)
 	_on_drop_requested({"coins": 2, "gems": ["fire"], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 	AudioManager.play_sfx("fever_fanfare", 1.0)
+	var fev_p := Vector3(0.0, 0.42, 0.55)
+	if _impact_lights != null and is_instance_valid(_impact_lights):
+		_impact_lights.pulse(fev_p, Color("#fde047"), 5.5, 5.6, 0.72, 4)
+	if _impact_particles != null and is_instance_valid(_impact_particles):
+		_impact_particles.burst_confetti(fev_p, 28, 1.15, 0.95)
+		_impact_particles.burst_ring_sparks(fev_p, Color("#fbbf24"), 18, 3.8, 0.48)
+	if FeedbackBus != null:
+		FeedbackBus.trigger("large", to_global(fev_p), {"hit_stop": 0.08, "slow_scale": 0.25, "ult_dim": 0.30, "flash_color": Color("#fde047"), "trauma_scale": 0.65, "skip_duck": true})
 	AudioManager.play_bgm("bgm_pusher_fever", 0.45)
 	EventBus.toast_requested.emit("★ 골든 피버 발동! 코인 폭포 + 추가 투하 2회!", Color("#ffe040"))
 
@@ -901,6 +911,14 @@ func _physics_process(delta: float) -> void:
 		if _coin_combo_timer <= 0.0:
 			_coin_combo_count = 0
 	var speed := 2.4
+	if _impact_lights == null:
+		_impact_lights = ImpactLightPool.new()
+		add_child(_impact_lights)
+	if _impact_particles == null:
+		_impact_particles = ImpactParticlePool.new()
+		add_child(_impact_particles)
+	_impact_lights.update_lights(delta)
+	_impact_particles.update_particles(delta)
 	if _fever_timer > 0.0:
 		_fever_timer = maxf(0.0, _fever_timer - delta)
 		speed = 4.6
@@ -1005,14 +1023,23 @@ func _physics_process(delta: float) -> void:
 			var coin_def: Dictionary = PusherItemsBalance.PUSHER_ITEMS["coin"]
 			var reward := (int(coin_def["gold_per_coin_fever"]) if _fever_timer > 0.0 else int(coin_def["gold_per_coin"])) + (1 if RunState.has_relic("heavy_pusher") else 0)
 			RunState.add_gold(reward)
-			_spawn_drop_spark(Vector3(clampf(rb.position.x, -0.95, 0.95), -0.18, 1.22), Color("#ffd859"))
+			var spark_p := Vector3(clampf(rb.position.x, -0.95, 0.95), -0.12, 1.22)
+			_spawn_drop_spark(spark_p, Color("#ffd859"))
+			if _impact_lights != null:
+				_impact_lights.pulse(spark_p, Color("#ffd859"), 3.4 if _fever_timer > 0.0 else 2.2, 2.8, 0.20, 1)
+			if _impact_particles != null:
+				_impact_particles.burst_sparks(spark_p, Vector3.UP, Color("#ffe28a"), 10 if _fever_timer > 0.0 else 6, 3.2, 0.28)
 			_coin_combo_count = mini(_coin_combo_count + 1, 10)
 			_coin_combo_timer = 0.78
 			AudioManager.play_pusher_coin_combo(_coin_combo_count, rb.position.x)
 			if _coin_combo_count >= 5 and not _cascade_triad_triggered_wave:
 				_cascade_triad_triggered_wave = true
 				RunState.bank_pusher_cascade_triad()
-				FeedbackBus.trigger("medium", Vector3(0.0, 0.2, 1.1), {"sfx": "jackpot", "pitch": 1.12, "skip_hit_stop": true})
+				FeedbackBus.trigger("large", Vector3(0.0, 0.2, 1.1), {"sfx": "jackpot", "pitch": 1.12, "skip_hit_stop": true, "ult_dim": 0.26, "flash_color": Color("#7ce8ff")})
+				if _impact_lights != null:
+					_impact_lights.pulse(Vector3(0.0, 0.25, 1.15), Color("#4ce0ff"), 5.2, 4.6, 0.55, 4)
+				if _impact_particles != null:
+					_impact_particles.burst_confetti(Vector3(0.0, 0.25, 1.15), 26, 1.0, 0.88)
 				EventBus.toast_requested.emit("★ Triad 코인 폭포! 다음 전투 슈퍼 오브(+35%%) · SMASH 85%% 예약!", Color("#38bdf8"))
 			EventBus.pusher_coin_scored.emit(reward)
 			unregister_body(rb)
@@ -1066,7 +1093,11 @@ func _physics_process(delta: float) -> void:
 					EventBus.pusher_relic_scored.emit("", true)
 			AudioManager.play_pusher_item_score(kind)
 			if kind == "relic_choice" or kind == "relic_random":
-				FeedbackBus.trigger("small", mrb.global_position, {"trauma_scale": 0.95 if kind == "relic_choice" else 0.65, "skip_hit_stop": true})
+				FeedbackBus.trigger("large" if kind == "relic_choice" else "medium", mrb.global_position, {"trauma_scale": 0.95 if kind == "relic_choice" else 0.65, "skip_hit_stop": true, "ult_dim": 0.30, "flash_color": Color("#ffe59e")})
+				if _impact_lights != null:
+					_impact_lights.pulse(Vector3(clampf(mrb.position.x, -0.95, 0.95), 0.15, 1.20), ment["color"], 5.0, 4.4, 0.55, 4)
+				if _impact_particles != null:
+					_impact_particles.burst_confetti(Vector3(clampf(mrb.position.x, -0.95, 0.95), 0.15, 1.20), 28, 1.05, 0.92)
 			_spawn_drop_spark(Vector3(clampf(mrb.position.x, -0.95, 0.95), -0.14, 1.22), ment["color"])
 			if kind == "fragment":
 				EventBus.toast_requested.emit("소환석 조각 획득!", ment["color"])
@@ -1076,6 +1107,8 @@ func _physics_process(delta: float) -> void:
 				EventBus.toast_requested.emit("미니 피규어! 대기석에 영웅 합류!", ment["color"])
 			elif kind == "relic_choice":
 				EventBus.toast_requested.emit("★ 황금 유물함 획득! 유물 3종 중 1종을 고르세요!", Color("#f5d0fe"))
+			if kind == "relic_choice" or kind == "relic_random":
+				EventBus.camera_finisher_push_requested.emit(mrb.global_position, 0.30, 0.15, 1.8)
 			unregister_body(mrb)
 			mrb.queue_free()
 			_misc_items.remove_at(i)
@@ -1150,12 +1183,14 @@ func _process(delta: float) -> void:
 				c.a = 1.0 - t
 				mat.albedo_color = c
 	if _led_mat != null:
+		var surge := clampf((sin(_phase_t) + 1.0) * 0.5, 0.0, 1.0)
 		if _fever_timer > 0.0:
-			_led_mat.emission = Color("#ffe066")
-			_led_mat.emission_energy_multiplier = 1.8 + 1.2 * absf(sin(_phase_t * 5.0))
+			_led_mat.emission = Color("#ffe066").lerp(Color("#f472b6"), 0.35 * absf(sin(_phase_t * 6.0)))
+			_led_mat.emission_energy_multiplier = 2.0 + 1.4 * absf(sin(_phase_t * 8.5))
 		else:
-			_led_mat.emission = Color("#ffae33")
-			_led_mat.emission_energy_multiplier = 0.9 + 0.65 * absf(sin(_phase_t))
+			var chase_spd := lerpf(1.4, 5.2, surge * surge)
+			_led_mat.emission = Color("#ffae33").lerp(Color("#fde68a"), surge * 0.45)
+			_led_mat.emission_energy_multiplier = 0.95 + (0.65 + 0.85 * surge) * absf(sin(_phase_t * chase_spd))
 	if not visible:
 		return
 	var hide_xf := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -50, 0))

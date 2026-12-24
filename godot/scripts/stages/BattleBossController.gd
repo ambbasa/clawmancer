@@ -245,9 +245,14 @@ func apply_poise_damage(boss: Dictionary, base_poise_dmg: float, dmg_kind: Strin
 			var fb := _autoload("FeedbackBus")
 			if fb != null:
 				fb.trigger("large", bpos, {
-					"hit_stop": 0.06, "slow_scale": 0.20, "trauma_scale": 0.72,
+					"hit_stop": 0.06, "slow_scale": 0.20, "trauma_scale": 0.72, "ult_dim": 0.36, "flash_color": Color("#ffb86c"),
 					"skip_hit_stop": skip_hit_stop,
 				})
+			if _combat_vfx != null and _combat_vfx.has_method("spawn_poise_break_burst"):
+				_combat_vfx.spawn_poise_break_burst(bpos)
+			var eb_brk := _autoload("EventBus")
+			if eb_brk != null:
+				eb_brk.camera_finisher_push_requested.emit(bpos, 0.28, 0.14, 2.4)
 	if _poise_log.size() < 96:
 		_poise_log.append(entry)
 	return entry
@@ -319,7 +324,7 @@ func check_phase2_transition(boss: Dictionary, actors: Array[Dictionary], battle
 	if DisplayServer.get_name() != "headless":
 		var fb_p2 := _autoload("FeedbackBus")
 		if fb_p2 != null:
-			fb_p2.trigger("large", bpos, {"hit_stop": 0.16, "slow_scale": 0.22, "trauma_scale": 1.0})
+			fb_p2.trigger("large", bpos, {"hit_stop": 0.16, "slow_scale": 0.22, "trauma_scale": 1.0, "ult_dim": 0.46, "flash_color": Color("#ff9d5c")})
 		if eb != null:
 			eb.camera_zoom_punch_requested.emit(-4.5, 0.32)
 	if eb != null:
