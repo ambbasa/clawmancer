@@ -372,8 +372,8 @@ func get_clamp_timing_state() -> Dictionary:
 	var grip_lv := RunState.get_mod_level("power_grip")
 	# Asymmetric PERFECT & GOOD windows: upper bounds stay fixed (never widen into mid-air),
 	# rarity narrows PERFECT only (1.00/0.85/0.70), while GOOD width stays unchanged.
-	var perfect_up := 0.12 * rarity_perf_scale
-	var perfect_down := (0.12 + float(grip_lv) * 0.025) * rarity_perf_scale
+	var perfect_up := 0.06 * rarity_perf_scale
+	var perfect_down := (0.06 + float(grip_lv) * 0.014) * rarity_perf_scale
 	var good_up := 0.20
 	var good_down := 0.22 + float(grip_lv) * 0.040
 	var prog := clampf(1.0 - maxf(0.0, dy) / 1.45, 0.0, 1.0)
