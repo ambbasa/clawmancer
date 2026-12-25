@@ -340,6 +340,9 @@ func _init_drop_solenoid_profile() -> void:
 	if physics_rig != null:
 		physics_rig.set_weak_prong_indicator(_current_weak_prong_idx, weak_scale)
 	EventBus.claw_voltage_updated.emit(_current_voltage_is_low, _current_weak_prong_idx, _drop_vr2_jitter)
+	if _current_voltage_is_low and stage_active and not TutorialManager.is_run_active():
+		AudioManager.play_sfx("skill_volt_zap", 0.52, 1.48)
+		EventBus.toast_requested.emit("◆ 저전압 감지! 쉬운 캡슐을 노리거나 흔들기(R)로 대응하세요", Color("#fbbf24"))
 
 
 func get_clamp_timing_state() -> Dictionary:

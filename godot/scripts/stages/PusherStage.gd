@@ -77,6 +77,7 @@ var _gate_x: float = 0.0
 var _gate_phase: float = 0.0
 var _gate_mode: int = 0
 var _gate_mode_t: float = 0.0
+var _gate_flash_t: float = 0.0
 const MAX_WAVE_AUTO_BONUS_COINS: int = 5
 const MAX_WAVE_AUTO_ORBS: int = 2
 const MAX_WAVE_AUTO_MISC: int = 2
@@ -944,7 +945,10 @@ func _physics_process(delta: float) -> void:
 		_gate_mode = (_gate_mode + 1) % 3
 	if _gate_root != null:
 		_gate_root.position.x = _gate_x
+	if _gate_flash_t > 0.0:
+		_gate_flash_t = maxf(0.0, _gate_flash_t - delta)
 	if _gate_label != null and _gate_bar_mat != null:
+		_gate_bar_mat.emission_energy_multiplier = 3.6 if _gate_flash_t > 0.0 else 1.4
 		if _gate_mode == 0:
 			_gate_label.text = "x2 코인"
 			_gate_bar_mat.emission = Color("#f59e0b")
@@ -997,8 +1001,11 @@ func _physics_process(delta: float) -> void:
 			rb.set_meta("peg_t", pt)
 			if rb.get_meta("manual_drop", false) and not rb.get_meta("gate_hit", false) and rb.position.y <= 0.65 and rb.position.y >= 0.45 and absf(rb.position.x - _gate_x) <= 0.21:
 				rb.set_meta("gate_hit", true)
+				_gate_flash_t = 0.28
 				_spawn_drop_spark(Vector3(_gate_x, 0.56, NOZZLE_Z), Color("#fde047"))
+				_spawn_drop_spark(Vector3(_gate_x, 0.62, NOZZLE_Z), Color("#fef08a"))
 				AudioManager.play_sfx_at_world_x("coin_clink", _gate_x, 0.90, 1.38)
+				FeedbackBus.trigger("medium", Vector3(_gate_x, 0.56, NOZZLE_Z), {"sfx": "jackpot", "pitch": 1.24, "hit_stop": 0.040, "slow_scale": 0.35})
 				if _gate_mode == 0:
 					_spawn_coin(Vector3(clampf(_gate_x + randf_range(-0.12, 0.12), -0.74, 0.74), 0.34, -0.36), false)
 					EventBus.toast_requested.emit("★ 파친코 x2 게이트! 보너스 코인 1개 추가 투하!", Color("#fde047"))
