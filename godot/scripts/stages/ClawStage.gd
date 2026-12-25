@@ -38,6 +38,7 @@ var trolley_vel := Vector3.ZERO
 var cable_len: float = MIN_CABLE_LEN
 var input_move := Vector2.ZERO
 var _captured_this_turn: bool = false
+var _consecutive_misses: int = 0
 var _motor_sfx_cd: float = 0.0
 var _prev_move_active: bool = false
 
@@ -298,6 +299,18 @@ func _init_drop_solenoid_profile() -> void:
 		if physics_rig != null:
 			physics_rig.set_weak_prong_indicator(-1, 1.0)
 		EventBus.claw_voltage_updated.emit(false, -1, 1.0)
+		return
+	if _consecutive_misses >= 2:
+		_drop_vr2_jitter = 1.06
+		_current_voltage_is_low = false
+		_current_weak_prong_idx = -1
+		for _i in range(n):
+			_drop_prong_scales.append(1.0)
+		if visuals != null:
+			visuals.set_voltage_state(false, 1.06)
+		if physics_rig != null:
+			physics_rig.set_weak_prong_indicator(-1, 1.0)
+		EventBus.claw_voltage_updated.emit(false, -1, 1.06)
 		return
 	var grip_lv := RunState.get_mod_level("power_grip")
 	var swivel_lv := RunState.get_mod_level("swivel")
@@ -778,6 +791,12 @@ func _step_claw_state(delta: float) -> void:
 					RunState.add_fever_charge(0.08)
 					RunState.bank_battle_fever_coins(1)
 					EventBus.toast_requested.emit("아깝다! 피버 +8% · 푸셔 보너스 코인 +1 적립", Color("#fbbf24"))
+				if _captured_this_turn:
+					_consecutive_misses = 0
+				elif not TutorialManager.is_run_active():
+					_consecutive_misses += 1
+					if _consecutive_misses == 2 and RunState.grabs_left > 0:
+						EventBus.toast_requested.emit("★ 연속 빈손 보정! 다음 뽑기 정상 전압·균형 집게 보장!", Color("#6ee7b7"))
 				EventBus.claw_turn_finished.emit(_captured_this_turn)
 				_init_drop_solenoid_profile()
 				reset_turn_timer()

@@ -139,7 +139,7 @@ func _connect_events() -> void:
 	hud.coin_drop_pressed.connect(pusher_stage.drop_manual_coin)
 	hud.side_view_toggled.connect(func(_s): camera_rig.cycle_claw_view())
 	hud.virtual_move_changed.connect(claw_stage.set_virtual_move)
-	hud.speed_toggled.connect(battle_stage.set_speed_multiplier)
+	hud.speed_toggled.connect(battle_stage.set_speed_multiplier); hud.speed_toggled.connect(pusher_stage.set_speed_multiplier)
 	hud.next_wave_pressed.connect(func(): set_phase("CLAW"))
 	hud.run_restart_requested.connect(_on_run_restart_confirmed)
 	TutorialManager.attach_main(self)

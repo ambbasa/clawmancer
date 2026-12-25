@@ -137,6 +137,7 @@ var _battle_orbs_auto_timer: float = 0.0
 var _battle_orbs_last_sec: int = -1
 const BATTLE_ORB_AUTO_DELAY := 6.0
 var _speed_mult: float = 1.0
+var _first_ally_fallen_name: String = ""
 var _combat_vfx: BattleCombatVfx = BattleCombatVfx.new()
 var _boss_ctrl: BattleBossController = BattleBossController.new()
 var _skills: BattleCombatSkills = BattleCombatSkills.new()
@@ -241,6 +242,7 @@ const FLOATER_LANES := [
 
 
 func _ready() -> void:
+	_speed_mult = SaveManager.get_battle_speed_mult()
 	_build_board()
 	_units_root = Node3D.new()
 	_units_root.name = "BattleUnits"
@@ -1589,6 +1591,20 @@ func _strip_bench_previews_and_reuse_board() -> void:
 			a["telegraph_t"] = 0.0
 			a["cd"] = RunState.rng.randf_range(0.05, 0.25)
 			_set_actor_hit_flash(a, false)
+	_first_ally_fallen_name = ""
+	if RunState.booth_hp == 1 and not TutorialManager.is_run_active():
+		var ls_cnt := 0
+		for a in _actors:
+			if bool(a.get("ally", false)) and bool(a.get("alive", true)):
+				var ls_sh := maxi(30, int(roundf(float(a.get("max_hp", 100.0)) * 0.15)))
+				a["shield"] = int(a.get("shield", 0)) + ls_sh
+				ls_cnt += 1
+		if ls_cnt > 0:
+			EventBus.toast_requested.emit("★ 최후의 보루! 아군 전체 보호막 부여!", Color("#fde047"))
+	if DisplayServer.get_name() != "headless" and not TutorialManager.is_run_active() and not bool(SaveManager.meta.get("hint_focus_target", false)):
+		SaveManager.meta["hint_focus_target"] = true
+		SaveManager.save_meta()
+		EventBus.toast_requested.emit("팁: 적 유닛을 클릭하면 8초간 아군이 집중 공격합니다!", Color("#93c5fd"))
 	_clear_field_drops()
 	_clear_transient_vfx()
 	_sync_unit_shadows()
@@ -2115,8 +2131,9 @@ func _process(delta: float) -> void:
 					var fn_f: Node3D = fa["node"] as Node3D
 					if is_instance_valid(fn_f):
 						_focus_ring.position = Vector3(fn_f.position.x, 0.06, fn_f.position.z)
-					var pulse := 1.0 + sin(_idle_anim_t * 7.0) * 0.08
+					var pulse := 1.0 + sin(_idle_anim_t * 7.0) * 0.10
 					_focus_ring.scale = Vector3(pulse, 1.0, pulse)
+					_focus_ring.rotate_y(dt * 2.4)
 					_focus_ring.visible = true
 				break
 		if not f_found or _focus_target_t <= 0.0:
@@ -2816,6 +2833,8 @@ func _play_death_pop(target: Dictionary) -> void:
 		return
 	var is_boss_u := bool(target.get("is_boss", false))
 	var is_ally_u := bool(target["ally"])
+	if is_ally_u and _first_ally_fallen_name == "":
+		_first_ally_fallen_name = String(target.get("name", ""))
 	var ring_col := Color("#ef4444") if is_ally_u else (Color("#ffd859") if is_boss_u else Color("#fb923c"))
 	_spawn_vfx_ring(n.position + Vector3(0.0, 0.25, 0.0), ring_col, 0.4 if is_boss_u else 0.24, 2.6 if is_boss_u else 1.10, 0.36 if is_boss_u else 0.20)
 	if is_boss_u:
@@ -4165,6 +4184,18 @@ func _record_battle_summary(victory: bool) -> void:
 		if v > best_t_val:
 			best_t_val = v
 			best_t_name = String(name_map.get(String(k), String(k)))
+	var defeat_tip := ""
+	if not victory:
+		var deployed_cnt := 0
+		for ru in RunState.roster:
+			if bool(ru.get("deployed", false)):
+				deployed_cnt += 1
+		if deployed_cnt < RunState.max_deploy_slots and RunState.roster.size() > deployed_cnt:
+			defeat_tip = "팁: 빈 배치 슬롯(%d/%d)을 채워 전투력을 높이세요" % [deployed_cnt, RunState.max_deploy_slots]
+		elif RunState.get_active_synergies().is_empty():
+			defeat_tip = "팁: 같은 계열 유닛 2종 이상 배치해 시너지를 활성화하세요"
+		else:
+			defeat_tip = "팁: 탱커를 전열에 두고 적 핵심 딜러를 클릭해 집중 공격하세요"
 	_last_battle_summary = {
 		"victory": victory,
 		"duration": _battle_timer,
@@ -4172,6 +4203,8 @@ func _record_battle_summary(victory: bool) -> void:
 		"mvp_dealer_dmg": best_d_val,
 		"mvp_tank_name": best_t_name,
 		"mvp_tank_dmg": best_t_val,
+		"first_fallen_name": _first_ally_fallen_name,
+		"defeat_tip": defeat_tip,
 	}
 
 

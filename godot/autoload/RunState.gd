@@ -1067,8 +1067,13 @@ func resolve_wave(victory: bool) -> void:
 			EventBus.run_over.emit(false)
 			return
 		reset_pusher_drops_for_wave(wave)
-		add_gold(10)
-		grabs_left = get_grabs_per_round()
+		var def_interest := 0 if (TutorialManager.tutorial_wave_rules() and wave == 1) else get_gold_interest()
+		last_interest_gold = def_interest
+		var defeat_gold := 14 + def_interest
+		add_gold(defeat_gold)
+		grabs_left = get_grabs_per_round() + 1
+		var int_tag := (" (이자 +%dG)" % def_interest) if def_interest > 0 else ""
+		EventBus.toast_requested.emit("◆ 패배 역전 지원 +%dG%s · 무료 뽑기 +1!" % [defeat_gold, int_tag], Color("#fcd34d"))
 
 
 ## ---- GDD v2.0 Slice 2: Unified Gold Economy ----

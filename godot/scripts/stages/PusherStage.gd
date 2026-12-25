@@ -60,6 +60,7 @@ var _orb_cage_mm: MultiMeshInstance3D
 var _orb_aura_mm: MultiMeshInstance3D
 var _shadow_mm: MultiMeshInstance3D
 var _coins: Array[RigidBody3D] = []
+var _pusher_speed_mult: float = 1.0
 var _orbs: Array[Dictionary] = []
 var _misc_items: Array[Dictionary] = []
 var _items_root: Node3D
@@ -118,6 +119,7 @@ func set_modal_paused(paused: bool) -> void:
 func set_stage_active(active: bool, cull_when_inactive: bool = false) -> void:
 	super.set_stage_active(active, cull_when_inactive)
 	if not active:
+		_sweep_lip_coins_on_exit()
 		_modal_paused = false
 		if AudioManager.get_bgm_current_key() == "bgm_pusher_fever":
 			AudioManager.play_bgm("bgm_workshop", 0.60)
@@ -929,7 +931,7 @@ func _physics_process(delta: float) -> void:
 			if AudioManager.get_bgm_current_key() == "bgm_pusher_fever":
 				AudioManager.play_bgm("bgm_workshop", 0.60)
 
-	_phase_t += delta * speed
+	_phase_t += delta * speed * _pusher_speed_mult
 	var z := lerpf(SHELF_MIN_Z, SHELF_MAX_Z, (sin(_phase_t) + 1.0) * 0.5)
 	_pusher_slab.position.z = z
 
@@ -1498,3 +1500,28 @@ func _build_pusher_slab_mesh(sz: Vector3) -> ArrayMesh:
 	st.generate_tangents()
 	return st.commit()
 
+
+
+func set_speed_multiplier(mult: float) -> void:
+	_pusher_speed_mult = clampf(mult, 1.0, 2.0)
+
+
+func _sweep_lip_coins_on_exit() -> void:
+	if _coins.is_empty():
+		return
+	var swept_cnt := 0
+	var swept_gold := 0
+	for i in range(_coins.size() - 1, -1, -1):
+		var rb: RigidBody3D = _coins[i]
+		if not is_instance_valid(rb):
+			_coins.remove_at(i)
+			continue
+		if rb.position.z >= DECK_FRONT_LIP_Z - 0.14 and rb.position.y > -0.25:
+			var val := int(rb.get_meta("gold_value", 1))
+			swept_cnt += 1
+			swept_gold += val
+			rb.queue_free()
+			_coins.remove_at(i)
+	if swept_gold > 0:
+		RunState.add_gold(swept_gold)
+		EventBus.toast_requested.emit("★ 턱에 걸친 코인 %d개 자동 수거 (+%dG)" % [swept_cnt, swept_gold], Color("#fde047"))

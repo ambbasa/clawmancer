@@ -219,6 +219,15 @@ func show_info(info: Dictionary) -> void:
 			var rcnt := int(info.get("roster_count", 1))
 			_btn_absorb.visible = true
 			_btn_absorb.disabled = (rcnt < 2)
+			var ru := RunState.get_roster_unit(uid)
+			var u_star := int(ru.get("star", 1))
+			var u_xp := int(ru.get("xp", 0))
+			if u_star == 1:
+				_btn_absorb.text = "흡수 +10XP (★2까지 %d)" % maxi(0, RunState.XP_TO_STAR2 - u_xp)
+			elif u_star == 2:
+				_btn_absorb.text = "흡수 +10XP (★3까지 %d)" % maxi(0, RunState.XP_TO_STAR3 - u_xp)
+			else:
+				_btn_absorb.text = "흡수 먹이기 (+10강)"
 			_btn_feed_junk.visible = false
 			_btn_evolve.visible = GameCatalog.feature_enabled("evolution_branch") and bool(info.get("pending_branch_choice", false))
 			var sell_v := RunState.get_unit_sell_value(uid)

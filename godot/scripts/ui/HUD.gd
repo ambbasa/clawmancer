@@ -689,8 +689,9 @@ func _build_bottom_bar() -> void:
 	)
 	_util_box.add_child(_btn_side)
 
+	_speed_mult = SaveManager.get_battle_speed_mult()
 	_btn_speed = Button.new()
-	_btn_speed.text = "1x 배속"
+	_btn_speed.text = "%dx 배속" % int(_speed_mult)
 	_btn_speed.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_btn_speed.icon = UiThemeKit.load_v2_tex("icon_speed_x2.png")
 	_btn_speed.expand_icon = true
@@ -701,6 +702,7 @@ func _build_bottom_bar() -> void:
 	_btn_speed.pressed.connect(func():
 		_speed_mult = 2.0 if _speed_mult < 1.5 else (3.0 if _speed_mult < 2.5 else 1.0)
 		_btn_speed.text = "%dx 배속" % int(_speed_mult)
+		SaveManager.set_battle_speed_mult(_speed_mult)
 		speed_toggled.emit(_speed_mult)
 	)
 	_util_box.add_child(_btn_speed)
@@ -903,6 +905,8 @@ func _make_pill(parent: Control, txt: String, col: Color, icon_file: String = ""
 
 func _apply_dev_phase_shortcuts() -> void:
 	var show_dev := ProfileManager.dev_phase_shortcuts_enabled()
+	if _phase_grid != null:
+		_phase_grid.visible = show_dev
 	for k in _phase_btns:
 		var b: Button = _phase_btns[k]
 		b.visible = show_dev
@@ -921,7 +925,7 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	_current_phase = new_phase
 	_claw_busy = false
 	_claw_descending = false
-	_dpad_box.visible = (new_phase == "CLAW")
+	_dpad_box.visible = (new_phase == "CLAW") and (DisplayServer.is_touchscreen_available() or DisplayServer.get_name() == "headless")
 	var gp := _pill_panel(_lbl_grabs)
 	if gp != null:
 		gp.visible = (new_phase == "CLAW")
@@ -930,7 +934,7 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	if _btn_shake != null:
 		_btn_shake.visible = (new_phase == "CLAW")
 	_btn_side.visible = true
-	_btn_speed.visible = (new_phase == "BATTLE")
+	_btn_speed.visible = (new_phase in ["BATTLE", "PUSHER"])
 	if _btn_next_wave != null:
 		_btn_next_wave.visible = (new_phase == "PUSHER")
 	if _syn_help_popup != null:
@@ -1266,10 +1270,10 @@ func _refresh_labels() -> void:
 			_btn_slot_up.visible = (_current_phase == "PREP")
 			_btn_slot_up.text = ("슬롯+1 (%dG)" % sl_cost) if sl_cost >= 0 else "슬롯 MAX"
 			_btn_slot_up.disabled = sl_cost < 0 or RunState.gold < sl_cost
-			_btn_run_map.visible = GameCatalog.feature_enabled("run_map")
+			_btn_run_map.visible = GameCatalog.feature_enabled("run_map") and (RunState.wave >= 3 or not GameCatalog.CORE_ONLY_MODE)
 			var nd_name := String(GameCatalog.RUN_NODE_TYPES.get(RunState.current_node_type, {}).get("name", "표준"))
 			_btn_run_map.text = "%d막·%s" % [RunState.get_current_act(), nd_name.substr(0, 3)]
-	var can_forge := GameCatalog.feature_enabled("forge_anvil") and (not TutorialManager.is_run_active()) and (_current_phase == "PREP")
+	var can_forge := GameCatalog.feature_enabled("forge_anvil") and (not TutorialManager.is_run_active()) and (_current_phase == "PREP") and (RunState.wave >= 2 or RunState.gold >= 25 or not GameCatalog.CORE_ONLY_MODE)
 	if not can_forge:
 		_forge_expanded = false
 	if _btn_forge_toggle != null:
@@ -2366,13 +2370,21 @@ func show_battle_summary(summary: Dictionary) -> void:
 	var vic := bool(summary.get("victory", false))
 	var dur := float(summary.get("duration", 0.0))
 	var hdr := "★ 승리! (%.1f초)" % dur if vic else "◆ 패배... (%.1f초)" % dur
-	_lbl_summary.text = "%s\nMVP 딜러: %s (%d)\nMVP 탱커: %s (피격 %d)" % [
+	var body := "%s\nMVP 딜러: %s (%d)\nMVP 탱커: %s (피격 %d)" % [
 		hdr,
 		String(summary.get("mvp_dealer_name", "-")),
 		int(summary.get("mvp_dealer_dmg", 0)),
 		String(summary.get("mvp_tank_name", "-")),
 		int(summary.get("mvp_tank_dmg", 0)),
 	]
+	if not vic:
+		var fallen := String(summary.get("first_fallen_name", ""))
+		var tip := String(summary.get("defeat_tip", ""))
+		if fallen != "":
+			body += "\n첫 이탈: %s" % fallen
+		if tip != "":
+			body += "\n%s" % tip
+	_lbl_summary.text = body
 	_summary_panel.visible = true
 	_summary_timer = 5.0
 

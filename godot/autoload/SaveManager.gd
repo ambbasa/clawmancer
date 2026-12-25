@@ -36,6 +36,8 @@ var meta: Dictionary = {
 	"hint_bench_full": false,
 	"hint_first_defeat": false,
 	"hint_first_low_voltage": false,
+	"hint_focus_target": false,
+	"battle_speed_mult": 1.0,
 }
 
 
@@ -153,6 +155,8 @@ func _migrate(data: Dictionary) -> Dictionary:
 	out["reduce_flashing"] = bool(out.get("reduce_flashing", false))
 	out["bgm_volume_scale"] = clampf(float(out.get("bgm_volume_scale", 1.0)), 0.0, 1.0)
 	out["sfx_volume_scale"] = clampf(float(out.get("sfx_volume_scale", 1.0)), 0.0, 1.0)
+	out["battle_speed_mult"] = clampf(float(out.get("battle_speed_mult", 1.0)), 1.0, 3.0)
+	out["hint_focus_target"] = bool(out.get("hint_focus_target", false))
 	return out
 
 
@@ -169,6 +173,24 @@ func get_daily_seed() -> int:
 
 func is_daily_cleared_today() -> bool:
 	return String(meta.get("daily_seed_done", "")) == get_daily_seed_key()
+
+
+func get_battle_speed_mult() -> float:
+	if DisplayServer.get_name() == "headless":
+		return 1.0
+	var v := float(meta.get("battle_speed_mult", 1.0))
+	if v >= 2.5:
+		return 3.0
+	if v >= 1.5:
+		return 2.0
+	return 1.0
+
+
+func set_battle_speed_mult(mult: float) -> void:
+	var snapped := 3.0 if mult >= 2.5 else (2.0 if mult >= 1.5 else 1.0)
+	meta["battle_speed_mult"] = snapped
+	if DisplayServer.get_name() != "headless":
+		save_meta()
 
 
 func get_screen_shake_scale() -> float:

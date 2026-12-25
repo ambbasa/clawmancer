@@ -48,6 +48,8 @@ func dev_phase_shortcuts_enabled() -> bool:
 		return false
 	if _dev_phase_shortcuts_override > 0:
 		return true
+	if OS.has_feature("web"):
+		return false
 	return OS.is_debug_build()
 
 
