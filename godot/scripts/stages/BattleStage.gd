@@ -1438,6 +1438,7 @@ func start_battle() -> void:
 	# Apply v5.9 Atelier Tactical Board Tile buffs & fade out prep telegraphs
 	_sync_board_tiles()
 	_apply_board_tile_buffs()
+	_apply_synergy4_signature_openers(syn)
 	_begin_telegraph_fadeout()
 
 	# Apply Real Junk Prop Passive Buffs (rock=HP, can=shield, rubberduck=APS)
@@ -1661,7 +1662,9 @@ func trigger_battle_smash(manual: bool = true) -> Dictionary:
 			hits += 1
 			if is_b and bool(a.get("alive", false)) and int(a["hp"]) > 0:
 				var extra_poise := 102.0 if counter else 16.0
-				_boss_ctrl.apply_poise_damage(a, extra_poise, "smash_counter" if counter else "smash", _battle_timer, _spawn_damage_floater, _in_qa_step)
+				var brk_sm := _boss_ctrl.apply_poise_damage(a, extra_poise, "smash_counter" if counter else "smash", _battle_timer, _spawn_damage_floater, _in_qa_step)
+				if bool(brk_sm.get("broken", false)):
+					_on_boss_poise_broken()
 				if not was_stg and bool(a.get("staggered", false)):
 					any_broken = true
 				_sync_hp_bar(a)
@@ -2216,6 +2219,16 @@ func _finalize_battle_end(victory: bool, timed_out: bool) -> void:
 		TutorialManager.notify_defeat(reason)
 	EventBus.boss_phase2_lighting_changed.emit(false)
 	_record_battle_summary(victory)
+	if DisplayServer.get_name() != "headless" and not TutorialManager.is_run_active():
+		if victory:
+			var mvp_n := String(_last_battle_summary.get("mvp_dealer_name", "-"))
+			var mvp_d := int(_last_battle_summary.get("mvp_dealer_dmg", 0))
+			if mvp_n != "-" and mvp_d > 0:
+				EventBus.toast_requested.emit("★ 전투 MVP: %s (피해 %d)" % [mvp_n, mvp_d], Color("#fde68a"))
+		else:
+			var dtip := String(_last_battle_summary.get("defeat_tip", ""))
+			if dtip != "":
+				EventBus.toast_requested.emit("◆ %s" % dtip, Color("#fca5a5"))
 	EventBus.battle_finished.emit(victory, _battle_damage_dealt)
 	RunState.resolve_wave(victory)
 	AudioManager.play_bgm("bgm_workshop")
@@ -2721,7 +2734,9 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 	if not bool(target["ally"]) and bool(target.get("is_boss", false)) and int(target["hp"]) > 0:
 		var p_dmg := BattleBossController.get_poise_damage_for_kind(dmg_kind)
 		if p_dmg > 0.0:
-			_boss_ctrl.apply_poise_damage(target, p_dmg, dmg_kind, _battle_timer, _spawn_damage_floater, _in_qa_step)
+			var brk_hit := _boss_ctrl.apply_poise_damage(target, p_dmg, dmg_kind, _battle_timer, _spawn_damage_floater, _in_qa_step)
+			if bool(brk_hit.get("broken", false)):
+				_on_boss_poise_broken()
 			_sync_hp_bar(target)
 
 	# Iron Bulwark Shield-Break shockwave + Thorns reflection
@@ -3674,6 +3689,46 @@ func _trigger_clutch_last_stand(ally: Dictionary) -> void:
 			"slow_scale": 0.35,
 			"trauma_scale": 0.50,
 		})
+
+
+func _apply_synergy4_signature_openers(syn: Dictionary) -> void:
+	var banners: PackedStringArray = []
+	var banner_col := Color("#fde68a")
+	if int(syn.get("iron", 0)) >= 4:
+		_spawn_vfx_ring(Vector3(-0.95, 0.24, 0.0), Color("#60a5fa"), 0.5, 2.8, 0.42)
+		banners.append("4철벽: 보호막·반사 강화!")
+		banner_col = Color("#60a5fa")
+	if int(syn.get("fire", 0)) >= 4:
+		_spawn_vfx_ring(Vector3(0.95, 0.26, 0.0), Color("#f97316"), 0.5, 3.0, 0.44)
+		for e in _actors:
+			if not bool(e.get("ally", false)) and bool(e.get("alive", false)) and not bool(e.get("bench_preview", false)):
+				e["burn_stacks"] = mini(4, int(e.get("burn_stacks", 0)) + 2)
+		banners.append("4기폭: 적 전원 화상 2스택 점화!")
+		banner_col = Color("#fb923c")
+	if int(syn.get("frost", 0)) >= 4:
+		_spawn_vfx_ring(Vector3(0.95, 0.24, 0.0), Color("#38bdf8"), 0.5, 3.0, 0.44)
+		banners.append("4파쇄: 적 전원 개전 빙결!")
+		banner_col = Color("#38bdf8")
+	if int(syn.get("volt", 0)) >= 4:
+		_spawn_vfx_ring(Vector3(-0.95, 0.28, 0.0), Color("#facc15"), 0.5, 2.9, 0.42)
+		for al in _actors:
+			if bool(al.get("ally", false)) and bool(al.get("alive", false)) and not bool(al.get("is_drone", false)) and not bool(al.get("bench_preview", false)):
+				_skills.gain_mana(al, 15.0)
+				_sync_hp_bar(al)
+		banners.append("4과부하: 아군 시작 마나 +15!")
+		banner_col = Color("#facc15")
+	if not banners.is_empty() and DisplayServer.get_name() != "headless":
+		EventBus.toast_requested.emit("★ %s" % " · ".join(banners), banner_col)
+
+
+func _on_boss_poise_broken() -> void:
+	for al in _actors:
+		if bool(al.get("ally", false)) and bool(al.get("alive", false)) and not bool(al.get("is_drone", false)) and not bool(al.get("bench_preview", false)):
+			_skills.gain_mana(al, 18.0)
+			_sync_hp_bar(al)
+			var an: Node3D = al.get("node", null)
+			if is_instance_valid(an):
+				_spawn_damage_floater(an.position + Vector3(0.0, 1.35, 0.0), "+18 마나!", "volt")
 
 
 func _refresh_prep_telegraphs() -> void:

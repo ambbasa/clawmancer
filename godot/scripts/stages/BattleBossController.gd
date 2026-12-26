@@ -235,7 +235,7 @@ func apply_poise_damage(boss: Dictionary, base_poise_dmg: float, dmg_kind: Strin
 				floater_cb.call(bpos + Vector3(0.0, float(boss.get("hp_bar_y", 1.25)) + 0.34, 0.0), "★ BREAK! (+30%)", "crit")
 			var eb := _autoload("EventBus")
 			if eb != null:
-				eb.toast_requested.emit("★ 보스 브레이크! 1.75초 경직 · 피해 +30%!", Color("#f59e0b"))
+				eb.toast_requested.emit("★ 보스 브레이크! 아군 마나 +18 · 피해 +30%!", Color("#f59e0b"))
 				eb.boss_poise_broken.emit(entry.duplicate(false))
 				if DisplayServer.get_name() != "headless":
 					eb.camera_zoom_punch_requested.emit(-4.2, 0.28)
