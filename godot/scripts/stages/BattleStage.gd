@@ -1128,21 +1128,12 @@ func _apply_vinyl_sheen(node: Node, is_ally: bool = true, is_boss_unit: bool = f
 					var key := "%d_%s" % [mat.get_instance_id(), role_tag]
 					if not _vinyl_mat_cache.has(key):
 						var dup := mat.duplicate() as StandardMaterial3D
-						dup.metallic = clampf(dup.metallic, 0.04, 0.62)
-						dup.roughness = clampf(dup.roughness, 0.28, 0.82)
+						dup.metallic = clampf(dup.metallic, 0.04, 0.72)
+						dup.roughness = clampf(dup.roughness, 0.24, 0.80)
 						dup.clearcoat_enabled = false
 						dup.rim_enabled = true
-						dup.rim = 0.44 if is_ally else (0.56 if is_boss_unit else 0.48)
-						dup.rim_tint = 0.38
-						dup.albedo_color = Color(minf(dup.albedo_color.r * 1.12, 1.0), minf(dup.albedo_color.g * 1.10, 1.0), minf(dup.albedo_color.b * 1.10, 1.0), dup.albedo_color.a)
-						if not dup.emission_enabled:
-							dup.emission_enabled = true
-							if is_ally:
-								dup.emission = Color(0.20, 0.17, 0.10)
-								dup.emission_energy_multiplier = 0.26
-							else:
-								dup.emission = Color(0.28, 0.07, 0.08) if not is_boss_unit else Color(0.36, 0.08, 0.09)
-								dup.emission_energy_multiplier = 0.28 if not is_boss_unit else 0.34
+						dup.rim = 0.32 if is_ally else (0.44 if is_boss_unit else 0.36)
+						dup.rim_tint = 0.48
 						_vinyl_mat_cache[key] = dup
 					mi.set_surface_override_material(s, _vinyl_mat_cache[key])
 	for c in node.get_children():

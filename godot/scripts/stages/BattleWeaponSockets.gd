@@ -80,49 +80,49 @@ const BRANCH_LOADOUTS: Dictionary = {
 # Calibrated socket transforms for 1.0m grip-origin / center-origin battle_weapons/*.glb on 5-head rigs.
 const SOCKET_CFG: Dictionary = {
 	"hero_warrior": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.004, 0.028, -0.008), "rot": Vector3(-82.0, 0.0, -10.0), "scale": 0.56},
-		"offhand": {"bone": "hand.L", "pos": Vector3(0.048, 0.016, -0.018), "rot": Vector3(0.0, 88.0, -12.0), "scale": 0.44},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.004, 0.022, -0.006), "rot": Vector3(-0.7, -147.1, -5.7), "scale": 0.58},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.042, 0.012, -0.014), "rot": Vector3(38.8, 78.0, -122.4), "scale": 0.44},
 	},
 	"hero_archer": {
-		"weapon": {"bone": "weapon_grip.L", "pos": Vector3(-0.006, 0.012, -0.014), "rot": Vector3(-78.0, 12.0, -90.0), "scale": 0.62},
-		"offhand": {"bone": "chest", "pos": Vector3(-0.030, 0.058, -0.118), "rot": Vector3(-12.0, 10.0, 42.0), "scale": 0.38},
+		"weapon": {"bone": "weapon_grip.L", "pos": Vector3(-0.004, 0.010, -0.010), "rot": Vector3(-40.6, -148.9, -39.6), "scale": 0.64},
+		"offhand": {"bone": "chest", "pos": Vector3(-0.030, 0.052, -0.118), "rot": Vector3(-35.5, 71.7, -7.6), "scale": 0.38},
 	},
 	"hero_spearman": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.004, 0.010, 0.000), "rot": Vector3(-84.0, 0.0, 8.0), "scale": 0.88},
-		"offhand": {"bone": "hand.L", "pos": Vector3(0.048, 0.016, -0.018), "rot": Vector3(0.0, 88.0, -12.0), "scale": 0.44},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.004, 0.010, 0.000), "rot": Vector3(-15.1, 125.8, -6.4), "scale": 0.88},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.042, 0.012, -0.014), "rot": Vector3(24.3, 127.9, -130.9), "scale": 0.44},
 	},
 	"hero_mage": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.006, 0.014, -0.004), "rot": Vector3(-86.0, 0.0, 4.0), "scale": 0.78},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(0.006, 0.012, -0.004), "rot": Vector3(-68.1, -71.7, -113.5), "scale": 0.80},
 	},
 	"hero_cavalry": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.008, 0.014, 0.000), "rot": Vector3(-80.0, 0.0, -8.0), "scale": 0.54},
-		"offhand": {"bone": "hand.L", "pos": Vector3(0.046, 0.010, -0.014), "rot": Vector3(-6.0, 82.0, -16.0), "scale": 0.44},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.006, 0.012, 0.000), "rot": Vector3(-5.2, -150.1, -9.4), "scale": 0.56},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.042, 0.010, -0.014), "rot": Vector3(42.2, 74.1, -125.1), "scale": 0.44},
 	},
 	"hero_duelist": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.012, 0.032, -0.010), "rot": Vector3(-76.0, -18.0, -14.0), "scale": 0.58},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.010, 0.024, -0.008), "rot": Vector3(40.1, -173.0, 15.0), "scale": 0.60},
 	},
 	"enemy_dust": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.029, 0.024, 0.009), "rot": Vector3(11.7, -72.0, -179.6), "scale": 0.38},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.012, 0.016, 0.006), "rot": Vector3(-28.6, -174.3, 4.2), "scale": 0.46},
 	},
 	"enemy_mold": {
-		"weapon": {"bone": "weapon_grip.L", "pos": Vector3(0.010, 0.021, -0.016), "rot": Vector3(-24.9, -91.5, -10.5), "scale": 0.72},
+		"weapon": {"bone": "weapon_grip.L", "pos": Vector3(0.008, 0.016, -0.010), "rot": Vector3(-7.1, -161.2, 14.4), "scale": 0.72},
 	},
 	"enemy_screw": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.031, 0.000, 0.000), "rot": Vector3(-3.7, 0.0, 0.0), "scale": 0.54},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.016, 0.006, 0.000), "rot": Vector3(-5.1, 146.4, 22.2), "scale": 0.56},
 	},
 	"enemy_vac": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.022, 0.000, 0.006), "rot": Vector3(0.7, 103.9, -3.0), "scale": 0.56},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.014, 0.006, 0.004), "rot": Vector3(-2.4, -126.1, -12.8), "scale": 0.58},
 	},
 	"enemy_collector": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.010, -0.021, 0.006), "rot": Vector3(-2.3, -72.2, 7.1), "scale": 0.56},
-		"offhand": {"bone": "hand.L", "pos": Vector3(0.050, 0.020, 0.020), "rot": Vector3(-21.4, 73.1, 6.3), "scale": 0.42},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.008, -0.010, 0.004), "rot": Vector3(6.3, -115.9, 35.4), "scale": 0.58},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.044, 0.016, 0.016), "rot": Vector3(-26.1, 51.6, -143.8), "scale": 0.42},
 	},
 	"boss_red_stamp": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.024, 0.007, -0.012), "rot": Vector3(-16.7, -54.9, -6.7), "scale": 0.70},
-		"offhand": {"bone": "hand.L", "pos": Vector3(0.050, 0.009, -0.015), "rot": Vector3(0.0, 90.0, -16.8), "scale": 0.46},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.016, 0.006, -0.008), "rot": Vector3(-37.9, 126.1, 22.9), "scale": 0.72},
+		"offhand": {"bone": "hand.L", "pos": Vector3(0.044, 0.008, -0.012), "rot": Vector3(14.8, 136.3, -140.2), "scale": 0.46},
 	},
 	"boss_shred_roller": {
-		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.039, -0.022, 0.005), "rot": Vector3(-0.8, -88.3, -5.9), "scale": 0.80},
+		"weapon": {"bone": "weapon_grip.R", "pos": Vector3(-0.022, -0.012, 0.004), "rot": Vector3(-38.8, 115.1, 27.6), "scale": 0.80},
 	},
 }
 

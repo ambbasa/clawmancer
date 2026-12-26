@@ -1,10 +1,10 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
-uniform vec4 deep_color : source_color = vec4(0.10, 0.14, 0.20, 1.0);
-uniform vec4 mid_color : source_color = vec4(0.22, 0.36, 0.42, 1.0);
-uniform vec4 core_color : source_color = vec4(0.76, 0.60, 0.34, 1.0);
-uniform vec4 highlight_color : source_color = vec4(1.0, 0.93, 0.76, 1.0);
+uniform vec4 deep_color : source_color = vec4(0.06, 0.22, 0.36, 1.0);
+uniform vec4 mid_color : source_color = vec4(0.14, 0.56, 0.68, 1.0);
+uniform vec4 core_color : source_color = vec4(0.86, 0.76, 0.46, 1.0);
+uniform vec4 highlight_color : source_color = vec4(1.0, 0.96, 0.82, 1.0);
 
 void fragment() {
 	// Crisp flat crystal facets blended subtly with smooth normal so every prism edge catches light
@@ -29,11 +29,11 @@ void fragment() {
 	vec3 facet_col = mix(deep_color.rgb, mid_color.rgb, smoothstep(0.08, 0.58, key_l));
 	facet_col = mix(facet_col, core_color.rgb, smoothstep(0.54, 0.94, key_l) * 0.85);
 	ALBEDO = facet_col;
-	ROUGHNESS = 0.18;
-	METALLIC = 0.16;
+	ROUGHNESS = 0.10;
+	METALLIC = 0.12;
 	SPECULAR = 1.0;
 
 	vec3 inner_rad = mix(deep_color.rgb, mid_color.rgb, 0.35 + key_l * 0.65) * (0.24 + key_l * 0.52) * pulse;
 	vec3 edge_rad = mix(core_color.rgb, highlight_color.rgb, 0.65) * (fresnel * 0.56 + rim_l * 0.22 + spec * 0.85);
-	EMISSION = (inner_rad + edge_rad) * 0.58;
+	EMISSION = (inner_rad + edge_rad) * 0.92;
 }
