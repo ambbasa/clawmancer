@@ -27,9 +27,9 @@ const OVERFEED_CURVE := {
 }
 
 const ACT_BOSS_HP_MULTS := {
-	2: 1.65,
-	3: 1.60,
-	4: 1.55,
+	2: 1.45,
+	3: 1.38,
+	4: 1.32,
 }
 
 
@@ -60,7 +60,7 @@ static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = fal
 		elif cw <= 9:
 			base = 4.95 + float(cw - 6) * 0.50
 		else:
-			base = 7.00 + float(cw - 10) * 1.15
+			base = 7.00 + float(cw - 10) * 1.35
 	else:
 		if cw <= 5:
 			base = 1.70 + float(cw - 1) * 1.00
@@ -75,7 +75,7 @@ static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = fal
 	var boss_norm: float = 0.76 if is_boss else 1.0
 	var act_boss_mult: float = 1.0
 	if is_boss and GameCatalog.CORE_ONLY_MODE and act_id >= 2:
-		act_boss_mult = float(ACT_BOSS_HP_MULTS.get(mini(act_id, 4), 1.75))
+		act_boss_mult = float(ACT_BOSS_HP_MULTS.get(mini(act_id, 4), 1.32))
 	return base * act_m * boss_norm * act_boss_mult
 
 
@@ -90,7 +90,7 @@ static func get_wave_enemy_atk_scale(w: int, act_id: int = 1) -> float:
 		elif cw <= 9:
 			base = 3.45 + float(cw - 6) * 0.25
 		else:
-			base = 4.50 + float(cw - 10) * 0.60
+			base = 4.50 + float(cw - 10) * 0.85
 	else:
 		if cw <= 5:
 			base = 1.65 + float(cw - 1) * 0.50
