@@ -171,6 +171,7 @@ static func build_inspect_info(actor: Dictionary, r_entry: Dictionary, floor_til
 		"special": special_txt,
 		"skill_name": String(def.get("skill_name", "")),
 		"skill_desc": String(def.get("skill_desc", "")),
+		"star3_desc": String(def.get("star3_desc", "")),
 		"aura_desc": String(def.get("aura_desc", "")),
 		"target_rule": String(def.get("target_rule", "nearest")),
 		"branch": br_id,

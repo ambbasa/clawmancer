@@ -123,6 +123,17 @@ const BOARD_TILES := {
 		"taunt_s": 2.5,
 		"prefer_col": 2,
 	},
+	"mirror_clone": {
+		"id": "mirror_clone",
+		"name": "거울 복제 타일",
+		"short": "복제",
+		"desc": "전투 시작 시 능력치 42% 소형 분신 1기 소환 (어그로·화력 분산)",
+		"color": Color("#c084fc"),
+		"hp_pct": 0.42,
+		"atk_pct": 0.42,
+		"aps_mult": 0.85,
+		"prefer_col": 1,
+	},
 }
 
 const IMPRINTS := {
@@ -145,6 +156,7 @@ const UNITS := {
 		"max_mana": 60, "target_rule": "nearest", "role_label": "전열 도발 탱커",
 		"skill_id": "taunt_slam", "skill_name": "도발 방패 강타",
 		"skill_desc": "마나 60: 2.2초 도발 + 체력비례 보호막 + 광역 화상 2스택",
+		"star3_desc": "방패 강타 2연타 충격파 (+48% 추가 피해 · 도발 +0.5초)",
 		"aura_id": "back_guard", "aura_desc": "후방 1칸 아군 피해 25% 대신 흡수",
 		"branches": {
 			"paladin": {
@@ -168,6 +180,7 @@ const UNITS := {
 		"max_mana": 60, "target_rule": "lowest_hp", "role_label": "후열 저격 원딜",
 		"skill_id": "frost_volley", "skill_name": "관통 서리 3연사",
 		"skill_desc": "마나 60: 최저 체력 적에게 서리 화살 3연사(빙결 시 치명타 + 마나 12 회수)",
+		"star3_desc": "서리 화살 5연사 진화 (적 처치 시 마나 45% 회수)",
 		"aura_id": "snipe_clear", "aura_desc": "전방 1칸이 비어 있으면 공격력 +18%",
 		"branches": {
 			"marksman": {
@@ -191,6 +204,7 @@ const UNITS := {
 		"max_mana": 65, "target_rule": "nearest", "role_label": "중열 취약 브루저",
 		"skill_id": "glacial_thrust", "skill_name": "빙하 관통 찌르기",
 		"skill_desc": "마나 65: 전방 직선 관통 피해 + 3초 취약(+20% 피해) + 2.5초 빙결",
+		"star3_desc": "전장 관통 찌르기 (사거리 대폭 확대 · 취약 +28% · 피해 +14%)",
 		"aura_id": "flank_armor", "aura_desc": "좌우 인접 아군 받는 피해 -14% 공유",
 		"branches": {
 			"sentinel": {
@@ -214,6 +228,7 @@ const UNITS := {
 		"max_mana": 60, "target_rule": "cluster", "role_label": "후열 광역 누커",
 		"skill_id": "meteor_ignition", "skill_name": "화염 운석 기폭",
 		"skill_desc": "마나 60: 밀집 지점에 운석 낙하(광역 피해 + 화상 3스택 즉시 부여)",
+		"star3_desc": "주 운석 + 소형 운석 2발 추가 낙하 (화상 +1스택)",
 		"aura_id": "mana_spark", "aura_desc": "인접 아군 스킬 발동 시 자신 마나 +6",
 		"branches": {
 			"pyromancer": {
@@ -237,6 +252,7 @@ const UNITS := {
 		"max_mana": 65, "target_rule": "farthest", "role_label": "후열 돌파 기병",
 		"skill_id": "volt_charge", "skill_name": "전격 열 돌진",
 		"skill_desc": "마나 65: 최원거리 적 방향으로 고속 돌진(경로 적 기절 1.1초 + 전격 피해)",
+		"star3_desc": "전격 왕복 돌진 (귀환 2차 타격 + 기절 +0.3초)",
 		"aura_id": "vanguard_haste", "aura_desc": "인접 아군 공격 속도 +14%",
 		"branches": {
 			"lancer_knight": {
@@ -260,6 +276,7 @@ const UNITS := {
 		"max_mana": 50, "target_rule": "lowest_hp", "role_label": "고속 처형 암살자",
 		"skill_id": "flash_execute", "skill_name": "섬광 처형",
 		"skill_desc": "마나 50: 순간이동 보호막 + 최저 체력 적 처형(체력 45% 이하 2.15배, 처치 시 마나 45% 회수)",
+		"star3_desc": "잔상 2차 참격 (처치 시 가장 가까운 적에게 즉시 전이)",
 		"aura_id": "lone_blade", "aura_desc": "인접 아군 0명(고립 배치) 시 치명타 +30%",
 		"branches": {
 			"assassin": {

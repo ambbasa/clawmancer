@@ -205,3 +205,36 @@ static func _spawn_telegraph_arrow(telegraph_root: Node3D, from_p: Vector3, to_p
 	rmat.albedo_color = Color(col.r, col.g, col.b, 0.38)
 	ring_mi.material_override = rmat
 	telegraph_root.add_child(ring_mi)
+
+
+static func get_prep_counter_tip(wave: int, act_id: int) -> String:
+	var enemies := GameCatalog.get_wave_enemies(wave, act_id)
+	var has_boss := false
+	var has_healer := false
+	var has_flanker := false
+	var has_mortar := false
+	var has_sniper := false
+	for eid_v in enemies:
+		var eid := String(eid_v)
+		var edef: Dictionary = GameCatalog.ENEMIES.get(eid, {})
+		if bool(edef.get("is_boss", false)):
+			has_boss = true
+		elif eid == "enemy_mold":
+			has_healer = true
+		elif eid == "enemy_dust":
+			has_flanker = true
+		elif eid == "enemy_collector":
+			has_mortar = true
+		elif eid == "enemy_screw":
+			has_sniper = true
+	if has_boss:
+		return "◆ 팁: 보스 강타 예고 시 SMASH로 저지하세요"
+	if has_healer:
+		return "◆ 팁: 적 수리병(후열)이 치유 → 궁수·성전사로 먼저 자르세요"
+	if has_flanker:
+		return "◆ 팁: 암살자가 후열 도약 → 방벽 타일·탱커로 시선을 끄세요"
+	if has_mortar:
+		return "◆ 팁: 적 박격포 광역 포격 → 유닛을 흩어 배치하세요"
+	if has_sniper:
+		return "◆ 팁: 적 저격수가 후열 노림 → 방벽·복제 타일로 어그로를 분산하세요"
+	return ""

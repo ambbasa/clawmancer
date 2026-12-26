@@ -884,7 +884,12 @@ func _refresh_labels() -> void:
 			"PUSHER":
 				_lbl_synergy.text = "코인 %d/%d" % [RunState.pusher_manual_drops_left, RunState.pusher_manual_drops_max]
 			_:
-				_lbl_synergy.text = "배치 %d/%d · 대기석 %d/%d" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
+				var base_txt := "배치 %d/%d · 대기석 %d/%d" % [RunState.get_deployed_units().size(), RunState.max_deploy_slots, RunState.get_bench_units().size(), RunState.MAX_BENCH_SLOTS]
+				if _current_phase == "PREP" and not TutorialManager.is_run_active():
+					var ctip := BattleTacticalOverlay.get_prep_counter_tip(RunState.wave, RunState.current_act)
+					if ctip != "":
+						base_txt += "\n" + ctip
+				_lbl_synergy.text = base_txt
 		return
 
 	match _current_phase:

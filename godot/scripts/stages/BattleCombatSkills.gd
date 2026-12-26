@@ -409,6 +409,7 @@ func execute_hero_skill(
 	var skill_id := String(def.get("skill_id", ""))
 	var skill_name := String(def.get("skill_name", "궁극기"))
 	var br := String(a.get("branch", ""))
+	var is_star3 := int(a.get("star", 1)) >= 3
 	var my_pos: Vector3 = (a["node"] as Node3D).position
 	var tgt_pos: Vector3 = (target["node"] as Node3D).position
 	var atk := int(a["atk"])
@@ -425,7 +426,7 @@ func execute_hero_skill(
 
 	match skill_id:
 		"taunt_slam":
-			a["taunt_t"] = 2.2
+			a["taunt_t"] = 2.7 if is_star3 else 2.2
 			var sh_amt := (34 + int(roundf(float(a["max_hp"]) * 0.18))) if br == "paladin" else (22 + int(roundf(float(a["max_hp"]) * 0.12)))
 			a["shield"] = int(a.get("shield", 0)) + sh_amt
 			sync_hp_fn.call(a)
@@ -443,10 +444,20 @@ func execute_hero_skill(
 						var sdmg := int(roundf(float(atk) * slam_mult))
 						damage_fn.call(f, sdmg, "fire", (fp - my_pos).normalized(), a)
 						apply_burn_stacks(f, burn_add, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
+			if is_star3:
+				ring_fn.call(my_pos + Vector3(0.0, 0.26, 0.0), Color("#f59e0b"), 0.55, 2.95, 0.38)
+				floater_fn.call(my_pos + Vector3(0.0, 1.62, 0.0), "★ 2연타 강타!", "fire")
+				for f2 in actors:
+					if not f2["ally"] and bool(f2["alive"]):
+						var fp2: Vector3 = (f2["node"] as Node3D).position
+						if fp2.distance_to(my_pos) <= 2.10 * board_scale:
+							var sdmg2 := maxi(2, int(roundf(float(atk) * slam_mult * 0.48)))
+							damage_fn.call(f2, sdmg2, "fire", (fp2 - my_pos).normalized(), a)
 		"frost_volley":
 			var crit_mult := 1.50 if br == "marksman" else 1.35
-			var per_shot := int(roundf(float(atk) * 0.72))
-			for _i in range(3):
+			var shot_cnt := 5 if is_star3 else 3
+			var per_shot := int(roundf(float(atk) * (0.52 if is_star3 else 0.72)))
+			for _i in range(shot_cnt):
 				if not bool(target["alive"]):
 					break
 				var is_fr := float(target.get("slow_t", 0.0)) > 0.0
@@ -458,10 +469,16 @@ func execute_hero_skill(
 			if not skill_vfx_fn.is_valid():
 				ring_fn.call(tgt_pos + Vector3(0.0, 0.24, 0.0), Color("#60d8ff"), 0.3, 1.9, 0.30)
 			a["mana"] = minf(max_m * 0.5, 12.0)
+			if is_star3 and not bool(target["alive"]):
+				a["mana"] = maxf(float(a["mana"]), max_m * 0.45)
+				a["mana_lock_t"] = 0.65
+				floater_fn.call(my_pos + Vector3(0.0, 1.62, 0.0), "★ 5연사 리셋!", "volt")
 			if br == "storm_ranger":
 				_trigger_chain_arcs(target, a, actors, 2, int(roundf(float(atk) * 0.95)), board_scale, damage_fn, arc_fn)
 		"glacial_thrust":
-			var thrust_r := 2.45 * board_scale if br == "dragoon" else 1.95 * board_scale
+			var thrust_r := (4.80 * board_scale) if is_star3 else (2.45 * board_scale if br == "dragoon" else 1.95 * board_scale)
+			var thrust_mult := (2.10 if br == "dragoon" else 1.92) if is_star3 else (1.85 if br == "dragoon" else 1.70)
+			var vuln_val := 1.28 if is_star3 else 1.20
 			var fwd := (tgt_pos - my_pos)
 			fwd.y = 0.0
 			var dir := fwd.normalized() if fwd.length_squared() > 0.001 else Vector3.RIGHT
@@ -470,15 +487,17 @@ func execute_hero_skill(
 				sync_hp_fn.call(a)
 			if not skill_vfx_fn.is_valid():
 				ring_fn.call(tgt_pos + Vector3(0.0, 0.24, 0.0), Color("#4db8d8"), 0.35, 2.3, 0.32)
+			if is_star3:
+				floater_fn.call(my_pos + Vector3(0.0, 1.62, 0.0), "★ 전장 관통!", "frost")
 			for f in actors:
 				if not f["ally"] and bool(f["alive"]):
 					var fn: Node3D = f["node"]
 					if fn.position.distance_to(my_pos) <= thrust_r:
-						var sdmg := int(roundf(float(atk) * (1.85 if br == "dragoon" else 1.70)))
+						var sdmg := int(roundf(float(atk) * thrust_mult))
 						damage_fn.call(f, sdmg, "crit", dir, a)
 						f["slow_t"] = maxf(float(f.get("slow_t", 0.0)), 2.5)
 						f["slow_mult"] = 0.55
-						f["vuln_mult"] = maxf(float(f.get("vuln_mult", 1.0)), 1.20)
+						f["vuln_mult"] = maxf(float(f.get("vuln_mult", 1.0)), vuln_val)
 						if not bool(f.get("is_boss", false)):
 							fn.position.x = clampf(fn.position.x + dir.x * 0.15, -2.5, 2.5)
 						check_frost_shatter(f, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
@@ -493,6 +512,20 @@ func execute_hero_skill(
 						var mdmg := int(roundf(float(atk) * 1.75))
 						damage_fn.call(f, mdmg, "fire", (fp - tgt_pos).normalized(), a)
 						apply_burn_stacks(f, stacks, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
+			if is_star3:
+				var extra_hits := 0
+				for f2 in actors:
+					if extra_hits >= 2:
+						break
+					if not f2["ally"] and bool(f2["alive"]):
+						var fp2: Vector3 = (f2["node"] as Node3D).position
+						var sub_dmg := maxi(2, int(roundf(float(atk) * 0.36)))
+						damage_fn.call(f2, sub_dmg, "fire", Vector3.UP, a)
+						apply_burn_stacks(f2, 1, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
+						ring_fn.call(fp2 + Vector3(0.0, 0.24, 0.0), Color("#fb923c"), 0.25, 1.5, 0.30)
+						extra_hits += 1
+				if extra_hits > 0:
+					floater_fn.call(my_pos + Vector3(0.0, 1.62, 0.0), "★ 3연속 운석!", "fire")
 			if br == "tesla_archmage":
 				_radiate_overload_mana(a, actors, 22.0, board_scale, arc_fn)
 				_trigger_chain_arcs(target, a, actors, 2, int(roundf(float(atk) * 0.85)), board_scale, damage_fn, arc_fn)
@@ -510,6 +543,15 @@ func execute_hero_skill(
 					if absf(fp.z - tgt_pos.z) <= 0.85 * board_scale and fp.distance_to(tgt_pos) <= 1.9 * board_scale:
 						damage_fn.call(f, int(roundf(float(atk) * charge_mult)), "volt", Vector3.RIGHT, a)
 						f["stun_t"] = maxf(float(f.get("stun_t", 0.0)), stun_d)
+			if is_star3:
+				ring_fn.call(tgt_pos + Vector3(0.0, 0.30, 0.0), Color("#fde047"), 0.4, 2.5, 0.34)
+				floater_fn.call(my_pos + Vector3(0.0, 1.62, 0.0), "★ 왕복 돌진!", "volt")
+				for f2 in actors:
+					if not f2["ally"] and bool(f2["alive"]):
+						var fp2: Vector3 = (f2["node"] as Node3D).position
+						if absf(fp2.z - tgt_pos.z) <= 0.95 * board_scale and fp2.distance_to(tgt_pos) <= 2.1 * board_scale:
+							damage_fn.call(f2, maxi(2, int(roundf(float(atk) * charge_mult * 0.45))), "volt", Vector3.LEFT, a)
+							f2["stun_t"] = maxf(float(f2.get("stun_t", 0.0)), stun_d + 0.3)
 			if br == "clockwork_rider":
 				spawn_drone_fn.call(99, maxi(1, int(syn.get("clockwork", 0))))
 		"flash_execute":
@@ -532,6 +574,21 @@ func execute_hero_skill(
 				a["mana"] = max_m * 0.45
 				a["mana_lock_t"] = 0.55
 				floater_fn.call(an2.position + Vector3(0.0, 1.55, 0.0), "★ 처형 초기화!", "volt")
+			if is_star3:
+				var after_tgt: Dictionary = target if bool(target["alive"]) else {}
+				if after_tgt.is_empty():
+					var best_d := 1e9
+					for f2 in actors:
+						if not f2["ally"] and bool(f2["alive"]):
+							var d2 := (f2["node"] as Node3D).position.distance_to(an2.position)
+							if d2 < best_d:
+								best_d = d2
+								after_tgt = f2
+				if not after_tgt.is_empty():
+					var ap: Vector3 = (after_tgt["node"] as Node3D).position
+					damage_fn.call(after_tgt, maxi(2, int(roundf(float(exec_dmg) * 0.38))), "crit", (ap - an2.position).normalized(), a)
+					ring_fn.call(ap + Vector3(0.0, 0.24, 0.0), Color("#fb7185"), 0.28, 1.8, 0.26)
+					floater_fn.call(ap + Vector3(0.0, 1.48, 0.0), "★ 잔상 참격!", "crit")
 
 	# Volt Overload synergy + Mage Mana Spark aura on ally skill cast
 	var volt_lv := int(syn.get("volt", 0))

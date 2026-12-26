@@ -211,6 +211,10 @@ func show_info(info: Dictionary) -> void:
 			if s3n != "":
 				lines.append("★ %s -> ★3 %s" % [String(cb.get("star2_name", br_k)), s3n])
 			lines.append("★ 전직 효과: %s" % String(cb["desc"]))
+		var s3_desc_core := String(info.get("star3_desc", ""))
+		if s3_desc_core != "":
+			var s3_tag := "★ 3성 각성 활성" if star >= 3 else "◆ 3성 각성"
+			lines.append("%s: %s" % [s3_tag, s3_desc_core])
 		lines.append("드래그로 배치 · 합체 강화 (+10강 시 ★2 전직)")
 		_lbl_detail.add_theme_color_override("font_color", Color("#f5ead4"))
 		var uid := int(info.get("roster_uid", -1))
@@ -239,6 +243,10 @@ func show_info(info: Dictionary) -> void:
 		var sk_desc := String(info.get("skill_desc", ""))
 		if sk_name != "":
 			lines.append("★ 스킬 [%s]: %s" % [sk_name, sk_desc])
+		var s3_desc := String(info.get("star3_desc", ""))
+		if s3_desc != "":
+			var s3_tag2 := "★ 3성 각성 활성" if star >= 3 else "◆ 3성 각성"
+			lines.append("%s: %s" % [s3_tag2, s3_desc])
 		var aura_desc := String(info.get("aura_desc", ""))
 		if aura_desc != "":
 			lines.append("◈ 배치 오라: %s" % aura_desc)

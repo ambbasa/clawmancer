@@ -44,6 +44,7 @@ var _battle_settle_victory: bool = false
 var _battle_settle_timed_out: bool = false
 var _battle_timer: float = 0.0
 var _hitstop_timer: float = 0.0
+var _clutch_triggered: bool = false
 const BRANCH_VISUALS := {
 	"paladin": {"tag": "성기사", "color": Color("#facc15"), "weapon_tint": Color("#fff3bf")},
 	"berserker": {"tag": "광전사", "color": Color("#ef4444"), "weapon_tint": Color("#ff9b85")},
@@ -1367,6 +1368,7 @@ func start_battle() -> void:
 	else:
 		_refresh_prep_preview(false)
 	_battle_timer = 0.0
+	_clutch_triggered = false
 	_overtime_active = false
 	_floater_slot = 0
 	_hitstop_timer = 0.0
@@ -2141,6 +2143,21 @@ func _process(delta: float) -> void:
 	if _boss_hud_accum_t >= 0.08:
 		_boss_hud_accum_t = 0.0
 		_emit_boss_hud_state(false)
+
+	if not _clutch_triggered and _battle_timer >= 3.0 and enemies_alive > 0:
+		var real_allies: Array[Dictionary] = []
+		for a_cl in _actors:
+			if bool(a_cl.get("ally", false)) and bool(a_cl.get("alive", false)) and not bool(a_cl.get("is_drone", false)) and not bool(a_cl.get("is_clone", false)):
+				real_allies.append(a_cl)
+		if real_allies.size() == 1:
+			var boss_low := false
+			for e_cl in _actors:
+				if not bool(e_cl.get("ally", false)) and bool(e_cl.get("alive", false)) and bool(e_cl.get("is_boss", false)):
+					if float(e_cl["hp"]) <= float(e_cl["max_hp"]) * 0.35:
+						boss_low = true
+						break
+			if enemies_alive <= 2 or boss_low:
+				_trigger_clutch_last_stand(real_allies[0])
 
 	var timed_out := _battle_timer >= BATTLE_TIMEOUT_S and not TutorialManager.tutorial_wave_rules()
 	if enemies_alive == 0 or allies_alive == 0 or timed_out:
@@ -3446,6 +3463,14 @@ func _sync_board_tiles(force: bool = false) -> void:
 			col_haste = 0
 		_active_board_tiles.append({"grid_pos": Vector2i(col_aegis, r1), "tile_id": "brass_aegis"})
 		_active_board_tiles.append({"grid_pos": Vector2i(col_haste, r2), "tile_id": "clockwork_haste"})
+		if w >= 4:
+			var r3 := 0
+			for cand in range(ROWS):
+				if cand != r1 and cand != r2:
+					r3 = cand
+					break
+			var col_clone := 1 if (col_aegis != 1 and col_haste != 1) else (0 if col_haste != 0 else 2)
+			_active_board_tiles.append({"grid_pos": Vector2i(col_clone, r3), "tile_id": "mirror_clone"})
 	_rebuild_board_tile_visuals()
 
 
@@ -3471,8 +3496,11 @@ func _find_board_tile_for_pos(pos: Vector3) -> String:
 
 
 func _apply_board_tile_buffs() -> void:
+	var clone_sources: Array[Dictionary] = []
 	for a in _actors:
 		if not bool(a.get("ally", false)) or not bool(a.get("alive", false)):
+			continue
+		if bool(a.get("is_drone", false)) or bool(a.get("is_clone", false)):
 			continue
 		var an: Node3D = a.get("node", null)
 		if not is_instance_valid(an):
@@ -3494,6 +3522,158 @@ func _apply_board_tile_buffs() -> void:
 			a["taunt_t"] = maxf(float(a.get("taunt_t", 0.0)), float(def.get("taunt_s", 3.0)))
 			_sync_hp_bar(a)
 			_spawn_damage_floater(an.position + Vector3(0.0, 1.45, 0.0), "황동 방벽 +%d!" % sh, "shield")
+		elif tid == "mirror_clone":
+			clone_sources.append(a)
+	if not clone_sources.is_empty():
+		var clone_def: Dictionary = GameCatalog.BOARD_TILES.get("mirror_clone", {})
+		for src in clone_sources:
+			_spawn_mirror_clone(src, clone_def)
+
+
+func _spawn_mirror_clone(src: Dictionary, def: Dictionary) -> Dictionary:
+	var src_n: Node3D = src.get("node", null)
+	if not is_instance_valid(src_n):
+		return {}
+	var holder := Node3D.new()
+	var off_z := 0.34 if src_n.position.z <= 0.0 else -0.34
+	holder.position = Vector3(
+		clampf(src_n.position.x - 0.18, -2.35, -0.35),
+		0.0,
+		clampf(src_n.position.z + off_z, -1.35, 1.35)
+	)
+	holder.rotation.y = PI * 0.5
+	_units_root.add_child(holder)
+
+	var vp := Node3D.new()
+	vp.name = "VisualPivot"
+	holder.add_child(vp)
+
+	var body := MeshInstance3D.new()
+	var cm := CapsuleMesh.new()
+	cm.radius = 0.14
+	cm.height = 0.44
+	body.mesh = cm
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(0.75, 0.52, 0.99, 0.82)
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.emission_enabled = true
+	bm.emission = Color("#a855f7")
+	bm.emission_energy_multiplier = 0.65
+	bm.roughness = 0.25
+	body.material_override = bm
+	body.position.y = 0.30
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	vp.add_child(body)
+
+	var hp_bar := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.46, 0.08)
+	hp_bar.mesh = qm
+	if ResourceLoader.exists("res://scripts/shaders/hp_bar_frame.gdshader"):
+		var hsm := ShaderMaterial.new()
+		hsm.shader = load("res://scripts/shaders/hp_bar_frame.gdshader")
+		hsm.set_shader_parameter("fill_ratio", 1.0)
+		hsm.set_shader_parameter("trail_ratio", 1.0)
+		hsm.set_shader_parameter("shield_ratio", 0.0)
+		hsm.set_shader_parameter("mana_ratio", 0.0)
+		hsm.set_shader_parameter("fill_color", Color("#c084fc"))
+		hsm.set_shader_parameter("border_color", Color("#f3e8ff"))
+		hp_bar.material_override = hsm
+	hp_bar.position = Vector3(0.0, 0.72, 0.0)
+	hp_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hp_bar.visible = stage_active
+	holder.add_child(hp_bar)
+
+	var hp_pct := float(def.get("hp_pct", 0.42))
+	var atk_pct := float(def.get("atk_pct", 0.42))
+	var aps_mult := float(def.get("aps_mult", 0.85))
+	var c_hp := maxi(24, int(roundf(float(src["max_hp"]) * hp_pct)))
+	var c_atk := maxi(4, int(roundf(float(src["atk"]) * atk_pct)))
+	var clone := {
+		"ally": true,
+		"id": String(src.get("id", "mirror_clone")),
+		"label": "%s 분신" % String(src.get("label", "거울")),
+		"star": int(src.get("star", 1)),
+		"node": holder,
+		"visual_pivot": vp,
+		"model": null,
+		"weapons": [],
+		"body_meshes": [body],
+		"hit_flash_t": 0.0,
+		"pending_atk": {},
+		"windup_t": 0.0,
+		"anim_player": null,
+		"hp_bar": hp_bar,
+		"badge": null,
+		"hp_bar_y": 0.72,
+		"max_hp": c_hp,
+		"hp": c_hp,
+		"max_mana": 0.0,
+		"mana": 0.0,
+		"mana_lock_t": 0.0,
+		"target_rule": String(src.get("target_rule", "nearest")),
+		"branch": "",
+		"imprints": [],
+		"dps_key": String(src.get("dps_key", src.get("id", "mirror_clone"))),
+		"taunt_t": 0.0,
+		"stun_t": 0.0,
+		"burn_stacks": 0,
+		"thorns": 0,
+		"crit_chance": float(src.get("crit_chance", 0.10)),
+		"lifesteal": 0.0,
+		"vuln_mult": 1.0,
+		"had_bulwark_shield": false,
+		"floor_tile": "",
+		"is_drone": true,
+		"is_clone": true,
+		"trail_ratio": 1.0,
+		"trail_hold_t": 0.0,
+		"shield": 0,
+		"armor": 0,
+		"atk_count": 0,
+		"atk": c_atk,
+		"range": float(src.get("range", 1.2)),
+		"aps": maxf(0.55, float(src.get("aps", 0.9)) * aps_mult),
+		"cd": 0.30,
+		"slow_t": 0.0,
+		"gem_slow_t": 0.0,
+		"lunge_t": 0.0,
+		"hit_t": 0.0,
+		"recoil_dir": Vector3.ZERO,
+		"is_boss": false,
+		"phase2_triggered": false,
+		"telegraph_t": 0.0,
+		"idle_phase": randf_range(0.0, TAU),
+		"shadow_scale": 0.50,
+		"alive": true,
+	}
+	_actors.append(clone)
+	_spawn_vfx_ring(holder.position + Vector3(0.0, 0.22, 0.0), Color("#c084fc"), 0.25, 1.35, 0.34)
+	_spawn_damage_floater(holder.position + Vector3(0.0, 1.35, 0.0), "★ 거울 분신!", "volt")
+	return clone
+
+
+func _trigger_clutch_last_stand(ally: Dictionary) -> void:
+	_clutch_triggered = true
+	var an: Node3D = ally.get("node", null)
+	if not is_instance_valid(an):
+		return
+	ally["aps"] = float(ally.get("aps", 1.0)) * 1.18
+	ally["lifesteal"] = float(ally.get("lifesteal", 0.0)) + 0.12
+	var sh := maxi(15, int(roundf(float(ally["max_hp"]) * 0.12)))
+	ally["shield"] = int(ally.get("shield", 0)) + sh
+	_sync_hp_bar(ally)
+	_spawn_vfx_ring(an.position + Vector3(0.0, 0.26, 0.0), Color("#facc15"), 0.35, 2.2, 0.42)
+	_spawn_damage_floater(an.position + Vector3(0.0, 1.65, 0.0), "★ 최후의 일격!", "enrage")
+	if DisplayServer.get_name() != "headless":
+		EventBus.toast_requested.emit("★ 최후의 일격! %s 공속·흡혈 각성!" % String(ally.get("label", "영웅")), Color("#facc15"))
+		FeedbackBus.trigger("medium", an.position, {
+			"sfx": "crit",
+			"pitch": 1.12,
+			"hit_stop": 0.055,
+			"slow_scale": 0.35,
+			"trauma_scale": 0.50,
+		})
 
 
 func _refresh_prep_telegraphs() -> void:
