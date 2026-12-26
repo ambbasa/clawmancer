@@ -331,204 +331,11 @@ func add_gold(amount: int) -> void:
 
 
 func export_run_snapshot(current_phase: String = "CLAW") -> Dictionary:
-	var ser_roster: Array = []
-	for u in roster:
-		var gp: Vector2i = u.get("grid_pos", Vector2i(-1, -1))
-		var bp: Vector2 = u.get("board_pos", Vector2.ZERO)
-		var imps_copy: Array = []
-		for imp_v in u.get("imprints", []):
-			imps_copy.append(String(imp_v))
-		ser_roster.append({
-			"uid": int(u.get("uid", 0)),
-			"unit_id": String(u.get("unit_id", "")),
-			"star": int(u.get("star", 1)),
-			"grid_pos": [gp.x, gp.y],
-			"has_free_pos": bool(u.get("has_free_pos", false)),
-			"board_pos": [bp.x, bp.y],
-			"xp": int(u.get("xp", 0)),
-			"xp_next": int(u.get("xp_next", XP_TO_STAR2)),
-			"branch": String(u.get("branch", "")),
-			"pending_branch_choice": bool(u.get("pending_branch_choice", false)),
-			"imprints": imps_copy,
-			"bonus_hp": int(u.get("bonus_hp", 0)),
-			"bonus_atk": int(u.get("bonus_atk", 0)),
-			"bonus_aps": float(u.get("bonus_aps", 0.0)),
-			"absorb_count": int(u.get("absorb_count", 0)),
-			"overfeed_lv": int(u.get("overfeed_lv", 0)),
-		})
-	var ser_nodes: Array = []
-	for n in next_wave_node_options:
-		ser_nodes.append({
-			"id": String(n.get("id", "normal")),
-			"name": String(n.get("name", "")),
-			"tag": String(n.get("tag", "")),
-			"desc": String(n.get("desc", "")),
-		})
-	var ser_relics: Array = []
-	for r in relics:
-		ser_relics.append(String(r))
-	var ser_emblems: Array = []
-	for e in forge_emblems:
-		ser_emblems.append(String(e))
-	return {
-		"phase": current_phase,
-		"seed_value": seed_value,
-		"ascension_level": ascension_level,
-		"is_daily_run": is_daily_run,
-		"current_act": current_act,
-		"wave": wave,
-		"max_waves": max_waves,
-		"gold": gold,
-		"run_gold_earned": run_gold_earned,
-		"run_gold_spent": run_gold_spent,
-		"booth_hp": booth_hp,
-		"max_booth_hp": max_booth_hp,
-		"grabs_left": grabs_left,
-		"max_deploy_slots": max_deploy_slots,
-		"next_uid": _next_uid,
-		"claw_mods": claw_mods.duplicate(true),
-		"roster": ser_roster,
-		"pending_orbs": pending_orbs.duplicate(true),
-		"summon_fragments": summon_fragments,
-		"golden_stone_charges": golden_stone_charges,
-		"obtained_golden_stone": obtained_golden_stone,
-		"claw_parts_pending": claw_parts_pending,
-		"pending_junk_buffs": pending_junk_buffs.duplicate(true),
-		"junk_inventory": junk_inventory.duplicate(true),
-		"total_junk_collected": total_junk_collected,
-		"fever_gauge": fever_gauge,
-		"fever_active": fever_active,
-		"pusher_manual_drops_left": pusher_manual_drops_left,
-		"pusher_manual_drops_max": pusher_manual_drops_max,
-		"relics": ser_relics,
-		"prism_pity": prism_pity,
-		"prism_jackpot_count": prism_jackpot_count,
-		"current_node_type": current_node_type,
-		"node_locked_this_wave": node_locked_this_wave,
-		"next_wave_node_options": ser_nodes,
-		"paid_deploy_slots_bought": paid_deploy_slots_bought,
-		"vampire_fang_stacks": vampire_fang_stacks,
-		"forge_emblems": ser_emblems,
-	}
+	return RunStateSerializer.export_snapshot(self, current_phase)
 
 
 func import_run_snapshot(snap: Dictionary) -> bool:
-	if not snap.has("wave") or not snap.has("roster") or typeof(snap.get("roster")) != TYPE_ARRAY:
-		return false
-	seed_value = int(snap.get("seed_value", 0))
-	rng.seed = seed_value
-	ascension_level = clampi(int(snap.get("ascension_level", 0)), 0, GameCatalog.MAX_ASCENSION)
-	is_daily_run = bool(snap.get("is_daily_run", false))
-	current_act = clampi(int(snap.get("current_act", 1)), 1, GameCatalog.MAX_ACTS)
-	wave = maxi(1, int(snap.get("wave", 1)))
-	max_waves = maxi(1, int(snap.get("max_waves", int(GameCatalog.get_act_config(current_act).get("max_waves", 10)))))
-	gold = maxi(0, int(snap.get("gold", 30)))
-	run_gold_earned = maxi(0, int(snap.get("run_gold_earned", 0)))
-	run_gold_spent = maxi(0, int(snap.get("run_gold_spent", 0)))
-	max_booth_hp = maxi(1, int(snap.get("max_booth_hp", 3)))
-	booth_hp = clampi(int(snap.get("booth_hp", max_booth_hp)), 1, max_booth_hp)
-	grabs_left = maxi(0, int(snap.get("grabs_left", 3)))
-	max_deploy_slots = clampi(int(snap.get("max_deploy_slots", 4)), 1, 8)
-	_next_uid = maxi(1, int(snap.get("next_uid", 1)))
-
-	claw_mods = {
-		"power_grip": 0, "l_hook": 0, "precision_laser": 0,
-		"magnet_coil": 0, "chaos_shockwave": 0, "swivel": 0,
-	}
-	var src_mods: Dictionary = snap.get("claw_mods", {}) if typeof(snap.get("claw_mods")) == TYPE_DICTIONARY else {}
-	for mk in claw_mods.keys():
-		claw_mods[mk] = maxi(0, int(src_mods.get(mk, 0)))
-
-	roster.clear()
-	for ru in snap.get("roster", []):
-		if typeof(ru) != TYPE_DICTIONARY:
-			continue
-		var d: Dictionary = ru
-		var gp_raw: Variant = d.get("grid_pos", [-1, -1])
-		var gp := Vector2i(int(gp_raw[0]), int(gp_raw[1])) if (gp_raw is Array and (gp_raw as Array).size() >= 2) else Vector2i(-1, -1)
-		var bp_raw: Variant = d.get("board_pos", [0.0, 0.0])
-		var bp := Vector2(float(bp_raw[0]), float(bp_raw[1])) if (bp_raw is Array and (bp_raw as Array).size() >= 2) else Vector2.ZERO
-		var imps: Array[String] = []
-		for iv in d.get("imprints", []):
-			imps.append(String(iv))
-		var uid_val := int(d.get("uid", _next_uid))
-		_next_uid = maxi(_next_uid, uid_val + 1)
-		roster.append({
-			"uid": uid_val,
-			"unit_id": String(d.get("unit_id", "")),
-			"star": clampi(int(d.get("star", 1)), 1, 3),
-			"grid_pos": gp,
-			"has_free_pos": bool(d.get("has_free_pos", false)),
-			"board_pos": bp,
-			"xp": maxi(0, int(d.get("xp", 0))),
-			"xp_next": maxi(1, int(d.get("xp_next", XP_TO_STAR2))),
-			"branch": String(d.get("branch", "")),
-			"pending_branch_choice": bool(d.get("pending_branch_choice", false)),
-			"imprints": imps,
-			"bonus_hp": int(d.get("bonus_hp", 0)),
-			"bonus_atk": int(d.get("bonus_atk", 0)),
-			"bonus_aps": float(d.get("bonus_aps", 0.0)),
-			"absorb_count": maxi(0, int(d.get("absorb_count", 0))),
-			"overfeed_lv": maxi(0, int(d.get("overfeed_lv", 0))),
-		})
-
-	pending_orbs = {"fire": 0, "frost": 0, "volt": 0, "heal": 0}
-	var src_orbs: Dictionary = snap.get("pending_orbs", {}) if typeof(snap.get("pending_orbs")) == TYPE_DICTIONARY else {}
-	for ok in pending_orbs.keys():
-		pending_orbs[ok] = maxi(0, int(src_orbs.get(ok, 0)))
-
-	summon_fragments = maxi(0, int(snap.get("summon_fragments", 0)))
-	golden_stone_charges = maxi(0, int(snap.get("golden_stone_charges", 0)))
-	obtained_golden_stone = bool(snap.get("obtained_golden_stone", false))
-	claw_parts_pending = maxi(0, int(snap.get("claw_parts_pending", 0)))
-
-	pending_junk_buffs = {"hp": 0, "shield": 0, "aps": 0}
-	var src_jb: Dictionary = snap.get("pending_junk_buffs", {}) if typeof(snap.get("pending_junk_buffs")) == TYPE_DICTIONARY else {}
-	for jk in pending_junk_buffs.keys():
-		pending_junk_buffs[jk] = maxi(0, int(src_jb.get(jk, 0)))
-
-	junk_inventory = {"rock": 0, "can": 0, "rubberduck": 0}
-	var src_ji: Dictionary = snap.get("junk_inventory", {}) if typeof(snap.get("junk_inventory")) == TYPE_DICTIONARY else {}
-	for jik in junk_inventory.keys():
-		junk_inventory[jik] = maxi(0, int(src_ji.get(jik, 0)))
-
-	total_junk_collected = maxi(0, int(snap.get("total_junk_collected", 0)))
-	fever_gauge = clampf(float(snap.get("fever_gauge", 0.0)), 0.0, 1.0)
-	fever_active = bool(snap.get("fever_active", false))
-	pusher_manual_drops_max = maxi(1, int(snap.get("pusher_manual_drops_max", 5)))
-	pusher_manual_drops_left = clampi(int(snap.get("pusher_manual_drops_left", pusher_manual_drops_max)), 0, 15)
-
-	relics.clear()
-	for rv in snap.get("relics", []):
-		var rid := String(rv)
-		if rid != "":
-			relics.append(rid)
-	prism_pity = maxi(0, int(snap.get("prism_pity", 0)))
-	prism_jackpot_count = maxi(0, int(snap.get("prism_jackpot_count", 0)))
-	current_node_type = String(snap.get("current_node_type", "normal"))
-	node_locked_this_wave = bool(snap.get("node_locked_this_wave", false))
-	next_wave_node_options.clear()
-	for nv in snap.get("next_wave_node_options", []):
-		if typeof(nv) == TYPE_DICTIONARY:
-			next_wave_node_options.append((nv as Dictionary).duplicate(true))
-	paid_deploy_slots_bought = maxi(0, int(snap.get("paid_deploy_slots_bought", 0)))
-	vampire_fang_stacks = maxi(0, int(snap.get("vampire_fang_stacks", 0)))
-	forge_emblems.clear()
-	for ev in snap.get("forge_emblems", []):
-		forge_emblems.append(String(ev))
-
-	run_over_modal_open = false
-	blocking_modal_open = false
-	EventBus.gold_changed.emit(gold)
-	EventBus.hp_changed.emit(booth_hp, max_booth_hp)
-	EventBus.wave_changed.emit(wave)
-	EventBus.mods_changed.emit()
-	EventBus.roster_changed.emit()
-	EventBus.pending_orbs_changed.emit()
-	EventBus.pusher_items_changed.emit()
-	EventBus.pusher_drops_changed.emit(pusher_manual_drops_left, pusher_manual_drops_max)
-	return true
-
+	return RunStateSerializer.import_snapshot(self, snap)
 
 func add_fever_charge(amount: float) -> void:
 	if amount <= 0.0 or fever_active:
@@ -1177,114 +984,19 @@ func buy_extra_claw_grab() -> bool:
 
 ## ---- v2.1 Golden Forge (Hard Gold Sinks for Late-Game Economy & 3-Star Pacing) ----
 func _pick_forge_target(target_uid: int) -> Dictionary:
-	if target_uid >= 0:
-		var exact := get_roster_unit(target_uid)
-		if not exact.is_empty():
-			return exact
-	var best: Dictionary = {}
-	var best_score := -1
-	for u in get_deployed_units():
-		var sc := int(u.get("star", 1)) * 100 + int(u.get("xp", 0))
-		if int(u.get("star", 1)) >= 3:
-			sc -= 250
-		if sc > best_score:
-			best_score = sc
-			best = u
-	if best.is_empty() and not roster.is_empty():
-		best = roster[0]
-	return best
+	return RunForgeService.pick_forge_target(self, target_uid)
 
 
 func buy_forge_amp(target_uid: int = -1) -> Dictionary:
-	var cost := GameCatalog.FORGE_AMP_COST
-	if gold < cost:
-		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
-		return {"ok": false}
-	var target := _pick_forge_target(target_uid)
-	if target.is_empty():
-		return {"ok": false}
-	add_gold(-cost)
-	var xp_gain := 2
-	if has_relic("glutton_spoon"):
-		xp_gain = int(roundf(float(xp_gain) * 1.5))
-	target["xp"] = int(target.get("xp", 0)) + xp_gain
-	target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 20
-	target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 4
-	var promoted := _promote_if_xp_ready(target)
-	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
-	AudioManager.play_sfx("merge_chime" if promoted else "coin_clink", 1.15)
-	EventBus.toast_requested.emit("★ 특훈 앰플! %s +%d강 · ATK+4 · HP+20" % [uname, xp_gain], Color("#4ade80"))
-	EventBus.roster_changed.emit()
-	return {"ok": true, "uid": int(target["uid"]), "promoted": promoted, "star": int(target["star"])}
+	return RunForgeService.buy_forge_amp(self, target_uid)
 
 
 func buy_forge_imprint(target_uid: int = -1) -> Dictionary:
-	var cost := GameCatalog.FORGE_IMPRINT_COST
-	if gold < cost:
-		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
-		return {"ok": false}
-	var target := _pick_forge_target(target_uid)
-	if target.is_empty():
-		return {"ok": false}
-	var owned: Array = target.get("imprints", [])
-	var pool: Array[String] = []
-	for iid in GameCatalog.get_imprint_ids():
-		if not owned.has(iid):
-			pool.append(iid)
-	if pool.is_empty():
-		EventBus.toast_requested.emit("이미 모든 각인을 보유했습니다", Color("#f87171"))
-		return {"ok": false}
-	add_gold(-cost)
-	var chosen := pool[rng.randi() % pool.size()]
-	owned.append(chosen)
-	target["imprints"] = owned
-	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
-	var iname := String(GameCatalog.IMPRINTS.get(chosen, {}).get("name", chosen))
-	AudioManager.play_sfx("merge_chime", 1.12)
-	EventBus.toast_requested.emit("★ 각인 재련! %s ← [%s]" % [uname, iname], Color("#c084fc"))
-	EventBus.roster_changed.emit()
-	return {"ok": true, "uid": int(target["uid"]), "imprint": chosen}
+	return RunForgeService.buy_forge_imprint(self, target_uid)
 
 
 func buy_forge_emblem(trait_id: String = "") -> Dictionary:
-	var cost := GameCatalog.FORGE_EMBLEM_COST
-	if forge_emblems.size() >= 1:
-		EventBus.toast_requested.emit("시너지 엠블럼은 런당 1회만 구매 가능합니다", Color("#f87171"))
-		return {"ok": false}
-	if gold < cost:
-		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
-		return {"ok": false}
-	var chosen := trait_id
-	if chosen == "" or not GameCatalog.SYNERGIES.has(chosen):
-		var syn := compute_active_synergies()
-		var best_sc := -1
-		chosen = "fire"
-		for tk in ["clockwork", "jackpot", "fire", "volt", "iron", "frost"]:
-			var v := int(syn.get(tk, 0))
-			var sc := 0
-			if tk in ["clockwork", "jackpot"] and v == 1:
-				sc = 100
-			elif v == 3:
-				sc = 90
-			elif v == 1:
-				sc = 60
-			else:
-				sc = v * 10
-			if sc > best_sc:
-				best_sc = sc
-				chosen = tk
-	add_gold(-cost)
-	forge_emblems.append(chosen)
-	var sname := String(GameCatalog.SYNERGIES.get(chosen, {}).get("name", chosen))
-	var new_syn := compute_active_synergies()
-	for sv in new_syn.values():
-		if int(sv) >= 4:
-			SaveManager.unlock_achievement("ach_synergy4")
-	AudioManager.play_sfx("fever_fanfare", 1.12)
-	EventBus.toast_requested.emit("★ 시너지 엠블럼 획득! [%s +1]" % sname, Color("#fde047"))
-	EventBus.roster_changed.emit()
-	return {"ok": true, "trait": chosen}
-
+	return RunForgeService.buy_forge_emblem(self, trait_id)
 
 ## ---- GDD v2.0 Slice 2: 12 Core Relics ----
 func has_relic(relic_id: String) -> bool:
@@ -1449,95 +1161,15 @@ func roll_elite_affix_for_wave(w: int = -1) -> String:
 
 ## ---- v5.2 Golden Toymaker Anvil (25G Relic / 35G Graft / 60G Master Crown) ----
 func buy_anvil_relic(auto_pick: bool = false) -> Dictionary:
-	if gold < ANVIL_RELIC_COST:
-		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % ANVIL_RELIC_COST, Color("#f87171"))
-		return {"ok": false}
-	add_gold(-ANVIL_RELIC_COST)
-	anvil_relic_forges += 1
-	var unowned: Array[String] = []
-	for rid in GameCatalog.RELICS.keys():
-		if not has_relic(String(rid)):
-			unowned.append(String(rid))
-	if not unowned.is_empty():
-		if auto_pick:
-			var rid := grant_random_relic("golden_anvil")
-			return {"ok": true, "mode": "relic", "relic_id": rid}
-		request_relic_pick("golden_anvil")
-		AudioManager.play_sfx("merge_chime", 1.12)
-		EventBus.toast_requested.emit("★ 황금 모루 유물 단조! 유물 3지선다 개방!", Color("#ffd859"))
-		return {"ok": true, "mode": "relic_pick"}
-	for u in roster:
-		if bool(u.get("deployed", false)):
-			u["bonus_atk"] = int(u.get("bonus_atk", 0)) + 5
-			u["bonus_hp"] = int(u.get("bonus_hp", 0)) + 25
-	AudioManager.play_sfx("merge_chime", 1.18)
-	EventBus.toast_requested.emit("★ 황금 모루 축복! 배치 영웅 전원 ATK+5 · HP+25", Color("#ffd859"))
-	EventBus.roster_changed.emit()
-	return {"ok": true, "mode": "blessing"}
+	return RunForgeService.buy_anvil_relic(self, auto_pick)
 
 
 func buy_anvil_graft(target_uid: int = -1) -> Dictionary:
-	if gold < ANVIL_GRAFT_COST:
-		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % ANVIL_GRAFT_COST, Color("#f87171"))
-		return {"ok": false}
-	var target := _pick_forge_target(target_uid)
-	if target.is_empty():
-		return {"ok": false}
-	add_gold(-ANVIL_GRAFT_COST)
-	var owned: Array = target.get("imprints", [])
-	var pool: Array[String] = []
-	for iid in GameCatalog.get_imprint_ids():
-		if not owned.has(iid):
-			pool.append(iid)
-	var chosen := ""
-	if not pool.is_empty():
-		chosen = pool[rng.randi() % pool.size()]
-		owned.append(chosen)
-		target["imprints"] = owned
-	target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 6
-	target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 30
-	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
-	AudioManager.play_sfx("merge_chime", 1.16)
-	if chosen != "":
-		var iname := String(GameCatalog.IMPRINTS.get(chosen, {}).get("name", chosen))
-		EventBus.toast_requested.emit("★ 황금 모루 각인 이식! %s <- [%s] · ATK+6 · HP+30" % [uname, iname], Color("#c084fc"))
-	else:
-		EventBus.toast_requested.emit("★ 황금 모루 정밀 단조! %s ATK+6 · HP+30" % uname, Color("#c084fc"))
-	EventBus.roster_changed.emit()
-	return {"ok": true, "uid": int(target["uid"]), "imprint": chosen}
+	return RunForgeService.buy_anvil_graft(self, target_uid)
 
 
 func buy_anvil_crown(target_uid: int = -1) -> Dictionary:
-	if anvil_crown_used:
-		EventBus.toast_requested.emit("마스터 크라운은 런당 1회만 사용 가능합니다", Color("#f87171"))
-		return {"ok": false}
-	if gold < ANVIL_CROWN_COST:
-		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % ANVIL_CROWN_COST, Color("#f87171"))
-		return {"ok": false}
-	var target := _pick_forge_target(target_uid)
-	if target.is_empty():
-		return {"ok": false}
-	add_gold(-ANVIL_CROWN_COST)
-	anvil_crown_used = true
-	var cur_star := int(target.get("star", 1))
-	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
-	var promoted := false
-	if cur_star < 3:
-		target["star"] = cur_star + 1
-		promoted = true
-		if cur_star + 1 == 2 and String(target.get("branch", "")) == "":
-			target["pending_branch_choice"] = true
-		target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 4
-		target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 25
-		EventBus.toast_requested.emit("★ 마스터 크라운! %s 즉시 %d★ 승급!" % [uname, cur_star + 1], Color("#ffd859"))
-	else:
-		target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 12
-		target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 65
-		EventBus.toast_requested.emit("★ 마스터 크라운 초월! %s ATK+12 · HP+65!" % uname, Color("#ffd859"))
-	AudioManager.play_sfx("jackpot", 1.10)
-	EventBus.roster_changed.emit()
-	return {"ok": true, "uid": int(target["uid"]), "promoted": promoted, "star": int(target["star"])}
-
+	return RunForgeService.buy_anvil_crown(self, target_uid)
 
 ## ---- GDD v2.0 Slice 2: 3-Act Branching Run Map ----
 func get_current_act(w: int = -1) -> int:
