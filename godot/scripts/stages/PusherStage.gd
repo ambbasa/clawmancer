@@ -209,8 +209,8 @@ func _build_housing() -> void:
 	walls.collision_layer = 1
 	walls.collision_mask = 8  # Layer 4: Pusher_Coins
 	var pm := PhysicsMaterial.new()
-	pm.friction = 0.17
-	pm.bounce = 0.08
+	pm.friction = float(BalanceTuning.PUSHER_PHYSICS["deck_friction"])
+	pm.bounce = float(BalanceTuning.PUSHER_PHYSICS["deck_bounce"])
 	walls.physics_material_override = pm
 	add_child(walls)
 
@@ -495,7 +495,7 @@ void fragment() {
 
 
 func _spawn_initial_bed() -> void:
-	var lower_base_n := 36
+	var lower_base_n: int = int(BalanceTuning.PUSHER_PHYSICS["initial_lower_coins"])
 	for i in range(lower_base_n):
 		var col := i % 6
 		var row := i / 6
@@ -541,11 +541,11 @@ func _spawn_coin(pos: Vector3, vertical_drop: bool = false, is_manual_drop: bool
 	rb.collision_layer = 8  # Layer 4: Pusher_Coins
 	rb.collision_mask = 1 | 8
 	rb.mass = 0.35
-	rb.linear_damp = 0.08 if vertical_drop else 0.24
-	rb.angular_damp = 0.15 if vertical_drop else 0.45
+	rb.linear_damp = float(BalanceTuning.PUSHER_PHYSICS["coin_vertical_linear_damp"]) if vertical_drop else float(BalanceTuning.PUSHER_PHYSICS["coin_linear_damp"])
+	rb.angular_damp = float(BalanceTuning.PUSHER_PHYSICS["coin_vertical_angular_damp"]) if vertical_drop else float(BalanceTuning.PUSHER_PHYSICS["coin_angular_damp"])
 	rb.continuous_cd = vertical_drop
 	var pm := PhysicsMaterial.new()
-	pm.friction = 0.08 if vertical_drop else 0.16
+	pm.friction = float(BalanceTuning.PUSHER_PHYSICS["coin_vertical_friction"]) if vertical_drop else float(BalanceTuning.PUSHER_PHYSICS["coin_friction"])
 	pm.bounce = 0.34 if vertical_drop else 0.05
 	rb.physics_material_override = pm
 	var cs := CollisionShape3D.new()
@@ -865,7 +865,7 @@ func ensure_wave_floor_bed() -> void:
 	if not TutorialManager.is_run_active() and _count_active_relic_capsules() == 0:
 		_spawn_misc_item("relic_random", Vector3(randf_range(-0.42, 0.42), 0.34, -0.34))
 	# Restore baseline coin bed ONLY between waves (prevents within-wave infinite coin copy exploit)
-	var target_min := 28
+	var target_min: int = int(BalanceTuning.PUSHER_PHYSICS["wave_bed_target_min"])
 	var idx := 0
 	while _coins.size() < target_min:
 		var ux := lerpf(-0.82, 0.82, float(idx % 6) / 5.0) + randf_range(-0.02, 0.02)
@@ -1021,8 +1021,8 @@ func _physics_process(delta: float) -> void:
 				rb.axis_lock_linear_x = false
 				rb.axis_lock_angular_y = false
 				rb.axis_lock_angular_z = false
-				rb.linear_damp = 0.24
-				rb.angular_damp = 0.45
+				rb.linear_damp = float(BalanceTuning.PUSHER_PHYSICS["coin_linear_damp"])
+				rb.angular_damp = float(BalanceTuning.PUSHER_PHYSICS["coin_angular_damp"])
 				rb.linear_velocity += global_transform.basis * Vector3(0.0, 0.0, randf_range(0.26, 0.46))
 				rb.angular_velocity += global_transform.basis * Vector3(randf_range(2.5, 4.8), 0.0, 0.0)
 			elif rb.linear_velocity.length() < 0.14:

@@ -176,73 +176,15 @@ const BENCH_DROP_MAX_X := -2.35
 
 
 static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = false) -> float:
-	var cw := maxi(1, w)
-	var base: float
-	if GameCatalog.CORE_ONLY_MODE:
-		# v7.2 Pure Core curve (basic attacks + ★2 evolution): W5 Judgement spike, W10 Boss climax
-		if cw <= 4:
-			base = 1.70 + float(cw - 1) * 0.65
-		elif cw == 5:
-			base = 4.80
-		elif cw <= 9:
-			base = 4.95 + float(cw - 6) * 0.50
-		else:
-			base = 7.00 + float(cw - 10) * 1.15
-	else:
-		if cw <= 5:
-			base = 1.70 + float(cw - 1) * 1.00
-		elif cw <= 10:
-			base = 5.70 + float(cw - 5) * 1.75
-		elif cw <= 20:
-			base = 14.45 + float(cw - 10) * 3.85
-		else:
-			base = 52.95 + float(cw - 20) * 5.60
-	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
-	var act_m: float = float(cfg.get("hp_mult", 1.0))
-	var boss_norm: float = 0.76 if is_boss else 1.0
-	var act_boss_mult := 1.0
-	if is_boss and GameCatalog.CORE_ONLY_MODE:
-		if act_id == 2:
-			act_boss_mult = 1.85
-		elif act_id == 3:
-			act_boss_mult = 1.80
-		elif act_id >= 4:
-			act_boss_mult = 1.75
-	return base * act_m * boss_norm * act_boss_mult
+	return BalanceTuning.get_wave_enemy_hp_scale(w, act_id, is_boss)
 
 
 static func compute_overfeed_mult(overfeed_lv: int) -> float:
-	var lv := maxi(0, overfeed_lv)
-	var t1 := mini(lv, 5)
-	var t2 := mini(maxi(0, lv - 5), 10)
-	var t3 := maxi(0, lv - 15)
-	return minf(2.20, 1.0 + 0.10 * float(t1) + 0.04 * float(t2) + 0.015 * float(t3))
+	return BalanceTuning.compute_overfeed_mult(overfeed_lv)
 
 
 static func get_wave_enemy_atk_scale(w: int, act_id: int = 1) -> float:
-	var cw := maxi(1, w)
-	var base: float
-	if GameCatalog.CORE_ONLY_MODE:
-		# v7.2 Pure Core ATK curve aligned to ★2 evolution & W5 Judgement spike
-		if cw <= 4:
-			base = 1.45 + float(cw - 1) * 0.35
-		elif cw == 5:
-			base = 3.30
-		elif cw <= 9:
-			base = 3.45 + float(cw - 6) * 0.25
-		else:
-			base = 4.50 + float(cw - 10) * 0.60
-	else:
-		if cw <= 5:
-			base = 1.65 + float(cw - 1) * 0.50
-		elif cw <= 10:
-			base = 3.65 + float(cw - 5) * 0.84
-		elif cw <= 20:
-			base = 7.85 + float(cw - 10) * 1.66
-		else:
-			base = 24.45 + float(cw - 20) * 2.55
-	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
-	return base * float(cfg.get("atk_mult", 1.0))
+	return BalanceTuning.get_wave_enemy_atk_scale(w, act_id)
 const OVERTIME_START_S := 28.0
 const BATTLE_TIMEOUT_S := 48.0
 var _overtime_active: bool = false
@@ -395,233 +337,18 @@ func _build_board() -> void:
 
 
 func _build_corner_crystal_glow() -> void:
-	# Soft radial cyan arcane aura + subtle local bounce light around the 4 corner crystal clusters (Concept Art!)
-	var sz := 64
-	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	var half := float(sz - 1) * 0.5
-	for y in range(sz):
-		for x in range(sz):
-			var dx := (float(x) - half) / half
-			var dy := (float(y) - half) / half
-			var r := sqrt(dx * dx + dy * dy)
-			var a := clampf(pow(maxf(0.0, 1.0 - r), 2.2), 0.0, 1.0)
-			img.set_pixel(x, y, Color(0.56, 0.96, 1.0, a))
-	var glow_tex := ImageTexture.create_from_image(img)
-	var glow_mat := StandardMaterial3D.new()
-	glow_mat.albedo_texture = glow_tex
-	glow_mat.albedo_color = Color(0.14, 0.78, 1.0, 0.36)
-	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	glow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	glow_mat.render_priority = -1
-	var gq := QuadMesh.new()
-	gq.size = Vector2(0.96, 1.06)
-	gq.material = glow_mat
-	var corners := [
-		Vector2(-1.76 * BOARD_SCALE, -1.4225 * BOARD_SCALE),
-		Vector2( 1.76 * BOARD_SCALE, -1.4225 * BOARD_SCALE),
-		Vector2(-1.76 * BOARD_SCALE,  1.4225 * BOARD_SCALE),
-		Vector2( 1.76 * BOARD_SCALE,  1.4225 * BOARD_SCALE),
-	]
-	for idx in range(corners.size()):
-		var cp: Vector2 = corners[idx]
-		var halo := MeshInstance3D.new()
-		halo.name = "CrystalGlowHalo_%d" % idx
-		halo.mesh = gq
-		halo.position = Vector3(cp.x, 0.30, cp.y)
-		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(halo)
-		var l := OmniLight3D.new()
-		l.name = "CrystalCornerLight_%d" % idx
-		l.position = Vector3(cp.x, 0.34, cp.y)
-		l.light_color = Color("#6bf0ff")
-		l.light_energy = 0.85
-		l.omni_range = 3.20
-		l.shadow_enabled = false
-		add_child(l)
-		_corner_lights.append(l)
+	_corner_lights.append_array(BattleArenaVisuals.build_corner_crystal_glow(self, BOARD_SCALE))
 
 
 func _build_unit_shadows() -> void:
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.92, 0.92)
-	var smat := StandardMaterial3D.new()
-	smat.albedo_texture = _make_contact_shadow_texture()
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	qm.material = smat
-	_shadow_mm = MultiMeshInstance3D.new()
-	_shadow_mm.name = "UnitContactShadowsMM"
-	_shadow_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_shadow_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	var smm := MultiMesh.new()
-	smm.transform_format = MultiMesh.TRANSFORM_3D
-	smm.mesh = qm
-	smm.instance_count = 24
-	for i in range(24):
-		smm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0)))
-	_shadow_mm.multimesh = smm
-	add_child(_shadow_mm)
-	_build_unit_plinths()
-
-
-func _build_unit_plinths() -> void:
-	# Sculpted beveled miniature diorama plinth base (1 draw call: antique gold for allies, bronze for enemies)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 12
-	var r_bot := 0.29
-	var r_mid := 0.27
-	var r_top := 0.24
-	var h_rim := 0.022
-	var h_top := 0.044
-	for i in range(segs):
-		var a0 := (float(i) / float(segs)) * TAU
-		var a1 := (float(i + 1) / float(segs)) * TAU
-		var c0 := cos(a0); var s0 := sin(a0)
-		var c1 := cos(a1); var s1 := sin(a1)
-		var b0 := Vector3(c0 * r_bot, 0.0, s0 * r_bot); var b1 := Vector3(c1 * r_bot, 0.0, s1 * r_bot)
-		var m0 := Vector3(c0 * r_mid, h_rim, s0 * r_mid); var m1 := Vector3(c1 * r_mid, h_rim, s1 * r_mid)
-		var t0 := Vector3(c0 * r_top, h_top, s0 * r_top); var t1 := Vector3(c1 * r_top, h_top, s1 * r_top)
-		# Lower rim bevel
-		st.add_vertex(b0); st.add_vertex(m1); st.add_vertex(m0)
-		st.add_vertex(b0); st.add_vertex(b1); st.add_vertex(m1)
-		# Upper tapered chamfer
-		st.add_vertex(m0); st.add_vertex(t1); st.add_vertex(t0)
-		st.add_vertex(m0); st.add_vertex(m1); st.add_vertex(t1)
-		# Flat top disc
-		st.add_vertex(Vector3(0.0, h_top, 0.0)); st.add_vertex(t0); st.add_vertex(t1)
-	st.generate_normals()
-	var plinth_mesh := st.commit()
-	var pmat := StandardMaterial3D.new()
-	pmat.vertex_color_use_as_albedo = true
-	pmat.metallic = 0.38
-	pmat.roughness = 0.46
-	pmat.clearcoat_enabled = false
-	plinth_mesh.surface_set_material(0, pmat)
-	_plinth_mm = MultiMeshInstance3D.new()
-	_plinth_mm.name = "UnitDioramaPlinthsMM"
-	_plinth_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_plinth_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	var pmm := MultiMesh.new()
-	pmm.transform_format = MultiMesh.TRANSFORM_3D
-	pmm.use_colors = true
-	pmm.mesh = plinth_mesh
-	pmm.instance_count = 24
-	for i in range(24):
-		pmm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0)))
-		pmm.set_instance_color(i, Color("#5a4938"))
-	_plinth_mm.multimesh = pmm
-	add_child(_plinth_mm)
-
-	var ring_mesh := TorusMesh.new()
-	ring_mesh.inner_radius = 0.255
-	ring_mesh.outer_radius = 0.295
-	ring_mesh.rings = 16
-	ring_mesh.ring_segments = 6
-	var rmat := StandardMaterial3D.new()
-	rmat.vertex_color_use_as_albedo = true
-	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring_mesh.surface_set_material(0, rmat)
-	_plinth_ring_mm = MultiMeshInstance3D.new()
-	_plinth_ring_mm.name = "UnitPlinthRingsMM"
-	_plinth_ring_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_plinth_ring_mm.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	var rmm := MultiMesh.new()
-	rmm.transform_format = MultiMesh.TRANSFORM_3D
-	rmm.use_colors = true
-	rmm.mesh = ring_mesh
-	rmm.instance_count = 24
-	for ri in range(24):
-		rmm.set_instance_transform(ri, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0)))
-		rmm.set_instance_color(ri, Color("#ffe270"))
-	_plinth_ring_mm.multimesh = rmm
-	add_child(_plinth_ring_mm)
-
-
-func _make_contact_shadow_texture() -> ImageTexture:
-	var sz := 64
-	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	var half := float(sz - 1) * 0.5
-	for y in range(sz):
-		for x in range(sz):
-			var dx := (float(x) - half) / half
-			var dy := (float(y) - half) / half
-			var r := sqrt(dx * dx + dy * dy)
-			var a := clampf(1.0 - smoothstep(0.18, 0.96, r), 0.0, 1.0)
-			a = pow(a, 1.55) * 0.56
-			img.set_pixel(x, y, Color(0.10, 0.06, 0.04, a))
-	return ImageTexture.create_from_image(img)
+	_shadow_mm = BattleArenaVisuals.build_unit_shadows(self)
+	var pl: Dictionary = BattleArenaVisuals.build_unit_plinths(self)
+	_plinth_mm = pl["plinth_mm"]
+	_plinth_ring_mm = pl["ring_mm"]
 
 
 func _sync_unit_shadows() -> void:
-	if _shadow_mm == null or _shadow_mm.multimesh == null:
-		return
-	var mm := _shadow_mm.multimesh
-	var cap := mm.instance_count
-	var flat_rot := Basis(Vector3.RIGHT, -PI * 0.5)
-	var slot := 0
-	for a in _actors:
-		if slot >= cap:
-			break
-		if not bool(a.get("alive", true)):
-			continue
-		var n: Node3D = a.get("node")
-		if not is_instance_valid(n):
-			continue
-		var sh_s := float(a.get("shadow_scale", 0.78))
-		var b := flat_rot.scaled(Vector3(sh_s, sh_s, sh_s))
-		mm.set_instance_transform(slot, Transform3D(b, Vector3(n.position.x, 0.012, n.position.z)))
-		slot += 1
-	var hidden := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
-	for i in range(slot, cap):
-		mm.set_instance_transform(i, hidden)
-	if _plinth_mm != null and _plinth_mm.multimesh != null:
-		var pmm := _plinth_mm.multimesh
-		var pcap := pmm.instance_count
-		var rmm := _plinth_ring_mm.multimesh if (_plinth_ring_mm != null and _plinth_ring_mm.multimesh != null) else null
-		var pslot := 0
-		var rslot := 0
-		for a in _actors:
-			if pslot >= pcap:
-				break
-			if not bool(a.get("alive", true)):
-				continue
-			var n: Node3D = a.get("node")
-			if not is_instance_valid(n):
-				continue
-			var is_ally_u := bool(a.get("ally", true))
-			var is_boss_u := bool(a.get("is_boss", false))
-			var star_u := int(a.get("star", 1))
-			var tier_scale := 1.08 if is_boss_u else ((1.12 if star_u >= 3 else (1.05 if star_u == 2 else 1.0)) if is_ally_u else 1.0)
-			var ps := clampf(float(a.get("shadow_scale", 0.78)) * 0.96 * tier_scale, 0.68, 1.48)
-			pmm.set_instance_transform(pslot, Transform3D(Basis.from_scale(Vector3(ps, 1.0, ps)), Vector3(n.position.x, n.position.y + 0.004, n.position.z)))
-			var pcol := Color("#383238")
-			if is_boss_u:
-				pcol = Color("#8a2626")
-			elif is_ally_u:
-				pcol = Color("#e8b949") if star_u >= 3 else (Color("#b5883e") if star_u == 2 else Color("#5c4a36"))
-			pmm.set_instance_color(pslot, pcol)
-			pslot += 1
-			if rmm != null and rslot < rmm.instance_count and (is_boss_u or (is_ally_u and star_u >= 2)):
-				var pulse := 1.0 + (sin(_idle_anim_t * 4.2 + float(a.get("idle_phase", 0.0))) * 0.06 if (is_ally_u and star_u >= 3) else 0.0)
-				var rsc := ps * 1.12 * pulse
-				rmm.set_instance_transform(rslot, Transform3D(Basis.from_scale(Vector3(rsc, 0.55, rsc)), Vector3(n.position.x, n.position.y + 0.018, n.position.z)))
-				var br_id_r := String(a.get("branch", ""))
-				var rcol := Color("#f59e0b") if is_boss_u else (Color(get_branch_visual(br_id_r).get("color", Color("#ffe270"))) if br_id_r != "" else Color("#ffe270"))
-				rcol.a = 0.92 if (star_u >= 3 or is_boss_u) else 0.78
-				rmm.set_instance_color(rslot, rcol)
-				rslot += 1
-		for j in range(pslot, pcap):
-			pmm.set_instance_transform(j, hidden)
-		if rmm != null:
-			for k in range(rslot, rmm.instance_count):
-				rmm.set_instance_transform(k, hidden)
-
+	BattleArenaVisuals.sync_unit_shadows(_actors, _shadow_mm, _plinth_mm, _plinth_ring_mm, _idle_anim_t, get_branch_visual)
 
 
 func _make_tile_texture() -> ImageTexture:
@@ -1183,7 +910,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var max_hp := int(roundf((float(def["hp"]) * star_mult + float(roster_entry.get("bonus_hp", 0))) * br_hp_m * overfeed_mult))
 	var atk := int(roundf((float(def["atk"]) * star_mult + float(roster_entry.get("bonus_atk", 0))) * br_atk_m * overfeed_mult))
 	var aps_val := (float(def["aps"]) + float(roster_entry.get("bonus_aps", 0.0))) * br_aps_m
-	var imps_copy: Array = (roster_entry.get("imprints", []) as Array).duplicate() if (is_ally and GameCatalog.feature_enabled("imprints") and (not GameCatalog.CORE_ONLY_MODE or RunState.current_act >= 2)) else []
+	var imps_copy: Array = (roster_entry.get("imprints", []) as Array).duplicate() if (is_ally and GameCatalog.is_act_feature_enabled("imprints", RunState.current_act)) else []
 	var dps_key := "%s_%d" % [def_id, int(roster_entry.get("uid", _actors.size()))]
 	var actor_uid := _next_actor_uid
 	_next_actor_uid += 1
@@ -1256,7 +983,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 
 
 func _spawn_clockwork_drone(idx: int, cw_lv: int) -> Dictionary:
-	if not GameCatalog.feature_enabled("drones") or (GameCatalog.CORE_ONLY_MODE and RunState.current_act < 2):
+	if not GameCatalog.is_act_feature_enabled("drones", RunState.current_act):
 		return {}
 	var holder := Node3D.new()
 	var lane := posmod(idx, 4)

@@ -962,8 +962,7 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 			_team_mana_panel.visible = false
 			_clear_team_mana_slots()
 	if _btn_action != null:
-		var allow_smash_ui: bool = GameCatalog.feature_enabled("smash_orbs") and (not GameCatalog.CORE_ONLY_MODE or (RunState.wave >= 3 and not TutorialManager.is_run_active()))
-		_btn_action.visible = (new_phase != "BATTLE") or allow_smash_ui
+		_btn_action.visible = (new_phase != "BATTLE") or GameCatalog.is_smash_ui_enabled(RunState.wave, TutorialManager.is_run_active())
 	match new_phase:
 		"CLAW":
 			_btn_action.text = "DROP!"
@@ -1221,7 +1220,7 @@ func _refresh_labels() -> void:
 		_btn_action.disabled = not can_drop
 		_btn_action.modulate.a = 1.0 if can_drop else 0.50
 	elif _current_phase == "BATTLE" and _btn_action != null:
-		if not GameCatalog.feature_enabled("smash_orbs") or (GameCatalog.CORE_ONLY_MODE and (RunState.wave < 3 or TutorialManager.is_run_active())):
+		if not GameCatalog.is_smash_ui_enabled(RunState.wave, TutorialManager.is_run_active()):
 			_btn_action.visible = false
 		elif _battle_orbs_ready > 0:
 			_btn_action.text = "★ 보석 해방! +40%%·차단 (%d개)\n(%d초 후 자동)" % [_battle_orbs_ready, maxi(1, int(ceilf(_battle_orbs_auto_left)))]
@@ -1252,7 +1251,7 @@ func _refresh_labels() -> void:
 	var orb_line := ("\n보석: " + " ".join(orb_parts)) if orb_parts.size() > 0 else ""
 
 	if _fever_bar != null:
-		_fever_bar.visible = GameCatalog.feature_enabled("smash_orbs") and (not GameCatalog.CORE_ONLY_MODE or (RunState.wave >= 3 and not TutorialManager.is_run_active())) and (_current_phase in ["PUSHER", "BATTLE"])
+		_fever_bar.visible = GameCatalog.is_smash_ui_enabled(RunState.wave, TutorialManager.is_run_active()) and (_current_phase in ["PUSHER", "BATTLE"])
 		_fever_bar.value = clampf(RunState.fever_gauge * 100.0, 0.0, 100.0)
 	var show_s2 := (not TutorialManager.is_run_active()) and (_current_phase in ["CLAW", "PREP"])
 	if _slice2_row != null:
@@ -1835,133 +1834,24 @@ func _on_battle_combo_changed(streak: int, tier_label: String) -> void:
 
 
 func _build_settings_popup() -> void:
-	_settings_popup = PanelContainer.new()
-	_settings_popup.z_index = 40
-	_settings_popup.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_settings_popup.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_settings_popup.grow_vertical = Control.GROW_DIRECTION_END
-	_settings_popup.offset_left = -256
-	_settings_popup.offset_right = -12
-	_settings_popup.offset_top = 54
-	_settings_popup.offset_bottom = 54
-	_settings_popup.visible = false
-	UiThemeKit.apply_modal_frame(_settings_popup, 16.0, 14.0)
-	add_child(_settings_popup)
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
-	_settings_popup.add_child(vb)
-
-	var hdr_panel := PanelContainer.new()
-	hdr_panel.add_theme_stylebox_override("panel", UiThemeKit.flat_box(UiThemeKit.BG_CARD, UiThemeKit.BORDER_GOLD_SOFT, 1, 10, 10.0, 6.0, 0))
-	vb.add_child(hdr_panel)
-
-	_lbl_set_title = Label.new()
-	_lbl_set_title.text = "설정 · 접근성 · 도전"
-	_lbl_set_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_lbl_set_title.add_theme_font_size_override("font_size", 14)
-	_lbl_set_title.add_theme_color_override("font_color", Color("#fff6d1"))
-	_lbl_set_title.add_theme_color_override("font_outline_color", Color("#090d16"))
-	_lbl_set_title.add_theme_constant_override("outline_size", 3)
-	hdr_panel.add_child(_lbl_set_title)
-
-	_btn_set_shake = Button.new()
-	_btn_set_shake.custom_minimum_size = Vector2(220, 36)
-	_btn_set_shake.pressed.connect(func():
-		SaveManager.cycle_screen_shake()
-		_refresh_settings_labels()
-	)
-	vb.add_child(_btn_set_shake)
-
-	_btn_set_flash = Button.new()
-	_btn_set_flash.custom_minimum_size = Vector2(220, 32)
-	_btn_set_flash.pressed.connect(func():
-		SaveManager.toggle_reduce_flashing()
-		_refresh_settings_labels()
-	)
-	vb.add_child(_btn_set_flash)
-
-	_btn_set_bgm = Button.new()
-	_btn_set_bgm.custom_minimum_size = Vector2(220, 32)
-	_btn_set_bgm.pressed.connect(func():
-		SaveManager.cycle_bgm_volume()
-		_refresh_settings_labels()
-	)
-	vb.add_child(_btn_set_bgm)
-
-	_btn_set_sfx = Button.new()
-	_btn_set_sfx.custom_minimum_size = Vector2(220, 32)
-	_btn_set_sfx.pressed.connect(func():
-		SaveManager.cycle_sfx_volume()
-		_refresh_settings_labels()
-	)
-	vb.add_child(_btn_set_sfx)
-
-	_btn_set_asc = Button.new()
-	_btn_set_asc.custom_minimum_size = Vector2(220, 36)
-	_btn_set_asc.pressed.connect(func():
-		var max_u := clampi(int(SaveManager.meta.get("max_ascension_unlocked", 0)), 0, GameCatalog.MAX_ASCENSION)
-		if max_u > 0:
-			var cur := int(SaveManager.meta.get("selected_ascension", 0))
-			SaveManager.set_selected_ascension((cur + 1) % (max_u + 1))
-			_refresh_settings_labels()
-	)
-	vb.add_child(_btn_set_asc)
-
-	_lbl_set_asc_desc = Label.new()
-	_lbl_set_asc_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lbl_set_asc_desc.custom_minimum_size = Vector2(220, 0)
-	_lbl_set_asc_desc.add_theme_font_size_override("font_size", 12)
-	_lbl_set_asc_desc.add_theme_color_override("font_color", Color("#fde68a"))
-	vb.add_child(_lbl_set_asc_desc)
-
-	_btn_set_resume = Button.new()
-	_btn_set_resume.custom_minimum_size = Vector2(220, 36)
-	_btn_set_resume.visible = false
-	_btn_set_resume.pressed.connect(func():
-		var snap := SaveManager.load_run_snapshot()
-		if not snap.is_empty() and RunState.import_run_snapshot(snap):
-			_settings_popup.visible = false
-			EventBus.phase_requested.emit(String(snap.get("phase", "CLAW")))
-			EventBus.toast_requested.emit("이전 런을 이어서 진행합니다!", Color("#34d399"))
-	)
-	vb.add_child(_btn_set_resume)
-
-	_btn_set_daily = Button.new()
-	_btn_set_daily.custom_minimum_size = Vector2(220, 36)
-	_btn_set_daily.pressed.connect(func():
-		_settings_popup.visible = false
-		RunState.queue_next_run_options(int(SaveManager.meta.get("selected_ascension", 0)), true)
-		run_restart_requested.emit()
-	)
-	vb.add_child(_btn_set_daily)
-
-	_btn_set_help = Button.new()
-	_btn_set_help.text = "도움말 다시 보기"
-	_btn_set_help.custom_minimum_size = Vector2(220, 32)
-	_btn_set_help.pressed.connect(func():
-		_settings_popup.visible = false
-		TutorialManager.replay_help()
-	)
-	vb.add_child(_btn_set_help)
-
-	_btn_set_title = Button.new()
-	_btn_set_title.text = "타이틀 화면"
-	_btn_set_title.custom_minimum_size = Vector2(220, 32)
-	_btn_set_title.pressed.connect(func():
-		_settings_popup.visible = false
-		open_title_hub()
-	)
-	vb.add_child(_btn_set_title)
-
-	_btn_set_close = Button.new()
-	_btn_set_close.text = "닫기 X"
-	_btn_set_close.custom_minimum_size = Vector2(220, 34)
-	UiThemeKit.style_button_quiet(_btn_set_close, 13, 10.0, 6.0)
-	_btn_set_close.pressed.connect(func():
-		_settings_popup.visible = false
-	)
-	vb.add_child(_btn_set_close)
+	var refs: Dictionary = HudWidgetsBuilder.build_settings_popup(self, {
+		"refresh_labels": _refresh_settings_labels,
+		"restart_run": func(): run_restart_requested.emit(),
+		"open_title": open_title_hub,
+	})
+	_settings_popup = refs["popup"]
+	_lbl_set_title = refs["lbl_title"]
+	_btn_set_shake = refs["btn_shake"]
+	_btn_set_flash = refs["btn_flash"]
+	_btn_set_bgm = refs["btn_bgm"]
+	_btn_set_sfx = refs["btn_sfx"]
+	_btn_set_asc = refs["btn_asc"]
+	_lbl_set_asc_desc = refs["lbl_asc_desc"]
+	_btn_set_resume = refs["btn_resume"]
+	_btn_set_daily = refs["btn_daily"]
+	_btn_set_help = refs["btn_help"]
+	_btn_set_title = refs["btn_title"]
+	_btn_set_close = refs["btn_close"]
 	_refresh_settings_labels()
 
 
@@ -2090,88 +1980,9 @@ func _clear_team_mana_slots() -> void:
 
 
 func _make_mana_slot(uid: int) -> Dictionary:
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(204, 68)
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var normal_sb := UiThemeKit.flat_box(UiThemeKit.BG_CARD, UiThemeKit.BORDER_GOLD, 2, 10, 8.0, 6.0, 6, 2.0)
-	var flash_sb := UiThemeKit.flat_box(Color("#2a2216f5"), UiThemeKit.BORDER_FOCUS, 2, 10, 8.0, 5.0, 4)
-	card.add_theme_stylebox_override("panel", normal_sb)
-
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(hb)
-
-	var port_frame := PanelContainer.new()
-	port_frame.custom_minimum_size = Vector2(50, 50)
-	port_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	port_frame.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color("#120d0c"), Color("#c8a258"), 1, 6, 1.0, 1.0, 0))
-	hb.add_child(port_frame)
-
-	var port_tex := TextureRect.new()
-	port_tex.custom_minimum_size = Vector2(46, 46)
-	port_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	port_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	port_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	port_frame.add_child(port_tex)
-
-	var vb := VBoxContainer.new()
-	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_theme_constant_override("separation", 2)
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(vb)
-
-	var lbl_name := Label.new()
-	lbl_name.add_theme_font_size_override("font_size", 12)
-	lbl_name.add_theme_color_override("font_color", Color("#fef3c7"))
-	lbl_name.clip_text = true
-	lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(lbl_name)
-
-	var hp_bar := ProgressBar.new()
-	hp_bar.min_value = 0.0
-	hp_bar.max_value = 1.0
-	hp_bar.value = 1.0
-	hp_bar.show_percentage = false
-	hp_bar.custom_minimum_size = Vector2(0, 6)
-	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UiThemeKit.style_progress_bar(hp_bar, Color("#271616"), Color("#22c55e"), 3)
-	vb.add_child(hp_bar)
-
-	var mana_bar := ProgressBar.new()
-	mana_bar.min_value = 0.0
-	mana_bar.max_value = 1.0
-	mana_bar.value = 0.0
-	mana_bar.show_percentage = false
-	mana_bar.custom_minimum_size = Vector2(0, 8)
-	mana_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mn_fill := UiThemeKit.style_progress_bar(mana_bar, Color("#101b29"), Color("#38bdf8"), 3)
-	vb.add_child(mana_bar)
-
-	var lbl_skill := Label.new()
-	lbl_skill.add_theme_font_size_override("font_size", 12)
-	lbl_skill.add_theme_color_override("font_color", Color("#93c5fd"))
-	lbl_skill.clip_text = true
-	lbl_skill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(lbl_skill)
-
-	_team_mana_row.add_child(card)
-	var slot := {
-		"uid": uid,
-		"id": "",
-		"card": card,
-		"port_frame": port_frame,
-		"normal_sb": normal_sb,
-		"flash_sb": flash_sb,
-		"lbl_name": lbl_name,
-		"hp_bar": hp_bar,
-		"mana_bar": mana_bar,
-		"mana_fill": mn_fill,
-		"lbl_skill": lbl_skill,
-		"portrait": port_tex,
-	}
+	var slot: Dictionary = HudWidgetsBuilder.build_mana_slot(_team_mana_row, uid)
 	_team_mana_slots[uid] = slot
-	var vp_x := get_viewport_rect().size.x if get_viewport() != null else 1280.0
+	var vp_x: float = get_viewport_rect().size.x if get_viewport() != null else 1280.0
 	_apply_mana_slot_scale(slot, _last_portrait, clampf(vp_x / 1280.0, 0.56, 1.0))
 	return slot
 

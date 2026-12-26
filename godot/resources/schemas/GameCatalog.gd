@@ -43,6 +43,18 @@ static func feature_enabled(key: String) -> bool:
 		return true
 	return bool(CORE_FEATURES.get(key, false))
 
+
+static func is_act_feature_enabled(key: String, act_id: int, min_act: int = 2) -> bool:
+	if not feature_enabled(key):
+		return false
+	return (not CORE_ONLY_MODE) or act_id >= min_act
+
+
+static func is_smash_ui_enabled(wave: int, tutorial_active: bool) -> bool:
+	if not feature_enabled("smash_orbs"):
+		return false
+	return (not CORE_ONLY_MODE) or (wave >= 3 and not tutorial_active)
+
 ## Static game catalog (GDD v2.0 Unified — Slice 1):
 ## - 6 Engine Synergies (iron/fire/frost/volt/clockwork/jackpot, rule-changing 2/4 tiers)
 ## - 6 Reworked Heroes with Mana, Signature Active Skills, Target Priority, Adjacency Auras & 2-Star Branching Evolutions
