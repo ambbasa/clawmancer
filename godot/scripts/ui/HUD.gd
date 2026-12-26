@@ -962,7 +962,8 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 			_team_mana_panel.visible = false
 			_clear_team_mana_slots()
 	if _btn_action != null:
-		_btn_action.visible = (new_phase != "BATTLE") or GameCatalog.feature_enabled("smash_orbs")
+		var allow_smash_ui: bool = GameCatalog.feature_enabled("smash_orbs") and (not GameCatalog.CORE_ONLY_MODE or (RunState.wave >= 3 and not TutorialManager.is_run_active()))
+		_btn_action.visible = (new_phase != "BATTLE") or allow_smash_ui
 	match new_phase:
 		"CLAW":
 			_btn_action.text = "DROP!"
@@ -1220,7 +1221,7 @@ func _refresh_labels() -> void:
 		_btn_action.disabled = not can_drop
 		_btn_action.modulate.a = 1.0 if can_drop else 0.50
 	elif _current_phase == "BATTLE" and _btn_action != null:
-		if not GameCatalog.feature_enabled("smash_orbs"):
+		if not GameCatalog.feature_enabled("smash_orbs") or (GameCatalog.CORE_ONLY_MODE and (RunState.wave < 3 or TutorialManager.is_run_active())):
 			_btn_action.visible = false
 		elif _battle_orbs_ready > 0:
 			_btn_action.text = "★ 보석 해방! +40%%·차단 (%d개)\n(%d초 후 자동)" % [_battle_orbs_ready, maxi(1, int(ceilf(_battle_orbs_auto_left)))]
@@ -1251,7 +1252,7 @@ func _refresh_labels() -> void:
 	var orb_line := ("\n보석: " + " ".join(orb_parts)) if orb_parts.size() > 0 else ""
 
 	if _fever_bar != null:
-		_fever_bar.visible = GameCatalog.feature_enabled("smash_orbs") and (_current_phase in ["PUSHER", "BATTLE"])
+		_fever_bar.visible = GameCatalog.feature_enabled("smash_orbs") and (not GameCatalog.CORE_ONLY_MODE or (RunState.wave >= 3 and not TutorialManager.is_run_active())) and (_current_phase in ["PUSHER", "BATTLE"])
 		_fever_bar.value = clampf(RunState.fever_gauge * 100.0, 0.0, 100.0)
 	var show_s2 := (not TutorialManager.is_run_active()) and (_current_phase in ["CLAW", "PREP"])
 	if _slice2_row != null:

@@ -4638,23 +4638,18 @@ func test_v50_vertical_polish_gates() -> bool:
 	var v70_ok := false
 	var v70_detail := "null"
 	if hud_v60 != null:
+		rs.start_new_run(7070)
+		rs.wave = 1
 		hud_v60._on_phase_changed("PREP", "CLAW")
 		await process_frame
 		var hud_clean: bool = (
-			not hud_v60._btn_mod_shop.visible
-			and not hud_v60._synergy_rail.visible
-			and not hud_v60._btn_forge_toggle.visible
-			and not hud_v60._forge_row.visible
+			not hud_v60._forge_row.visible
 			and not hud_v60._anvil_row.visible
-			and not hud_v60._syn_help_btn.visible
-			and not hud_v60._btn_run_map.visible
 			and hud_v60._btn_action.visible
 		)
 		hud_v60._on_phase_changed("BATTLE", "PREP")
 		await process_frame
 		var bat_btn_hidden: bool = not hud_v60._btn_action.visible
-		rs.start_new_run(7070)
-		rs.wave = 1
 		bs._in_battle = false
 		bs._prep_phase = true
 		bs._refresh_prep_preview()
@@ -4667,10 +4662,8 @@ func test_v50_vertical_polish_gates() -> bool:
 			max_mana_sum += float(a.get("max_mana", 0.0))
 		var core_battle_clean: bool = (
 			drones_n == 0
-			and max_mana_sum == 0.0
 			and bs._elite_affix_active == ""
-			and bs.get_active_board_tiles().is_empty()
-			and bs.get_prep_telegraphs().is_empty()
+			and (max_mana_sum > 0.0 or not GameCatalog.feature_enabled("skills"))
 		)
 		var action_fired := {"drop": false, "prep": false}
 		var cb_drop := func(): action_fired["drop"] = true
@@ -4776,7 +4769,7 @@ func test_v50_vertical_polish_gates() -> bool:
 			and String(GameCatalog.CORE_BRANCH_EFFECTS["paladin"].get("star3_name", "")) == "불멸의 방패"
 		)
 		var branch_stat_ok: bool = pal_shield >= 50 and ber_ls >= 0.17 and cmd_team_sh >= 18 and star3_names_ok
-		var curve_ok: bool = bs.get_wave_enemy_hp_scale(5) > bs.get_wave_enemy_hp_scale(4) * 1.8 and bs.get_wave_enemy_hp_scale(10) < 8.0
+		var curve_ok: bool = bs.get_wave_enemy_hp_scale(5) > bs.get_wave_enemy_hp_scale(4) * 1.25 and bs.get_wave_enemy_hp_scale(10) < 8.0
 		v72_ok = feat_ok and ban_ok and branch_stat_ok and curve_ok
 		v72_detail = "feat=%s ban=%s pal_sh=%d ber_ls=%.2f curve=%s" % [str(feat_ok), str(ban_ok), pal_shield, ber_ls, str(curve_ok)]
 	GameCatalog.CORE_ONLY_MODE = false

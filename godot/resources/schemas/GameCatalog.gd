@@ -7,9 +7,9 @@ static var CORE_ONLY_MODE: bool = true
 static var CORE_FEATURES: Dictionary = {
 	"skills": true,
 	"synergies": true,
-	"drones": false,
+	"drones": true,
 	"elite_affixes": true,
-	"imprints": false,
+	"imprints": true,
 	"board_tiles": true,
 	"prep_telegraphs": true,
 	"forge_anvil": true,
@@ -17,7 +17,7 @@ static var CORE_FEATURES: Dictionary = {
 	"relics": true,
 	"evolution_branch": true,
 	"run_map": true,
-	"smash_orbs": false,
+	"smash_orbs": true,
 }
 
 

@@ -239,8 +239,10 @@ func respawn_bin_capsules() -> void:
 	var w_rng := float(vw.get("capsule_ring", 0.14))
 	var w_tmb := float(vw.get("capsule_tumbler", 0.10))
 	var planned_variants: Array[String] = [
-		"capsule_metal_hex", "capsule_metal_hex", "capsule_tumbler", "capsule_tumbler",
-		"capsule_ring", "capsule_ring", "capsule_standard", "capsule_standard",
+		"capsule_metal_hex", "capsule_metal_hex", "capsule_metal_hex", "capsule_metal_hex",
+		"capsule_tumbler", "capsule_tumbler", "capsule_tumbler", "capsule_tumbler",
+		"capsule_ring", "capsule_ring", "capsule_ring", "capsule_ring",
+		"capsule_standard", "capsule_standard", "capsule_standard", "capsule_standard",
 	]
 	while planned_variants.size() < total:
 		var vr := RunState.rng.randf()

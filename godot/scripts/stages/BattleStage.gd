@@ -200,7 +200,23 @@ static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = fal
 	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
 	var act_m: float = float(cfg.get("hp_mult", 1.0))
 	var boss_norm: float = 0.76 if is_boss else 1.0
-	return base * act_m * boss_norm
+	var act_boss_mult := 1.0
+	if is_boss and GameCatalog.CORE_ONLY_MODE:
+		if act_id == 2:
+			act_boss_mult = 1.85
+		elif act_id == 3:
+			act_boss_mult = 1.80
+		elif act_id >= 4:
+			act_boss_mult = 1.75
+	return base * act_m * boss_norm * act_boss_mult
+
+
+static func compute_overfeed_mult(overfeed_lv: int) -> float:
+	var lv := maxi(0, overfeed_lv)
+	var t1 := mini(lv, 5)
+	var t2 := mini(maxi(0, lv - 5), 10)
+	var t3 := maxi(0, lv - 15)
+	return minf(2.20, 1.0 + 0.10 * float(t1) + 0.04 * float(t2) + 0.015 * float(t3))
 
 
 static func get_wave_enemy_atk_scale(w: int, act_id: int = 1) -> float:
@@ -1158,7 +1174,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		holder.add_child(badge)
 
 	var star_mult := 1.0 if star <= 1 else (1.50 if star == 2 else 2.45)
-	var overfeed_mult := (1.0 + 0.10 * float(roster_entry.get("overfeed_lv", 0))) if is_ally else 1.0
+	var overfeed_mult := compute_overfeed_mult(int(roster_entry.get("overfeed_lv", 0))) if is_ally else 1.0
 	var br_def: Dictionary = (def.get("branches", {}) as Dictionary).get(br_id, {}) if br_id != "" else {}
 	var core_br: Dictionary = GameCatalog.CORE_BRANCH_EFFECTS.get(br_id, {}) if (GameCatalog.CORE_ONLY_MODE and GameCatalog.feature_enabled("evolution_branch") and br_id != "") else {}
 	var br_hp_m := float(core_br.get("hp_mult", br_def.get("hp_mult", 1.0)))
@@ -1167,7 +1183,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var max_hp := int(roundf((float(def["hp"]) * star_mult + float(roster_entry.get("bonus_hp", 0))) * br_hp_m * overfeed_mult))
 	var atk := int(roundf((float(def["atk"]) * star_mult + float(roster_entry.get("bonus_atk", 0))) * br_atk_m * overfeed_mult))
 	var aps_val := (float(def["aps"]) + float(roster_entry.get("bonus_aps", 0.0))) * br_aps_m
-	var imps_copy: Array = (roster_entry.get("imprints", []) as Array).duplicate() if is_ally else []
+	var imps_copy: Array = (roster_entry.get("imprints", []) as Array).duplicate() if (is_ally and GameCatalog.feature_enabled("imprints") and (not GameCatalog.CORE_ONLY_MODE or RunState.current_act >= 2)) else []
 	var dps_key := "%s_%d" % [def_id, int(roster_entry.get("uid", _actors.size()))]
 	var actor_uid := _next_actor_uid
 	_next_actor_uid += 1
@@ -1240,7 +1256,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 
 
 func _spawn_clockwork_drone(idx: int, cw_lv: int) -> Dictionary:
-	if not GameCatalog.feature_enabled("drones"):
+	if not GameCatalog.feature_enabled("drones") or (GameCatalog.CORE_ONLY_MODE and RunState.current_act < 2):
 		return {}
 	var holder := Node3D.new()
 	var lane := posmod(idx, 4)

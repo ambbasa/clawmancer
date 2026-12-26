@@ -90,7 +90,7 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 	var drone_budget := 0
 	var cw_lv := int(syn.get("clockwork", 0))
 	if cw_lv >= 1:
-		if GameCatalog.feature_enabled("drones"):
+		if GameCatalog.feature_enabled("drones") and (not GameCatalog.CORE_ONLY_MODE or RunState.current_act >= 2):
 			drone_budget += (2 if cw_lv >= 2 else 1) + mini(2, RunState.total_junk_collected / 2)
 		else:
 			var cw_aps := 1.24 if cw_lv >= 2 else 1.12
