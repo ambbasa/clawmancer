@@ -1,0 +1,301 @@
+class_name BattleInspectHelper
+extends RefCounted
+
+## Stateless builders for BattleStage inspection rings, unit inspect payloads,
+## drag-absorb previews, and post-battle summary dictionaries.
+
+
+static func create_select_ring(vfx_root: Node3D) -> MeshInstance3D:
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.25
+	tm.outer_radius = 0.32
+	tm.rings = 16
+	tm.ring_segments = 6
+	ring.mesh = tm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#ffd859")
+	mat.emission_enabled = true
+	mat.emission = Color("#ffd859")
+	mat.emission_energy_multiplier = 2.0
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.visible = false
+	vfx_root.add_child(ring)
+	return ring
+
+
+static func create_range_ring(vfx_root: Node3D) -> MeshInstance3D:
+	var ring := MeshInstance3D.new()
+	ring.name = "PrepRangeRing"
+	var rtm := TorusMesh.new()
+	rtm.inner_radius = 0.96
+	rtm.outer_radius = 1.00
+	rtm.rings = 28
+	rtm.ring_segments = 6
+	ring.mesh = rtm
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(0.22, 0.74, 0.97, 0.45)
+	rmat.emission_enabled = true
+	rmat.emission = Color("#38bdf8")
+	rmat.emission_energy_multiplier = 1.4
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = rmat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.visible = false
+	vfx_root.add_child(ring)
+	return ring
+
+
+static func create_absorb_hover_label(vfx_root: Node3D) -> Label3D:
+	var lbl := Label3D.new()
+	lbl.name = "AbsorbHoverLabel"
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.font_size = 34
+	lbl.pixel_size = 0.0058
+	lbl.modulate = Color("#f5d0fe")
+	lbl.outline_modulate = Color("#1e0824")
+	lbl.outline_size = 10
+	lbl.visible = false
+	vfx_root.add_child(lbl)
+	return lbl
+
+
+static func create_focus_ring(vfx_root: Node3D) -> MeshInstance3D:
+	var ring := MeshInstance3D.new()
+	ring.name = "BattleFocusRing"
+	var ftm := TorusMesh.new()
+	ftm.inner_radius = 0.28
+	ftm.outer_radius = 0.38
+	ftm.rings = 18
+	ftm.ring_segments = 6
+	ring.mesh = ftm
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color("#ff4d4f")
+	fmat.emission_enabled = true
+	fmat.emission = Color("#ff9f1c")
+	fmat.emission_energy_multiplier = 2.4
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = fmat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.visible = false
+	vfx_root.add_child(ring)
+	return ring
+
+
+static func build_inspect_info(actor: Dictionary, r_entry: Dictionary, floor_tile_kind: String) -> Dictionary:
+	var is_ally := bool(actor.get("ally", true))
+	var def_id := String(actor.get("id", ""))
+	var def: Dictionary = GameCatalog.UNITS.get(def_id, {}) if is_ally else GameCatalog.ENEMIES.get(def_id, {})
+	var rng_val := float(actor.get("range", def.get("range", 1.3)))
+	var is_boss := bool(actor.get("is_boss", def.get("is_boss", false)))
+	var role := "보스" if is_boss else ("후열 원거리" if rng_val >= 3.0 else ("중거리" if rng_val >= 1.8 else "전열 근접"))
+	var hp_val := int(actor.get("max_hp", def.get("hp", 100)))
+	var atk_val := int(actor.get("atk", def.get("atk", 10)))
+	var aps_val := float(actor.get("aps", def.get("aps", 1.0)))
+	var syns_out: Array[Dictionary] = []
+	if is_ally:
+		var team_syn := RunState.compute_active_synergies()
+		var iron_lv := int(team_syn.get("iron", 0))
+		var volt_lv := int(team_syn.get("volt", 0))
+		if iron_lv >= 2:
+			hp_val = int(roundf(float(hp_val) * (1.24 if iron_lv < 4 else 1.52)))
+		if volt_lv >= 2:
+			aps_val *= (1.16 if volt_lv < 4 else 1.34)
+		for sid_v in def.get("synergies", []):
+			var sid := String(sid_v)
+			var sdef: Dictionary = GameCatalog.SYNERGIES.get(sid, {})
+			var cnt := int(team_syn.get(sid, 0))
+			var active := cnt >= 2
+			var next_tier := 4 if cnt >= 2 else 2
+			var summary := String(sdef.get("tier4" if cnt >= 4 else "tier2", sdef.get("desc", "")))
+			syns_out.append({
+				"id": sid, "name": String(sdef.get("name", sid)),
+				"count": cnt, "next_tier": next_tier, "active": active, "summary": summary,
+			})
+	else:
+		hp_val = int(roundf(float(hp_val) * BalanceTuning.get_wave_enemy_hp_scale(RunState.wave, RunState.current_act, is_boss) * RunState.get_ascension_enemy_hp_mult()))
+		var b_atk := RunState.get_ascension_boss_atk_mult() if is_boss else RunState.get_ascension_enemy_atk_mult()
+		atk_val = int(roundf(float(atk_val) * BalanceTuning.get_wave_enemy_atk_scale(RunState.wave, RunState.current_act) * b_atk))
+	var r_uid := int(actor.get("roster_uid", -1))
+	var br_id := String(r_entry.get("branch", actor.get("branch", "")))
+	var br_name := ""
+	if is_ally and br_id != "":
+		var bdef: Dictionary = (def.get("branches", {}) as Dictionary).get(br_id, {})
+		br_name = String(bdef.get("name", br_id))
+		var btraits: Array = bdef.get("bonus_traits", [])
+		if btraits.is_empty():
+			var btrait_single := String(bdef.get("bonus_trait", ""))
+			if btrait_single != "":
+				btraits = [btrait_single]
+		var ts := RunState.compute_active_synergies()
+		for bt_v in btraits:
+			var btrait := String(bt_v)
+			if btrait != "" and GameCatalog.SYNERGIES.has(btrait):
+				var already := false
+				for se in syns_out:
+					if String(se["id"]) == btrait:
+						already = true
+						break
+				if not already:
+					var sdef2: Dictionary = GameCatalog.SYNERGIES[btrait]
+					var cnt2 := int(ts.get(btrait, 0))
+					syns_out.append({
+						"id": btrait, "name": String(sdef2.get("name", btrait)),
+						"count": cnt2, "next_tier": 4 if cnt2 >= 2 else 2, "active": cnt2 >= 2,
+						"summary": String(sdef2.get("tier4" if cnt2 >= 4 else "tier2", sdef2.get("desc", ""))),
+					})
+	var imp_labels: Array[String] = []
+	for iv in r_entry.get("imprints", actor.get("imprints", [])):
+		var iid := String(iv)
+		var idef: Dictionary = GameCatalog.IMPRINTS.get(iid, {})
+		imp_labels.append(String(idef.get("name", iid)))
+	var special_txt := String(def.get("special", "WAVE %d %s 적군" % [RunState.wave, role]))
+	return {
+		"ally": is_ally,
+		"id": def_id,
+		"roster_uid": r_uid,
+		"name": String(def.get("name", def_id)),
+		"star": int(actor.get("star", 1)),
+		"is_boss": is_boss,
+		"bench": bool(actor.get("bench_preview", false)),
+		"role": String(def.get("role_label", role)),
+		"hp": hp_val,
+		"atk": atk_val,
+		"aps": aps_val,
+		"range": rng_val,
+		"synergies": syns_out,
+		"special": special_txt,
+		"skill_name": String(def.get("skill_name", "")),
+		"skill_desc": String(def.get("skill_desc", "")),
+		"aura_desc": String(def.get("aura_desc", "")),
+		"target_rule": String(def.get("target_rule", "nearest")),
+		"branch": br_id,
+		"branch_name": br_name,
+		"pending_branch_choice": bool(r_entry.get("pending_branch_choice", false)),
+		"imprints": imp_labels,
+		"xp": int(r_entry.get("xp", 0)),
+		"xp_next": int(r_entry.get("xp_next", RunState.XP_TO_STAR2)),
+		"junk_count": RunState.get_total_junk_inventory(),
+		"roster_count": RunState.roster.size(),
+		"floor_tile": floor_tile_kind,
+	}
+
+
+static func build_drag_absorb_preview(
+	drag_uid: int,
+	drag_entry: Dictionary,
+	hit_target: Dictionary,
+	target_entry: Dictionary,
+	absorb_target_uid: int,
+	force_board_absorb: bool
+) -> Dictionary:
+	var best_uid := int(hit_target["uid"])
+	var best_pos: Vector3 = hit_target["pos"]
+	# If user tapped "흡수 강화" on hero A and dragged A onto B, absorb B INTO A cleanly
+	var keeper_uid := best_uid
+	var sac_uid := drag_uid
+	var keeper_entry := target_entry
+	var sac_entry := drag_entry
+	if absorb_target_uid == drag_uid and best_uid != drag_uid:
+		keeper_uid = drag_uid
+		sac_uid = best_uid
+		keeper_entry = drag_entry
+		sac_entry = target_entry
+	var sac_on_board := (sac_entry["grid_pos"] as Vector2i).x >= 0
+	var same_kind := String(keeper_entry["unit_id"]) == String(sac_entry["unit_id"])
+	# v2.5: Mobile-friendly merge rule — Bench->Any OR Board->Board SAME hero always merges without Shift!
+	# Board->Board DIFFERENT hero preserves Swap unless in Absorb mode / Shift held.
+	if sac_on_board:
+		if RunState.get_deployed_units().size() <= 1:
+			return {}
+		if not same_kind and not force_board_absorb:
+			return {}
+	var sac_star := int(sac_entry.get("star", 1))
+	var gain_xp := 5 if sac_star >= 2 else (2 if same_kind else 1)
+	if RunState.wave >= 21:
+		gain_xp = int(roundf(float(gain_xp) * 1.5))
+	if RunState.has_relic("glutton_spoon"):
+		gain_xp = int(roundf(float(gain_xp) * 1.5))
+	var gain_hp := (24 if sac_star >= 2 else 14) + int(sac_entry.get("bonus_hp", 0)) / 2
+	var gain_atk := (6 if sac_star >= 2 else 3) + int(sac_entry.get("bonus_atk", 0)) / 2
+	var cur_star := int(keeper_entry.get("star", 1))
+	var cur_xp := int(keeper_entry.get("xp", 0))
+	var xp_goal := RunState.XP_TO_STAR2 if cur_star == 1 else (RunState.XP_TO_STAR3 if cur_star == 2 else RunState.XP_PER_OVERFEED)
+	var will_evolve_2 := (cur_star == 1 and cur_xp + gain_xp >= RunState.XP_TO_STAR2)
+	var will_star_3 := (cur_star == 2 and cur_xp + gain_xp >= RunState.XP_TO_STAR3) or (cur_star == 1 and cur_xp + gain_xp >= RunState.XP_TO_STAR2 + RunState.XP_TO_STAR3)
+	var will_overfeed := (cur_star >= 3 and cur_xp + gain_xp >= RunState.XP_PER_OVERFEED)
+	var prefix := "★ 합체 강화!" if same_kind else "★ 흡수 강화!"
+	var suffix := " → ★★★ 각성!" if will_star_3 else (" → ★★ 진화!" if will_evolve_2 else (" → 초월 +10%!" if will_overfeed else " (%d/%d)" % [cur_xp + gain_xp, xp_goal]))
+	var k_def: Dictionary = GameCatalog.UNITS.get(String(keeper_entry.get("unit_id", "")), {})
+	var base_hp := int(k_def.get("hp", 100)) + int(keeper_entry.get("bonus_hp", 0))
+	var base_atk := int(k_def.get("atk", 10)) + int(keeper_entry.get("bonus_atk", 0))
+	return {
+		"target_uid": keeper_uid,
+		"sacrifice_uid": sac_uid,
+		"target_pos": best_pos,
+		"gain_xp": gain_xp,
+		"gain_hp": gain_hp,
+		"gain_atk": gain_atk,
+		"same_kind": same_kind,
+		"will_evolve_2": will_evolve_2,
+		"will_star_3": will_star_3,
+		"label": "%s HP %d→%d · ATK %d→%d%s" % [
+			prefix, base_hp, base_hp + gain_hp, base_atk, base_atk + gain_atk, suffix,
+		],
+	}
+
+
+static func build_battle_summary(
+	victory: bool,
+	battle_timer: float,
+	actors: Array[Dictionary],
+	dps_totals: Dictionary,
+	ally_damage_taken: Dictionary,
+	first_fallen_name: String
+) -> Dictionary:
+	var name_map := {}
+	for a in actors:
+		if bool(a.get("ally", false)):
+			var key := String(a.get("dps_key", String(a.get("id", ""))))
+			if not name_map.has(key):
+				name_map[key] = String(GameCatalog.UNITS.get(String(a.get("id", "")), {}).get("name", String(a.get("label", key))))
+	var best_d_name := "-"
+	var best_d_val := 0
+	for k in dps_totals.keys():
+		var v := int(dps_totals[k])
+		if v > best_d_val:
+			best_d_val = v
+			best_d_name = String(name_map.get(String(k), String(k)))
+	var best_t_name := "-"
+	var best_t_val := 0
+	for k in ally_damage_taken.keys():
+		var v := int(ally_damage_taken[k])
+		if v > best_t_val:
+			best_t_val = v
+			best_t_name = String(name_map.get(String(k), String(k)))
+	var defeat_tip := ""
+	if not victory:
+		var deployed_cnt := 0
+		for ru in RunState.roster:
+			if bool(ru.get("deployed", false)):
+				deployed_cnt += 1
+		if deployed_cnt < RunState.max_deploy_slots and RunState.roster.size() > deployed_cnt:
+			defeat_tip = "팁: 빈 배치 슬롯(%d/%d)을 채워 전투력을 높이세요" % [deployed_cnt, RunState.max_deploy_slots]
+		elif RunState.get_active_synergies().is_empty():
+			defeat_tip = "팁: 같은 계열 유닛 2종 이상 배치해 시너지를 활성화하세요"
+		else:
+			defeat_tip = "팁: 탱커를 전열에 두고 적 핵심 딜러를 클릭해 집중 공격하세요"
+	return {
+		"victory": victory,
+		"duration": battle_timer,
+		"mvp_dealer_name": best_d_name,
+		"mvp_dealer_dmg": best_d_val,
+		"mvp_tank_name": best_t_name,
+		"mvp_tank_dmg": best_t_val,
+		"first_fallen_name": first_fallen_name,
+		"defeat_tip": defeat_tip,
+	}

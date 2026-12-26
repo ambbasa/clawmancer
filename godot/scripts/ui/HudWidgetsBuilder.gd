@@ -206,3 +206,60 @@ static func build_mana_slot(row: Control, uid: int) -> Dictionary:
 		"lbl_skill": lbl_skill,
 		"portrait": port_tex,
 	}
+
+
+static func build_boss_banner(parent: Control) -> Dictionary:
+	var boss_banner := PanelContainer.new()
+	boss_banner.name = "BossHudBanner"
+	boss_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	boss_banner.offset_left = -178
+	boss_banner.offset_right = 178
+	boss_banner.offset_top = 58
+	boss_banner.offset_bottom = 58
+	boss_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	boss_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_banner.visible = false
+	UiThemeKit.apply_boss_bar_frame(boss_banner)
+	parent.add_child(boss_banner)
+
+	var vb := VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 3)
+	boss_banner.add_child(vb)
+
+	var lbl_boss_name := Label.new()
+	lbl_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_boss_name.add_theme_font_size_override("font_size", 13)
+	lbl_boss_name.add_theme_color_override("font_color", Color("#ffe8c2"))
+	lbl_boss_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(lbl_boss_name)
+
+	var bar_boss_hp := ProgressBar.new()
+	bar_boss_hp.custom_minimum_size = Vector2(0, 14)
+	bar_boss_hp.show_percentage = false
+	bar_boss_hp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiThemeKit.style_progress_bar(bar_boss_hp, Color("#2c1215"), Color("#dc2626"), 4)
+	vb.add_child(bar_boss_hp)
+
+	var bar_boss_poise := ProgressBar.new()
+	bar_boss_poise.custom_minimum_size = Vector2(0, 7)
+	bar_boss_poise.show_percentage = false
+	bar_boss_poise.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiThemeKit.style_progress_bar(bar_boss_poise, Color("#23190c"), Color("#f59e0b"), 3)
+	vb.add_child(bar_boss_poise)
+
+	var lbl_boss_alert := Label.new()
+	lbl_boss_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_boss_alert.add_theme_font_size_override("font_size", 12)
+	lbl_boss_alert.add_theme_color_override("font_color", Color("#fbbf24"))
+	lbl_boss_alert.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl_boss_alert.visible = false
+	vb.add_child(lbl_boss_alert)
+
+	return {
+		"banner": boss_banner,
+		"lbl_name": lbl_boss_name,
+		"bar_hp": bar_boss_hp,
+		"bar_poise": bar_boss_poise,
+		"lbl_alert": lbl_boss_alert,
+	}

@@ -2807,178 +2807,23 @@ func _ensure_inspect_rings() -> void:
 	if _vfx_root == null:
 		return
 	if _select_ring == null or not is_instance_valid(_select_ring):
-		_select_ring = MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.25
-		tm.outer_radius = 0.32
-		tm.rings = 16
-		tm.ring_segments = 6
-		_select_ring.mesh = tm
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color("#ffd859")
-		mat.emission_enabled = true
-		mat.emission = Color("#ffd859")
-		mat.emission_energy_multiplier = 2.0
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_select_ring.material_override = mat
-		_select_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_select_ring.visible = false
-		_vfx_root.add_child(_select_ring)
+		_select_ring = BattleInspectHelper.create_select_ring(_vfx_root)
 	if _range_ring == null or not is_instance_valid(_range_ring):
-		_range_ring = MeshInstance3D.new()
-		_range_ring.name = "PrepRangeRing"
-		var rtm := TorusMesh.new()
-		rtm.inner_radius = 0.96
-		rtm.outer_radius = 1.00
-		rtm.rings = 28
-		rtm.ring_segments = 6
-		_range_ring.mesh = rtm
-		var rmat := StandardMaterial3D.new()
-		rmat.albedo_color = Color(0.22, 0.74, 0.97, 0.45)
-		rmat.emission_enabled = true
-		rmat.emission = Color("#38bdf8")
-		rmat.emission_energy_multiplier = 1.4
-		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_range_ring.material_override = rmat
-		_range_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_range_ring.visible = false
-		_vfx_root.add_child(_range_ring)
+		_range_ring = BattleInspectHelper.create_range_ring(_vfx_root)
 	if _absorb_hover_lbl == null or not is_instance_valid(_absorb_hover_lbl):
-		_absorb_hover_lbl = Label3D.new()
-		_absorb_hover_lbl.name = "AbsorbHoverLabel"
-		_absorb_hover_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_absorb_hover_lbl.no_depth_test = true
-		_absorb_hover_lbl.font_size = 34
-		_absorb_hover_lbl.pixel_size = 0.0058
-		_absorb_hover_lbl.modulate = Color("#f5d0fe")
-		_absorb_hover_lbl.outline_modulate = Color("#1e0824")
-		_absorb_hover_lbl.outline_size = 10
-		_absorb_hover_lbl.visible = false
-		_vfx_root.add_child(_absorb_hover_lbl)
+		_absorb_hover_lbl = BattleInspectHelper.create_absorb_hover_label(_vfx_root)
 	if _focus_ring == null or not is_instance_valid(_focus_ring):
-		_focus_ring = MeshInstance3D.new()
-		_focus_ring.name = "BattleFocusRing"
-		var ftm := TorusMesh.new()
-		ftm.inner_radius = 0.28
-		ftm.outer_radius = 0.38
-		ftm.rings = 18
-		ftm.ring_segments = 6
-		_focus_ring.mesh = ftm
-		var fmat := StandardMaterial3D.new()
-		fmat.albedo_color = Color("#ff4d4f")
-		fmat.emission_enabled = true
-		fmat.emission = Color("#ff9f1c")
-		fmat.emission_energy_multiplier = 2.4
-		fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_focus_ring.material_override = fmat
-		_focus_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_focus_ring.visible = false
-		_vfx_root.add_child(_focus_ring)
+		_focus_ring = BattleInspectHelper.create_focus_ring(_vfx_root)
 
 
 func _build_inspect_info(actor: Dictionary) -> Dictionary:
 	var is_ally := bool(actor.get("ally", true))
-	var def_id := String(actor.get("id", ""))
-	var def: Dictionary = GameCatalog.UNITS.get(def_id, {}) if is_ally else GameCatalog.ENEMIES.get(def_id, {})
-	var rng_val := float(actor.get("range", def.get("range", 1.3)))
-	var is_boss := bool(actor.get("is_boss", def.get("is_boss", false)))
-	var role := "보스" if is_boss else ("후열 원거리" if rng_val >= 3.0 else ("중거리" if rng_val >= 1.8 else "전열 근접"))
-	var hp_val := int(actor.get("max_hp", def.get("hp", 100)))
-	var atk_val := int(actor.get("atk", def.get("atk", 10)))
-	var aps_val := float(actor.get("aps", def.get("aps", 1.0)))
-	var syns_out: Array[Dictionary] = []
-	if is_ally:
-		var team_syn := RunState.compute_active_synergies()
-		var iron_lv := int(team_syn.get("iron", 0))
-		var volt_lv := int(team_syn.get("volt", 0))
-		if iron_lv >= 2:
-			hp_val = int(roundf(float(hp_val) * (1.24 if iron_lv < 4 else 1.52)))
-		if volt_lv >= 2:
-			aps_val *= (1.16 if volt_lv < 4 else 1.34)
-		for sid_v in def.get("synergies", []):
-			var sid := String(sid_v)
-			var sdef: Dictionary = GameCatalog.SYNERGIES.get(sid, {})
-			var cnt := int(team_syn.get(sid, 0))
-			var active := cnt >= 2
-			var next_tier := 4 if cnt >= 2 else 2
-			var summary := String(sdef.get("tier4" if cnt >= 4 else "tier2", sdef.get("desc", "")))
-			syns_out.append({
-				"id": sid, "name": String(sdef.get("name", sid)),
-				"count": cnt, "next_tier": next_tier, "active": active, "summary": summary,
-			})
-	else:
-		hp_val = int(roundf(float(hp_val) * get_wave_enemy_hp_scale(RunState.wave, RunState.current_act, is_boss) * RunState.get_ascension_enemy_hp_mult()))
-		var b_atk := RunState.get_ascension_boss_atk_mult() if is_boss else RunState.get_ascension_enemy_atk_mult()
-		atk_val = int(roundf(float(atk_val) * get_wave_enemy_atk_scale(RunState.wave, RunState.current_act) * b_atk))
 	var r_uid := int(actor.get("roster_uid", -1))
 	var r_entry := _find_roster_entry(r_uid) if (is_ally and r_uid >= 0) else {}
-	var br_id := String(r_entry.get("branch", actor.get("branch", "")))
-	var br_name := ""
-	if is_ally and br_id != "":
-		var bdef: Dictionary = (def.get("branches", {}) as Dictionary).get(br_id, {})
-		br_name = String(bdef.get("name", br_id))
-		var btraits: Array = bdef.get("bonus_traits", [])
-		if btraits.is_empty():
-			var btrait_single := String(bdef.get("bonus_trait", ""))
-			if btrait_single != "":
-				btraits = [btrait_single]
-		var ts := RunState.compute_active_synergies()
-		for bt_v in btraits:
-			var btrait := String(bt_v)
-			if btrait != "" and GameCatalog.SYNERGIES.has(btrait):
-				var already := false
-				for se in syns_out:
-					if String(se["id"]) == btrait:
-						already = true
-						break
-				if not already:
-					var sdef2: Dictionary = GameCatalog.SYNERGIES[btrait]
-					var cnt2 := int(ts.get(btrait, 0))
-					syns_out.append({
-						"id": btrait, "name": String(sdef2.get("name", btrait)),
-						"count": cnt2, "next_tier": 4 if cnt2 >= 2 else 2, "active": cnt2 >= 2,
-						"summary": String(sdef2.get("tier4" if cnt2 >= 4 else "tier2", sdef2.get("desc", ""))),
-					})
-	var imp_labels: Array[String] = []
-	for iv in r_entry.get("imprints", actor.get("imprints", [])):
-		var iid := String(iv)
-		var idef: Dictionary = GameCatalog.IMPRINTS.get(iid, {})
-		imp_labels.append(String(idef.get("name", iid)))
 	var ft_kind := ""
 	if is_instance_valid(actor.get("node")):
 		ft_kind = String(_floor_tiles.get(local_to_grid((actor["node"] as Node3D).position), ""))
-	var special_txt := String(def.get("special", "WAVE %d %s 적군" % [RunState.wave, role]))
-	return {
-		"ally": is_ally,
-		"id": def_id,
-		"roster_uid": r_uid,
-		"name": String(def.get("name", def_id)),
-		"star": int(actor.get("star", 1)),
-		"is_boss": is_boss,
-		"bench": bool(actor.get("bench_preview", false)),
-		"role": String(def.get("role_label", role)),
-		"hp": hp_val,
-		"atk": atk_val,
-		"aps": aps_val,
-		"range": rng_val,
-		"synergies": syns_out,
-		"special": special_txt,
-		"skill_name": String(def.get("skill_name", "")),
-		"skill_desc": String(def.get("skill_desc", "")),
-		"aura_desc": String(def.get("aura_desc", "")),
-		"target_rule": String(def.get("target_rule", "nearest")),
-		"branch": br_id,
-		"branch_name": br_name,
-		"pending_branch_choice": bool(r_entry.get("pending_branch_choice", false)),
-		"imprints": imp_labels,
-		"xp": int(r_entry.get("xp", 0)),
-		"xp_next": int(r_entry.get("xp_next", RunState.XP_TO_STAR2)),
-		"junk_count": RunState.get_total_junk_inventory(),
-		"roster_count": RunState.roster.size(),
-		"floor_tile": ft_kind,
-	}
-
+	return BattleInspectHelper.build_inspect_info(actor, r_entry, ft_kind)
 
 func start_absorb_mode(target_uid: int) -> void:
 	if not _prep_phase or _in_battle:
@@ -3383,66 +3228,10 @@ func get_drag_absorb_preview(drag_uid: int, local_xz: Vector2, force_board_absor
 	var hit_t := _find_nearest_ally_drop_target(drag_uid, local_xz, torso_xz)
 	if hit_t.is_empty():
 		return {}
-	var best_uid := int(hit_t["uid"])
-	var best_pos: Vector3 = hit_t["pos"]
-	var target_entry := _find_roster_entry(best_uid)
+	var target_entry := _find_roster_entry(int(hit_t["uid"]))
 	if target_entry.is_empty():
 		return {}
-	# If user tapped "흡수 강화" on hero A and dragged A onto B, absorb B INTO A cleanly
-	var keeper_uid := best_uid
-	var sac_uid := drag_uid
-	var keeper_entry := target_entry
-	var sac_entry := drag_entry
-	if _absorb_target_uid == drag_uid and best_uid != drag_uid:
-		keeper_uid = drag_uid
-		sac_uid = best_uid
-		keeper_entry = drag_entry
-		sac_entry = target_entry
-	var sac_on_board := (sac_entry["grid_pos"] as Vector2i).x >= 0
-	var same_kind := String(keeper_entry["unit_id"]) == String(sac_entry["unit_id"])
-	# v2.5: Mobile-friendly merge rule — Bench->Any OR Board->Board SAME hero always merges without Shift!
-	# Board->Board DIFFERENT hero preserves Swap unless in Absorb mode / Shift held.
-	if sac_on_board:
-		if RunState.get_deployed_units().size() <= 1:
-			return {}
-		if not same_kind and not force_board_absorb:
-			return {}
-	var sac_star := int(sac_entry.get("star", 1))
-	var gain_xp := 5 if sac_star >= 2 else (2 if same_kind else 1)
-	if RunState.wave >= 21:
-		gain_xp = int(roundf(float(gain_xp) * 1.5))
-	if RunState.has_relic("glutton_spoon"):
-		gain_xp = int(roundf(float(gain_xp) * 1.5))
-	var gain_hp := (24 if sac_star >= 2 else 14) + int(sac_entry.get("bonus_hp", 0)) / 2
-	var gain_atk := (6 if sac_star >= 2 else 3) + int(sac_entry.get("bonus_atk", 0)) / 2
-	var cur_star := int(keeper_entry.get("star", 1))
-	var cur_xp := int(keeper_entry.get("xp", 0))
-	var xp_goal := RunState.XP_TO_STAR2 if cur_star == 1 else (RunState.XP_TO_STAR3 if cur_star == 2 else RunState.XP_PER_OVERFEED)
-	var will_evolve_2 := (cur_star == 1 and cur_xp + gain_xp >= RunState.XP_TO_STAR2)
-	var will_star_3 := (cur_star == 2 and cur_xp + gain_xp >= RunState.XP_TO_STAR3) or (cur_star == 1 and cur_xp + gain_xp >= RunState.XP_TO_STAR2 + RunState.XP_TO_STAR3)
-	var will_overfeed := (cur_star >= 3 and cur_xp + gain_xp >= RunState.XP_PER_OVERFEED)
-	var prefix := "★ 합체 강화!" if same_kind else "★ 흡수 강화!"
-	var suffix := " → ★★★ 각성!" if will_star_3 else (" → ★★ 진화!" if will_evolve_2 else (" → 초월 +10%!" if will_overfeed else " (%d/%d)" % [cur_xp + gain_xp, xp_goal]))
-	return {
-		"target_uid": keeper_uid,
-		"sacrifice_uid": sac_uid,
-		"target_pos": best_pos,
-		"gain_xp": gain_xp,
-		"gain_hp": gain_hp,
-		"gain_atk": gain_atk,
-		"same_kind": same_kind,
-		"will_evolve_2": will_evolve_2,
-		"will_star_3": will_star_3,
-		"label": "%s HP %d→%d · ATK %d→%d%s" % [
-			prefix,
-			int(GameCatalog.UNITS.get(String(keeper_entry.get("unit_id", "")), {}).get("hp", 100)) + int(keeper_entry.get("bonus_hp", 0)),
-			int(GameCatalog.UNITS.get(String(keeper_entry.get("unit_id", "")), {}).get("hp", 100)) + int(keeper_entry.get("bonus_hp", 0)) + gain_hp,
-			int(GameCatalog.UNITS.get(String(keeper_entry.get("unit_id", "")), {}).get("atk", 10)) + int(keeper_entry.get("bonus_atk", 0)),
-			int(GameCatalog.UNITS.get(String(keeper_entry.get("unit_id", "")), {}).get("atk", 10)) + int(keeper_entry.get("bonus_atk", 0)) + gain_atk,
-			suffix,
-		],
-	}
-
+	return BattleInspectHelper.build_drag_absorb_preview(drag_uid, drag_entry, hit_t, target_entry, _absorb_target_uid, force_board_absorb)
 
 func prep_try_drag_absorb(drag_uid: int, local_xz: Vector2, force_board_absorb: bool = false, torso_xz: Vector2 = Vector2(999.0, 999.0)) -> Dictionary:
 	var prev := get_drag_absorb_preview(drag_uid, local_xz, force_board_absorb, torso_xz)
@@ -3662,62 +3451,12 @@ func _sync_board_tiles(force: bool = false) -> void:
 
 func _rebuild_board_tile_visuals() -> void:
 	_ensure_tactical_roots()
-	for ch in _board_tiles_root.get_children():
-		ch.queue_free()
-	for entry in _active_board_tiles:
-		var gp: Vector2i = entry["grid_pos"]
-		var tid: String = String(entry["tile_id"])
-		var def: Dictionary = GameCatalog.BOARD_TILES.get(tid, {})
-		var col: Color = def.get("color", Color("#f5d482"))
-		var holder := Node3D.new()
-		holder.position = grid_to_local(gp) + Vector3(0.0, 0.015, 0.0)
-		holder.set_meta("grid_pos", gp)
-		holder.set_meta("tile_id", tid)
-		var qm := QuadMesh.new()
-		qm.size = Vector2(TILE_SIZE * 0.84, TILE_SIZE_Z * 0.84)
-		var mi := MeshInstance3D.new()
-		mi.mesh = qm
-		mi.rotation.x = -PI * 0.5
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.albedo_color = Color(col.r, col.g, col.b, 0.30)
-		mi.material_override = mat
-		holder.add_child(mi)
-		var lbl := Label3D.new()
-		lbl.text = String(def.get("short", tid))
-		lbl.font_size = 24
-		lbl.pixel_size = 0.0055
-		lbl.modulate = Color(col.r, col.g, col.b, 0.92)
-		lbl.outline_modulate = Color(0.08, 0.05, 0.03, 0.95)
-		lbl.outline_size = 6
-		lbl.position = Vector3(0.0, 0.03, TILE_SIZE_Z * 0.30)
-		lbl.rotation.x = -PI * 0.5
-		holder.add_child(lbl)
-		_board_tiles_root.add_child(holder)
+	BattleTacticalOverlay.rebuild_board_tile_visuals(_board_tiles_root, _active_board_tiles, TILE_SIZE, TILE_SIZE_Z, grid_to_local)
 	_refresh_board_tile_occupancy()
 
 
 func _refresh_board_tile_occupancy() -> void:
-	if not is_instance_valid(_board_tiles_root):
-		return
-	for ch in _board_tiles_root.get_children():
-		var gp: Vector2i = ch.get_meta("grid_pos", Vector2i(-1, -1))
-		var occupied := false
-		var tpos := grid_to_local(gp)
-		for a in _actors:
-			if bool(a.get("ally", false)) and not bool(a.get("bench_preview", false)) and bool(a.get("alive", true)):
-				var an: Node3D = a.get("node", null)
-				if is_instance_valid(an):
-					var d := Vector2(an.position.x - tpos.x, an.position.z - tpos.z).length()
-					if d <= TILE_SIZE * 0.54 or local_to_grid(an.position) == gp:
-						occupied = true
-						break
-		var s := 1.08 if occupied else 1.0
-		ch.scale = Vector3(s, 1.0, s)
-
+	BattleTacticalOverlay.refresh_board_tile_occupancy(_board_tiles_root, _actors, TILE_SIZE, grid_to_local, local_to_grid)
 
 func _find_board_tile_for_pos(pos: Vector3) -> String:
 	var gp := local_to_grid(pos)
@@ -3773,126 +3512,7 @@ func _refresh_prep_telegraphs() -> void:
 		_telegraph_root.visible = false
 		return
 	_telegraph_root.visible = true
-	var allies: Array[Dictionary] = []
-	var enemies: Array[Dictionary] = []
-	for a in _actors:
-		if bool(a.get("bench_preview", false)):
-			continue
-		if bool(a.get("ally", false)):
-			allies.append(a)
-		else:
-			enemies.append(a)
-	if allies.is_empty() or enemies.is_empty():
-		return
-	# Score enemy threats (Boss > Ranged/Sniper/Medic > Charger/Flanker; skip basic melee enemy_dust)
-	var scored: Array[Dictionary] = []
-	for e in enemies:
-		var eid := String(e.get("id", ""))
-		var is_boss := bool(e.get("is_boss", false))
-		var rng_val := float(e.get("range", 1.0))
-		var prio := 0
-		var kind := "lane"
-		var col := Color("#ef4444")
-		if is_boss:
-			prio = 100
-			kind = "boss_aoe"
-			col = Color("#f59e0b")
-		elif rng_val >= 2.0 or eid in ["enemy_mold", "enemy_collector"]:
-			prio = 70
-			kind = "sniper"
-			col = Color("#fb923c")
-		elif eid in ["enemy_vac", "enemy_screw"]:
-			prio = 50
-			kind = "charger"
-			col = Color("#ef4444")
-		if prio > 0:
-			scored.append({"enemy": e, "prio": prio, "kind": kind, "color": col})
-	scored.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x["prio"]) > int(y["prio"]))
-	var count := mini(3, scored.size())
-	for idx in range(count):
-		var item: Dictionary = scored[idx]
-		var e: Dictionary = item["enemy"]
-		var en: Node3D = e.get("node", null)
-		if not is_instance_valid(en):
-			continue
-		var tgt := _predict_enemy_opening_target(e, allies, String(item["kind"]))
-		if tgt.is_empty():
-			continue
-		var tn: Node3D = tgt.get("node", null)
-		if not is_instance_valid(tn):
-			continue
-		var from_p := Vector3(en.position.x, 0.045, en.position.z)
-		var to_p := Vector3(tn.position.x, 0.045, tn.position.z)
-		_spawn_telegraph_arrow(from_p, to_p, item["color"])
-		_prep_telegraphs.append({
-			"enemy_id": String(e.get("id", "")),
-			"kind": String(item["kind"]),
-			"target_uid": int(tgt.get("roster_uid", -1)),
-			"from": from_p,
-			"to": to_p,
-		})
-
-
-func _predict_enemy_opening_target(enemy: Dictionary, allies: Array[Dictionary], kind: String) -> Dictionary:
-	var en: Node3D = enemy.get("node", null)
-	if not is_instance_valid(en) or allies.is_empty():
-		return {}
-	# If any ally sits on brass_aegis tile, opening 3s taunt pulls enemy targeting to them!
-	for a in allies:
-		var an: Node3D = a.get("node", null)
-		if is_instance_valid(an) and _find_board_tile_for_pos(an.position) == "brass_aegis":
-			return a
-	var best: Dictionary = allies[0]
-	var best_score := 1e9
-	for a in allies:
-		var an: Node3D = a.get("node", null)
-		if not is_instance_valid(an):
-			continue
-		var score: float
-		if kind == "sniper":
-			score = float(a.get("max_hp", 100)) + an.position.x * 20.0
-		else:
-			score = en.position.distance_to(an.position) + absf(en.position.z - an.position.z) * 0.35
-		if score < best_score:
-			best_score = score
-			best = a
-	return best
-
-
-func _spawn_telegraph_arrow(from_p: Vector3, to_p: Vector3, col: Color) -> void:
-	var diff := to_p - from_p
-	var dist := Vector2(diff.x, diff.z).length()
-	if dist < 0.15:
-		return
-	var mid := (from_p + to_p) * 0.5
-	var yaw := atan2(diff.x, diff.z)
-	var line_q := QuadMesh.new()
-	line_q.size = Vector2(0.065, maxf(0.15, dist - 0.36))
-	var line_mi := MeshInstance3D.new()
-	line_mi.mesh = line_q
-	line_mi.position = mid
-	line_mi.rotation = Vector3(-PI * 0.5, yaw, 0.0)
-	line_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(col.r, col.g, col.b, 0.62)
-	line_mi.material_override = mat
-	_telegraph_root.add_child(line_mi)
-	# Target ring under targeted ally
-	var ring_q := QuadMesh.new()
-	ring_q.size = Vector2(0.42, 0.42)
-	var ring_mi := MeshInstance3D.new()
-	ring_mi.mesh = ring_q
-	ring_mi.position = to_p + Vector3(0.0, 0.005, 0.0)
-	ring_mi.rotation.x = -PI * 0.5
-	ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var rmat := mat.duplicate() as StandardMaterial3D
-	rmat.albedo_color = Color(col.r, col.g, col.b, 0.38)
-	ring_mi.material_override = rmat
-	_telegraph_root.add_child(ring_mi)
-
+	_prep_telegraphs = BattleTacticalOverlay.build_prep_telegraphs(_telegraph_root, _actors, _find_board_tile_for_pos)
 
 func _begin_telegraph_fadeout() -> void:
 	_telegraph_fade_t = 0.25
@@ -3910,49 +3530,9 @@ func _step_telegraph_fadeout(dt: float) -> void:
 
 
 func _record_battle_summary(victory: bool) -> void:
-	var name_map := {}
-	for a in _actors:
-		if bool(a.get("ally", false)):
-			var key := String(a.get("dps_key", String(a.get("id", ""))))
-			if not name_map.has(key):
-				name_map[key] = String(GameCatalog.UNITS.get(String(a.get("id", "")), {}).get("name", String(a.get("label", key))))
-	var best_d_name := "-"
-	var best_d_val := 0
-	for k in _skills.dps_totals.keys():
-		var v := int(_skills.dps_totals[k])
-		if v > best_d_val:
-			best_d_val = v
-			best_d_name = String(name_map.get(String(k), String(k)))
-	var best_t_name := "-"
-	var best_t_val := 0
-	for k in _ally_damage_taken.keys():
-		var v := int(_ally_damage_taken[k])
-		if v > best_t_val:
-			best_t_val = v
-			best_t_name = String(name_map.get(String(k), String(k)))
-	var defeat_tip := ""
-	if not victory:
-		var deployed_cnt := 0
-		for ru in RunState.roster:
-			if bool(ru.get("deployed", false)):
-				deployed_cnt += 1
-		if deployed_cnt < RunState.max_deploy_slots and RunState.roster.size() > deployed_cnt:
-			defeat_tip = "팁: 빈 배치 슬롯(%d/%d)을 채워 전투력을 높이세요" % [deployed_cnt, RunState.max_deploy_slots]
-		elif RunState.get_active_synergies().is_empty():
-			defeat_tip = "팁: 같은 계열 유닛 2종 이상 배치해 시너지를 활성화하세요"
-		else:
-			defeat_tip = "팁: 탱커를 전열에 두고 적 핵심 딜러를 클릭해 집중 공격하세요"
-	_last_battle_summary = {
-		"victory": victory,
-		"duration": _battle_timer,
-		"mvp_dealer_name": best_d_name,
-		"mvp_dealer_dmg": best_d_val,
-		"mvp_tank_name": best_t_name,
-		"mvp_tank_dmg": best_t_val,
-		"first_fallen_name": _first_ally_fallen_name,
-		"defeat_tip": defeat_tip,
-	}
-
+	_last_battle_summary = BattleInspectHelper.build_battle_summary(
+		victory, _battle_timer, _actors, _skills.dps_totals, _ally_damage_taken, _first_ally_fallen_name
+	)
 
 func get_last_battle_summary() -> Dictionary:
 	return _last_battle_summary.duplicate(true)
