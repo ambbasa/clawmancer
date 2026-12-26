@@ -16,11 +16,11 @@ static func build_corner_crystal_glow(parent: Node3D, board_scale: float) -> Arr
 			var dy: float = (float(y) - half) / half
 			var r: float = sqrt(dx * dx + dy * dy)
 			var a: float = clampf(pow(maxf(0.0, 1.0 - r), 2.2), 0.0, 1.0)
-			img.set_pixel(x, y, Color(0.56, 0.96, 1.0, a))
+			img.set_pixel(x, y, Color(1.0, 0.84, 0.56, a))
 	var glow_tex: ImageTexture = ImageTexture.create_from_image(img)
 	var glow_mat := StandardMaterial3D.new()
 	glow_mat.albedo_texture = glow_tex
-	glow_mat.albedo_color = Color(0.14, 0.78, 1.0, 0.36)
+	glow_mat.albedo_color = Color(0.95, 0.74, 0.42, 0.22)
 	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -28,7 +28,7 @@ static func build_corner_crystal_glow(parent: Node3D, board_scale: float) -> Arr
 	glow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	glow_mat.render_priority = -1
 	var gq := QuadMesh.new()
-	gq.size = Vector2(0.96, 1.06)
+	gq.size = Vector2(0.68, 0.74)
 	gq.material = glow_mat
 	var corners: Array[Vector2] = [
 		Vector2(-1.76 * board_scale, -1.4225 * board_scale),
@@ -47,8 +47,8 @@ static func build_corner_crystal_glow(parent: Node3D, board_scale: float) -> Arr
 		var l := OmniLight3D.new()
 		l.name = "CrystalCornerLight_%d" % idx
 		l.position = Vector3(cp.x, 0.34, cp.y)
-		l.light_color = Color("#6bf0ff")
-		l.light_energy = 0.85
+		l.light_color = Color("#ffd28a")
+		l.light_energy = 0.52
 		l.omni_range = 3.20
 		l.shadow_enabled = false
 		parent.add_child(l)
@@ -87,8 +87,8 @@ static func build_unit_shadows(parent: Node3D) -> MultiMeshInstance3D:
 	var smm := MultiMesh.new()
 	smm.transform_format = MultiMesh.TRANSFORM_3D
 	smm.mesh = qm
-	smm.instance_count = 24
-	for i in range(24):
+	smm.instance_count = 32
+	for i in range(32):
 		smm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0)))
 	shadow_mm.multimesh = smm
 	parent.add_child(shadow_mm)
@@ -133,8 +133,8 @@ static func build_unit_plinths(parent: Node3D) -> Dictionary:
 	pmm.transform_format = MultiMesh.TRANSFORM_3D
 	pmm.use_colors = true
 	pmm.mesh = plinth_mesh
-	pmm.instance_count = 24
-	for i in range(24):
+	pmm.instance_count = 32
+	for i in range(32):
 		pmm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0)))
 		pmm.set_instance_color(i, Color("#5a4938"))
 	plinth_mm.multimesh = pmm
@@ -158,8 +158,8 @@ static func build_unit_plinths(parent: Node3D) -> Dictionary:
 	rmm.transform_format = MultiMesh.TRANSFORM_3D
 	rmm.use_colors = true
 	rmm.mesh = ring_mesh
-	rmm.instance_count = 24
-	for ri in range(24):
+	rmm.instance_count = 32
+	for ri in range(32):
 		rmm.set_instance_transform(ri, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0)))
 		rmm.set_instance_color(ri, Color("#ffe270"))
 	plinth_ring_mm.multimesh = rmm
@@ -224,14 +224,25 @@ static func sync_unit_shadows(
 			pcol = Color("#e8b949") if star_u >= 3 else (Color("#b5883e") if star_u == 2 else Color("#5c4a36"))
 		pmm.set_instance_color(pslot, pcol)
 		pslot += 1
-		if rmm != null and rslot < rmm.instance_count and (is_boss_u or (is_ally_u and star_u >= 2)):
-			var pulse: float = 1.0 + (sin(idle_anim_t * 4.2 + float(a.get("idle_phase", 0.0))) * 0.06 if (is_ally_u and star_u >= 3) else 0.0)
-			var rsc: float = ps * 1.12 * pulse
-			rmm.set_instance_transform(rslot, Transform3D(Basis.from_scale(Vector3(rsc, 0.55, rsc)), Vector3(n.position.x, n.position.y + 0.018, n.position.z)))
+		if rmm != null and rslot < rmm.instance_count:
+			var pulse: float = 1.0 + (sin(idle_anim_t * 4.2 + float(a.get("idle_phase", 0.0))) * 0.06 if (is_boss_u or (is_ally_u and star_u >= 3)) else 0.0)
+			var rsc: float = ps * (1.16 if (is_boss_u or star_u >= 2) else 1.08) * pulse
+			rmm.set_instance_transform(rslot, Transform3D(Basis.from_scale(Vector3(rsc, 0.58, rsc)), Vector3(n.position.x, n.position.y + 0.020, n.position.z)))
 			var br_id_r: String = String(a.get("branch", ""))
 			var bvis: Dictionary = branch_vis_fn.call(br_id_r) if br_id_r != "" else {}
-			var rcol := Color("#f59e0b") if is_boss_u else (Color(bvis.get("color", Color("#ffe270"))) if br_id_r != "" else Color("#ffe270"))
-			rcol.a = 0.92 if (star_u >= 3 or is_boss_u) else 0.78
+			var rcol: Color
+			if is_boss_u:
+				rcol = Color("#ff3b4a")
+			elif is_ally_u:
+				if star_u >= 3:
+					rcol = Color(bvis.get("color", Color("#ffe270"))) if br_id_r != "" else Color("#ffe270")
+				elif star_u == 2:
+					rcol = Color(bvis.get("color", Color("#f5c84c"))) if br_id_r != "" else Color("#f5c84c")
+				else:
+					rcol = Color("#38bdf8")
+			else:
+				rcol = Color("#ef4444")
+			rcol.a = 0.94 if (star_u >= 3 or is_boss_u) else (0.84 if (is_ally_u and star_u == 2) else 0.74)
 			rmm.set_instance_color(rslot, rcol)
 			rslot += 1
 	for j in range(pslot, pcap):

@@ -199,12 +199,13 @@ static func apply(hud: Control, sz: Vector2, is_p: bool, k: float) -> void:
 		hud._btn_action.add_theme_font_size_override("font_size", int(roundf(32.0 * k)) if is_p else 18)
 		hud._btn_action.add_theme_constant_override("icon_max_width", int(roundf(34.0 * k)) if is_p else 26)
 	if hud._dps_panel != null:
-		var dps_top := int(roundf(138.0 * k)) if is_p else 56
+		var dps_top := int(roundf(124.0 * k)) if is_p else 56
+		hud._dps_panel.offset_left = 10
 		hud._dps_panel.offset_top = dps_top
 		hud._dps_panel.offset_bottom = dps_top
-		hud._dps_panel.offset_right = int(roundf(430.0 * k)) if is_p else 252
+		hud._dps_panel.offset_right = int(roundf(356.0 * k)) if is_p else 206
 		if hud._lbl_dps != null:
-			hud._lbl_dps.add_theme_font_size_override("font_size", int(roundf(20.0 * k)) if is_p else 12)
+			hud._lbl_dps.add_theme_font_size_override("font_size", int(roundf(18.0 * k)) if is_p else 11)
 	if hud._team_mana_panel != null:
 		hud._team_mana_panel.offset_bottom = -int(roundf(192.0 * k)) if is_p else -64
 		hud._team_mana_panel.offset_top = -int(roundf(336.0 * k)) if is_p else -140

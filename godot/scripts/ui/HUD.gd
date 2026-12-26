@@ -872,7 +872,7 @@ func _refresh_labels() -> void:
 		if _syn_help_popup != null and _syn_help_popup.visible:
 			_refresh_syn_and_relic_popup()
 	if _synergy_rail != null:
-		if not GameCatalog.feature_enabled("synergies"):
+		if not GameCatalog.feature_enabled("synergies") or _is_result_modal_open():
 			_synergy_rail.visible = false
 		else:
 			_synergy_rail.refresh(syn, RunState.relics, _current_phase, _last_portrait)
@@ -961,11 +961,25 @@ func set_tutorial_banner_clearance(clearance_y: float) -> void:
 	_update_responsive_controls()
 
 
+func _is_result_modal_open() -> bool:
+	return (_run_over_modal != null and _run_over_modal.visible) or RunState.run_over_modal_open
+
+
+func _hide_battle_hud_for_modal() -> void:
+	if _dps_panel != null:
+		_dps_panel.visible = false
+	if _synergy_rail != null:
+		_synergy_rail.visible = false
+	if _team_mana_panel != null:
+		_team_mana_panel.visible = false
+
+
 func _on_run_over_summary(victory: bool) -> void:
 	if _run_over_modal == null:
 		return
 	_modal_queue.clear()
 	_sync_blocking_modal_state()
+	_hide_battle_hud_for_modal()
 	var max_star := 1
 	for u in RunState.roster:
 		max_star = maxi(max_star, int(u.get("star", 1)))
@@ -1403,13 +1417,13 @@ func _on_battle_mana_updated(rows: Array) -> void:
 			(_team_mana_slots[uid]["card"] as Node).queue_free()
 			_team_mana_slots.erase(uid)
 			_skill_flash_until.erase(uid)
-	_team_mana_panel.visible = true
+	_team_mana_panel.visible = not _is_result_modal_open()
 
 
 func _on_battle_dps_updated(rows: Array) -> void:
 	if _dps_panel == null or _lbl_dps == null:
 		return
-	if _current_phase != "BATTLE" or TutorialManager.is_run_active():
+	if _current_phase != "BATTLE" or TutorialManager.is_run_active() or _is_result_modal_open():
 		_dps_panel.visible = false
 		return
 	var lines: PackedStringArray = ["★ 실시간 딜미터기"]

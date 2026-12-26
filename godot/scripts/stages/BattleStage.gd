@@ -300,6 +300,7 @@ func _build_board() -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if crystal_mat != null and "Crystal" in mi.name:
 				mi.material_override = crystal_mat
+				mi.scale = Vector3(0.72, 0.76, 0.72)
 
 	# 20 checkerboard tiles in 1 MultiMeshInstance3D (1 draw call!)
 	var tile_mesh := BoxMesh.new()
@@ -536,7 +537,7 @@ func _make_floater_label(tier: String, fsize: int, osize: int) -> Label3D:
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = true
 	lbl.render_priority = 12
-	lbl.pixel_size = 0.0066
+	lbl.pixel_size = 0.0074
 	lbl.font_size = fsize
 	lbl.outline_size = osize
 	lbl.outline_modulate = Color("#0d0705")
@@ -552,10 +553,10 @@ func _make_floater_label(tier: String, fsize: int, osize: int) -> Label3D:
 func _init_floater_pool() -> void:
 	if _floater_pool_sm.is_empty():
 		for _i in range(16):
-			_floater_pool_sm.append(_make_floater_label("sm", 28, 9))
+			_floater_pool_sm.append(_make_floater_label("sm", 32, 11))
 	if _floater_pool_lg.is_empty():
 		for _i in range(12):
-			_floater_pool_lg.append(_make_floater_label("lg", 44, 13))
+			_floater_pool_lg.append(_make_floater_label("lg", 48, 15))
 
 
 func _exit_tree() -> void:
@@ -821,8 +822,10 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var base_glb_path: String = String(def["battle_glb"])
 	var glb_path: String = BattleWeaponSockets.resolve_hero_glb(def_id, star, br_id, base_glb_path) if is_ally else base_glb_path
 	var uses_bespoke_rig := glb_path != base_glb_path
-	var model := _instantiate_model(glb_path)
-	var base_scale := float(def.get("scale", 0.85)) * 0.72 * (1.0 + float(star - 1) * 0.16)
+	var is_boss_pre := bool(def.get("is_boss", false))
+	var model := _instantiate_model(glb_path, is_ally, is_boss_pre)
+	var tier_mult := (1.00 if star <= 1 else (1.18 if star == 2 else 1.34)) if is_ally else (1.24 if is_boss_pre else 0.90)
+	var base_scale := float(def.get("scale", 0.85)) * 0.74 * tier_mult
 	var attached_weapons: Array[Node3D] = []
 	var anim_player: AnimationPlayer = null
 	if model != null:
@@ -1100,7 +1103,7 @@ func _spawn_clockwork_drone(idx: int, cw_lv: int) -> Dictionary:
 	return drone
 
 
-func _instantiate_model(path: String) -> Node3D:
+func _instantiate_model(path: String, is_ally: bool = true, is_boss_unit: bool = false) -> Node3D:
 	if not _model_cache.has(path):
 		_model_cache[path] = load(path) if ResourceLoader.exists(path) else null
 	var ps: PackedScene = _model_cache[path]
@@ -1108,35 +1111,42 @@ func _instantiate_model(path: String) -> Node3D:
 		return null
 	var inst := ps.instantiate() as Node3D
 	if inst != null:
-		_apply_vinyl_sheen(inst)
+		_apply_vinyl_sheen(inst, is_ally, is_boss_unit)
 		# Battle units use dedicated ground contact shadow MultiMesh + plinths (avoids 2x shadow pass skinning!)
 		_strip_shadows(inst)
 	return inst
 
 
-func _apply_vinyl_sheen(node: Node) -> void:
+func _apply_vinyl_sheen(node: Node, is_ally: bool = true, is_boss_unit: bool = false) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		if mi.mesh != null:
 			for s in range(mi.mesh.get_surface_count()):
 				var mat := mi.get_active_material(s)
 				if mat is StandardMaterial3D:
-					var key := mat.get_instance_id()
+					var role_tag := "ally" if is_ally else ("boss" if is_boss_unit else "enemy")
+					var key := "%d_%s" % [mat.get_instance_id(), role_tag]
 					if not _vinyl_mat_cache.has(key):
 						var dup := mat.duplicate() as StandardMaterial3D
-						# Clamp metallic so v4.1 armor reads crisply in WebGL2 instead of reflecting dark sky
-						dup.metallic = minf(dup.metallic, 0.24)
-						dup.roughness = clampf(dup.roughness, 0.48, 0.78)
+						dup.metallic = clampf(dup.metallic, 0.04, 0.62)
+						dup.roughness = clampf(dup.roughness, 0.28, 0.82)
 						dup.clearcoat_enabled = false
-						dup.albedo_color = Color(minf(dup.albedo_color.r * 1.16, 1.0), minf(dup.albedo_color.g * 1.14, 1.0), minf(dup.albedo_color.b * 1.12, 1.0), dup.albedo_color.a)
+						dup.rim_enabled = true
+						dup.rim = 0.44 if is_ally else (0.56 if is_boss_unit else 0.48)
+						dup.rim_tint = 0.38
+						dup.albedo_color = Color(minf(dup.albedo_color.r * 1.12, 1.0), minf(dup.albedo_color.g * 1.10, 1.0), minf(dup.albedo_color.b * 1.10, 1.0), dup.albedo_color.a)
 						if not dup.emission_enabled:
 							dup.emission_enabled = true
-							dup.emission = Color(0.08, 0.07, 0.06)
-							dup.emission_energy_multiplier = 0.24
+							if is_ally:
+								dup.emission = Color(0.20, 0.17, 0.10)
+								dup.emission_energy_multiplier = 0.26
+							else:
+								dup.emission = Color(0.28, 0.07, 0.08) if not is_boss_unit else Color(0.36, 0.08, 0.09)
+								dup.emission_energy_multiplier = 0.28 if not is_boss_unit else 0.34
 						_vinyl_mat_cache[key] = dup
 					mi.set_surface_override_material(s, _vinyl_mat_cache[key])
 	for c in node.get_children():
-		_apply_vinyl_sheen(c)
+		_apply_vinyl_sheen(c, is_ally, is_boss_unit)
 
 
 func _apply_branch_vinyl_accent(node: Node, br_id: String, br_col: Color) -> void:
@@ -2499,7 +2509,7 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 		_init_floater_pool()
 	var pool: Array[Label3D] = _floater_pool_lg if use_lg else _floater_pool_sm
 	if pool.is_empty():
-		pool.append(_make_floater_label("lg", 44, 13) if use_lg else _make_floater_label("sm", 28, 9))
+		pool.append(_make_floater_label("lg", 48, 15) if use_lg else _make_floater_label("sm", 32, 11))
 	_active_floaters += 1
 	var lbl: Label3D = pool.pop_back()
 	lbl.text = text_str
@@ -2553,7 +2563,7 @@ func _spawn_damage_floater(world_pos: Vector3, text_str: String, kind: String = 
 	var lane: Vector3 = FLOATER_LANES[_floater_slot % FLOATER_LANES.size()]
 	_floater_slot += 1
 	var jitter := lane + Vector3(randf_range(-0.03, 0.03), y_boost, randf_range(-0.03, 0.03))
-	var start_pos := world_pos + jitter
+	var start_pos := world_pos + Vector3(0.0, 0.12, 0.0) + jitter
 	lbl.position = start_pos
 	lbl.scale = Vector3.ONE * 0.55
 	if lbl.get_parent() == null:

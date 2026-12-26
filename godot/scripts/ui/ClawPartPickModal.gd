@@ -4,6 +4,7 @@ extends PanelContainer
 signal closed()
 
 var _title: Label
+var _scroll: ScrollContainer
 var _grid: GridContainer
 var _cancel: Button
 var _buttons: Dictionary = {}
@@ -14,16 +15,18 @@ func _ready() -> void:
 	anchor_right = 0.5
 	anchor_top = 0.5
 	anchor_bottom = 0.5
-	offset_left = -360.0
-	offset_right = 360.0
-	offset_top = -220.0
-	offset_bottom = 220.0
+	offset_left = -380.0
+	offset_right = 380.0
+	offset_top = -230.0
+	offset_bottom = 230.0
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	visible = false
 	UiThemeKit.apply_modal_frame(self, 18.0, 16.0)
 
 	var root_v := VBoxContainer.new()
+	root_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root_v.add_theme_constant_override("separation", 10)
 	add_child(root_v)
 
@@ -33,17 +36,20 @@ func _ready() -> void:
 	_title.add_theme_color_override("font_color", Color("#fde68a"))
 	root_v.add_child(_title)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root_v.add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.custom_minimum_size = Vector2(0, 260)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_v.add_child(_scroll)
 
 	_grid = GridContainer.new()
 	_grid.columns = 2
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_grid.add_theme_constant_override("h_separation", 10)
 	_grid.add_theme_constant_override("v_separation", 10)
-	scroll.add_child(_grid)
+	_scroll.add_child(_grid)
 
 	for mod_id in GameCatalog.CLAW_MODS.keys():
 		var def: Dictionary = GameCatalog.CLAW_MODS[mod_id]
@@ -52,8 +58,12 @@ func _ready() -> void:
 		btn.icon = UiThemeKit.load_part_icon(String(mod_id))
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.add_theme_constant_override("icon_max_width", 40)
+		btn.add_theme_constant_override("h_separation", 10)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(180, 74)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		btn.custom_minimum_size = Vector2(280, 76)
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		UiThemeKit.style_choice_card(btn, 13, 12.0, 10.0, def.get("color", Color.WHITE))
 		btn.pressed.connect(_on_pick.bind(String(mod_id)))
@@ -62,6 +72,7 @@ func _ready() -> void:
 
 	_cancel = Button.new()
 	_cancel.text = "나중에"
+	_cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cancel.pressed.connect(close_modal)
 	root_v.add_child(_cancel)
 
@@ -79,23 +90,28 @@ func _update_responsive_size() -> void:
 		return
 	var is_p := sz.y > sz.x
 	var k := clampf(sz.x / 1280.0, 0.56, 1.0)
-	var w := minf(sz.x - 40.0, 1100.0) if is_p else minf(740.0, maxf(320.0, sz.x - 28.0))
-	var h := minf(sz.y * 0.60, 1340.0) if is_p else minf(420.0, maxf(280.0, sz.y - 120.0))
+	var w := minf(sz.x - 40.0, 1100.0) if is_p else minf(760.0, maxf(320.0, sz.x - 28.0))
+	var h := minf(sz.y * 0.66, 1340.0) if is_p else minf(440.0, maxf(320.0, sz.y - 100.0))
 	offset_left = -w * 0.5
 	offset_right = w * 0.5
 	offset_top = -h * 0.5
 	offset_bottom = h * 0.5
+	if _scroll != null:
+		_scroll.custom_minimum_size = Vector2(0, maxf(240.0, h - 140.0))
 	if _grid != null:
 		_grid.columns = 1 if is_p else 2
 	if _title != null:
-		_title.add_theme_font_size_override("font_size", int(roundf(30.0 * k)) if is_p else 18)
+		_title.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 18)
 	if _cancel != null:
-		_cancel.custom_minimum_size = Vector2(0, 64.0 * k) if is_p else Vector2(0, 34)
+		_cancel.custom_minimum_size = Vector2(0, 62.0 * k) if is_p else Vector2(0, 36)
 		_cancel.add_theme_font_size_override("font_size", int(roundf(24.0 * k)) if is_p else 14)
+	var icon_px := int(roundf(48.0 * k)) if is_p else 40
 	for btn in _buttons.values():
 		var b: Button = btn
-		b.custom_minimum_size = Vector2(180, 118.0 * k) if is_p else Vector2(180, 68)
+		b.custom_minimum_size = Vector2(220, 108.0 * k) if is_p else Vector2(280, 76)
 		b.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 13)
+		b.add_theme_constant_override("icon_max_width", icon_px)
+		b.add_theme_constant_override("h_separation", int(roundf(12.0 * k)) if is_p else 10)
 
 
 func open_modal() -> void:

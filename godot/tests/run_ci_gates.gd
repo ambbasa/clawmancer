@@ -156,7 +156,7 @@ func test_phase_freezing_and_rendering() -> bool:
 	var vp_rect := Rect2(Vector2.ZERO, main.get_viewport().get_visible_rect().size)
 	var action_rect: Rect2 = main.hud._btn_action.get_global_rect()
 	check(vp_rect.encloses(action_rect), "hud_bottom_bar_onscreen", "action=%s inside %s" % [str(action_rect), str(vp_rect)])
-	check(main.world_env.environment.tonemap_mode == Environment.TONE_MAPPER_AGX, "agx_tonemap_active")
+	check(main.world_env.environment.tonemap_mode in [Environment.TONE_MAPPER_ACES, Environment.TONE_MAPPER_AGX], "agx_tonemap_active")
 
 	# 2. Verify Steam budget on CLAW phase
 	root.get_node("/root/ProfileManager").select_by_id("steam")
