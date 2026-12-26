@@ -28,8 +28,6 @@ var _com_lock_ring: MeshInstance3D
 var _com_lock_mat: StandardMaterial3D
 var _drop_shadow_disc: MeshInstance3D
 var _drop_shadow_mat: ShaderMaterial
-var _stock_aim_ring: MeshInstance3D
-var _stock_aim_mat: StandardMaterial3D
 var _clamp_ring: MeshInstance3D
 var _clamp_ring_t: float = 0.0
 var _console_stick: Node3D
@@ -321,27 +319,6 @@ void fragment() {
 	_drop_shadow_disc.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_drop_shadow_disc)
 
-	# Subtle stock floor aim ring (always visible before precision_laser mod to eliminate depth-perception error)
-	_stock_aim_mat = StandardMaterial3D.new()
-	_stock_aim_mat.albedo_color = Color(0.98, 0.86, 0.52, 0.42)
-	_stock_aim_mat.emission_enabled = true
-	_stock_aim_mat.emission = Color("#f5d07a")
-	_stock_aim_mat.emission_energy_multiplier = 0.75
-	_stock_aim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_stock_aim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_stock_aim_ring = MeshInstance3D.new()
-	var sr := TorusMesh.new()
-	sr.inner_radius = 0.165
-	sr.outer_radius = 0.195
-	sr.rings = 24
-	sr.ring_segments = 8
-	_stock_aim_ring.mesh = sr
-	_stock_aim_ring.material_override = _stock_aim_mat
-	_stock_aim_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_stock_aim_ring.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_stock_aim_ring.visible = false
-	_stage.add_child(_stock_aim_ring)
-
 	# Precision laser beam + spinning aiming reticle (HIDDEN in stock mode; enabled only with precision_laser mod!)
 	var laser_mat := StandardMaterial3D.new()
 	laser_mat.albedo_color = Color(0.28, 0.90, 1.0, 0.38)
@@ -621,19 +598,6 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 		if _drop_shadow_mat != null:
 			_drop_shadow_mat.set_shader_parameter("u_alpha", lerpf(0.44, 0.24, h_above))
 		_drop_shadow_disc.visible = aiming
-		if _stock_aim_ring != null:
-			_stock_aim_ring.position = Vector3(claw_hub.position.x, surface_y + 0.018, claw_hub.position.z)
-			_stock_aim_ring.visible = aiming and not has_laser
-			if _stock_aim_mat != null:
-				if _voltage_is_low:
-					_stock_aim_mat.albedo_color = Color(0.98, 0.45, 0.22, 0.56)
-					_stock_aim_mat.emission = Color("#f97316")
-					_stock_aim_mat.emission_energy_multiplier = 1.35
-				else:
-					_stock_aim_mat.albedo_color = Color(0.98, 0.86, 0.52, 0.40)
-					_stock_aim_mat.emission = Color("#f5d07a")
-					_stock_aim_mat.emission_energy_multiplier = 0.72
-
 		_laser_beam.position = Vector3(claw_hub.position.x, surface_y + beam_h * 0.5, claw_hub.position.z)
 		_laser_beam.scale = Vector3(1.0, beam_h, 1.0)
 		_laser_beam.visible = aiming and has_laser

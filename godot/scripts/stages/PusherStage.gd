@@ -209,7 +209,7 @@ func _build_housing() -> void:
 	walls.collision_layer = 1
 	walls.collision_mask = 8  # Layer 4: Pusher_Coins
 	var pm := PhysicsMaterial.new()
-	pm.friction = 0.14
+	pm.friction = 0.17
 	pm.bounce = 0.08
 	walls.physics_material_override = pm
 	add_child(walls)
@@ -495,14 +495,14 @@ void fragment() {
 
 
 func _spawn_initial_bed() -> void:
-	var lower_base_n := 30
+	var lower_base_n := 36
 	for i in range(lower_base_n):
 		var col := i % 6
 		var row := i / 6
-		var stagger := 0.08 if (row % 2 == 1) else 0.0
-		var x := -0.84 + float(col) * 0.32 + stagger + randf_range(-0.02, 0.02)
-		var z := 0.18 + float(row) * 0.205 + randf_range(-0.012, 0.012)
-		_spawn_coin(Vector3(clampf(x, -0.92, 0.92), 0.022, clampf(z, 0.16, 1.00)))
+		var stagger := 0.09 if (row % 2 == 1) else 0.0
+		var x := -0.84 + float(col) * 0.31 + stagger + randf_range(-0.015, 0.015)
+		var z := 0.16 + float(row) * 0.165 + randf_range(-0.01, 0.01)
+		_spawn_coin(Vector3(clampf(x, -0.92, 0.92), 0.022, clampf(z, 0.15, 0.99)))
 	var upper_n := 8
 	for j in range(upper_n):
 		var ucol := j % 4
@@ -541,11 +541,11 @@ func _spawn_coin(pos: Vector3, vertical_drop: bool = false, is_manual_drop: bool
 	rb.collision_layer = 8  # Layer 4: Pusher_Coins
 	rb.collision_mask = 1 | 8
 	rb.mass = 0.35
-	rb.linear_damp = 0.08 if vertical_drop else 0.14
-	rb.angular_damp = 0.15 if vertical_drop else 0.30
+	rb.linear_damp = 0.08 if vertical_drop else 0.24
+	rb.angular_damp = 0.15 if vertical_drop else 0.45
 	rb.continuous_cd = vertical_drop
 	var pm := PhysicsMaterial.new()
-	pm.friction = 0.08 if vertical_drop else 0.11
+	pm.friction = 0.08 if vertical_drop else 0.16
 	pm.bounce = 0.34 if vertical_drop else 0.05
 	rb.physics_material_override = pm
 	var cs := CollisionShape3D.new()
@@ -865,12 +865,12 @@ func ensure_wave_floor_bed() -> void:
 	if not TutorialManager.is_run_active() and _count_active_relic_capsules() == 0:
 		_spawn_misc_item("relic_random", Vector3(randf_range(-0.42, 0.42), 0.34, -0.34))
 	# Restore baseline coin bed ONLY between waves (prevents within-wave infinite coin copy exploit)
-	var target_min := 30
+	var target_min := 28
 	var idx := 0
 	while _coins.size() < target_min:
 		var ux := lerpf(-0.82, 0.82, float(idx % 6) / 5.0) + randf_range(-0.02, 0.02)
-		if idx < 22:
-			var lz := clampf(0.18 + float(idx / 6) * 0.24 + randf_range(-0.015, 0.015), 0.16, 1.00)
+		if idx < 20:
+			var lz := clampf(0.20 + float(idx / 6) * 0.24 + randf_range(-0.015, 0.015), 0.18, 0.96)
 			_spawn_coin(Vector3(clampf(ux, -0.88, 0.88), 0.028, lz))
 		else:
 			var uz := -0.56 + float(((idx - 10) / 4) % 2) * 0.16
@@ -932,18 +932,9 @@ func _physics_process(delta: float) -> void:
 			if AudioManager.get_bgm_current_key() == "bgm_pusher_fever":
 				AudioManager.play_bgm("bgm_workshop", 0.60)
 
-	var prev_z: float = _pusher_slab.position.z
 	_phase_t += delta * speed * _pusher_speed_mult
 	var z := lerpf(SHELF_MIN_Z, SHELF_MAX_Z, (sin(_phase_t) + 1.0) * 0.5)
 	_pusher_slab.position.z = z
-	var slab_vz: float = (z - prev_z) / maxf(0.001, delta)
-	if slab_vz > 0.05 and _coins.size() >= 18:
-		# Real coin-chain force transmission across the lower deck on forward stroke (compensates Jolt solver micro-damping)
-		var push_acc := clampf(slab_vz * 3.1, 1.45, 1.68)
-		var push_v: Vector3 = global_transform.basis * Vector3(0.0, 0.0, push_acc)
-		for c_rb in _coins:
-			if is_instance_valid(c_rb) and not c_rb.get_meta("peg_lane", false) and c_rb.position.y < 0.14 and c_rb.position.z >= 0.45 and c_rb.position.z <= DECK_FRONT_LIP_Z + 0.05:
-				c_rb.apply_central_force(push_v * c_rb.mass)
 
 	# v5.2 Moving Pachinko x2 Multiplier Gate oscillation & mode cycling
 	_gate_phase += delta * 0.85
@@ -1030,8 +1021,8 @@ func _physics_process(delta: float) -> void:
 				rb.axis_lock_linear_x = false
 				rb.axis_lock_angular_y = false
 				rb.axis_lock_angular_z = false
-				rb.linear_damp = 0.14
-				rb.angular_damp = 0.30
+				rb.linear_damp = 0.24
+				rb.angular_damp = 0.45
 				rb.linear_velocity += global_transform.basis * Vector3(0.0, 0.0, randf_range(0.26, 0.46))
 				rb.angular_velocity += global_transform.basis * Vector3(randf_range(2.5, 4.8), 0.0, 0.0)
 			elif rb.linear_velocity.length() < 0.14:
