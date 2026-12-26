@@ -27,9 +27,9 @@ const OVERFEED_CURVE := {
 }
 
 const ACT_BOSS_HP_MULTS := {
-	2: 1.85,
-	3: 1.80,
-	4: 1.75,
+	2: 1.65,
+	3: 1.60,
+	4: 1.55,
 }
 
 

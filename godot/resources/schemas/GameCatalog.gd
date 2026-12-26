@@ -512,7 +512,7 @@ const ACT_CONFIGS := {
 	},
 	2: {
 		"id": 2, "name": "2막 · 태엽 기어 회랑", "short": "2막 (20W)", "waves": "W1-W20",
-		"max_waves": 20, "hp_mult": 1.28, "atk_mult": 1.26, "aps_mult": 1.06,
+		"max_waves": 20, "hp_mult": 2.05, "atk_mult": 2.25, "aps_mult": 1.14,
 		"dual_boss": false, "accent": Color("#f97316"),
 		"claw_profile": {
 			"low_v_prob": 0.28, "sway_mult": 1.10, "slip_mult": 1.14, "hard_bottom_bias": 0.72,
@@ -521,7 +521,7 @@ const ACT_CONFIGS := {
 	},
 	3: {
 		"id": 3, "name": "3막 · 프리즘 보물고", "short": "3막 (30W)", "waves": "W1-W30",
-		"max_waves": 30, "hp_mult": 1.65, "atk_mult": 1.58, "aps_mult": 1.12,
+		"max_waves": 30, "hp_mult": 2.48, "atk_mult": 2.68, "aps_mult": 1.18,
 		"dual_boss": true, "accent": Color("#c084fc"),
 		"claw_profile": {
 			"low_v_prob": 0.34, "sway_mult": 1.22, "slip_mult": 1.28, "hard_bottom_bias": 0.85,
@@ -530,7 +530,7 @@ const ACT_CONFIGS := {
 	},
 	4: {
 		"id": 4, "name": "4막 · 토이메이커의 심장", "short": "4막 (30W)", "waves": "W1-W30",
-		"max_waves": 30, "hp_mult": 2.15, "atk_mult": 2.05, "aps_mult": 1.18,
+		"max_waves": 30, "hp_mult": 2.68, "atk_mult": 2.85, "aps_mult": 1.22,
 		"dual_boss": true, "accent": Color("#f43f5e"),
 		"claw_profile": {
 			"low_v_prob": 0.38, "sway_mult": 1.32, "slip_mult": 1.40, "hard_bottom_bias": 0.95,
