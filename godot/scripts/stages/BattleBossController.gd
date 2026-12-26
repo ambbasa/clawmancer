@@ -517,7 +517,7 @@ func _activate_signature(boss: Dictionary, actors: Array[Dictionary], battle_t: 
 	boss["boss_recover_t"] = float(contract["recover_s"])
 	boss["telegraph_t"] = 0.0
 	boss["cd"] = 0.85
-	BattleWeaponSockets.play_rig_anim(boss, "skill", true, 1.0)
+	BattleWeaponSockets.play_rig_anim(boss, "skill2" if phase >= 2 else "skill", true, 1.0)
 
 	var hits := 0
 	for ally in actors:

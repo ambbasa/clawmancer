@@ -284,7 +284,7 @@ static func init_rig_anim(model: Node3D, active: bool) -> AnimationPlayer:
 			var anim := ap.get_animation(clip_name)
 			if anim != null:
 				anim.loop_mode = Animation.LOOP_LINEAR
-	for clip_name in ["attack", "skill", "hit", "death"]:
+	for clip_name in ["attack", "skill", "skill2", "hit", "death"]:
 		if ap.has_animation(clip_name):
 			var anim := ap.get_animation(clip_name)
 			if anim != null:
@@ -303,6 +303,8 @@ static func play_rig_anim(actor: Dictionary, clip: String, force: bool = false, 
 	if ap == null or not is_instance_valid(ap):
 		return
 	var target_clip := clip
+	if target_clip == "skill2" and not ap.has_animation("skill2"):
+		target_clip = "skill"
 	if target_clip == "skill" and not ap.has_animation("skill"):
 		target_clip = "attack"
 	if not ap.has_animation(target_clip):
@@ -311,7 +313,7 @@ static func play_rig_anim(actor: Dictionary, clip: String, force: bool = false, 
 	if not force:
 		if cur == "death":
 			return
-		if (cur == "attack" or cur == "skill" or cur == "hit") and ap.is_playing():
+		if (cur == "attack" or cur == "skill" or cur == "skill2" or cur == "hit") and ap.is_playing():
 			return
 		if cur == target_clip and ap.is_playing():
 			ap.speed_scale = speed_scale
