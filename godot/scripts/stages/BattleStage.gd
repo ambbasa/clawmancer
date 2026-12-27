@@ -189,6 +189,7 @@ static func get_wave_enemy_atk_scale(w: int, act_id: int = 1) -> float:
 const OVERTIME_START_S := 28.0
 const BATTLE_TIMEOUT_S := 48.0
 var _overtime_active: bool = false
+var _overtime_warned: bool = false
 var _floater_slot: int = 0
 const FLOATER_LANES := [
 	Vector3(-0.34, 0.04, 0.06),
@@ -1395,6 +1396,7 @@ func start_battle() -> void:
 	_battle_timer = 0.0
 	_clutch_triggered = false
 	_overtime_active = false
+	_overtime_warned = false
 	_floater_slot = 0
 	_hitstop_timer = 0.0
 	_hitstop_cd = 0.0
@@ -1920,7 +1922,13 @@ func _process(delta: float) -> void:
 			_battle_orbs_last_sec = cur_sec
 			EventBus.battle_orbs_state_changed.emit(_battle_orbs_total, false, _battle_orbs_auto_timer)
 
-	# v2.2 22s Overclock Overtime (prevents stalling tank matchups & creates tense dramatic closers)
+	# Phase 3: 5-second pre-overtime warning so players anticipate the sudden-death spike
+	if not _overtime_warned and not _overtime_active and _battle_timer >= OVERTIME_START_S - 5.0 and not TutorialManager.tutorial_wave_rules():
+		_overtime_warned = true
+		_spawn_damage_floater(Vector3(0.0, 1.55, 0.0), "◆ 태엽 과부하 5초 전!", "enrage")
+		AudioManager.play_sfx("coin_clink", 1.35)
+		EventBus.toast_requested.emit("◆ 태엽 과부하(오버타임) 5초 전! 공격·공속 +80% · 보호막/흡혈 반감 예정", Color("#fbbf24"))
+	# v2.2 Overclock Overtime (prevents stalling tank matchups & creates tense dramatic closers)
 	if not _overtime_active and _battle_timer >= OVERTIME_START_S and not TutorialManager.tutorial_wave_rules():
 		_overtime_active = true
 		for oa in _actors:

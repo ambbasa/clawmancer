@@ -249,8 +249,8 @@ static func get_ascension_desc(lv: int) -> String:
 	match clampi(lv, 0, GameCatalog.MAX_ASCENSION):
 		0: return "A0 표준: 기본 밸런스 · 부스 HP 3"
 		1: return "A1 강화: 적 HP +18% · 공격 +12% · 보스 +16%"
-		2: return "A2 압박: 제한시간 -2초 · 적 HP +40% · 공격 +26%"
-		3: return "A3 맹공: 적 HP +68% · 공격 +45% · 공속 +12%"
+		2: return "A2 압박: 크레인 제한 -2초 · 적 HP +40% · 공격 +26%"
+		3: return "A3 맹공: 적 HP +68% · 공격 +45% · 공속 +12% · 보상 -3G"
 		4: return "A4 배수진: 부스 HP 2 · 적 HP +100% · 공속 +17%"
 		_: return "A5 극한: 보스 특수기 2타 주기 · 적 HP +130% · 공속 +22%"
 
