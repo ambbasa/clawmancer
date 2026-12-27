@@ -196,7 +196,23 @@ static func _load_weapon_scene(weapon_name: String) -> PackedScene:
 	return _scene_cache[path] as PackedScene
 
 
-static func _style_weapon_node(node: Node, _strip_shadows: bool, tint: Color = Color.WHITE, allow_cc: bool = false) -> void:
+const BRANCH_ENCHANT_COLORS: Dictionary = {
+	"paladin": Color("#fbbf24"),
+	"berserker": Color("#ef4444"),
+	"marksman": Color("#34d399"),
+	"storm_ranger": Color("#38bdf8"),
+	"sentinel": Color("#60a5fa"),
+	"dragoon": Color("#f97316"),
+	"pyromancer": Color("#fb923c"),
+	"tesla_archmage": Color("#a855f7"),
+	"lancer_knight": Color("#facc15"),
+	"clockwork_rider": Color("#f59e0b"),
+	"assassin": Color("#e879f9"),
+	"blademaster": Color("#22d3ee"),
+}
+
+
+static func _style_weapon_node(node: Node, _strip_shadows: bool, tint: Color = Color.WHITE, allow_cc: bool = false, star: int = 1, enchant_col: Color = Color("#f5c84c")) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -204,19 +220,35 @@ static func _style_weapon_node(node: Node, _strip_shadows: bool, tint: Color = C
 			for s in range(mi.mesh.get_surface_count()):
 				var mat := mi.get_active_material(s)
 				if mat is StandardMaterial3D:
-					var key := "%d_%s_%d" % [mat.get_instance_id(), tint.to_html(false), 1 if allow_cc else 0]
+					var key := "%d_%s_%d_s%d_%s" % [mat.get_instance_id(), tint.to_html(false), 1 if allow_cc else 0, clampi(star, 1, 3), enchant_col.to_html(false)]
 					if not _mat_cache.has(key):
 						var dup := mat.duplicate() as StandardMaterial3D
 						dup.albedo_color = dup.albedo_color * tint
-						dup.metallic = maxf(dup.metallic, 0.22)
-						dup.roughness = clampf(dup.roughness, 0.24, 0.40)
 						dup.clearcoat_enabled = allow_cc
-						dup.clearcoat = 0.38 if allow_cc else 0.0
-						dup.clearcoat_roughness = 0.18
+						dup.clearcoat = 0.42 if allow_cc else 0.0
+						dup.clearcoat_roughness = 0.16
+						if star >= 3:
+							dup.metallic = maxf(dup.metallic, 0.62)
+							dup.roughness = clampf(dup.roughness, 0.14, 0.24)
+							dup.rim_enabled = true
+							dup.rim = 0.56
+							dup.rim_tint = 0.72
+							dup.emission_enabled = true
+							dup.emission = enchant_col
+							dup.emission_energy_multiplier = 0.52
+						elif star == 2:
+							dup.metallic = maxf(dup.metallic, 0.48)
+							dup.roughness = clampf(dup.roughness, 0.16, 0.28)
+							dup.rim_enabled = true
+							dup.rim = 0.36
+							dup.rim_tint = 0.55
+						else:
+							dup.metallic = maxf(dup.metallic, 0.26)
+							dup.roughness = clampf(dup.roughness, 0.22, 0.38)
 						_mat_cache[key] = dup
 					mi.set_surface_override_material(s, _mat_cache[key])
 	for c in node.get_children():
-		_style_weapon_node(c, _strip_shadows, tint, allow_cc)
+		_style_weapon_node(c, _strip_shadows, tint, allow_cc, star, enchant_col)
 
 
 static func attach_weapons(model: Node3D, def_id: String, initially_visible: bool, strip_shadows: bool, allow_clearcoat: bool = false, weapon_tint: Color = Color.WHITE, star: int = 1, branch: String = "") -> Array[Node3D]:
@@ -258,7 +290,8 @@ static func attach_weapons(model: Node3D, def_id: String, initially_visible: boo
 		if inst == null:
 			ba.queue_free()
 			continue
-		_style_weapon_node(inst, strip_shadows, weapon_tint, allow_clearcoat)
+		var ench_col: Color = BRANCH_ENCHANT_COLORS.get(branch, Color("#f5c84c"))
+		_style_weapon_node(inst, strip_shadows, weapon_tint, allow_clearcoat, star, ench_col)
 		inst.scale = Vector3.ONE * float(scfg.get("scale", slot["default_scale"]))
 		inst.position = scfg.get("pos", Vector3.ZERO) as Vector3
 		var rot_deg: Vector3 = scfg.get("rot", Vector3.ZERO) as Vector3

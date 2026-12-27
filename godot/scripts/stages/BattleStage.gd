@@ -831,7 +831,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var glb_path: String = BattleWeaponSockets.resolve_hero_glb(def_id, star, br_id, base_glb_path) if is_ally else base_glb_path
 	var uses_bespoke_rig := glb_path != base_glb_path
 	var is_boss_pre := bool(def.get("is_boss", false))
-	var model := _instantiate_model(glb_path, is_ally, is_boss_pre)
+	var model := _instantiate_model(glb_path, is_ally, is_boss_pre, star)
 	var tier_mult := (1.00 if star <= 1 else (1.18 if star == 2 else 1.34)) if is_ally else (1.24 if is_boss_pre else 0.90)
 	var base_scale := float(def.get("scale", 0.85)) * 0.74 * tier_mult
 	var attached_weapons: Array[Node3D] = []
@@ -1111,7 +1111,7 @@ func _spawn_clockwork_drone(idx: int, cw_lv: int) -> Dictionary:
 	return drone
 
 
-func _instantiate_model(path: String, is_ally: bool = true, is_boss_unit: bool = false) -> Node3D:
+func _instantiate_model(path: String, is_ally: bool = true, is_boss_unit: bool = false, star: int = 1) -> Node3D:
 	if not _model_cache.has(path):
 		_model_cache[path] = load(path) if ResourceLoader.exists(path) else null
 	var ps: PackedScene = _model_cache[path]
@@ -1119,33 +1119,44 @@ func _instantiate_model(path: String, is_ally: bool = true, is_boss_unit: bool =
 		return null
 	var inst := ps.instantiate() as Node3D
 	if inst != null:
-		_apply_vinyl_sheen(inst, is_ally, is_boss_unit)
+		_apply_vinyl_sheen(inst, is_ally, is_boss_unit, star)
 		# Battle units use dedicated ground contact shadow MultiMesh + plinths (avoids 2x shadow pass skinning!)
 		_strip_shadows(inst)
 	return inst
 
 
-func _apply_vinyl_sheen(node: Node, is_ally: bool = true, is_boss_unit: bool = false) -> void:
+func _apply_vinyl_sheen(node: Node, is_ally: bool = true, is_boss_unit: bool = false, star: int = 1) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		if mi.mesh != null:
 			for s in range(mi.mesh.get_surface_count()):
 				var mat := mi.get_active_material(s)
 				if mat is StandardMaterial3D:
-					var role_tag := "ally" if is_ally else ("boss" if is_boss_unit else "enemy")
+					var role_tag := ("ally_s%d" % clampi(star, 1, 3)) if is_ally else ("boss" if is_boss_unit else "enemy")
 					var key := "%d_%s" % [mat.get_instance_id(), role_tag]
 					if not _vinyl_mat_cache.has(key):
 						var dup := mat.duplicate() as StandardMaterial3D
-						dup.metallic = clampf(dup.metallic, 0.04, 0.72)
-						dup.roughness = clampf(dup.roughness, 0.24, 0.80)
 						dup.clearcoat_enabled = false
 						dup.rim_enabled = true
-						dup.rim = 0.32 if is_ally else (0.44 if is_boss_unit else 0.36)
-						dup.rim_tint = 0.48
+						if is_ally and star >= 3:
+							dup.metallic = clampf(dup.metallic + 0.22, 0.20, 0.88)
+							dup.roughness = clampf(dup.roughness - 0.12, 0.16, 0.64)
+							dup.rim = 0.64
+							dup.rim_tint = 0.72
+						elif is_ally and star == 2:
+							dup.metallic = clampf(dup.metallic + 0.14, 0.14, 0.82)
+							dup.roughness = clampf(dup.roughness - 0.08, 0.18, 0.72)
+							dup.rim = 0.46
+							dup.rim_tint = 0.56
+						else:
+							dup.metallic = clampf(dup.metallic, 0.04, 0.72)
+							dup.roughness = clampf(dup.roughness, 0.24, 0.80)
+							dup.rim = 0.30 if is_ally else (0.46 if is_boss_unit else 0.36)
+							dup.rim_tint = 0.48
 						_vinyl_mat_cache[key] = dup
 					mi.set_surface_override_material(s, _vinyl_mat_cache[key])
 	for c in node.get_children():
-		_apply_vinyl_sheen(c, is_ally, is_boss_unit)
+		_apply_vinyl_sheen(c, is_ally, is_boss_unit, star)
 
 
 func _apply_branch_vinyl_accent(node: Node, br_id: String, br_col: Color) -> void:

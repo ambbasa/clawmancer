@@ -897,7 +897,7 @@ func spawn_melee_cast(attacker_pos: Vector3, target_pos: Vector3, def_id: String
 			var edge_c := Color("#ea580c") if elem == "fire" else (Color("#0284c7") if elem == "frost" else (Color("#ca8a04") if elem == "volt" else Color("#d97706")))
 			var core_c := Color("#fffbeb")
 			var arc_origin := attacker_pos + Vector3(0.0, 0.45, 0.0) + dir * 0.08
-			_spawn_slash_ribbon(arc_origin, yaw, Vector3(deg_to_rad(14.0), 0.0, deg_to_rad(12.0)), _mesh_arc_wide, Color("#2c0704"), core_c, edge_c, 0.13, 0.68, 0.78, 1.55, 1.0, 0.64, 0.82)
+			_spawn_slash_ribbon(arc_origin, yaw, Vector3(deg_to_rad(14.0), 0.0, deg_to_rad(12.0)), _mesh_arc_wide, Color("#2c0704"), core_c, edge_c, 0.15, 0.74, 0.86, 1.75, 1.0, 0.58, 0.88)
 			_spawn_core_burst(hit_p, dark_c, core_c, edge_c, 0.20, 0.07, 0.10)
 			_spawn_directional_sparks(hit_p, dir, Color("#f59e0b"), 4 if is_heavy else 3, 3.6, 0.20, false)
 
@@ -926,14 +926,14 @@ func spawn_melee_cast(attacker_pos: Vector3, target_pos: Vector3, def_id: String
 			var edge_d := Color("#0891b2") if elem != "fire" else Color("#e11d48")
 			var core_d := Color("#ecfeff")
 			var pos1 := attacker_pos + Vector3(0.0, 0.44, 0.0) + dir * 0.08
-			_spawn_slash_ribbon(pos1, yaw, Vector3(deg_to_rad(12.0), 0.0, deg_to_rad(38.0)), _mesh_arc_rapier, dark_d, core_d, edge_d, 0.13, 0.68, 0.76, 1.55, 0.8, 0.60, 0.84)
+			_spawn_slash_ribbon(pos1, yaw, Vector3(deg_to_rad(12.0), 0.0, deg_to_rad(38.0)), _mesh_arc_rapier, dark_d, core_d, edge_d, 0.15, 0.74, 0.84, 1.72, 0.8, 0.56, 0.88)
 			var pos2 := attacker_pos + Vector3(0.0, 0.46, 0.0) + dir * 0.10
 			_delayed_fx.append({
 				"delay": 0.018,
 				"cb": func():
 					if _vfx_root == null:
 						return
-					_spawn_slash_ribbon(pos2, yaw, Vector3(deg_to_rad(-12.0), 0.0, deg_to_rad(-38.0)), _mesh_arc_rapier, dark_d, core_d, edge_d, 0.13, 0.68, 0.76, 1.55, -0.8, 0.60, 0.84)
+					_spawn_slash_ribbon(pos2, yaw, Vector3(deg_to_rad(-12.0), 0.0, deg_to_rad(-38.0)), _mesh_arc_rapier, dark_d, core_d, edge_d, 0.15, 0.74, 0.84, 1.72, -0.8, 0.56, 0.88)
 					_spawn_directional_sparks(hit_p + Vector3(0.0, 0.04, 0.0), dir, Color("#67e8f9"), 2, 3.8, 0.18, false)
 			})
 			_spawn_core_burst(hit_p, dark_d, core_d, edge_d, 0.18, 0.06, 0.09)
@@ -961,12 +961,32 @@ func spawn_melee_cast(attacker_pos: Vector3, target_pos: Vector3, def_id: String
 			_spawn_directional_sparks(target_pos + Vector3(0.0, 0.24, 0.0), dir, Color("#f97316"), 5, 3.4, 0.28, true)
 
 		"enemy_smash":
-			_spawn_smite_pillar(target_pos + Vector3(0.0, 0.06, 0.0), Color("#450a0a"), Color("#fed7aa"), Color("#dc2626"), 0.26, 0.52, 0.72, 0.26, 0.17)
-			_spawn_directional_sparks(hit_p, dir, Color("#ef4444"), 4, 2.8, 0.20, false)
+			var e_dark := Color("#450a0a")
+			var e_core := Color("#fed7aa")
+			var e_edge := Color("#dc2626")
+			if def_id == "enemy_collector":
+				e_dark = Color("#3b1d06"); e_core = Color("#fef3c7"); e_edge = Color("#d97706")
+			elif def_id == "enemy_vac":
+				e_dark = Color("#450a0a"); e_core = Color("#fecaca"); e_edge = Color("#e11d48")
+				_spawn_thin_shock_ring(target_pos + Vector3(0.0, 0.12, 0.0), yaw, e_edge, 0.18, 0.64, 0.16, false)
+			_spawn_smite_pillar(target_pos + Vector3(0.0, 0.06, 0.0), e_dark, e_core, e_edge, 0.26, 0.52, 0.72, 0.26, 0.17)
+			_spawn_directional_sparks(hit_p, dir, e_edge, 4, 3.0, 0.22, false)
 
 		_:
-			_spawn_slash_ribbon(attacker_pos + Vector3(0.0, 0.44, 0.0) + dir * 0.06, yaw, Vector3(deg_to_rad(14.0), 0.0, deg_to_rad(18.0)), _mesh_arc_rapier, Color("#450a0a"), Color("#fee2e2"), Color("#ef4444"), 0.18, 0.80, 0.92, 1.65, 0.7, 0.60)
-			_spawn_directional_sparks(hit_p, dir, Color("#ef4444"), 4, 2.6, 0.20, false)
+			var f_dark := Color("#450a0a")
+			var f_core := Color("#fee2e2")
+			var f_edge := Color("#ef4444")
+			match def_id:
+				"enemy_screw":
+					f_dark = Color("#3b1d06"); f_core = Color("#fef3c7"); f_edge = Color("#f59e0b")
+				"enemy_dust":
+					f_dark = Color("#2e1065"); f_core = Color("#f3e8ff"); f_edge = Color("#a855f7")
+					_spawn_low_dust(hit_p, 2, 0.22, Color(0.65, 0.45, 0.85, 0.34))
+				"enemy_mold":
+					f_dark = Color("#042f2e"); f_core = Color("#ccfbf1"); f_edge = Color("#14b8a6")
+					_spawn_thin_shock_ring(target_pos + Vector3(0.0, 0.10, 0.0), yaw, f_edge, 0.16, 0.52, 0.16, false)
+			_spawn_slash_ribbon(attacker_pos + Vector3(0.0, 0.44, 0.0) + dir * 0.06, yaw, Vector3(deg_to_rad(14.0), 0.0, deg_to_rad(18.0)), _mesh_arc_rapier, f_dark, f_core, f_edge, 0.18, 0.80, 0.92, 1.68, 0.7, 0.58)
+			_spawn_directional_sparks(hit_p, dir, f_edge, 4, 2.8, 0.20, false)
 
 
 func spawn_ranged_projectile(attacker_pos: Vector3, target_actor: Dictionary, def_id: String, elem: String, on_arrive: Callable, branch: String = "", star_level: int = 1) -> void:
@@ -1500,8 +1520,10 @@ func spawn_target_hit_sparks(pos: Vector3, hit_dir: Vector3, dmg_kind: String, i
 	var col := Color("#ef4444") if is_ally_target else (Color("#f59e0b") if dmg_kind == "crit" else (Color("#eab308") if dmg_kind == "volt" else Color("#fb923c")))
 	var core := Color("#fffdf0")
 	if dmg_kind == "crit" or dmg_kind == "volt":
-		_spawn_core_burst(pos, dark, core, col, 0.20, 0.06, 0.10)
-		_spawn_directional_sparks(pos, dir, col, 2 if lw else 3, 3.1, 0.18, false)
+		_spawn_core_burst(pos, dark, core, col, 0.22, 0.07, 0.11)
+		_spawn_directional_sparks(pos, dir, col, 3 if lw else 4, 3.8, 0.22, false)
+		if dmg_kind == "crit" and not lw:
+			_spawn_ground_crater(Vector3(pos.x, 0.054, pos.z), 0.42, col, 0.85)
 		if _light_pool != null and is_instance_valid(_light_pool):
 			_light_pool.pulse(pos, col, 3.6, 3.8, 0.22, 2)
 		if _particle_pool != null and is_instance_valid(_particle_pool):
