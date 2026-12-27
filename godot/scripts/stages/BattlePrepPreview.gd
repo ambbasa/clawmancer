@@ -5,13 +5,14 @@ extends RefCounted
 ## - Single MultiMeshInstance3D (_beam_mm) for adjacency aura tethers, sniper sightlines, and dust-flanker leap arcs.
 ## - Single MultiMeshInstance3D (_marker_mm) for lone-blade isolation halos and predicted landing/sniper target rings.
 
-const MAX_BEAMS := 40
-const MAX_MARKERS := 8
+const MAX_BEAMS := 48
+const MAX_MARKERS := 16
 const ARC_SEGMENTS := 8
 var _hidden_xform: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
 
 var _beam_mm: MultiMeshInstance3D = null
 var _marker_mm: MultiMeshInstance3D = null
+var _aura_status_lbl: Label3D = null
 var _active_beams: int = 0
 var _active_markers: int = 0
 
@@ -77,6 +78,18 @@ func attach(parent: Node3D) -> void:
 	_marker_mm.visible = false
 	parent.add_child(_marker_mm)
 
+	_aura_status_lbl = Label3D.new()
+	_aura_status_lbl.name = "PrepAuraStatusLabel"
+	_aura_status_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_aura_status_lbl.no_depth_test = true
+	_aura_status_lbl.render_priority = 12
+	_aura_status_lbl.font_size = 28
+	_aura_status_lbl.pixel_size = 0.0058
+	_aura_status_lbl.outline_size = 8
+	_aura_status_lbl.outline_modulate = Color(0.06, 0.04, 0.03, 0.96)
+	_aura_status_lbl.visible = false
+	parent.add_child(_aura_status_lbl)
+
 
 func hide_all() -> void:
 	_active_beams = 0
@@ -85,6 +98,8 @@ func hide_all() -> void:
 		_beam_mm.visible = false
 	if _marker_mm != null and is_instance_valid(_marker_mm):
 		_marker_mm.visible = false
+	if _aura_status_lbl != null and is_instance_valid(_aura_status_lbl):
+		_aura_status_lbl.visible = false
 
 
 func get_active_beam_count() -> int:
@@ -145,6 +160,9 @@ func update_preview(actors: Array[Dictionary], selected_uid: int, board_scale: f
 		else:
 			enemies.append(a)
 
+	if _aura_status_lbl != null and is_instance_valid(_aura_status_lbl):
+		_aura_status_lbl.visible = false
+
 	var adj_rad := BattleCombatSkills.ADJ_DIST * board_scale
 	for a in allies:
 		var aid := String(a.get("id", ""))
@@ -153,27 +171,105 @@ func update_preview(actors: Array[Dictionary], selected_uid: int, board_scale: f
 		var pa := (a["node"] as Node3D).position
 		var is_sel_a := (selected_uid >= 0 and int(a.get("roster_uid", -1)) == selected_uid)
 		var neighbor_cnt := 0
+		var linked_cnt := 0
+		var front_occupied := false
 		for b in allies:
 			if b == a:
 				continue
 			var pb := (b["node"] as Node3D).position
-			if pa.distance_to(pb) <= adj_rad:
+			var d_ab := pa.distance_to(pb)
+			if pb.x > pa.x + 0.35 and absf(pb.z - pa.z) < 0.70 * board_scale and d_ab <= adj_rad * 1.15:
+				front_occupied = true
+			if d_ab <= adj_rad:
 				neighbor_cnt += 1
 				var is_sel_b := (selected_uid >= 0 and int(b.get("roster_uid", -1)) == selected_uid)
-				var w_mult := 1.45 if (is_sel_a or is_sel_b) else 0.85
-				var alpha := 0.76 if (is_sel_a or is_sel_b) else 0.38
+				var hi := is_sel_a or is_sel_b
+				var w_mult := 1.80 if hi else 0.90
+				var alpha := 0.92 if hi else 0.44
 				match aura_id:
 					"back_guard":
 						if pb.x < pa.x - 0.15:
-							_push_beam(pa + Vector3(0.0, 0.08, 0.0), pb + Vector3(0.0, 0.08, 0.0), Color(0.22, 0.74, 0.97, alpha), w_mult)
+							linked_cnt += 1
+							_push_beam(pa + Vector3(0.0, 0.08, 0.0), pb + Vector3(0.0, 0.08, 0.0), Color(0.22, 0.82, 0.97, alpha), w_mult)
+							if is_sel_a:
+								_push_marker(pb, 0.92, Color(0.22, 0.82, 0.97, 0.78))
 					"flank_armor":
-						_push_beam(pa + Vector3(0.0, 0.07, 0.0), pb + Vector3(0.0, 0.07, 0.0), Color(0.38, 0.65, 0.98, alpha), w_mult)
+						linked_cnt += 1
+						_push_beam(pa + Vector3(0.0, 0.07, 0.0), pb + Vector3(0.0, 0.07, 0.0), Color(0.38, 0.72, 0.98, alpha), w_mult)
+						if is_sel_a:
+							_push_marker(pb, 0.92, Color(0.38, 0.72, 0.98, 0.78))
 					"vanguard_haste":
-						_push_beam(pa + Vector3(0.0, 0.09, 0.0), pb + Vector3(0.0, 0.09, 0.0), Color(0.98, 0.80, 0.08, alpha), w_mult)
+						linked_cnt += 1
+						_push_beam(pa + Vector3(0.0, 0.09, 0.0), pb + Vector3(0.0, 0.09, 0.0), Color(0.98, 0.82, 0.14, alpha), w_mult)
+						if is_sel_a:
+							_push_marker(pb, 0.92, Color(0.98, 0.82, 0.14, 0.78))
 					"mana_spark":
-						_push_beam(pa + Vector3(0.0, 0.10, 0.0), pb + Vector3(0.0, 0.10, 0.0), Color(0.75, 0.52, 0.99, alpha), w_mult)
-		if aura_id == "lone_blade" and neighbor_cnt == 0:
-			_push_marker(pa, 1.18, Color(0.98, 0.44, 0.52, 0.82))
+						linked_cnt += 1
+						_push_beam(pa + Vector3(0.0, 0.10, 0.0), pb + Vector3(0.0, 0.10, 0.0), Color(0.78, 0.56, 0.99, alpha), w_mult)
+						if is_sel_a:
+							_push_marker(pb, 0.92, Color(0.78, 0.56, 0.99, 0.78))
+		if aura_id == "lone_blade":
+			if neighbor_cnt == 0:
+				_push_marker(pa, 1.18, Color(0.98, 0.44, 0.52, 0.88 if is_sel_a else 0.72))
+			elif is_sel_a:
+				_push_marker(pa, 1.10, Color(0.62, 0.64, 0.68, 0.62))
+		elif aura_id == "snipe_clear":
+			if not front_occupied:
+				_push_marker(pa, 1.12, Color(0.20, 0.86, 0.58, 0.88 if is_sel_a else 0.58))
+				_push_beam(pa + Vector3(0.0, 0.08, 0.0), pa + Vector3(0.85 * board_scale, 0.08, 0.0), Color(0.20, 0.86, 0.58, 0.84 if is_sel_a else 0.42), 1.45 if is_sel_a else 0.85)
+			elif is_sel_a:
+				_push_marker(pa, 1.06, Color(0.62, 0.64, 0.68, 0.62))
+
+		if is_sel_a and _aura_status_lbl != null and is_instance_valid(_aura_status_lbl) and aura_id != "":
+			var st_txt := ""
+			var st_col := Color("#34d399")
+			match aura_id:
+				"snipe_clear":
+					if not front_occupied:
+						st_txt = "★ 전방 확보! 공격 +18%"
+					else:
+						st_txt = "◆ 전방 막힘 (비우면 +18%)"
+						st_col = Color("#cbd5e1")
+				"lone_blade":
+					if neighbor_cnt == 0:
+						st_txt = "★ 고립 활성! 치명 +30%"
+						st_col = Color("#fda4af")
+					else:
+						st_txt = "◆ 인접 아군 있음 (고립 시 +30%)"
+						st_col = Color("#cbd5e1")
+				"back_guard":
+					if linked_cnt > 0:
+						st_txt = "★ 후방 수호 (%d명 · 피해 25%% 흡수)" % linked_cnt
+						st_col = Color("#38bdf8")
+					else:
+						st_txt = "◆ 후방 1칸 비어있음"
+						st_col = Color("#cbd5e1")
+				"flank_armor":
+					if linked_cnt > 0:
+						st_txt = "★ 방진 오라 (%d명 · 피해 -14%%)" % linked_cnt
+						st_col = Color("#60a5fa")
+					else:
+						st_txt = "◆ 인접 아군 없음 (피해 -14%)"
+						st_col = Color("#cbd5e1")
+				"vanguard_haste":
+					if linked_cnt > 0:
+						st_txt = "★ 돌격 가속 (%d명 · 공속 +14%%)" % linked_cnt
+						st_col = Color("#fde047")
+					else:
+						st_txt = "◆ 인접 아군 없음 (공속 +14%)"
+						st_col = Color("#cbd5e1")
+				"mana_spark":
+					if linked_cnt > 0:
+						st_txt = "★ 마력 공명 (%d명 · 스킬 시 마나+6)" % linked_cnt
+						st_col = Color("#c084fc")
+					else:
+						st_txt = "◆ 인접 아군 없음 (마나 +6)"
+						st_col = Color("#cbd5e1")
+			if st_txt != "":
+				_aura_status_lbl.text = st_txt
+				_aura_status_lbl.modulate = st_col
+				_aura_status_lbl.position = pa + Vector3(0.0, 1.52, 0.0)
+				_aura_status_lbl.visible = true
 
 	if not allies.is_empty():
 		for e in enemies:

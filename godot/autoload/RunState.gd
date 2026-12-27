@@ -80,6 +80,9 @@ var pending_battle_fever_coins: int = 0
 var pending_pusher_relic_capsules: Array[String] = []
 var paid_deploy_slots_bought: int = 0
 var last_interest_gold: int = 0
+var win_streak: int = 0
+var last_streak_gold: int = 0
+var free_claw_rerolls: int = 0
 var vampire_fang_stacks: int = 0
 var forge_emblems: Array[String] = []
 var run_gold_earned: int = 0
@@ -172,6 +175,9 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	pending_pusher_relic_capsules.clear()
 	paid_deploy_slots_bought = 0
 	last_interest_gold = 0
+	win_streak = 0
+	last_streak_gold = 0
+	free_claw_rerolls = 0
 	vampire_fang_stacks = 0
 	forge_emblems.clear()
 	run_gold_earned = 0
@@ -834,14 +840,23 @@ func resolve_wave(victory: bool) -> void:
 		var is_tut_w1 := TutorialManager.tutorial_wave_rules() and wave == 1
 		var interest := 0 if is_tut_w1 else get_gold_interest()
 		last_interest_gold = interest
+		if not is_tut_w1:
+			win_streak += 1
+		var streak_bonus := 0 if is_tut_w1 else (4 if win_streak >= 4 else (2 if win_streak >= 2 else 0))
+		last_streak_gold = streak_bonus
 		var ledger_bonus := 3 if has_relic("golden_ledger") else 0
 		var node_gold := 8 if current_node_type == "elite" else (6 if current_node_type == "normal" else (-6 if current_node_type == "workshop" else 0))
 		var asc_pen := -3 if ascension_level >= 3 else 0
 		var base_wave_gold := 10 + mini(wave, 10) * 2 + maxi(0, wave - 10)
-		var clear_gold := maxi(4, base_wave_gold + interest + ledger_bonus + node_gold + asc_pen)
+		var clear_gold := maxi(4, base_wave_gold + interest + streak_bonus + ledger_bonus + node_gold + asc_pen)
 		add_gold(clear_gold)
-		if interest > 0:
-			EventBus.toast_requested.emit("★ 웨이브 승리! +%dG (이자 +%dG 포함)" % [clear_gold, interest], Color("#fde047"))
+		if interest > 0 or streak_bonus > 0:
+			var bparts: PackedStringArray = []
+			if interest > 0:
+				bparts.append("이자 +%dG" % interest)
+			if streak_bonus > 0:
+				bparts.append("%d연승 +%dG" % [win_streak, streak_bonus])
+			EventBus.toast_requested.emit("★ 웨이브 승리! +%dG (%s)" % [clear_gold, " · ".join(bparts)], Color("#fde047"))
 		if has_relic("vampire_fang"):
 			vampire_fang_stacks += 1
 		if has_relic("glutton_spoon"):
@@ -874,13 +889,16 @@ func resolve_wave(victory: bool) -> void:
 			EventBus.run_over.emit(false)
 			return
 		reset_pusher_drops_for_wave(wave)
+		win_streak = 0
+		last_streak_gold = 0
 		var def_interest := 0 if (TutorialManager.tutorial_wave_rules() and wave == 1) else get_gold_interest()
 		last_interest_gold = def_interest
-		var defeat_gold := 14 + def_interest
+		var defeat_gold := 20 + def_interest
 		add_gold(defeat_gold)
 		grabs_left = get_grabs_per_round() + 1
+		free_claw_rerolls += 1
 		var int_tag := (" (이자 +%dG)" % def_interest) if def_interest > 0 else ""
-		EventBus.toast_requested.emit("◆ 패배 역전 지원 +%dG%s · 무료 뽑기 +1!" % [defeat_gold, int_tag], Color("#fcd34d"))
+		EventBus.toast_requested.emit("◆ 패배 역전 지원 +%dG%s · 무료 뽑기 +1 · 무료 리롤 +1!" % [defeat_gold, int_tag], Color("#fcd34d"))
 
 
 ## ---- GDD v2.0 Slice 2: Unified Gold Economy ----
@@ -950,11 +968,20 @@ func buy_deploy_slot() -> bool:
 
 
 func get_claw_reroll_cost() -> int:
+	if free_claw_rerolls > 0:
+		return 0
 	var base_c := GameCatalog.CLAW_REROLL_COST
 	return maxi(2, base_c - (2 if has_relic("magnetic_chute") else 0))
 
 
 func reroll_claw_capsules() -> bool:
+	if free_claw_rerolls > 0:
+		free_claw_rerolls -= 1
+		AudioManager.play_sfx("merge_chime", 1.08)
+		EventBus.gold_changed.emit(gold)
+		EventBus.claw_reroll_requested.emit()
+		EventBus.toast_requested.emit("★ 역전 무료 리롤 사용! (남은 %d회)" % free_claw_rerolls, Color("#6ee7b7"))
+		return true
 	var cost := get_claw_reroll_cost()
 	if gold < cost:
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))

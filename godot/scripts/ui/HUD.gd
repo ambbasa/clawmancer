@@ -772,7 +772,13 @@ func _refresh_labels() -> void:
 	_last_shown_hp = RunState.booth_hp
 	var w_tag := (" · 일일" if RunState.is_daily_run else "") + ((" · A%d" % RunState.ascension_level) if RunState.ascension_level > 0 else "")
 	var int_g := RunState.get_gold_interest()
-	_lbl_gold.text = ("%dG (+%d이자)" % [RunState.gold, int_g]) if (int_g > 0 and not TutorialManager.is_run_active()) else ("%dG" % RunState.gold)
+	var g_extras: PackedStringArray = []
+	if not TutorialManager.is_run_active():
+		if int_g > 0:
+			g_extras.append("+%d이자" % int_g)
+		if RunState.win_streak >= 2:
+			g_extras.append("%d연승" % RunState.win_streak)
+	_lbl_gold.text = ("%dG (%s)" % [RunState.gold, " · ".join(g_extras)]) if not g_extras.is_empty() else ("%dG" % RunState.gold)
 	_lbl_wave.text = "WAVE %d/%d · %d막%s" % [RunState.wave, RunState.max_waves, RunState.get_current_act(), w_tag]
 	_refresh_wave_track()
 	_refresh_judgement_banner()
@@ -828,8 +834,8 @@ func _refresh_labels() -> void:
 		if show_s2:
 			var rr_cost := RunState.get_claw_reroll_cost()
 			_btn_reroll.visible = (_current_phase == "CLAW")
-			_btn_reroll.text = "리롤 %dG" % rr_cost
-			_btn_reroll.disabled = _claw_busy or RunState.gold < rr_cost
+			_btn_reroll.text = ("★ 무료 리롤 (%d)" % RunState.free_claw_rerolls) if rr_cost == 0 else ("리롤 %dG" % rr_cost)
+			_btn_reroll.disabled = _claw_busy or (rr_cost > 0 and RunState.gold < rr_cost)
 			if _btn_extra_grab != null:
 				var eg_cost := RunState.get_claw_extra_grab_cost()
 				_btn_extra_grab.visible = (_current_phase == "CLAW")

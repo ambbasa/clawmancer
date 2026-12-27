@@ -24,6 +24,9 @@ var _ring_loop_mm: MultiMeshInstance3D
 var _metal_rib_mm: MultiMeshInstance3D
 var _tumbler_weight_mm: MultiMeshInstance3D
 var _cap_shadow_mm: MultiMeshInstance3D
+var _build_target_ring_mm: MultiMeshInstance3D
+var _ring_pulse_t: float = 0.0
+var _active_build_rings: int = 0
 
 
 func _init(stage: StageBase) -> void:
@@ -136,6 +139,27 @@ void fragment() {
 	sh_mat.shader = sh_code
 	sh_quad.material = sh_mat
 	_cap_shadow_mm = _make_mm("CapsuleShadowMM", sh_quad, max_n, true)
+
+	# Phase 1: 1-draw Build Target Ring under capsules matching owned hero (Gold) or 1-away synergy (Synergy color)
+	var btr_quad := QuadMesh.new()
+	btr_quad.size = Vector2(2.75, 2.75)
+	btr_quad.orientation = PlaneMesh.FACE_Y
+	var btr_code := Shader.new()
+	btr_code.code = """shader_type spatial;
+render_mode blend_mix, depth_draw_never, unshaded, cull_back;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r = length(p);
+	float ring = smoothstep(0.60, 0.72, r) * (1.0 - smoothstep(0.84, 0.96, r));
+	float inner_glow = (1.0 - smoothstep(0.42, 0.74, r)) * 0.16;
+	ALBEDO = COLOR.rgb * 1.25;
+	ALPHA = clamp((ring * 0.92 + inner_glow) * COLOR.a, 0.0, 1.0);
+}
+"""
+	var btr_mat := ShaderMaterial.new()
+	btr_mat.shader = btr_code
+	btr_quad.material = btr_mat
+	_build_target_ring_mm = _make_mm("CapsuleBuildTargetRingMM", btr_quad, max_n, true)
 
 
 func _make_mm(node_name: String, mesh: Mesh, count: int, use_colors: bool) -> MultiMeshInstance3D:
@@ -430,9 +454,29 @@ func check_chute_captures() -> bool:
 	return any_captured
 
 
+func get_active_build_ring_count() -> int:
+	return _active_build_rings
+
+
 func sync_multimeshes(_delta: float = 0.016) -> void:
 	if _cap_bottom_mm == null or _cap_seam_mm == null or _cap_top_mm == null:
 		return
+	_ring_pulse_t += _delta
+	_active_build_rings = 0
+	var owned_xp := {}
+	var near_syns := {}
+	var show_build_rings := not TutorialManager.is_run_active()
+	if show_build_rings:
+		for ru in RunState.roster:
+			var ruid := String(ru.get("unit_id", ""))
+			var rxp := int(ru.get("xp", 0))
+			if not owned_xp.has(ruid) or rxp > int(owned_xp[ruid]):
+				owned_xp[ruid] = rxp
+		var scounts := RunState.compute_active_synergies()
+		for sk in ["iron", "fire", "frost", "volt"]:
+			var c := int(scounts.get(sk, 0))
+			if c == 1 or c == 3:
+				near_syns[sk] = GameCatalog.SYNERGIES.get(sk, {}).get("color", Color("#38bdf8"))
 	var mm_bot := _cap_bottom_mm.multimesh
 	var mm_seam := _cap_seam_mm.multimesh
 	var mm_top := _cap_top_mm.multimesh
@@ -470,6 +514,37 @@ func sync_multimeshes(_delta: float = 0.016) -> void:
 						var srad := r * (0.96 + lift_h * 0.45)
 						_cap_shadow_mm.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(srad, 1.0, srad)), Vector3(bp.x, 0.016, bp.z)))
 						_cap_shadow_mm.multimesh.set_instance_color(i, Color(1.0, 1.0, 1.0, fade))
+				if _build_target_ring_mm != null:
+					var bp2 := rb_xf.origin
+					var in_chute2 := (bp2.x < -0.34 and bp2.z > 0.22)
+					var lift_h2 := maxf(0.0, bp2.y - r)
+					var uid_cap := String(entry.get("unit_id", ""))
+					var ring_col := Color(0, 0, 0, 0)
+					var ring_scale := 1.0
+					if show_build_rings and not in_chute2 and lift_h2 <= 0.55 and uid_cap != "":
+						if owned_xp.has(uid_cap):
+							var evo_near := int(owned_xp[uid_cap]) >= 6
+							var pulse := 0.78 + 0.22 * sin(_ring_pulse_t * (5.2 if evo_near else 3.4) + float(i))
+							ring_col = Color(1.0, 0.85, 0.22, pulse)
+							ring_scale = 1.12 if evo_near else 1.02
+						else:
+							var udef_c: Dictionary = GameCatalog.UNITS.get(uid_cap, {})
+							for sk2 in udef_c.get("synergies", []):
+								var sks := String(sk2)
+								if near_syns.has(sks):
+									var sc2: Color = near_syns[sks]
+									var pulse2 := 0.68 + 0.22 * sin(_ring_pulse_t * 3.0 + float(i))
+									ring_col = Color(sc2.r, sc2.g, sc2.b, pulse2)
+									ring_scale = 0.98
+									break
+					if ring_col.a > 0.05:
+						var fade2 := clampf(1.0 - lift_h2 / 0.55, 0.0, 1.0)
+						var brad := r * ring_scale
+						_build_target_ring_mm.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(brad, 1.0, brad)), Vector3(bp2.x, 0.022, bp2.z)))
+						_build_target_ring_mm.multimesh.set_instance_color(i, Color(ring_col.r, ring_col.g, ring_col.b, ring_col.a * fade2))
+						_active_build_rings += 1
+					else:
+						_build_target_ring_mm.multimesh.set_instance_transform(i, hide_xf)
 
 				var pkey := String(entry["phys_key"])
 				if pkey == "capsule_ring" and ring_i < _ring_loop_mm.multimesh.instance_count:
@@ -487,6 +562,8 @@ func sync_multimeshes(_delta: float = 0.016) -> void:
 		mm_bot.set_instance_transform(i, hide_xf)
 		if _cap_shadow_mm != null:
 			_cap_shadow_mm.multimesh.set_instance_transform(i, hide_xf)
+		if _build_target_ring_mm != null:
+			_build_target_ring_mm.multimesh.set_instance_transform(i, hide_xf)
 
 	for i in range(ring_i, _ring_loop_mm.multimesh.instance_count):
 		_ring_loop_mm.multimesh.set_instance_transform(i, hide_xf)
