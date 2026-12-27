@@ -37,6 +37,7 @@ signal prism_jackpot_triggered(source: String, reward_text: String)
 # Battle & Run events
 signal unit_acquired(unit_id: String, star_merged: bool)
 signal unit_inspected(info: Dictionary)
+signal synergy_highlight_changed(synergy_key: String)
 signal unit_absorb_mode_requested(target_uid: int)
 signal unit_evolution_ready(uid: int, unit_id: String)
 signal unit_evolved(uid: int, branch_id: String)

@@ -15,6 +15,7 @@ var _marker_mm: MultiMeshInstance3D = null
 var _aura_status_lbl: Label3D = null
 var _active_beams: int = 0
 var _active_markers: int = 0
+var _highlight_synergy: String = ""
 
 
 func attach(parent: Node3D) -> void:
@@ -110,6 +111,14 @@ func get_active_marker_count() -> int:
 	return _active_markers
 
 
+func set_synergy_highlight(syn_key: String) -> void:
+	_highlight_synergy = syn_key
+
+
+func get_synergy_highlight() -> String:
+	return _highlight_synergy
+
+
 func is_preview_visible() -> bool:
 	return (_beam_mm != null and _beam_mm.visible) or (_marker_mm != null and _marker_mm.visible)
 
@@ -150,13 +159,25 @@ func update_preview(actors: Array[Dictionary], selected_uid: int, board_scale: f
 	var allies: Array[Dictionary] = []
 	var enemies: Array[Dictionary] = []
 	for a in actors:
-		if not bool(a.get("alive", true)) or bool(a.get("bench_preview", false)):
+		if not bool(a.get("alive", true)):
 			continue
 		var n: Node3D = a.get("node") as Node3D
 		if not is_instance_valid(n):
 			continue
+		if bool(a.get("bench_preview", false)):
+			if _highlight_synergy != "" and bool(a.get("ally", false)):
+				var b_def: Dictionary = GameCatalog.UNITS.get(String(a.get("id", "")), {})
+				if b_def.get("synergies", []).has(_highlight_synergy):
+					var scol_b: Color = GameCatalog.SYNERGIES.get(_highlight_synergy, {}).get("color", Color("#fde047"))
+					_push_marker(n.position, 1.32, Color(scol_b.r, scol_b.g, scol_b.b, 0.95))
+			continue
 		if bool(a.get("ally", false)):
 			allies.append(a)
+			if _highlight_synergy != "":
+				var a_def: Dictionary = GameCatalog.UNITS.get(String(a.get("id", "")), {})
+				if a_def.get("synergies", []).has(_highlight_synergy):
+					var scol_a: Color = GameCatalog.SYNERGIES.get(_highlight_synergy, {}).get("color", Color("#fde047"))
+					_push_marker(n.position, 1.36, Color(scol_a.r, scol_a.g, scol_a.b, 0.95))
 		else:
 			enemies.append(a)
 

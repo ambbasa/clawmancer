@@ -29,6 +29,7 @@ var _wave_track_panel: PanelContainer
 var _wave_track_dots: Array[Label] = []
 var _summary_panel: PanelContainer
 var _lbl_summary: Label
+var _summary_bars_box: VBoxContainer
 var _summary_timer: float = 0.0
 var _judgement_banner: PanelContainer
 var _lbl_judgement: Label
@@ -1240,6 +1241,8 @@ func _on_title_play_requested(mode: String, asc_lv: int) -> void:
 	else:
 		RunState.queue_next_run_options(asc_lv, false)
 	run_restart_requested.emit()
+	if DisplayServer.get_name() != "headless":
+		RunState.call_deferred("maybe_offer_start_blessing")
 
 
 func _refresh_settings_labels() -> void:
@@ -1509,13 +1512,21 @@ func _build_battle_summary() -> void:
 			_summary_timer = 0.0
 	)
 	add_child(_summary_panel)
+	var sum_v := VBoxContainer.new()
+	sum_v.add_theme_constant_override("separation", 6)
+	_summary_panel.add_child(sum_v)
 	_lbl_summary = Label.new()
 	_lbl_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_summary.add_theme_font_size_override("font_size", 13)
 	_lbl_summary.add_theme_color_override("font_color", Color("#fff6e0"))
 	_lbl_summary.add_theme_color_override("font_outline_color", Color("#120a06"))
 	_lbl_summary.add_theme_constant_override("outline_size", 2)
-	_summary_panel.add_child(_lbl_summary)
+	sum_v.add_child(_lbl_summary)
+	_summary_bars_box = VBoxContainer.new()
+	_summary_bars_box.name = "SummaryMiniBars"
+	_summary_bars_box.add_theme_constant_override("separation", 4)
+	_summary_bars_box.visible = false
+	sum_v.add_child(_summary_bars_box)
 
 
 func show_battle_summary(summary: Dictionary) -> void:
@@ -1543,8 +1554,48 @@ func show_battle_summary(summary: Dictionary) -> void:
 		if tnote != "":
 			body += "\n◆ %s" % tnote
 	_lbl_summary.text = body
+	if _summary_bars_box != null:
+		for ch in _summary_bars_box.get_children():
+			ch.queue_free()
+		var t_dealers: Array = summary.get("top_dealers", [])
+		var bar_cols := [Color("#f59e0b"), Color("#38bdf8"), Color("#a78bfa")]
+		for bi in range(mini(3, t_dealers.size())):
+			var td: Dictionary = t_dealers[bi]
+			var pct := clampi(int(td.get("pct", 0)), 1, 100)
+			var row_h := HBoxContainer.new()
+			row_h.add_theme_constant_override("separation", 6)
+			var nm := Label.new()
+			nm.text = String(td.get("name", "-"))
+			nm.custom_minimum_size = Vector2(78, 0)
+			nm.add_theme_font_size_override("font_size", 12)
+			nm.add_theme_color_override("font_color", Color("#f5ead4"))
+			row_h.add_child(nm)
+			var track := Control.new()
+			track.custom_minimum_size = Vector2(152, 12)
+			track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var bg := ColorRect.new()
+			bg.color = Color("#1e1612")
+			bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			track.add_child(bg)
+			var fill := ColorRect.new()
+			fill.color = bar_cols[bi]
+			fill.anchor_left = 0.0
+			fill.anchor_top = 0.0
+			fill.anchor_bottom = 1.0
+			fill.anchor_right = float(pct) / 100.0
+			track.add_child(fill)
+			row_h.add_child(track)
+			var vl := Label.new()
+			vl.text = "%d%% (%d)" % [pct, int(td.get("dmg", 0))]
+			vl.custom_minimum_size = Vector2(74, 0)
+			vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			vl.add_theme_font_size_override("font_size", 12)
+			vl.add_theme_color_override("font_color", Color("#fde68a"))
+			row_h.add_child(vl)
+			_summary_bars_box.add_child(row_h)
+		_summary_bars_box.visible = not t_dealers.is_empty()
 	_summary_panel.visible = true
-	_summary_timer = 5.0
+	_summary_timer = 5.5
 
 
 func _build_judgement_banner() -> void:

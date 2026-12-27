@@ -266,11 +266,26 @@ static func build_battle_summary(
 				name_map[key] = String(GameCatalog.UNITS.get(String(a.get("id", "")), {}).get("name", String(a.get("label", key))))
 	var best_d_name := "-"
 	var best_d_val := 0
+	var total_d_sum := 0
+	var dealer_rows: Array[Dictionary] = []
 	for k in dps_totals.keys():
 		var v := int(dps_totals[k])
+		if v > 0:
+			total_d_sum += v
+			dealer_rows.append({"name": String(name_map.get(String(k), String(k))), "dmg": v})
 		if v > best_d_val:
 			best_d_val = v
 			best_d_name = String(name_map.get(String(k), String(k)))
+	dealer_rows.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x["dmg"]) > int(y["dmg"]))
+	var top_dealers: Array[Dictionary] = []
+	var denom := maxi(1, total_d_sum)
+	for di in range(mini(3, dealer_rows.size())):
+		var dr := dealer_rows[di]
+		top_dealers.append({
+			"name": String(dr["name"]),
+			"dmg": int(dr["dmg"]),
+			"pct": clampi(int(roundf(float(dr["dmg"]) * 100.0 / float(denom))), 1, 100),
+		})
 	var best_t_name := "-"
 	var best_t_val := 0
 	for k in ally_damage_taken.keys():
@@ -344,4 +359,5 @@ static func build_battle_summary(
 		"tactical_note": tactical_note,
 		"ally_alive": ally_alive,
 		"ally_total": ally_total,
+		"top_dealers": top_dealers,
 	}

@@ -83,6 +83,7 @@ var last_interest_gold: int = 0
 var win_streak: int = 0
 var last_streak_gold: int = 0
 var free_claw_rerolls: int = 0
+var start_blessing_offered: bool = false
 var vampire_fang_stacks: int = 0
 var forge_emblems: Array[String] = []
 var run_gold_earned: int = 0
@@ -178,6 +179,7 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	win_streak = 0
 	last_streak_gold = 0
 	free_claw_rerolls = 0
+	start_blessing_offered = false
 	vampire_fang_stacks = 0
 	forge_emblems.clear()
 	run_gold_earned = 0
@@ -1064,6 +1066,21 @@ func roll_relic_choices(count: int = 3) -> Array[String]:
 		out.append(pool[idx])
 		pool.remove_at(idx)
 	return out
+
+
+func maybe_offer_start_blessing() -> bool:
+	if start_blessing_offered or wave != 1 or not relics.is_empty():
+		return false
+	if TutorialManager.wants_tutorial_run() or TutorialManager.is_run_active():
+		return false
+	if not GameCatalog.feature_enabled("relics"):
+		return false
+	start_blessing_offered = true
+	var ch := request_relic_pick("start_blessing")
+	if not ch.is_empty():
+		EventBus.toast_requested.emit("★ 시작 축복: 이번 판 빌드를 이끌 유물을 고르세요!", Color("#fde047"))
+		return true
+	return false
 
 
 func request_relic_pick(_source: String = "reward") -> Array[String]:

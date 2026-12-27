@@ -233,6 +233,11 @@ func _ready() -> void:
 
 	EventBus.roster_changed.connect(_on_roster_changed)
 	EventBus.wave_changed.connect(func(_w): _refresh_prep_preview())
+	EventBus.synergy_highlight_changed.connect(func(sk: String):
+		_prep_preview.set_synergy_highlight(sk)
+		if _prep_phase and not _in_battle:
+			_prep_preview.update_preview(_actors, _selected_uid, BOARD_SCALE)
+	)
 	_init_floater_pool()
 	_apply_battle_light_budget(ProfileManager.profile)
 	EventBus.profile_changed.connect(_apply_battle_light_budget)

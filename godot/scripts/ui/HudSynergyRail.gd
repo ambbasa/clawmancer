@@ -29,6 +29,7 @@ var _tooltip_panel: PanelContainer
 var _pills: Dictionary = {}
 var _tiers: Dictionary = {}
 var _selected_key: String = ""
+var _pinned_key: String = ""
 
 
 func _ready() -> void:
@@ -66,7 +67,9 @@ func _ready() -> void:
 		var cap_sk: String = sk
 		btn.pressed.connect(func():
 			AudioManager.play_combat_sfx("ui_click")
-			_selected_key = "" if _selected_key == cap_sk else cap_sk
+			_pinned_key = "" if _pinned_key == cap_sk else cap_sk
+			_selected_key = _pinned_key
+			EventBus.synergy_highlight_changed.emit(_pinned_key)
 			_sync_tooltip()
 		)
 		btn.mouse_entered.connect(func():
@@ -74,9 +77,8 @@ func _ready() -> void:
 			_sync_tooltip()
 		)
 		btn.mouse_exited.connect(func():
-			if _selected_key == cap_sk:
-				_selected_key = ""
-				_sync_tooltip()
+			_selected_key = _pinned_key
+			_sync_tooltip()
 		)
 		_pill_vbox.add_child(btn)
 		_pills[sk] = btn
@@ -118,6 +120,9 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 	var show_rail := (phase in ["PREP", "BATTLE"]) and not TutorialManager.is_run_active()
 	visible = show_rail
 	if not show_rail:
+		if _pinned_key != "":
+			_pinned_key = ""
+			EventBus.synergy_highlight_changed.emit("")
 		_selected_key = ""
 		if _tooltip_panel != null:
 			_tooltip_panel.visible = false
