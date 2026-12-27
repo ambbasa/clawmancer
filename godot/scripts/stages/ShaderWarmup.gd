@@ -20,6 +20,8 @@ const SHADER_PATHS := [
 	"res://scripts/shaders/impact_decal_cool.gdshader",
 	"res://scripts/shaders/skill_shockwave_disc.gdshader",
 	"res://scripts/shaders/hp_bar_frame.gdshader",
+	"res://scripts/shaders/prep_tactical_beam.gdshader",
+	"res://scripts/shaders/prep_tactical_ring.gdshader",
 	"res://scripts/shaders/mana_crystal.gdshader",
 	"res://scripts/shaders/orb_crystal.gdshader",
 	"res://scripts/shaders/pusher_relic_jewel.gdshader",

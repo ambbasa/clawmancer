@@ -66,8 +66,8 @@ static func make_contact_shadow_texture() -> ImageTexture:
 			var dy: float = (float(y) - half) / half
 			var r: float = sqrt(dx * dx + dy * dy)
 			var a: float = clampf(1.0 - smoothstep(0.18, 0.96, r), 0.0, 1.0)
-			a = pow(a, 1.55) * 0.56
-			img.set_pixel(x, y, Color(0.10, 0.06, 0.04, a))
+			a = pow(a, 1.35) * 0.76
+			img.set_pixel(x, y, Color(0.06, 0.04, 0.03, a))
 	return ImageTexture.create_from_image(img)
 
 
@@ -121,8 +121,8 @@ static func build_unit_plinths(parent: Node3D) -> Dictionary:
 	var plinth_mesh: ArrayMesh = st.commit()
 	var pmat := StandardMaterial3D.new()
 	pmat.vertex_color_use_as_albedo = true
-	pmat.metallic = 0.38
-	pmat.roughness = 0.46
+	pmat.metallic = 0.52
+	pmat.roughness = 0.36
 	pmat.clearcoat_enabled = false
 	plinth_mesh.surface_set_material(0, pmat)
 	var plinth_mm := MultiMeshInstance3D.new()
@@ -141,8 +141,8 @@ static func build_unit_plinths(parent: Node3D) -> Dictionary:
 	parent.add_child(plinth_mm)
 
 	var ring_mesh := TorusMesh.new()
-	ring_mesh.inner_radius = 0.255
-	ring_mesh.outer_radius = 0.295
+	ring_mesh.inner_radius = 0.262
+	ring_mesh.outer_radius = 0.292
 	ring_mesh.rings = 16
 	ring_mesh.ring_segments = 6
 	var rmat := StandardMaterial3D.new()

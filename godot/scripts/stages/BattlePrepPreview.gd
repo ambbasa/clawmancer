@@ -5,9 +5,9 @@ extends RefCounted
 ## - Single MultiMeshInstance3D (_beam_mm) for adjacency aura tethers, sniper sightlines, and dust-flanker leap arcs.
 ## - Single MultiMeshInstance3D (_marker_mm) for lone-blade isolation halos and predicted landing/sniper target rings.
 
-const MAX_BEAMS := 32
+const MAX_BEAMS := 40
 const MAX_MARKERS := 8
-const ARC_SEGMENTS := 6
+const ARC_SEGMENTS := 8
 var _hidden_xform: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
 
 var _beam_mm: MultiMeshInstance3D = null
@@ -17,13 +17,19 @@ var _active_markers: int = 0
 
 
 func attach(parent: Node3D) -> void:
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.042, 0.014, 1.0)
-	var bmat := StandardMaterial3D.new()
-	bmat.vertex_color_use_as_albedo = true
-	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bmat.no_depth_test = false
+	var bm := PlaneMesh.new()
+	bm.size = Vector2(0.036, 1.0)
+	var bmat: Material = null
+	if ResourceLoader.exists("res://scripts/shaders/prep_tactical_beam.gdshader"):
+		var bsm := ShaderMaterial.new()
+		bsm.shader = load("res://scripts/shaders/prep_tactical_beam.gdshader")
+		bmat = bsm
+	else:
+		var fb := StandardMaterial3D.new()
+		fb.vertex_color_use_as_albedo = true
+		fb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		bmat = fb
 	bm.material = bmat
 	_beam_mm = MultiMeshInstance3D.new()
 	_beam_mm.name = "PrepTacticalBeamsMM"
@@ -41,15 +47,19 @@ func attach(parent: Node3D) -> void:
 	_beam_mm.visible = false
 	parent.add_child(_beam_mm)
 
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.24
-	tm.outer_radius = 0.30
-	tm.rings = 16
-	tm.ring_segments = 6
-	var mmat := StandardMaterial3D.new()
-	mmat.vertex_color_use_as_albedo = true
-	mmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var tm := PlaneMesh.new()
+	tm.size = Vector2(0.68, 0.68)
+	var mmat: Material = null
+	if ResourceLoader.exists("res://scripts/shaders/prep_tactical_ring.gdshader"):
+		var msm := ShaderMaterial.new()
+		msm.shader = load("res://scripts/shaders/prep_tactical_ring.gdshader")
+		mmat = msm
+	else:
+		var fm := StandardMaterial3D.new()
+		fm.vertex_color_use_as_albedo = true
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mmat = fm
 	tm.material = mmat
 	_marker_mm = MultiMeshInstance3D.new()
 	_marker_mm.name = "PrepTacticalMarkersMM"
@@ -111,7 +121,7 @@ func _push_marker(pos: Vector3, radius_scale: float, col: Color) -> void:
 	if _marker_mm == null or _active_markers >= MAX_MARKERS:
 		return
 	var mmm := _marker_mm.multimesh
-	mmm.set_instance_transform(_active_markers, Transform3D(Basis.from_scale(Vector3(radius_scale, 0.45, radius_scale)), Vector3(pos.x, 0.045, pos.z)))
+	mmm.set_instance_transform(_active_markers, Transform3D(Basis.from_scale(Vector3(radius_scale, 1.0, radius_scale)), Vector3(pos.x, 0.022, pos.z)))
 	mmm.set_instance_color(_active_markers, col)
 	_active_markers += 1
 
@@ -151,7 +161,7 @@ func update_preview(actors: Array[Dictionary], selected_uid: int, board_scale: f
 				neighbor_cnt += 1
 				var is_sel_b := (selected_uid >= 0 and int(b.get("roster_uid", -1)) == selected_uid)
 				var w_mult := 1.45 if (is_sel_a or is_sel_b) else 0.85
-				var alpha := 0.88 if (is_sel_a or is_sel_b) else 0.46
+				var alpha := 0.76 if (is_sel_a or is_sel_b) else 0.38
 				match aura_id:
 					"back_guard":
 						if pb.x < pa.x - 0.15:
@@ -190,12 +200,12 @@ func update_preview(actors: Array[Dictionary], selected_uid: int, board_scale: f
 				for si in range(1, ARC_SEGMENTS + 1):
 					var u := float(si) / float(ARC_SEGMENTS)
 					var cur := prev if si == 0 else pe.lerp(dest, u)
-					cur.y = 0.22 + sin(u * PI) * 1.05
-					_push_beam(prev, cur, Color(0.96, 0.25, 0.37, 0.62), 0.90)
+					cur.y = 0.14 + sin(u * PI) * 0.72
+					_push_beam(prev, cur, Color(0.92, 0.28, 0.36, 0.56), 0.95)
 					prev = cur
-				_push_marker(dest, 1.05, Color(0.96, 0.25, 0.37, 0.78))
+				_push_marker(dest, 1.05, Color(0.92, 0.28, 0.36, 0.72))
 			elif trule == "farthest":
-				_push_beam(pe + Vector3(0.0, 0.34, 0.0), pt + Vector3(0.0, 0.34, 0.0), Color(0.98, 0.57, 0.24, 0.42), 0.68)
+				_push_beam(pe + Vector3(0.0, 0.34, 0.0), pt + Vector3(0.0, 0.34, 0.0), Color(0.94, 0.58, 0.24, 0.46), 0.85)
 				_push_marker(pt, 0.95, Color(0.98, 0.57, 0.24, 0.64))
 
 	var bmm := _beam_mm.multimesh

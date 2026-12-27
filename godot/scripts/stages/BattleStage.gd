@@ -301,6 +301,14 @@ func _build_board() -> void:
 			if crystal_mat != null and "Crystal" in mi.name:
 				mi.material_override = crystal_mat
 				mi.scale = Vector3(0.72, 0.76, 0.72)
+			elif mi.mesh != null:
+				for si in range(mi.mesh.get_surface_count()):
+					var smat := mi.get_active_material(si)
+					if smat is StandardMaterial3D:
+						var bdup := smat.duplicate() as StandardMaterial3D
+						bdup.albedo_color = Color(bdup.albedo_color.r * 0.78, bdup.albedo_color.g * 0.74, bdup.albedo_color.b * 0.68, bdup.albedo_color.a)
+						bdup.roughness = clampf(bdup.roughness, 0.44, 0.78)
+						mi.set_surface_override_material(si, bdup)
 
 	# 20 checkerboard tiles in 1 MultiMeshInstance3D (1 draw call!)
 	var tile_mesh := BoxMesh.new()
@@ -851,9 +859,9 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var is_boss_unit := bool(def.get("is_boss", false))
 	if _hp_quad_normal == null:
 		_hp_quad_normal = QuadMesh.new()
-		_hp_quad_normal.size = Vector2(0.42, 0.062)
+		_hp_quad_normal.size = Vector2(0.40, 0.052)
 		_hp_quad_boss = QuadMesh.new()
-		_hp_quad_boss.size = Vector2(0.56, 0.078)
+		_hp_quad_boss.size = Vector2(0.56, 0.070)
 		if ResourceLoader.exists("res://scripts/shaders/hp_bar_frame.gdshader"):
 			_hp_shader = load("res://scripts/shaders/hp_bar_frame.gdshader") as Shader
 	var hp_bar := MeshInstance3D.new()
