@@ -5,6 +5,7 @@ extends StageBase
 ## 2-wall L-corner cutaway (Z=-4.80 & X=+4.80), ZERO bunting flags, corner brass pendant lamp.
 
 var _edison_lights: Array[OmniLight3D] = []
+var _sconce_mats: Array[ShaderMaterial] = []
 var _dust_mm: MultiMeshInstance3D = null
 var _dust_seeds: Array[Vector4] = []
 var _dust_t: float = 0.0
@@ -15,10 +16,10 @@ var _boss_enrage_t: float = 0.0
 var _active_act_id: int = 1
 var _act_base_light_col: Color = Color("#ffcf86")
 const ACT_LIGHT_PALETTES := {
-	1: {"light": Color("#ffcf86"), "dust": Color(1.0, 0.92, 0.68, 0.48), "energy_mult": 1.00},
-	2: {"light": Color("#7de8d0"), "dust": Color(0.68, 0.98, 0.88, 0.46), "energy_mult": 0.96},
-	3: {"light": Color("#ff8a52"), "dust": Color(1.0, 0.66, 0.42, 0.52), "energy_mult": 1.08},
-	4: {"light": Color("#b4c0ff"), "dust": Color(0.86, 0.88, 1.0, 0.52), "energy_mult": 1.02},
+	1: {"light": Color("#ffcf86"), "sconce_core": Color(1.0, 0.74, 0.28, 1.0), "sconce_mid": Color(0.90, 0.54, 0.16, 1.0), "dust": Color(1.0, 0.92, 0.68, 0.52), "energy_mult": 1.02},
+	2: {"light": Color("#6de8d4"), "sconce_core": Color(0.42, 0.96, 0.86, 1.0), "sconce_mid": Color(0.14, 0.64, 0.62, 1.0), "dust": Color(0.66, 0.98, 0.88, 0.50), "energy_mult": 0.98},
+	3: {"light": Color("#ff7a48"), "sconce_core": Color(1.0, 0.48, 0.20, 1.0), "sconce_mid": Color(0.84, 0.24, 0.12, 1.0), "dust": Color(1.0, 0.62, 0.36, 0.56), "energy_mult": 1.10},
+	4: {"light": Color("#a8bcff"), "sconce_core": Color(0.76, 0.84, 1.0, 1.0), "sconce_mid": Color(0.38, 0.46, 0.86, 1.0), "dust": Color(0.84, 0.88, 1.0, 0.54), "energy_mult": 1.04},
 }
 
 
@@ -35,9 +36,18 @@ func _ready() -> void:
 
 func _build_dust_motes() -> void:
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.036, 0.036)
+	qm.size = Vector2(0.052, 0.052)
+	var dimg := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	for dy in range(32):
+		for dx in range(32):
+			var nx := (float(dx) - 15.5) / 15.5
+			var ny := (float(dy) - 15.5) / 15.5
+			var r := sqrt(nx * nx + ny * ny)
+			var a := pow(clampf(1.0 - r, 0.0, 1.0), 2.1)
+			dimg.set_pixel(dx, dy, Color(1.0, 1.0, 1.0, a))
 	var dmat := StandardMaterial3D.new()
-	dmat.albedo_color = Color(1.0, 0.90, 0.66, 0.36)
+	dmat.albedo_texture = ImageTexture.create_from_image(dimg)
+	dmat.albedo_color = Color(1.0, 0.92, 0.70, 0.52)
 	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	dmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
@@ -116,6 +126,7 @@ func _build_workshop() -> void:
 				var sm := ShaderMaterial.new()
 				sm.shader = sconce_sh
 				(ch as MeshInstance3D).material_override = sm
+				_sconce_mats.append(sm)
 			elif wall_mat_shared == null and ch is MeshInstance3D and (ch.name.find("Wall") != -1 or ch.name.find("Panel") != -1):
 				var mi := ch as MeshInstance3D
 				if mi.mesh != null and mi.mesh.get_surface_count() > 0:
@@ -168,9 +179,10 @@ func apply_profile(profile: RenderProfile) -> void:
 	process_mode = Node.PROCESS_MODE_INHERIT if profile.show_workshop_backdrop else Node.PROCESS_MODE_DISABLED
 	if _dust_mm != null and is_instance_valid(_dust_mm):
 		_dust_mm.visible = profile.show_workshop_backdrop
-	for l in _edison_lights:
+	for idx in range(_edison_lights.size()):
+		var l := _edison_lights[idx]
 		if is_instance_valid(l):
-			l.visible = profile.enable_postfx
+			l.visible = profile.enable_postfx or (idx == 0 and profile.show_workshop_backdrop)
 
 
 func apply_act_palette(act_id: int) -> void:
@@ -188,6 +200,12 @@ func apply_act_palette(act_id: int) -> void:
 			if _boss_enrage_blend <= 0.01:
 				l.light_color = _act_base_light_col
 			l.light_energy = float(base_energies[i] if i < base_energies.size() else 1.0) * emult
+	var sc_core: Color = pal.get("sconce_core", Color(1.0, 0.74, 0.28, 1.0)) as Color
+	var sc_mid: Color = pal.get("sconce_mid", Color(0.90, 0.54, 0.16, 1.0)) as Color
+	for sm in _sconce_mats:
+		if sm != null:
+			sm.set_shader_parameter("core_color", sc_core)
+			sm.set_shader_parameter("mid_color", sc_mid)
 	if _dust_mm != null and is_instance_valid(_dust_mm) and _dust_mm.multimesh != null:
 		var dcol: Color = pal["dust"] as Color
 		var mm := _dust_mm.multimesh

@@ -30,5 +30,5 @@ void fragment() {
 	ALBEDO = base * edge_darken;
 	ROUGHNESS = 0.38;
 	METALLIC = 0.0;
-	EMISSION = mix(mid_color.rgb * 0.24, core_color.rgb * 0.58, clamp(core_band, 0.0, 1.0)) * (1.0 - top_fade * 0.55) * flicker;
+	EMISSION = mix(mid_color.rgb * 0.34, core_color.rgb * 0.80, clamp(core_band, 0.0, 1.0)) * (1.0 - top_fade * 0.52) * flicker;
 }

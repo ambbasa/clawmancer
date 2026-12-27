@@ -1,10 +1,10 @@
 shader_type canvas_item;
 
 // Base diorama tilt-shift & warm obsidian framing (backward-compatible defaults)
-uniform float band_size : hint_range(0.0, 0.35) = 0.11;
-uniform float blur_strength : hint_range(0.0, 1.0) = 0.32;
-uniform float vignette_strength : hint_range(0.0, 1.0) = 0.28;
-uniform float warm_lift : hint_range(0.0, 0.15) = 0.055;
+uniform float band_size : hint_range(0.0, 0.35) = 0.145;
+uniform float blur_strength : hint_range(0.0, 1.0) = 0.42;
+uniform float vignette_strength : hint_range(0.0, 1.0) = 0.36;
+uniform float warm_lift : hint_range(0.0, 0.15) = 0.025;
 
 // Reactive Cinema Post-FX channels driven by WorldView + FeedbackBus (zero extra render passes)
 uniform float chromatic_strength : hint_range(0.0, 0.035) = 0.0;
