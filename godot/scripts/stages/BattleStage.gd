@@ -1493,11 +1493,16 @@ func start_battle() -> void:
 	var act_aps_mult: float = float(act_cfg.get("aps_mult", 1.0))
 	var node_hp_mult := 1.28 if RunState.current_node_type == "elite" else (0.90 if RunState.current_node_type == "workshop" else 1.0)
 	var node_atk_mult := 1.18 if RunState.current_node_type == "elite" else (1.12 if RunState.current_node_type == "prism_vault" else 1.0)
-	var asc_hp_mult: float = RunState.get_ascension_enemy_hp_mult()
-	var asc_atk_mult: float = RunState.get_ascension_enemy_atk_mult()
+	# Phase 3b: Early-wave Ascension ramp-in (W1:45%, W2:70%, W3:90%, W4+:100%)
+	# Removes Act 2-4 high-Ascension W1-W2 brick walls while keeping W4+ and all Boss waves at 100%.
+	var asc_ramp: float = 0.45 if RunState.wave <= 1 else (0.70 if RunState.wave == 2 else (0.90 if RunState.wave == 3 else 1.0))
+	var raw_asc_atk: float = RunState.get_ascension_enemy_atk_mult()
+	var asc_hp_mult: float = 1.0 + (RunState.get_ascension_enemy_hp_mult() - 1.0) * asc_ramp
+	var asc_atk_mult: float = 1.0 + (raw_asc_atk - 1.0) * asc_ramp
+	var asc_aps_mult: float = 1.0 + (RunState.get_ascension_enemy_aps_mult() - 1.0) * asc_ramp
 	var enemy_atk_scale: float = get_wave_enemy_atk_scale(RunState.wave, RunState.current_act) * asc_atk_mult * node_atk_mult
-	var boss_atk_mult: float = RunState.get_ascension_boss_atk_mult() / maxf(0.01, asc_atk_mult)
-	var enemy_aps_mult: float = RunState.get_ascension_enemy_aps_mult() * act_aps_mult
+	var boss_atk_mult: float = RunState.get_ascension_boss_atk_mult() / maxf(0.01, raw_asc_atk)
+	var enemy_aps_mult: float = asc_aps_mult * act_aps_mult
 	for a in _actors:
 		if not a["ally"]:
 			var is_b := bool(a.get("is_boss", false))
