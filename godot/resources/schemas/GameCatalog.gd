@@ -32,7 +32,7 @@ const CORE_BRANCH_EFFECTS: Dictionary = {
 	"pyromancer": {"star2_name": "대마도사", "star3_name": "현자", "atk_mult": 1.32, "desc": "공격력 +32%"},
 	"tesla_archmage": {"star2_name": "비전 마도사", "star3_name": "아크메이지", "aps_mult": 1.26, "crit_chance": 0.15, "desc": "공격 속도 +26% · 치명타 +15%"},
 	"lancer_knight": {"star2_name": "심판자", "star3_name": "처형자", "atk_mult": 1.22, "aps_mult": 1.18, "desc": "공격력 +22% · 공격 속도 +18%"},
-	"clockwork_rider": {"star2_name": "지휘관", "star3_name": "성군", "team_shield": 18, "desc": "전투 시작 시 아군 전체 보호막 +18"},
+	"clockwork_rider": {"star2_name": "지휘관", "star3_name": "성군", "hp_mult": 1.15, "team_shield": 28, "desc": "최대 HP +15% · 아군 전체 시작 보호막 +28"},
 	"assassin": {"star2_name": "암살자", "star3_name": "그림자 군주", "atk_mult": 1.15, "crit_chance": 0.30, "desc": "공격력 +15% · 치명타 +30%"},
 	"blademaster": {"star2_name": "검성", "star3_name": "무쌍 검성", "aps_mult": 1.22, "lifesteal": 0.12, "desc": "공격 속도 +22% · 흡혈 +12%"},
 }

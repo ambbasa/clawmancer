@@ -301,16 +301,16 @@ func _init_drop_solenoid_profile() -> void:
 		EventBus.claw_voltage_updated.emit(false, -1, 1.0)
 		return
 	if _consecutive_misses >= 2:
-		_drop_vr2_jitter = 1.06
+		_drop_vr2_jitter = 1.12
 		_current_voltage_is_low = false
 		_current_weak_prong_idx = -1
 		for _i in range(n):
 			_drop_prong_scales.append(1.0)
 		if visuals != null:
-			visuals.set_voltage_state(false, 1.06)
+			visuals.set_voltage_state(false, 1.12)
 		if physics_rig != null:
 			physics_rig.set_weak_prong_indicator(-1, 1.0)
-		EventBus.claw_voltage_updated.emit(false, -1, 1.06)
+		EventBus.claw_voltage_updated.emit(false, -1, 1.12)
 		return
 	var grip_lv := RunState.get_mod_level("power_grip")
 	var swivel_lv := RunState.get_mod_level("swivel")
@@ -708,7 +708,7 @@ func _step_claw_state(delta: float) -> void:
 				physics_rig.claw_hub.linear_velocity.x *= damp_l
 				physics_rig.claw_hub.linear_velocity.z *= damp_l
 			var lift_rem := cable_len - MIN_CABLE_LEN
-			var lift_spd := clampf(lift_rem * 6.0, 0.45, 1.48)
+			var lift_spd := clampf(lift_rem * 6.5, 0.52, 1.65)
 			cable_len = maxf(MIN_CABLE_LEN, cable_len - lift_spd * delta)
 			var vr2_switch_len := 1.35 - float(swivel_lv) * 0.12
 			if not _vr2_switched and cable_len < vr2_switch_len:
@@ -752,8 +752,8 @@ func _step_claw_state(delta: float) -> void:
 				if physics_rig.claw_hub != null:
 					hub_vxz = Vector2(physics_rig.claw_hub.linear_velocity.x, physics_rig.claw_hub.linear_velocity.z).length()
 					hub_err = Vector2(physics_rig.claw_hub.position.x - CHUTE_POS.x, physics_rig.claw_hub.position.z - CHUTE_POS.z).length()
-				var min_dwell := 0.06 if is_tut else 0.22
-				var max_dwell := 0.12 if is_tut else 0.60
+				var min_dwell := 0.06 if is_tut else 0.16
+				var max_dwell := 0.12 if is_tut else 0.45
 				var settled := (_chute_settle_timer >= min_dwell and hub_vxz <= 0.14 and hub_err <= 0.06) or _chute_settle_timer >= max_dwell
 				if settled:
 					_chute_settle_timer = 0.0
@@ -767,7 +767,7 @@ func _step_claw_state(delta: float) -> void:
 					trolley_pos.z += tstep.y
 				else:
 					# Smooth 0.35G gantry ramp & deceleration prevents TO_CHUTE swing drop and wall backswing
-					var desired_spd := clampf(dist_chute * 3.6, 0.28, 1.32)
+					var desired_spd := clampf(dist_chute * 3.8, 0.32, 1.46)
 					var target_v := Vector3(diff.x / dist_chute * desired_spd, 0.0, diff.y / dist_chute * desired_spd)
 					trolley_vel = trolley_vel.lerp(target_v, 1.0 - exp(-3.3 * delta))
 					var step_v := Vector2(trolley_vel.x, trolley_vel.z) * delta
@@ -782,8 +782,8 @@ func _step_claw_state(delta: float) -> void:
 		ClawState.RELEASE:
 			trolley_vel = Vector3.ZERO
 			physics_rig.set_hinge_motor(-3.6, 22.0, delta)
-			var post_cap_wait := 0.12 if TutorialManager.force_claw_success() else 0.65
-			var release_done := state_timer >= 1.35 or (_captured_this_turn and state_timer >= post_cap_wait)
+			var post_cap_wait := 0.12 if TutorialManager.force_claw_success() else 0.48
+			var release_done := state_timer >= 1.05 or (_captured_this_turn and state_timer >= post_cap_wait)
 			if TutorialManager.force_claw_success() and not _captured_this_turn:
 				release_done = state_timer >= 1.75
 			if release_done:
@@ -798,8 +798,8 @@ func _step_claw_state(delta: float) -> void:
 					_consecutive_misses = 0
 				elif not TutorialManager.is_run_active():
 					_consecutive_misses += 1
-					if _consecutive_misses == 2 and RunState.grabs_left > 0:
-						EventBus.toast_requested.emit("★ 연속 빈손 보정! 다음 뽑기 정상 전압·균형 집게 보장!", Color("#6ee7b7"))
+					if _consecutive_misses >= 2 and RunState.grabs_left > 0:
+						EventBus.toast_requested.emit("★ 집중 그립 발동! 다음 뽑기 정상 전압·강화 집게 보장!", Color("#6ee7b7"))
 				EventBus.claw_turn_finished.emit(_captured_this_turn)
 				_init_drop_solenoid_profile()
 				reset_turn_timer()

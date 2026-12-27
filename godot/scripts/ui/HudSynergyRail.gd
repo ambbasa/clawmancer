@@ -148,7 +148,8 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 		var accent: Color = sdef.get("color", Color("#b8893c"))
 		var glyph := String(SYN_GLYPHS.get(sk, "●"))
 		var label := String(SYN_SHORT.get(sk, sk))
-		btn.text = "%s  %d/%d" % [label, cnt, th_hi if cnt >= th_lo else th_lo]
+		var is_near := (tier == 0 and cnt > 0 and cnt == th_lo - 1)
+		btn.text = "%s  %d/%d%s" % [label, cnt, th_hi if cnt >= th_lo else th_lo, " (+1)" if is_near else ""]
 		if tier == 2:
 			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#362b14f2"), Color("#f4d58d"), 1))
 			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#70541bf8"), Color("#fef08a"), 2))
@@ -161,12 +162,18 @@ func refresh(syn: Dictionary, relics: Array, phase: String, is_portrait: bool) -
 			btn.add_theme_stylebox_override("focus", UiThemeKit.focus_ring_box(7.0, 3.0, 6))
 			btn.add_theme_color_override("font_color", Color("#fff6e0"))
 			btn.modulate.a = 1.0
+		elif is_near:
+			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#261d14f0"), Color("#d4a44a"), 1))
+			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#3a2a19f5"), Color("#f4d58d"), 1))
+			btn.add_theme_stylebox_override("focus", UiThemeKit.focus_ring_box(7.0, 3.0, 6))
+			btn.add_theme_color_override("font_color", Color("#fde68a"))
+			btn.modulate.a = 0.96
 		else:
 			btn.add_theme_stylebox_override("normal", _make_tier_style(Color("#1c1512eb"), accent.darkened(0.35), 1))
 			btn.add_theme_stylebox_override("hover", _make_tier_style(Color("#2b1f17f0"), Color("#9e7d52"), 1))
 			btn.add_theme_stylebox_override("focus", UiThemeKit.focus_ring_box(7.0, 3.0, 6))
-			btn.add_theme_color_override("font_color", Color("#cfc0ac"))
-			btn.modulate.a = 0.86
+			btn.add_theme_color_override("font_color", Color("#a89b88"))
+			btn.modulate.a = 0.62
 		btn.custom_minimum_size = Vector2(216.0 * k, 46.0 * k) if is_portrait else Vector2(134, 30)
 		btn.add_theme_constant_override("icon_max_width", int(roundf(28.0 * k)) if is_portrait else 20)
 		btn.add_theme_constant_override("h_separation", int(roundf(8.0 * k)) if is_portrait else 6)
@@ -205,10 +212,14 @@ func _sync_tooltip() -> void:
 		_tooltip_panel.visible = false
 		return
 	var sdef: Dictionary = GameCatalog.SYNERGIES[_selected_key]
-	_tooltip_lbl.text = "%s %s\n• %s\n• %s" % [
+	var cur_t := int(_tiers.get(_selected_key, 0))
+	var is_12 := (_selected_key == "clockwork" or _selected_key == "jackpot")
+	var lo_tag := "★[1]" if (is_12 and cur_t >= 1) else ("[1]" if is_12 else ("★[2]" if cur_t >= 1 else "[2]"))
+	var hi_tag := "★[2]" if (is_12 and cur_t >= 2) else ("[2]" if is_12 else ("★[4]" if cur_t >= 2 else "[4]"))
+	_tooltip_lbl.text = "%s %s\n%s %s\n%s %s" % [
 		String(SYN_GLYPHS.get(_selected_key, "●")),
 		String(sdef.get("name", _selected_key)),
-		String(sdef.get("tier2", "")),
-		String(sdef.get("tier4", "")),
+		lo_tag, String(sdef.get("tier2", "")),
+		hi_tag, String(sdef.get("tier4", "")),
 	]
 	_tooltip_panel.visible = true

@@ -1532,6 +1532,10 @@ func show_battle_summary(summary: Dictionary) -> void:
 			body += "\n첫 이탈: %s" % fallen
 		if tip != "":
 			body += "\n%s" % tip
+	else:
+		var tnote := String(summary.get("tactical_note", ""))
+		if tnote != "":
+			body += "\n◆ %s" % tnote
 	_lbl_summary.text = body
 	_summary_panel.visible = true
 	_summary_timer = 5.0

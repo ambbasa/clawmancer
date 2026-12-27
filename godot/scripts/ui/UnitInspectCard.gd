@@ -204,19 +204,52 @@ func show_info(info: Dictionary) -> void:
 
 	var lines: PackedStringArray = []
 	if is_ally and GameCatalog.CORE_ONLY_MODE:
+		if GameCatalog.feature_enabled("skills"):
+			var sk_name_c := String(info.get("skill_name", ""))
+			var sk_desc_c := String(info.get("skill_desc", ""))
+			if sk_name_c != "":
+				lines.append("★ 스킬 [%s]: %s" % [sk_name_c, sk_desc_c])
+		var aura_desc_c := String(info.get("aura_desc", ""))
+		if aura_desc_c != "":
+			lines.append("◆ 배치 오라: %s" % aura_desc_c)
 		var br_k := String(info.get("branch", ""))
 		if br_k != "" and GameCatalog.CORE_BRANCH_EFFECTS.has(br_k):
 			var cb: Dictionary = GameCatalog.CORE_BRANCH_EFFECTS[br_k]
 			var s3n := String(cb.get("star3_name", ""))
 			if s3n != "":
-				lines.append("★ %s -> ★3 %s" % [String(cb.get("star2_name", br_k)), s3n])
-			lines.append("★ 전직 효과: %s" % String(cb["desc"]))
+				lines.append("★ %s → ★3 %s: %s" % [String(cb.get("star2_name", br_k)), s3n, String(cb["desc"])])
+			else:
+				lines.append("★ 전직 효과: %s" % String(cb["desc"]))
 		var s3_desc_core := String(info.get("star3_desc", ""))
 		if s3_desc_core != "":
 			var s3_tag := "★ 3성 각성 활성" if star >= 3 else "◆ 3성 각성"
 			lines.append("%s: %s" % [s3_tag, s3_desc_core])
-		lines.append("드래그로 배치 · 합체 강화 (+10강 시 ★2 전직)")
-		_lbl_detail.add_theme_color_override("font_color", Color("#f5ead4"))
+		if GameCatalog.feature_enabled("imprints"):
+			var imp_c: Array = info.get("imprints", [])
+			if imp_c.size() > 0:
+				var imp_s: PackedStringArray = []
+				for iv in imp_c:
+					imp_s.append(String(iv))
+				lines.append("◆ 각인(%d/3): %s" % [imp_s.size(), ", ".join(imp_s)])
+		var syns_c: Array = info.get("synergies", []) if GameCatalog.feature_enabled("synergies") else []
+		if syns_c.size() > 0:
+			var sp_c: PackedStringArray = []
+			for s in syns_c:
+				var sd: Dictionary = s
+				var scnt := int(sd.get("count", 0))
+				var sreq := int(sd.get("next_tier", 2))
+				var sact := bool(sd.get("active", false))
+				var near_s := " (+1!)" if (not sact and scnt == sreq - 1 and scnt > 0) else ""
+				sp_c.append("%s%s %d/%d%s" % ["★" if sact else "", String(sd.get("name", "")), scnt, sreq, near_s])
+			lines.append("시너지: " + " · ".join(sp_c))
+		if GameCatalog.feature_enabled("board_tiles"):
+			var ft_c := String(info.get("floor_tile", ""))
+			if ft_c != "":
+				var ft_def_c: Dictionary = GameCatalog.BOARD_TILES.get(ft_c, {})
+				if not ft_def_c.is_empty():
+					lines.append("지형: %s (%s)" % [String(ft_def_c["name"]), String(ft_def_c["desc"])])
+		lines.append("드래그: 배치·합체 강화 (+10강 → ★2 전직)")
+		_lbl_detail.add_theme_color_override("font_color", Color("#bbf7d0") if _has_any_active(syns_c) else Color("#f5ead4"))
 		var uid := int(info.get("roster_uid", -1))
 		_actions_row.visible = (uid >= 0)
 		if uid >= 0:
@@ -249,7 +282,7 @@ func show_info(info: Dictionary) -> void:
 			lines.append("%s: %s" % [s3_tag2, s3_desc])
 		var aura_desc := String(info.get("aura_desc", ""))
 		if aura_desc != "":
-			lines.append("◈ 배치 오라: %s" % aura_desc)
+			lines.append("◆ 배치 오라: %s" % aura_desc)
 		var imp_names: Array = info.get("imprints", [])
 		if imp_names.size() > 0:
 			var imp_strs: PackedStringArray = []

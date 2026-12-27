@@ -278,18 +278,60 @@ static func build_battle_summary(
 		if v > best_t_val:
 			best_t_val = v
 			best_t_name = String(name_map.get(String(k), String(k)))
+	var deployed_cnt := 0
+	for ru in RunState.roster:
+		if bool(ru.get("deployed", false)):
+			deployed_cnt += 1
+	var ally_total := 0
+	var ally_alive := 0
+	var enemy_medic_alive := false
+	var enemy_flanker_alive := false
+	for a in actors:
+		if bool(a.get("is_drone", false)) or bool(a.get("is_clone", false)):
+			continue
+		if bool(a.get("ally", false)):
+			ally_total += 1
+			if float(a.get("hp", 0.0)) > 0.0:
+				ally_alive += 1
+		elif float(a.get("hp", 0.0)) > 0.0:
+			var eid := String(a.get("id", ""))
+			if eid == "enemy_mold":
+				enemy_medic_alive = true
+			elif eid == "enemy_dust":
+				enemy_flanker_alive = true
+	var syn_counts := RunState.compute_active_synergies()
+	var near_syn_name := ""
+	for sk in ["iron", "fire", "frost", "volt"]:
+		if int(syn_counts.get(sk, 0)) == 1:
+			near_syn_name = String(GameCatalog.SYNERGIES.get(sk, {}).get("name", sk))
+			break
 	var defeat_tip := ""
+	var tactical_note := ""
 	if not victory:
-		var deployed_cnt := 0
-		for ru in RunState.roster:
-			if bool(ru.get("deployed", false)):
-				deployed_cnt += 1
 		if deployed_cnt < RunState.max_deploy_slots and RunState.roster.size() > deployed_cnt:
-			defeat_tip = "팁: 빈 배치 슬롯(%d/%d)을 채워 전투력을 높이세요" % [deployed_cnt, RunState.max_deploy_slots]
+			defeat_tip = "진단: 빈 배치 슬롯(%d/%d) — 대기석 유닛을 배치하세요" % [deployed_cnt, RunState.max_deploy_slots]
+		elif near_syn_name != "":
+			defeat_tip = "진단: [%s] 1명만 더 배치하면 시너지 발동!" % near_syn_name
+		elif first_fallen_name in ["별빛 궁수", "화염 마도사"]:
+			defeat_tip = "진단: 후열(%s) 선이탈 — 전열 탱커·방벽 타일로 보호하세요" % first_fallen_name
+		elif enemy_medic_alive:
+			defeat_tip = "진단: 적 수리병 생존 — 궁수·성전사로 후열을 먼저 자르세요"
+		elif enemy_flanker_alive:
+			defeat_tip = "진단: 적 암살자 후열 교란 — 방벽 타일·탱커로 시선을 끄세요"
 		elif RunState.get_active_synergies().is_empty():
-			defeat_tip = "팁: 같은 계열 유닛 2종 이상 배치해 시너지를 활성화하세요"
+			defeat_tip = "진단: 같은 계열 유닛 2종 이상 배치해 시너지를 활성화하세요"
 		else:
-			defeat_tip = "팁: 탱커를 전열에 두고 적 핵심 딜러를 클릭해 집중 공격하세요"
+			defeat_tip = "진단: 탱커 전열 배치 + 주력 영웅 +10강(★2 전직) 우선"
+		tactical_note = defeat_tip
+	else:
+		var v_parts: PackedStringArray = []
+		if ally_total > 0:
+			v_parts.append("생존 %d/%d" % [ally_alive, ally_total])
+		if deployed_cnt < RunState.max_deploy_slots and RunState.roster.size() > deployed_cnt:
+			v_parts.append("빈 슬롯 %d/%d" % [deployed_cnt, RunState.max_deploy_slots])
+		elif near_syn_name != "":
+			v_parts.append("[%s] +1 시너지 임박" % near_syn_name)
+		tactical_note = " · ".join(v_parts)
 	return {
 		"victory": victory,
 		"duration": battle_timer,
@@ -299,4 +341,7 @@ static func build_battle_summary(
 		"mvp_tank_dmg": best_t_val,
 		"first_fallen_name": first_fallen_name,
 		"defeat_tip": defeat_tip,
+		"tactical_note": tactical_note,
+		"ally_alive": ally_alive,
+		"ally_total": ally_total,
 	}
