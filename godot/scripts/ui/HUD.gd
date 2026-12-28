@@ -1593,7 +1593,41 @@ func show_battle_summary(summary: Dictionary) -> void:
 			vl.add_theme_color_override("font_color", Color("#fde68a"))
 			row_h.add_child(vl)
 			_summary_bars_box.add_child(row_h)
-		_summary_bars_box.visible = not t_dealers.is_empty()
+		var t_tank: Dictionary = summary.get("top_tank", {})
+		if not t_tank.is_empty() and int(t_tank.get("dmg", 0)) > 0:
+			var tpct := clampi(int(t_tank.get("pct", 0)), 1, 100)
+			var trow := HBoxContainer.new()
+			trow.add_theme_constant_override("separation", 6)
+			var tnm := Label.new()
+			tnm.text = "방어 " + String(t_tank.get("name", "-"))
+			tnm.custom_minimum_size = Vector2(78, 0)
+			tnm.add_theme_font_size_override("font_size", 12)
+			tnm.add_theme_color_override("font_color", Color("#a7f3d0"))
+			trow.add_child(tnm)
+			var ttrack := Control.new()
+			ttrack.custom_minimum_size = Vector2(152, 12)
+			ttrack.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var tbg := ColorRect.new()
+			tbg.color = Color("#1e1612")
+			tbg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			ttrack.add_child(tbg)
+			var tfill := ColorRect.new()
+			tfill.color = Color("#34d399")
+			tfill.anchor_left = 0.0
+			tfill.anchor_top = 0.0
+			tfill.anchor_bottom = 1.0
+			tfill.anchor_right = float(tpct) / 100.0
+			ttrack.add_child(tfill)
+			trow.add_child(ttrack)
+			var tvl := Label.new()
+			tvl.text = "%d%% (%d)" % [tpct, int(t_tank.get("dmg", 0))]
+			tvl.custom_minimum_size = Vector2(74, 0)
+			tvl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			tvl.add_theme_font_size_override("font_size", 12)
+			tvl.add_theme_color_override("font_color", Color("#6ee7b7"))
+			trow.add_child(tvl)
+			_summary_bars_box.add_child(trow)
+		_summary_bars_box.visible = (not t_dealers.is_empty()) or (not t_tank.is_empty())
 	_summary_panel.visible = true
 	_summary_timer = 5.5
 

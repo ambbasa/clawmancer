@@ -117,9 +117,15 @@ static func build_inspect_info(actor: Dictionary, r_entry: Dictionary, floor_til
 				"count": cnt, "next_tier": next_tier, "active": active, "summary": summary,
 			})
 	else:
-		hp_val = int(roundf(float(hp_val) * BalanceTuning.get_wave_enemy_hp_scale(RunState.wave, RunState.current_act, is_boss) * RunState.get_ascension_enemy_hp_mult()))
-		var b_atk := RunState.get_ascension_boss_atk_mult() if is_boss else RunState.get_ascension_enemy_atk_mult()
-		atk_val = int(roundf(float(atk_val) * BalanceTuning.get_wave_enemy_atk_scale(RunState.wave, RunState.current_act) * b_atk))
+		var node_hp_m := 1.28 if RunState.current_node_type == "elite" else (0.90 if RunState.current_node_type == "workshop" else 1.0)
+		var node_atk_m := 1.18 if RunState.current_node_type == "elite" else (1.12 if RunState.current_node_type == "prism_vault" else 1.0)
+		var asc_ramp := 0.45 if RunState.wave <= 1 else (0.70 if RunState.wave == 2 else (0.90 if RunState.wave == 3 else 1.0))
+		var raw_asc_atk := RunState.get_ascension_enemy_atk_mult()
+		var asc_hp_m := 1.0 + (RunState.get_ascension_enemy_hp_mult() - 1.0) * asc_ramp
+		var asc_atk_m := 1.0 + (raw_asc_atk - 1.0) * asc_ramp
+		var boss_atk_m := (RunState.get_ascension_boss_atk_mult() / maxf(0.01, raw_asc_atk)) if is_boss else 1.0
+		hp_val = int(roundf(float(hp_val) * BalanceTuning.get_wave_enemy_hp_scale(RunState.wave, RunState.current_act, is_boss) * asc_hp_m * node_hp_m))
+		atk_val = int(roundf(float(atk_val) * BalanceTuning.get_wave_enemy_atk_scale(RunState.wave, RunState.current_act) * asc_atk_m * node_atk_m * boss_atk_m))
 	var r_uid := int(actor.get("roster_uid", -1))
 	var br_id := String(r_entry.get("branch", actor.get("branch", "")))
 	var br_name := ""
@@ -288,11 +294,21 @@ static func build_battle_summary(
 		})
 	var best_t_name := "-"
 	var best_t_val := 0
+	var total_t_sum := 0
 	for k in ally_damage_taken.keys():
 		var v := int(ally_damage_taken[k])
+		if v > 0:
+			total_t_sum += v
 		if v > best_t_val:
 			best_t_val = v
 			best_t_name = String(name_map.get(String(k), String(k)))
+	var top_tank := {}
+	if best_t_val > 0:
+		top_tank = {
+			"name": best_t_name,
+			"dmg": best_t_val,
+			"pct": clampi(int(roundf(float(best_t_val) * 100.0 / float(maxi(1, total_t_sum)))), 1, 100),
+		}
 	var deployed_cnt := 0
 	for ru in RunState.roster:
 		if bool(ru.get("deployed", false)):
@@ -360,4 +376,5 @@ static func build_battle_summary(
 		"ally_alive": ally_alive,
 		"ally_total": ally_total,
 		"top_dealers": top_dealers,
+		"top_tank": top_tank,
 	}

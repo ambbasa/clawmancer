@@ -1083,8 +1083,37 @@ func maybe_offer_start_blessing() -> bool:
 	return false
 
 
-func request_relic_pick(_source: String = "reward") -> Array[String]:
-	var choices := roll_relic_choices(3)
+func roll_balanced_start_relics() -> Array[String]:
+	const BUCKETS := [
+		["golden_ledger", "glutton_spoon", "jackpot_bell", "prism_capacitor"],
+		["ember_core", "cryo_prism", "tesla_coil", "brass_factory"],
+		["magnetic_chute", "heavy_pusher", "aegis_plate", "vampire_fang"],
+	]
+	var out: Array[String] = []
+	for b in BUCKETS:
+		var avail: Array[String] = []
+		for rid_v in b:
+			var rid := String(rid_v)
+			if not has_relic(rid) and not (rid in out):
+				avail.append(rid)
+		if not avail.is_empty():
+			out.append(avail[rng.randi() % avail.size()])
+	if out.size() < 3:
+		for extra in roll_relic_choices(3):
+			if not (extra in out):
+				out.append(extra)
+			if out.size() >= 3:
+				break
+	for si in range(out.size() - 1, 0, -1):
+		var sj := rng.randi() % (si + 1)
+		var tmp := out[si]
+		out[si] = out[sj]
+		out[sj] = tmp
+	return out
+
+
+func request_relic_pick(source: String = "reward") -> Array[String]:
+	var choices := roll_balanced_start_relics() if source == "start_blessing" else roll_relic_choices(3)
 	if choices.is_empty():
 		add_gold(15)
 		EventBus.toast_requested.emit("모든 유물 보유 중! 보너스 +15G 지급", Color("#fde047"))

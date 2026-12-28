@@ -2708,9 +2708,10 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 		target["shield"] = prev_shield - absorbed
 		rem -= absorbed
 	target["hp"] = maxi(0, int(target["hp"]) - rem)
-	if bool(target.get("ally", false)) and rem > 0:
+	var ally_tanked := rem + absorbed
+	if bool(target.get("ally", false)) and ally_tanked > 0:
 		var tkey := String(target.get("dps_key", String(target.get("id", ""))))
-		_ally_damage_taken[tkey] = int(_ally_damage_taken.get(tkey, 0)) + rem
+		_ally_damage_taken[tkey] = int(_ally_damage_taken.get(tkey, 0)) + ally_tanked
 	var total_dealt := rem + absorbed
 	if not bool(target["ally"]):
 		_battle_damage_dealt += total_dealt
