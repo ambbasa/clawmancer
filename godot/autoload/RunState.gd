@@ -874,7 +874,7 @@ func resolve_wave(victory: bool) -> void:
 		reset_pusher_drops_for_wave(wave)
 		wave += 1
 		var act_max_slots := get_max_deploy_slots()
-		max_deploy_slots = mini(act_max_slots, mini(6, 3 + wave) + paid_deploy_slots_bought)
+		max_deploy_slots = mini(act_max_slots, mini(6, 4 + int((wave - 1) / 3)) + paid_deploy_slots_bought)
 		current_node_type = "normal"
 		node_locked_this_wave = false
 		generate_next_wave_nodes(wave)

@@ -215,11 +215,15 @@ func show_info(info: Dictionary) -> void:
 		var br_k := String(info.get("branch", ""))
 		if br_k != "" and GameCatalog.CORE_BRANCH_EFFECTS.has(br_k):
 			var cb: Dictionary = GameCatalog.CORE_BRANCH_EFFECTS[br_k]
+			var udef_b: Dictionary = GameCatalog.UNITS.get(String(info.get("id", "")), {})
+			var br_full: Dictionary = (udef_b.get("branches", {}) as Dictionary).get(br_k, {})
+			var br_desc_full := String(br_full.get("desc", ""))
+			var br_desc := (br_desc_full + " · " + String(cb["desc"])) if br_desc_full != "" else String(cb["desc"])
 			var s3n := String(cb.get("star3_name", ""))
 			if s3n != "":
-				lines.append("★ %s → ★3 %s: %s" % [String(cb.get("star2_name", br_k)), s3n, String(cb["desc"])])
+				lines.append("★ %s → ★3 %s: %s" % [String(cb.get("star2_name", br_k)), s3n, br_desc])
 			else:
-				lines.append("★ 전직 효과: %s" % String(cb["desc"]))
+				lines.append("★ 전직 효과: %s" % br_desc)
 		var s3_desc_core := String(info.get("star3_desc", ""))
 		if s3_desc_core != "":
 			var s3_tag := "★ 3성 각성 활성" if star >= 3 else "◆ 3성 각성"

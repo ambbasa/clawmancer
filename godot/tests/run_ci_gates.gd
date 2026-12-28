@@ -2789,13 +2789,17 @@ func test_v2_audit_p1_p2_and_drag_absorb() -> bool:
 	rs.gold = 100
 	var bought_w1_slot: bool = rs.buy_deploy_slot()
 	var slots_w1: int = rs.max_deploy_slots
-	rs.resolve_wave(true)
-	var slots_w2: int = rs.max_deploy_slots
-	rs.resolve_wave(true)
-	var slots_w3: int = rs.max_deploy_slots
-	check(bought_w1_slot and slots_w1 == 5 and slots_w2 == 6 and slots_w3 == 7,
+	rs.resolve_wave(true) # W2 (free=4 + paid=1)
+	rs.resolve_wave(true) # W3 (free=4 + paid=1)
+	rs.resolve_wave(true) # W4 (free=5 + paid=1)
+	var slots_w4: int = rs.max_deploy_slots
+	rs.resolve_wave(true) # W5
+	rs.resolve_wave(true) # W6
+	rs.resolve_wave(true) # W7 (free=6 + paid=1)
+	var slots_w7: int = rs.max_deploy_slots
+	check(bought_w1_slot and slots_w1 == 5 and slots_w4 == 6 and slots_w7 == 7,
 		"v21_early_deploy_slot_persists_across_waves",
-		"w1=%d w2=%d w3=%d" % [slots_w1, slots_w2, slots_w3])
+		"w1=%d w4=%d w7=%d" % [slots_w1, slots_w4, slots_w7])
 
 	rs.start_new_run(778900, 0, false)
 	rs.roster.clear()
@@ -4774,6 +4778,122 @@ func test_v50_vertical_polish_gates() -> bool:
 		v72_detail = "feat=%s ban=%s pal_sh=%d ber_ls=%.2f curve=%s" % [str(feat_ok), str(ban_ok), pal_shield, ber_ls, str(curve_ok)]
 	GameCatalog.CORE_ONLY_MODE = false
 	check(v72_ok, "v72_step2_judgement_and_core_evolution", v72_detail)
+
+	# v7.4 P0/P1 Regression Gates (Pusher fever crash, Act 1 imprints, branch info & dedupe, Anvil bugs, Act 2 ramp & RunMap)
+	# 1. Pusher Triad & Gate Fever calls add_fever_charge without runtime error
+	rs.start_new_run(7401, 0, false, 1)
+	rs.fever_gauge = 0.0
+	rs.fever_active = false
+	rs.bank_claw_triad_bonus("TECH GRAB")
+	main.set_phase("PUSHER")
+	await process_frame
+	check(rs.fever_gauge >= 0.24, "v74_pusher_triad_and_gate_fever_no_crash", "fever=%.2f" % rs.fever_gauge)
+
+	# 2. Act 1 Imprints remain active in CORE_ONLY_MODE
+	GameCatalog.CORE_ONLY_MODE = true
+	rs.start_new_run(7402, 0, false, 1)
+	rs.roster[0]["imprints"] = ["start_shield", "vampiric"]
+	bs._in_battle = false
+	bs._prep_phase = true
+	bs._refresh_prep_preview(false)
+	bs.start_battle()
+	var imp_ok := false
+	var imp_sh := 0
+	var imp_ls := 0.0
+	for a in bs._actors:
+		if bool(a.get("ally", false)) and not bool(a.get("is_drone", false)):
+			var a_imps: Array = a.get("imprints", [])
+			imp_sh = int(a.get("shield", 0))
+			imp_ls = float(a.get("lifesteal", 0.0))
+			imp_ok = a_imps.has("start_shield") and a_imps.has("vampiric") and imp_sh >= 32 and imp_ls >= 0.14
+			break
+	check(imp_ok, "v74_act1_imprints_active_in_core_mode", "sh=%d ls=%.2f" % [imp_sh, imp_ls])
+
+	# 3. Evolution modal shows bonus synergy traits & CORE_BRANCH_EFFECTS do not double-stack
+	var evo_text_all := ""
+	if hud_v60 != null and hud_v60._evolution_modal != null:
+		hud_v60._evolution_modal.open_for_unit(int(rs.roster[0]["uid"]), "hero_warrior")
+		await process_frame
+		for lb in hud_v60._evolution_modal._cards_grid.find_children("*", "Label", true, false):
+			evo_text_all += (lb as Label).text + " "
+		hud_v60._evolution_modal.visible = false
+	rs.start_new_run(7403, 0, false, 1)
+	rs.roster[0]["star"] = 2
+	rs.roster[0]["branch"] = "berserker"
+	rs.roster[0]["imprints"] = []
+	bs._in_battle = false
+	bs._prep_phase = true
+	bs._refresh_prep_preview(false)
+	bs.start_battle()
+	var dedup_ber_ls := 0.0
+	for a in bs._actors:
+		if bool(a.get("ally", false)) and String(a.get("branch", "")) == "berserker":
+			dedup_ber_ls = float(a.get("lifesteal", 0.0))
+	rs.start_new_run(7404, 0, false, 1)
+	rs.roster.clear()
+	rs.add_unit("hero_spearman", Vector2i(2, 1))
+	rs.roster[0]["star"] = 2
+	rs.roster[0]["branch"] = "sentinel"
+	rs.roster[0]["imprints"] = []
+	bs._in_battle = false
+	bs._prep_phase = true
+	bs._refresh_prep_preview(false)
+	bs.start_battle()
+	var dedup_sen_arm := 0
+	for a in bs._actors:
+		if bool(a.get("ally", false)) and String(a.get("branch", "")) == "sentinel":
+			dedup_sen_arm = int(a.get("armor", 0))
+	GameCatalog.CORE_ONLY_MODE = false
+	check(
+		evo_text_all.find("[철벽 +1]") >= 0 and evo_text_all.find("[기폭 +1]") >= 0
+		and dedup_ber_ls >= 0.17 and dedup_ber_ls <= 0.20
+		and dedup_sen_arm >= 24 and dedup_sen_arm <= 30,
+		"v74_evolution_modal_shows_trait_and_no_double_stack",
+		"ber_ls=%.2f sen_arm=%d txt_len=%d" % [dedup_ber_ls, dedup_sen_arm, evo_text_all.length()]
+	)
+
+	# 4. Golden Anvil all-relics buff applies to deployed units & Master Crown emits evolution signal
+	rs.start_new_run(7405, 0, false, 1)
+	for rid in GameCatalog.get_relic_ids():
+		rs.grant_relic(rid)
+	rs.gold = 120
+	var pre_atk: int = int(rs.roster[0].get("bonus_atk", 0))
+	var pre_hp: int = int(rs.roster[0].get("bonus_hp", 0))
+	var anvil_res: Dictionary = rs.buy_anvil_relic(true)
+	var evo_sig := [false]
+	var evo_cb := func(_uid: int, _unit_id: String): evo_sig[0] = true
+	var eb_v74 := root.get_node("/root/EventBus")
+	eb_v74.unit_evolution_ready.connect(evo_cb)
+	rs.anvil_crown_used = false
+	var crown_res: Dictionary = rs.buy_anvil_crown(int(rs.roster[0]["uid"]))
+	eb_v74.unit_evolution_ready.disconnect(evo_cb)
+	if hud_v60 != null and hud_v60._evolution_modal != null:
+		hud_v60._evolution_modal.visible = false
+	check(
+		bool(anvil_res.get("ok", false))
+		and int(rs.roster[0].get("bonus_atk", 0)) >= pre_atk + 5 + 4
+		and int(rs.roster[0].get("bonus_hp", 0)) >= pre_hp + 25 + 25
+		and bool(crown_res.get("ok", false))
+		and bool(evo_sig[0]),
+		"v74_forge_anvil_all_relics_and_crown_signal",
+		"mode=%s d_atk=%d d_hp=%d evo_sig=%s" % [String(anvil_res.get("mode", "")), int(rs.roster[0].get("bonus_atk", 0)) - pre_atk, int(rs.roster[0].get("bonus_hp", 0)) - pre_hp, str(evo_sig[0])]
+	)
+
+	# 5. Act 2 W1 fair ramp & RunMapModal 4-act display
+	var hp_a2_w1: float = BalanceTuning.get_wave_enemy_hp_scale(1, 2)
+	var hp_a2_w5: float = BalanceTuning.get_wave_enemy_hp_scale(5, 2)
+	var map_txt := ""
+	if hud_v60 != null and hud_v60._map_modal != null:
+		hud_v60._map_modal.open_modal()
+		await process_frame
+		map_txt = hud_v60._map_modal._act_lbl.text
+		hud_v60._map_modal.visible = false
+	check(
+		hp_a2_w1 <= 2.4 and hp_a2_w5 >= 11.0
+		and map_txt.find("4막") >= 0 and map_txt.find("30W") >= 0 and map_txt.find("W5 최종보스") < 0,
+		"v74_act2_w1_fair_ramp_and_slot_pacing",
+		"a2_w1=%.2f a2_w5=%.2f map=%s" % [hp_a2_w1, hp_a2_w5, map_txt.replace("\n", " | ")]
+	)
 
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()

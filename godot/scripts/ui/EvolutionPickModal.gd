@@ -41,7 +41,7 @@ func _ready() -> void:
 	hdr.add_child(UiThemeKit.make_icon("icon_star_gold.png", 22))
 
 	_sub_lbl = Label.new()
-	_sub_lbl.text = "+10강 돌파! 두 가지 전직 중 하나를 선택하세요." if GameCatalog.CORE_ONLY_MODE else "+10강 돌파! 전직 분기를 선택하면 고유 스킬이 진화하고 보너스 시너지가 해금됩니다."
+	_sub_lbl.text = "+10강 돌파! 전직 분기를 선택하면 고유 스킬·스탯이 진화하고 보너스 시너지가 해금됩니다."
 	_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_sub_lbl.add_theme_font_size_override("font_size", 13)
@@ -94,15 +94,19 @@ func open_for_unit(uid: int, unit_id: String) -> void:
 		var bid: String = String(bid_v)
 		var b: Dictionary = branches[bid]
 		var bname: String = String(b.get("name", bid))
+		var base_desc: String = String(b.get("desc", ""))
 		var core_b: Dictionary = GameCatalog.CORE_BRANCH_EFFECTS.get(bid, {}) if GameCatalog.CORE_ONLY_MODE else {}
-		var bdesc: String = String(core_b.get("desc", b.get("desc", "")))
+		var core_desc: String = String(core_b.get("desc", ""))
+		var bdesc: String = base_desc
+		if GameCatalog.CORE_ONLY_MODE and core_desc != "":
+			bdesc = (base_desc + "\n" + core_desc) if base_desc != "" else core_desc
 		if GameCatalog.CORE_ONLY_MODE and core_b.has("star3_name"):
 			bname = "%s -> ★3 %s" % [String(core_b.get("star2_name", bname)), String(core_b["star3_name"])]
 
 		var btn := Button.new()
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		btn.custom_minimum_size = Vector2(modal_w - 44.0, 96.0) if is_portrait else Vector2(244.0, 118.0)
+		btn.custom_minimum_size = Vector2(modal_w - 44.0, 114.0) if is_portrait else Vector2(252.0, 142.0)
 		btn.text = ""
 		UiThemeKit.style_choice_card(btn, btn_fs, 12.0, 10.0)
 
@@ -174,7 +178,7 @@ func _recenter() -> void:
 	var is_portrait := sz.y > sz.x and sz.x < 900.0
 	var ms := get_combined_minimum_size()
 	var w := minf(maxf(custom_minimum_size.x, ms.x), sz.x - 24.0)
-	var max_h := 336.0 if is_portrait else 258.0
+	var max_h := 372.0 if is_portrait else 292.0
 	var h := minf(maxf(ms.y, 210.0), minf(max_h, sz.y - 80.0))
 	size = Vector2(w, h)
 	position = (sz - size) * 0.5

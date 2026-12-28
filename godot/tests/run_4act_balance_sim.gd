@@ -101,6 +101,11 @@ func _pick_claw_hero(wave: int, rng: RandomNumberGenerator) -> String:
 
 
 func _simulate_between_waves(rs: Node, arch: String, cur_w: int, rng: RandomNumberGenerator) -> void:
+	# 0a. W1 Start Blessing 3-choice relic pick (matches real game)
+	if cur_w == 1 and rs.relics.is_empty() and GameCatalog.feature_enabled("relics"):
+		var start_choices: Array[String] = rs.roll_balanced_start_relics()
+		if not start_choices.is_empty():
+			rs.grant_relic(start_choices[0])
 	# 0. Mod shop purchases (when mod_shop is enabled)
 	if GameCatalog.feature_enabled("mod_shop") and arch != "casual":
 		var m_order: Array[String] = ["power_grip", "precision_laser", "swivel", "l_hook", "magnet_coil", "chaos_shockwave"]
@@ -143,14 +148,15 @@ func _simulate_between_waves(rs: Node, arch: String, cur_w: int, rng: RandomNumb
 			var jk: String = jks[rng.randi() % jks.size()]
 			rs.junk_inventory[jk] = int(rs.junk_inventory.get(jk, 0)) + 1
 
-	# 2. Pusher coins & orbs
-	var orb_n := 1 if arch == "casual" else (2 if arch == "average" else 3)
-	var orb_types := ["fire", "frost", "volt", "heal"]
-	for _o in range(orb_n):
-		var ot: String = orb_types[rng.randi() % orb_types.size()]
-		rs.pending_orbs[ot] = int(rs.pending_orbs.get(ot, 0)) + 1
-	var pusher_gold := 5 if arch == "casual" else (8 if arch == "average" else 11)
-	rs.add_gold(pusher_gold)
+	# 2. Pusher coins & orbs (only earned AFTER W1 battle — W1 starts in CLAW without pre-seeded Pusher loot)
+	if cur_w > 1:
+		var orb_n := 1 if arch == "casual" else (2 if arch == "average" else 3)
+		var orb_types := ["fire", "frost", "volt", "heal"]
+		for _o in range(orb_n):
+			var ot: String = orb_types[rng.randi() % orb_types.size()]
+			rs.pending_orbs[ot] = int(rs.pending_orbs.get(ot, 0)) + 1
+		var pusher_gold := 5 if arch == "casual" else (8 if arch == "average" else 11)
+		rs.add_gold(pusher_gold)
 
 	# 3. Buy deploy slots (average/skilled prioritize up to act cap)
 	if arch != "casual":
@@ -290,6 +296,7 @@ func _run_single_battle(rs: Node, w: int, bseed: int, use_smash: bool) -> Dictio
 func _run_act_case(act_id: int, arch: String, label: String) -> void:
 	var rs := root.get_node("/root/RunState")
 	var clears := 0
+	var w1_wins := 0
 	var timeouts := 0
 	var total_battles := 0
 	var all_durs: Array[float] = []
@@ -307,6 +314,7 @@ func _run_act_case(act_id: int, arch: String, label: String) -> void:
 		_sim_rng.seed = rseed
 		rs.start_new_run(rseed, 0, false, act_id)
 		var cleared := false
+		var w1_tested := false
 		var safety := 0
 		var max_steps: int = rs.max_waves + 12
 		while safety < max_steps:
@@ -314,6 +322,10 @@ func _run_act_case(act_id: int, arch: String, label: String) -> void:
 			var cw: int = rs.wave
 			_simulate_between_waves(rs, arch, cw, _sim_rng)
 			var res := _run_single_battle(rs, cw, rseed + safety * 197, use_smash)
+			if cw == 1 and not w1_tested:
+				w1_tested = true
+				if bool(res.get("victory", false)):
+					w1_wins += 1
 			total_battles += 1
 			var dur := float(res.get("duration", 0.0))
 			all_durs.append(dur)
@@ -345,9 +357,10 @@ func _run_act_case(act_id: int, arch: String, label: String) -> void:
 	var med_all := all_durs[all_durs.size() / 2] if not all_durs.is_empty() else 0.0
 	var med_boss := boss_durs[boss_durs.size() / 2] if not boss_durs.is_empty() else 0.0
 	var clr_pct := 100.0 * float(clears) / float(RUNS_PER_CASE)
+	var w1_pct := 100.0 * float(w1_wins) / float(RUNS_PER_CASE)
 	var to_pct := 100.0 * float(timeouts) / float(maxi(1, total_battles))
-	print("  %s | Clear=%5.1f%% | AvgW=%4.1f | MedTTK=%4.1fs (Boss=%4.1fs) | TO=%4.1f%% | Max★=%.2f (초월=%.2f) | Slots=%.1f" % [
-		label, clr_pct, max_wave_sum / float(RUNS_PER_CASE), med_all, med_boss, to_pct,
+	print("  %s | Clear=%5.1f%% | W1=%5.1f%% | AvgW=%4.1f | MedTTK=%4.1fs (Boss=%4.1fs) | TO=%4.1f%% | Max★=%.2f (초월=%.2f) | Slots=%.1f" % [
+		label, clr_pct, w1_pct, max_wave_sum / float(RUNS_PER_CASE), med_all, med_boss, to_pct,
 		end_star_sum / float(RUNS_PER_CASE), end_overfeed_sum / float(RUNS_PER_CASE), end_slots_sum / float(RUNS_PER_CASE)
 	])
 

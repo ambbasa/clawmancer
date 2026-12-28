@@ -133,10 +133,9 @@ static func buy_anvil_relic(rs: Node, auto_pick: bool = false) -> Dictionary:
 		AudioManager.play_sfx("merge_chime", 1.12)
 		EventBus.toast_requested.emit("★ 황금 모루 유물 단조! 유물 3지선다 개방!", Color("#ffd859"))
 		return {"ok": true, "mode": "relic_pick"}
-	for u in rs.roster:
-		if bool(u.get("deployed", false)):
-			u["bonus_atk"] = int(u.get("bonus_atk", 0)) + 5
-			u["bonus_hp"] = int(u.get("bonus_hp", 0)) + 25
+	for u in rs.get_deployed_units():
+		u["bonus_atk"] = int(u.get("bonus_atk", 0)) + 5
+		u["bonus_hp"] = int(u.get("bonus_hp", 0)) + 25
 	AudioManager.play_sfx("merge_chime", 1.18)
 	EventBus.toast_requested.emit("★ 황금 모루 축복! 배치 영웅 전원 ATK+5 · HP+25", Color("#ffd859"))
 	EventBus.roster_changed.emit()
@@ -196,6 +195,7 @@ static func buy_anvil_crown(rs: Node, target_uid: int = -1) -> Dictionary:
 		promoted = true
 		if cur_star + 1 == 2 and String(target.get("branch", "")) == "":
 			target["pending_branch_choice"] = true
+			EventBus.unit_evolution_ready.emit(int(target["uid"]), String(target["unit_id"]))
 		target["bonus_atk"] = int(target.get("bonus_atk", 0)) + 4
 		target["bonus_hp"] = int(target.get("bonus_hp", 0)) + 25
 		EventBus.toast_requested.emit("★ 마스터 크라운! %s 즉시 %d★ 승급!" % [uname, cur_star + 1], Color("#ffd859"))

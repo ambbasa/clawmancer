@@ -171,6 +171,7 @@ func _apply_obsidian_brass_theme() -> void:
 	_relic_modal.visibility_changed.connect(_on_reward_modal_visibility_changed.bind(_relic_modal))
 	add_child(_relic_modal)
 	_map_modal = RunMapModal.new()
+	_map_modal.visibility_changed.connect(_on_reward_modal_visibility_changed.bind(_map_modal))
 	add_child(_map_modal)
 	_unit_inspect_card = UnitInspectCard.new()
 	_unit_inspect_card.absorb_requested.connect(func(uid: int):
@@ -555,6 +556,8 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	_update_responsive_controls()
 	if new_phase == "PREP":
 		_flush_pending_evolutions()
+	elif new_phase == "CLAW" and _prev == "PUSHER" and DisplayServer.get_name() != "headless" and not TutorialManager.is_run_active() and RunState.wave >= 2 and not RunState.node_locked_this_wave and GameCatalog.feature_enabled("run_map"):
+		_enqueue_or_open_modal({"kind": "run_map"})
 	_refresh_labels()
 	sync_tutorial_locks()
 
@@ -564,6 +567,7 @@ func _has_active_reward_modal() -> bool:
 		(_relic_modal != null and _relic_modal.visible)
 		or (_claw_part_modal != null and _claw_part_modal.visible)
 		or (_evolution_modal != null and _evolution_modal.visible)
+		or (_map_modal != null and _map_modal.visible)
 	)
 
 
@@ -609,6 +613,13 @@ func _open_modal_entry(entry: Dictionary) -> bool:
 				_unit_inspect_card.visible = false
 			_evolution_modal.open_for_unit(uid, unit_id)
 			return _evolution_modal.visible
+		"run_map":
+			if _map_modal == null or RunState.node_locked_this_wave:
+				return false
+			if _unit_inspect_card != null:
+				_unit_inspect_card.visible = false
+			_map_modal.open_modal()
+			return _map_modal.visible
 	return false
 
 
@@ -620,12 +631,20 @@ func _enqueue_or_open_modal(entry: Dictionary) -> void:
 		return
 	if mk == "claw_part" and not GameCatalog.feature_enabled("mod_shop"):
 		return
+	if mk == "run_map" and not GameCatalog.feature_enabled("run_map"):
+		return
 	var kind := String(entry.get("kind", ""))
 	if kind == "claw_part":
 		if _claw_part_modal != null and _claw_part_modal.visible:
 			return
 		for q in _modal_queue:
 			if String(q.get("kind", "")) == "claw_part":
+				return
+	elif kind == "run_map":
+		if _map_modal != null and _map_modal.visible:
+			return
+		for q in _modal_queue:
+			if String(q.get("kind", "")) == "run_map":
 				return
 	elif kind == "evolution":
 		var uid := int(entry.get("uid", -1))
@@ -846,9 +865,9 @@ func _refresh_labels() -> void:
 			_btn_slot_up.visible = (_current_phase == "PREP")
 			_btn_slot_up.text = ("슬롯+1 (%dG)" % sl_cost) if sl_cost >= 0 else "슬롯 MAX"
 			_btn_slot_up.disabled = sl_cost < 0 or RunState.gold < sl_cost
-			_btn_run_map.visible = GameCatalog.feature_enabled("run_map") and (RunState.wave >= 3 or not GameCatalog.CORE_ONLY_MODE)
+			_btn_run_map.visible = GameCatalog.feature_enabled("run_map") and (RunState.wave >= 2 or not GameCatalog.CORE_ONLY_MODE)
 			var nd_name := String(GameCatalog.RUN_NODE_TYPES.get(RunState.current_node_type, {}).get("name", "표준"))
-			_btn_run_map.text = "%d막·%s" % [RunState.get_current_act(), nd_name.substr(0, 3)]
+			_btn_run_map.text = ("%d막·%s ✓" % [RunState.get_current_act(), nd_name.substr(0, 3)]) if RunState.node_locked_this_wave else "★ 경로 선택"
 	var can_forge := GameCatalog.feature_enabled("forge_anvil") and (not TutorialManager.is_run_active()) and (_current_phase == "PREP") and (RunState.wave >= 2 or RunState.gold >= 25 or not GameCatalog.CORE_ONLY_MODE)
 	if not can_forge:
 		_forge_expanded = false

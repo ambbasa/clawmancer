@@ -27,9 +27,9 @@ const OVERFEED_CURVE := {
 }
 
 const ACT_BOSS_HP_MULTS := {
-	2: 1.45,
-	3: 1.38,
-	4: 1.32,
+	2: 1.28,
+	3: 1.24,
+	4: 1.20,
 }
 
 
@@ -49,18 +49,30 @@ static func compute_overfeed_mult(overfeed_lv: int) -> float:
 	return minf(float(OVERFEED_CURVE["max_mult"]), raw)
 
 
+static func get_act_early_ramp(w: int) -> float:
+	if w <= 1:
+		return 0.15
+	if w == 2:
+		return 0.35
+	if w == 3:
+		return 0.58
+	if w == 4:
+		return 0.80
+	return 1.0
+
+
 static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = false) -> float:
 	var cw: int = maxi(1, w)
 	var base: float
 	if GameCatalog.CORE_ONLY_MODE:
 		if cw <= 4:
-			base = 1.70 + float(cw - 1) * 0.65
+			base = 1.70 + float(cw - 1) * 0.72
 		elif cw == 5:
-			base = 4.80
+			base = 5.15
 		elif cw <= 9:
-			base = 4.95 + float(cw - 6) * 0.50
+			base = 5.40 + float(cw - 6) * 0.65
 		else:
-			base = 7.00 + float(cw - 10) * 1.35
+			base = 7.90 + float(cw - 10) * 1.85
 	else:
 		if cw <= 5:
 			base = 1.70 + float(cw - 1) * 1.00
@@ -71,8 +83,9 @@ static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = fal
 		else:
 			base = 52.95 + float(cw - 20) * 5.60
 	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
-	var act_m: float = float(cfg.get("hp_mult", 1.0))
-	var boss_norm: float = 0.76 if is_boss else 1.0
+	var raw_act_m: float = float(cfg.get("hp_mult", 1.0))
+	var act_m: float = 1.0 + (raw_act_m - 1.0) * get_act_early_ramp(cw)
+	var boss_norm: float = (0.90 if GameCatalog.CORE_ONLY_MODE else 0.76) if is_boss else 1.0
 	var act_boss_mult: float = 1.0
 	if is_boss and GameCatalog.CORE_ONLY_MODE and act_id >= 2:
 		act_boss_mult = float(ACT_BOSS_HP_MULTS.get(mini(act_id, 4), 1.32))
@@ -84,13 +97,13 @@ static func get_wave_enemy_atk_scale(w: int, act_id: int = 1) -> float:
 	var base: float
 	if GameCatalog.CORE_ONLY_MODE:
 		if cw <= 4:
-			base = 1.45 + float(cw - 1) * 0.35
+			base = 1.45 + float(cw - 1) * 0.42
 		elif cw == 5:
-			base = 3.30
+			base = 3.70
 		elif cw <= 9:
-			base = 3.45 + float(cw - 6) * 0.25
+			base = 3.90 + float(cw - 6) * 0.35
 		else:
-			base = 4.50 + float(cw - 10) * 0.85
+			base = 5.40 + float(cw - 10) * 1.25
 	else:
 		if cw <= 5:
 			base = 1.65 + float(cw - 1) * 0.50
@@ -101,4 +114,6 @@ static func get_wave_enemy_atk_scale(w: int, act_id: int = 1) -> float:
 		else:
 			base = 24.45 + float(cw - 20) * 2.55
 	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
-	return base * float(cfg.get("atk_mult", 1.0))
+	var raw_atk_m: float = float(cfg.get("atk_mult", 1.0))
+	var act_atk_m: float = 1.0 + (raw_atk_m - 1.0) * get_act_early_ramp(cw)
+	return base * act_atk_m

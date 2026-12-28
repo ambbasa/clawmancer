@@ -928,7 +928,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var max_hp := int(roundf((float(def["hp"]) * star_mult + float(roster_entry.get("bonus_hp", 0))) * br_hp_m * overfeed_mult))
 	var atk := int(roundf((float(def["atk"]) * star_mult + float(roster_entry.get("bonus_atk", 0))) * br_atk_m * overfeed_mult))
 	var aps_val := (float(def["aps"]) + float(roster_entry.get("bonus_aps", 0.0))) * br_aps_m
-	var imps_copy: Array = (roster_entry.get("imprints", []) as Array).duplicate() if (is_ally and GameCatalog.is_act_feature_enabled("imprints", RunState.current_act)) else []
+	var imps_copy: Array = (roster_entry.get("imprints", []) as Array).duplicate() if (is_ally and GameCatalog.is_act_feature_enabled("imprints", RunState.current_act, 1)) else []
 	var dps_key := "%s_%d" % [def_id, int(roster_entry.get("uid", _actors.size()))]
 	var actor_uid := _next_actor_uid
 	_next_actor_uid += 1
@@ -1456,7 +1456,7 @@ func start_battle() -> void:
 			if iron_lv >= 2:
 				a["max_hp"] = int(roundf(float(a["max_hp"]) * (1.18 if iron_lv < 4 else 1.30)))
 				a["hp"] = a["max_hp"]
-				a["armor"] = 16 if iron_lv < 4 else 30
+				a["armor"] = maxi(int(a.get("armor", 0)), 16 if iron_lv < 4 else 30)
 			if volt_lv >= 2:
 				a["aps"] = float(a["aps"]) * (1.16 if volt_lv < 4 else 1.34)
 			if jp_lv >= 1:
@@ -1490,7 +1490,8 @@ func start_battle() -> void:
 	_battle_orbs_last_sec = int(ceilf(_battle_orbs_auto_timer))
 	# v5.4: Continuous S-curve 4-Act (10/20/30/30W) + Ascension scaling
 	var act_cfg: Dictionary = GameCatalog.get_act_config(RunState.current_act)
-	var act_aps_mult: float = float(act_cfg.get("aps_mult", 1.0))
+	var raw_act_aps: float = float(act_cfg.get("aps_mult", 1.0))
+	var act_aps_mult: float = 1.0 + (raw_act_aps - 1.0) * BalanceTuning.get_act_early_ramp(RunState.wave)
 	var node_hp_mult := 1.28 if RunState.current_node_type == "elite" else (0.90 if RunState.current_node_type == "workshop" else 1.0)
 	var node_atk_mult := 1.18 if RunState.current_node_type == "elite" else (1.12 if RunState.current_node_type == "prism_vault" else 1.0)
 	# Phase 3b: Early-wave Ascension ramp-in (W1:45%, W2:70%, W3:90%, W4+:100%)

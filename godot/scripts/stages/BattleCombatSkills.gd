@@ -165,12 +165,15 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 		# clockwork_core triggers on skill cast (keeps frame-0 ally slot count exact)
 
 		var br := String(a.get("branch", ""))
+		var use_core_branch := GameCatalog.CORE_ONLY_MODE and GameCatalog.feature_enabled("evolution_branch")
 		if br == "paladin":
 			a["thorns"] = int(a.get("thorns", 0)) + maxi(6, int(roundf(float(a["max_hp"]) * 0.04)))
 		elif br == "berserker":
-			a["lifesteal"] = float(a.get("lifesteal", 0.0)) + 0.15
+			if not use_core_branch:
+				a["lifesteal"] = float(a.get("lifesteal", 0.0)) + 0.15
 		elif br == "sentinel":
-			a["armor"] = int(a.get("armor", 0)) + 20
+			if not use_core_branch:
+				a["armor"] = int(a.get("armor", 0)) + 20
 		elif br == "clockwork_rider":
 			drone_budget += 1
 		elif br == "assassin" and not enemies.is_empty():

@@ -857,7 +857,7 @@ func ensure_wave_floor_bed() -> void:
 		if triad_tokens > 0:
 			_on_drop_requested({"coins": mini(3, triad_tokens), "gems": [], "fragments": 0, "claw_parts": 0, "mini_figures": 0})
 		if triad_fever > 0.0:
-			RunState.add_fever(triad_fever / 100.0)
+			RunState.add_fever_charge(triad_fever / 100.0)
 		EventBus.toast_requested.emit("★ Triad 연쇄! 클로 황금 토큰 %d개 · 피버 +%d%% 투입!" % [triad_tokens, int(roundf(triad_fever))], Color("#fde047"))
 	# Flush queued Golden Relic Chests (Elite / Mid-Boss / Prism Jackpot) onto the Pusher shelf
 	_flush_queued_relic_capsules()
@@ -1014,7 +1014,7 @@ func _physics_process(delta: float) -> void:
 					_spawn_orb(okeys[randi() % okeys.size()], Vector3(clampf(_gate_x, -0.62, 0.62), 0.42, -0.32))
 					EventBus.toast_requested.emit("★ 파친코 오브 게이트! 원소 오브 생성!", Color("#38bdf8"))
 				else:
-					RunState.add_fever(0.18)
+					RunState.add_fever_charge(0.18)
 					EventBus.toast_requested.emit("★ 파친코 피버 게이트! 피버 게이지 +18%%!", Color("#fb7185"))
 			if rb.position.y <= 0.44 or pt >= 1.6:
 				rb.set_meta("peg_lane", false)

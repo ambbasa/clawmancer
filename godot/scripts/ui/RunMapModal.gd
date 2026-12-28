@@ -78,10 +78,10 @@ func open_modal() -> void:
 	var act_name: String = String(act_def.get("name", "%d막" % act))
 	_title_lbl.text = "진열장 원정 지도 · %s (WAVE %d/%d)" % [act_name, RunState.wave, RunState.max_waves]
 	var progress_parts: PackedStringArray = []
-	for a in [1, 2, 3]:
+	for a in range(1, GameCatalog.MAX_ACTS + 1):
+		var acfg: Dictionary = GameCatalog.get_act_config(a)
 		var mark := "▶ " if a == act else ("✓ " if a < act else "○ ")
-		var w_rng := "W1-W2" if a == 1 else ("W3-W4" if a == 2 else "W5 최종보스")
-		progress_parts.append("%s%d막(%s)" % [mark, a, w_rng])
+		progress_parts.append("%s%d막(%dW)" % [mark, a, int(acfg.get("max_waves", 10))])
 	var chosen := RunState.current_node_type
 	var lock_note := "이번 웨이브 경로 확정됨: %s" % String(GameCatalog.RUN_NODE_TYPES.get(chosen, {}).get("name", chosen)) if RunState.node_locked_this_wave else "이번 웨이브 분기 경로를 선택하세요 (1회 확정)"
 	_act_lbl.text = "  →  ".join(progress_parts) + "\n" + lock_note
