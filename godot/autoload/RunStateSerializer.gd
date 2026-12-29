@@ -13,6 +13,9 @@ static func export_snapshot(rs: Node, current_phase: String = "CLAW") -> Diction
 		var imps_copy: Array = []
 		for imp_v in u.get("imprints", []):
 			imps_copy.append(String(imp_v))
+		var myth_copy: Array = []
+		for mv in u.get("mythic_imprints", []):
+			myth_copy.append(String(mv))
 		ser_roster.append({
 			"uid": int(u.get("uid", 0)),
 			"unit_id": String(u.get("unit_id", "")),
@@ -25,6 +28,8 @@ static func export_snapshot(rs: Node, current_phase: String = "CLAW") -> Diction
 			"branch": String(u.get("branch", "")),
 			"pending_branch_choice": bool(u.get("pending_branch_choice", false)),
 			"imprints": imps_copy,
+			"reborn_trait": String(u.get("reborn_trait", "")),
+			"mythic_imprints": myth_copy,
 			"bonus_hp": int(u.get("bonus_hp", 0)),
 			"bonus_atk": int(u.get("bonus_atk", 0)),
 			"bonus_aps": float(u.get("bonus_aps", 0.0)),
@@ -84,6 +89,10 @@ static func export_snapshot(rs: Node, current_phase: String = "CLAW") -> Diction
 		"paid_deploy_slots_bought": rs.paid_deploy_slots_bought,
 		"vampire_fang_stacks": rs.vampire_fang_stacks,
 		"forge_emblems": ser_emblems,
+		"challenge_mode": rs.challenge_mode,
+		"endless_mode": rs.endless_mode,
+		"reborn_used_this_run": rs.reborn_used_this_run,
+		"free_imprint_crafts": rs.free_imprint_crafts,
 	}
 
 
@@ -126,6 +135,9 @@ static func import_snapshot(rs: Node, snap: Dictionary) -> bool:
 		var imps: Array[String] = []
 		for iv in d.get("imprints", []):
 			imps.append(String(iv))
+		var myth_imp: Array = []
+		for mv in d.get("mythic_imprints", []):
+			myth_imp.append(String(mv))
 		var uid_val := int(d.get("uid", rs._next_uid))
 		rs._next_uid = maxi(int(rs._next_uid), uid_val + 1)
 		rs.roster.append({
@@ -140,6 +152,8 @@ static func import_snapshot(rs: Node, snap: Dictionary) -> bool:
 			"branch": String(d.get("branch", "")),
 			"pending_branch_choice": bool(d.get("pending_branch_choice", false)),
 			"imprints": imps,
+			"reborn_trait": String(d.get("reborn_trait", "")),
+			"mythic_imprints": myth_imp,
 			"bonus_hp": int(d.get("bonus_hp", 0)),
 			"bonus_atk": int(d.get("bonus_atk", 0)),
 			"bonus_aps": float(d.get("bonus_aps", 0.0)),
@@ -191,6 +205,10 @@ static func import_snapshot(rs: Node, snap: Dictionary) -> bool:
 	rs.forge_emblems.clear()
 	for ev in snap.get("forge_emblems", []):
 		rs.forge_emblems.append(String(ev))
+	rs.challenge_mode = String(snap.get("challenge_mode", ""))
+	rs.endless_mode = bool(snap.get("endless_mode", false))
+	rs.reborn_used_this_run = bool(snap.get("reborn_used_this_run", false))
+	rs.free_imprint_crafts = maxi(0, int(snap.get("free_imprint_crafts", 0)))
 
 	rs.run_over_modal_open = false
 	rs.blocking_modal_open = false

@@ -155,10 +155,19 @@ static func build_inspect_info(actor: Dictionary, r_entry: Dictionary, floor_til
 						"summary": String(sdef2.get("tier4" if cnt2 >= 4 else "tier2", sdef2.get("desc", ""))),
 					})
 	var imp_labels: Array[String] = []
+	var myth_list: Array = r_entry.get("mythic_imprints", actor.get("mythic_imprints", [])) as Array
 	for iv in r_entry.get("imprints", actor.get("imprints", [])):
 		var iid := String(iv)
-		var idef: Dictionary = GameCatalog.IMPRINTS.get(iid, {})
-		imp_labels.append(String(idef.get("name", iid)))
+		var idef: Dictionary = GameCatalog.get_imprint_def(iid)
+		var iname := String(idef.get("name", iid))
+		var prefix := ""
+		if myth_list.has(iid):
+			prefix += "✦ "
+		if GameCatalog.is_legendary_imprint(iid):
+			prefix += "★ "
+		imp_labels.append(prefix + iname)
+	var rb_id := String(r_entry.get("reborn_trait", actor.get("reborn_trait", "")))
+	var rb_def: Dictionary = GameCatalog.get_reborn_trait_def(rb_id) if rb_id != "" else {}
 	var special_txt := String(def.get("special", "WAVE %d %s 적군" % [RunState.wave, role]))
 	return {
 		"ally": is_ally,
@@ -184,6 +193,9 @@ static func build_inspect_info(actor: Dictionary, r_entry: Dictionary, floor_til
 		"branch_name": br_name,
 		"pending_branch_choice": bool(r_entry.get("pending_branch_choice", false)),
 		"imprints": imp_labels,
+		"reborn_trait": rb_id,
+		"reborn_name": String(rb_def.get("name", "")),
+		"reborn_desc": String(rb_def.get("desc", "")),
 		"xp": int(r_entry.get("xp", 0)),
 		"xp_next": int(r_entry.get("xp_next", RunState.XP_TO_STAR2)),
 		"junk_count": RunState.get_total_junk_inventory(),
@@ -262,7 +274,9 @@ static func build_battle_summary(
 	actors: Array[Dictionary],
 	dps_totals: Dictionary,
 	ally_damage_taken: Dictionary,
-	first_fallen_name: String
+	first_fallen_name: String,
+	dps_casts: Dictionary = {},
+	imprint_procs: Dictionary = {}
 ) -> Dictionary:
 	var name_map := {}
 	for a in actors:
@@ -272,16 +286,22 @@ static func build_battle_summary(
 				name_map[key] = String(GameCatalog.UNITS.get(String(a.get("id", "")), {}).get("name", String(a.get("label", key))))
 	var best_d_name := "-"
 	var best_d_val := 0
+	var best_d_casts := 0
 	var total_d_sum := 0
+	var total_casts := 0
+	for ck in dps_casts.keys():
+		total_casts += int(dps_casts[ck])
 	var dealer_rows: Array[Dictionary] = []
 	for k in dps_totals.keys():
 		var v := int(dps_totals[k])
+		var cv := int(dps_casts.get(String(k), 0))
 		if v > 0:
 			total_d_sum += v
-			dealer_rows.append({"name": String(name_map.get(String(k), String(k))), "dmg": v})
+			dealer_rows.append({"name": String(name_map.get(String(k), String(k))), "dmg": v, "casts": cv})
 		if v > best_d_val:
 			best_d_val = v
 			best_d_name = String(name_map.get(String(k), String(k)))
+			best_d_casts = cv
 	dealer_rows.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x["dmg"]) > int(y["dmg"]))
 	var top_dealers: Array[Dictionary] = []
 	var denom := maxi(1, total_d_sum)
@@ -290,6 +310,7 @@ static func build_battle_summary(
 		top_dealers.append({
 			"name": String(dr["name"]),
 			"dmg": int(dr["dmg"]),
+			"casts": int(dr.get("casts", 0)),
 			"pct": clampi(int(roundf(float(dr["dmg"]) * 100.0 / float(denom))), 1, 100),
 		})
 	var best_t_name := "-"
@@ -363,11 +384,46 @@ static func build_battle_summary(
 		elif near_syn_name != "":
 			v_parts.append("[%s] +1 시너지 임박" % near_syn_name)
 		tactical_note = " · ".join(v_parts)
+	var active_syn_parts: PackedStringArray = []
+	for sk_a in syn_counts.keys():
+		var sc_a := int(syn_counts[sk_a])
+		var thr := 1 if String(sk_a) in ["clockwork", "jackpot"] else 2
+		if sc_a >= thr:
+			var sn := String(GameCatalog.SYNERGIES.get(String(sk_a), {}).get("name", String(sk_a)))
+			active_syn_parts.append("%s(%d)" % [sn, sc_a])
+	var active_synergies_label := " · ".join(active_syn_parts)
+	var avg_casts_per_ally := float(total_casts) / float(maxi(1, ally_total))
+	var top_engine_id := ""
+	var top_engine_cnt := 0
+	for pk in imprint_procs.keys():
+		var pc := int(imprint_procs[pk])
+		if pc > top_engine_cnt:
+			top_engine_cnt = pc
+			top_engine_id = String(pk)
+	var top_engine_label := ""
+	if top_engine_id != "" and top_engine_cnt > 0:
+		var edef := GameCatalog.get_imprint_def(top_engine_id)
+		var rdef := GameCatalog.get_reborn_trait_def(top_engine_id)
+		var rel_def: Dictionary = GameCatalog.RELICS.get(top_engine_id, {})
+		if not edef.is_empty():
+			var ename := String(edef.get("name", top_engine_id))
+			top_engine_label = "핵심 엔진: %s%s %d회" % ["★ " if GameCatalog.is_legendary_imprint(top_engine_id) else "", ename, top_engine_cnt]
+		elif not rdef.is_empty():
+			top_engine_label = "핵심 엔진: ❖ %s %d회" % [String(rdef.get("name", top_engine_id)), top_engine_cnt]
+		elif not rel_def.is_empty():
+			top_engine_label = "핵심 엔진: ◆ %s %d회" % [String(rel_def.get("name", top_engine_id)), top_engine_cnt]
+		else:
+			top_engine_label = "핵심 엔진: %s %d회" % [top_engine_id, top_engine_cnt]
 	return {
 		"victory": victory,
 		"duration": battle_timer,
 		"mvp_dealer_name": best_d_name,
 		"mvp_dealer_dmg": best_d_val,
+		"mvp_dealer_casts": best_d_casts,
+		"total_casts": total_casts,
+		"avg_casts_per_ally": avg_casts_per_ally,
+		"active_synergies_label": active_synergies_label,
+		"top_engine_label": top_engine_label,
 		"mvp_tank_name": best_t_name,
 		"mvp_tank_dmg": best_t_val,
 		"first_fallen_name": first_fallen_name,

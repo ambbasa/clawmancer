@@ -82,6 +82,9 @@ var _evolution_modal: EvolutionPickModal
 var _pending_evolutions: Array[Dictionary] = []
 var _modal_queue: Array[Dictionary] = []
 var _relic_modal: RelicPickModal
+var _imprint_modal: ImprintCraftModal
+var _campfire_modal: CampfireModal
+var _codex_modal: CodexModal
 var _map_modal: RunMapModal
 var _slice2_row: HBoxContainer
 var _btn_reroll: Button
@@ -91,13 +94,9 @@ var _btn_run_map: Button
 var _btn_forge_toggle: Button
 var _forge_expanded: bool = false
 var _forge_row: HBoxContainer
-var _btn_forge_amp: Button
 var _btn_forge_imp: Button
-var _btn_forge_emb: Button
-var _anvil_row: HBoxContainer
 var _btn_anvil_relic: Button
-var _btn_anvil_graft: Button
-var _btn_anvil_crown: Button
+var _btn_forge_promote: Button
 var _unit_inspect_card: UnitInspectCard
 var _dps_panel: PanelContainer
 var _lbl_dps: Label
@@ -112,6 +111,15 @@ var _bar_boss_poise: ProgressBar
 var _lbl_boss_alert: Label
 var _combo_badge: PanelContainer
 var _lbl_combo: Label
+var _exam_banner: PanelContainer
+var _lbl_exam: Label
+var _proc_feed_box: VBoxContainer
+var _proc_feed_entries: Array[Dictionary] = []
+var _proc_sfx_cd: float = 0.0
+var _counter_callout: PanelContainer
+var _lbl_counter_callout: Label
+var _counter_callout_shown: bool = false
+var _free_imp_auto_expanded_wave: int = -1
 var _tutorial_banner_clearance_y: float = 0.0
 
 var _current_phase: String = "CLAW"
@@ -163,6 +171,10 @@ func _apply_obsidian_brass_theme() -> void:
 		_sync_blocking_modal_state()
 		run_restart_requested.emit()
 	)
+	_run_over_modal.endless_confirmed.connect(func():
+		if RunState.continue_into_endless():
+			EventBus.phase_requested.emit("CLAW")
+	)
 	add_child(_run_over_modal)
 	_evolution_modal = EvolutionPickModal.new()
 	_evolution_modal.visibility_changed.connect(_on_reward_modal_visibility_changed.bind(_evolution_modal))
@@ -170,6 +182,15 @@ func _apply_obsidian_brass_theme() -> void:
 	_relic_modal = RelicPickModal.new()
 	_relic_modal.visibility_changed.connect(_on_reward_modal_visibility_changed.bind(_relic_modal))
 	add_child(_relic_modal)
+	_imprint_modal = ImprintCraftModal.new()
+	_imprint_modal.visibility_changed.connect(_on_reward_modal_visibility_changed.bind(_imprint_modal))
+	add_child(_imprint_modal)
+	_campfire_modal = CampfireModal.new()
+	_campfire_modal.visibility_changed.connect(_on_reward_modal_visibility_changed.bind(_campfire_modal))
+	add_child(_campfire_modal)
+	_codex_modal = CodexModal.new()
+	_codex_modal.visibility_changed.connect(_on_reward_modal_visibility_changed.bind(_codex_modal))
+	add_child(_codex_modal)
 	_map_modal = RunMapModal.new()
 	_map_modal.visibility_changed.connect(_on_reward_modal_visibility_changed.bind(_map_modal))
 	add_child(_map_modal)
@@ -198,14 +219,21 @@ func _apply_obsidian_brass_theme() -> void:
 	_build_team_mana_bar()
 	_build_boss_banner()
 	_build_combo_badge()
+	_build_exam_banner()
+	_build_proc_feed()
+	_build_counter_callout()
 	_synergy_rail = HudSynergyRail.new()
 	_synergy_rail.name = "HudSynergyRail"
 	add_child(_synergy_rail)
 	_title_hub = TitleHubOverlay.new()
 	_title_hub.name = "TitleHubOverlay"
 	_title_hub.play_requested.connect(_on_title_play_requested)
+	_title_hub.codex_requested.connect(func():
+		if _codex_modal != null:
+			_codex_modal.open_codex("relics")
+	)
 	add_child(_title_hub)
-	_gameplay_chrome_nodes = [_top_margin_box, _side_panel, _bottom_margin, _synergy_rail, _wave_track_panel, _dps_panel, _team_mana_panel, _boss_banner, _combo_badge]
+	_gameplay_chrome_nodes = [_top_margin_box, _side_panel, _bottom_margin, _synergy_rail, _wave_track_panel, _dps_panel, _team_mana_panel, _boss_banner, _combo_badge, _exam_banner, _proc_feed_box, _counter_callout]
 
 	EventBus.gold_changed.connect(func(_g): _refresh_labels())
 	EventBus.hp_changed.connect(func(_h, _m): _refresh_labels())
@@ -251,6 +279,14 @@ func _apply_obsidian_brass_theme() -> void:
 		if not TutorialManager.is_run_active():
 			_enqueue_or_open_modal({"kind": "relic", "choices": choices.duplicate()})
 	)
+	EventBus.imprint_craft_requested.connect(func(choices: Array, cost: int):
+		if not TutorialManager.is_run_active():
+			_enqueue_or_open_modal({"kind": "imprint_craft", "choices": choices.duplicate(), "cost": cost})
+	)
+	EventBus.campfire_requested.connect(func(src: String):
+		if not TutorialManager.is_run_active():
+			_enqueue_or_open_modal({"kind": "campfire", "source": src})
+	)
 	EventBus.relic_acquired.connect(func(_id: String): _refresh_labels())
 	EventBus.deploy_slots_changed.connect(func(_m: int): _refresh_labels())
 	EventBus.run_node_selected.connect(func(_nt: String): _refresh_labels())
@@ -263,6 +299,7 @@ func _apply_obsidian_brass_theme() -> void:
 	EventBus.battle_smash_state_changed.connect(_on_battle_smash_state_changed)
 	EventBus.battle_boss_hud_updated.connect(_on_battle_boss_hud_updated)
 	EventBus.battle_combo_changed.connect(_on_battle_combo_changed)
+	EventBus.engine_proc_triggered.connect(_on_engine_proc_triggered)
 	EventBus.settings_changed.connect(_refresh_settings_labels)
 	_refresh_labels()
 	_on_phase_changed("CLAW", "")
@@ -522,8 +559,16 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 			_boss_banner.visible = false
 		if _combo_badge != null:
 			_combo_badge.visible = false
+		if _counter_callout != null:
+			_counter_callout.visible = false
+		_counter_callout_shown = false
+		_clear_proc_feed()
+	_refresh_exam_banner()
 	if _unit_inspect_card != null and new_phase != "PREP":
 		_unit_inspect_card.visible = false
+	if new_phase == "BATTLE" and _summary_panel != null:
+		_summary_panel.visible = false
+		_summary_timer = 0.0
 	if _dps_panel != null:
 		_dps_panel.visible = (new_phase == "BATTLE") and not TutorialManager.is_run_active()
 		if new_phase != "BATTLE" and _lbl_dps != null:
@@ -556,8 +601,11 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 	_update_responsive_controls()
 	if new_phase == "PREP":
 		_flush_pending_evolutions()
-	elif new_phase == "CLAW" and _prev == "PUSHER" and DisplayServer.get_name() != "headless" and not TutorialManager.is_run_active() and RunState.wave >= 2 and not RunState.node_locked_this_wave and GameCatalog.feature_enabled("run_map"):
-		_enqueue_or_open_modal({"kind": "run_map"})
+	elif new_phase == "CLAW" and _prev == "PUSHER" and DisplayServer.get_name() != "headless" and not TutorialManager.is_run_active():
+		if RunState.campfire_pending:
+			_enqueue_or_open_modal({"kind": "campfire", "source": "guaranteed_wave"})
+		if RunState.wave >= 2 and not RunState.node_locked_this_wave and GameCatalog.feature_enabled("run_map"):
+			_enqueue_or_open_modal({"kind": "run_map"})
 	_refresh_labels()
 	sync_tutorial_locks()
 
@@ -565,6 +613,9 @@ func _on_phase_changed(new_phase: String, _prev: String) -> void:
 func _has_active_reward_modal() -> bool:
 	return (
 		(_relic_modal != null and _relic_modal.visible)
+		or (_imprint_modal != null and _imprint_modal.visible)
+		or (_campfire_modal != null and _campfire_modal.visible)
+		or (_codex_modal != null and _codex_modal.visible)
 		or (_claw_part_modal != null and _claw_part_modal.visible)
 		or (_evolution_modal != null and _evolution_modal.visible)
 		or (_map_modal != null and _map_modal.visible)
@@ -594,6 +645,23 @@ func _open_modal_entry(entry: Dictionary) -> bool:
 				_unit_inspect_card.visible = false
 			_relic_modal.open_choices(choices)
 			return _relic_modal.visible
+		"imprint_craft":
+			if _imprint_modal == null:
+				return false
+			var ic_choices: Array = entry.get("choices", [])
+			if ic_choices.is_empty() or RunState.roster.is_empty():
+				return false
+			if _unit_inspect_card != null:
+				_unit_inspect_card.visible = false
+			_imprint_modal.open_imprint_craft(ic_choices, int(entry.get("cost", GameCatalog.FORGE_IMPRINT_COST)))
+			return _imprint_modal.visible
+		"campfire":
+			if _campfire_modal == null:
+				return false
+			if _unit_inspect_card != null:
+				_unit_inspect_card.visible = false
+			_campfire_modal.open_campfire(String(entry.get("source", "manual")))
+			return _campfire_modal.visible
 		"claw_part":
 			if RunState.claw_parts_pending <= 0:
 				return false
@@ -639,6 +707,18 @@ func _enqueue_or_open_modal(entry: Dictionary) -> void:
 			return
 		for q in _modal_queue:
 			if String(q.get("kind", "")) == "claw_part":
+				return
+	elif kind == "imprint_craft":
+		if _imprint_modal != null and _imprint_modal.visible:
+			return
+		for q in _modal_queue:
+			if String(q.get("kind", "")) == "imprint_craft":
+				return
+	elif kind == "campfire":
+		if _campfire_modal != null and _campfire_modal.visible:
+			return
+		for q in _modal_queue:
+			if String(q.get("kind", "")) == "campfire":
 				return
 	elif kind == "run_map":
 		if _map_modal != null and _map_modal.visible:
@@ -873,25 +953,29 @@ func _refresh_labels() -> void:
 		_forge_expanded = false
 	if _btn_forge_toggle != null:
 		_btn_forge_toggle.visible = can_forge
-		_btn_forge_toggle.text = "대장간 · 모루 ▴" if _forge_expanded else "대장간 · 모루 ▾"
+		_btn_forge_toggle.text = "공방 제작 ▴" if _forge_expanded else "공방 제작 ▾"
 	if _forge_row != null:
+		var imp_cost := RunState.get_imprint_craft_cost()
+		if can_forge and imp_cost == 0 and _free_imp_auto_expanded_wave != RunState.wave:
+			_free_imp_auto_expanded_wave = RunState.wave
+			_forge_expanded = true
+			if _btn_forge_toggle != null:
+				_btn_forge_toggle.text = "공방 제작 ▴"
 		var show_forge := can_forge and _forge_expanded
 		_forge_row.visible = show_forge
 		if show_forge:
-			_btn_forge_amp.disabled = RunState.gold < GameCatalog.FORGE_AMP_COST or RunState.roster.is_empty()
-			_btn_forge_imp.disabled = RunState.gold < GameCatalog.FORGE_IMPRINT_COST or RunState.roster.is_empty()
-			var emb_used := RunState.forge_emblems.size() >= 1
-			_btn_forge_emb.text = "엠블럼 완료" if emb_used else ("엠블럼 %dG" % GameCatalog.FORGE_EMBLEM_COST)
-			_btn_forge_emb.disabled = emb_used or RunState.gold < GameCatalog.FORGE_EMBLEM_COST
-	if _anvil_row != null:
-		var show_anvil := can_forge and _forge_expanded
-		_anvil_row.visible = show_anvil
-		if show_anvil:
+			if imp_cost == 0:
+				_btn_forge_imp.text = "★ 무료 각인! (%d)" % RunState.free_imprint_crafts
+				UiThemeKit.style_button_brass(_btn_forge_imp, 12, 6.0, 5.0)
+			else:
+				_btn_forge_imp.text = "각인 공방 %dG" % imp_cost
+				UiThemeKit.style_button_dark(_btn_forge_imp, 12, 6.0, 5.0)
+			_btn_forge_imp.disabled = (not RunState.can_afford(imp_cost)) or RunState.roster.is_empty()
+			_btn_anvil_relic.text = "유물 단조 %dG" % RunState.ANVIL_RELIC_COST
 			_btn_anvil_relic.disabled = RunState.gold < RunState.ANVIL_RELIC_COST
-			_btn_anvil_graft.disabled = RunState.gold < RunState.ANVIL_GRAFT_COST or RunState.roster.is_empty()
-			var crown_used := RunState.anvil_crown_used
-			_btn_anvil_crown.text = "크라운 완료" if crown_used else ("크라운 %dG" % RunState.ANVIL_CROWN_COST)
-			_btn_anvil_crown.disabled = crown_used or RunState.gold < RunState.ANVIL_CROWN_COST or RunState.roster.is_empty()
+			var min_promo_cost := mini(GameCatalog.FORGE_AMP_COST, GameCatalog.FORGE_EMBLEM_COST)
+			_btn_forge_promote.disabled = RunState.roster.is_empty() or (RunState.gold < min_promo_cost and (RunState.anvil_crown_used or RunState.gold < RunState.ANVIL_CROWN_COST))
+	_refresh_exam_banner()
 	if _syn_help_btn != null:
 		_syn_help_btn.visible = GameCatalog.feature_enabled("synergies") and (_current_phase in ["PREP", "BATTLE"]) and not TutorialManager.is_run_active()
 		_syn_help_btn.text = "시너지·유물 (%d) ?" % RunState.relics.size()
@@ -1101,6 +1185,9 @@ func _process(delta: float) -> void:
 		_summary_timer = maxf(0.0, _summary_timer - delta)
 		if _summary_timer <= 0.0 and _summary_panel != null:
 			_summary_panel.visible = false
+	if _proc_sfx_cd > 0.0:
+		_proc_sfx_cd = maxf(0.0, _proc_sfx_cd - delta)
+	_tick_proc_feed(delta)
 	_perf_accum += delta
 	if _perf_accum >= 0.4:
 		_perf_accum = 0.0
@@ -1119,6 +1206,21 @@ func _on_battle_smash_state_changed(charge_ratio: float, ready: bool, counter_wi
 	_smash_charge = clampf(charge_ratio, 0.0, 1.0)
 	_smash_ready = ready
 	_smash_counter_window = counter_window
+	var show_ctr := _current_phase == "BATTLE" and _smash_ready and _smash_counter_window
+	if _counter_callout != null:
+		_counter_callout.visible = show_ctr
+		if show_ctr and not _counter_callout_shown:
+			_counter_callout_shown = true
+			if DisplayServer.get_name() != "headless":
+				AudioManager.play_sfx("tech_grab_bell", 1.22)
+				if not SaveManager.reduce_flashing:
+					_counter_callout.pivot_offset = _counter_callout.size * 0.5
+					_counter_callout.scale = Vector2(1.16, 1.16)
+					var tw_c := create_tween()
+					tw_c.set_ignore_time_scale(true)
+					tw_c.tween_property(_counter_callout, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		elif not show_ctr:
+			_counter_callout_shown = false
 	_refresh_labels()
 
 
@@ -1193,6 +1295,165 @@ func _on_battle_combo_changed(streak: int, tier_label: String) -> void:
 		return
 	_lbl_combo.text = tier_label if tier_label != "" else ("%d연쇄!" % streak)
 	_combo_badge.visible = true
+
+
+func _build_exam_banner() -> void:
+	_exam_banner = PanelContainer.new()
+	_exam_banner.name = "PrepExamBanner"
+	_exam_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_exam_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_exam_banner.offset_left = -220
+	_exam_banner.offset_right = 220
+	_exam_banner.offset_top = 64
+	_exam_banner.offset_bottom = 64
+	_exam_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_exam_banner.visible = false
+	_exam_banner.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color(0.14, 0.09, 0.06, 0.92), Color("#e5be62"), 2, 10, 14.0, 6.0, 4))
+	add_child(_exam_banner)
+
+	_lbl_exam = Label.new()
+	_lbl_exam.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_exam.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_exam.custom_minimum_size = Vector2(360, 0)
+	_lbl_exam.add_theme_font_size_override("font_size", 13)
+	_lbl_exam.add_theme_color_override("font_color", Color("#fde68a"))
+	_lbl_exam.add_theme_color_override("font_outline_color", Color("#120c08"))
+	_lbl_exam.add_theme_constant_override("outline_size", 3)
+	_lbl_exam.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_exam_banner.add_child(_lbl_exam)
+
+
+func _refresh_exam_banner() -> void:
+	if _exam_banner == null or _lbl_exam == null:
+		return
+	var show_ex := (_current_phase == "PREP") and (not TutorialManager.is_run_active()) and not _is_result_modal_open()
+	if not show_ex:
+		_exam_banner.visible = false
+		return
+	var exam_def: Dictionary = GameCatalog.get_encounter_exam_for_wave(RunState.wave, RunState.current_act, RunState.current_node_type)
+	if exam_def.is_empty():
+		_exam_banner.visible = false
+		return
+	var txt := "◆ 전술 시험 [%s] — %s" % [String(exam_def.get("name", "")), String(exam_def.get("tip", ""))]
+	if not RunState.active_elite_affixes.is_empty():
+		var af_names: PackedStringArray = []
+		for af_v in RunState.active_elite_affixes:
+			var adef: Dictionary = RunState.ELITE_AFFIXES.get(String(af_v), {})
+			af_names.append(String(adef.get("name", String(af_v))))
+		txt += "\n[엘리트 접사] " + " + ".join(af_names)
+	_lbl_exam.text = txt
+	_exam_banner.visible = true
+
+
+func _build_proc_feed() -> void:
+	_proc_feed_box = VBoxContainer.new()
+	_proc_feed_box.name = "EngineProcFeed"
+	_proc_feed_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_proc_feed_box.offset_left = 16
+	_proc_feed_box.offset_right = 240
+	_proc_feed_box.offset_top = 148
+	_proc_feed_box.offset_bottom = 260
+	_proc_feed_box.add_theme_constant_override("separation", 4)
+	_proc_feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_proc_feed_box)
+
+
+func _clear_proc_feed() -> void:
+	_proc_feed_entries.clear()
+	if _proc_feed_box == null:
+		return
+	while _proc_feed_box.get_child_count() > 0:
+		var ch := _proc_feed_box.get_child(0)
+		_proc_feed_box.remove_child(ch)
+		ch.queue_free()
+
+
+func _on_engine_proc_triggered(source_id: String, display_text: String, accent: Color) -> void:
+	if _proc_feed_box == null or _current_phase != "BATTLE" or source_id == "":
+		return
+	for entry in _proc_feed_entries:
+		if String(entry.get("id", "")) == source_id:
+			var cnt := int(entry.get("count", 1)) + 1
+			entry["count"] = cnt
+			entry["ttl"] = 2.4
+			var lbl_ex: Label = entry.get("lbl") as Label
+			if is_instance_valid(lbl_ex):
+				lbl_ex.text = "%s x%d" % [display_text, cnt]
+			var pnl_ex: PanelContainer = entry.get("panel") as PanelContainer
+			if is_instance_valid(pnl_ex):
+				pnl_ex.modulate.a = 1.0
+				if DisplayServer.get_name() != "headless":
+					pnl_ex.pivot_offset = pnl_ex.size * 0.5
+					pnl_ex.scale = Vector2(1.08, 1.08)
+					var tw_p := create_tween()
+					tw_p.set_ignore_time_scale(true)
+					tw_p.tween_property(pnl_ex, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			return
+	while _proc_feed_entries.size() >= 3:
+		var oldest: Dictionary = _proc_feed_entries.pop_front()
+		var old_p: Node = oldest.get("panel") as Node
+		if is_instance_valid(old_p):
+			old_p.queue_free()
+	var pnl := PanelContainer.new()
+	pnl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pnl.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color(0.11, 0.08, 0.06, 0.90), accent, 2, 8, 10.0, 4.0, 2))
+	var lbl := Label.new()
+	lbl.text = display_text
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", accent)
+	lbl.add_theme_color_override("font_outline_color", Color("#0d0907"))
+	lbl.add_theme_constant_override("outline_size", 2)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pnl.add_child(lbl)
+	_proc_feed_box.add_child(pnl)
+	_proc_feed_entries.append({"id": source_id, "count": 1, "ttl": 2.4, "panel": pnl, "lbl": lbl})
+	if DisplayServer.get_name() != "headless" and _proc_sfx_cd <= 0.0:
+		_proc_sfx_cd = 0.25
+		AudioManager.play_sfx("coin_clink", 1.28, -8.0)
+
+
+func _tick_proc_feed(delta: float) -> void:
+	if _proc_feed_entries.is_empty():
+		return
+	var i := _proc_feed_entries.size() - 1
+	while i >= 0:
+		var entry: Dictionary = _proc_feed_entries[i]
+		var ttl := float(entry.get("ttl", 0.0)) - delta
+		entry["ttl"] = ttl
+		var pnl: PanelContainer = entry.get("panel") as PanelContainer
+		if ttl <= 0.0 or not is_instance_valid(pnl):
+			if is_instance_valid(pnl):
+				pnl.queue_free()
+			_proc_feed_entries.remove_at(i)
+		elif ttl < 0.5:
+			pnl.modulate.a = clampf(ttl / 0.5, 0.0, 1.0)
+		i -= 1
+
+
+func _build_counter_callout() -> void:
+	_counter_callout = PanelContainer.new()
+	_counter_callout.name = "CounterSmashCallout"
+	_counter_callout.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_counter_callout.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_counter_callout.offset_left = -190
+	_counter_callout.offset_right = 190
+	_counter_callout.offset_top = 108
+	_counter_callout.offset_bottom = 108
+	_counter_callout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_counter_callout.visible = false
+	_counter_callout.z_index = 25
+	_counter_callout.add_theme_stylebox_override("panel", UiThemeKit.flat_box(Color(0.32, 0.06, 0.06, 0.94), Color("#fde047"), 3, 10, 16.0, 7.0, 6))
+	add_child(_counter_callout)
+
+	_lbl_counter_callout = Label.new()
+	_lbl_counter_callout.text = "★ 지금! 카운터 SMASH! [SPACE] ★"
+	_lbl_counter_callout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_counter_callout.add_theme_font_size_override("font_size", 16)
+	_lbl_counter_callout.add_theme_color_override("font_color", Color("#fef08a"))
+	_lbl_counter_callout.add_theme_color_override("font_outline_color", Color("#1a0505"))
+	_lbl_counter_callout.add_theme_constant_override("outline_size", 4)
+	_lbl_counter_callout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_counter_callout.add_child(_lbl_counter_callout)
 
 
 func _build_settings_popup() -> void:
@@ -1553,14 +1814,22 @@ func show_battle_summary(summary: Dictionary) -> void:
 		return
 	var vic := bool(summary.get("victory", false))
 	var dur := float(summary.get("duration", 0.0))
-	var hdr := "★ 승리! (%.1f초)" % dur if vic else "◆ 패배... (%.1f초)" % dur
-	var body := "%s\nMVP 딜러: %s (%d)\nMVP 탱커: %s (피격 %d)" % [
+	var total_casts := int(summary.get("total_casts", 0))
+	var mvp_casts := int(summary.get("mvp_dealer_casts", 0))
+	var hdr := ("★ 승리! (%.1f초 · 스킬 %d회)" % [dur, total_casts] if total_casts > 0 else "★ 승리! (%.1f초)" % dur) if vic else ("◆ 패배... (%.1f초 · 스킬 %d회)" % [dur, total_casts] if total_casts > 0 else "◆ 패배... (%.1f초)" % dur)
+	var mvp_line := "%s (%d · ★%d)" % [String(summary.get("mvp_dealer_name", "-")), int(summary.get("mvp_dealer_dmg", 0)), mvp_casts] if mvp_casts > 0 else "%s (%d)" % [String(summary.get("mvp_dealer_name", "-")), int(summary.get("mvp_dealer_dmg", 0))]
+	var body := "%s\nMVP 딜러: %s\nMVP 탱커: %s (피격 %d)" % [
 		hdr,
-		String(summary.get("mvp_dealer_name", "-")),
-		int(summary.get("mvp_dealer_dmg", 0)),
+		mvp_line,
 		String(summary.get("mvp_tank_name", "-")),
 		int(summary.get("mvp_tank_dmg", 0)),
 	]
+	var syn_lbl := String(summary.get("active_synergies_label", ""))
+	if syn_lbl != "":
+		body += "\n시너지: %s" % syn_lbl
+	var engine_lbl := String(summary.get("top_engine_label", ""))
+	if engine_lbl != "":
+		body += "\n%s" % engine_lbl
 	if not vic:
 		var fallen := String(summary.get("first_fallen_name", ""))
 		var tip := String(summary.get("defeat_tip", ""))
@@ -1605,8 +1874,9 @@ func show_battle_summary(summary: Dictionary) -> void:
 			track.add_child(fill)
 			row_h.add_child(track)
 			var vl := Label.new()
-			vl.text = "%d%% (%d)" % [pct, int(td.get("dmg", 0))]
-			vl.custom_minimum_size = Vector2(74, 0)
+			var c_cnt := int(td.get("casts", 0))
+			vl.text = "%d%% (%d · ★%d)" % [pct, int(td.get("dmg", 0)), c_cnt] if c_cnt > 0 else "%d%% (%d)" % [pct, int(td.get("dmg", 0))]
+			vl.custom_minimum_size = Vector2(96, 0)
 			vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			vl.add_theme_font_size_override("font_size", 12)
 			vl.add_theme_color_override("font_color", Color("#fde68a"))

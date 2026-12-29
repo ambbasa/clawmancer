@@ -27,10 +27,12 @@ const OVERFEED_CURVE := {
 }
 
 const ACT_BOSS_HP_MULTS := {
-	2: 1.28,
-	3: 1.24,
-	4: 1.20,
+	2: 1.08,
+	3: 1.02,
+	4: 1.00,
 }
+
+const BATTLE_HP_PACING_MULT := 1.65
 
 
 static func compute_overfeed_mult(overfeed_lv: int) -> float:
@@ -51,14 +53,27 @@ static func compute_overfeed_mult(overfeed_lv: int) -> float:
 
 static func get_act_early_ramp(w: int) -> float:
 	if w <= 1:
-		return 0.15
+		return 0.10
 	if w == 2:
-		return 0.35
+		return 0.32
 	if w == 3:
-		return 0.58
+		return 0.56
 	if w == 4:
 		return 0.80
 	return 1.0
+
+
+static func get_regular_enemy_hp_pacing(w: int, act_id: int = 1) -> float:
+	var cw: int = maxi(1, w)
+	if act_id <= 1:
+		if cw <= 2:
+			return 1.35
+		if cw <= 4:
+			return 1.85
+		return 2.55
+	var target: float = 3.05 if act_id == 2 else 3.45
+	var base_w1: float = 1.40 if act_id == 2 else 1.45
+	return base_w1 + (target - base_w1) * get_act_early_ramp(cw)
 
 
 static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = false) -> float:
@@ -85,11 +100,12 @@ static func get_wave_enemy_hp_scale(w: int, act_id: int = 1, is_boss: bool = fal
 	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
 	var raw_act_m: float = float(cfg.get("hp_mult", 1.0))
 	var act_m: float = 1.0 + (raw_act_m - 1.0) * get_act_early_ramp(cw)
-	var boss_norm: float = (0.90 if GameCatalog.CORE_ONLY_MODE else 0.76) if is_boss else 1.0
+	var boss_norm: float = (0.85 if GameCatalog.CORE_ONLY_MODE else 0.76) if is_boss else 1.0
 	var act_boss_mult: float = 1.0
 	if is_boss and GameCatalog.CORE_ONLY_MODE and act_id >= 2:
 		act_boss_mult = float(ACT_BOSS_HP_MULTS.get(mini(act_id, 4), 1.32))
-	return base * act_m * boss_norm * act_boss_mult
+	var endless_mult: float = pow(1.14, float(cw - 30)) if cw > 30 else 1.0
+	return base * act_m * boss_norm * act_boss_mult * endless_mult
 
 
 static func get_wave_enemy_atk_scale(w: int, act_id: int = 1) -> float:
@@ -116,4 +132,5 @@ static func get_wave_enemy_atk_scale(w: int, act_id: int = 1) -> float:
 	var cfg: Dictionary = GameCatalog.get_act_config(act_id)
 	var raw_atk_m: float = float(cfg.get("atk_mult", 1.0))
 	var act_atk_m: float = 1.0 + (raw_atk_m - 1.0) * get_act_early_ramp(cw)
-	return base * act_atk_m
+	var endless_atk_mult: float = pow(1.09, float(cw - 30)) if cw > 30 else 1.0
+	return base * act_atk_m * endless_atk_mult

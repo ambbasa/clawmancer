@@ -38,6 +38,11 @@ var meta: Dictionary = {
 	"hint_first_low_voltage": false,
 	"hint_focus_target": false,
 	"battle_speed_mult": 1.0,
+	"codex_relics": [],
+	"codex_legendaries": [],
+	"codex_reborns": [],
+	"best_endless_wave": 0,
+	"selected_challenge": "",
 }
 
 
@@ -157,6 +162,11 @@ func _migrate(data: Dictionary) -> Dictionary:
 	out["sfx_volume_scale"] = clampf(float(out.get("sfx_volume_scale", 1.0)), 0.0, 1.0)
 	out["battle_speed_mult"] = clampf(float(out.get("battle_speed_mult", 1.0)), 1.0, 3.0)
 	out["hint_focus_target"] = bool(out.get("hint_focus_target", false))
+	out["codex_relics"] = (out.get("codex_relics", []) as Array).duplicate() if out.get("codex_relics") is Array else []
+	out["codex_legendaries"] = (out.get("codex_legendaries", []) as Array).duplicate() if out.get("codex_legendaries") is Array else []
+	out["codex_reborns"] = (out.get("codex_reborns", []) as Array).duplicate() if out.get("codex_reborns") is Array else []
+	out["best_endless_wave"] = maxi(0, int(out.get("best_endless_wave", 0)))
+	out["selected_challenge"] = String(out.get("selected_challenge", ""))
 	return out
 
 
@@ -281,9 +291,45 @@ func unlock_achievement(key: String) -> bool:
 	return true
 
 
+func record_codex_discovery(kind: String, item_id: String) -> bool:
+	if item_id == "":
+		return false
+	var meta_key := ""
+	match kind:
+		"relic":
+			meta_key = "codex_relics"
+		"legendary":
+			meta_key = "codex_legendaries"
+		"reborn":
+			meta_key = "codex_reborns"
+		_:
+			return false
+	var arr: Array = (meta.get(meta_key, []) as Array).duplicate()
+	if arr.has(item_id):
+		return false
+	arr.append(item_id)
+	meta[meta_key] = arr
+	if DisplayServer.get_name() != "headless":
+		save_meta()
+	return true
+
+
+func get_codex_counts() -> Dictionary:
+	return {
+		"relics": (meta.get("codex_relics", []) as Array).size(),
+		"relics_total": GameCatalog.RELICS.size(),
+		"legendaries": (meta.get("codex_legendaries", []) as Array).size(),
+		"legendaries_total": GameCatalog.LEGENDARY_IMPRINTS.size(),
+		"reborns": (meta.get("codex_reborns", []) as Array).size(),
+		"reborns_total": GameCatalog.HERO_REBORN_TRAITS.size(),
+	}
+
+
 func record_current_run(victory: bool) -> Dictionary:
 	meta["total_runs"] = int(meta.get("total_runs", 0)) + 1
 	meta["best_wave"] = maxi(int(meta.get("best_wave", 1)), RunState.wave)
+	if RunState.endless_mode:
+		meta["best_endless_wave"] = maxi(int(meta.get("best_endless_wave", 0)), RunState.wave)
 	var newly_unlocked_asc := false
 	var newly_unlocked_act := 0
 	var newly_unlocked_achs: PackedStringArray = []

@@ -149,13 +149,178 @@ const IMPRINTS := {
 	"clockwork_core": {"id": "clockwork_core", "name": "태엽 핵", "desc": "스킬 시전 시 아군 전체 보호막 +14"},
 }
 
+const LEGENDARY_IMPRINTS := {
+	"overheat_furnace": {
+		"id": "overheat_furnace", "tier": 2, "ingredients": ["mana_surge", "burn_edge"],
+		"name": "과열 용광로", "penalty": "최대 마나 +18",
+		"desc": "스킬 시전 시 모든 적 화상 2배 증폭 + 즉시 광역 화염 폭발",
+		"color": Color("#fb923c"),
+	},
+	"bloodthorn_plate": {
+		"id": "bloodthorn_plate", "tier": 2, "ingredients": ["vampiric", "thorns_shell"],
+		"name": "피의 가시갑옷", "penalty": "",
+		"desc": "반사 피해 220% 증폭 + 반사 흡혈 100% + 초과 회복→보호막",
+		"color": Color("#f43f5e"),
+	},
+	"superconductor_storm": {
+		"id": "superconductor_storm", "tier": 2, "ingredients": ["chain_crit", "frost_touch"],
+		"name": "초전도 폭풍", "penalty": "",
+		"desc": "빙결/감속 적 100% 치명타 + 치명타마다 연쇄 번개 2회",
+		"color": Color("#38bdf8"),
+	},
+	"clockwork_bastion": {
+		"id": "clockwork_bastion", "tier": 2, "ingredients": ["start_shield", "clockwork_core"],
+		"name": "태엽 요새", "penalty": "",
+		"desc": "현재 보호막 45%를 공격력에 실시간 합산 + 스킬 시 보호막 +28",
+		"color": Color("#d9a74a"),
+	},
+	"gilded_thunder": {
+		"id": "gilded_thunder", "tier": 2, "ingredients": ["jackpot_coin", "chain_crit"],
+		"name": "황금 낙뢰", "penalty": "",
+		"desc": "보유 10G당 치명타 피해 +10%(최대 +120%) + 치명타 처치 시 푸셔 코인 +1",
+		"color": Color("#facc15"),
+	},
+	"perpetual_core": {
+		"id": "perpetual_core", "tier": 2, "ingredients": ["mana_surge", "clockwork_core"],
+		"name": "무한 태엽 심장", "penalty": "평타 피해 -30%",
+		"desc": "스킬 시전 시 자신·인접 아군 마나 +20 환급 + 공속 +12% 중첩",
+		"color": Color("#c084fc"),
+	},
+	"absolute_zero_scope": {
+		"id": "absolute_zero_scope", "tier": 2, "ingredients": ["backline_hunter", "frost_touch"],
+		"name": "절대영도 저격경", "penalty": "",
+		"desc": "거리 비례 피해 최대 +55% + 파쇄 처형 임계치 +10%",
+		"color": Color("#22d3ee"),
+	},
+	"magma_carapace": {
+		"id": "magma_carapace", "tier": 2, "ingredients": ["burn_edge", "thorns_shell"],
+		"name": "용암 외피", "penalty": "",
+		"desc": "피격 시 공격자 화상 2스택 + 화상 기폭 시 체력 15% 회복",
+		"color": Color("#ef4444"),
+	},
+	"shadow_predator": {
+		"id": "shadow_predator", "tier": 2, "ingredients": ["vampiric", "backline_hunter"],
+		"name": "그림자 포식자", "penalty": "최대 체력 -20%",
+		"desc": "후열/보스 흡혈 35% + 처치 시 대상 최대 HP 18% 영구 보호막",
+		"color": Color("#e879f9"),
+	},
+	"reactive_aegis": {
+		"id": "reactive_aegis", "tier": 2, "ingredients": ["start_shield", "thorns_shell"],
+		"name": "충격 방벽", "penalty": "",
+		"desc": "보호막 보유 중 피해 -25%, 파괴 시 파괴량 160% 광역 충격파 + 1.2초 기절",
+		"color": Color("#60a5fa"),
+	},
+	"alchemical_flame": {
+		"id": "alchemical_flame", "tier": 2, "ingredients": ["burn_edge", "jackpot_coin"],
+		"name": "연금술 화염", "penalty": "",
+		"desc": "화상 기폭마다 +3G + 이번 웨이브 아군 공격력 +6% 중첩",
+		"color": Color("#f59e0b"),
+	},
+	"arcane_executioner": {
+		"id": "arcane_executioner", "tier": 2, "ingredients": ["mana_surge", "backline_hunter"],
+		"name": "비전 처형자", "penalty": "",
+		"desc": "HP 50% 이하 적에게 스킬 피해 +65% + 스킬 처치 시 마나 70% 반환",
+		"color": Color("#a855f7"),
+	},
+	"bio_clockwork": {
+		"id": "bio_clockwork", "tier": 2, "ingredients": ["vampiric", "clockwork_core"],
+		"name": "생체 태엽 장치", "penalty": "",
+		"desc": "스킬 시전 시 최저 체력 아군 2기 HP 18% 회복 + 공속 +25%(3초)",
+		"color": Color("#4ade80"),
+	},
+	"glacial_ward": {
+		"id": "glacial_ward", "tier": 2, "ingredients": ["frost_touch", "start_shield"],
+		"name": "빙하 장갑", "penalty": "",
+		"desc": "시작 보호막 +65 + 보호막 유지 동안 주변 적 공속 -35% 오라",
+		"color": Color("#7dd3fc"),
+	},
+	"golden_distributor": {
+		"id": "golden_distributor", "tier": 2, "ingredients": ["jackpot_coin", "clockwork_core"],
+		"name": "황금 분배기", "penalty": "스킬당 골드 5% 소비(최대 8G)",
+		"desc": "소비 1G당 아군 전체 보호막 +12 & 피해 +6% 영구 중첩",
+		"color": Color("#fde047"),
+	},
+}
+
+const MYTHIC_ENCHANT_MULT: float = 1.75
+
+const CAMPFIRE_GUARANTEED_WAVES := {
+	1: [6],
+	2: [7, 14],
+	3: [8, 16, 24],
+	4: [8, 16, 24],
+}
+
+const HERO_REBORN_TRAITS := {
+	"immortal_citadel": {
+		"id": "immortal_citadel", "hero_id": "hero_warrior", "slot": "A",
+		"name": "불멸의 성채", "tag": "안정·성채", "color": Color("#60a5fa"),
+		"desc": "전장 아군 피해 30% 대신 흡수 + 잃은 HP %만큼 반사 피해 최대 +250%",
+	},
+	"berserk_engine": {
+		"id": "berserk_engine", "hero_id": "hero_warrior", "slot": "B",
+		"name": "광폭 엔진", "tag": "하이리스크·폭딜", "color": Color("#f97316"),
+		"desc": "방어력 0 고정 대신 최대 HP의 14%를 공격력으로 전환",
+	},
+	"fixed_turret": {
+		"id": "fixed_turret", "hero_id": "hero_archer", "slot": "A",
+		"name": "고정 포대", "tag": "안정·연사", "color": Color("#38bdf8"),
+		"desc": "이동 불가 대신 사거리 무한 + 평타 2발 동시 발사",
+	},
+	"frost_stormer": {
+		"id": "frost_stormer", "hero_id": "hero_archer", "slot": "B",
+		"name": "서리 폭풍수", "tag": "제어·회전", "color": Color("#22d3ee"),
+		"desc": "평타 치명타 불가 대신 100% 빙결 + 스킬 최대 마나 35% 감소",
+	},
+	"phalanx_commander": {
+		"id": "phalanx_commander", "hero_id": "hero_spearman", "slot": "A",
+		"name": "방진 지휘관", "tag": "안정·오라", "color": Color("#93c5fd"),
+		"desc": "인접 아군 전원에게 본인 방어력·보호막 50% 공유",
+	},
+	"dragon_lancer": {
+		"id": "dragon_lancer", "hero_id": "hero_spearman", "slot": "B",
+		"name": "용기사 돌격", "tag": "관통·취약", "color": Color("#fb923c"),
+		"desc": "개전 시 적 최후열로 관통 돌진 + 경로 모든 적 취약 +35%",
+	},
+	"blood_archmage": {
+		"id": "blood_archmage", "hero_id": "hero_mage", "slot": "A",
+		"name": "혈마도사", "tag": "하이리스크·속사", "color": Color("#f43f5e"),
+		"desc": "최대 마나 30 고정 · 시전마다 현재 HP 12% 소모 대신 운석 범위 2배 · 피해 +55%",
+	},
+	"elemental_conductor": {
+		"id": "elemental_conductor", "hero_id": "hero_mage", "slot": "B",
+		"name": "원소 전도체", "tag": "시너지·폭발", "color": Color("#c084fc"),
+		"desc": "스킬 시전 시 적의 화상·빙결·번개 디버프 종류당 피해 +40%",
+	},
+	"judgment_chariot": {
+		"id": "judgment_chariot", "hero_id": "hero_cavalry", "slot": "A",
+		"name": "심판의 전차", "tag": "돌진·연쇄", "color": Color("#facc15"),
+		"desc": "스킬 돌진 후 보호막이 유지되면 2초 뒤 즉시 재돌진(전투당 최대 3회)",
+	},
+	"golden_crusade": {
+		"id": "golden_crusade", "hero_id": "hero_cavalry", "slot": "B",
+		"name": "황금 기사단", "tag": "유물·오라", "color": Color("#fde047"),
+		"desc": "보유 유물 1개당 아군 전체 최대 HP +8% · 공격력 +6% 오라",
+	},
+	"phantom_clone": {
+		"id": "phantom_clone", "hero_id": "hero_duelist", "slot": "A",
+		"name": "환영 분신술", "tag": "분신·연쇄", "color": Color("#e879f9"),
+		"desc": "치명타 3회마다 체력 35% 분신 1기 소환(전장 최대 2기)",
+	},
+	"one_strike_kill": {
+		"id": "one_strike_kill", "hero_id": "hero_duelist", "slot": "B",
+		"name": "일격 필살", "tag": "고정·처형", "color": Color("#fb7185"),
+		"desc": "공속 0.65 고정 대신 평타 항상 치명타 + 적 현재 HP 10% 추가 고정 피해",
+	},
+}
+
 const UNITS := {
 	"hero_warrior": {
 		"id": "hero_warrior", "name": "철갑 기사", "rarity": "common",
 		"synergies": ["iron", "fire"], "hp": 175, "atk": 8, "range": 0.78, "aps": 0.85,
-		"max_mana": 60, "target_rule": "nearest", "role_label": "전열 도발 탱커",
+		"max_mana": 46, "target_rule": "nearest", "role_label": "전열 도발 탱커",
 		"skill_id": "taunt_slam", "skill_name": "도발 방패 강타",
-		"skill_desc": "마나 60: 2.2초 도발 + 체력비례 보호막 + 광역 화상 2스택",
+		"skill_desc": "마나 46: 2.2초 도발 + 체력비례 보호막 + 광역 화상 2스택",
 		"star3_desc": "방패 강타 2연타 충격파 (+48% 추가 피해 · 도발 +0.5초)",
 		"aura_id": "back_guard", "aura_desc": "후방 1칸 아군 피해 25% 대신 흡수",
 		"branches": {
@@ -177,9 +342,9 @@ const UNITS := {
 	"hero_archer": {
 		"id": "hero_archer", "name": "별빛 궁수", "rarity": "common",
 		"synergies": ["frost", "volt"], "hp": 96, "atk": 10, "range": 4.2, "aps": 1.00,
-		"max_mana": 60, "target_rule": "lowest_hp", "role_label": "후열 저격 원딜",
+		"max_mana": 46, "target_rule": "lowest_hp", "role_label": "후열 저격 원딜",
 		"skill_id": "frost_volley", "skill_name": "관통 서리 3연사",
-		"skill_desc": "마나 60: 최저 체력 적에게 서리 화살 3연사(빙결 시 치명타 + 마나 12 회수)",
+		"skill_desc": "마나 46: 최저 체력 적에게 서리 화살 3연사(빙결 시 치명타 + 마나 12 회수)",
 		"star3_desc": "서리 화살 5연사 진화 (적 처치 시 마나 45% 회수)",
 		"aura_id": "snipe_clear", "aura_desc": "전방 1칸이 비어 있으면 공격력 +18%",
 		"branches": {
@@ -201,9 +366,9 @@ const UNITS := {
 	"hero_spearman": {
 		"id": "hero_spearman", "name": "창병", "rarity": "common",
 		"synergies": ["iron", "frost"], "hp": 150, "atk": 10, "range": 1.22, "aps": 0.90,
-		"max_mana": 65, "target_rule": "nearest", "role_label": "중열 취약 브루저",
+		"max_mana": 50, "target_rule": "nearest", "role_label": "중열 취약 브루저",
 		"skill_id": "glacial_thrust", "skill_name": "빙하 관통 찌르기",
-		"skill_desc": "마나 65: 전방 직선 관통 피해 + 3초 취약(+20% 피해) + 2.5초 빙결",
+		"skill_desc": "마나 50: 전방 직선 관통 피해 + 3초 취약(+20% 피해) + 2.5초 빙결",
 		"star3_desc": "전장 관통 찌르기 (사거리 대폭 확대 · 취약 +28% · 피해 +14%)",
 		"aura_id": "flank_armor", "aura_desc": "좌우 인접 아군 받는 피해 -14% 공유",
 		"branches": {
@@ -225,9 +390,9 @@ const UNITS := {
 	"hero_mage": {
 		"id": "hero_mage", "name": "화염 마도사", "rarity": "rare",
 		"synergies": ["fire", "volt"], "hp": 94, "atk": 13, "range": 3.8, "aps": 0.82,
-		"max_mana": 60, "target_rule": "cluster", "role_label": "후열 광역 누커",
+		"max_mana": 46, "target_rule": "cluster", "role_label": "후열 광역 누커",
 		"skill_id": "meteor_ignition", "skill_name": "화염 운석 기폭",
-		"skill_desc": "마나 60: 밀집 지점에 운석 낙하(광역 피해 + 화상 3스택 즉시 부여)",
+		"skill_desc": "마나 46: 밀집 지점에 운석 낙하(광역 피해 + 화상 3스택 즉시 부여)",
 		"star3_desc": "주 운석 + 소형 운석 2발 추가 낙하 (화상 +1스택)",
 		"aura_id": "mana_spark", "aura_desc": "인접 아군 스킬 발동 시 자신 마나 +6",
 		"branches": {
@@ -249,9 +414,9 @@ const UNITS := {
 	"hero_cavalry": {
 		"id": "hero_cavalry", "name": "성전사", "rarity": "rare",
 		"synergies": ["iron", "volt"], "hp": 146, "atk": 11, "range": 0.88, "aps": 0.92,
-		"max_mana": 65, "target_rule": "farthest", "role_label": "후열 돌파 기병",
+		"max_mana": 50, "target_rule": "farthest", "role_label": "후열 돌파 기병",
 		"skill_id": "volt_charge", "skill_name": "전격 열 돌진",
-		"skill_desc": "마나 65: 최원거리 적 방향으로 고속 돌진(경로 적 기절 1.1초 + 전격 피해)",
+		"skill_desc": "마나 50: 최원거리 적 방향으로 고속 돌진(경로 적 기절 1.1초 + 전격 피해)",
 		"star3_desc": "전격 왕복 돌진 (귀환 2차 타격 + 기절 +0.3초)",
 		"aura_id": "vanguard_haste", "aura_desc": "인접 아군 공격 속도 +14%",
 		"branches": {
@@ -273,9 +438,9 @@ const UNITS := {
 	"hero_duelist": {
 		"id": "hero_duelist", "name": "섬광 검사", "rarity": "epic",
 		"synergies": ["fire", "frost"], "hp": 136, "atk": 13, "range": 0.82, "aps": 1.06,
-		"max_mana": 50, "target_rule": "lowest_hp", "role_label": "고속 처형 암살자",
+		"max_mana": 40, "target_rule": "lowest_hp", "role_label": "고속 처형 암살자",
 		"skill_id": "flash_execute", "skill_name": "섬광 처형",
-		"skill_desc": "마나 50: 순간이동 보호막 + 최저 체력 적 처형(체력 45% 이하 2.15배, 처치 시 마나 45% 회수)",
+		"skill_desc": "마나 40: 순간이동 보호막 + 최저 체력 적 처형(체력 45% 이하 2.15배, 처치 시 마나 45% 회수)",
 		"star3_desc": "잔상 2차 참격 (처치 시 가장 가까운 적에게 즉시 전이)",
 		"aura_id": "lone_blade", "aura_desc": "인접 아군 0명(고립 배치) 시 치명타 +30%",
 		"branches": {
@@ -494,8 +659,135 @@ const RELICS := {
 	},
 	"vampire_fang": {
 		"id": "vampire_fang", "name": "흡혈 송곳니", "category": "지속",
+		"archetype": "shield", "min_act": 1,
 		"color": Color("#fb7185"),
 		"desc": "아군 전체 흡혈 +10% · 웨이브 승리마다 누적 시작 보호막 +14.",
+	},
+	# --- v8.0 Slice 4: 24 Rule-Bending Relics across 5 Archetypes (Total 36) ---
+	# Engine A: Gold-Scaling (5)
+	"midas_claw": {
+		"id": "midas_claw", "name": "미다스의 집게", "category": "자본",
+		"archetype": "gold", "min_act": 1, "color": Color("#facc15"),
+		"desc": "크레인 캡슐 획득 시 등급당 즉시 +3G (희귀 +6G, 전설 +10G).",
+	},
+	"coin_artillery": {
+		"id": "coin_artillery", "name": "코인 폭격기", "category": "자본",
+		"archetype": "gold", "min_act": 1, "color": Color("#fbbf24"),
+		"desc": "전투 시작 시 보유 15G당 무작위 적에게 금화 포격(25 원소 피해, 최대 12발).",
+	},
+	"debt_contract": {
+		"id": "debt_contract", "name": "악마의 어음", "category": "자본",
+		"archetype": "gold", "min_act": 2, "color": Color("#f43f5e"),
+		"desc": "-30G까지 외상 구매 허용 · 부채 10G당 아군 전체 공격력 +12%.",
+	},
+	"compound_crown": {
+		"id": "compound_crown", "name": "복리 왕관", "category": "자본",
+		"archetype": "gold", "min_act": 2, "color": Color("#eab308"),
+		"desc": "이자 한도 초과분 10G당 아군 최대 HP +3% 영구 누적(최대 +60%).",
+	},
+	"golden_bullet": {
+		"id": "golden_bullet", "name": "황금 탄환", "category": "자본",
+		"archetype": "gold", "min_act": 2, "color": Color("#fde047"),
+		"desc": "최고 공격력 영웅 평타 시(골드≥10G) 1G 소비해 피해 +65%.",
+	},
+	# Engine B: Mana-Break (5)
+	"broken_spring": {
+		"id": "broken_spring", "name": "고장난 태엽", "category": "마나",
+		"archetype": "mana", "min_act": 1, "color": Color("#a855f7"),
+		"desc": "아군 최대 마나 38 고정 · 평타 피해 -30% 대신 스킬 피해 +60%.",
+	},
+	"resonance_bell": {
+		"id": "resonance_bell", "name": "마력 공명종", "category": "마나",
+		"archetype": "mana", "min_act": 1, "color": Color("#c084fc"),
+		"desc": "아군 스킬 시전마다 다른 생존 아군 전원 마나 +10.",
+	},
+	"overclock_battery": {
+		"id": "overclock_battery", "name": "과충전 전지", "category": "마나",
+		"archetype": "mana", "min_act": 2, "color": Color("#38bdf8"),
+		"desc": "아군 전원 시작 마나 100% · 12초 경과 후 마나 충전 -40%.",
+	},
+	"echo_lens": {
+		"id": "echo_lens", "name": "메아리 렌즈", "category": "마나",
+		"archetype": "mana", "min_act": 2, "color": Color("#818cf8"),
+		"desc": "매 웨이브 각 아군의 첫 스킬 2회 연속 발동(2타 피해 75%).",
+	},
+	"mana_vampire": {
+		"id": "mana_vampire", "name": "마력 흡수기", "category": "마나",
+		"archetype": "mana", "min_act": 2, "color": Color("#e879f9"),
+		"desc": "적 처치 영웅의 마나 즉시 100% 충전(내부 쿨 1.5초).",
+	},
+	# Engine C: Shield / Thorns (5)
+	"mirror_plate": {
+		"id": "mirror_plate", "name": "반사 거울판", "category": "방벽",
+		"archetype": "shield", "min_act": 1, "color": Color("#60a5fa"),
+		"desc": "보호막 파괴 시 파괴량의 180% 광역 반사 피해.",
+	},
+	"compressed_armor": {
+		"id": "compressed_armor", "name": "압축 장갑", "category": "방벽",
+		"archetype": "shield", "min_act": 2, "color": Color("#93c5fd"),
+		"desc": "모든 회복·흡혈이 HP 대신 200% 보호막으로 변환.",
+	},
+	"spiked_pendulum": {
+		"id": "spiked_pendulum", "name": "가시 진자", "category": "방벽",
+		"archetype": "shield", "min_act": 1, "color": Color("#94a3b8"),
+		"desc": "아군 전체 방어력 +10 · 방어력의 60%를 가시 반사 피해로 추가.",
+	},
+	"last_bastion": {
+		"id": "last_bastion", "name": "최후의 보루", "category": "방벽",
+		"archetype": "shield", "min_act": 2, "color": Color("#fb923c"),
+		"desc": "아군 1기 생존 시 즉시 최대 HP 100% 보호막 + 공속 2배.",
+	},
+	"guardian_pact": {
+		"id": "guardian_pact", "name": "수호 서약", "category": "방벽",
+		"archetype": "shield", "min_act": 2, "color": Color("#34d399"),
+		"desc": "전열 유닛 HP +45% · 후열 유닛 HP -20% 대신 공격력 +35%.",
+	},
+	# Engine D: Elemental Reactions (4)
+	"thermal_shock": {
+		"id": "thermal_shock", "name": "열충격 반응로", "category": "원소",
+		"archetype": "element", "min_act": 1, "color": Color("#fb7185"),
+		"desc": "화상+빙결 동시 보유 적에게 매 2초 최대 HP 10% 고정 피해.",
+	},
+	"arc_ignition": {
+		"id": "arc_ignition", "name": "과전류 점화", "category": "원소",
+		"archetype": "element", "min_act": 2, "color": Color("#f97316"),
+		"desc": "연쇄 번개 적중 시 화상 스택을 인접 적에게 복제 전염.",
+	},
+	"frost_nova_core": {
+		"id": "frost_nova_core", "name": "서리 신성 핵", "category": "원소",
+		"archetype": "element", "min_act": 2, "color": Color("#22d3ee"),
+		"desc": "빙결 적 사망 시 주변 2칸 적 2초 동결 + 취약 +25%.",
+	},
+	"elemental_prism": {
+		"id": "elemental_prism", "name": "원소 프리즘", "category": "원소",
+		"archetype": "element", "min_act": 2, "color": Color("#d946ef"),
+		"desc": "상태이상 3종 이상 보유 적에게 받는 모든 피해 +45%.",
+	},
+	# Engine E: Claw / Pusher / Junk Bridge (5)
+	"junk_cannon": {
+		"id": "junk_cannon", "name": "고물상 대포", "category": "공방",
+		"archetype": "arcade", "min_act": 1, "color": Color("#a3e635"),
+		"desc": "보유 잡동사니 1개당 개전 시 유도 미사일 1발(28 피해, 최대 10발).",
+	},
+	"rage_whiff": {
+		"id": "rage_whiff", "name": "분노의 헛손질", "category": "공방",
+		"archetype": "arcade", "min_act": 1, "color": Color("#ef4444"),
+		"desc": "크레인 실패마다 다음 전투 아군 공격력 +15% · 치명타 +15%(최대 4중첩).",
+	},
+	"pusher_avalanche": {
+		"id": "pusher_avalanche", "name": "푸셔 눈사태", "category": "공방",
+		"archetype": "arcade", "min_act": 1, "color": Color("#f59e0b"),
+		"desc": "직전 푸셔 낙하 코인 5개당 시작 보호막 +18 · 공속 +4%.",
+	},
+	"heavy_hook_buff": {
+		"id": "heavy_hook_buff", "name": "철제 갈고리 축복", "category": "공방",
+		"archetype": "arcade", "min_act": 2, "color": Color("#2dd4bf"),
+		"desc": "크레인 개조 레벨 합계 1당 아군 최대 HP +5% · 공격력 +3%.",
+	},
+	"prism_overdrive": {
+		"id": "prism_overdrive", "name": "프리즘 과부하", "category": "공방",
+		"archetype": "arcade", "min_act": 2, "color": Color("#c084fc"),
+		"desc": "프리즘 잭팟 달성 시 다음 보스전까지 모든 활성 시너지 티어 +1.",
 	},
 }
 
@@ -503,7 +795,7 @@ const RELICS := {
 const ACT_CONFIGS := {
 	1: {
 		"id": 1, "name": "1막 · 황동 공방 입구", "short": "1막 (10W)", "waves": "W1-W10",
-		"max_waves": 10, "hp_mult": 1.00, "atk_mult": 1.00, "aps_mult": 1.00,
+		"max_waves": 10, "hp_mult": 1.01, "atk_mult": 1.48, "aps_mult": 1.00,
 		"dual_boss": false, "accent": Color("#fbbf24"),
 		"claw_profile": {
 			"low_v_prob": 0.24, "sway_mult": 1.00, "slip_mult": 1.00, "hard_bottom_bias": 0.55,
@@ -512,7 +804,7 @@ const ACT_CONFIGS := {
 	},
 	2: {
 		"id": 2, "name": "2막 · 태엽 기어 회랑", "short": "2막 (20W)", "waves": "W1-W20",
-		"max_waves": 20, "hp_mult": 2.55, "atk_mult": 2.95, "aps_mult": 1.16,
+		"max_waves": 20, "hp_mult": 2.90, "atk_mult": 4.55, "aps_mult": 1.24,
 		"dual_boss": false, "accent": Color("#f97316"),
 		"claw_profile": {
 			"low_v_prob": 0.28, "sway_mult": 1.10, "slip_mult": 1.14, "hard_bottom_bias": 0.72,
@@ -521,7 +813,7 @@ const ACT_CONFIGS := {
 	},
 	3: {
 		"id": 3, "name": "3막 · 프리즘 보물고", "short": "3막 (30W)", "waves": "W1-W30",
-		"max_waves": 30, "hp_mult": 3.15, "atk_mult": 3.70, "aps_mult": 1.22,
+		"max_waves": 30, "hp_mult": 3.65, "atk_mult": 6.15, "aps_mult": 1.30,
 		"dual_boss": true, "accent": Color("#c084fc"),
 		"claw_profile": {
 			"low_v_prob": 0.34, "sway_mult": 1.22, "slip_mult": 1.28, "hard_bottom_bias": 0.85,
@@ -530,7 +822,7 @@ const ACT_CONFIGS := {
 	},
 	4: {
 		"id": 4, "name": "4막 · 토이메이커의 심장", "short": "4막 (30W)", "waves": "W1-W30",
-		"max_waves": 30, "hp_mult": 3.50, "atk_mult": 4.10, "aps_mult": 1.25,
+		"max_waves": 30, "hp_mult": 4.30, "atk_mult": 7.40, "aps_mult": 1.34,
 		"dual_boss": true, "accent": Color("#f43f5e"),
 		"claw_profile": {
 			"low_v_prob": 0.38, "sway_mult": 1.32, "slip_mult": 1.40, "hard_bottom_bias": 0.95,
@@ -558,9 +850,9 @@ const RUN_NODE_TYPES := {
 		"desc": "적 HP +28% · ATK +18% · 승리 시 [유물 3택 1] + 보너스 8G!",
 	},
 	"workshop": {
-		"id": "workshop", "name": "공방 정비소", "tag": "회복·소품",
+		"id": "workshop", "name": "공방 모닥불", "tag": "모닥불·3택1",
 		"color": Color("#34d399"),
-		"desc": "부스 HP +1 회복 · 소품 2개 · 적 HP -10% (승리 골드 -6G).",
+		"desc": "공방 모닥불 입장(수리+각인3택1 / 초월제련 ×1.75 / 에이스 Reborn) · 적 HP -10%.",
 	},
 	"prism_vault": {
 		"id": "prism_vault", "name": "프리즘 금고", "tag": "위험·잭팟",
@@ -574,6 +866,15 @@ static func get_relic_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for k in RELICS.keys():
 		ids.append(String(k))
+	return ids
+
+
+static func get_relic_ids_for_act(act_id: int) -> Array[String]:
+	var ids: Array[String] = []
+	for k in RELICS.keys():
+		var rid := String(k)
+		if int(RELICS[rid].get("min_act", 1)) <= act_id:
+			ids.append(rid)
 	return ids
 
 
@@ -599,6 +900,92 @@ static func get_imprint_ids() -> Array[String]:
 	for k in IMPRINTS.keys():
 		ids.append(String(k))
 	return ids
+
+
+static func get_legendary_imprint_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for k in LEGENDARY_IMPRINTS.keys():
+		ids.append(String(k))
+	return ids
+
+
+static func is_legendary_imprint(imprint_id: String) -> bool:
+	return LEGENDARY_IMPRINTS.has(imprint_id)
+
+
+static func get_imprint_def(imprint_id: String) -> Dictionary:
+	if IMPRINTS.has(imprint_id):
+		return IMPRINTS[imprint_id]
+	if LEGENDARY_IMPRINTS.has(imprint_id):
+		return LEGENDARY_IMPRINTS[imprint_id]
+	return {}
+
+
+static func find_imprint_recipe(imp_a: String, imp_b: String) -> String:
+	if imp_a == "" or imp_b == "" or imp_a == imp_b:
+		return ""
+	for lid_v in LEGENDARY_IMPRINTS.keys():
+		var lid := String(lid_v)
+		var ing: Array = LEGENDARY_IMPRINTS[lid].get("ingredients", [])
+		if ing.size() == 2:
+			var a := String(ing[0])
+			var b := String(ing[1])
+			if (a == imp_a and b == imp_b) or (a == imp_b and b == imp_a):
+				return lid
+	return ""
+
+
+static func find_craftable_legendaries_for_unit(owned_imprints: Array, candidate_imp: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not IMPRINTS.has(candidate_imp):
+		return out
+	for owned_v in owned_imprints:
+		var owned_id := String(owned_v)
+		var lid := find_imprint_recipe(owned_id, candidate_imp)
+		if lid != "" and not owned_imprints.has(lid):
+			out.append({
+				"legendary_id": lid,
+				"partner_id": owned_id,
+				"def": LEGENDARY_IMPRINTS[lid],
+			})
+	return out
+
+
+static func get_recipes_using_imprint(imp_id: String) -> Array[String]:
+	var out: Array[String] = []
+	for lid_v in LEGENDARY_IMPRINTS.keys():
+		var lid := String(lid_v)
+		var ing: Array = LEGENDARY_IMPRINTS[lid].get("ingredients", [])
+		if ing.has(imp_id):
+			out.append(lid)
+	return out
+
+
+static func get_reborn_traits_for_hero(unit_id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var slot_a: Dictionary = {}
+	var slot_b: Dictionary = {}
+	for k in HERO_REBORN_TRAITS.keys():
+		var def: Dictionary = HERO_REBORN_TRAITS[k]
+		if String(def.get("hero_id", "")) == unit_id:
+			if String(def.get("slot", "")) == "A":
+				slot_a = def
+			else:
+				slot_b = def
+	if not slot_a.is_empty():
+		out.append(slot_a)
+	if not slot_b.is_empty():
+		out.append(slot_b)
+	return out
+
+
+static func get_reborn_trait_def(trait_id: String) -> Dictionary:
+	return HERO_REBORN_TRAITS.get(trait_id, {})
+
+
+static func is_guaranteed_campfire_wave(act_id: int, w: int) -> bool:
+	var waves: Array = CAMPFIRE_GUARANTEED_WAVES.get(act_id, [])
+	return waves.has(w)
 
 
 static func get_heroes_by_rarities(rarities: Array[String]) -> Array[String]:
@@ -632,7 +1019,84 @@ static func get_wave_capsule_rarity_weights(wave: int) -> Dictionary:
 	return {"common": 0.24, "rare": 0.42, "epic": 0.34, "imprint_chance": 0.85}
 
 
-static func get_wave_enemies(wave: int, act_id: int = 1) -> Array[String]:
+const CHALLENGE_MODES := {
+	"elite_few": {
+		"id": "elite_few", "name": "소수 정예", "short": "소수정예",
+		"desc": "배치 3칸 고정 · 영웅당 각인 슬롯 6칸 확장",
+		"color": Color("#60a5fa"),
+	},
+	"mana_overdrive": {
+		"id": "mana_overdrive", "name": "마나 폭주", "short": "마나폭주",
+		"desc": "모든 영웅 최대 마나 절반 · 적 최대 HP +40%",
+		"color": Color("#c084fc"),
+	},
+	"junk_brawl": {
+		"id": "junk_brawl", "name": "고물상 대난투", "short": "고물난투",
+		"desc": "잡동사니 드롭 3배 · 크레인 리롤 2G 고정",
+		"color": Color("#a3e635"),
+	},
+	"glass_booth": {
+		"id": "glass_booth", "name": "유리 부스", "short": "유리부스",
+		"desc": "부스 최대 HP 1 고정 · 시작 유물 2개 지급",
+		"color": Color("#f43f5e"),
+	},
+}
+
+
+static func get_challenge_mode_ids() -> Array[String]:
+	return ["elite_few", "mana_overdrive", "junk_brawl", "glass_booth"]
+
+
+const ENCOUNTER_EXAMS := {
+	"backline_ambush": {
+		"id": "backline_ambush", "name": "암살 급습대",
+		"tip": "후열 도약 3기! 전열 탱커 후방 수호 또는 구석 미끼를 배치하세요",
+		"enemies": ["enemy_dust", "enemy_dust", "enemy_dust", "enemy_vac"],
+	},
+	"fortress_medic": {
+		"id": "fortress_medic", "name": "철벽 수리진",
+		"tip": "전열 방벽 + 수리병 2기! 집중 타겟(Tab)으로 수리병을 먼저 점사하세요",
+		"enemies": ["enemy_vac", "enemy_vac", "enemy_mold", "enemy_mold"],
+	},
+	"mortar_volley": {
+		"id": "mortar_volley", "name": "포격 화망",
+		"tip": "광역 박격포 2기! 아군을 1칸씩 산개 배치해 스플래시를 피하세요",
+		"enemies": ["enemy_collector", "enemy_collector", "enemy_vac", "enemy_screw"],
+	},
+	"blitz_rush": {
+		"id": "blitz_rush", "name": "과부하 돌격대",
+		"tip": "고속 돌격 편성! 시작 보호막·빙결 감속으로 초반 화력을 버티세요",
+		"enemies": ["enemy_screw", "enemy_screw", "enemy_dust", "enemy_dust"],
+	},
+	"twin_affix_elite": {
+		"id": "twin_affix_elite", "name": "엘리트 듀오",
+		"tip": "이중 엘리트 접사! 엘리트 강타 예고 시 SMASH 카운터로 끊으세요",
+		"enemies": ["enemy_vac", "enemy_collector", "enemy_mold", "enemy_dust"],
+	},
+	"boss_exam": {
+		"id": "boss_exam", "name": "보스 전술 시험",
+		"tip": "보스 1·2차 패턴 교차! 예고 시 카운터 SMASH와 집중 타겟으로 브레이크하세요",
+		"enemies": [],
+	},
+}
+
+
+static func get_encounter_exam_for_wave(wave: int, act_id: int = 1, node_type: String = "normal") -> Dictionary:
+	var cfg: Dictionary = get_act_config(act_id)
+	var act_max: int = int(cfg.get("max_waves", 10))
+	if act_id <= 1 and wave <= 4:
+		return {}
+	if wave % 5 == 0 or wave >= act_max:
+		return ENCOUNTER_EXAMS["boss_exam"]
+	if act_id >= 2 and node_type == "elite":
+		return ENCOUNTER_EXAMS["twin_affix_elite"]
+	if (act_id <= 1 and wave >= 6) or (act_id >= 2 and wave >= 3):
+		var keys: Array[String] = ["backline_ambush", "fortress_medic", "mortar_volley", "blitz_rush"]
+		return ENCOUNTER_EXAMS[keys[posmod(wave + act_id * 3, keys.size())]]
+	return {}
+
+
+static func get_wave_enemies(wave: int, act_id: int = 1, node_type: String = "normal") -> Array[String]:
 	var cfg: Dictionary = get_act_config(act_id)
 	var act_max: int = int(cfg.get("max_waves", 10))
 	var dual_boss: bool = bool(cfg.get("dual_boss", false))
@@ -654,6 +1118,15 @@ static func get_wave_enemies(wave: int, act_id: int = 1) -> Array[String]:
 		if wave >= 15:
 			return ["enemy_collector", "enemy_vac", "enemy_mold", "boss_red_stamp"]
 		return ["enemy_vac", "enemy_mold", "boss_red_stamp"]
+	var exam: Dictionary = get_encounter_exam_for_wave(wave, act_id, node_type)
+	if not exam.is_empty():
+		var e_out: Array[String] = []
+		for eid_v in exam.get("enemies", []):
+			e_out.append(String(eid_v))
+		if not e_out.is_empty():
+			if act_id >= 3 and wave >= 20:
+				e_out.append("enemy_collector" if (wave % 2 == 0) else "enemy_vac")
+			return e_out
 	if wave <= 9:
 		if wave % 2 == 0:
 			return ["enemy_vac", "enemy_collector", "enemy_mold", "enemy_screw"]

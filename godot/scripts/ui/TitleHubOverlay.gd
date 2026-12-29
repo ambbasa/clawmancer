@@ -5,9 +5,11 @@ extends Control
 ## Floats cleanly over the orbiting L-corner workshop showcase with responsive desktop/portrait scaling.
 
 signal play_requested(mode: String, asc_lv: int)
+signal codex_requested()
 
 var _selected_asc: int = 0
 var _selected_act: int = 1
+var _selected_challenge: String = ""
 var _card: PanelContainer
 var _root_v: VBoxContainer
 var _lbl_ver: Label
@@ -23,6 +25,10 @@ var _lbl_act_desc: Label
 var _asc_row: HBoxContainer
 var _asc_btns: Array[Button] = []
 var _lbl_asc_desc: Label
+var _chal_row: HBoxContainer
+var _chal_btns: Array[Button] = []
+var _lbl_chal_desc: Label
+var _btn_codex: Button
 var _lbl_record: Label
 var _fade_tw: Tween = null
 
@@ -63,7 +69,7 @@ func _build_ui() -> void:
 	_card.add_child(_root_v)
 
 	_lbl_ver = Label.new()
-	_lbl_ver.text = "v5.4 · 4-ACT STAGE & +10/+20강"
+	_lbl_ver.text = "v8.0 · 엔진 빌딩 로그라이크 오토배틀러"
 	_lbl_ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_ver.add_theme_font_size_override("font_size", 12)
 	_lbl_ver.add_theme_color_override("font_color", Color("#facc15"))
@@ -169,6 +175,47 @@ func _build_ui() -> void:
 	_lbl_asc_desc.add_theme_font_size_override("font_size", 12)
 	_lbl_asc_desc.add_theme_color_override("font_color", Color("#fde68a"))
 	_root_v.add_child(_lbl_asc_desc)
+
+	_chal_row = HBoxContainer.new()
+	_chal_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_chal_row.add_theme_constant_override("separation", 5)
+	_root_v.add_child(_chal_row)
+	_chal_btns.clear()
+	var chal_defs: Array = [["", "표준"]]
+	for cid_s6 in GameCatalog.get_challenge_mode_ids():
+		chal_defs.append([cid_s6, String(GameCatalog.CHALLENGE_MODES[cid_s6].get("short", cid_s6))])
+	for cd_v in chal_defs:
+		var cid_val := String(cd_v[0])
+		var cb := Button.new()
+		cb.text = String(cd_v[1])
+		cb.custom_minimum_size = Vector2(76, 34)
+		cb.add_theme_font_size_override("font_size", 11)
+		cb.set_meta("challenge_id", cid_val)
+		cb.pressed.connect(func():
+			AudioManager.play_combat_sfx("ui_click")
+			_selected_challenge = cid_val
+			SaveManager.meta["selected_challenge"] = cid_val
+			_refresh_challenge_ui()
+		)
+		_chal_row.add_child(cb)
+		_chal_btns.append(cb)
+
+	_lbl_chal_desc = Label.new()
+	_lbl_chal_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_chal_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_chal_desc.add_theme_font_size_override("font_size", 11)
+	_lbl_chal_desc.add_theme_color_override("font_color", Color("#93c5fd"))
+	_root_v.add_child(_lbl_chal_desc)
+
+	_btn_codex = Button.new()
+	_btn_codex.text = "도감 (유물 36 · 레시피 15 · Reborn 12)"
+	_btn_codex.custom_minimum_size = Vector2(0, 34)
+	UiThemeKit.style_button_dark(_btn_codex, 12, 12.0, 5.0)
+	_btn_codex.pressed.connect(func():
+		AudioManager.play_combat_sfx("ui_click")
+		codex_requested.emit()
+	)
+	_root_v.add_child(_btn_codex)
 
 	_lbl_record = Label.new()
 	_lbl_record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -285,6 +332,24 @@ func _refresh_asc_ui() -> void:
 		_lbl_asc_desc.text = RunState.get_ascension_desc(_selected_asc)
 
 
+func _refresh_challenge_ui() -> void:
+	for cb in _chal_btns:
+		var cid_val := String(cb.get_meta("challenge_id", ""))
+		var active := (cid_val == _selected_challenge)
+		var bg := Color("#60a5fa") if active else UiThemeKit.BG_BTN_DARK
+		var bd := Color("#bae6fd") if active else Color("#a87b36")
+		cb.add_theme_stylebox_override("normal", _make_btn_style(bg, bd))
+		cb.add_theme_stylebox_override("hover", _make_btn_style(bg.lightened(0.08), bd))
+		cb.add_theme_stylebox_override("focus", _make_btn_style(bg.lightened(0.08), Color("#fde047"), 3))
+		cb.add_theme_color_override("font_color", Color("#0f172a") if active else Color("#f7ebd0"))
+	if _lbl_chal_desc != null:
+		if _selected_challenge == "":
+			_lbl_chal_desc.text = "도전 모드: 표준 규칙"
+		else:
+			var cdef: Dictionary = GameCatalog.CHALLENGE_MODES.get(_selected_challenge, {})
+			_lbl_chal_desc.text = "[%s] %s" % [String(cdef.get("name", _selected_challenge)), String(cdef.get("desc", ""))]
+
+
 func open_hub() -> void:
 	if _fade_tw != null and _fade_tw.is_valid():
 		_fade_tw.kill()
@@ -295,12 +360,17 @@ func open_hub() -> void:
 	_selected_asc = clampi(int(SaveManager.meta.get("selected_ascension", 0)), 0, max_u)
 	var max_a := clampi(int(SaveManager.meta.get("max_act_unlocked", 1)), 1, GameCatalog.MAX_ACTS)
 	_selected_act = clampi(int(SaveManager.meta.get("selected_act", 1)), 1, max_a)
+	_selected_challenge = String(SaveManager.meta.get("selected_challenge", ""))
+	if _selected_challenge != "" and not GameCatalog.CHALLENGE_MODES.has(_selected_challenge):
+		_selected_challenge = ""
 	_btn_continue.visible = SaveManager.has_run_snapshot()
 	var wins := int(SaveManager.meta.get("total_clears", 0))
 	var best_w := int(SaveManager.meta.get("best_wave", 1))
-	_lbl_record.text = "클리어 %d회 · 최고 W%d · 해금 %d막 · 승천 A%d" % [wins, best_w, max_a, max_u]
+	var best_end := int(SaveManager.meta.get("best_endless_wave", 0))
+	_lbl_record.text = "클리어 %d회 · 최고 W%d · 무한 W%d · %d막 · A%d" % [wins, best_w, best_end, max_a, max_u]
 	_refresh_act_ui()
 	_refresh_asc_ui()
+	_refresh_challenge_ui()
 	var target_btn: Button = _btn_continue if _btn_continue.visible else _btn_new
 	target_btn.grab_focus.call_deferred()
 
@@ -322,4 +392,5 @@ func close_hub() -> void:
 func _emit_play(mode: String) -> void:
 	AudioManager.play_combat_sfx("ui_click")
 	SaveManager.set_selected_act(_selected_act)
+	RunState.queue_next_challenge(_selected_challenge if mode == "new" else "")
 	play_requested.emit(mode, _selected_asc)

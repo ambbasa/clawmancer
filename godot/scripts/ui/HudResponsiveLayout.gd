@@ -142,8 +142,7 @@ static func apply(hud: Control, sz: Vector2, is_p: bool, k: float) -> void:
 		var chip_h := 40.0 * k if is_p else 30.0
 		for s2b in [
 			hud._syn_help_btn, hud._btn_reroll, hud._btn_extra_grab, hud._btn_slot_up, hud._btn_run_map,
-			hud._btn_forge_toggle, hud._btn_forge_amp, hud._btn_forge_imp, hud._btn_forge_emb,
-			hud._btn_anvil_relic, hud._btn_anvil_graft, hud._btn_anvil_crown,
+			hud._btn_forge_toggle, hud._btn_forge_imp, hud._btn_anvil_relic, hud._btn_forge_promote,
 		]:
 			if s2b != null:
 				var btn := s2b as Button
@@ -221,6 +220,30 @@ static func apply(hud: Control, sz: Vector2, is_p: bool, k: float) -> void:
 		var ctop := int(roundf(250.0 * k)) if is_p else 132
 		hud._combo_badge.offset_top = ctop
 		hud._combo_badge.offset_bottom = ctop
+	if hud._exam_banner != null:
+		var ew := minf(sz.x - 24.0, 440.0 * k) if is_p else 440.0
+		var etop := int(roundf(138.0 * k)) if is_p else 64
+		hud._exam_banner.offset_left = -ew * 0.5
+		hud._exam_banner.offset_right = ew * 0.5
+		hud._exam_banner.offset_top = etop
+		hud._exam_banner.offset_bottom = etop
+		if hud._lbl_exam != null:
+			hud._lbl_exam.custom_minimum_size = Vector2(maxf(220.0, ew - 40.0), 0.0)
+			hud._lbl_exam.add_theme_font_size_override("font_size", int(roundf(19.0 * k)) if is_p else 13)
+	if hud._proc_feed_box != null:
+		var ptop := int(roundf(248.0 * k)) if is_p else 148
+		hud._proc_feed_box.offset_left = 12 if is_p else 16
+		hud._proc_feed_box.offset_top = ptop
+		hud._proc_feed_box.offset_right = 280 if is_p else 240
+	if hud._counter_callout != null:
+		var cw := minf(sz.x - 24.0, 380.0 * k) if is_p else 380.0
+		var cktop := int(roundf(204.0 * k)) if is_p else 108
+		hud._counter_callout.offset_left = -cw * 0.5
+		hud._counter_callout.offset_right = cw * 0.5
+		hud._counter_callout.offset_top = cktop
+		hud._counter_callout.offset_bottom = cktop
+		if hud._lbl_counter_callout != null:
+			hud._lbl_counter_callout.add_theme_font_size_override("font_size", int(roundf(22.0 * k)) if is_p else 16)
 	if hud._toast_panel != null:
 		hud._toast_panel.offset_top = int(roundf(456.0 * k)) if is_p else 58
 		hud._toast_panel.offset_left = -int(roundf(540.0 * k)) if is_p else -260

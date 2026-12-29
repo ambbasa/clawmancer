@@ -72,10 +72,12 @@ func _initialize() -> void:
 
 
 func _on_battle_finished(victory: bool, _dmg: int) -> void:
+	var bsum: Dictionary = _battle.get_last_battle_summary()
 	_last_snap = {
 		"victory": victory,
 		"timed_out": _battle._battle_timer >= _battle.BATTLE_TIMEOUT_S,
 		"duration": _battle._battle_timer,
+		"avg_casts": float(bsum.get("avg_casts_per_ally", 0.0)),
 	}
 
 
@@ -305,6 +307,7 @@ func _run_act_case(act_id: int, arch: String, label: String) -> void:
 	var end_star_sum := 0.0
 	var end_overfeed_sum := 0.0
 	var end_slots_sum := 0.0
+	var casts_sum := 0.0
 	var use_smash := (arch != "casual")
 
 	for i in range(RUNS_PER_CASE):
@@ -327,6 +330,7 @@ func _run_act_case(act_id: int, arch: String, label: String) -> void:
 				if bool(res.get("victory", false)):
 					w1_wins += 1
 			total_battles += 1
+			casts_sum += float(res.get("avg_casts", 0.0))
 			var dur := float(res.get("duration", 0.0))
 			all_durs.append(dur)
 			if rs.is_boss_wave(cw):
@@ -359,8 +363,9 @@ func _run_act_case(act_id: int, arch: String, label: String) -> void:
 	var clr_pct := 100.0 * float(clears) / float(RUNS_PER_CASE)
 	var w1_pct := 100.0 * float(w1_wins) / float(RUNS_PER_CASE)
 	var to_pct := 100.0 * float(timeouts) / float(maxi(1, total_battles))
-	print("  %s | Clear=%5.1f%% | W1=%5.1f%% | AvgW=%4.1f | MedTTK=%4.1fs (Boss=%4.1fs) | TO=%4.1f%% | Max★=%.2f (초월=%.2f) | Slots=%.1f" % [
-		label, clr_pct, w1_pct, max_wave_sum / float(RUNS_PER_CASE), med_all, med_boss, to_pct,
+	var avg_casts := casts_sum / float(maxi(1, total_battles))
+	print("  %s | Clear=%5.1f%% | W1=%5.1f%% | AvgW=%4.1f | MedTTK=%4.1fs (Boss=%4.1fs) | Casts=%3.1f/ally | TO=%4.1f%% | Max★=%.2f (초월=%.2f) | Slots=%.1f" % [
+		label, clr_pct, w1_pct, max_wave_sum / float(RUNS_PER_CASE), med_all, med_boss, avg_casts, to_pct,
 		end_star_sum / float(RUNS_PER_CASE), end_overfeed_sum / float(RUNS_PER_CASE), end_slots_sum / float(RUNS_PER_CASE)
 	])
 

@@ -121,6 +121,27 @@ static func get_boss_contract(boss_id: String) -> Dictionary:
 	return BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"]).duplicate(true)
 
 
+static func get_secondary_pattern_id(boss_id: String) -> String:
+	if boss_id == "boss_shred_roller":
+		return "gear_barrage"
+	return "ink_seal_mark"
+
+
+static func init_boss_variant(boss: Dictionary, act_id: int) -> void:
+	if act_id < 3:
+		return
+	var boss_id := String(boss.get("id", "boss_red_stamp"))
+	if boss_id == "boss_red_stamp":
+		boss["boss_variant"] = "prism_stamp"
+		boss["shield"] = int(boss.get("shield", 0)) + maxi(60, int(roundf(float(boss.get("max_hp", 400)) * 0.22)))
+		boss["thorns"] = int(boss.get("thorns", 0)) + 10
+	elif boss_id == "boss_shred_roller":
+		boss["boss_variant"] = "overclock_roller"
+		boss["stagger_vuln_mult"] = 2.20
+		boss["base_aps"] = float(boss.get("aps", 0.86))
+		boss["overclock_accum_t"] = 0.0
+
+
 static func get_poise_damage_for_kind(dmg_kind: String) -> float:
 	return float(POISE_DAMAGE_BY_KIND.get(dmg_kind, 4.0))
 
@@ -357,17 +378,52 @@ func maybe_start_cycle_special(boss: Dictionary, actors: Array[Dictionary], batt
 	return false
 
 
-func start_signature_telegraph(boss: Dictionary, actors: Array[Dictionary], battle_t: float, from_phase2: bool = false) -> Dictionary:
+func start_signature_telegraph(boss: Dictionary, actors: Array[Dictionary], battle_t: float, from_phase2: bool = false, pattern_override: String = "") -> Dictionary:
 	var boss_id := String(boss.get("id", "boss_red_stamp"))
 	var contract: Dictionary = BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"])
 	var phase := 2 if bool(boss.get("phase2_triggered", false)) else 1
-	var windup := float(contract["windup_p2"] if phase >= 2 else contract["windup_p1"])
+	var cycle_idx := int(boss.get("boss_special_cycle_idx", 0))
+	var pat_id := String(contract["pattern_id"])
+	if pattern_override != "":
+		pat_id = pattern_override
+	elif not from_phase2 and cycle_idx % 2 == 1:
+		pat_id = get_secondary_pattern_id(boss_id)
+	boss["boss_special_cycle_idx"] = cycle_idx + 1
+	var is_secondary := (pat_id == "ink_seal_mark" or pat_id == "gear_barrage")
+	var windup := (0.70 if phase >= 2 else 0.85) if is_secondary else float(contract["windup_p2"] if phase >= 2 else contract["windup_p1"])
 	var shape_mode := int(contract["shape_mode"])
 	var bnode: Node3D = boss["node"] as Node3D
 	var bpos: Vector3 = bnode.position if is_instance_valid(bnode) else Vector3.ZERO
+	var warn_lbl := String(contract["warn_label"])
+	var warn_tst := String(contract["warn_toast"])
+	if pat_id == "ink_seal_mark":
+		warn_lbl = "[!] 먹물 마나 봉인!"
+		warn_tst = "[경고] 붉은 도장 — 최고 화력 마나 봉인 예고!"
+	elif pat_id == "gear_barrage":
+		warn_lbl = "[!] 톱니 장판 + 증원!"
+		warn_tst = "[경고] 파쇄 롤러 — 톱니바퀴 포격 예고!"
 
 	_seq_counter += 1
 	var zone := _compute_target_zone(boss_id, bpos, actors)
+	if pat_id == "ink_seal_mark":
+		var best_ally: Dictionary = {}
+		var best_atk := -1
+		for al_s in actors:
+			if bool(al_s.get("ally", false)) and bool(al_s.get("alive", false)) and not bool(al_s.get("bench_preview", false)):
+				if int(al_s.get("atk", 0)) > best_atk:
+					best_atk = int(al_s.get("atk", 0))
+					best_ally = al_s
+		if not best_ally.is_empty():
+			var san: Node3D = best_ally.get("node") as Node3D
+			var sp: Vector3 = san.position if is_instance_valid(san) else Vector3(-_tile_size_x, 0.0, 0.0)
+			zone = {
+				"center": Vector3(sp.x, 0.0, sp.z),
+				"size": Vector2(_tile_size_x * 1.6, _tile_size_z * 1.6),
+				"half_x": _tile_size_x * 0.8,
+				"half_z": _tile_size_z * 0.8,
+				"charge_dir": -1.0,
+				"seal_target_ref": best_ally,
+			}
 	var reduced_flash: bool = (_autoload("SaveManager").get_reduce_flashing() if _autoload("SaveManager") != null else false)
 	var is_muted := (bool(_autoload("AudioManager").muted) if _autoload("AudioManager") != null else false)
 
@@ -376,7 +432,7 @@ func start_signature_telegraph(boss: Dictionary, actors: Array[Dictionary], batt
 	boss["boss_recover_t"] = 0.0
 	boss["boss_home_pos"] = bpos
 
-	_show_pooled_telegraph(shape_mode, zone, String(contract["warn_label"]), reduced_flash)
+	_show_pooled_telegraph(shape_mode, zone, warn_lbl, reduced_flash)
 
 	# Audio tell channel (redundant with spatial mark + pose + warning text/icon)
 	var am := _autoload("AudioManager")
@@ -387,13 +443,13 @@ func start_signature_telegraph(boss: Dictionary, actors: Array[Dictionary], batt
 
 	var eb_t := _autoload("EventBus")
 	if not from_phase2 and eb_t != null:
-		eb_t.toast_requested.emit(String(contract["warn_toast"]), Color("#f97316"))
+		eb_t.toast_requested.emit(warn_tst, Color("#f97316"))
 
 	var record := {
 		"seq": _seq_counter,
 		"boss_id": boss_id,
 		"boss_encounter_id": String(contract["boss_encounter_id"]),
-		"pattern_id": String(contract["pattern_id"]),
+		"pattern_id": pat_id,
 		"shape_mode": shape_mode,
 		"phase": phase,
 		"from_phase2": from_phase2,
@@ -428,7 +484,7 @@ func start_signature_telegraph(boss: Dictionary, actors: Array[Dictionary], batt
 	return record
 
 
-func update_boss(dt: float, boss: Dictionary, actors: Array[Dictionary], battle_t: float, damage_cb: Callable, skip_hit_stop: bool = false) -> bool:
+func update_boss(dt: float, boss: Dictionary, actors: Array[Dictionary], battle_t: float, damage_cb: Callable, skip_hit_stop: bool = false, spawn_add_cb: Callable = Callable()) -> bool:
 	## Advances telegraph or recovery for a boss actor. Returns true when boss is busy (skips normal AI).
 	if bool(boss.get("ally", true)) or not bool(boss.get("is_boss", false)):
 		return false
@@ -442,6 +498,12 @@ func update_boss(dt: float, boss: Dictionary, actors: Array[Dictionary], battle_
 	var contract: Dictionary = BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"])
 	if float(boss.get("poise_resist_t", 0.0)) > 0.0:
 		boss["poise_resist_t"] = maxf(0.0, float(boss["poise_resist_t"]) - dt)
+	if String(boss.get("boss_variant", "")) == "overclock_roller" and not bool(boss.get("staggered", false)):
+		var oc_t := float(boss.get("overclock_accum_t", 0.0)) + dt
+		if oc_t >= 4.0:
+			oc_t -= 4.0
+			boss["aps"] = minf(float(boss.get("base_aps", 0.86)) * 1.45, float(boss.get("aps", 0.86)) * 1.06)
+		boss["overclock_accum_t"] = oc_t
 
 	var st := String(boss.get("boss_state", "BASIC_CYCLE"))
 	if bool(boss.get("staggered", false)) or st == "STAGGERED":
@@ -494,12 +556,13 @@ func update_boss(dt: float, boss: Dictionary, actors: Array[Dictionary], battle_
 	_apply_telegraph_pose(boss, String(_active_state["boss_id"]), prog, _active_state["zone"])
 
 	if elapsed >= dur - 0.0001:
-		_activate_signature(boss, actors, battle_t, damage_cb, skip_hit_stop)
+		_activate_signature(boss, actors, battle_t, damage_cb, skip_hit_stop, spawn_add_cb)
 	return true
 
 
-func _activate_signature(boss: Dictionary, actors: Array[Dictionary], battle_t: float, damage_cb: Callable, skip_hit_stop: bool = false) -> void:
+func _activate_signature(boss: Dictionary, actors: Array[Dictionary], battle_t: float, damage_cb: Callable, skip_hit_stop: bool = false, spawn_add_cb: Callable = Callable()) -> void:
 	var boss_id := String(_active_state["boss_id"])
+	var pat_id := String(_active_state.get("pattern_id", ""))
 	var contract: Dictionary = BOSS_CONTRACTS.get(boss_id, BOSS_CONTRACTS["boss_red_stamp"])
 	var zone: Dictionary = _active_state["zone"]
 	var center: Vector3 = zone["center"]
@@ -520,25 +583,55 @@ func _activate_signature(boss: Dictionary, actors: Array[Dictionary], battle_t: 
 	BattleWeaponSockets.play_rig_anim(boss, "skill2" if phase >= 2 else "skill", true, 1.0)
 
 	var hits := 0
-	for ally in actors:
-		if not bool(ally.get("ally", false)) or not bool(ally.get("alive", false)) or bool(ally.get("bench_preview", false)):
-			continue
-		var an: Node3D = ally["node"] as Node3D
-		if not is_instance_valid(an):
-			continue
-		var dx := absf(an.position.x - center.x)
-		var dz := absf(an.position.z - center.z)
-		if dx <= half_x + 0.16 and dz <= half_z + 0.16:
-			var push_dir: Vector3
-			if boss_id == "boss_shred_roller":
-				push_dir = Vector3(float(zone.get("charge_dir", -1.0)), 0.0, 0.25 if an.position.z >= center.z else -0.25).normalized()
-			else:
-				push_dir = (an.position - center)
-				push_dir.y = 0.0
-				push_dir = push_dir.normalized() if push_dir.length_squared() > 0.001 else Vector3(-1.0, 0.0, 0.0)
+	if pat_id == "ink_seal_mark":
+		var seal_dmg := maxi(6, int(roundf(float(boss["atk"]) * 1.15)))
+		var seal_target: Variant = zone.get("seal_target_ref", null)
+		for ally_i in actors:
+			if not bool(ally_i.get("ally", false)) or not bool(ally_i.get("alive", false)) or bool(ally_i.get("bench_preview", false)):
+				continue
+			var ani: Node3D = ally_i.get("node") as Node3D
+			var in_zone := is_instance_valid(ani) and absf(ani.position.x - center.x) <= half_x + 0.16 and absf(ani.position.z - center.z) <= half_z + 0.16
+			var is_seal_ref: bool = (seal_target is Dictionary and ally_i == seal_target)
+			if in_zone or is_seal_ref:
+				ally_i["mana_lock_t"] = maxf(float(ally_i.get("mana_lock_t", 0.0)), 3.0)
+				ally_i["burn_stacks"] = mini(4, int(ally_i.get("burn_stacks", 0)) + 2)
+				if damage_cb.is_valid():
+					damage_cb.call(ally_i, seal_dmg, "fire", Vector3.LEFT)
+				hits += 1
+	elif pat_id == "gear_barrage":
+		var bar_dmg := maxi(6, int(roundf(float(boss["atk"]) * 0.95)))
+		for ally_b in actors:
+			if hits >= 3:
+				break
+			if not bool(ally_b.get("ally", false)) or not bool(ally_b.get("alive", false)) or bool(ally_b.get("bench_preview", false)):
+				continue
+			ally_b["stun_t"] = maxf(float(ally_b.get("stun_t", 0.0)), 0.45)
 			if damage_cb.is_valid():
-				damage_cb.call(ally, dmg, "boss_sw", push_dir)
+				damage_cb.call(ally_b, bar_dmg, "boss_sw", Vector3.LEFT)
 			hits += 1
+		if int(boss.get("_barrage_adds_spawned", 0)) < 2 and spawn_add_cb.is_valid():
+			boss["_barrage_adds_spawned"] = int(boss.get("_barrage_adds_spawned", 0)) + 2
+			spawn_add_cb.call(2, bnode.position if is_instance_valid(bnode) else Vector3(1.2, 0.0, 0.0))
+	else:
+		for ally in actors:
+			if not bool(ally.get("ally", false)) or not bool(ally.get("alive", false)) or bool(ally.get("bench_preview", false)):
+				continue
+			var an: Node3D = ally["node"] as Node3D
+			if not is_instance_valid(an):
+				continue
+			var dx := absf(an.position.x - center.x)
+			var dz := absf(an.position.z - center.z)
+			if dx <= half_x + 0.16 and dz <= half_z + 0.16:
+				var push_dir: Vector3
+				if boss_id == "boss_shred_roller":
+					push_dir = Vector3(float(zone.get("charge_dir", -1.0)), 0.0, 0.25 if an.position.z >= center.z else -0.25).normalized()
+				else:
+					push_dir = (an.position - center)
+					push_dir.y = 0.0
+					push_dir = push_dir.normalized() if push_dir.length_squared() > 0.001 else Vector3(-1.0, 0.0, 0.0)
+				if damage_cb.is_valid():
+					damage_cb.call(ally, dmg, "boss_sw", push_dir)
+				hits += 1
 
 	_active_state["hits_landed"] = hits
 	_hide_pooled_telegraph()

@@ -438,6 +438,7 @@ func check_chute_captures() -> bool:
 			_capsules.remove_at(i)
 
 			var merged := RunState.add_unit(unit_id)
+			RunState.on_claw_capsule_captured(unit_id)
 			var golden_bonus := false
 			if RunState.golden_stone_charges > 0:
 				golden_bonus = RunState.grant_golden_stone_hero()

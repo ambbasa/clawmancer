@@ -9,11 +9,16 @@ extends RefCounted
 ## - 5 Role-Distinct Enemy behaviors + 0.25s-throttled Real-Time DPS Tracker
 ## Stepped-clock deterministic (zero create_tween).
 
+const ImprintHooks = preload("res://scripts/stages/BattleImprintHooks.gd")
+const RebornHooks = preload("res://scripts/stages/BattleRebornHooks.gd")
+const RelicHooks = preload("res://scripts/stages/BattleRelicHooks.gd")
 const MAX_CLOCKWORK_DRONES := 6
 const ADJ_DIST := 1.48
 
 var dps_totals: Dictionary = {}
 var dps_casts: Dictionary = {}
+var imprint_procs: Dictionary = {}
+var battle_elapsed_s: float = 0.0
 var _dps_accum_t: float = 0.0
 var _mana_accum_t: float = 0.0
 var _mana_radiate_tick_lock: bool = false
@@ -22,6 +27,8 @@ var _mana_radiate_tick_lock: bool = false
 func reset_battle() -> void:
 	dps_totals.clear()
 	dps_casts.clear()
+	imprint_procs.clear()
+	battle_elapsed_s = 0.0
 	_dps_accum_t = 0.0
 	_mana_accum_t = 0.0
 	_mana_radiate_tick_lock = false
@@ -150,18 +157,19 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 		elif tkind == "bulwark":
 			a["shield"] = int(a.get("shield", 0)) + 28
 
-		# Inherited Imprints & Branch opening hooks
+		# Inherited Imprints & Branch opening hooks (Mythic ×1.75 supported)
 		var imps: Array = a.get("imprints", [])
 		if imps.has("start_shield"):
-			a["shield"] = int(a.get("shield", 0)) + 32
+			a["shield"] = int(a.get("shield", 0)) + int(roundf(32.0 * ImprintHooks.imprint_mult(a, "start_shield")))
 		if imps.has("mana_surge"):
-			a["mana"] = minf(float(a["max_mana"]), float(a.get("mana", 0.0)) + 18.0)
+			a["mana"] = minf(float(a["max_mana"]), float(a.get("mana", 0.0)) + 18.0 * ImprintHooks.imprint_mult(a, "mana_surge"))
 		if imps.has("thorns_shell"):
-			a["thorns"] = int(a.get("thorns", 0)) + 6
+			a["thorns"] = int(a.get("thorns", 0)) + int(roundf(6.0 * ImprintHooks.imprint_mult(a, "thorns_shell")))
 		if imps.has("chain_crit"):
-			a["crit_chance"] = float(a.get("crit_chance", 0.12)) + 0.15
+			a["crit_chance"] = float(a.get("crit_chance", 0.12)) + 0.15 * ImprintHooks.imprint_mult(a, "chain_crit")
 		if imps.has("vampiric"):
-			a["lifesteal"] = float(a.get("lifesteal", 0.0)) + 0.14
+			a["lifesteal"] = float(a.get("lifesteal", 0.0)) + 0.14 * ImprintHooks.imprint_mult(a, "vampiric")
+		ImprintHooks.apply_opening(a)
 		# clockwork_core triggers on skill cast (keeps frame-0 ally slot count exact)
 
 		var br := String(a.get("branch", ""))
@@ -198,6 +206,20 @@ func apply_battle_openers(actors: Array[Dictionary], syn: Dictionary, floor_tile
 	var drones_to_spawn := mini(MAX_CLOCKWORK_DRONES, drone_budget)
 	for di in range(drones_to_spawn):
 		spawn_drone_fn.call(di, cw_lv)
+
+	# v8.0 Slice 3: Apply Hero Reborn Awakening openings AFTER imprints & Iron Bulwark shields/armor
+	RebornHooks.apply_openings(
+		allies,
+		enemies,
+		actors,
+		board_scale,
+		ADJ_DIST,
+		_pick_in_bounds_flank_pos,
+		Callable(),
+		vfx_ring_fn,
+		func(_p: Vector3, _t: String, _k: String) -> void: pass,
+		imprint_procs
+	)
 
 	# 2. Enemy opening roles (Frost 4 opening chill + Shield Wall + Dust Flank Jump)
 	var frost_opener_lv := int(syn.get("frost", 0))
@@ -303,6 +325,8 @@ func gain_mana(actor: Dictionary, amount: float) -> void:
 	if max_m <= 0.0 or float(actor.get("mana_lock_t", 0.0)) > 0.0:
 		return
 	var mult := float(actor.get("mana_gain_mult", 1.0))
+	if RunState.has_relic("overclock_battery") and battle_elapsed_s >= 12.0:
+		mult *= 0.60
 	actor["mana"] = minf(max_m, float(actor.get("mana", 0.0)) + amount * mult)
 
 
@@ -415,10 +439,12 @@ func execute_hero_skill(
 	var is_star3 := int(a.get("star", 1)) >= 3
 	var my_pos: Vector3 = (a["node"] as Node3D).position
 	var tgt_pos: Vector3 = (target["node"] as Node3D).position
-	var atk := int(a["atk"])
+	var atk := ImprintHooks.get_effective_atk(a)
 
 	a["mana"] = 0.0
-	a["mana_lock_t"] = 1.25
+	a["mana_lock_t"] = 0.85
+	a["_in_skill_cast"] = true
+	a["_arcane_exec_refunded"] = false
 	var dkey := String(a.get("dps_key", aid))
 	dps_casts[dkey] = int(dps_casts.get(dkey, 0)) + 1
 
@@ -505,14 +531,29 @@ func execute_hero_skill(
 							fn.position.x = clampf(fn.position.x + dir.x * 0.15, -2.5, 2.5)
 						check_frost_shatter(f, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
 		"meteor_ignition":
+			var rt_m := String(a.get("reborn_trait", ""))
+			var m_rad := 1.75 * board_scale
+			var m_mult := 1.75
+			if rt_m == "blood_archmage":
+				var hp_cost := maxi(1, int(roundf(float(a.get("hp", 1)) * 0.12)))
+				a["hp"] = maxi(1, int(a.get("hp", 1)) - hp_cost)
+				m_rad = 3.50 * board_scale
+				m_mult = 1.75 * 1.55
+				RebornHooks.record_proc(imprint_procs, "blood_archmage")
+				sync_hp_fn.call(a)
 			if not skill_vfx_fn.is_valid():
-				ring_fn.call(tgt_pos + Vector3(0.0, 0.28, 0.0), Color("#ff5a2a"), 0.5, 3.1, 0.42)
+				ring_fn.call(tgt_pos + Vector3(0.0, 0.28, 0.0), Color("#ff5a2a"), 0.5, m_rad * 1.75, 0.42)
 			var stacks := 5 if br == "pyromancer" else 3
 			for f in actors:
 				if not f["ally"] and bool(f["alive"]):
 					var fp: Vector3 = (f["node"] as Node3D).position
-					if fp.distance_to(tgt_pos) <= 1.75 * board_scale:
-						var mdmg := int(roundf(float(atk) * 1.75))
+					if fp.distance_to(tgt_pos) <= m_rad:
+						var mdmg := int(roundf(float(atk) * m_mult))
+						if rt_m == "elemental_conductor":
+							var d_cnt := RebornHooks.count_debuff_types(f)
+							if d_cnt > 0:
+								mdmg = int(roundf(float(mdmg) * (1.0 + 0.40 * float(d_cnt))))
+								RebornHooks.record_proc(imprint_procs, "elemental_conductor")
 						damage_fn.call(f, mdmg, "fire", (fp - tgt_pos).normalized(), a)
 						apply_burn_stacks(f, stacks, a, actors, syn, board_scale, damage_fn, ring_fn, floater_fn, skill_vfx_fn)
 			if is_star3:
@@ -557,6 +598,12 @@ func execute_hero_skill(
 							f2["stun_t"] = maxf(float(f2.get("stun_t", 0.0)), stun_d + 0.3)
 			if br == "clockwork_rider":
 				spawn_drone_fn.call(99, maxi(1, int(syn.get("clockwork", 0))))
+			if String(a.get("reborn_trait", "")) == "judgment_chariot":
+				if int(a.get("shield", 0)) <= 0:
+					a["shield"] = 24
+					sync_hp_fn.call(a)
+				if int(a.get("_reborn_recharges_used", 0)) < 3:
+					a["_reborn_recharge_t"] = 2.0
 		"flash_execute":
 			var an2: Node3D = a["node"]
 			an2.position = Vector3(clampf(tgt_pos.x - 0.58, -2.4, 2.4), 0.0, tgt_pos.z)
@@ -617,8 +664,64 @@ func execute_hero_skill(
 				gain_mana(nb, 6.0)
 				sync_hp_fn.call(nb)
 
+	ImprintHooks.on_skill_cast(a, actors, false, board_scale, ADJ_DIST, damage_fn, ring_fn, floater_fn, sync_hp_fn, gain_mana, imprint_procs)
+	if not bool(a.get("_in_echo_cast", false)) and RunState.has_relic("resonance_bell"):
+		RelicHooks.record_proc(imprint_procs, "resonance_bell")
+		for other_rb in actors:
+			if bool(other_rb.get("ally", false)) and bool(other_rb.get("alive", false)) and other_rb != a:
+				gain_mana(other_rb, 10.0)
+				sync_hp_fn.call(other_rb)
+	var trigger_echo := (not bool(a.get("_in_echo_cast", false))) and (not bool(a.get("_echo_lens_used", false))) and RunState.has_relic("echo_lens")
+	if trigger_echo and bool(a.get("alive", false)) and bool(target.get("alive", false)):
+		a["_echo_lens_used"] = true
+		a["_in_echo_cast"] = true
+		a["mana"] = float(a["max_mana"])
+		RelicHooks.record_proc(imprint_procs, "echo_lens")
+		var echo_dmg_fn := func(t: Dictionary, amt: int, k: String, d: Vector3, s: Dictionary) -> void:
+			damage_fn.call(t, maxi(2, int(roundf(float(amt) * 0.75))), k, d, s)
+		floater_fn.call(my_pos + Vector3(0.0, 1.68, 0.0), "★ 메아리 시전!", "volt")
+		execute_hero_skill(a, target, actors, syn, board_scale, echo_dmg_fn, ring_fn, arc_fn, floater_fn, sync_hp_fn, spawn_drone_fn, skill_vfx_fn)
+		a["_in_echo_cast"] = false
+	a["_in_skill_cast"] = false
 	sync_hp_fn.call(a)
 	return true
+
+
+func execute_reborn_judgment_recharge(
+	a: Dictionary,
+	target: Dictionary,
+	actors: Array[Dictionary],
+	_syn: Dictionary,
+	board_scale: float,
+	damage_fn: Callable,
+	ring_fn: Callable,
+	floater_fn: Callable,
+	sync_hp_fn: Callable
+) -> void:
+	if target.is_empty() or not bool(target.get("alive", false)) or not bool(a.get("alive", false)):
+		return
+	var an: Node3D = a.get("node") as Node3D
+	var tn: Node3D = target.get("node") as Node3D
+	if not is_instance_valid(an) or not is_instance_valid(tn):
+		return
+	var tgt_pos: Vector3 = tn.position
+	an.position = Vector3(clampf(tgt_pos.x - 0.55, -2.4, 2.4), 0.0, tgt_pos.z)
+	var atk := ImprintHooks.get_effective_atk(a)
+	var br := String(a.get("branch", ""))
+	var charge_mult := 2.15 if br == "lancer_knight" else 1.45
+	var stun_d := 1.6 if br == "lancer_knight" else 1.1
+	RebornHooks.record_proc(imprint_procs, "judgment_chariot")
+	ring_fn.call(tgt_pos + Vector3(0.0, 0.28, 0.0), Color("#facc15"), 0.38, 2.45, 0.34)
+	floater_fn.call(an.position + Vector3(0.0, 1.56, 0.0), "❖ 심판 재돌진!", "volt")
+	for f in actors:
+		if not bool(f.get("ally", false)) and bool(f.get("alive", false)):
+			var fn: Node3D = f.get("node") as Node3D
+			if is_instance_valid(fn):
+				var fp: Vector3 = fn.position
+				if absf(fp.z - tgt_pos.z) <= 0.85 * board_scale and fp.distance_to(tgt_pos) <= 1.9 * board_scale:
+					damage_fn.call(f, int(roundf(float(atk) * charge_mult)), "volt", Vector3.RIGHT, a)
+					f["stun_t"] = maxf(float(f.get("stun_t", 0.0)), stun_d)
+	sync_hp_fn.call(a)
 
 
 func _radiate_overload_mana(caster: Dictionary, actors: Array[Dictionary], mana_amt: float, board_scale: float, arc_fn: Callable) -> void:
@@ -637,6 +740,8 @@ func _radiate_overload_mana(caster: Dictionary, actors: Array[Dictionary], mana_
 
 func _trigger_chain_arcs(origin_target: Dictionary, caster: Dictionary, actors: Array[Dictionary], max_chains: int, dmg: int, board_scale: float, damage_fn: Callable, arc_fn: Callable) -> void:
 	var tp: Vector3 = (origin_target["node"] as Node3D).position
+	var orig_burn := int(origin_target.get("burn_stacks", 0))
+	var do_arc_ign := RunState.has_relic("arc_ignition") and orig_burn > 0
 	var chained := 0
 	for other in actors:
 		if not other["ally"] and bool(other["alive"]) and other != origin_target:
@@ -644,6 +749,9 @@ func _trigger_chain_arcs(origin_target: Dictionary, caster: Dictionary, actors: 
 			if op.distance_to(tp) <= 2.35 * board_scale:
 				arc_fn.call(tp + Vector3(0.0, 0.50, 0.0), op + Vector3(0.0, 0.50, 0.0))
 				damage_fn.call(other, dmg, "volt", (op - tp).normalized(), caster)
+				if do_arc_ign:
+					other["burn_stacks"] = mini(4, maxi(int(other.get("burn_stacks", 0)), orig_burn))
+					RelicHooks.record_proc(imprint_procs, "arc_ignition")
 				chained += 1
 				if chained >= max_chains:
 					break
@@ -690,6 +798,7 @@ func apply_burn_stacks(
 			ring_fn.call(tp + Vector3(0.0, 0.30, 0.0), Color("#ff4500"), 0.45, 2.8, 0.36)
 		floater_fn.call(tp + Vector3(0.0, 1.30, 0.0), "★ 기폭 %d!" % blast, "fire")
 		damage_fn.call(target, blast, "fire", Vector3.UP, source)
+		ImprintHooks.on_burn_detonated(source, actors, false, floater_fn, func(_u: Dictionary) -> void: pass, imprint_procs)
 		for other in actors:
 			if not other["ally"] and bool(other["alive"]) and other != target:
 				var op: Vector3 = (other["node"] as Node3D).position
@@ -718,14 +827,20 @@ func check_frost_shatter(
 	if target.is_empty() or not bool(target.get("alive", false)) or bool(target["ally"]):
 		return false
 	var frost_lv := int(syn.get("frost", 0))
-	if frost_lv < 2 or float(target.get("slow_t", 0.0)) <= 0.0:
+	var has_azs := (source.get("imprints", []) as Array).has("absolute_zero_scope")
+	if (frost_lv < 2 and not has_azs) or float(target.get("slow_t", 0.0)) <= 0.0:
 		return false
-	var thresh := 0.24 if frost_lv >= 4 else 0.15
+	var thresh := (0.24 if frost_lv >= 4 else 0.15) if frost_lv >= 2 else 0.10
+	if has_azs:
+		if frost_lv >= 2:
+			thresh += 0.10
 	if String(source.get("branch", "")) == "marksman":
 		thresh += 0.06
 	var hp_ratio := float(target["hp"]) / maxf(1.0, float(target["max_hp"]))
 	if hp_ratio > thresh or int(target["hp"]) <= 0:
 		return false
+	if has_azs:
+		ImprintHooks.record_proc(imprint_procs, "absolute_zero_scope")
 	var tp: Vector3 = (target["node"] as Node3D).position
 	if skill_vfx_fn.is_valid():
 		skill_vfx_fn.call("frost_shatter", "", tp, tp, board_scale)

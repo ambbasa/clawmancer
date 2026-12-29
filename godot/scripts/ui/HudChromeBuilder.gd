@@ -203,7 +203,7 @@ static func build_side_panel(hud: Control) -> void:
 	hud._slice2_row.add_child(hud._btn_run_map)
 
 	hud._btn_forge_toggle = Button.new()
-	hud._btn_forge_toggle.text = "대장간 · 모루 ▾"
+	hud._btn_forge_toggle.text = "공방 제작 ▾"
 	hud._btn_forge_toggle.custom_minimum_size = Vector2(0, 30)
 	hud._btn_forge_toggle.visible = false
 	UiThemeKit.style_button_quiet(hud._btn_forge_toggle, 13, 8.0, 4.0)
@@ -219,49 +219,21 @@ static func build_side_panel(hud: Control) -> void:
 	hud._forge_row.visible = false
 	side_v.add_child(hud._forge_row)
 
-	hud._btn_forge_amp = Button.new()
-	hud._btn_forge_amp.text = "특훈 18G"
-	hud._btn_forge_amp.tooltip_text = "황금 대장간: 주력 영웅 XP+22 · ATK+4 · HP+20 (3★ 진화 가속)"
-	hud._btn_forge_amp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud._btn_forge_amp.custom_minimum_size = Vector2(0, 34)
-	UiThemeKit.style_button_dark(hud._btn_forge_amp, 12, 6.0, 5.0)
-	hud._btn_forge_amp.pressed.connect(func():
-		if String(hud._current_phase) == "PREP" and RunState.buy_forge_amp():
-			AudioManager.play_combat_sfx("anvil_strike")
-	)
-	hud._forge_row.add_child(hud._btn_forge_amp)
-
 	hud._btn_forge_imp = Button.new()
-	hud._btn_forge_imp.text = "각인 14G"
-	hud._btn_forge_imp.tooltip_text = "황금 대장간: 주력 영웅에게 미보유 전투 각인 1종 즉시 부여"
+	hud._btn_forge_imp.text = "각인 공방 %dG" % GameCatalog.FORGE_IMPRINT_COST
+	hud._btn_forge_imp.tooltip_text = "각인 3택 1 구매 · 영웅 직접 지정 · 2→1 전설 각인 합성!"
 	hud._btn_forge_imp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud._btn_forge_imp.custom_minimum_size = Vector2(0, 34)
 	UiThemeKit.style_button_dark(hud._btn_forge_imp, 12, 6.0, 5.0)
 	hud._btn_forge_imp.pressed.connect(func():
-		if String(hud._current_phase) == "PREP" and RunState.buy_forge_imprint():
-			AudioManager.play_combat_sfx("anvil_strike")
+		if String(hud._current_phase) == "PREP":
+			AudioManager.play_combat_sfx("ui_click")
+			RunState.request_imprint_craft_offer(RunState.get_imprint_craft_cost())
 	)
 	hud._forge_row.add_child(hud._btn_forge_imp)
 
-	hud._btn_forge_emb = Button.new()
-	hud._btn_forge_emb.text = "엠블럼 26G"
-	hud._btn_forge_emb.tooltip_text = "황금 대장간(런당 1회): 핵심 시너지 +1 영구 토큰 획득"
-	hud._btn_forge_emb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud._btn_forge_emb.custom_minimum_size = Vector2(0, 34)
-	UiThemeKit.style_button_dark(hud._btn_forge_emb, 12, 6.0, 5.0)
-	hud._btn_forge_emb.pressed.connect(func():
-		if String(hud._current_phase) == "PREP" and RunState.buy_forge_emblem():
-			AudioManager.play_combat_sfx("anvil_strike")
-	)
-	hud._forge_row.add_child(hud._btn_forge_emb)
-
-	hud._anvil_row = HBoxContainer.new()
-	hud._anvil_row.add_theme_constant_override("separation", 4)
-	hud._anvil_row.visible = false
-	side_v.add_child(hud._anvil_row)
-
 	hud._btn_anvil_relic = Button.new()
-	hud._btn_anvil_relic.text = "모루 유물 25G"
+	hud._btn_anvil_relic.text = "유물 단조 %dG" % RunState.ANVIL_RELIC_COST
 	hud._btn_anvil_relic.tooltip_text = "황금 모루: 유물 3지선다 단조 (전 유물 보유 시 아군 전원 ATK+5 · HP+25)"
 	hud._btn_anvil_relic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud._btn_anvil_relic.custom_minimum_size = Vector2(0, 34)
@@ -270,31 +242,22 @@ static func build_side_panel(hud: Control) -> void:
 		if String(hud._current_phase) == "PREP" and RunState.buy_anvil_relic():
 			AudioManager.play_combat_sfx("anvil_strike")
 	)
-	hud._anvil_row.add_child(hud._btn_anvil_relic)
+	hud._forge_row.add_child(hud._btn_anvil_relic)
 
-	hud._btn_anvil_graft = Button.new()
-	hud._btn_anvil_graft.text = "각인 이식 35G"
-	hud._btn_anvil_graft.tooltip_text = "황금 모루: 주력 영웅 각인 이식 + 영구 ATK+6 · HP+30"
-	hud._btn_anvil_graft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud._btn_anvil_graft.custom_minimum_size = Vector2(0, 34)
-	UiThemeKit.style_button_dark(hud._btn_anvil_graft, 12, 6.0, 5.0)
-	hud._btn_anvil_graft.pressed.connect(func():
-		if String(hud._current_phase) == "PREP" and RunState.buy_anvil_graft():
-			AudioManager.play_combat_sfx("anvil_strike")
+	hud._btn_forge_promote = Button.new()
+	hud._btn_forge_promote.text = "승급·엠블럼"
+	hud._btn_forge_promote.tooltip_text = "특훈 앰플(18G) · 시너지 엠블럼(26G) · 마스터 크라운(60G)"
+	hud._btn_forge_promote.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud._btn_forge_promote.custom_minimum_size = Vector2(0, 34)
+	UiThemeKit.style_button_dark(hud._btn_forge_promote, 12, 6.0, 5.0)
+	hud._btn_forge_promote.pressed.connect(func():
+		if String(hud._current_phase) == "PREP" and hud._imprint_modal != null and not RunState.roster.is_empty():
+			AudioManager.play_combat_sfx("ui_click")
+			if hud._unit_inspect_card != null:
+				hud._unit_inspect_card.visible = false
+			hud._imprint_modal.open_promote_shop()
 	)
-	hud._anvil_row.add_child(hud._btn_anvil_graft)
-
-	hud._btn_anvil_crown = Button.new()
-	hud._btn_anvil_crown.text = "크라운 60G"
-	hud._btn_anvil_crown.tooltip_text = "황금 모루(런당 1회): 주력 영웅 즉시 +1★ 승급 (3★은 초월 ATK+12 · HP+65)"
-	hud._btn_anvil_crown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud._btn_anvil_crown.custom_minimum_size = Vector2(0, 34)
-	UiThemeKit.style_button_dark(hud._btn_anvil_crown, 12, 6.0, 5.0)
-	hud._btn_anvil_crown.pressed.connect(func():
-		if String(hud._current_phase) == "PREP" and RunState.buy_anvil_crown():
-			AudioManager.play_combat_sfx("anvil_strike")
-	)
-	hud._anvil_row.add_child(hud._btn_anvil_crown)
+	hud._forge_row.add_child(hud._btn_forge_promote)
 
 	hud._syn_help_popup = PanelContainer.new()
 	hud._syn_help_popup.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)

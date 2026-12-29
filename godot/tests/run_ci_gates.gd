@@ -625,7 +625,7 @@ func test_run_over_beats_battle_to_pusher() -> bool:
 	await process_frame
 	for a in main.battle_stage._actors:
 		if not a["ally"] and bool(a["alive"]):
-			main.battle_stage._damage_actor(a, 9999)
+			main.battle_stage._damage_actor(a, 999999)
 	for _t in 40:
 		if not main.battle_stage._in_battle:
 			break
@@ -2372,8 +2372,9 @@ func test_v2_slice1_skills_synergies_absorption_and_dps() -> bool:
 		and int(w_entry["star"]) == 2
 		and bool(w_entry["pending_branch_choice"])
 		and (w_entry["imprints"] as Array).size() == 3
+		and (w_entry["imprints"] as Array).has("start_shield")
 		and (w_entry["imprints"] as Array).has("vampiric")
-		and (w_entry["imprints"] as Array).has("burn_edge"),
+		and (w_entry["imprints"] as Array).has("overheat_furnace"),
 		"v2_slice1_unit_absorption_imprints_and_star2_promotion",
 		"star=%d pending=%s imps=%s" % [int(w_entry["star"]), str(w_entry["pending_branch_choice"]), str(w_entry["imprints"])]
 	)
@@ -2573,7 +2574,7 @@ func test_v2_slice2_economy_relics_map_and_prism_jackpot() -> bool:
 		"v2_slice2_claw_capsule_reroll_4g", "ok=%s gold=%d->%d caps=%d" % [str(rr_ok), gold_pre_rr, rs.gold, main.claw_stage.spawner.get_capsules().size()])
 
 	# 5. 12 Core Relics + RelicPickModal + Passive & Combat Effects
-	check(GameCatalog.RELICS.size() == 12, "v2_slice2_catalog_has_12_core_relics", "n=%d" % GameCatalog.RELICS.size())
+	check(GameCatalog.RELICS.size() >= 12, "v2_slice2_catalog_has_12_core_relics", "n=%d" % GameCatalog.RELICS.size())
 	var rchoices: Array = rs.request_relic_pick("test")
 	await process_frame
 	var relic_modal_open: bool = main.hud._relic_modal.visible and main.hud._relic_modal._cards_row.get_child_count() == 3
@@ -4570,11 +4571,16 @@ func test_v50_vertical_polish_gates() -> bool:
 			hud_v60._btn_forge_toggle != null
 			and hud_v60._btn_forge_toggle.visible
 			and not hud_v60._forge_row.visible
-			and not hud_v60._anvil_row.visible
+			and hud_v60._forge_row.get_child_count() == 3
 		)
 		hud_v60._btn_forge_toggle.pressed.emit()
 		await process_frame
-		var drawer_expanded_ok: bool = hud_v60._forge_row.visible and hud_v60._anvil_row.visible
+		var drawer_expanded_ok: bool = (
+			hud_v60._forge_row.visible
+			and hud_v60._btn_forge_imp.visible
+			and hud_v60._btn_anvil_relic.visible
+			and hud_v60._btn_forge_promote.visible
+		)
 		var min_vis_btn_fs := 999
 		var stack: Array = [hud_v60]
 		while not stack.is_empty():
@@ -4648,7 +4654,7 @@ func test_v50_vertical_polish_gates() -> bool:
 		await process_frame
 		var hud_clean: bool = (
 			not hud_v60._forge_row.visible
-			and not hud_v60._anvil_row.visible
+			and hud_v60._forge_row.get_child_count() == 3
 			and hud_v60._btn_action.visible
 		)
 		hud_v60._on_phase_changed("BATTLE", "PREP")
@@ -4894,6 +4900,754 @@ func test_v50_vertical_polish_gates() -> bool:
 		"v74_act2_w1_fair_ramp_and_slot_pacing",
 		"a2_w1=%.2f a2_w5=%.2f map=%s" % [hp_a2_w1, hp_a2_w5, map_txt.replace("\n", " | ")]
 	)
+
+	# --- v8.0 Slice 1: 3-Act Battle Pacing, Elemental Armor Pen, Focus Ping & Summary Casts ---
+	var all_mana_ok := true
+	for hk in GameCatalog.UNITS.keys():
+		if int(GameCatalog.UNITS[hk].get("max_mana", 999)) > 50:
+			all_mana_ok = false
+	var bs80 = main.battle_stage
+	bs80._clear_actors()
+	bs80._in_battle = true
+	bs80._battle_timer = 0.0
+	bs80.clear_focus_target()
+	var e_norm: Dictionary = bs80._spawn_actor(false, "enemy_vac", 1, Vector3(0.4, 0.0, -0.3))
+	var e_fire: Dictionary = bs80._spawn_actor(false, "enemy_vac", 1, Vector3(0.4, 0.0, 0.3))
+	e_norm["max_hp"] = 1000; e_norm["hp"] = 1000; e_norm["armor"] = 100; e_norm["shield"] = 0
+	e_fire["max_hp"] = 1000; e_fire["hp"] = 1000; e_fire["armor"] = 100; e_fire["shield"] = 0
+	bs80._damage_actor(e_norm, 200, "normal", Vector3.RIGHT, true)
+	bs80._damage_actor(e_fire, 200, "fire", Vector3.RIGHT, true)
+	var norm_taken: int = 1000 - int(e_norm["hp"])
+	var fire_taken: int = 1000 - int(e_fire["hp"])
+	check(
+		BalanceTuning.BATTLE_HP_PACING_MULT >= 1.5 and all_mana_ok and fire_taken > norm_taken,
+		"v80_slice1_battle_pacing_and_elem_armor_pen",
+		"hp_m=%.2f mana_ok=%s norm=%d fire=%d" % [BalanceTuning.BATTLE_HP_PACING_MULT, str(all_mana_ok), norm_taken, fire_taken]
+	)
+
+	bs80._clear_actors()
+	bs80._in_battle = true
+	bs80._battle_timer = 0.0
+	bs80.clear_focus_target()
+	var e_screw_p: Dictionary = bs80._spawn_actor(false, "enemy_screw", 1, Vector3(0.2, 0.0, 0.0))
+	var e_mold_p: Dictionary = bs80._spawn_actor(false, "enemy_mold", 1, Vector3(1.2, 0.0, 0.0))
+	e_screw_p["max_hp"] = 1000; e_screw_p["hp"] = 1000; e_screw_p["armor"] = 0; e_screw_p["shield"] = 0
+	e_mold_p["max_hp"] = 1000; e_mold_p["hp"] = 1000; e_mold_p["armor"] = 0; e_mold_p["shield"] = 0
+	var prio_uid: int = bs80.focus_priority_enemy()
+	bs80._damage_actor(e_screw_p, 100, "normal", Vector3.RIGHT, true)
+	bs80._damage_actor(e_mold_p, 100, "normal", Vector3.RIGHT, true)
+	var dmg_unfocus: int = 1000 - int(e_screw_p["hp"])
+	var dmg_focus: int = 1000 - int(e_mold_p["hp"])
+	check(
+		prio_uid == int(e_mold_p.get("uid", -2)) and dmg_focus >= int(floor(float(dmg_unfocus) * 1.14)),
+		"v80_slice1_focus_ping_vuln_and_priority_tab",
+		"prio=%d mold=%d unfocus=%d focus=%d" % [prio_uid, int(e_mold_p.get("uid", -2)), dmg_unfocus, dmg_focus]
+	)
+
+	var sum_actors: Array[Dictionary] = [
+		{"ally": true, "id": "hero_mage", "dps_key": "hero_mage_1", "hp": 100, "is_drone": false, "is_clone": false},
+		{"ally": true, "id": "hero_warrior", "dps_key": "hero_warrior_2", "hp": 100, "is_drone": false, "is_clone": false},
+	]
+	var bih = load("res://scripts/stages/BattleInspectHelper.gd")
+	var sum_res: Dictionary = bih.build_battle_summary(
+		true, 15.2, sum_actors,
+		{"hero_mage_1": 420, "hero_warrior_2": 180},
+		{"hero_warrior_2": 260},
+		"",
+		{"hero_mage_1": 3, "hero_warrior_2": 2}
+	)
+	var sum_hud_ok := false
+	if hud_v60 != null:
+		hud_v60.show_battle_summary(sum_res)
+		var txt_ok: bool = hud_v60._lbl_summary.text.find("스킬 5회") >= 0
+		var vis_open: bool = hud_v60._summary_panel.visible
+		hud_v60._on_phase_changed("BATTLE", "PREP")
+		var vis_hidden: bool = not hud_v60._summary_panel.visible
+		sum_hud_ok = txt_ok and vis_open and vis_hidden
+	check(
+		int(sum_res.get("total_casts", -1)) == 5 and int(sum_res.get("mvp_dealer_casts", -1)) == 3 and sum_hud_ok,
+		"v80_slice1_battle_summary_casts_and_hud",
+		"tot=%d mvp=%d hud_ok=%s" % [int(sum_res.get("total_casts", -1)), int(sum_res.get("mvp_dealer_casts", -1)), str(sum_hud_ok)]
+	)
+
+	# v8.0 Slice 2 Gates: 15 Legendary Recipes, 3-Pick + 2->1 Synthesis, Modal & 3-Button HUD, Combat Hooks
+	var gc2 = load("res://resources/schemas/GameCatalog.gd")
+	var leg_ids: Array[String] = gc2.get_legendary_imprint_ids()
+	var pairs_seen: Dictionary = {}
+	var recipes_valid: bool = gc2.IMPRINTS.size() == 10 and leg_ids.size() == 15
+	for lid in leg_ids:
+		var ldef: Dictionary = gc2.LEGENDARY_IMPRINTS.get(lid, {})
+		var ing: Array = ldef.get("ingredients", [])
+		if ing.size() != 2 or not gc2.IMPRINTS.has(String(ing[0])) or not gc2.IMPRINTS.has(String(ing[1])) or String(ing[0]) == String(ing[1]):
+			recipes_valid = false
+		var pk_a := String(ing[0]) + "+" + String(ing[1])
+		var pk_b := String(ing[1]) + "+" + String(ing[0])
+		if pairs_seen.has(pk_a) or pairs_seen.has(pk_b):
+			recipes_valid = false
+		pairs_seen[pk_a] = true
+		if gc2.find_imprint_recipe(String(ing[0]), String(ing[1])) != lid or gc2.find_imprint_recipe(String(ing[1]), String(ing[0])) != lid:
+			recipes_valid = false
+	check(
+		recipes_valid,
+		"v80_slice2_legendary_imprint_catalog_15_recipes",
+		"t1=%d t2=%d unique_pairs=%d" % [gc2.IMPRINTS.size(), leg_ids.size(), pairs_seen.size()]
+	)
+
+	rs.start_new_run(8022026)
+	rs.gold = 200
+	var hero_s2: Dictionary = rs.roster[0]
+	var h_uid_s2: int = int(hero_s2["uid"])
+	hero_s2["imprints"] = ["mana_surge", "start_shield", "vampiric"]
+	var offer_s2: Array[String] = rs.request_imprint_craft_offer(GameCatalog.FORGE_IMPRINT_COST)
+	var offer_distinct := offer_s2.size() == 3 and offer_s2[0] != offer_s2[1] and offer_s2[1] != offer_s2[2] and offer_s2[0] != offer_s2[2]
+	var full_reject: Dictionary = rs.craft_imprint_onto_unit(h_uid_s2, "jackpot_coin", "", 14)
+	# Even with 3/3 slots filled, 2->1 synthesis replaces burn_edge's partner (mana_surge) in-place!
+	var synth_ok: Dictionary = rs.craft_imprint_onto_unit(h_uid_s2, "burn_edge", "mana_surge", 14)
+	var post_imps: Array = hero_s2.get("imprints", [])
+	var synth_contract := (
+		bool(synth_ok.get("ok", false))
+		and bool(synth_ok.get("crafted_legendary", false))
+		and String(synth_ok.get("imprint", "")) == "overheat_furnace"
+		and post_imps.size() == 3
+		and post_imps.has("overheat_furnace")
+		and not post_imps.has("mana_surge")
+		and int(rs.gold) == 186
+	)
+	check(
+		offer_distinct and (not bool(full_reject.get("ok", true)) or bool(full_reject.get("crafted_legendary", false))) and synth_contract,
+		"v80_slice2_imprint_3pick_craft_and_2to1_synthesis",
+		"offer=%s full_rej=%s synth=%s imps=%s gold=%d" % [str(offer_s2), str(full_reject.get("reason", "")), str(synth_ok.get("imprint", "")), str(post_imps), int(rs.gold)]
+	)
+
+	var modal_s2_ok := false
+	var modal_s2_detail := "hud_null"
+	if hud_v60 != null and hud_v60._imprint_modal != null:
+		var im_m = hud_v60._imprint_modal
+		im_m.open_imprint_craft(["burn_edge", "chain_crit", "frost_touch"], 14)
+		var l_ok := true
+		for res_s2 in [Vector2i(1280, 720), Vector2i(720, 1280)]:
+			get_root().size = res_s2
+			await process_frame
+			var vp_sz: Vector2 = hud_v60.get_viewport_rect().size
+			im_m.refresh_layout_for_size(vp_sz)
+			await process_frame
+			var mr: Rect2 = im_m.get_global_rect()
+			if mr.size.x <= 0.0 or mr.position.x < -4.0 or mr.position.y < -4.0 or mr.end.x > vp_sz.x + 4.0 or mr.end.y > vp_sz.y + 4.0:
+				l_ok = false
+			if im_m.is_portrait_layout() != (vp_sz.y > vp_sz.x):
+				l_ok = false
+		get_root().size = Vector2i(1280, 720)
+		var mode_imp: bool = String(im_m.get_mode()) == "imprint"
+		im_m.open_promote_shop()
+		await process_frame
+		var mode_pro: bool = String(im_m.get_mode()) == "promote" and bool(im_m.visible)
+		im_m._on_close_pressed()
+		var three_btns: bool = hud_v60._forge_row != null and hud_v60._forge_row.get_child_count() == 3
+		modal_s2_ok = l_ok and mode_imp and mode_pro and (not im_m.visible) and three_btns
+		modal_s2_detail = "lay=%s imp=%s pro=%s btns=%d" % [str(l_ok), str(mode_imp), str(mode_pro), hud_v60._forge_row.get_child_count() if hud_v60._forge_row != null else -1]
+	check(modal_s2_ok, "v80_slice2_imprint_craft_modal_ui_and_3btn_hud", modal_s2_detail)
+
+	var ih_script = load("res://scripts/stages/BattleImprintHooks.gd")
+	var hook_procs := {}
+	var t_hero := {"ally": true, "alive": true, "atk": 40, "max_hp": 200, "hp": 200, "shield": 100, "max_mana": 50.0, "mana": 0.0, "mana_lock_t": 0.85, "thorns": 0, "imprints": ["clockwork_bastion", "perpetual_core", "shadow_predator"], "node": Node3D.new()}
+	ih_script.apply_opening(t_hero)
+	var eff_atk_cb: int = ih_script.get_effective_atk(t_hero)
+	var t_actors: Array[Dictionary] = [t_hero]
+	var t_noop_dmg := func(_t: Dictionary, _a: int, _k: String, _d: Vector3, _s: Dictionary) -> void: pass
+	var t_noop_ring := func(_p: Vector3, _c: Color, _a: float, _b: float, _d: float) -> void: pass
+	var t_noop_flt := func(_p: Vector3, _t: String, _k: String) -> void: pass
+	var t_noop_hp := func(_u: Dictionary) -> void: pass
+	var t_noop_mana := func(_u: Dictionary, _m: float) -> void: pass
+	ih_script.on_skill_cast(t_hero, t_actors, false, 1.3, 1.48, t_noop_dmg, t_noop_ring, t_noop_flt, t_noop_hp, t_noop_mana, hook_procs)
+	var lock_preserved: bool = absf(float(t_hero["mana_lock_t"]) - 0.85) < 0.001
+	var mhp_penalty_ok: bool = int(t_hero["max_hp"]) == 160
+	var procs_ok: bool = int(hook_procs.get("clockwork_bastion", 0)) == 1 and int(hook_procs.get("perpetual_core", 0)) == 1
+	var sum_eng: Dictionary = bih.build_battle_summary(true, 14.0, sum_actors, {"hero_mage_1": 300}, {}, "", {"hero_mage_1": 2}, hook_procs)
+	var eng_lbl_ok: bool = String(sum_eng.get("top_engine_label", "")).find("★") >= 0
+	(t_hero["node"] as Node3D).free()
+	check(
+		eff_atk_cb > 40 and lock_preserved and mhp_penalty_ok and procs_ok and eng_lbl_ok and float(t_hero["mana"]) >= 30.0,
+		"v80_slice2_legendary_combat_hooks_and_loop_safety",
+		"eff_atk=%d mhp=%d mana=%.1f lock=%.2f procs=%s eng=%s" % [eff_atk_cb, int(t_hero["max_hp"]), float(t_hero["mana"]), float(t_hero["mana_lock_t"]), str(hook_procs), String(sum_eng.get("top_engine_label", ""))]
+	)
+
+	# --- v80 Slice 3: Campfire 3-Pick + Mythic Enchant (x1.75) + 12 Hero Reborn Traits ---
+	# 1. Reborn catalog (6 heroes x 2 = 12) + Mythic mult + guaranteed Campfire waves
+	var rb_total: int = gc2.HERO_REBORN_TRAITS.size()
+	var rb_per_hero_ok: bool = true
+	for hid_s3 in gc2.get_hero_ids():
+		var h_traits: Array[Dictionary] = gc2.get_reborn_traits_for_hero(hid_s3)
+		if h_traits.size() != 2 or String(h_traits[0].get("slot", "")) != "A" or String(h_traits[1].get("slot", "")) != "B":
+			rb_per_hero_ok = false
+	var waves_ok: bool = (
+		gc2.is_guaranteed_campfire_wave(1, 6)
+		and gc2.is_guaranteed_campfire_wave(2, 7)
+		and gc2.is_guaranteed_campfire_wave(2, 14)
+		and gc2.is_guaranteed_campfire_wave(3, 8)
+		and gc2.is_guaranteed_campfire_wave(3, 16)
+		and gc2.is_guaranteed_campfire_wave(3, 24)
+		and gc2.is_guaranteed_campfire_wave(4, 24)
+		and not gc2.is_guaranteed_campfire_wave(1, 2)
+	)
+	check(
+		rb_total == 12 and rb_per_hero_ok and absf(float(gc2.MYTHIC_ENCHANT_MULT) - 1.75) < 0.001 and waves_ok,
+		"v80_slice3_reborn_catalog_and_campfire_waves",
+		"rb_total=%d per_hero=%s mythic=%.2f waves=%s" % [rb_total, str(rb_per_hero_ok), float(gc2.MYTHIC_ENCHANT_MULT), str(waves_ok)]
+	)
+
+	# 2. Campfire 3-pick state API + workshop node trigger + mythic inheritance on 2->1 synthesis
+	rs.start_new_run(8003, 0, false, 1)
+	rs.roster.clear()
+	rs.add_unit("hero_warrior", Vector2i(1, 1))
+	rs.add_unit("hero_mage", Vector2i(2, 1))
+	var w_uid: int = int(rs.roster[0]["uid"])
+	var m_uid: int = int(rs.roster[1]["uid"])
+	rs.roster[0]["imprints"] = ["burn_edge"]
+	rs.roster[1]["imprints"] = ["mana_surge"]
+	var eb_s3: Node = root.get_node("/root/EventBus")
+	var cf_emitted := [false]
+	var cf_cb := func(_src: String) -> void: cf_emitted[0] = true
+	eb_s3.campfire_requested.connect(cf_cb)
+	var ws_ok: bool = rs.select_next_wave_node("workshop")
+	eb_s3.campfire_requested.disconnect(cf_cb)
+	# Repair at full HP bumps max HP + rolls free 3-pick
+	var pre_mhp_s3: int = int(rs.max_booth_hp)
+	var rep_res: Dictionary = rs.apply_campfire_repair()
+	var rep_ok: bool = bool(rep_res.get("ok", false)) and int(rs.max_booth_hp) == pre_mhp_s3 + 1 and (rep_res.get("choices", []) as Array).size() == 3 and int(rs.pending_imprint_cost) == 0
+	# Repair when wounded heals +1
+	rs.booth_hp = maxi(1, rs.max_booth_hp - 1)
+	var pre_hp_s3: int = int(rs.booth_hp)
+	var rep2_res: Dictionary = rs.apply_campfire_repair()
+	var heal_ok: bool = bool(rep2_res.get("ok", false)) and int(rs.booth_hp) == pre_hp_s3 + 1
+	# Mythic enchant + duplicate rejection + synthesis preservation
+	var myth_ok: bool = bool(rs.apply_campfire_mythic_enchant(w_uid, "burn_edge").get("ok", false))
+	var myth_dup_rej: bool = not bool(rs.apply_campfire_mythic_enchant(w_uid, "burn_edge").get("ok", false))
+	var abs_s3: Dictionary = rs.absorb_unit(w_uid, m_uid)
+	var myth_synth_ok: bool = bool(abs_s3.get("ok", false)) and (rs.get_roster_unit(w_uid).get("mythic_imprints", []) as Array).has("overheat_furnace")
+	# Reborn apply + hero mismatch rejection + once-per-run enforcement
+	rs.add_unit("hero_archer", Vector2i(0, 1))
+	var a_uid: int = int(rs.roster[1]["uid"])
+	var rb_mis_rej: bool = not bool(rs.apply_campfire_reborn(w_uid, "fixed_turret").get("ok", false))
+	var rb_ok: bool = bool(rs.apply_campfire_reborn(w_uid, "immortal_citadel").get("ok", false))
+	var rb_once_rej: bool = not bool(rs.apply_campfire_reborn(a_uid, "fixed_turret").get("ok", false))
+	check(
+		ws_ok and bool(cf_emitted[0]) and rep_ok and heal_ok and myth_ok and myth_dup_rej and myth_synth_ok and rb_mis_rej and rb_ok and rb_once_rej,
+		"v80_slice3_campfire_3pick_repair_mythic_reborn_state",
+		"ws=%s emit=%s rep=%s heal=%s myth=%s dup=%s synth=%s mis=%s rb=%s once=%s" % [str(ws_ok), str(cf_emitted[0]), str(rep_ok), str(heal_ok), str(myth_ok), str(myth_dup_rej), str(myth_synth_ok), str(rb_mis_rej), str(rb_ok), str(rb_once_rej)]
+	)
+
+	# 3. CampfireModal responsive layout across main / mythic / reborn on landscape & portrait
+	rs.start_new_run(8004, 0, false, 1)
+	rs.roster.clear()
+	rs.add_unit("hero_warrior", Vector2i(1, 1))
+	rs.add_unit("hero_archer", Vector2i(0, 1))
+	rs.roster[0]["imprints"] = ["burn_edge", "start_shield"]
+	rs.roster[1]["imprints"] = ["frost_touch"]
+	var cf_m: Control = hud_v60._campfire_modal
+	var cf_lay_ok: bool = cf_m != null
+	if cf_m != null:
+		get_root().size = Vector2i(1280, 720)
+		cf_m.open_campfire("guaranteed_wave")
+		await process_frame
+		await process_frame
+		for vm in ["main", "mythic", "reborn"]:
+			cf_m.open_subview(vm)
+			await process_frame
+			await process_frame
+			var vp_l: Vector2 = cf_m.get_viewport_rect().size
+			var rect_l: Rect2 = cf_m.get_global_rect()
+			if not Rect2(Vector2.ZERO, vp_l).encloses(rect_l):
+				cf_lay_ok = false
+			if cf_m.get_viewport().gui_get_focus_owner() == null:
+				cf_lay_ok = false
+		get_root().size = Vector2i(720, 1280)
+		await process_frame
+		for vm2 in ["main", "mythic", "reborn"]:
+			cf_m.open_subview(vm2)
+			await process_frame
+			await process_frame
+			var vp_p: Vector2 = cf_m.get_viewport_rect().size
+			var rect_p: Rect2 = cf_m.get_global_rect()
+			if not Rect2(Vector2.ZERO, vp_p).encloses(rect_p):
+				cf_lay_ok = false
+			if cf_m.get_viewport().gui_get_focus_owner() == null:
+				cf_lay_ok = false
+		cf_m.visible = false
+		get_root().size = Vector2i(1280, 720)
+		await process_frame
+	check(cf_lay_ok, "v80_slice3_campfire_modal_ui_responsive_layout", "ok=%s" % str(cf_lay_ok))
+
+	# 4. Mythic x1.75 scaling & all 12 Reborn traits combat hooks + loop safety
+	var rh_script = load("res://scripts/stages/BattleRebornHooks.gd")
+	var s3_procs := {}
+	var t_myth := {"ally": true, "alive": true, "atk": 40, "max_hp": 200, "hp": 200, "shield": 100, "max_mana": 50.0, "mana": 0.0, "thorns": 0, "imprints": ["clockwork_bastion", "reactive_aegis"], "mythic_imprints": ["clockwork_bastion"], "node": Node3D.new()}
+	ih_script.apply_opening(t_myth)
+	var myth_atk: int = ih_script.get_effective_atk(t_myth)
+	var t_norm := t_myth.duplicate()
+	t_norm["mythic_imprints"] = []
+	var norm_atk: int = ih_script.get_effective_atk(t_norm)
+	var myth_scales_ok: bool = myth_atk > norm_atk and absf(ih_script.imprint_mult(t_myth, "clockwork_bastion") - 1.75) < 0.001
+
+	var rb_w_a := {"ally": true, "alive": true, "id": "hero_warrior", "reborn_trait": "immortal_citadel", "max_hp": 200, "hp": 100, "atk": 20, "armor": 10, "shield": 0, "thorns": 0, "node": Node3D.new()}
+	var rb_w_b := {"ally": true, "alive": true, "id": "hero_warrior", "reborn_trait": "berserk_engine", "max_hp": 200, "hp": 200, "atk": 20, "armor": 30, "shield": 0, "thorns": 0, "node": Node3D.new()}
+	var rb_a_a := {"ally": true, "alive": true, "id": "hero_archer", "reborn_trait": "fixed_turret", "max_hp": 120, "hp": 120, "atk": 20, "range": 3.0, "armor": 0, "shield": 0, "node": Node3D.new()}
+	var rb_a_b := {"ally": true, "alive": true, "id": "hero_archer", "reborn_trait": "frost_stormer", "max_hp": 120, "hp": 120, "atk": 20, "max_mana": 40.0, "mana": 40.0, "armor": 0, "shield": 0, "node": Node3D.new()}
+	var rb_s_a := {"ally": true, "alive": true, "id": "hero_spearman", "reborn_trait": "phalanx_commander", "max_hp": 160, "hp": 160, "atk": 20, "armor": 20, "shield": 20, "node": Node3D.new()}
+	var rb_s_b := {"ally": true, "alive": true, "id": "hero_spearman", "reborn_trait": "dragon_lancer", "max_hp": 160, "hp": 160, "atk": 20, "armor": 0, "shield": 0, "node": Node3D.new()}
+	var rb_m_a := {"ally": true, "alive": true, "id": "hero_mage", "reborn_trait": "blood_archmage", "max_hp": 120, "hp": 120, "atk": 25, "max_mana": 50.0, "mana": 45.0, "armor": 0, "shield": 0, "node": Node3D.new()}
+	var rb_c_b := {"ally": true, "alive": true, "id": "hero_cavalry", "reborn_trait": "golden_crusade", "max_hp": 180, "hp": 180, "atk": 20, "armor": 0, "shield": 0, "node": Node3D.new()}
+	var rb_d_b := {"ally": true, "alive": true, "id": "hero_duelist", "reborn_trait": "one_strike_kill", "max_hp": 140, "hp": 140, "atk": 22, "aps": 1.3, "armor": 0, "shield": 0, "node": Node3D.new()}
+	var rb_foe := {"ally": false, "alive": true, "id": "enemy_dust", "max_hp": 200, "hp": 200, "atk": 10, "burn_stacks": 2, "slow_t": 1.0, "shocked_t": 1.0, "vuln_mult": 1.0, "node": Node3D.new()}
+	(rb_s_a["node"] as Node3D).position = Vector3(0.0, 0.0, 0.0)
+	(rb_w_b["node"] as Node3D).position = Vector3(0.5, 0.0, 0.0)
+	(rb_foe["node"] as Node3D).position = Vector3(1.5, 0.0, 0.0)
+	rs.relics.clear()
+	rs.relics.append("ember_core")
+	rs.relics.append("cryo_prism")
+	var rb_allies: Array[Dictionary] = [rb_w_a, rb_w_b, rb_a_a, rb_a_b, rb_s_a, rb_s_b, rb_m_a, rb_c_b, rb_d_b]
+	var rb_enemies: Array[Dictionary] = [rb_foe]
+	var rb_all: Array[Dictionary] = []
+	rb_all.append_array(rb_allies)
+	rb_all.append_array(rb_enemies)
+	var pick_fn := func(ep: Vector3, _dx: float, _acts: Array[Dictionary], _sa: Dictionary) -> Vector3: return ep
+	rh_script.apply_openings(rb_allies, rb_enemies, rb_all, 1.3, 1.48, pick_fn, t_noop_dmg, t_noop_ring, t_noop_flt, s3_procs)
+	var debuff_cnt: int = rh_script.count_debuff_types(rb_foe)
+	var cit_found: Dictionary = rh_script.get_citadel_guardian(rb_w_b, rb_all)
+	var rb_hooks_ok: bool = (
+		int(rb_w_b["armor"]) == 0 and bool(rb_w_b.get("reborn_zero_armor", false)) and int(rb_w_b["atk"]) > 20
+		and float(rb_a_a["range"]) >= 99.0 and bool(rb_a_a.get("reborn_immobile", false))
+		and float(rb_a_b["max_mana"]) <= 27.0 and bool(rb_a_b.get("reborn_no_crit", false))
+		and int(rb_s_a["armor"]) >= 36 and int(rb_w_b["shield"]) > 0
+		and float(rb_m_a["max_mana"]) == 30.0
+		and absf(float(rb_d_b.get("reborn_fixed_aps", 0.0)) - 0.65) < 0.001
+		and debuff_cnt == 3
+		and cit_found == rb_w_a
+		and rb_s_b.has("leap_anim")
+		and int(rb_c_b["max_hp"]) > 180
+	)
+	var sum_rb: Dictionary = bih.build_battle_summary(true, 15.0, sum_actors, {"hero_warrior_1": 400}, {}, "", {"hero_warrior_1": 3}, {"immortal_citadel": 5})
+	var sum_rb_ok: bool = String(sum_rb.get("top_engine_label", "")).find("❖") >= 0
+	for n_cl in [t_myth, rb_w_a, rb_w_b, rb_a_a, rb_a_b, rb_s_a, rb_s_b, rb_m_a, rb_c_b, rb_d_b, rb_foe]:
+		(n_cl["node"] as Node3D).free()
+	check(
+		myth_scales_ok and rb_hooks_ok and sum_rb_ok,
+		"v80_slice3_reborn_12_traits_and_mythic_combat_hooks",
+		"myth=%s(%d>%d) rb_hooks=%s deb=%d sum_rb=%s" % [str(myth_scales_ok), myth_atk, norm_atk, str(rb_hooks_ok), debuff_cnt, str(sum_rb_ok)]
+	)
+
+	# --- v80 Slice 4: 24 Rule-Bending Relics (Total 36 across 5 Archetypes) + Arcade Bridge ---
+	# 1. Catalog 36 relics + 5 archetypes + act filter
+	var arch_counts := {}
+	for rid_s4 in gc2.get_relic_ids():
+		var ak: String = String(gc2.RELICS[rid_s4].get("archetype", ""))
+		if ak != "":
+			arch_counts[ak] = int(arch_counts.get(ak, 0)) + 1
+	var act1_rel: Array[String] = gc2.get_relic_ids_for_act(1)
+	var act2_rel: Array[String] = gc2.get_relic_ids_for_act(2)
+	var act_filter_ok: bool = (not act1_rel.has("debt_contract")) and (not act1_rel.has("echo_lens")) and act2_rel.size() == 36
+	check(
+		gc2.RELICS.size() == 36 and arch_counts.size() >= 5 and act_filter_ok,
+		"v80_slice4_relic_catalog_36_and_act_filter",
+		"total=%d arch=%s act1=%d act2=%d" % [gc2.RELICS.size(), str(arch_counts), act1_rel.size(), act2_rel.size()]
+	)
+
+	# 2. Economy debt contract, midas_claw, compound_crown, rage_whiff, prism_overdrive
+	rs.start_new_run(8040, 0, false, 2)
+	var default_floor_ok: bool = rs.get_gold_floor() == 0
+	rs.gold = 0
+	rs.add_gold(-10)
+	var clamped_zero_ok: bool = int(rs.gold) == 0
+	rs.grant_relic("debt_contract")
+	var debt_floor_ok: bool = rs.get_gold_floor() == -30 and rs.can_afford(30) and not rs.can_afford(31)
+	rs.add_gold(-20)
+	var debt_neg_ok: bool = int(rs.gold) == -20
+	rs.grant_relic("midas_claw")
+	var midas_gain: int = rs.on_claw_capsule_captured("hero_duelist")
+	rs.grant_relic("rage_whiff")
+	rs._on_claw_turn_finished_relic(false)
+	rs._on_claw_turn_finished_relic(false)
+	var rage_ok: bool = int(rs.rage_whiff_stacks) == 2
+	rs.grant_relic("compound_crown")
+	rs.gold = 80
+	rs.wave = 1
+	rs.max_waves = 20
+	rs.resolve_wave(true)
+	var cc_ok: bool = float(rs.compound_crown_hp_pct) > 0.0 and int(rs.rage_whiff_stacks) == 0
+	rs.roster.clear()
+	rs.add_unit("hero_warrior", Vector2i(0, 1))
+	rs.add_unit("hero_mage", Vector2i(1, 1))
+	rs.grant_relic("prism_overdrive")
+	rs.prism_pity = rs.get_prism_pity_max() - 1
+	var jp_ok: bool = rs.advance_prism_pity(1, "ci_test") and bool(rs.prism_overdrive_active)
+	var syn_od: Dictionary = rs.compute_active_synergies()
+	var od_boost_ok: bool = int(syn_od.get("fire", 0)) >= 4
+	rs.wave = 5
+	rs.resolve_wave(true)
+	var od_clear_ok: bool = not bool(rs.prism_overdrive_active)
+	check(
+		default_floor_ok and clamped_zero_ok and debt_floor_ok and debt_neg_ok and midas_gain == 10 and rage_ok and cc_ok and jp_ok and od_boost_ok and od_clear_ok,
+		"v80_slice4_economy_and_arcade_bridge_relics",
+		"def=%s dneg=%s midas=%d rage=%s cc=%s jp=%s od=%s clr=%s" % [str(default_floor_ok), str(debt_neg_ok), midas_gain, str(rage_ok), str(cc_ok), str(jp_ok), str(od_boost_ok), str(od_clear_ok)]
+	)
+
+	# 3. BattleRelicHooks across all 5 archetypes + MVP relic label
+	var rel_h = load("res://scripts/stages/BattleRelicHooks.gd")
+	rs.start_new_run(8041, 0, false, 2)
+	for r_on in ["debt_contract", "compound_crown", "broken_spring", "overclock_battery", "spiked_pendulum", "guardian_pact", "compressed_armor", "thermal_shock", "coin_artillery", "junk_cannon", "rage_whiff", "pusher_avalanche", "heavy_hook_buff"]:
+		rs.grant_relic(r_on)
+	rs.gold = -20
+	rs.compound_crown_hp_pct = 0.15
+	rs.rage_whiff_stacks = 2
+	rs.pusher_wave_coins_scored = 10
+	rs.total_junk_collected = 3
+	rs.claw_mods["power_grip"] = 2
+	var rl_front := {"ally": true, "alive": true, "id": "hero_warrior", "max_hp": 100, "hp": 100, "atk": 20, "aps": 1.0, "max_mana": 50.0, "mana": 0.0, "armor": 10, "shield": 0, "thorns": 0, "crit_chance": 0.1, "node": Node3D.new()}
+	var rl_back := {"ally": true, "alive": true, "id": "hero_archer", "max_hp": 100, "hp": 100, "atk": 20, "aps": 1.0, "max_mana": 50.0, "mana": 0.0, "armor": 0, "shield": 0, "thorns": 0, "crit_chance": 0.1, "node": Node3D.new()}
+	var rl_foe := {"ally": false, "alive": true, "id": "enemy_dust", "max_hp": 300, "hp": 300, "atk": 10, "burn_stacks": 2, "slow_t": 2.0, "node": Node3D.new()}
+	(rl_front["node"] as Node3D).position = Vector3(-0.5, 0.0, 0.0)
+	(rl_back["node"] as Node3D).position = Vector3(-2.0, 0.0, 0.0)
+	(rl_foe["node"] as Node3D).position = Vector3(1.5, 0.0, 0.0)
+	var rl_procs := {}
+	var rl_hits := [0]
+	var rl_dmg_fn := func(t: Dictionary, amt: int, _k: String, _d: Vector3, _s: Dictionary) -> void:
+		rl_hits[0] = int(rl_hits[0]) + 1
+		t["hp"] = maxi(1, int(t["hp"]) - amt)
+	var rl_all: Array[Dictionary] = [rl_front, rl_back, rl_foe]
+	rel_h.apply_battle_openers(rl_all, 1.3, 0.715, rl_dmg_fn, t_noop_ring, t_noop_flt, t_noop_hp, rl_procs)
+	var sh_conv: int = rel_h.apply_ally_heal(rl_front, 20, false)
+	var pre_ts_hp: int = int(rl_foe["hp"])
+	rel_h.step_thermal_shock(rl_all, rl_dmg_fn, t_noop_ring, t_noop_flt, rl_procs)
+	var ts_dealt: bool = int(rl_foe["hp"]) < pre_ts_hp
+	var sum_rel: Dictionary = bih.build_battle_summary(true, 15.0, sum_actors, {"hero_warrior_1": 300}, {}, "", {"hero_warrior_1": 2}, {"thermal_shock": 4})
+	var sum_rel_ok: bool = String(sum_rel.get("top_engine_label", "")).find("열충격 반응로") >= 0
+	var rl_ok: bool = (
+		int(rl_front["max_hp"]) > 100
+		and int(rl_back["atk"]) > int(rl_front["atk"])
+		and float(rl_front["max_mana"]) == 38.0
+		and float(rl_front["mana"]) == 38.0
+		and int(rl_front["armor"]) >= 20 and int(rl_front["thorns"]) > 0
+		and int(rl_front["shield"]) >= 36
+		and sh_conv == 40
+		and int(rl_hits[0]) >= 4
+		and ts_dealt
+		and sum_rel_ok
+	)
+	for rn in rl_all:
+		(rn["node"] as Node3D).free()
+	check(rl_ok, "v80_slice4_combat_rule_bending_relics_hooks", "hits=%d sh_conv=%d ts=%s front_atk=%d back_atk=%d sum=%s" % [int(rl_hits[0]), sh_conv, str(ts_dealt), int(rl_front["atk"]), int(rl_back["atk"]), String(sum_rel.get("top_engine_label", ""))])
+
+	# 4. RelicPickModal layout check for new relics (landscape + portrait logical viewport)
+	var rm_s4: Control = hud_v60._relic_modal
+	var rm_lay_ok: bool = rm_s4 != null
+	if rm_s4 != null:
+		get_root().size = Vector2i(1280, 720)
+		rm_s4.open_choices(["debt_contract", "echo_lens", "junk_cannon"])
+		await process_frame
+		await process_frame
+		if not Rect2(Vector2.ZERO, rm_s4.get_viewport_rect().size).encloses(rm_s4.get_global_rect()):
+			rm_lay_ok = false
+		get_root().size = Vector2i(720, 1280)
+		await process_frame
+		rm_s4.open_choices(["debt_contract", "echo_lens", "junk_cannon"])
+		await process_frame
+		await process_frame
+		if not Rect2(Vector2.ZERO, rm_s4.get_viewport_rect().size).encloses(rm_s4.get_global_rect()):
+			rm_lay_ok = false
+		rm_s4.visible = false
+		get_root().size = Vector2i(1280, 720)
+		await process_frame
+	check(rm_lay_ok, "v80_slice4_relic_pick_modal_new_relics_layout", "ok=%s" % str(rm_lay_ok))
+
+	# --- v80 Slice 5: 6 Encounter Exams + Boss Secondary Patterns/Variants + Elite Counter SMASH + Aggro Preview ---
+	# 1. 6 Encounter Exams & Twin Affix Elites
+	var exam_sz: int = gc2.ENCOUNTER_EXAMS.size()
+	var ex_early: Dictionary = gc2.get_encounter_exam_for_wave(2, 1, "normal")
+	var ex_w6: Dictionary = gc2.get_encounter_exam_for_wave(6, 1, "normal")
+	var ex_boss: Dictionary = gc2.get_encounter_exam_for_wave(5, 1, "normal")
+	var ex_twin: Dictionary = gc2.get_encounter_exam_for_wave(6, 2, "elite")
+	rs.start_new_run(8050, 0, false, 2)
+	rs.current_node_type = "elite"
+	rs.roll_elite_affix_for_wave(6)
+	var twin_ok: bool = rs.active_elite_affixes.size() == 2 and rs.active_elite_affixes[0] != rs.active_elite_affixes[1]
+	check(
+		exam_sz == 6 and ex_early.is_empty() and not ex_w6.is_empty() and String(ex_boss.get("id", "")) == "boss_exam" and String(ex_twin.get("id", "")) == "twin_affix_elite" and twin_ok,
+		"v80_slice5_tactical_encounter_exams_6_types",
+		"sz=%d w6=%s boss=%s twin=%s aff=%s" % [exam_sz, String(ex_w6.get("id", "")), String(ex_boss.get("id", "")), String(ex_twin.get("id", "")), str(rs.active_elite_affixes)]
+	)
+
+	# 2. Boss secondary patterns (ink_seal_mark / gear_barrage) + Act 3 variants (prism_stamp / overclock_roller)
+	var bc_s5 = load("res://scripts/stages/BattleBossController.gd").new()
+	var vfx_root_s5 := Node3D.new()
+	root.add_child(vfx_root_s5)
+	bc_s5.bind(vfx_root_s5, null, 0.715, 0.780, 6, 4, 1.30)
+	var b_rs := {"ally": false, "alive": true, "is_boss": true, "id": "boss_red_stamp", "uid": 501, "max_hp": 1000, "hp": 1000, "atk": 20, "shield": 0, "thorns": 0, "aps": 0.80, "node": Node3D.new()}
+	var b_sr := {"ally": false, "alive": true, "is_boss": true, "id": "boss_shred_roller", "uid": 502, "max_hp": 1000, "hp": 1000, "atk": 20, "shield": 0, "thorns": 0, "aps": 0.86, "node": Node3D.new()}
+	var al_s5 := {"ally": true, "alive": true, "id": "hero_mage", "atk": 50, "hp": 500, "max_hp": 500, "mana_lock_t": 0.0, "burn_stacks": 0, "stun_t": 0.0, "node": Node3D.new()}
+	(al_s5["node"] as Node3D).position = Vector3(-1.0, 0.0, 0.0)
+	(b_rs["node"] as Node3D).position = Vector3(1.0, 0.0, 0.0)
+	(b_sr["node"] as Node3D).position = Vector3(1.0, 0.0, 0.0)
+	bc_s5.init_boss_poise(b_rs)
+	bc_s5.init_boss_variant(b_rs, 3)
+	bc_s5.init_boss_poise(b_sr)
+	bc_s5.init_boss_variant(b_sr, 3)
+	var var_ok: bool = String(b_rs.get("boss_variant", "")) == "prism_stamp" and int(b_rs["shield"]) >= 60 and int(b_rs["thorns"]) >= 10 and String(b_sr.get("boss_variant", "")) == "overclock_roller" and absf(float(b_sr["stagger_vuln_mult"]) - 2.20) < 0.01
+	var s5_actors: Array[Dictionary] = [al_s5, b_rs]
+	var s5_noop_dmg := func(_t: Dictionary, _a: int, _k: String, _d: Vector3) -> void: pass
+	var rec_p1: Dictionary = bc_s5.start_signature_telegraph(b_rs, s5_actors, 1.0, false)
+	bc_s5.update_boss(0.05, b_rs, s5_actors, 1.05, s5_noop_dmg, true)
+	bc_s5.update_boss(1.0, b_rs, s5_actors, 2.05, s5_noop_dmg, true)
+	var rec_p2: Dictionary = bc_s5.start_signature_telegraph(b_rs, s5_actors, 3.0, false)
+	bc_s5.update_boss(0.05, b_rs, s5_actors, 3.05, s5_noop_dmg, true)
+	bc_s5.update_boss(1.0, b_rs, s5_actors, 4.05, s5_noop_dmg, true)
+	var seal_ok: bool = String(rec_p1.get("pattern_id", "")) == "stamp_2x2" and String(rec_p2.get("pattern_id", "")) == "ink_seal_mark" and float(al_s5["mana_lock_t"]) >= 3.0 and int(rec_p2.get("non_audio_channel_count", 0)) >= 3
+	var adds_spawned := [0]
+	var add_cb := func(cnt: int, _orig: Vector3) -> void: adds_spawned[0] = int(adds_spawned[0]) + cnt
+	var s5_sr_actors: Array[Dictionary] = [al_s5, b_sr]
+	var rec_gb: Dictionary = bc_s5.start_signature_telegraph(b_sr, s5_sr_actors, 5.0, false, "gear_barrage")
+	bc_s5.update_boss(0.05, b_sr, s5_sr_actors, 5.05, s5_noop_dmg, true, add_cb)
+	bc_s5.update_boss(1.0, b_sr, s5_sr_actors, 6.05, s5_noop_dmg, true, add_cb)
+	var gb_ok: bool = String(rec_gb.get("pattern_id", "")) == "gear_barrage" and int(adds_spawned[0]) == 2
+	for s5n in [b_rs, b_sr, al_s5]:
+		(s5n["node"] as Node3D).free()
+	vfx_root_s5.free()
+	check(var_ok and seal_ok and gb_ok, "v80_slice5_boss_secondary_patterns_and_act34_variants", "var=%s seal=%s(ml=%.1f) gb=%s(adds=%d)" % [str(var_ok), str(seal_ok), float(al_s5["mana_lock_t"]), str(gb_ok), int(adds_spawned[0])])
+
+	# 3. Elite Counter SMASH + back_guard 35% + mirror_clone imprint inheritance
+	rs.start_new_run(8051, 0, false, 1)
+	rs.roster.clear()
+	rs.add_unit("hero_warrior", Vector2i(1, 1))
+	rs.add_unit("hero_archer", Vector2i(0, 1))
+	rs.roster[0]["imprints"] = ["burn_edge", "start_shield"]
+	rs.current_node_type = "normal"
+	var bs_s5 = main.battle_stage
+	bs_s5._in_battle = false
+	bs_s5._prep_phase = true
+	bs_s5._refresh_prep_preview(false)
+	bs_s5.start_battle()
+	var el_foe: Dictionary = {}
+	var src_ally: Dictionary = {}
+	var test_guard_ally: Dictionary = {}
+	for ac_s5 in bs_s5._actors:
+		if not bool(ac_s5.get("ally", true)) and not bool(ac_s5.get("is_boss", false)) and el_foe.is_empty():
+			el_foe = ac_s5
+		elif bool(ac_s5.get("ally", false)) and String(ac_s5.get("id", "")) == "hero_warrior":
+			src_ally = ac_s5
+		elif bool(ac_s5.get("ally", false)) and String(ac_s5.get("id", "")) == "hero_archer":
+			test_guard_ally = ac_s5
+	var ctr_ok: bool = false
+	var clone_imp_ok: bool = false
+	var guard_redir_ok: bool = false
+	if not el_foe.is_empty() and not src_ally.is_empty():
+		el_foe["elite_telegraphing"] = true
+		el_foe["elite_telegraph_t"] = 1.0
+		bs_s5._smash_charge = 1.0
+		var has_win: bool = bs_s5.has_active_counter_window()
+		var sm_res: Dictionary = bs_s5.trigger_battle_smash(true)
+		ctr_ok = has_win and bool(sm_res.get("counter", false)) and String(sm_res.get("counter_kind", "")) == "elite" and not bool(el_foe.get("elite_telegraphing", false)) and float(el_foe.get("stun_t", 0.0)) >= 1.99
+		var mc_s5: Dictionary = bs_s5._spawn_mirror_clone(src_ally, {"hp_pct": 0.4, "atk_pct": 0.4, "aps_mult": 0.9})
+		clone_imp_ok = (mc_s5.get("imprints", []) as Array).size() == 2 and (mc_s5.get("imprints", []) as Array).has("burn_edge")
+		if not test_guard_ally.is_empty():
+			test_guard_ally["guarded_by"] = src_ally
+			test_guard_ally["shield"] = 0
+			src_ally["shield"] = 0
+			var pre_w_hp: int = int(src_ally["hp"])
+			bs_s5._damage_actor(test_guard_ally, 100, "normal", Vector3.ZERO, true)
+			var w_lost: int = pre_w_hp - int(src_ally["hp"])
+			guard_redir_ok = w_lost >= 20
+	bs_s5._in_battle = false
+	check(ctr_ok and clone_imp_ok and guard_redir_ok, "v80_slice5_elite_counter_smash_and_positioning_impact", "ctr=%s clone_imp=%s guard=%s" % [str(ctr_ok), str(clone_imp_ok), str(guard_redir_ok)])
+
+	# 4. Prep aggro preview lines cover all enemy roles (nearest, cluster, farthest, backline_jump)
+	var pp_s5 = load("res://scripts/stages/BattlePrepPreview.gd").new()
+	var pp_root := Node3D.new()
+	root.add_child(pp_root)
+	pp_s5.attach(pp_root)
+	var pp_actors: Array[Dictionary] = []
+	for pp_spec in [
+		[true, "hero_warrior", Vector3(-0.8, 0.0, 0.0), 1],
+		[true, "hero_archer", Vector3(-1.8, 0.0, 0.4), 2],
+		[false, "enemy_vac", Vector3(0.8, 0.0, 0.0), -1],
+		[false, "enemy_collector", Vector3(1.5, 0.0, 0.3), -1],
+		[false, "enemy_screw", Vector3(1.7, 0.0, -0.5), -1],
+		[false, "enemy_dust", Vector3(1.1, 0.0, -0.3), -1],
+	]:
+		var pn := Node3D.new()
+		pn.position = pp_spec[2]
+		pp_root.add_child(pn)
+		pp_actors.append({"ally": pp_spec[0], "alive": true, "bench_preview": false, "id": pp_spec[1], "roster_uid": pp_spec[3], "node": pn})
+	pp_s5.update_preview(pp_actors, 1, 1.30)
+	var beam_cnt_s5: int = pp_s5.get_active_beam_count()
+	var mk_cnt_s5: int = pp_s5.get_active_marker_count()
+	pp_root.free()
+	check(beam_cnt_s5 >= 11 and mk_cnt_s5 >= 4, "v80_slice5_prep_aggro_preview_lines_all_enemy_roles", "beams=%d markers=%d" % [beam_cnt_s5, mk_cnt_s5])
+
+	# --- v80 Slice 6: 4 Challenge Modes + Endless Mode (W31+) + Codex Persistence & Modal + TitleHub/RunOver ---
+	# 1. Challenge Modes 4 rules
+	rs.queue_next_challenge("elite_few")
+	rs.start_new_run(8060, 0, false, 1)
+	var ch_ef_ok: bool = rs.get_max_deploy_slots() == 3 and rs.get_max_imprints_per_unit() == 6
+	rs.queue_next_challenge("junk_brawl")
+	rs.start_new_run(8061, 0, false, 1)
+	var pre_jk: int = int(rs.total_junk_collected)
+	rs.add_junk_buff("rock")
+	var ch_jb_ok: bool = (int(rs.total_junk_collected) - pre_jk == 3) and rs.get_claw_reroll_cost() == 2
+	rs.queue_next_challenge("glass_booth")
+	rs.start_new_run(8062, 0, false, 1)
+	var ch_gb_ok: bool = int(rs.max_booth_hp) == 1 and int(rs.booth_hp) == 1 and rs.relics.size() == 2
+	rs.queue_next_challenge("mana_overdrive")
+	rs.start_new_run(8063, 0, false, 1)
+	rs.roster.clear()
+	rs.add_unit("hero_mage", Vector2i(0, 1))
+	bs_s5._in_battle = false
+	bs_s5._prep_phase = true
+	bs_s5._refresh_prep_preview(false)
+	bs_s5.start_battle()
+	var mo_mana_ok: bool = false
+	for a_mo in bs_s5._actors:
+		if bool(a_mo.get("ally", false)) and String(a_mo.get("id", "")) == "hero_mage":
+			mo_mana_ok = float(a_mo.get("max_mana", 50.0)) <= 26.0
+	bs_s5._in_battle = false
+	check(ch_ef_ok and ch_jb_ok and ch_gb_ok and mo_mana_ok, "v80_slice6_challenge_modes_4_rules", "ef=%s jb=%s gb=%s mo=%s" % [str(ch_ef_ok), str(ch_jb_ok), str(ch_gb_ok), str(mo_mana_ok)])
+
+	# 2. Endless Mode W31+ & exponential scaling
+	rs.start_new_run(8064, 0, false, 4)
+	rs.wave = 30
+	rs.max_waves = 30
+	var end_start_ok: bool = rs.continue_into_endless() and int(rs.wave) == 31 and bool(rs.endless_mode)
+	var over_emitted := [false]
+	var ro_cb := func(_v: bool) -> void: over_emitted[0] = true
+	eb_s3.run_over.connect(ro_cb)
+	rs.wave = 34
+	rs.resolve_wave(true)
+	eb_s3.run_over.disconnect(ro_cb)
+	var end_cont_ok: bool = (not bool(over_emitted[0])) and int(rs.wave) == 35 and bool(rs.campfire_pending) and not rs.pending_pusher_relic_capsules.is_empty()
+	var hp_30: float = BalanceTuning.get_wave_enemy_hp_scale(30, 4)
+	var hp_35: float = BalanceTuning.get_wave_enemy_hp_scale(35, 4)
+	var exp_ok: bool = hp_35 > hp_30 * 1.5
+	check(end_start_ok and end_cont_ok and exp_ok, "v80_slice6_endless_mode_w31_and_exponential_scaling", "start=%s cont=%s hp30=%.1f hp35=%.1f" % [str(end_start_ok), str(end_cont_ok), hp_30, hp_35])
+
+	# 3. Codex persistence + RunStateSerializer round-trip + CodexModal layout across 3 tabs
+	var prev_cr: Array = (sm.meta.get("codex_relics", []) as Array).duplicate()
+	var prev_cl: Array = (sm.meta.get("codex_legendaries", []) as Array).duplicate()
+	var prev_cb: Array = (sm.meta.get("codex_reborns", []) as Array).duplicate()
+	sm.meta["codex_relics"] = []
+	sm.meta["codex_legendaries"] = []
+	sm.meta["codex_reborns"] = []
+	var d1: bool = sm.record_codex_discovery("relic", "debt_contract")
+	var d1_dup: bool = not sm.record_codex_discovery("relic", "debt_contract")
+	var d2: bool = sm.record_codex_discovery("legendary", "overheat_furnace")
+	var d3: bool = sm.record_codex_discovery("reborn", "immortal_citadel")
+	var c_cnts: Dictionary = sm.get_codex_counts()
+	var codex_data_ok: bool = d1 and d1_dup and d2 and d3 and int(c_cnts["relics"]) == 1 and int(c_cnts["relics_total"]) == 36 and int(c_cnts["legendaries"]) == 1 and int(c_cnts["reborns"]) == 1
+	rs.challenge_mode = "elite_few"
+	rs.endless_mode = true
+	rs.roster[0]["reborn_trait"] = "blood_archmage"
+	rs.roster[0]["mythic_imprints"] = ["burn_edge"]
+	var snap_s6: Dictionary = rs.export_run_snapshot("PREP")
+	rs.challenge_mode = ""
+	rs.endless_mode = false
+	var ser_ok: bool = rs.import_run_snapshot(snap_s6) and String(rs.challenge_mode) == "elite_few" and bool(rs.endless_mode) and String(rs.roster[0].get("reborn_trait", "")) == "blood_archmage" and (rs.roster[0].get("mythic_imprints", []) as Array).has("burn_edge")
+	var cx_m: Control = hud_v60._codex_modal
+	var cx_lay_ok: bool = cx_m != null
+	if cx_m != null:
+		get_root().size = Vector2i(1280, 720)
+		cx_m.open_codex("relics")
+		await process_frame
+		await process_frame
+		for tab in ["relics", "legendaries", "reborns"]:
+			cx_m.switch_tab(tab)
+			await process_frame
+			await process_frame
+			if not Rect2(Vector2.ZERO, cx_m.get_viewport_rect().size).encloses(cx_m.get_global_rect()):
+				cx_lay_ok = false
+			if cx_m.get_viewport().gui_get_focus_owner() == null:
+				cx_lay_ok = false
+		get_root().size = Vector2i(720, 1280)
+		await process_frame
+		cx_m.refresh_layout_for_size(cx_m.get_viewport_rect().size)
+		await process_frame
+		await process_frame
+		if not Rect2(Vector2.ZERO, cx_m.get_viewport_rect().size).encloses(cx_m.get_global_rect()):
+			cx_lay_ok = false
+		cx_m.visible = false
+		get_root().size = Vector2i(1280, 720)
+		await process_frame
+	sm.meta["codex_relics"] = prev_cr
+	sm.meta["codex_legendaries"] = prev_cl
+	sm.meta["codex_reborns"] = prev_cb
+	check(codex_data_ok and ser_ok and cx_lay_ok, "v80_slice6_codex_persistence_and_modal_layout", "data=%s ser=%s lay=%s" % [str(codex_data_ok), str(ser_ok), str(cx_lay_ok)])
+
+	# 4. TitleHub challenge buttons + Codex button + RunOverModal endless button
+	var th_s6 = hud_v60._title_hub
+	var ro_s6 = hud_v60._run_over_modal
+	var th_ok: bool = th_s6 != null and th_s6._chal_btns.size() == 5 and th_s6._btn_codex != null
+	rs.current_act = 4
+	var ro_ok: bool = false
+	if ro_s6 != null:
+		ro_s6.open_summary({"victory": true, "wave": 30, "max_waves": 30, "best_wave": 30, "roster_count": 4, "max_star": 3, "gold": 100, "total_runs": 1, "ascension_level": 0, "is_daily_run": false})
+		ro_ok = ro_s6._btn_endless != null and ro_s6._btn_endless.visible
+		ro_s6.visible = false
+		rs.run_over_modal_open = false
+	check(th_ok and ro_ok, "v80_slice6_title_hub_challenge_and_endless_run_over_ui", "th=%s ro=%s" % [str(th_ok), str(ro_ok)])
+
+	# --- v81 Juice & Fun Pass: PREP Exam Banner, Reborn 3D Aura, W2 Free Imprint, Proc Feed & Counter Callout ---
+	# 1. PREP Exam Banner visible in PREP on wave >= 6 and hidden in BATTLE
+	rs.challenge_mode = ""
+	rs.endless_mode = false
+	rs.current_act = 1
+	rs.wave = 6
+	rs.current_node_type = "normal"
+	hud_v60._on_phase_changed("PREP", "PUSHER")
+	hud_v60._refresh_labels()
+	var ex_prep_vis: bool = hud_v60._exam_banner != null and hud_v60._exam_banner.visible and hud_v60._lbl_exam != null and hud_v60._lbl_exam.text.find("전술 시험") >= 0
+	hud_v60._on_phase_changed("BATTLE", "PREP")
+	var ex_bat_hid: bool = hud_v60._exam_banner != null and not hud_v60._exam_banner.visible
+	check(ex_prep_vis and ex_bat_hid, "v81_juice_prep_exam_banner_visible_in_prep", "prep=%s bat_hid=%s" % [str(ex_prep_vis), str(ex_bat_hid)])
+
+	# 2. Reborn hero gets 3D aura ring mesh + badge even at 1-star
+	rs.start_new_run(8101, 0, false, 1)
+	rs.roster.clear()
+	var rb_uid: int = rs.add_unit("hero_warrior", Vector2i(1, 1))
+	rs.roster[0]["reborn_trait"] = "immortal_citadel"
+	bs_s5._in_battle = false
+	bs_s5._prep_phase = true
+	bs_s5._refresh_prep_preview(false)
+	var rb_aura_ok: bool = false
+	var rb_badge_ok: bool = false
+	for a_rb in bs_s5._actors:
+		if bool(a_rb.get("ally", false)) and String(a_rb.get("reborn_trait", "")) == "immortal_citadel":
+			var ra_n: MeshInstance3D = a_rb.get("reborn_aura") as MeshInstance3D
+			var bd_n: Label3D = a_rb.get("badge") as Label3D
+			rb_aura_ok = is_instance_valid(ra_n) and ra_n.name == "RebornAuraRing"
+			rb_badge_ok = is_instance_valid(bd_n) and bd_n.text.find("❖") >= 0
+	check(rb_aura_ok and rb_badge_ok, "v81_juice_reborn_3d_aura_and_badge", "aura=%s badge=%s" % [str(rb_aura_ok), str(rb_badge_ok)])
+
+	# 3. Wave 2 grants 1 free imprint craft and consumes cleanly (0G -> free) + serializer round-trip
+	rs.start_new_run(8102, 0, false, 1)
+	rs.wave = 1
+	rs.resolve_wave(true)
+	var fi_granted: bool = int(rs.wave) == 2 and int(rs.free_imprint_crafts) == 1 and rs.get_imprint_craft_cost() == 0
+	var fi_snap: Dictionary = rs.export_run_snapshot("PREP")
+	rs.free_imprint_crafts = 0
+	var fi_ser_ok: bool = rs.import_run_snapshot(fi_snap) and int(rs.free_imprint_crafts) == 1
+	rs.gold = 0
+	var fi_u_uid: int = int(rs.roster[0]["uid"])
+	var fi_res: Dictionary = rs.craft_imprint_onto_unit(fi_u_uid, "burn_edge", "", rs.get_imprint_craft_cost())
+	var fi_used_ok: bool = bool(fi_res.get("ok", false)) and int(rs.free_imprint_crafts) == 0 and int(rs.gold) == 0 and rs.get_imprint_craft_cost() == GameCatalog.FORGE_IMPRINT_COST
+	check(fi_granted and fi_ser_ok and fi_used_ok, "v81_juice_w2_free_imprint_craft_hook", "grant=%s ser=%s used=%s" % [str(fi_granted), str(fi_ser_ok), str(fi_used_ok)])
+
+	# 4. Live Engine Proc Feed & Counter SMASH Center Callout
+	hud_v60._on_phase_changed("BATTLE", "PREP")
+	eb_s3.engine_proc_triggered.emit("overheat_furnace", "★ 과열 용광로", Color("#fb923c"))
+	eb_s3.engine_proc_triggered.emit("overheat_furnace", "★ 과열 용광로", Color("#fb923c"))
+	var pf_dedup_ok: bool = hud_v60._proc_feed_entries.size() == 1 and int(hud_v60._proc_feed_entries[0]["count"]) == 2
+	hud_v60._on_battle_smash_state_changed(1.0, true, true, 0)
+	var cc_vis: bool = hud_v60._counter_callout != null and hud_v60._counter_callout.visible
+	hud_v60._on_battle_smash_state_changed(1.0, true, false, 0)
+	var cc_hid: bool = hud_v60._counter_callout != null and not hud_v60._counter_callout.visible
+	hud_v60._on_phase_changed("CLAW", "BATTLE")
+	var pf_clr_ok: bool = hud_v60._proc_feed_entries.is_empty()
+	check(pf_dedup_ok and cc_vis and cc_hid and pf_clr_ok, "v81_juice_engine_proc_feed_and_counter_callout", "dedup=%s cc_v=%s cc_h=%s clr=%s" % [str(pf_dedup_ok), str(cc_vis), str(cc_hid), str(pf_clr_ok)])
 
 	sm.meta["tutorial_done"] = prev_tut
 	main.queue_free()

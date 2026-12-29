@@ -17,6 +17,9 @@ var is_daily_run: bool = false
 var _queued_next_ascension: int = -1
 var _queued_next_daily: bool = false
 var _queued_next_act: int = -1
+var challenge_mode: String = ""
+var _queued_next_challenge: String = ""
+var endless_mode: bool = false
 
 var current_act: int = 1
 var wave: int = 1
@@ -83,6 +86,7 @@ var last_interest_gold: int = 0
 var win_streak: int = 0
 var last_streak_gold: int = 0
 var free_claw_rerolls: int = 0
+var free_imprint_crafts: int = 0
 var start_blessing_offered: bool = false
 var vampire_fang_stacks: int = 0
 var forge_emblems: Array[String] = []
@@ -99,6 +103,31 @@ var pending_super_orbs: bool = false
 var pending_smash_precharge: float = 0.0
 var anvil_crown_used: bool = false
 var anvil_relic_forges: int = 0
+var pending_imprint_choices: Array[String] = []
+var pending_imprint_cost: int = GameCatalog.FORGE_IMPRINT_COST
+var imprint_craft_count: int = 0
+var reborn_used_this_run: bool = false
+var campfire_visits: int = 0
+var campfire_pending: bool = false
+var campfire_triggered_waves: Array[int] = []
+var compound_crown_hp_pct: float = 0.0
+var rage_whiff_stacks: int = 0
+var pusher_wave_coins_scored: int = 0
+var prism_overdrive_active: bool = false
+
+
+func _ready() -> void:
+	EventBus.claw_turn_finished.connect(_on_claw_turn_finished_relic)
+	EventBus.pusher_coin_scored.connect(_on_pusher_coin_scored_relic)
+
+
+func _on_claw_turn_finished_relic(captured: bool) -> void:
+	if not captured and has_relic("rage_whiff"):
+		rage_whiff_stacks = mini(4, rage_whiff_stacks + 1)
+
+
+func _on_pusher_coin_scored_relic(_gold_amt: int) -> void:
+	pusher_wave_coins_scored += 1
 
 # v5.3 Elite Encounter Affixes (3 deterministic per-wave modifiers)
 const ELITE_AFFIXES := {
@@ -106,13 +135,23 @@ const ELITE_AFFIXES := {
 	"overheat_spring": {"name": "과열 태엽", "desc": "공속 +18% · 사망 시 화염 폭발"},
 	"regen_oil": {"name": "재생 윤활유", "desc": "4초마다 최대 HP 6% 회복"},
 }
-var active_elite_affix: String = "" 
+var active_elite_affix: String = ""
+var active_elite_affixes: Array[String] = []
 
 
 func queue_next_run_options(asc_lv: int = -1, daily: bool = false, act_id: int = -1) -> void:
 	_queued_next_ascension = asc_lv
 	_queued_next_daily = daily
 	_queued_next_act = act_id
+
+
+func queue_next_challenge(mode_id: String) -> void:
+	if mode_id == "" or GameCatalog.CHALLENGE_MODES.has(mode_id):
+		_queued_next_challenge = mode_id
+
+
+func get_max_imprints_per_unit() -> int:
+	return 6 if challenge_mode == "elite_few" else MAX_IMPRINTS_PER_UNIT
 
 
 func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: bool = false, act_override: int = -1) -> void:
@@ -122,6 +161,9 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	_queued_next_ascension = -1
 	_queued_next_daily = false
 	_queued_next_act = -1
+	challenge_mode = _queued_next_challenge
+	_queued_next_challenge = ""
+	endless_mode = false
 	is_daily_run = use_daily
 	if use_daily:
 		seed_value = SaveManager.get_daily_seed()
@@ -141,10 +183,10 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	var act_cfg: Dictionary = GameCatalog.get_act_config(current_act)
 	max_waves = int(act_cfg.get("max_waves", 10))
 	wave = 1
-	max_booth_hp = 2 if ascension_level >= 4 else 3
+	max_booth_hp = 1 if challenge_mode == "glass_booth" else (2 if ascension_level >= 4 else 3)
 	gold = 34 if (bool(SaveManager.meta.get("ach_first_clear", false)) and not TutorialManager.wants_tutorial_run()) else 30
 	booth_hp = max_booth_hp
-	max_deploy_slots = 4
+	max_deploy_slots = 3 if challenge_mode == "elite_few" else 4
 	claw_mods = {
 		"power_grip": 0, "l_hook": 0, "precision_laser": 0,
 		"magnet_coil": 0, "chaos_shockwave": 0, "swivel": 0,
@@ -179,6 +221,7 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	win_streak = 0
 	last_streak_gold = 0
 	free_claw_rerolls = 0
+	free_imprint_crafts = 0
 	start_blessing_offered = false
 	vampire_fang_stacks = 0
 	forge_emblems.clear()
@@ -190,10 +233,27 @@ func start_new_run(custom_seed: int = 0, asc_override: int = -1, daily_mode: boo
 	pending_smash_precharge = 0.0
 	anvil_crown_used = false
 	anvil_relic_forges = 0
+	pending_imprint_choices.clear()
+	pending_imprint_cost = GameCatalog.FORGE_IMPRINT_COST
+	imprint_craft_count = 0
+	reborn_used_this_run = false
+	campfire_visits = 0
+	campfire_pending = false
+	campfire_triggered_waves.clear()
+	compound_crown_hp_pct = 0.0
+	rage_whiff_stacks = 0
+	pusher_wave_coins_scored = 0
+	prism_overdrive_active = false
 	active_elite_affix = ""
+	active_elite_affixes.clear()
 	generate_next_wave_nodes(1)
 	grabs_left = get_grabs_per_round()
 	reset_pusher_drops_for_wave(1)
+	if challenge_mode == "glass_booth":
+		for rid_gb in roll_relic_choices(2):
+			grant_relic(rid_gb)
+		max_booth_hp = 1
+		booth_hp = 1
 	if not TutorialManager.wants_tutorial_run():
 		add_unit("hero_warrior", Vector2i(2, 1))
 	TutorialManager.begin_run()
@@ -317,9 +377,9 @@ func buy_mod(mod_id: String) -> bool:
 	if cur_lv >= int(def["max_lv"]):
 		return false
 	var cost: int = GameCatalog.get_mod_upgrade_cost(mod_id, cur_lv)
-	if gold < cost:
+	if not can_afford(cost):
 		return false
-	gold = maxi(0, gold - cost)
+	gold = maxi(get_gold_floor(), gold - cost)
 	run_gold_spent += cost
 	claw_mods[mod_id] = cur_lv + 1
 	if mod_id == "precision_laser":
@@ -329,12 +389,37 @@ func buy_mod(mod_id: String) -> bool:
 	return true
 
 
+func get_gold_floor() -> int:
+	return -30 if has_relic("debt_contract") else 0
+
+
+func can_afford(cost: int) -> bool:
+	return (gold - cost) >= get_gold_floor()
+
+
+func get_total_claw_mod_levels() -> int:
+	var total := 0
+	for v in claw_mods.values():
+		total += int(v)
+	return total
+
+
+func on_claw_capsule_captured(unit_id: String) -> int:
+	if not has_relic("midas_claw"):
+		return 0
+	var rarity := String(GameCatalog.UNITS.get(unit_id, {}).get("rarity", "common"))
+	var bonus := 10 if (rarity == "epic" or rarity == "legendary") else (6 if rarity == "rare" else 3)
+	add_gold(bonus)
+	EventBus.toast_requested.emit("◆ 미다스의 집게 +%dG!" % bonus, Color("#facc15"))
+	return bonus
+
+
 func add_gold(amount: int) -> void:
 	if amount > 0:
 		run_gold_earned += amount
 	elif amount < 0:
 		run_gold_spent += -amount
-	gold = maxi(0, gold + amount)
+	gold = maxi(get_gold_floor(), gold + amount)
 	EventBus.gold_changed.emit(gold)
 
 
@@ -453,13 +538,14 @@ func add_junk_buff(junk_id: String) -> void:
 	if not GameCatalog.JUNK_PROPS.has(junk_id):
 		return
 	var def: Dictionary = GameCatalog.JUNK_PROPS[junk_id]
+	var mult := 3 if challenge_mode == "junk_brawl" else 1
 	var key := String(def["buff_key"])
-	var val := int(def["buff_val"])
+	var val := int(def["buff_val"]) * mult
 	if pending_junk_buffs.has(key):
 		pending_junk_buffs[key] = int(pending_junk_buffs[key]) + val
 	if junk_inventory.has(junk_id):
-		junk_inventory[junk_id] = int(junk_inventory[junk_id]) + 1
-	total_junk_collected += 1
+		junk_inventory[junk_id] = int(junk_inventory[junk_id]) + mult
+	total_junk_collected += mult
 	EventBus.roster_changed.emit()
 
 
@@ -532,6 +618,8 @@ func add_unit(unit_id: String, preferred_pos: Vector2i = Vector2i(-1, -1)) -> bo
 		"branch": "",
 		"pending_branch_choice": false,
 		"imprints": imps,
+		"reborn_trait": "",
+		"mythic_imprints": [],
 		"bonus_hp": 0,
 		"bonus_atk": 0,
 		"bonus_aps": 0.0,
@@ -563,12 +651,33 @@ func add_unit(unit_id: String, preferred_pos: Vector2i = Vector2i(-1, -1)) -> bo
 
 
 func _inherit_imprints(keeper: Dictionary, donor: Dictionary) -> void:
-	var k_imps: Array = keeper.get("imprints", [])
+	var k_imps: Array = (keeper.get("imprints", []) as Array).duplicate()
+	var k_myth: Array = (keeper.get("mythic_imprints", []) as Array).duplicate()
+	var d_myth: Array = donor.get("mythic_imprints", []) as Array
 	for imp_v in donor.get("imprints", []):
 		var imp := String(imp_v)
-		if imp != "" and not k_imps.has(imp) and k_imps.size() < MAX_IMPRINTS_PER_UNIT:
+		if imp == "":
+			continue
+		var synth: Array[Dictionary] = GameCatalog.find_craftable_legendaries_for_unit(k_imps, imp)
+		if not synth.is_empty():
+			var sc: Dictionary = synth[0]
+			var pid := String(sc["partner_id"])
+			var lid := String(sc["legendary_id"])
+			var p_idx := k_imps.find(pid)
+			if p_idx >= 0:
+				k_imps.remove_at(p_idx)
+			k_imps.append(lid)
+			if k_myth.has(pid) or d_myth.has(imp):
+				k_myth.erase(pid)
+				if not k_myth.has(lid):
+					k_myth.append(lid)
+			SaveManager.record_codex_discovery("legendary", lid)
+		elif not k_imps.has(imp) and k_imps.size() < get_max_imprints_per_unit():
 			k_imps.append(imp)
+			if d_myth.has(imp) and not k_myth.has(imp):
+				k_myth.append(imp)
 	keeper["imprints"] = k_imps
+	keeper["mythic_imprints"] = k_myth
 
 
 func _promote_if_xp_ready(u: Dictionary) -> bool:
@@ -834,6 +943,15 @@ func compute_active_synergies() -> Dictionary:
 	for emb in forge_emblems:
 		if counts.has(emb):
 			counts[emb] = int(counts[emb]) + 1
+	if prism_overdrive_active and has_relic("prism_overdrive"):
+		for sk_o in counts.keys():
+			var sk_s := String(sk_o)
+			var cur_v := int(counts[sk_s])
+			if sk_s in ["clockwork", "jackpot"]:
+				if cur_v >= 1:
+					counts[sk_s] = cur_v + 1
+			elif cur_v >= 2:
+				counts[sk_s] = cur_v + 2
 	return counts
 
 
@@ -861,18 +979,39 @@ func resolve_wave(victory: bool) -> void:
 			EventBus.toast_requested.emit("★ 웨이브 승리! +%dG (%s)" % [clear_gold, " · ".join(bparts)], Color("#fde047"))
 		if has_relic("vampire_fang"):
 			vampire_fang_stacks += 1
+		if has_relic("compound_crown"):
+			var icap := GameCatalog.GOLD_INTEREST_CAP_LEDGER if has_relic("golden_ledger") else GameCatalog.GOLD_INTEREST_CAP
+			var over_steps := maxi(0, maxi(0, gold / GameCatalog.GOLD_INTEREST_STEP) - icap)
+			if over_steps > 0:
+				compound_crown_hp_pct = minf(0.60, compound_crown_hp_pct + float(over_steps) * 0.03)
 		if has_relic("glutton_spoon"):
 			var jk_keys := ["rock", "can", "rubberduck"]
 			var rj: String = jk_keys[rng.randi() % jk_keys.size()]
 			junk_inventory[rj] = int(junk_inventory.get(rj, 0)) + 1
 			total_junk_collected += 1
-		if wave >= max_waves:
+		if not endless_mode and wave >= max_waves:
 			EventBus.run_over.emit(true)
 			return
 		var cleared_wave := wave
 		var cleared_node := current_node_type
+		if is_boss_wave(cleared_wave):
+			prism_overdrive_active = false
+		rage_whiff_stacks = 0
+		pusher_wave_coins_scored = 0
 		reset_pusher_drops_for_wave(wave)
 		wave += 1
+		if wave == 2 and not TutorialManager.is_run_active():
+			free_imprint_crafts += 1
+			EventBus.toast_requested.emit("★ 공방 보너스! [각인 공방] 무료 제작 1회 지급 — 영웅에게 첫 각인을 새기세요!", Color("#fde047"))
+		if endless_mode:
+			max_waves = maxi(max_waves, wave + 10)
+			SaveManager.meta["best_endless_wave"] = maxi(int(SaveManager.meta.get("best_endless_wave", 0)), wave)
+			if wave % 5 == 0:
+				campfire_pending = true
+				queue_pusher_relic_capsule("choice")
+		if not TutorialManager.is_run_active() and GameCatalog.is_guaranteed_campfire_wave(current_act, wave) and not campfire_triggered_waves.has(wave):
+			campfire_triggered_waves.append(wave)
+			campfire_pending = true
 		var act_max_slots := get_max_deploy_slots()
 		max_deploy_slots = mini(act_max_slots, mini(6, 4 + int((wave - 1) / 3)) + paid_deploy_slots_bought)
 		current_node_type = "normal"
@@ -890,6 +1029,8 @@ func resolve_wave(victory: bool) -> void:
 		if booth_hp <= 0:
 			EventBus.run_over.emit(false)
 			return
+		rage_whiff_stacks = 0
+		pusher_wave_coins_scored = 0
 		reset_pusher_drops_for_wave(wave)
 		win_streak = 0
 		last_streak_gold = 0
@@ -944,6 +1085,8 @@ func sell_unit(uid: int) -> int:
 
 
 func get_max_deploy_slots() -> int:
+	if challenge_mode == "elite_few":
+		return 3
 	return GameCatalog.get_max_deploy_slots_for_act(current_act)
 
 
@@ -957,7 +1100,7 @@ func get_next_deploy_slot_cost() -> int:
 func buy_deploy_slot() -> bool:
 	var cap := get_max_deploy_slots()
 	var cost := get_next_deploy_slot_cost()
-	if cost < 0 or gold < cost:
+	if cost < 0 or not can_afford(cost):
 		return false
 	add_gold(-cost)
 	paid_deploy_slots_bought += 1
@@ -972,6 +1115,8 @@ func buy_deploy_slot() -> bool:
 func get_claw_reroll_cost() -> int:
 	if free_claw_rerolls > 0:
 		return 0
+	if challenge_mode == "junk_brawl":
+		return 2
 	var base_c := GameCatalog.CLAW_REROLL_COST
 	return maxi(2, base_c - (2 if has_relic("magnetic_chute") else 0))
 
@@ -985,7 +1130,7 @@ func reroll_claw_capsules() -> bool:
 		EventBus.toast_requested.emit("★ 역전 무료 리롤 사용! (남은 %d회)" % free_claw_rerolls, Color("#6ee7b7"))
 		return true
 	var cost := get_claw_reroll_cost()
-	if gold < cost:
+	if not can_afford(cost):
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
 		return false
 	add_gold(-cost)
@@ -1000,7 +1145,7 @@ func get_claw_extra_grab_cost() -> int:
 
 func buy_extra_claw_grab() -> bool:
 	var cost := get_claw_extra_grab_cost()
-	if gold < cost:
+	if not can_afford(cost):
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
 		return false
 	add_gold(-cost)
@@ -1024,6 +1169,26 @@ func buy_forge_imprint(target_uid: int = -1) -> Dictionary:
 	return RunForgeService.buy_forge_imprint(self, target_uid)
 
 
+func get_imprint_craft_cost() -> int:
+	return 0 if free_imprint_crafts > 0 else GameCatalog.FORGE_IMPRINT_COST
+
+
+func request_imprint_craft_offer(cost: int = GameCatalog.FORGE_IMPRINT_COST) -> Array[String]:
+	var choices: Array[String] = RunForgeService.roll_imprint_offer(self, 3)
+	pending_imprint_choices = choices.duplicate()
+	pending_imprint_cost = cost
+	EventBus.imprint_craft_requested.emit(choices, cost)
+	return choices
+
+
+func craft_imprint_onto_unit(target_uid: int, imprint_id: String, partner_imprint_id: String = "", charge_cost: int = -1) -> Dictionary:
+	return RunForgeService.craft_imprint_onto_unit(self, target_uid, imprint_id, partner_imprint_id, charge_cost)
+
+
+func cancel_imprint_craft_offer() -> void:
+	pending_imprint_choices.clear()
+
+
 func buy_forge_emblem(trait_id: String = "") -> Dictionary:
 	return RunForgeService.buy_forge_emblem(self, trait_id)
 
@@ -1038,15 +1203,17 @@ func grant_relic(relic_id: String) -> bool:
 	relics.append(relic_id)
 	match relic_id:
 		"aegis_plate":
-			max_booth_hp += 1
-			booth_hp = mini(max_booth_hp, booth_hp + 1)
-			EventBus.hp_changed.emit(booth_hp, max_booth_hp)
+			if challenge_mode != "glass_booth":
+				max_booth_hp += 1
+				booth_hp = mini(max_booth_hp, booth_hp + 1)
+				EventBus.hp_changed.emit(booth_hp, max_booth_hp)
 		"heavy_pusher":
 			pusher_manual_drops_max += 2
 			pusher_manual_drops_left += 2
 			EventBus.pusher_drops_changed.emit(pusher_manual_drops_left, pusher_manual_drops_max)
 		"magnetic_chute":
 			grabs_left += 1
+	SaveManager.record_codex_discovery("relic", relic_id)
 	AudioManager.play_sfx("jackpot", 1.18)
 	var rdef: Dictionary = GameCatalog.RELICS[relic_id]
 	EventBus.relic_acquired.emit(relic_id)
@@ -1057,9 +1224,13 @@ func grant_relic(relic_id: String) -> bool:
 
 func roll_relic_choices(count: int = 3) -> Array[String]:
 	var pool: Array[String] = []
-	for rid in GameCatalog.get_relic_ids():
+	for rid in GameCatalog.get_relic_ids_for_act(current_act):
 		if not has_relic(rid):
 			pool.append(rid)
+	if pool.size() < count:
+		for rid2 in GameCatalog.get_relic_ids():
+			if not has_relic(rid2) and not (rid2 in pool):
+				pool.append(rid2)
 	var out: Array[String] = []
 	while out.size() < count and pool.size() > 0:
 		var idx := rng.randi() % pool.size()
@@ -1167,6 +1338,8 @@ func advance_prism_pity(amount: int = 1, source: String = "pusher") -> bool:
 		prism_pity = 0
 		prism_jackpot_count += 1
 		add_gold(10)
+		if has_relic("prism_overdrive"):
+			prism_overdrive_active = true
 		var reward_txt := "★ 프리즘 잭팟! +10G + 황금 유물함 푸셔 투하!"
 		if not TutorialManager.is_run_active():
 			queue_pusher_relic_capsule("choice")
@@ -1221,14 +1394,20 @@ func consume_battle_triad_bonus() -> Dictionary:
 
 
 func roll_elite_affix_for_wave(w: int = -1) -> String:
+	active_elite_affixes.clear()
 	if current_node_type != "elite":
 		active_elite_affix = ""
 		return ""
 	var tw := wave if w < 0 else w
-	var keys := ["iron_plating", "overheat_spring", "regen_oil"]
+	var keys: Array[String] = ["iron_plating", "overheat_spring", "regen_oil"]
 	var sub_rng := RandomNumberGenerator.new()
 	sub_rng.seed = get_wave_subseed("elite_affix", tw)
-	active_elite_affix = keys[sub_rng.randi() % keys.size()]
+	var first_idx: int = sub_rng.randi() % keys.size()
+	active_elite_affix = keys[first_idx]
+	active_elite_affixes.append(active_elite_affix)
+	if current_act >= 2:
+		var second_idx: int = (first_idx + 1 + (sub_rng.randi() % (keys.size() - 1))) % keys.size()
+		active_elite_affixes.append(keys[second_idx])
 	return active_elite_affix
 
 
@@ -1279,15 +1458,8 @@ func select_next_wave_node(node_type: String) -> bool:
 	current_node_type = node_type
 	if node_type != prev:
 		if node_type == "workshop":
-			if booth_hp < max_booth_hp:
-				booth_hp = mini(max_booth_hp, booth_hp + 1)
-				EventBus.hp_changed.emit(booth_hp, max_booth_hp)
-			var jk_keys := ["rock", "can", "rubberduck"]
-			for _i in range(2):
-				var rj: String = jk_keys[rng.randi() % jk_keys.size()]
-				junk_inventory[rj] = int(junk_inventory.get(rj, 0)) + 1
-				total_junk_collected += 1
-			EventBus.toast_requested.emit("공방 정비소 선택! 부스 HP 회복 + 랜덤 소품 2개 지급", Color("#34d399"))
+			open_campfire("workshop_node")
+			EventBus.toast_requested.emit("★ 공방 모닥불 입장! 수리·초월제련·Reborn 중 1가지를 선택하세요!", Color("#fb923c"))
 		elif node_type == "prism_vault":
 			add_gold(8)
 			bank_battle_fever_coins(3)
@@ -1298,4 +1470,155 @@ func select_next_wave_node(node_type: String) -> bool:
 	EventBus.run_node_selected.emit(node_type)
 	EventBus.wave_changed.emit(wave)
 	EventBus.roster_changed.emit()
+	return true
+
+
+## ---- v8.0 Slice 3: Campfire 3-Pick (Repair+Imprint / Mythic ×1.75 / Hero Reborn) ----
+func open_campfire(source: String = "manual") -> bool:
+	campfire_pending = true
+	EventBus.campfire_requested.emit(source)
+	return true
+
+
+func dismiss_campfire() -> void:
+	campfire_pending = false
+
+
+func get_enchantable_imprint_entries() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var ordered: Array[Dictionary] = []
+	for u in get_deployed_units():
+		ordered.append(u)
+	for u in get_bench_units():
+		ordered.append(u)
+	for u in ordered:
+		var uid := int(u.get("uid", -1))
+		var unit_id := String(u.get("unit_id", ""))
+		var uname := String(GameCatalog.UNITS.get(unit_id, {}).get("name", unit_id))
+		var myth: Array = u.get("mythic_imprints", []) as Array
+		for iv in u.get("imprints", []):
+			var iid := String(iv)
+			if iid == "" or myth.has(iid):
+				continue
+			var idef := GameCatalog.get_imprint_def(iid)
+			if idef.is_empty():
+				continue
+			out.append({
+				"uid": uid,
+				"unit_id": unit_id,
+				"unit_name": uname,
+				"star": int(u.get("star", 1)),
+				"imprint_id": iid,
+				"imprint_name": String(idef.get("name", iid)),
+				"is_legendary": GameCatalog.is_legendary_imprint(iid),
+			})
+	return out
+
+
+func apply_campfire_repair() -> Dictionary:
+	if booth_hp < max_booth_hp:
+		booth_hp = mini(max_booth_hp, booth_hp + 1)
+	else:
+		max_booth_hp += 1
+		booth_hp = max_booth_hp
+	EventBus.hp_changed.emit(booth_hp, max_booth_hp)
+	campfire_visits += 1
+	campfire_pending = false
+	var choices: Array[String] = RunForgeService.roll_imprint_offer(self, 3)
+	pending_imprint_choices = choices.duplicate()
+	pending_imprint_cost = 0
+	if not choices.is_empty() and not roster.is_empty():
+		EventBus.imprint_craft_requested.emit(choices.duplicate(), 0)
+	var res := {
+		"ok": true,
+		"booth_hp": booth_hp,
+		"max_booth_hp": max_booth_hp,
+		"choices": choices,
+	}
+	AudioManager.play_sfx("merge_chime", 1.08)
+	EventBus.campfire_completed.emit("repair", res)
+	EventBus.toast_requested.emit("★ 모닥불 수리 완료! 부스 HP %d/%d + 무료 각인 3택 1!" % [booth_hp, max_booth_hp], Color("#34d399"))
+	return res
+
+
+func apply_campfire_mythic_enchant(target_uid: int, imprint_id: String) -> Dictionary:
+	var target: Dictionary = get_roster_unit(target_uid)
+	if target.is_empty():
+		return {"ok": false, "reason": "invalid_target"}
+	var owned: Array = target.get("imprints", []) as Array
+	if not owned.has(imprint_id):
+		return {"ok": false, "reason": "imprint_not_owned"}
+	var myth: Array = (target.get("mythic_imprints", []) as Array).duplicate()
+	if myth.has(imprint_id):
+		return {"ok": false, "reason": "already_mythic"}
+	myth.append(imprint_id)
+	target["mythic_imprints"] = myth
+	campfire_visits += 1
+	campfire_pending = false
+	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
+	var idef := GameCatalog.get_imprint_def(imprint_id)
+	var iname := String(idef.get("name", imprint_id))
+	var res := {
+		"ok": true,
+		"uid": target_uid,
+		"imprint_id": imprint_id,
+		"mythic_imprints": myth.duplicate(),
+	}
+	AudioManager.play_sfx("merge_chime", 1.18)
+	EventBus.roster_changed.emit()
+	EventBus.campfire_completed.emit("mythic", res)
+	EventBus.toast_requested.emit("✦ 초월 제련 성공! %s [%s] 효과 ×1.75!" % [uname, iname], Color("#fde047"))
+	return res
+
+
+func apply_campfire_reborn(target_uid: int, trait_id: String) -> Dictionary:
+	if reborn_used_this_run:
+		return {"ok": false, "reason": "reborn_already_used"}
+	var target: Dictionary = get_roster_unit(target_uid)
+	if target.is_empty():
+		return {"ok": false, "reason": "invalid_target"}
+	if String(target.get("reborn_trait", "")) != "":
+		return {"ok": false, "reason": "unit_already_reborn"}
+	if not GameCatalog.HERO_REBORN_TRAITS.has(trait_id):
+		return {"ok": false, "reason": "invalid_trait"}
+	var tdef: Dictionary = GameCatalog.HERO_REBORN_TRAITS[trait_id]
+	if String(tdef.get("hero_id", "")) != String(target.get("unit_id", "")):
+		return {"ok": false, "reason": "hero_mismatch"}
+	target["reborn_trait"] = trait_id
+	reborn_used_this_run = true
+	campfire_visits += 1
+	campfire_pending = false
+	SaveManager.record_codex_discovery("reborn", trait_id)
+	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
+	var tname := String(tdef.get("name", trait_id))
+	var res := {
+		"ok": true,
+		"uid": target_uid,
+		"trait_id": trait_id,
+	}
+	AudioManager.play_sfx("merge_chime", 1.22)
+	EventBus.roster_changed.emit()
+	EventBus.campfire_completed.emit("reborn", res)
+	EventBus.toast_requested.emit("❖ 에이스 Reborn 각성! %s → [%s]!" % [uname, tname], tdef.get("color", Color("#c084fc")))
+	return res
+
+
+func continue_into_endless() -> bool:
+	if booth_hp <= 0:
+		return false
+	endless_mode = true
+	wave += 1
+	max_waves = maxi(max_waves, wave + 10)
+	current_node_type = "normal"
+	node_locked_this_wave = false
+	grabs_left = get_grabs_per_round()
+	reset_pusher_drops_for_wave(wave)
+	generate_next_wave_nodes(wave)
+	if wave % 5 == 0:
+		campfire_pending = true
+		queue_pusher_relic_capsule("choice")
+	SaveManager.meta["best_endless_wave"] = maxi(int(SaveManager.meta.get("best_endless_wave", 0)), wave)
+	EventBus.wave_changed.emit(wave)
+	EventBus.roster_changed.emit()
+	EventBus.toast_requested.emit("★ 무한 모드(Endless) 돌입! WAVE %d 시작!" % wave, Color("#c084fc"))
 	return true

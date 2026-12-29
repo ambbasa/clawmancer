@@ -42,6 +42,7 @@ func _ready() -> void:
 	_lbl_sub.text = "크레인·푸셔·전투 엔진을 영구 강화할 유물 1종을 고르세요."
 	_lbl_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_sub.custom_minimum_size = Vector2(520.0, 0.0)
 	_lbl_sub.add_theme_font_size_override("font_size", 13)
 	_lbl_sub.add_theme_color_override("font_color", Color("#cbd5e1"))
 	vbox.add_child(_lbl_sub)
@@ -88,6 +89,11 @@ func _get_relic_glyph(relic_id: String, category: String) -> String:
 		"크레인": return "자"
 		"경제": return "부"
 		"전투": return "검"
+		"자본": return "◆"
+		"마나": return "★"
+		"방벽": return "❖"
+		"원소": return "✦"
+		"공방": return "▲"
 		"육성": return "★"
 	return "★"
 
@@ -157,6 +163,17 @@ func _rebuild_cards_for_viewport(vp_sz: Vector2) -> void:
 		_cards_row.add_child(card)
 
 	size = Vector2.ZERO
+	reset_size()
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	call_deferred("_recenter_modal")
+
+
+func _recenter_modal() -> void:
+	if not is_inside_tree():
+		return
+	var min_s := get_combined_minimum_size()
+	var vp_s := _vp_size_override if _vp_size_override.x > 0.0 else _get_viewport_size()
+	size = Vector2(minf(min_s.x, vp_s.x - 24.0), minf(min_s.y, vp_s.y - 24.0))
 	reset_size()
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 
@@ -268,6 +285,7 @@ func _build_landscape_card(relic_id: String, def: Dictionary) -> PanelContainer:
 	var desc := Label.new()
 	desc.text = String(def.get("desc", ""))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.custom_minimum_size = Vector2(164.0, 0.0)
 	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc.add_theme_font_size_override("font_size", 12)

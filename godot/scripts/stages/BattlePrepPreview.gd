@@ -5,8 +5,8 @@ extends RefCounted
 ## - Single MultiMeshInstance3D (_beam_mm) for adjacency aura tethers, sniper sightlines, and dust-flanker leap arcs.
 ## - Single MultiMeshInstance3D (_marker_mm) for lone-blade isolation halos and predicted landing/sniper target rings.
 
-const MAX_BEAMS := 48
-const MAX_MARKERS := 16
+const MAX_BEAMS := 64
+const MAX_MARKERS := 24
 const ARC_SEGMENTS := 8
 var _hidden_xform: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
 
@@ -260,7 +260,7 @@ func update_preview(actors: Array[Dictionary], selected_uid: int, board_scale: f
 						st_col = Color("#cbd5e1")
 				"back_guard":
 					if linked_cnt > 0:
-						st_txt = "★ 후방 수호 (%d명 · 피해 25%% 흡수)" % linked_cnt
+						st_txt = "★ 후방 수호 (%d명 · 피해 35%% 흡수)" % linked_cnt
 						st_col = Color("#38bdf8")
 					else:
 						st_txt = "◆ 후방 1칸 비어있음"
@@ -296,34 +296,64 @@ func update_preview(actors: Array[Dictionary], selected_uid: int, board_scale: f
 		for e in enemies:
 			var eid := String(e.get("id", ""))
 			var edef: Dictionary = GameCatalog.ENEMIES.get(eid, {})
-			var trule := String(edef.get("target_rule", ""))
-			if trule != "backline_jump" and trule != "farthest":
-				continue
+			var trule := String(edef.get("target_rule", "nearest"))
 			var pe := (e["node"] as Node3D).position
-			var farthest: Dictionary = {}
-			var best_d := -1.0
-			for al in allies:
-				var pa2 := (al["node"] as Node3D).position
-				var d := pe.distance_to(pa2)
-				if d > best_d:
-					best_d = d
-					farthest = al
-			if farthest.is_empty():
-				continue
-			var pt := (farthest["node"] as Node3D).position
-			if trule == "backline_jump":
-				var prev := pe + Vector3(0.0, 0.22, 0.0)
-				var dest := Vector3(clampf(pt.x - 0.58, -1.80, 1.80), 0.10, clampf(pt.z, -1.20, 1.20))
-				for si in range(1, ARC_SEGMENTS + 1):
-					var u := float(si) / float(ARC_SEGMENTS)
-					var cur := prev if si == 0 else pe.lerp(dest, u)
-					cur.y = 0.14 + sin(u * PI) * 0.72
-					_push_beam(prev, cur, Color(0.92, 0.28, 0.36, 0.56), 0.95)
-					prev = cur
-				_push_marker(dest, 1.05, Color(0.92, 0.28, 0.36, 0.72))
-			elif trule == "farthest":
-				_push_beam(pe + Vector3(0.0, 0.34, 0.0), pt + Vector3(0.0, 0.34, 0.0), Color(0.94, 0.58, 0.24, 0.46), 0.85)
-				_push_marker(pt, 0.95, Color(0.98, 0.57, 0.24, 0.64))
+			if trule == "backline_jump" or trule == "farthest":
+				var farthest: Dictionary = {}
+				var best_d := -1.0
+				for al in allies:
+					var pa2 := (al["node"] as Node3D).position
+					var d := pe.distance_to(pa2)
+					if d > best_d:
+						best_d = d
+						farthest = al
+				if farthest.is_empty():
+					continue
+				var pt := (farthest["node"] as Node3D).position
+				if trule == "backline_jump":
+					var prev := pe + Vector3(0.0, 0.22, 0.0)
+					var dest := Vector3(clampf(pt.x - 0.58, -1.80, 1.80), 0.10, clampf(pt.z, -1.20, 1.20))
+					for si in range(1, ARC_SEGMENTS + 1):
+						var u := float(si) / float(ARC_SEGMENTS)
+						var cur := prev if si == 0 else pe.lerp(dest, u)
+						cur.y = 0.14 + sin(u * PI) * 0.72
+						_push_beam(prev, cur, Color(0.92, 0.28, 0.36, 0.56), 0.95)
+						prev = cur
+					_push_marker(dest, 1.05, Color(0.92, 0.28, 0.36, 0.72))
+				else:
+					_push_beam(pe + Vector3(0.0, 0.34, 0.0), pt + Vector3(0.0, 0.34, 0.0), Color(0.94, 0.58, 0.24, 0.46), 0.85)
+					_push_marker(pt, 0.95, Color(0.98, 0.57, 0.24, 0.64))
+			elif trule == "cluster":
+				var best_c: Dictionary = {}
+				var best_cnt := -1
+				for al_c in allies:
+					var pc := (al_c["node"] as Node3D).position
+					var cnt := 0
+					for al_c2 in allies:
+						if pc.distance_to((al_c2["node"] as Node3D).position) <= 1.85:
+							cnt += 1
+					if cnt > best_cnt:
+						best_cnt = cnt
+						best_c = al_c
+				if not best_c.is_empty():
+					var ptc := (best_c["node"] as Node3D).position
+					_push_beam(pe + Vector3(0.0, 0.40, 0.0), ptc + Vector3(0.0, 0.24, 0.0), Color(0.98, 0.52, 0.14, 0.52), 1.05)
+					_push_marker(ptc, 1.38, Color(0.98, 0.45, 0.09, 0.62))
+			else:
+				var nearest: Dictionary = {}
+				var best_nd := 9999.0
+				for al_n in allies:
+					var pn := (al_n["node"] as Node3D).position
+					var dn := pe.distance_to(pn)
+					if dn < best_nd:
+						best_nd = dn
+						nearest = al_n
+				if not nearest.is_empty():
+					var ptn := (nearest["node"] as Node3D).position
+					var targets_sel := (selected_uid >= 0 and int(nearest.get("roster_uid", -1)) == selected_uid)
+					_push_beam(pe + Vector3(0.0, 0.28, 0.0), ptn + Vector3(0.0, 0.28, 0.0), Color(0.95, 0.25, 0.25, 0.84 if targets_sel else 0.36), 1.55 if targets_sel else 0.72)
+					if targets_sel:
+						_push_marker(ptn, 0.96, Color(0.95, 0.25, 0.25, 0.72))
 
 	var bmm := _beam_mm.multimesh
 	for i in range(_active_beams, MAX_BEAMS):

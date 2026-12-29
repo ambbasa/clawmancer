@@ -5,6 +5,7 @@ extends Control
 ## Shows Run Seed, Ascension (0..5) challenge option, Daily Seed challenge, and 3 Guild Achievements.
 
 signal restart_confirmed()
+signal endless_confirmed()
 
 var _dim: ColorRect
 var _panel: PanelContainer
@@ -13,6 +14,7 @@ var _lbl_subtitle: Label
 var _lbl_stats: Label
 var _btn_row: HBoxContainer
 var _btn_restart: Button
+var _btn_endless: Button
 var _btn_ascension: Button
 var _btn_daily: Button
 var _next_asc_target: int = 0
@@ -77,6 +79,11 @@ func _ready() -> void:
 	_btn_restart.pressed.connect(dismiss)
 	_btn_row.add_child(_btn_restart)
 
+	_btn_endless = _make_action_btn("무한 모드 W31+ ▶", Color("#9333ea"), Color("#a855f7"), Color("#6b21a8"))
+	_btn_endless.visible = false
+	_btn_endless.pressed.connect(_on_endless_pressed)
+	_btn_row.add_child(_btn_endless)
+
 	_btn_ascension = _make_action_btn("승천 A1 도전", Color("#7c3aed"), Color("#8b5cf6"), Color("#5b21b6"))
 	_btn_ascension.visible = false
 	_btn_ascension.pressed.connect(_on_ascension_pressed)
@@ -119,7 +126,7 @@ func _update_responsive_size() -> void:
 	_lbl_title.add_theme_font_size_override("font_size", int(roundf(50.0 * k)) if is_p else 30)
 	_lbl_subtitle.add_theme_font_size_override("font_size", int(roundf(26.0 * k)) if is_p else 15)
 	_lbl_stats.add_theme_font_size_override("font_size", int(roundf(26.0 * k)) if is_p else 15)
-	for b in [_btn_restart, _btn_ascension, _btn_daily]:
+	for b in [_btn_restart, _btn_endless, _btn_ascension, _btn_daily]:
 		if b != null:
 			b.custom_minimum_size = Vector2(280.0 * k, 92.0 * k) if is_p else Vector2(168, 52)
 			b.add_theme_font_size_override("font_size", int(roundf(28.0 * k)) if is_p else 16)
@@ -157,17 +164,24 @@ func open_summary(summary: Dictionary) -> void:
 	ach_parts.append(("★" if bool(SaveManager.meta.get("ach_three_star", false)) else "☆") + "3성합성")
 	ach_parts.append(("★" if bool(SaveManager.meta.get("ach_synergy4", false)) else "☆") + "4시너지(황금크레인)")
 
+	var mode_tag := ""
+	if RunState.endless_mode:
+		mode_tag = " · 무한 모드"
+	elif RunState.challenge_mode != "":
+		mode_tag = " · [%s]" % String(GameCatalog.CHALLENGE_MODES.get(RunState.challenge_mode, {}).get("name", RunState.challenge_mode))
 	_lbl_stats.text = (
-		"도달 웨이브: WAVE %d / %d  (최고: WAVE %d)  ·  승천 A%d
-" % [wave, max_waves, best_wave, asc_lv]
-		+ "최종 영웅: %d명 (최고 ★%d)  ·  도전 %d회
-" % [roster_n, max_star, total_runs]
-		+ "골드 흐름: 수입 +%dG · 소비 -%dG  ·  잔액 %dG
-" % [RunState.run_gold_earned, RunState.run_gold_spent, gold]
-		+ "%s  ·  일일 최고 %d점
-" % [seed_txt, int(SaveManager.meta.get("daily_best_score", 0))]
+		"도달 웨이브: WAVE %d / %d  (최고: WAVE %d)  ·  승천 A%d%s\n" % [wave, max_waves, best_wave, asc_lv, mode_tag]
+		+ "최종 영웅: %d명 (최고 ★%d)  ·  도전 %d회\n" % [roster_n, max_star, total_runs]
+		+ "골드 흐름: 수입 +%dG · 소비 -%dG  ·  잔액 %dG\n" % [RunState.run_gold_earned, RunState.run_gold_spent, gold]
+		+ "%s  ·  일일 최고 %d점\n" % [seed_txt, int(SaveManager.meta.get("daily_best_score", 0))]
 		+ "길드 업적: " + "  ".join(ach_parts)
 	)
+
+	if _btn_endless != null:
+		var can_endless := victory and (wave >= 30 or RunState.current_act >= GameCatalog.MAX_ACTS)
+		_btn_endless.visible = can_endless
+		if can_endless:
+			_btn_endless.text = "무한 모드 W%d+ ▶" % (wave + 1)
 
 	if max_asc > 0:
 		_next_asc_target = mini(max_asc, asc_lv + 1) if victory and asc_lv < max_asc else max_asc
@@ -181,6 +195,12 @@ func open_summary(summary: Dictionary) -> void:
 	visible = true
 	UiThemeKit.animate_modal_open(_panel)
 	_btn_restart.grab_focus()
+
+
+func _on_endless_pressed() -> void:
+	visible = false
+	RunState.run_over_modal_open = false
+	endless_confirmed.emit()
 
 
 func _on_ascension_pressed() -> void:

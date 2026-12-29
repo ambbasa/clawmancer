@@ -235,6 +235,9 @@ func show_info(info: Dictionary) -> void:
 				for iv in imp_c:
 					imp_s.append(String(iv))
 				lines.append("◆ 각인(%d/3): %s" % [imp_s.size(), ", ".join(imp_s)])
+		var rb_name_c := String(info.get("reborn_name", ""))
+		if rb_name_c != "":
+			lines.append("❖ Reborn [%s]: %s" % [rb_name_c, String(info.get("reborn_desc", ""))])
 		var syns_c: Array = info.get("synergies", []) if GameCatalog.feature_enabled("synergies") else []
 		if syns_c.size() > 0:
 			var sp_c: PackedStringArray = []

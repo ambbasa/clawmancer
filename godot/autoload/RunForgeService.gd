@@ -25,7 +25,7 @@ static func pick_forge_target(rs: Node, target_uid: int) -> Dictionary:
 
 static func buy_forge_amp(rs: Node, target_uid: int = -1) -> Dictionary:
 	var cost := GameCatalog.FORGE_AMP_COST
-	if int(rs.gold) < cost:
+	if not rs.can_afford(cost):
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
 		return {"ok": false}
 	var target := pick_forge_target(rs, target_uid)
@@ -48,7 +48,7 @@ static func buy_forge_amp(rs: Node, target_uid: int = -1) -> Dictionary:
 
 static func buy_forge_imprint(rs: Node, target_uid: int = -1) -> Dictionary:
 	var cost := GameCatalog.FORGE_IMPRINT_COST
-	if int(rs.gold) < cost:
+	if not rs.can_afford(cost):
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
 		return {"ok": false}
 	var target := pick_forge_target(rs, target_uid)
@@ -79,7 +79,7 @@ static func buy_forge_emblem(rs: Node, trait_id: String = "") -> Dictionary:
 	if (rs.forge_emblems as Array).size() >= 1:
 		EventBus.toast_requested.emit("시너지 엠블럼은 런당 1회만 구매 가능합니다", Color("#f87171"))
 		return {"ok": false}
-	if int(rs.gold) < cost:
+	if not rs.can_afford(cost):
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
 		return {"ok": false}
 	var chosen := trait_id
@@ -116,7 +116,7 @@ static func buy_forge_emblem(rs: Node, trait_id: String = "") -> Dictionary:
 
 static func buy_anvil_relic(rs: Node, auto_pick: bool = false) -> Dictionary:
 	var cost: int = int(rs.ANVIL_RELIC_COST)
-	if int(rs.gold) < cost:
+	if not rs.can_afford(cost):
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
 		return {"ok": false}
 	rs.add_gold(-cost)
@@ -144,7 +144,7 @@ static func buy_anvil_relic(rs: Node, auto_pick: bool = false) -> Dictionary:
 
 static func buy_anvil_graft(rs: Node, target_uid: int = -1) -> Dictionary:
 	var cost: int = int(rs.ANVIL_GRAFT_COST)
-	if int(rs.gold) < cost:
+	if not rs.can_afford(cost):
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
 		return {"ok": false}
 	var target := pick_forge_target(rs, target_uid)
@@ -179,7 +179,7 @@ static func buy_anvil_crown(rs: Node, target_uid: int = -1) -> Dictionary:
 	if bool(rs.anvil_crown_used):
 		EventBus.toast_requested.emit("마스터 크라운은 런당 1회만 사용 가능합니다", Color("#f87171"))
 		return {"ok": false}
-	if int(rs.gold) < cost:
+	if not rs.can_afford(cost):
 		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
 		return {"ok": false}
 	var target := pick_forge_target(rs, target_uid)
@@ -206,3 +206,115 @@ static func buy_anvil_crown(rs: Node, target_uid: int = -1) -> Dictionary:
 	AudioManager.play_sfx("jackpot", 1.10)
 	EventBus.roster_changed.emit()
 	return {"ok": true, "uid": int(target["uid"]), "promoted": promoted, "star": int(target["star"])}
+
+
+## v8.0 Slice 2: Deterministic 3-pick imprint offer with smart synthesis bias.
+static func roll_imprint_offer(rs: Node, count: int = 3) -> Array[String]:
+	var all_ids: Array[String] = GameCatalog.get_imprint_ids()
+	if all_ids.is_empty():
+		return []
+	var desired_n := mini(count, all_ids.size())
+	var synth_partners: Array[String] = []
+	for u in rs.get_deployed_units():
+		var owned: Array = u.get("imprints", [])
+		for cand in all_ids:
+			if not GameCatalog.find_craftable_legendaries_for_unit(owned, cand).is_empty() and not (cand in synth_partners):
+				synth_partners.append(cand)
+	var out: Array[String] = []
+	var pool: Array[String] = all_ids.duplicate()
+	if not synth_partners.is_empty():
+		var guaranteed: String = synth_partners[rs.rng.randi() % synth_partners.size()]
+		out.append(guaranteed)
+		pool.erase(guaranteed)
+	while out.size() < desired_n and not pool.is_empty():
+		var idx: int = rs.rng.randi() % pool.size()
+		out.append(pool[idx])
+		pool.remove_at(idx)
+	for si in range(out.size() - 1, 0, -1):
+		var sj: int = rs.rng.randi() % (si + 1)
+		var tmp: String = out[si]
+		out[si] = out[sj]
+		out[sj] = tmp
+	return out
+
+
+## v8.0 Slice 2: Equip a Tier-1 imprint onto a chosen hero OR synthesize 2->1 into a Legendary imprint in-place.
+static func craft_imprint_onto_unit(rs: Node, target_uid: int, imprint_id: String, partner_imprint_id: String = "", charge_cost: int = -1) -> Dictionary:
+	if not GameCatalog.IMPRINTS.has(imprint_id):
+		return {"ok": false, "reason": "invalid_imprint"}
+	var target: Dictionary = rs.get_roster_unit(target_uid)
+	if target.is_empty():
+		return {"ok": false, "reason": "invalid_target"}
+	var cost: int = charge_cost if charge_cost >= 0 else int(rs.pending_imprint_cost)
+	if not rs.can_afford(cost):
+		EventBus.toast_requested.emit("골드가 부족합니다 (%dG 필요)" % cost, Color("#f87171"))
+		return {"ok": false, "reason": "gold"}
+	var owned: Array = (target.get("imprints", []) as Array).duplicate()
+	var uname := String(GameCatalog.UNITS.get(String(target["unit_id"]), {}).get("name", "영웅"))
+	var synth_list: Array[Dictionary] = GameCatalog.find_craftable_legendaries_for_unit(owned, imprint_id)
+	var chosen_synth: Dictionary = {}
+	if not synth_list.is_empty():
+		if partner_imprint_id != "":
+			for sc in synth_list:
+				if String(sc["partner_id"]) == partner_imprint_id:
+					chosen_synth = sc
+					break
+		else:
+			chosen_synth = synth_list[0]
+	if not chosen_synth.is_empty():
+		var lid := String(chosen_synth["legendary_id"])
+		var pid := String(chosen_synth["partner_id"])
+		rs.add_gold(-cost)
+		var p_idx := owned.find(pid)
+		if p_idx >= 0:
+			owned.remove_at(p_idx)
+		owned.append(lid)
+		target["imprints"] = owned
+		var myth: Array = (target.get("mythic_imprints", []) as Array).duplicate()
+		if myth.has(pid):
+			myth.erase(pid)
+			if not myth.has(lid):
+				myth.append(lid)
+			target["mythic_imprints"] = myth
+		rs.imprint_craft_count = int(rs.imprint_craft_count) + 1
+		if cost == 0 and int(rs.free_imprint_crafts) > 0:
+			rs.free_imprint_crafts = maxi(0, int(rs.free_imprint_crafts) - 1)
+		rs.pending_imprint_choices.clear()
+		SaveManager.record_codex_discovery("legendary", lid)
+		var ldef: Dictionary = GameCatalog.LEGENDARY_IMPRINTS.get(lid, {})
+		var lname := String(ldef.get("name", lid))
+		AudioManager.play_sfx("jackpot", 1.14)
+		EventBus.toast_requested.emit("★ 전설 각인 합성! %s ← [★ %s]" % [uname, lname], ldef.get("color", Color("#fde047")))
+		EventBus.roster_changed.emit()
+		return {
+			"ok": true,
+			"uid": target_uid,
+			"crafted_legendary": true,
+			"imprint": lid,
+			"consumed_partner": pid,
+			"imprints": owned.duplicate(),
+		}
+	if owned.has(imprint_id):
+		EventBus.toast_requested.emit("이미 보유한 각인입니다", Color("#f87171"))
+		return {"ok": false, "reason": "duplicate"}
+	if owned.size() >= rs.get_max_imprints_per_unit():
+		EventBus.toast_requested.emit("각인 슬롯 가득(3/3) — 합성 가능한 각인을 고르세요", Color("#f87171"))
+		return {"ok": false, "reason": "slots_full"}
+	rs.add_gold(-cost)
+	owned.append(imprint_id)
+	target["imprints"] = owned
+	rs.imprint_craft_count = int(rs.imprint_craft_count) + 1
+	if cost == 0 and int(rs.free_imprint_crafts) > 0:
+		rs.free_imprint_crafts = maxi(0, int(rs.free_imprint_crafts) - 1)
+	rs.pending_imprint_choices.clear()
+	var iname := String(GameCatalog.IMPRINTS.get(imprint_id, {}).get("name", imprint_id))
+	AudioManager.play_sfx("merge_chime", 1.12)
+	EventBus.toast_requested.emit("★ 각인 장착! %s ← [%s]" % [uname, iname], Color("#c084fc"))
+	EventBus.roster_changed.emit()
+	return {
+		"ok": true,
+		"uid": target_uid,
+		"crafted_legendary": false,
+		"imprint": imprint_id,
+		"imprints": owned.duplicate(),
+	}

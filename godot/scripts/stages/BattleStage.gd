@@ -1,6 +1,10 @@
 class_name BattleStage
 extends StageBase
 
+const ImprintHooks = preload("res://scripts/stages/BattleImprintHooks.gd")
+const RebornHooks = preload("res://scripts/stages/BattleRebornHooks.gd")
+const RelicHooks = preload("res://scripts/stages/BattleRelicHooks.gd")
+
 ## Independent 5x4 Tactical Auto-Battler stage:
 ## - Clean checkerboard board batched with MultiMeshInstance3D (1 draw call for all 20 tiles!)
 ## - Rigged 3D heroes & enemies (using battle_rigged/*.glb) with squash-and-stretch attack lunge + hit-stop
@@ -45,6 +49,8 @@ var _battle_settle_timed_out: bool = false
 var _battle_timer: float = 0.0
 var _hitstop_timer: float = 0.0
 var _clutch_triggered: bool = false
+var _thermal_shock_accum: float = 0.0
+var _last_bastion_triggered: bool = false
 const BRANCH_VISUALS := {
 	"paladin": {"tag": "성기사", "color": Color("#facc15"), "weapon_tint": Color("#fff3bf")},
 	"berserker": {"tag": "광전사", "color": Color("#ef4444"), "weapon_tint": Color("#ff9b85")},
@@ -103,12 +109,16 @@ var _smash_log: Array[Dictionary] = []
 var _focus_target_uid: int = -1
 var _focus_target_t: float = 0.0
 var _focus_ring: MeshInstance3D = null
+var _reborn_aura_mesh: TorusMesh = null
+var _counter_slowmo_t: float = 0.0
+var _counter_slowmo_used_this_window: bool = false
 var _kill_streak: int = 0
 var _kill_streak_t: float = 0.0
 var _combo_haste_t: float = 0.0
 var _boss_hud_accum_t: float = 0.0
 var _boss_hud_was_visible: bool = false
 const FOCUS_TARGET_DURATION_S := 8.0
+const FOCUS_TARGET_VULN_MULT := 1.15
 const KILL_COMBO_WINDOW_S := 2.8
 var _hitstop_cd: float = 0.0
 var _proc_vfx_cd: Dictionary = {}
@@ -134,6 +144,7 @@ var _battle_orbs_triggered: bool = true
 var _battle_super_orbs_active: bool = false
 var _elite_affix_active: String = ""
 var _elite_regen_accum: float = 0.0
+var _elite_telegraph_cd: float = 4.5
 var _battle_orbs_auto_timer: float = 0.0
 var _battle_orbs_last_sec: int = -1
 const BATTLE_ORB_AUTO_DELAY := 6.0
@@ -802,7 +813,7 @@ func _refresh_prep_preview(include_bench: bool = true) -> void:
 	_update_select_ring()
 
 	# Spawn wave enemies preview on right side (cols 3-4)
-	var enemies := GameCatalog.get_wave_enemies(RunState.wave, RunState.current_act)
+	var enemies := GameCatalog.get_wave_enemies(RunState.wave, RunState.current_act, RunState.current_node_type)
 	if TutorialManager.tutorial_wave_rules():
 		enemies = ["enemy_dust", "enemy_dust"]
 	for i in range(enemies.size()):
@@ -837,9 +848,12 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var glb_path: String = BattleWeaponSockets.resolve_hero_glb(def_id, star, br_id, base_glb_path) if is_ally else base_glb_path
 	var uses_bespoke_rig := glb_path != base_glb_path
 	var is_boss_pre := bool(def.get("is_boss", false))
+	var rt_id := String(roster_entry.get("reborn_trait", "")) if is_ally else ""
+	var rt_def: Dictionary = GameCatalog.HERO_REBORN_TRAITS.get(rt_id, {}) if rt_id != "" else {}
+	var rt_col: Color = rt_def.get("color", Color("#f0abfc"))
 	var model := _instantiate_model(glb_path, is_ally, is_boss_pre, star)
 	var tier_mult := (1.00 if star <= 1 else (1.18 if star == 2 else 1.34)) if is_ally else (1.24 if is_boss_pre else 0.90)
-	var base_scale := float(def.get("scale", 0.85)) * 0.74 * tier_mult
+	var base_scale := float(def.get("scale", 0.85)) * 0.74 * tier_mult * (1.09 if rt_id != "" else 1.0)
 	var attached_weapons: Array[Node3D] = []
 	var anim_player: AnimationPlayer = null
 	if model != null:
@@ -896,7 +910,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var abs_cnt := int(roster_entry.get("absorb_count", 0)) if is_ally else 0
 	var of_lv := int(roster_entry.get("overfeed_lv", 0)) if is_ally else 0
 	var cur_xp_b := int(roster_entry.get("xp", 0)) if is_ally else 0
-	if is_boss_unit or star >= 2 or abs_cnt > 0 or cur_xp_b > 0:
+	if is_boss_unit or star >= 2 or abs_cnt > 0 or cur_xp_b > 0 or rt_id != "":
 		badge = Label3D.new()
 		if is_boss_unit:
 			badge.text = "BOSS"
@@ -906,17 +920,44 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		elif star == 2:
 			var s2_base := "★★ %s" % br_tag if br_tag != "" else "★★"
 			badge.text = "%s+%d" % [s2_base, abs_cnt] if abs_cnt > 0 else s2_base
+		elif rt_id != "":
+			badge.text = "각성"
 		else:
 			badge.text = "★+%d" % maxi(1, abs_cnt)
-		badge.font_size = 28 if is_boss_unit else (24 if star >= 2 else 21)
+		if rt_id != "":
+			badge.text = "❖ " + badge.text
+		badge.font_size = 28 if is_boss_unit else (24 if (star >= 2 or rt_id != "") else 21)
 		badge.pixel_size = 0.0055
 		badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		badge.modulate = Color("#ff5c5c") if is_boss_unit else (br_col if br_id != "" else (Color("#ffe270") if star >= 2 else Color("#f0abfc")))
+		badge.modulate = Color("#ff5c5c") if is_boss_unit else (rt_col if rt_id != "" else (br_col if br_id != "" else (Color("#ffe270") if star >= 2 else Color("#f0abfc"))))
 		badge.outline_modulate = Color("#18100c")
 		badge.outline_size = 8
 		badge.position = hp_bar.position + Vector3(0.0, 0.14, 0.0)
 		badge.visible = stage_active
 		holder.add_child(badge)
+
+	var reborn_aura: MeshInstance3D = null
+	if rt_id != "":
+		if _reborn_aura_mesh == null:
+			_reborn_aura_mesh = TorusMesh.new()
+			_reborn_aura_mesh.inner_radius = 0.30
+			_reborn_aura_mesh.outer_radius = 0.39
+			_reborn_aura_mesh.rings = 16
+			_reborn_aura_mesh.ring_segments = 8
+		reborn_aura = MeshInstance3D.new()
+		reborn_aura.name = "RebornAuraRing"
+		reborn_aura.mesh = _reborn_aura_mesh
+		var ra_mat := StandardMaterial3D.new()
+		ra_mat.albedo_color = Color(rt_col.r, rt_col.g, rt_col.b, 0.85)
+		ra_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		ra_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ra_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		ra_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		reborn_aura.material_override = ra_mat
+		reborn_aura.position = Vector3(0.0, 0.045, 0.0)
+		reborn_aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		reborn_aura.visible = stage_active
+		holder.add_child(reborn_aura)
 
 	var star_mult := 1.0 if star <= 1 else (1.50 if star == 2 else 2.45)
 	var overfeed_mult := compute_overfeed_mult(int(roster_entry.get("overfeed_lv", 0))) if is_ally else 1.0
@@ -925,7 +966,7 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 	var br_hp_m := float(core_br.get("hp_mult", br_def.get("hp_mult", 1.0)))
 	var br_atk_m := float(core_br.get("atk_mult", br_def.get("atk_mult", 1.0)))
 	var br_aps_m := float(core_br.get("aps_mult", br_def.get("aps_mult", 1.0)))
-	var max_hp := int(roundf((float(def["hp"]) * star_mult + float(roster_entry.get("bonus_hp", 0))) * br_hp_m * overfeed_mult))
+	var max_hp := int(roundf((float(def["hp"]) * star_mult + float(roster_entry.get("bonus_hp", 0))) * br_hp_m * overfeed_mult * BalanceTuning.BATTLE_HP_PACING_MULT))
 	var atk := int(roundf((float(def["atk"]) * star_mult + float(roster_entry.get("bonus_atk", 0))) * br_atk_m * overfeed_mult))
 	var aps_val := (float(def["aps"]) + float(roster_entry.get("bonus_aps", 0.0))) * br_aps_m
 	var imps_copy: Array = (roster_entry.get("imprints", []) as Array).duplicate() if (is_ally and GameCatalog.is_act_feature_enabled("imprints", RunState.current_act, 1)) else []
@@ -957,6 +998,9 @@ func _spawn_actor(is_ally: bool, def_id: String, star: int, pos: Vector3, roster
 		"target_rule": String(def.get("target_rule", "nearest")),
 		"branch": br_id,
 		"imprints": imps_copy,
+		"reborn_trait": rt_id,
+		"reborn_aura": reborn_aura,
+		"mythic_imprints": (roster_entry.get("mythic_imprints", []) as Array).duplicate() if is_ally else [],
 		"dps_key": dps_key,
 		"taunt_t": 0.0,
 		"stun_t": 0.0,
@@ -1080,6 +1124,8 @@ func _spawn_clockwork_drone(idx: int, cw_lv: int) -> Dictionary:
 		"target_rule": "nearest",
 		"branch": "",
 		"imprints": [],
+		"reborn_trait": "",
+		"mythic_imprints": [],
 		"dps_key": "clockwork_drone",
 		"taunt_t": 0.0,
 		"stun_t": 0.0,
@@ -1299,7 +1345,7 @@ func _collect_all_field_drops_for_pusher() -> void:
 
 func _can_reuse_prep_actors() -> bool:
 	var deployed := RunState.get_deployed_units()
-	var want_enemies := ["enemy_dust", "enemy_dust"] if TutorialManager.tutorial_wave_rules() else GameCatalog.get_wave_enemies(RunState.wave, RunState.current_act)
+	var want_enemies := ["enemy_dust", "enemy_dust"] if TutorialManager.tutorial_wave_rules() else GameCatalog.get_wave_enemies(RunState.wave, RunState.current_act, RunState.current_node_type)
 	var live_allies: Array[Dictionary] = []
 	var live_enemies: Array[Dictionary] = []
 	for a in _actors:
@@ -1395,16 +1441,21 @@ func start_battle() -> void:
 		_refresh_prep_preview(false)
 	_battle_timer = 0.0
 	_clutch_triggered = false
+	_thermal_shock_accum = 0.0
+	_last_bastion_triggered = false
 	_overtime_active = false
 	_overtime_warned = false
 	_floater_slot = 0
 	_hitstop_timer = 0.0
 	_hitstop_cd = 0.0
+	_counter_slowmo_t = 0.0
+	_counter_slowmo_used_this_window = false
 	_proc_vfx_cd.clear()
 	_parry_log.clear()
 	_boss_ctrl.reset_battle()
 	EventBus.boss_phase2_lighting_changed.emit(false)
 	_elite_regen_accum = 0.0
+	_elite_telegraph_cd = 4.5
 	_elite_affix_active = RunState.roll_elite_affix_for_wave(RunState.wave) if (GameCatalog.feature_enabled("elite_affixes") and RunState.current_node_type == "elite" and not TutorialManager.tutorial_wave_rules()) else ""
 	_smash_charge = 0.55
 	# v7.3: Core branch team_shield (지휘관 -> 성군 grants shield to ALL alive allies)
@@ -1507,7 +1558,8 @@ func start_battle() -> void:
 	for a in _actors:
 		if not a["ally"]:
 			var is_b := bool(a.get("is_boss", false))
-			var enemy_hp_scale: float = get_wave_enemy_hp_scale(RunState.wave, RunState.current_act, is_b) * asc_hp_mult * node_hp_mult
+			var reg_pace: float = 1.0 if is_b else BalanceTuning.get_regular_enemy_hp_pacing(RunState.wave, RunState.current_act)
+			var enemy_hp_scale: float = get_wave_enemy_hp_scale(RunState.wave, RunState.current_act, is_b) * reg_pace * asc_hp_mult * node_hp_mult
 			a["max_hp"] = int(roundf(float(a["max_hp"]) * enemy_hp_scale))
 			a["hp"] = a["max_hp"]
 			var atk_m := enemy_atk_scale * (boss_atk_mult if is_b else 1.0)
@@ -1516,24 +1568,42 @@ func start_battle() -> void:
 				a["aps"] = float(a["aps"]) * enemy_aps_mult
 			elif enemy_aps_mult > 1.0:
 				a["aps"] = float(a["aps"]) * (1.0 + (enemy_aps_mult - 1.0) * 0.65)
+			if is_b:
+				_boss_ctrl.init_boss_variant(a, RunState.current_act)
 			if is_b and RunState.ascension_level >= 1:
 				a["shield"] = int(a.get("shield", 0)) + int(roundf(float(a["max_hp"]) * 0.15))
-			if _elite_affix_active == "iron_plating":
-				a["shield"] = int(a.get("shield", 0)) + int(roundf(float(a["max_hp"]) * 0.28))
-				var pm := float(a.get("poise_max", 100.0)) * 1.30
-				a["poise_max"] = pm
-				a["poise"] = pm
-			elif _elite_affix_active == "overheat_spring":
-				a["aps"] = float(a["aps"]) * 1.18
-	if _elite_affix_active != "":
-		var adef: Dictionary = RunState.ELITE_AFFIXES.get(_elite_affix_active, {})
-		EventBus.toast_requested.emit("★ 엘리트 접사 [%s]: %s" % [String(adef.get("name", "")), String(adef.get("desc", ""))], Color("#fb923c"))
+			var affixes_use: Array = RunState.active_elite_affixes if not RunState.active_elite_affixes.is_empty() else ([_elite_affix_active] if _elite_affix_active != "" else [])
+			for af_v in affixes_use:
+				var af_s := String(af_v)
+				if af_s == "iron_plating":
+					a["shield"] = int(a.get("shield", 0)) + int(roundf(float(a["max_hp"]) * 0.28))
+					var pm := float(a.get("poise_max", 100.0)) * 1.30
+					a["poise_max"] = pm
+					a["poise"] = pm
+				elif af_s == "overheat_spring":
+					a["aps"] = float(a["aps"]) * 1.18
+	var aff_toast_list: Array = RunState.active_elite_affixes if not RunState.active_elite_affixes.is_empty() else ([_elite_affix_active] if _elite_affix_active != "" else [])
+	if not aff_toast_list.is_empty():
+		var af_parts: PackedStringArray = []
+		for af_tv in aff_toast_list:
+			var adef: Dictionary = RunState.ELITE_AFFIXES.get(String(af_tv), {})
+			af_parts.append("[%s]" % String(adef.get("name", String(af_tv))))
+		EventBus.toast_requested.emit("★ 엘리트 접사 %s" % " + ".join(af_parts), Color("#fb923c"))
 	if TutorialManager.tutorial_wave_rules():
 		for a in _actors:
 			if not a["ally"]:
 				a["max_hp"] = maxi(24, int(float(a["max_hp"]) * 0.22))
 				a["hp"] = a["max_hp"]
 				a["atk"] = maxi(3, int(float(a["atk"]) * 0.28))
+	if RunState.challenge_mode == "mana_overdrive":
+		for a in _actors:
+			if bool(a.get("ally", false)):
+				if float(a.get("max_mana", 0.0)) > 0.0:
+					a["max_mana"] = maxf(14.0, roundf(float(a["max_mana"]) * 0.50))
+					a["mana"] = minf(float(a["max_mana"]), float(a.get("mana", 0.0)))
+			else:
+				a["max_hp"] = maxi(20, int(roundf(float(a["max_hp"]) * 1.40)))
+				a["hp"] = a["max_hp"]
 
 	# Apply GDD v2.0 Slice 1 openers: Adjacency Auras, Floor Tiles, Imprints, Branch bonuses, Clockwork Drones & Enemy Roles
 	if GameCatalog.feature_enabled("synergies") or GameCatalog.feature_enabled("drones") or GameCatalog.feature_enabled("imprints"):
@@ -1579,6 +1649,18 @@ func has_active_boss_telegraph() -> bool:
 	return false
 
 
+func has_active_elite_telegraph() -> bool:
+	for a in _actors:
+		if not bool(a.get("ally", true)) and bool(a.get("alive", false)) and not bool(a.get("is_boss", false)):
+			if bool(a.get("elite_telegraphing", false)):
+				return true
+	return false
+
+
+func has_active_counter_window() -> bool:
+	return has_active_boss_telegraph() or has_active_elite_telegraph()
+
+
 func set_focus_target_uid(uid: int) -> bool:
 	if not _in_battle:
 		return false
@@ -1603,6 +1685,37 @@ func clear_focus_target() -> void:
 		_focus_ring.visible = false
 
 
+func focus_priority_enemy() -> int:
+	if not _in_battle:
+		return -1
+	var candidates: Array[Dictionary] = []
+	for a in _actors:
+		if not bool(a.get("ally", true)) and bool(a.get("alive", false)) and not bool(a.get("bench_preview", false)):
+			var eid := String(a.get("id", ""))
+			var score := 100.0
+			if eid == "enemy_mold":
+				score = 400.0
+			elif bool(a.get("is_boss", false)):
+				score = 300.0
+			elif eid == "enemy_collector":
+				score = 220.0
+			elif eid == "enemy_screw":
+				score = 160.0
+			score += float(a.get("hp", 0)) / 1000.0
+			candidates.append({"uid": int(a.get("uid", -1)), "score": score})
+	if candidates.is_empty():
+		return -1
+	candidates.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+		return float(x["score"]) > float(y["score"])
+	)
+	var chosen_uid: int = int(candidates[0]["uid"])
+	if chosen_uid == _focus_target_uid and candidates.size() >= 2:
+		chosen_uid = int(candidates[1]["uid"])
+	if set_focus_target_uid(chosen_uid):
+		return chosen_uid
+	return -1
+
+
 func _on_battle_action_requested() -> void:
 	if _battle_orbs_total > 0 and not _battle_orbs_triggered:
 		trigger_battle_orbs_now(true)
@@ -1613,7 +1726,7 @@ func _on_battle_action_requested() -> void:
 
 func _emit_smash_state(force: bool = false) -> void:
 	var pct := int(floor(_smash_charge * 20.0))
-	var ctr := has_active_boss_telegraph()
+	var ctr := has_active_counter_window()
 	if not force and pct == _smash_last_emit_pct and ctr == _smash_last_counter_flag:
 		return
 	_smash_last_emit_pct = pct
@@ -1659,7 +1772,12 @@ func trigger_battle_smash(manual: bool = true) -> Dictionary:
 		return {"ok": false, "reason": "not_in_battle"}
 	if manual and _smash_charge < 1.0:
 		return {"ok": false, "reason": "not_ready"}
-	var counter := has_active_boss_telegraph()
+	var boss_ctr := has_active_boss_telegraph()
+	var elite_ctr := has_active_elite_telegraph()
+	var counter := boss_ctr or elite_ctr
+	var counter_kind := "boss" if boss_ctr else ("elite" if elite_ctr else "")
+	_counter_slowmo_t = 0.0
+	_counter_slowmo_used_this_window = false
 	_smash_charge = 0.0
 	_smash_uses += 1
 
@@ -1678,7 +1796,7 @@ func trigger_battle_smash(manual: bool = true) -> Dictionary:
 		if not bool(a.get("alive", false)) or bool(a.get("bench_preview", false)):
 			continue
 		if bool(a["ally"]):
-			_skills.gain_mana(a, 20.0 if counter else 12.0)
+			_skills.gain_mana(a, 25.0 if counter else 12.0)
 			if counter:
 				a["shield"] = int(a.get("shield", 0)) + 20
 			_sync_hp_bar(a)
@@ -1702,7 +1820,10 @@ func trigger_battle_smash(manual: bool = true) -> Dictionary:
 					any_broken = true
 				_sync_hp_bar(a)
 			elif not is_b and bool(a.get("alive", false)):
-				a["stun_t"] = maxf(float(a.get("stun_t", 0.0)), 0.85 if counter else 0.50)
+				if counter and bool(a.get("elite_telegraphing", false)):
+					a["elite_telegraphing"] = false
+					a["elite_telegraph_t"] = 0.0
+				a["stun_t"] = maxf(float(a.get("stun_t", 0.0)), 2.0 if counter else 0.50)
 				if is_instance_valid(n):
 					n.position.x = clampf(n.position.x + push_dir.x * 0.22, -1.88, 1.88)
 					n.position.z = clampf(n.position.z + push_dir.z * 0.22, -1.26, 1.26)
@@ -1715,7 +1836,7 @@ func trigger_battle_smash(manual: bool = true) -> Dictionary:
 	AudioManager.play_combat_sfx("smash_counter" if counter else "smash_impact")
 	FeedbackBus.trigger("large" if counter else "medium", Vector3.ZERO, {
 		"trauma_scale": 0.90 if counter else 0.62,
-		"hit_stop": 0.065 if counter else 0.042,
+		"hit_stop": 0.10 if counter else 0.042,
 		"slow_scale": 0.14 if counter else 0.22,
 		"skip_hit_stop": _in_qa_step,
 	})
@@ -1728,6 +1849,7 @@ func trigger_battle_smash(manual: bool = true) -> Dictionary:
 	var rec := {
 		"ok": true,
 		"counter": counter,
+		"counter_kind": counter_kind,
 		"uses": _smash_uses,
 		"t": _battle_timer,
 		"hits": hits,
@@ -1872,16 +1994,39 @@ func _process(delta: float) -> void:
 				var sway := sin(_idle_anim_t * 1.6 + ph * 1.3)
 				vp_idle.scale = Vector3(1.0 - breath * 0.018, 1.0 + breath * 0.028, 1.0 - breath * 0.018)
 				vp_idle.rotation = Vector3(0.04 + breath * 0.025, sway * 0.06, sway * 0.025)
+			var ra_idle: MeshInstance3D = a.get("reborn_aura") as MeshInstance3D
+			if is_instance_valid(ra_idle):
+				ra_idle.rotate_y(delta * 1.4)
+				var rp := 1.0 + 0.07 * sin(_idle_anim_t * 3.6 + float(a.get("idle_phase", 0.0)))
+				ra_idle.scale = Vector3(rp, 1.0, rp)
 		return
 	if _hitstop_cd > 0.0:
 		_hitstop_cd = maxf(0.0, _hitstop_cd - delta)
 	if _hitstop_timer > 0.0:
 		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
 		return
-	var dt := delta * _speed_mult * (1.0 if _in_qa_step else BASE_COMBAT_TEMPO)
+	var ctr_slow_ready := has_active_counter_window() and _smash_charge >= 1.0
+	if ctr_slow_ready:
+		if not _counter_slowmo_used_this_window and DisplayServer.get_name() != "headless" and not _in_qa_step and not TutorialManager.is_run_active():
+			_counter_slowmo_used_this_window = true
+			_counter_slowmo_t = 0.45
+	else:
+		_counter_slowmo_used_this_window = false
+		_counter_slowmo_t = 0.0
+	var local_slow := 1.0
+	if _counter_slowmo_t > 0.0:
+		_counter_slowmo_t = maxf(0.0, _counter_slowmo_t - delta)
+		local_slow = 0.38
+	var dt := delta * _speed_mult * (1.0 if _in_qa_step else BASE_COMBAT_TEMPO) * local_slow
 	_battle_timer += dt
+	_skills.battle_elapsed_s = _battle_timer
 	_combat_vfx.update(dt)
-	if _elite_affix_active == "regen_oil":
+	if RunState.has_relic("thermal_shock"):
+		_thermal_shock_accum += dt
+		if _thermal_shock_accum >= 2.0:
+			_thermal_shock_accum -= 2.0
+			RelicHooks.step_thermal_shock(_actors, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater, _skills.imprint_procs)
+	if _elite_affix_active == "regen_oil" or RunState.active_elite_affixes.has("regen_oil"):
 		_elite_regen_accum += dt
 		if _elite_regen_accum >= 4.0:
 			_elite_regen_accum -= 4.0
@@ -1895,6 +2040,44 @@ func _process(delta: float) -> void:
 						_combat_vfx.spawn_ring_burst(en_n.position + Vector3(0.0, 0.14, 0.0), Color("#34d399"), 0.22, 0.72, 0.28)
 						_spawn_damage_floater(en_n.position + Vector3(0.0, 1.25, 0.0), "+%d 재생" % heal_amt, "heal")
 	_smash_charge = minf(1.0, _smash_charge + dt * 0.045)
+	if RunState.current_node_type == "elite" and not RunState.is_boss_wave():
+		var any_elite_tele := false
+		for ea_t in _actors:
+			if bool(ea_t.get("ally", true)) or not bool(ea_t.get("alive", false)) or bool(ea_t.get("is_boss", false)):
+				continue
+			if bool(ea_t.get("elite_telegraphing", false)):
+				any_elite_tele = true
+				var next_et := float(ea_t.get("elite_telegraph_t", 0.0)) - dt
+				ea_t["elite_telegraph_t"] = next_et
+				if next_et <= 0.0:
+					ea_t["elite_telegraphing"] = false
+					var et_n: Node3D = ea_t.get("node") as Node3D
+					var et_pos: Vector3 = et_n.position if is_instance_valid(et_n) else Vector3.ZERO
+					var clv_dmg := maxi(8, int(roundf(float(ea_t.get("atk", 12)) * 1.45)))
+					_spawn_vfx_ring(et_pos + Vector3(0.0, 0.24, 0.0), Color("#f97316"), 0.30, 1.95, 0.30)
+					for aa_e in _actors:
+						if bool(aa_e.get("ally", false)) and bool(aa_e.get("alive", false)):
+							var an_e: Node3D = aa_e.get("node") as Node3D
+							if is_instance_valid(an_e) and an_e.position.distance_to(et_pos) <= 1.85 * BOARD_SCALE:
+								_damage_actor(aa_e, clv_dmg, "crit", (an_e.position - et_pos).normalized(), true, ea_t)
+		if not any_elite_tele:
+			_elite_telegraph_cd -= dt
+			if _elite_telegraph_cd <= 0.0:
+				_elite_telegraph_cd = 5.0
+				var cand_e: Dictionary = {}
+				var best_ehp := -1
+				for ea_c in _actors:
+					if not bool(ea_c.get("ally", true)) and bool(ea_c.get("alive", false)) and not bool(ea_c.get("is_boss", false)):
+						if int(ea_c.get("hp", 0)) > best_ehp:
+							best_ehp = int(ea_c.get("hp", 0))
+							cand_e = ea_c
+				if not cand_e.is_empty():
+					cand_e["elite_telegraphing"] = true
+					cand_e["elite_telegraph_t"] = 1.10
+					var cn_e: Node3D = cand_e.get("node") as Node3D
+					if is_instance_valid(cn_e):
+						_spawn_vfx_ring(cn_e.position + Vector3(0.0, 0.22, 0.0), Color("#f97316"), 0.25, 1.50, 0.45)
+						_spawn_damage_floater(cn_e.position + Vector3(0.0, 1.48, 0.0), "[!] 엘리트 강타 예고!", "enrage")
 	if _combo_haste_t > 0.0:
 		_combo_haste_t = maxf(0.0, _combo_haste_t - dt)
 	if _kill_streak_t > 0.0:
@@ -2034,6 +2217,37 @@ func _process(delta: float) -> void:
 			a["mana_lock_t"] = maxf(0.0, float(a["mana_lock_t"]) - dt)
 		if float(a.get("burn_det_cd", 0.0)) > 0.0:
 			a["burn_det_cd"] = maxf(0.0, float(a["burn_det_cd"]) - dt)
+		if float(a.get("bio_haste_t", 0.0)) > 0.0:
+			a["bio_haste_t"] = maxf(0.0, float(a["bio_haste_t"]) - dt)
+		if float(a.get("glacial_aura_t", 0.0)) > 0.0:
+			a["glacial_aura_t"] = maxf(0.0, float(a["glacial_aura_t"]) - dt)
+		if float(a.get("magma_burn_cd", 0.0)) > 0.0:
+			a["magma_burn_cd"] = maxf(0.0, float(a["magma_burn_cd"]) - dt)
+		if float(a.get("_reactive_aegis_cd", 0.0)) > 0.0:
+			a["_reactive_aegis_cd"] = maxf(0.0, float(a["_reactive_aegis_cd"]) - dt)
+		if float(a.get("shocked_t", 0.0)) > 0.0:
+			a["shocked_t"] = maxf(0.0, float(a["shocked_t"]) - dt)
+		if float(a.get("_mana_vamp_cd", 0.0)) > 0.0:
+			a["_mana_vamp_cd"] = maxf(0.0, float(a["_mana_vamp_cd"]) - dt)
+		if float(a.get("_mirror_plate_cd", 0.0)) > 0.0:
+			a["_mirror_plate_cd"] = maxf(0.0, float(a["_mirror_plate_cd"]) - dt)
+		if float(a.get("_reborn_recharge_t", 0.0)) > 0.0:
+			var next_rc_t := float(a["_reborn_recharge_t"]) - dt
+			a["_reborn_recharge_t"] = next_rc_t
+			if next_rc_t <= 0.0 and bool(a.get("ally", false)) and bool(a.get("alive", false)) and String(a.get("reborn_trait", "")) == "judgment_chariot":
+				if int(a.get("shield", 0)) > 0 and int(a.get("_reborn_recharges_used", 0)) < 3:
+					var rc_tgt := _skills.pick_target(a, _actors, _focus_target_uid)
+					if not rc_tgt.is_empty():
+						a["_reborn_recharges_used"] = int(a.get("_reborn_recharges_used", 0)) + 1
+						_skills.execute_reborn_judgment_recharge(a, rc_tgt, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater, _sync_hp_bar)
+		if bool(a.get("ally", false)) and int(a.get("shield", 0)) > 0 and (a.get("imprints", []) as Array).has("glacial_ward"):
+			var gw_n: Node3D = a.get("node") as Node3D
+			if is_instance_valid(gw_n):
+				for foe_g in _actors:
+					if not bool(foe_g.get("ally", false)) and bool(foe_g.get("alive", false)):
+						var fn_g: Node3D = foe_g.get("node") as Node3D
+						if is_instance_valid(fn_g) and fn_g.position.distance_to(gw_n.position) <= 1.85 * BOARD_SCALE:
+							foe_g["glacial_aura_t"] = 0.45
 		if _overtime_active:
 			var cur_sh := int(a.get("shield", 0))
 			var prev_sh := int(a.get("_ot_prev_shield", cur_sh))
@@ -2076,7 +2290,7 @@ func _process(delta: float) -> void:
 		if not a["ally"] and bool(a.get("is_boss", false)):
 			_boss_ctrl.check_phase2_transition(a, _actors, _battle_timer, _spawn_damage_floater)
 			_boss_ctrl.maybe_start_cycle_special(a, _actors, _battle_timer)
-			var boss_busy := _boss_ctrl.update_boss(dt, a, _actors, _battle_timer, _damage_actor, _in_qa_step)
+			var boss_busy := _boss_ctrl.update_boss(dt, a, _actors, _battle_timer, _damage_actor, _in_qa_step, _spawn_boss_barrage_add)
 			_sync_hp_bar(a)
 			if boss_busy:
 				continue
@@ -2142,7 +2356,7 @@ func _process(delta: float) -> void:
 					a["cd"] = 0.35
 					BattleWeaponSockets.play_rig_anim(a, "skill", true, clampf(_speed_mult * 1.15, 0.9, 2.5))
 					continue
-		if dist > stop_dist:
+		if dist > stop_dist and not bool(a.get("reborn_immobile", false)):
 			var step_len := minf((1.45 * BOARD_SCALE) * slow_factor * dt, dist - stop_dist)
 			var next_p := my_node.position + diff.normalized() * step_len
 			next_p.x = clampf(next_p.x, -1.92, 1.92)
@@ -2153,8 +2367,13 @@ func _process(delta: float) -> void:
 		else:
 			my_node.rotation.y = atan2(diff.x, diff.z)
 			BattleWeaponSockets.play_rig_anim(a, "idle", false, _speed_mult)
-			var haste_mult := 1.12 if (bool(a["ally"]) and _combo_haste_t > 0.0) else 1.0
-			a["cd"] = float(a["cd"]) - dt * float(a["aps"]) * slow_factor * haste_mult
+			var fixed_aps := float(a.get("reborn_fixed_aps", 0.0))
+			if fixed_aps > 0.0:
+				a["cd"] = float(a["cd"]) - dt * fixed_aps * slow_factor
+			else:
+				var haste_mult := 1.12 if (bool(a["ally"]) and _combo_haste_t > 0.0) else 1.0
+				haste_mult *= ImprintHooks.get_effective_aps_mult(a)
+				a["cd"] = float(a["cd"]) - dt * float(a["aps"]) * slow_factor * haste_mult
 			if float(a["cd"]) <= 0.0:
 				a["cd"] = 1.0
 				var def_id := String(a.get("id", ""))
@@ -2186,6 +2405,23 @@ func _process(delta: float) -> void:
 		_boss_hud_accum_t = 0.0
 		_emit_boss_hud_state(false)
 
+	if RunState.has_relic("last_bastion") and not _last_bastion_triggered and enemies_alive > 0:
+		var lb_allies: Array[Dictionary] = []
+		for a_lb in _actors:
+			if bool(a_lb.get("ally", false)) and bool(a_lb.get("alive", false)) and not bool(a_lb.get("is_drone", false)) and not bool(a_lb.get("is_clone", false)):
+				lb_allies.append(a_lb)
+		if lb_allies.size() == 1:
+			_last_bastion_triggered = true
+			var solo: Dictionary = lb_allies[0]
+			solo["shield"] = int(solo.get("shield", 0)) + int(solo.get("max_hp", 100))
+			solo["aps"] = minf(3.2, float(solo.get("aps", 1.0)) * 2.0)
+			_sync_hp_bar(solo)
+			RelicHooks.record_proc(_skills.imprint_procs, "last_bastion")
+			var sn_lb: Node3D = solo.get("node") as Node3D
+			if is_instance_valid(sn_lb):
+				_spawn_vfx_ring(sn_lb.position + Vector3(0.0, 0.28, 0.0), Color("#fb923c"), 0.35, 2.5, 0.40)
+				_spawn_damage_floater(sn_lb.position + Vector3(0.0, 1.56, 0.0), "❖ 최후의 보루!", "shield")
+
 	if not _clutch_triggered and _battle_timer >= 3.0 and enemies_alive > 0:
 		var real_allies: Array[Dictionary] = []
 		for a_cl in _actors:
@@ -2211,6 +2447,8 @@ func _process(delta: float) -> void:
 		_kill_streak = 0
 		_kill_streak_t = 0.0
 		_combo_haste_t = 0.0
+		_counter_slowmo_t = 0.0
+		_counter_slowmo_used_this_window = false
 		clear_focus_target()
 		EventBus.battle_orbs_state_changed.emit(0, true, 0.0)
 		EventBus.battle_smash_state_changed.emit(0.0, false, false, _smash_uses)
@@ -2336,6 +2574,19 @@ func _execute_attack_contact(a: Dictionary, target: Dictionary, syn: Dictionary,
 			if _in_battle:
 				_resolve_attack_impact(a, target, _cached_battle_syn if not _cached_battle_syn.is_empty() else RunState.compute_active_synergies(), arr_dir, true)
 		, br_str, st_lv)
+		if bool(a.get("ally", false)) and String(a.get("reborn_trait", "")) == "fixed_turret" and not bool(a.get("_reborn_second_shot", false)):
+			var second_tgt: Dictionary = target
+			for foe_ft in _actors:
+				if not bool(foe_ft.get("ally", true)) and bool(foe_ft.get("alive", false)) and foe_ft != target:
+					second_tgt = foe_ft
+					break
+			a["_reborn_second_shot"] = true
+			_combat_vfx.spawn_ranged_projectile(my_node.position, second_tgt, def_id, elem, func(_arr_pos2: Vector3, arr_dir2: Vector3) -> void:
+				if _in_battle:
+					_resolve_attack_impact(a, second_tgt, _cached_battle_syn if not _cached_battle_syn.is_empty() else RunState.compute_active_synergies(), arr_dir2, true)
+			, br_str, st_lv)
+			a["_reborn_second_shot"] = false
+			RebornHooks.record_proc(_skills.imprint_procs, "fixed_turret")
 	else:
 		var diff := tgt_node.position - my_node.position
 		diff.y = 0.0
@@ -2352,22 +2603,49 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 	if not is_instance_valid(tgt_node):
 		return
 	a["atk_count"] = int(a.get("atk_count", 0)) + 1
-	var dmg := int(a["atk"])
+	var eff_atk := ImprintHooks.get_effective_atk(a)
+	var dmg := eff_atk
 	var fire_lv := int(syn.get("fire", 0))
 	var frost_lv := int(syn.get("frost", 0))
 	var volt_lv := int(syn.get("volt", 0))
 	var jp_lv := int(syn.get("jackpot", 0))
 	var imps: Array = a.get("imprints", [])
+	var rt_a := String(a.get("reborn_trait", "")) if bool(a.get("ally", false)) else ""
 	var rolled_crit := false
 	if a["ally"]:
-		_skills.gain_mana(a, 10.0)
+		_skills.gain_mana(a, 12.5)
 		_sync_hp_bar(a)
+		if imps.has("perpetual_core"):
+			dmg = maxi(2, int(roundf(float(dmg) * 0.70)))
+		if RunState.has_relic("broken_spring"):
+			dmg = maxi(2, int(roundf(float(dmg) * 0.70)))
+		if RunState.has_relic("golden_bullet") and int(RunState.gold) >= 10 and RelicHooks.is_highest_atk_ally(a, _actors):
+			RunState.add_gold(-1)
+			dmg = int(roundf(float(dmg) * 1.65))
+			RelicHooks.record_proc(_skills.imprint_procs, "golden_bullet")
 		if imps.has("backline_hunter") and (float(target.get("range", 1.3)) >= 2.2 or bool(target.get("is_boss", false))):
-			dmg = int(roundf(float(dmg) * 1.22))
-		if RunState.rng.randf() < float(a.get("crit_chance", 0.12)):
+			dmg = int(roundf(float(dmg) * (1.0 + 0.22 * ImprintHooks.imprint_mult(a, "backline_hunter"))))
+		if imps.has("absolute_zero_scope"):
+			var src_n_az: Node3D = a.get("node") as Node3D
+			var dist_az := src_n_az.position.distance_to(tgt_node.position) if is_instance_valid(src_n_az) else 0.0
+			var dist_bonus := clampf((dist_az / maxf(0.1, 4.0 * BOARD_SCALE)) * 0.55 * ImprintHooks.imprint_mult(a, "absolute_zero_scope"), 0.0, 0.96)
+			dmg = int(roundf(float(dmg) * (1.0 + dist_bonus)))
+			target["slow_t"] = maxf(float(target.get("slow_t", 0.0)), 1.5)
+		if imps.has("superconductor_storm"):
+			target["slow_t"] = maxf(float(target.get("slow_t", 0.0)), 1.5)
+		var target_chilled := float(target.get("slow_t", 0.0)) > 0.0 or float(target.get("gem_slow_t", 0.0)) > 0.0
+		var no_crit := bool(a.get("reborn_no_crit", false))
+		var force_crit := (rt_a == "one_strike_kill") or (imps.has("superconductor_storm") and target_chilled)
+		if not no_crit and (force_crit or RunState.rng.randf() < float(a.get("crit_chance", 0.12))):
 			rolled_crit = true
-			var crit_mult := minf(2.05, 1.35 + (0.45 if jp_lv >= 2 else (0.20 if jp_lv >= 1 else 0.0)) + (0.25 if RunState.has_relic("jackpot_bell") else 0.0))
+			var has_gt := imps.has("gilded_thunder")
+			var gt_m := ImprintHooks.imprint_mult(a, "gilded_thunder") if has_gt else 1.0
+			var gt_bonus := minf(1.20 * gt_m, float(int(RunState.gold / 10)) * 0.10 * gt_m) if has_gt else 0.0
+			var crit_cap := (3.00 * gt_m) if has_gt else 2.05
+			var crit_mult := minf(crit_cap, 1.35 + (0.45 if jp_lv >= 2 else (0.20 if jp_lv >= 1 else 0.0)) + (0.25 if RunState.has_relic("jackpot_bell") else 0.0) + gt_bonus)
 			dmg = int(roundf(float(dmg) * crit_mult))
+			if has_gt:
+				ImprintHooks.record_proc(_skills.imprint_procs, "gilded_thunder")
 			if RunState.has_relic("tesla_coil"):
 				_skills.gain_mana(a, 6.0)
 			var is_assassin := String(a.get("branch", "")) == "assassin"
@@ -2379,6 +2657,11 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 					RunState.add_gold(crit_gold)
 					RunState.add_fever_charge(0.06 if jp_lv >= 2 else 0.04)
 					_spawn_damage_floater(tgt_node.position + Vector3(0.0, 1.42, 0.0), "+%dG" % crit_gold, "crit")
+		if rt_a == "frost_stormer":
+			target["slow_t"] = maxf(float(target.get("slow_t", 0.0)), 2.4)
+			target["slow_mult"] = minf(float(target.get("slow_mult", 0.65)), 0.55)
+			RebornHooks.record_proc(_skills.imprint_procs, "frost_stormer")
+	a["_last_hit_was_crit"] = rolled_crit
 	if a["ally"] and fire_lv >= 2:
 		dmg += int(roundf(float(a["atk"]) * (0.34 if fire_lv >= 4 else 0.18))) + (3 if fire_lv >= 4 else 2)
 	var tgt_tile := String(_floor_tiles.get(local_to_grid(tgt_node.position), ""))
@@ -2398,7 +2681,27 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 		var src_n: Node3D = a.get("node")
 		if is_instance_valid(src_n):
 			_spawn_lightning_arc(src_n.position + Vector3(0.0, 0.55, 0.0), tgt_node.position + Vector3(0.0, 0.55, 0.0))
-		_damage_actor(target, 10, "volt", hit_dir, true, a)
+		_damage_actor(target, int(roundf(10.0 * ImprintHooks.imprint_mult(a, "chain_crit"))), "volt", hit_dir, true, a)
+	if a["ally"] and rolled_crit and imps.has("superconductor_storm") and bool(target.get("alive", false)):
+		ImprintHooks.record_proc(_skills.imprint_procs, "superconductor_storm")
+		_skills._trigger_chain_arcs(target, a, _actors, 2, maxi(10, int(roundf(float(eff_atk) * 0.45 * ImprintHooks.imprint_mult(a, "superconductor_storm")))), BOARD_SCALE, _skill_damage_proxy, _spawn_lightning_arc)
+	if a["ally"] and rt_a == "one_strike_kill" and bool(target.get("alive", false)):
+		var cap_osk := 180 if bool(target.get("is_boss", false)) else 300
+		var osk_true := mini(cap_osk, maxi(8, int(roundf(float(target["hp"]) * 0.10))))
+		RebornHooks.record_proc(_skills.imprint_procs, "one_strike_kill")
+		_damage_actor(target, osk_true, "true", hit_dir, true, a)
+	if a["ally"] and rolled_crit and rt_a == "phantom_clone" and bool(a.get("alive", false)):
+		var cc_pc := int(a.get("_reborn_crit_cnt", 0)) + 1
+		a["_reborn_crit_cnt"] = cc_pc
+		if cc_pc % 3 == 0:
+			var my_uid_pc := int(a.get("uid", -1))
+			var alive_clones := 0
+			for cl_chk in _actors:
+				if bool(cl_chk.get("is_clone", false)) and bool(cl_chk.get("alive", false)) and int(cl_chk.get("_clone_owner_uid", -2)) == my_uid_pc:
+					alive_clones += 1
+			if alive_clones < 2:
+				_spawn_reborn_clone(a)
+				RebornHooks.record_proc(_skills.imprint_procs, "phantom_clone")
 	if oil_ignited:
 		var tp_oil := tgt_node.position
 		if _can_emit_proc_vfx("oil_ignite", 0.18):
@@ -2413,15 +2716,18 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 						_skills.apply_burn_stacks(other_o, 1, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater, _spawn_skill_vfx)
 	if a["ally"] and float(a.get("lifesteal", 0.0)) > 0.0 and bool(a.get("alive", false)):
 		var heal_ls := maxi(2, int(roundf(float(dmg) * float(a["lifesteal"]))))
-		if _overtime_active:
-			heal_ls = maxi(1, int(heal_ls / 2))
-		a["hp"] = mini(int(a["max_hp"]), int(a["hp"]) + heal_ls)
+		RelicHooks.apply_ally_heal(a, heal_ls, _overtime_active)
+		_sync_hp_bar(a)
+	if a["ally"] and imps.has("shadow_predator") and (float(target.get("range", 1.3)) >= 2.2 or bool(target.get("is_boss", false))) and bool(a.get("alive", false)):
+		var sp_heal := maxi(2, int(roundf(float(dmg) * 0.35 * ImprintHooks.imprint_mult(a, "shadow_predator"))))
+		RelicHooks.apply_ally_heal(a, sp_heal, _overtime_active)
+		ImprintHooks.record_proc(_skills.imprint_procs, "shadow_predator")
 		_sync_hp_bar(a)
 	if a["ally"] and bool(target.get("alive", false)):
-		var burn_add := (1 if fire_lv >= 2 else 0) + (1 if imps.has("burn_edge") else 0) + (1 if tgt_tile == "oil" and fire_lv >= 2 else 0)
+		var burn_add := (1 if fire_lv >= 2 else 0) + (1 if imps.has("burn_edge") else 0) + (1 if imps.has("alchemical_flame") else 0) + (1 if tgt_tile == "oil" and fire_lv >= 2 else 0)
 		if burn_add > 0:
 			_skills.apply_burn_stacks(target, burn_add, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater, _spawn_skill_vfx)
-		if frost_lv >= 2 and bool(target.get("alive", false)):
+		if (frost_lv >= 2 or rt_a == "frost_stormer") and bool(target.get("alive", false)):
 			_skills.check_frost_shatter(target, a, _actors, syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater, _spawn_skill_vfx)
 	if not a["ally"] and String(GameCatalog.ENEMIES.get(String(a.get("id", "")), {}).get("enemy_role", "")) == "mortar":
 		var tp_m := tgt_node.position
@@ -2446,6 +2752,8 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 					_damage_actor(other, fire4_splash, "fire", (op - tp).normalized(), false, a)
 	if a["ally"] and volt_lv >= 2 and int(a["atk_count"]) % 3 == 0:
 		var tp_v := tgt_node.position
+		var orig_burn_v := int(target.get("burn_stacks", 0))
+		var do_arc_v := RunState.has_relic("arc_ignition") and orig_burn_v > 0
 		var max_chains := 3 if volt_lv >= 4 else 1
 		var chain_dmg := maxi(18, int(roundf(float(a["atk"]) * 0.90))) if volt_lv >= 4 else maxi(10, int(roundf(float(a["atk"]) * 0.55)))
 		var chained := 0
@@ -2456,6 +2764,9 @@ func _resolve_attack_impact(a: Dictionary, target: Dictionary, syn: Dictionary, 
 					_spawn_lightning_arc(tp_v + Vector3(0.0, 0.50, 0.0), op_v + Vector3(0.0, 0.50, 0.0))
 					other["stun_t"] = maxf(float(other.get("stun_t", 0.0)), 0.35 if volt_lv >= 4 else 0.25)
 					_damage_actor(other, chain_dmg, "volt", (op_v - tp_v).normalized(), false, a)
+					if do_arc_v:
+						other["burn_stacks"] = mini(4, maxi(int(other.get("burn_stacks", 0)), orig_burn_v))
+						RelicHooks.record_proc(_skills.imprint_procs, "arc_ignition")
 					chained += 1
 					if chained >= max_chains:
 						break
@@ -2673,6 +2984,14 @@ func _skill_damage_proxy(target: Dictionary, amount: int, dmg_kind: String, hit_
 	var final_amt := amount
 	if dmg_kind == "fire" and not bool(target.get("ally", false)) and RunState.has_relic("ember_core"):
 		final_amt = int(roundf(float(final_amt) * 1.25))
+	if not bool(target.get("ally", false)) and RunState.has_relic("broken_spring"):
+		final_amt = int(roundf(float(final_amt) * 1.60))
+		RelicHooks.record_proc(_skills.imprint_procs, "broken_spring")
+	if not bool(target.get("ally", false)) and not source.is_empty() and (source.get("imprints", []) as Array).has("arcane_executioner"):
+		var hp_r := float(target.get("hp", 0)) / maxf(1.0, float(target.get("max_hp", 1)))
+		if hp_r <= 0.50:
+			final_amt = int(roundf(float(final_amt) * (1.0 + 0.65 * ImprintHooks.imprint_mult(source, "arcane_executioner"))))
+			ImprintHooks.record_proc(_skills.imprint_procs, "arcane_executioner")
 	_damage_actor(target, final_amt, dmg_kind, hit_dir, false, source)
 
 
@@ -2680,12 +2999,21 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 	if not bool(target["alive"]):
 		return
 	var cryo_amp := 1.15 if ((not bool(target["ally"])) and RunState.has_relic("cryo_prism") and (float(target.get("slow_t", 0.0)) > 0.0 or float(target.get("gem_slow_t", 0.0)) > 0.0)) else 1.0
-	var eff_amount := int(roundf(float(amount) * float(target.get("vuln_mult", 1.0)) * cryo_amp * (1.0 - float(target.get("aura_dr", 0.0)))))
+	var focus_amp := FOCUS_TARGET_VULN_MULT if ((not bool(target["ally"])) and _focus_target_uid >= 0 and int(target.get("uid", -2)) == _focus_target_uid) else 1.0
+	var eff_amount := int(roundf(float(amount) * float(target.get("vuln_mult", 1.0)) * cryo_amp * focus_amp * (1.0 - float(target.get("aura_dr", 0.0)))))
 	var gp := {"outcome": "none", "dmg_mult": 1.0, "riposte": false, "in_arc": false, "window_active": false, "riposte_dmg_mult": 0.0}
-	if bool(target["ally"]) and dmg_kind != "guard_redirect":
+	if not bool(target["ally"]) and dmg_kind == "volt":
+		target["shocked_t"] = maxf(float(target.get("shocked_t", 0.0)), 3.0)
+	if bool(target["ally"]) and dmg_kind != "guard_redirect" and dmg_kind != "citadel_redirect":
+		var cit := RebornHooks.get_citadel_guardian(target, _actors)
+		if not cit.is_empty():
+			var redir_c := maxi(1, int(roundf(float(eff_amount) * 0.30)))
+			eff_amount = maxi(1, eff_amount - redir_c)
+			RebornHooks.record_proc(_skills.imprint_procs, "immortal_citadel")
+			_damage_actor(cit, redir_c, "citadel_redirect", Vector3.ZERO, true, attacker)
 		var guard: Variant = target.get("guarded_by", null)
 		if guard is Dictionary and bool((guard as Dictionary).get("alive", false)) and guard != target:
-			var redir := maxi(1, int(roundf(float(eff_amount) * 0.25)))
+			var redir := maxi(1, int(roundf(float(eff_amount) * 0.35)))
 			eff_amount = maxi(1, eff_amount - redir)
 			_damage_actor(guard as Dictionary, redir, "guard_redirect", Vector3.ZERO, true, attacker)
 		gp = evaluate_guard_parry(target, attacker, dmg_kind, _battle_timer)
@@ -2700,11 +3028,25 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 				_spawn_damage_floater(an_dr.position + Vector3(0.0, 1.38, 0.0), "방벽 -40%!", "shield")
 	elif not bool(target["ally"]) and bool(target.get("staggered", false)):
 		eff_amount = int(roundf(float(eff_amount) * float(target.get("stagger_vuln_mult", 1.35))))
-	var armor := int(target.get("armor", 0))
-	var rem := maxi(2, int(roundf(float(eff_amount) * (100.0 / (100.0 + float(armor)))))) if armor > 0 else eff_amount
+	if not bool(target["ally"]) and RunState.has_relic("elemental_prism") and RebornHooks.count_debuff_types(target) >= 3:
+		eff_amount = int(roundf(float(eff_amount) * 1.45))
+		RelicHooks.record_proc(_skills.imprint_procs, "elemental_prism")
+	var tgt_imps: Array = target.get("imprints", [])
+	var has_reactive := bool(target.get("ally", false)) and tgt_imps.has("reactive_aegis")
+	var has_mirror_p := bool(target.get("ally", false)) and RunState.has_relic("mirror_plate")
+	if has_reactive and int(target.get("shield", 0)) > 0:
+		eff_amount = maxi(1, int(roundf(float(eff_amount) * 0.75)))
+	var is_true_dmg := (dmg_kind == "true")
+	var armor := 0 if bool(target.get("reborn_zero_armor", false)) else int(target.get("armor", 0))
+	var eff_armor := 0.0 if is_true_dmg else (float(armor) * (0.5 if dmg_kind in ["fire", "frost", "volt", "skill"] else 1.0))
+	var rem := maxi(2, int(roundf(float(eff_amount) * (100.0 / (100.0 + eff_armor))))) if eff_armor > 0.0 else eff_amount
 	var prev_shield := int(target["shield"])
+	if has_reactive and prev_shield > 0:
+		target["_reactive_shield_peak"] = maxi(int(target.get("_reactive_shield_peak", 0)), prev_shield)
+	if has_mirror_p and prev_shield > 0:
+		target["_mirror_shield_peak"] = maxi(int(target.get("_mirror_shield_peak", 0)), prev_shield)
 	var absorbed := 0
-	if prev_shield > 0:
+	if prev_shield > 0 and not is_true_dmg:
 		absorbed = mini(prev_shield, rem)
 		target["shield"] = prev_shield - absorbed
 		rem -= absorbed
@@ -2790,16 +3132,73 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 					f["stun_t"] = maxf(float(f.get("stun_t", 0.0)), 0.85)
 					var sb_dmg := maxi(14, int(roundf(float(target.get("max_hp", 160)) * 0.10)))
 					_damage_actor(f, sb_dmg, "crit", (fp - tn.position).normalized(), true, target)
+	# Reactive Aegis Legendary shield-break shockwave (ICD-guarded)
+	if has_reactive and prev_shield > 0 and int(target["shield"]) <= 0 and float(target.get("_reactive_aegis_cd", 0.0)) <= 0.0 and is_instance_valid(tn):
+		var peak_sh := maxi(prev_shield, int(target.get("_reactive_shield_peak", prev_shield)))
+		target["_reactive_shield_peak"] = 0
+		target["_reactive_aegis_cd"] = 1.5
+		ImprintHooks.record_proc(_skills.imprint_procs, "reactive_aegis")
+		var ra_dmg := clampi(int(roundf(float(peak_sh) * 1.60 * ImprintHooks.imprint_mult(target, "reactive_aegis"))), 18, maxi(18, int(roundf(float(target.get("max_hp", 100)) * 1.8))))
+		_spawn_vfx_ring(tn.position + Vector3(0.0, 0.28, 0.0), Color("#60a5fa"), 0.35, 2.55, 0.34)
+		_spawn_damage_floater(tn.position + Vector3(0.0, 1.48, 0.0), "★ 충격 방벽 %d!" % ra_dmg, "crit")
+		for f_ra in _actors:
+			if not bool(f_ra["ally"]) and bool(f_ra["alive"]):
+				var fp_ra: Vector3 = (f_ra["node"] as Node3D).position
+				if fp_ra.distance_to(tn.position) <= 1.75 * BOARD_SCALE:
+					var st_dur := 0.45 if bool(f_ra.get("is_boss", false)) else 1.2
+					f_ra["stun_t"] = maxf(float(f_ra.get("stun_t", 0.0)), st_dur)
+					_damage_actor(f_ra, ra_dmg, "volt", (fp_ra - tn.position).normalized(), true, target)
+	if has_mirror_p and prev_shield > 0 and int(target["shield"]) <= 0 and float(target.get("_mirror_plate_cd", 0.0)) <= 0.0 and is_instance_valid(tn):
+		var peak_mp := maxi(prev_shield, int(target.get("_mirror_shield_peak", prev_shield)))
+		target["_mirror_shield_peak"] = 0
+		target["_mirror_plate_cd"] = 1.0
+		RelicHooks.record_proc(_skills.imprint_procs, "mirror_plate")
+		var mp_dmg := clampi(int(roundf(float(peak_mp) * 1.80)), 16, maxi(16, int(roundf(float(target.get("max_hp", 100)) * 1.5))))
+		_spawn_vfx_ring(tn.position + Vector3(0.0, 0.28, 0.0), Color("#60a5fa"), 0.35, 2.45, 0.32)
+		for f_mp in _actors:
+			if not bool(f_mp["ally"]) and bool(f_mp["alive"]):
+				var fp_mp: Vector3 = (f_mp["node"] as Node3D).position
+				if fp_mp.distance_to(tn.position) <= 1.85 * BOARD_SCALE:
+					_damage_actor(f_mp, mp_dmg, "volt", (fp_mp - tn.position).normalized(), true, target)
 	var thorns := int(target.get("thorns", 0))
-	if thorns > 0 and not attacker.is_empty() and bool(attacker.get("alive", false)) and dmg_kind != "thorns" and dmg_kind != "guard_redirect":
-		_damage_actor(attacker, thorns, "thorns", -hit_dir, true, target)
+	if thorns > 0 and not attacker.is_empty() and bool(attacker.get("alive", false)) and dmg_kind != "thorns" and dmg_kind != "guard_redirect" and dmg_kind != "citadel_redirect":
+		var eff_thorns := thorns
+		var has_bt := bool(target.get("ally", false)) and tgt_imps.has("bloodthorn_plate")
+		if has_bt:
+			eff_thorns = maxi(1, int(roundf(float(thorns) * 2.2 * ImprintHooks.imprint_mult(target, "bloodthorn_plate"))))
+			ImprintHooks.record_proc(_skills.imprint_procs, "bloodthorn_plate")
+		if bool(target.get("ally", false)) and String(target.get("reborn_trait", "")) == "immortal_citadel":
+			var miss_r := clampf(1.0 - float(target.get("hp", 0)) / maxf(1.0, float(target.get("max_hp", 1))), 0.0, 1.0)
+			eff_thorns = maxi(1, int(roundf(float(eff_thorns) * (1.0 + 2.50 * miss_r))))
+			RebornHooks.record_proc(_skills.imprint_procs, "immortal_citadel")
+		_damage_actor(attacker, eff_thorns, "thorns", -hit_dir, true, target)
+		if has_bt and bool(target.get("alive", false)):
+			var bt_heal := maxi(1, int(eff_thorns / 2)) if _overtime_active else eff_thorns
+			if RunState.has_relic("compressed_armor"):
+				RelicHooks.apply_ally_heal(target, eff_thorns, _overtime_active)
+			else:
+				var cur_hp_bt := int(target["hp"])
+				var max_hp_bt := int(target["max_hp"])
+				var new_hp_bt := cur_hp_bt + bt_heal
+				if new_hp_bt > max_hp_bt:
+					var overheal := new_hp_bt - max_hp_bt
+					target["hp"] = max_hp_bt
+					target["shield"] = mini(max_hp_bt, int(target.get("shield", 0)) + overheal)
+				else:
+					target["hp"] = new_hp_bt
+			_sync_hp_bar(target)
+	if bool(target.get("ally", false)) and tgt_imps.has("magma_carapace") and not attacker.is_empty() and not bool(attacker.get("ally", true)) and bool(attacker.get("alive", false)) and dmg_kind != "thorns" and dmg_kind != "guard_redirect" and float(target.get("magma_burn_cd", 0.0)) <= 0.0:
+		target["magma_burn_cd"] = 0.40
+		ImprintHooks.record_proc(_skills.imprint_procs, "magma_carapace")
+		var mc_syn := _cached_battle_syn if not _cached_battle_syn.is_empty() else RunState.compute_active_synergies()
+		_skills.apply_burn_stacks(attacker, 2, target, _actors, mc_syn, BOARD_SCALE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater, _spawn_skill_vfx)
 
 	if int(target["hp"]) <= 0:
 		target["alive"] = false
 		if is_instance_valid(tn):
 			var kill_syn := _cached_battle_syn if not _cached_battle_syn.is_empty() else RunState.compute_active_synergies()
 			if not bool(target["ally"]) and _in_battle:
-				if _elite_affix_active == "overheat_spring":
+				if _elite_affix_active == "overheat_spring" or RunState.active_elite_affixes.has("overheat_spring"):
 					_combat_vfx.spawn_ring_burst(tn.position + Vector3(0.0, 0.22, 0.0), Color("#ff5a1f"), 0.28, 1.75, 0.30)
 					for aa_b in _actors:
 						if bool(aa_b.get("ally", false)) and bool(aa_b.get("alive", false)):
@@ -2811,6 +3210,22 @@ func _damage_actor(target: Dictionary, amount: int, dmg_kind: String = "normal",
 								_spawn_damage_floater(an_b.position + Vector3(0.0, 1.28, 0.0), "-%d 과열폭발" % blast_d, "fire")
 				_spawn_field_drop(tn.position, bool(target.get("is_boss", false)))
 				_skills.on_enemy_killed(attacker, kill_syn, _spawn_damage_floater)
+				ImprintHooks.on_enemy_killed_legendary(attacker, target, bool(attacker.get("_last_hit_was_crit", false)), bool(attacker.get("_in_skill_cast", false)), _spawn_damage_floater, _sync_hp_bar, _skills.imprint_procs)
+				if RunState.has_relic("mana_vampire") and not attacker.is_empty() and bool(attacker.get("ally", false)) and bool(attacker.get("alive", false)) and float(attacker.get("_mana_vamp_cd", 0.0)) <= 0.0:
+					attacker["mana"] = float(attacker.get("max_mana", 0.0))
+					attacker["_mana_vamp_cd"] = 1.5
+					_sync_hp_bar(attacker)
+					RelicHooks.record_proc(_skills.imprint_procs, "mana_vampire")
+				if RunState.has_relic("frost_nova_core") and (float(target.get("slow_t", 0.0)) > 0.0 or float(target.get("gem_slow_t", 0.0)) > 0.0):
+					_spawn_vfx_ring(tn.position + Vector3(0.0, 0.24, 0.0), Color("#22d3ee"), 0.30, 2.20, 0.34)
+					RelicHooks.record_proc(_skills.imprint_procs, "frost_nova_core")
+					for f_fn in _actors:
+						if not bool(f_fn["ally"]) and bool(f_fn["alive"]) and f_fn != target:
+							var fn_n: Node3D = f_fn["node"] as Node3D
+							if is_instance_valid(fn_n) and fn_n.position.distance_to(tn.position) <= 2.0 * TILE_SIZE:
+								f_fn["stun_t"] = maxf(float(f_fn.get("stun_t", 0.0)), 2.0)
+								f_fn["slow_t"] = maxf(float(f_fn.get("slow_t", 0.0)), 2.5)
+								f_fn["vuln_mult"] = maxf(float(f_fn.get("vuln_mult", 1.0)), 1.25)
 				_smash_charge = minf(1.0, _smash_charge + 0.07)
 				if _focus_target_uid >= 0 and int(target.get("uid", -1)) == _focus_target_uid:
 					clear_focus_target()
@@ -3073,6 +3488,20 @@ func prep_place_unit_free(roster_uid: int, local_xz: Vector2) -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _in_battle and stage_active and not RunState.run_over_modal_open:
+		if event is InputEventKey:
+			var ke := event as InputEventKey
+			if ke.pressed and not ke.echo and ke.keycode == KEY_TAB:
+				var f_uid := focus_priority_enemy()
+				if f_uid >= 0:
+					AudioManager.play_combat_sfx("ui_click")
+					for fa in _actors:
+						if int(fa.get("uid", -1)) == f_uid:
+							var fn: Node3D = fa.get("node") as Node3D
+							if is_instance_valid(fn):
+								_spawn_damage_floater(fn.position + Vector3(0.0, float(fa.get("hp_bar_y", 1.15)) + 0.30, 0.0), "[집중 표적 +15%!]", "enrage")
+							break
+					get_viewport().set_input_as_handled()
+				return
 		var is_press := (event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (event as InputEventMouseButton).pressed) or (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed)
 		if is_press:
 			var cam_b := get_viewport().get_camera_3d()
@@ -3087,7 +3516,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						AudioManager.play_combat_sfx("ui_click")
 						var pn: Node3D = picked_b.get("node") as Node3D
 						if is_instance_valid(pn):
-							_spawn_damage_floater(pn.position + Vector3(0.0, float(picked_b.get("hp_bar_y", 1.15)) + 0.30, 0.0), "[집중 표적]", "enrage")
+							_spawn_damage_floater(pn.position + Vector3(0.0, float(picked_b.get("hp_bar_y", 1.15)) + 0.30, 0.0), "[집중 표적 +15%!]", "enrage")
 					get_viewport().set_input_as_handled()
 		return
 	if not _prep_phase or _in_battle or not stage_active or RunState.run_over_modal_open:
@@ -3428,6 +3857,16 @@ func _apply_relic_battle_openers(syn: Dictionary) -> void:
 				a["aps"] = float(a["aps"]) * 0.78
 	if RunState.has_relic("brass_factory"):
 		_spawn_clockwork_drone(2, maxi(1, int(syn.get("clockwork", 0))))
+	var volley_proj_fn := func(from_pos: Vector3, tgt_actor: Dictionary, elem: String, is_coin: bool) -> void:
+		if DisplayServer.get_name() == "headless":
+			return
+		var tgt_n: Node3D = tgt_actor.get("node") as Node3D
+		var hit_pos: Vector3 = tgt_n.position if is_instance_valid(tgt_n) else from_pos + Vector3(1.5, 0.0, 0.0)
+		_combat_vfx.spawn_ranged_projectile(from_pos, tgt_actor, "hero_mage", elem, func():
+			_combat_vfx.spawn_target_hit_sparks(hit_pos + Vector3(0.0, 0.35, 0.0), Vector3.RIGHT, "volt", false)
+			AudioManager.play_sfx("coin_clink" if is_coin else "hit", randf_range(0.96, 1.18), -4.0)
+		)
+	RelicHooks.apply_battle_openers(_actors, BOARD_SCALE, TILE_SIZE, _skill_damage_proxy, _spawn_vfx_ring, _spawn_damage_floater, _sync_hp_bar, _skills.imprint_procs, volley_proj_fn)
 
 
 func _trigger_battle_fever_overdrive() -> void:
@@ -3644,6 +4083,12 @@ func _spawn_mirror_clone(src: Dictionary, def: Dictionary) -> Dictionary:
 	var aps_mult := float(def.get("aps_mult", 0.85))
 	var c_hp := maxi(24, int(roundf(float(src["max_hp"]) * hp_pct)))
 	var c_atk := maxi(4, int(roundf(float(src["atk"]) * atk_pct)))
+	var src_imps: Array = src.get("imprints", []) as Array
+	var inh_imps: Array = []
+	for si_v in src_imps:
+		var si_s := String(si_v)
+		if si_s != "" and inh_imps.size() < 2:
+			inh_imps.append(si_s)
 	var clone := {
 		"ally": true,
 		"id": String(src.get("id", "mirror_clone")),
@@ -3668,7 +4113,7 @@ func _spawn_mirror_clone(src: Dictionary, def: Dictionary) -> Dictionary:
 		"mana_lock_t": 0.0,
 		"target_rule": String(src.get("target_rule", "nearest")),
 		"branch": "",
-		"imprints": [],
+		"imprints": inh_imps,
 		"dps_key": String(src.get("dps_key", src.get("id", "mirror_clone"))),
 		"taunt_t": 0.0,
 		"stun_t": 0.0,
@@ -3702,10 +4147,33 @@ func _spawn_mirror_clone(src: Dictionary, def: Dictionary) -> Dictionary:
 		"shadow_scale": 0.50,
 		"alive": true,
 	}
+	clone["reborn_trait"] = ""
+	clone["mythic_imprints"] = []
 	_actors.append(clone)
 	_spawn_vfx_ring(holder.position + Vector3(0.0, 0.22, 0.0), Color("#c084fc"), 0.25, 1.35, 0.34)
 	_spawn_damage_floater(holder.position + Vector3(0.0, 1.35, 0.0), "★ 거울 분신!", "volt")
 	return clone
+
+
+func _spawn_reborn_clone(src: Dictionary) -> Dictionary:
+	var c := _spawn_mirror_clone(src, {"hp_pct": 0.35, "atk_pct": 0.65, "aps_mult": 1.0})
+	if not c.is_empty():
+		c["_clone_owner_uid"] = int(src.get("uid", -1))
+	return c
+
+
+func _spawn_boss_barrage_add(count: int, origin: Vector3) -> void:
+	for ai in range(mini(2, count)):
+		var off := Vector3(clampf(origin.x + (0.35 if ai == 0 else -0.35), -1.6, 1.8), 0.0, clampf(origin.z + (0.55 if ai == 0 else -0.55), -1.1, 1.1))
+		var add_actor: Dictionary = _spawn_actor(false, "enemy_screw", 1, off, {})
+		if not add_actor.is_empty():
+			var hp_s: float = get_wave_enemy_hp_scale(RunState.wave, RunState.current_act, false) * 0.45
+			var atk_s: float = get_wave_enemy_atk_scale(RunState.wave, RunState.current_act) * 0.45
+			add_actor["max_hp"] = maxi(24, int(roundf(float(add_actor.get("max_hp", 80)) * hp_s)))
+			add_actor["hp"] = add_actor["max_hp"]
+			add_actor["atk"] = maxi(4, int(roundf(float(add_actor.get("atk", 8)) * atk_s)))
+			add_actor["is_barrage_add"] = true
+			_sync_hp_bar(add_actor)
 
 
 func _trigger_clutch_last_stand(ally: Dictionary) -> void:
@@ -3806,7 +4274,7 @@ func _step_telegraph_fadeout(dt: float) -> void:
 
 func _record_battle_summary(victory: bool) -> void:
 	_last_battle_summary = BattleInspectHelper.build_battle_summary(
-		victory, _battle_timer, _actors, _skills.dps_totals, _ally_damage_taken, _first_ally_fallen_name
+		victory, _battle_timer, _actors, _skills.dps_totals, _ally_damage_taken, _first_ally_fallen_name, _skills.dps_casts, _skills.imprint_procs
 	)
 
 func get_last_battle_summary() -> Dictionary:
